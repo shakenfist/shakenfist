@@ -15347,10 +15347,22 @@ restores the real stream afterwards, and attaches what was captured as a
 success as well, so attaching it unconditionally would send the same
 volume back the other way. <code>shakenfist/tests/logcapture.py</code> owns the
 mechanism.</p>
+<p>The host's syslog is contained on the same terms (issue #5106). When
+<code>SHAKENFIST_LOG_TO_STDOUT</code> is not <code>'1'</code> -- any run that does not
+inherit <code>tox.ini</code>'s setenv, such as an IDE test explorer or a hand-typed
+<code>stestr run</code> -- <code>logs.setup()</code> installs a <code>SysLogHandler('/dev/log')</code>
+instead, and one such run wrote 14.8 GB to a workstation's journal in a
+week. Two things now prevent that: importing <code>shakenfist.tests</code> defaults
+the variable to <code>'1'</code>, and for a syslog handler installed anyway the
+capture lifts it off its logger for the test and stands a buffer handler
+in its place, carrying its formatter, level and filters. Why the
+decision moved out of <code>tox.ini</code> is in
+<a href="../coding_rules/#an-environment-variable-is-not-a-test-fixture">An environment variable is not a test fixture</a>.</p>
 <p>Three things follow for a test author:</p>
 <ul>
-<li><strong>A test must not give an already-handled logger a second console
-  handler.</strong> The capture redirects the handlers which existed when the
+<li><strong>A test must not give an already-handled logger a second handler
+  writing outside the test</strong> -- to the real stdout or stderr, or to the
+  host's syslog. The capture redirects the handlers which existed when the
   test started, so one added during it bypasses the capture, and one
   added in a <code>setUp()</code> without a matching cleanup is inherited by every
   test the worker runs after it -- each of which adds another. 45 lines
