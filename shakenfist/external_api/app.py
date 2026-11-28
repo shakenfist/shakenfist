@@ -756,6 +756,11 @@ api.add_resource(api_auth.AuthNamespaceClaimEndpoint,
                  '/auth/namespaces/<namespace>/claims/<claim_ref>')
 api.add_resource(api_auth.AuthNamespaceClaimEventsEndpoint,
                  '/auth/namespaces/<namespace>/claims/<claim_ref>/events')
+api.add_resource(api_auth.AuthNamespaceClaimHoldsEndpoint,
+                 '/auth/namespaces/<namespace>/claims/<claim_ref>/holds')
+api.add_resource(api_auth.AuthNamespaceClaimHoldEndpoint,
+                 '/auth/namespaces/<namespace>/claims/<claim_ref>/holds/'
+                 '<hold_ref>')
 api.add_resource(api_auth.AuthMetadatasEndpoint,
                  '/auth/namespaces/<namespace>/metadata')
 api.add_resource(api_auth.AuthMetadataEndpoint,

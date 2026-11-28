@@ -138,6 +138,19 @@ class MockMariaDB():
         # caller-side test that needs a refusal asks for one; see
         # refuse_namespace_claims().
         self.namespace_claim_refusal = ''
+        # Mock namespace_claim_holds rows, keyed by hold uuid, as the
+        # real table is. Empty by default: a claim books nothing until
+        # something asks it to.
+        #
+        # Both halves of the booking guard are modelled, which the claim
+        # grow guard deliberately is not, because the two are different
+        # kinds of arithmetic. The claim side here is a sum over these
+        # rows against the claim's own limits, and the node side is the
+        # admission guard's own term -- used plus held plus the request,
+        # against the limit -- and this mock already holds every input
+        # for both. Neither of them is the cluster singleton's mirror
+        # arithmetic that refuse_namespace_claims() stands in for.
+        self.namespace_claim_holds = {}
         self.cluster_operations_store = {}  # Mock MariaDB cluster op headers
         self.work_queue_store = []  # Mock MariaDB work_queue rows (list to keep order)
         self._work_queue_next_id = count(1)  # AUTO_INCREMENT mock
@@ -946,6 +959,25 @@ class MockMariaDB():
         self.mariadb_delete_namespace_claim.start()
         self.test_obj.addCleanup(
             self.mariadb_delete_namespace_claim.stop)
+
+        self.mariadb_book_claim_holds = mock.patch(
+            'shakenfist.mariadb.book_claim_holds',
+            side_effect=self._mariadb_book_claim_holds)
+        self.mariadb_book_claim_holds.start()
+        self.test_obj.addCleanup(self.mariadb_book_claim_holds.stop)
+
+        self.mariadb_get_namespace_claim_holds = mock.patch(
+            'shakenfist.mariadb.get_namespace_claim_holds',
+            side_effect=self._mariadb_get_namespace_claim_holds)
+        self.mariadb_get_namespace_claim_holds.start()
+        self.test_obj.addCleanup(
+            self.mariadb_get_namespace_claim_holds.stop)
+
+        self.mariadb_release_claim_holds = mock.patch(
+            'shakenfist.mariadb.release_claim_holds',
+            side_effect=self._mariadb_release_claim_holds)
+        self.mariadb_release_claim_holds.start()
+        self.test_obj.addCleanup(self.mariadb_release_claim_holds.stop)
 
         # Mock MariaDB functions for object metadata
         self.mariadb_get_object_metadata = mock.patch(
@@ -3158,6 +3190,210 @@ class MockMariaDB():
             result['returned_cpus'] = row['used_cpus']
             result['returned_memory_mb'] = row['used_memory_mb']
             result['returned_disk_gb'] = row['used_disk_gb']
+        # A hold cannot outlive its claim, so the rows go with it and
+        # the room they booked goes back to the nodes they were booked
+        # on. Reported in the reply because the caller is what events
+        # them: nothing in the database tier knows a claim's history.
+        result['released_holds'] = self._release_hold_rows(
+            self._hold_rows_for_claim(row['uuid']))
+        return result
+
+    #
+    # Mock MariaDB shape holds
+    #
+
+    def _hold_row(self, row):
+        """One hold row in the shape mariadb's hold reads return.
+
+        ``node_uuid`` and ``instance_uuid`` are the empty string rather
+        than None when the column is NULL, which is how this tier's wire
+        surface spells an absent uuid: an empty node is a hold booked on
+        nothing, and an empty instance is a hold nothing has consumed.
+        """
+        return {
+            'uuid': row['uuid'],
+            'claim_uuid': row['claim_uuid'],
+            'namespace': row['namespace'],
+            'cpus': row['cpus'],
+            'memory_mb': row['memory_mb'],
+            'disk_gb': row['disk_gb'],
+            'node_uuid': row['node_uuid'],
+            'instance_uuid': row['instance_uuid'],
+            'created_at': row['created_at'],
+            'updated_at': row['updated_at'],
+        }
+
+    def _hold_rows_for_claim(self, claim_uuid, hold_uuids=None):
+        """A claim's hold rows, oldest first, optionally named.
+
+        Ordered by created_at then uuid, the order the real read
+        publishes, so a caller releasing the most recently booked first
+        can walk it backwards. ``hold_uuids`` is filtered inside this
+        claim, so a uuid belonging to another claim reads as absent
+        rather than as a hold this caller may release.
+        """
+        wanted = None if hold_uuids is None else {str(u) for u in hold_uuids}
+        rows = [row for row in self.namespace_claim_holds.values()
+                if row['claim_uuid'] == str(claim_uuid)
+                and (wanted is None or row['uuid'] in wanted)]
+        return sorted(rows, key=lambda r: (r['created_at'], r['uuid']))
+
+    def _hold_sums(self, claim_uuid):
+        """What a claim has already booked, per dimension."""
+        rows = self._hold_rows_for_claim(claim_uuid)
+        return {dimension: sum(row[dimension] for row in rows)
+                for dimension in ('cpus', 'memory_mb', 'disk_gb')}
+
+    def _release_hold_rows(self, rows):
+        """Give these holds' room back to their nodes and delete them.
+
+        Floored on the held_* side for the reason the used_* decrements
+        are floored: a counter the reconciler has not yet corrected must
+        not be driven negative by a release. A hold booked on no node
+        has no counter to credit, so only its row goes.
+        """
+        for row in rows:
+            capacity = self.node_capacity.get(row['node_uuid'])
+            if capacity is not None:
+                for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+                    field = 'held_' + dimension
+                    capacity[field] = max(0, capacity[field] - row[dimension])
+            del self.namespace_claim_holds[row['uuid']]
+        return [self._hold_row(row) for row in rows]
+
+    def _mariadb_book_claim_holds(self, claim_uuid, shapes):
+        """Mock implementation of mariadb.book_claim_holds()
+
+        All or nothing, and guarded on both sides as the real
+        transaction is: the claim may not book past its own limits
+        (summed over its hold rows, because held room is not counted on
+        the claim row), and no node may be booked past the room its
+        placements have left. A refusal moves no counter and writes no
+        row.
+
+        **A node with no capacity row refuses**, which is deliberately
+        the opposite of what this double's instance admission does for
+        the same missing row, because the real implementation draws that
+        distinction and says why: admitting an instance records where a
+        machine already is, while a booking promises room nothing has
+        sized yet. A test which wants a booking to succeed therefore has
+        to seed the nodes with set_node_capacity() first.
+        """
+        result = mariadb._empty_book_holds_result()
+
+        claim = self._claim_by_uuid(claim_uuid)
+        if claim is None:
+            result['refused_reason'] = 'not_found'
+            return result
+        if claim['state'] != 'active':
+            result['refused_reason'] = 'not_active'
+            return result
+
+        dimensions = ('cpus', 'memory_mb', 'disk_gb')
+        requested = {d: sum(int(shape[d]) for shape in shapes)
+                     for d in dimensions}
+        booked = self._hold_sums(claim_uuid)
+
+        # The claim side reports all three dimensions rather than only
+        # the exceeded ones, as the real refusal detail does: a caller
+        # deciding how much to grow a claim by needs the whole picture.
+        claim_detail = [
+            mariadb._capacity_dimension(
+                d, claim['limit_' + d], booked[d], requested[d])
+            for d in dimensions]
+        if any(d['exceeded'] for d in claim_detail):
+            result['refused_reason'] = 'claim_capacity'
+            result['dimensions'] = claim_detail
+            return result
+
+        per_node = {}
+        for shape in shapes:
+            node_total = per_node.setdefault(
+                str(shape['node_uuid']), {d: 0 for d in dimensions})
+            for d in dimensions:
+                node_total[d] += int(shape[d])
+
+        for node_uuid in sorted(per_node):
+            wanted = per_node[node_uuid]
+            capacity = self.node_capacity.get(node_uuid)
+            if capacity is None:
+                result['refused_reason'] = 'node_capacity'
+                return result
+            node_detail = []
+            for d in dimensions:
+                held = capacity['held_' + d]
+                node_detail.append(mariadb._capacity_dimension(
+                    d, capacity['limit_' + d], capacity['used_' + d] + held,
+                    wanted[d], held=held))
+            if any(detail['exceeded'] for detail in node_detail):
+                result['refused_reason'] = 'node_capacity'
+                result['dimensions'] = node_detail
+                return result
+
+        # Nothing can refuse from here on, so the nodes are charged and
+        # the rows written, in the real transaction's order.
+        for node_uuid, wanted in per_node.items():
+            capacity = self.node_capacity[node_uuid]
+            for d in dimensions:
+                capacity['held_' + d] += wanted[d]
+
+        now = time.time()
+        for shape in shapes:
+            hold_uuid = str(uuid4())
+            self.namespace_claim_holds[hold_uuid] = {
+                'uuid': hold_uuid,
+                'claim_uuid': str(claim_uuid),
+                'namespace': claim['namespace'],
+                'cpus': int(shape['cpus']),
+                'memory_mb': int(shape['memory_mb']),
+                'disk_gb': int(shape['disk_gb']),
+                'node_uuid': str(shape['node_uuid']),
+                'instance_uuid': '',
+                'created_at': now,
+                'updated_at': now,
+            }
+            # Returned in the order the caller gave the shapes, which is
+            # what the real read-back restores.
+            result['holds'].append(
+                self._hold_row(self.namespace_claim_holds[hold_uuid]))
+            now += 0.000001
+
+        result['booked'] = True
+        return result
+
+    def _mariadb_get_namespace_claim_holds(self, claim_uuid):
+        """Mock implementation of mariadb.get_namespace_claim_holds()
+
+        An empty list means the claim holds nothing, and never that the
+        read failed -- the real read raises instead, for the reason its
+        docstring records at length.
+        """
+        return [self._hold_row(row)
+                for row in self._hold_rows_for_claim(claim_uuid)]
+
+    def _mariadb_release_claim_holds(self, claim_uuid, hold_uuids=None,
+                                     all_holds=False):
+        """Mock implementation of mariadb.release_claim_holds()
+
+        The refusal of a request which names nothing is the real
+        guard's, raised from the real module, because releasing
+        everything a caller did not ask for cannot be undone and a
+        double which widened it would hide that from every caller-side
+        test.
+
+        An empty ``released`` on a successful call means there was
+        nothing left to release, which is what a repeat release and a
+        hold belonging to another claim both read as.
+        """
+        result = mariadb._empty_release_holds_result()
+
+        if not hold_uuids and not all_holds:
+            raise exceptions.NoHoldsNamed(
+                'release_claim_holds needs hold_uuids or all_holds')
+
+        result['released'] = self._release_hold_rows(
+            self._hold_rows_for_claim(
+                claim_uuid, None if all_holds else hold_uuids))
         return result
 
     def _mariadb_get_cluster_capacity(self):
