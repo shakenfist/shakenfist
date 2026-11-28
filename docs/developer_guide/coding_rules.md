@@ -1134,7 +1134,8 @@ found separately, after the fact:
   every `tools/*.sh` which invokes stestr.
 - `testenv:cover` did not inherit `{[testenv]setenv}`, so the environment CI
   actually ran had neither `OS_TEST_TIMEOUT` nor this variable. Fixed by
-  naming the parent setenv -- see the comment that now sits there.
+  naming the parent setenv -- see the comment above `setenv` under
+  `[testenv:cover]` in `tox.ini`.
 - A venv interpreter driven directly -- an IDE test explorer, a hand-typed
   `stestr run`, an agent -- has no file in this repository to patch, because
   the caller is a person or a tool. On one workstation that wrote 97-100% of

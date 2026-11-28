@@ -75,8 +75,8 @@ why both changes exist.
 
 import io
 import logging
-import sys
 from logging import handlers as logging_handlers
+import sys
 from unittest.case import SkipTest
 
 

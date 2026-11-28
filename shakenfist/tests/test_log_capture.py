@@ -33,10 +33,15 @@ import sys
 from unittest import mock
 import weakref
 
+from shakenfist_utilities import logs  # noreorder
 import testtools
 
 from shakenfist.tests import base
 from shakenfist.tests import logcapture
+
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 
 
 class _Recorded(testtools.TestResult):
@@ -150,6 +155,7 @@ class LogCaptureMechanismTestCase(_ProbeMixin, base.ShakenFistTestCase):
         logger, handler = self._logger_writing_to(fake)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         logger.info('while captured')
         self.assertEqual('', fake.getvalue())
 
@@ -166,6 +172,7 @@ class LogCaptureMechanismTestCase(_ProbeMixin, base.ShakenFistTestCase):
         logger, _handler = self._logger_writing_to(fake)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         logger.info('not wanted')
         self.assertIsNone(capture.stop())
         self.assertEqual('', fake.getvalue())
@@ -175,6 +182,7 @@ class LogCaptureMechanismTestCase(_ProbeMixin, base.ShakenFistTestCase):
         logger, _handler = self._logger_writing_to(fake)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         self.assertEqual([], capture.duplicate_handlers())
 
         second = logging.StreamHandler(fake)
@@ -192,6 +200,7 @@ class LogCaptureMechanismTestCase(_ProbeMixin, base.ShakenFistTestCase):
         fake = self._fake_stdout()
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         self._logger_writing_to(fake, name='shakenfist.tests.probe_fresh')
         self.assertEqual([], capture.duplicate_handlers())
         capture.stop()
@@ -347,8 +356,12 @@ class SyslogCaptureTestCase(_ProbeMixin, base.ShakenFistTestCase):
         # leaves the per-module handler in place. If the capture started
         # taking it away, that test would be asserting against a handler
         # this module had removed, so the discrimination is load-bearing
-        # for a test in another file.
-        logger, handler = self._logger_writing_to_syslog(('localhost', 0))
+        # for a test in another file. A numeric address rather than
+        # 'localhost': createSocket() calls getaddrinfo() for a tuple at
+        # construction, so a name would make this depend on the host's
+        # resolver. The UDP socket it opens sends nothing and is closed
+        # by the probe's cleanup.
+        logger, handler = self._logger_writing_to_syslog(('127.0.0.1', 0))
         self.assertFalse(handler.unixsocket)
         self.assertNotIn((logger, handler), logcapture.syslog_handlers())
 
@@ -360,6 +373,7 @@ class SyslogCaptureTestCase(_ProbeMixin, base.ShakenFistTestCase):
         logger, handler = self._logger_writing_to_syslog(self.DEAD_SOCKET)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         # The real handler is off the logger while the test runs, so
         # nothing it emits can reach the socket: there is no "wrote to
         # syslog" to assert the absence of, which is the point.
@@ -382,6 +396,7 @@ class SyslogCaptureTestCase(_ProbeMixin, base.ShakenFistTestCase):
         handler.addFilter(lambda record: 'dropped' not in record.getMessage())
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         logger.info('below the handler level')
         logger.warning('at the handler level')
         logger.warning('dropped by the handler filter')
@@ -414,6 +429,7 @@ class SyslogCaptureTestCase(_ProbeMixin, base.ShakenFistTestCase):
                                                          name=name)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         self.assertEqual([], capture.duplicate_handlers())
         self.assertNotIn(syslog, logger.handlers)
         logger.info('to both sinks')
@@ -433,10 +449,55 @@ class SyslogCaptureTestCase(_ProbeMixin, base.ShakenFistTestCase):
         logger, handler = self._logger_writing_to_syslog(self.DEAD_SOCKET)
 
         capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
         logcapture.forget_logger(logger.name)
         capture.stop()
 
         self.assertEqual([], logger.handlers)
+
+
+class LogsSetupCouplingTestCase(_ProbeMixin, base.ShakenFistTestCase):
+    """The capture recognises the handlers logs.setup() really installs.
+
+    Every probe above builds its own handler, which pins logcapture's
+    mechanism but not that it matches shakenfist_utilities. If that
+    library changes the handler class, the syslog address or the value it
+    compares SHAKENFIST_LOG_TO_STDOUT against, logcapture stops matching
+    and the suite goes back to writing to the host's journal without
+    failing -- the silent failure issue #5106 is about. These call the
+    real setup() so such a change is a red test instead. Nothing is
+    logged through the handlers it builds.
+    """
+
+    NAME = 'shakenfist.tests.logs_setup_probe'
+
+    def _setup_with(self, value, stdout=None):
+        patcher = mock.patch.dict(
+            os.environ, {'SHAKENFIST_LOG_TO_STDOUT': value})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(logcapture.forget_logger, self.NAME)
+        with mock.patch.object(sys, 'stdout', stdout or sys.stdout):
+            _log, handler = logs.setup(self.NAME)
+        self.addCleanup(handler.close)
+        return logging.getLogger(self.NAME), handler
+
+    def test_the_syslog_handler_it_installs_is_contained(self):
+        logger, handler = self._setup_with('0')
+        self.assertIn((logger, handler), logcapture.syslog_handlers())
+
+        capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
+        self.assertNotIn(handler, logger.handlers)
+
+    def test_the_stdout_handler_it_installs_is_contained(self):
+        fake = self._fake_stdout()
+        logger, handler = self._setup_with('1', stdout=fake)
+        self.assertIn((logger, handler), logcapture.console_handlers())
+
+        capture = logcapture.LogCapture().start()
+        self.addCleanup(capture.stop)
+        self.assertIsNot(fake, handler.stream)
 
 
 class LogToStdoutDefaultTestCase(base.ShakenFistTestCase):
@@ -457,9 +518,14 @@ class LogToStdoutDefaultTestCase(base.ShakenFistTestCase):
             env.pop('SHAKENFIST_LOG_TO_STDOUT', None)
         else:
             env['SHAKENFIST_LOG_TO_STDOUT'] = value
+        # From the repository root, so `import shakenfist` resolves the
+        # same way whether or not the package is installed into the
+        # interpreter's environment -- the uninstalled, off-tox run is the
+        # case this default exists for.
         return subprocess.run(
             [sys.executable, '-c', self.PROBE],
-            env=env, capture_output=True, text=True, timeout=120)
+            cwd=REPO_ROOT, env=env, capture_output=True, text=True,
+            timeout=120)
 
     def test_an_unset_variable_becomes_one(self):
         result = self._import_with(None)
