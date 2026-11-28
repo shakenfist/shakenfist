@@ -284,16 +284,51 @@ releases one. All three are admin-scoped and namespace-owned,
 behind the same decorator stack the claim endpoints already carry
 (`shakenfist/external_api/auth.py:2301-2537`).
 
-The booking body is a list of shapes, each `{cpus, memory_mb,
-disk_gb}` or `{cpus, memory_mb, disk_spec}` — the same two
-denominations `POST /instances` accepts, summed through
+The booking body is the shape vocabulary this API already
+publishes — `api_base.SHAPESPEC_SCHEMA`, registered as the
+`arrayofshapespec` argument type: `cpus`, `memory` in megabytes,
+and disk as either `disk` already summed in gigabytes or
+`disk_spec` in the form a create takes it, summed through
 `mariadb.disk_spec_virtual_gb()` exactly as
 `PlacementShape.from_instance()` does
-(`shakenfist/scheduler.py:149-156`), because `G1` says a shape is
-what the create endpoint takes and two implementations of "how
-large is this request" is the defect that factory exists to
-prevent. Booking is all or nothing, as `book_claim_holds()`
-already is.
+(`shakenfist/scheduler.py:149-156`). `count` expands to that many
+identical holds, bounded by `MAX_PLACEMENT_SHAPES`. The handler
+converts to the `{cpus, memory_mb, disk_gb}` dict `book_holds()`
+takes; hold *responses* keep publishing `memory_mb` and `disk_gb`,
+which is what the hold row carries.
+
+**This decision originally named the object layer's dict as the
+wire shape, and that was wrong.** `SHAPESPEC_SCHEMA`'s own comment
+(`shakenfist/external_api/base.py:1386-1391`) says its keys are
+`POST /instances`' words "because a shape has to mean one thing
+across the API, the CLI and the Ansible collection, and the claim
+verbs will publish the same vocabulary" — written by phase 2,
+anticipating this route — and its `additionalProperties: False`
+exists to buy "the human who typed `memory_mb` an error". Naming
+`memory_mb` on the wire would have shipped that typo as the
+contract and broken `G1`, which is the requirement this decision
+cites. Step 4a's execution note records the correction.
+
+`affinity` is a published key of that schema and is **refused**
+with a 400, naming where affinity is actually evaluated. Phase 0's
+`D7` is explicit that a hold carries none: a booking made before
+any instance exists has no neighbours to match, and the affinity a
+create is filtered against is its own, applied when it consumes
+the hold (`F3`). Accepting a document that then bound nothing
+would promise a placement rule the booking cannot keep. The
+refusal is documented in the parameter description and in the 400
+of the published spec, so the OpenAPI contract does not claim to
+take it.
+
+Booking is all or nothing, as `book_claim_holds()` already is. The
+two refusal reasons `book_holds()` raises -- a claim booking past
+its own limits, and a node with no room left -- join
+`CLAIM_REFUSAL_STATUS` as 507s, which that method's docstring
+asks of "whatever adds that route". A set no node can host raises
+the scheduling stage's own exception, which that docstring says is
+"deliberately not translated here", so the handler translates it
+with `capacity_error()` and the refused shape's index; without
+that an unplaceable booking is a 500.
 
 *Rejected: a `shapes` key on claim create and update.* It reads
 like one round trip and is not one. `_direct_book_claim_holds()`
@@ -653,7 +688,7 @@ is what makes everything before it reachable.
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 4a | high | opus | none | **The holds REST surface: book, list, release.** Read `D1` and `F5`, and phase 0's `D7`. Add three endpoints in `shakenfist/external_api/auth.py`, modelled on `AuthNamespaceClaimsEndpoint` (`:2301`) and `AuthNamespaceClaimEndpoint` (`:2390`) and carrying the same decorator stack those two do — `@api_base.caller_is_admin`, `@requires_namespace_ownership`, `@arg_is_namespace`, `@arg_is_claim_ref` (`:2261`), `@api_base.log_token_use`, and a `@swag_from(api_base.swagger_helper(...))` block with a worked example beside `claim_example` (`:2096`). `AuthNamespaceClaimHoldsEndpoint` takes `POST` (a `shapes` body list, each `{cpus, memory_mb, disk_gb}` or `{cpus, memory_mb, disk_spec}`) and `GET` (the claim's holds). `AuthNamespaceClaimHoldEndpoint` takes `DELETE` of one hold. Routes go in `shakenfist/external_api/app.py` beside `:753-758`, as `/auth/namespaces/<namespace>/claims/<claim_ref>/holds` and `.../holds/<hold_ref>`. Do **not** add a capability token — that is step 4i. The handlers call `NamespaceClaim.book_holds()` (`shakenfist/namespace_claim.py:383`), `.holds()` (`:457`) and `.release_holds()` (`:461`) and must add no new database function: everything below the API exists. Sum a `disk_spec` with `mariadb.disk_spec_virtual_gb(..., strict=True)` and nothing else, mirroring `PlacementShape.from_instance()` (`shakenfist/scheduler.py:149-156`) — read that docstring's "two chances to disagree about how large a request is" paragraph first, because it is the reason. Validate the shapes through `shakenfist/external_api/validation.py` the way the create endpoint's body fields are, and refuse an empty list with a 400 rather than passing it to `book_holds()`, which raises `ValueError` (`namespace_claim.py:421`). A booking refused by the claim's own sum invariant is a 507 carrying the per-dimension detail the reply already returns; a `DELETE` of a hold that does not belong to this claim is a 404; a `DELETE` naming nothing is the `exceptions.py:389` case and is a 400. Tests in `shakenfist/tests/test_external_api.py` (find the claim endpoint tests and mirror their fixture shape): booking writes holds and returns them; booking past the claim's limits is a 507 with the dimension named; listing a claim with no holds is `[]` and not a 404; releasing one hold leaves the others; a hold uuid from another claim is a 404; and the three routes are registered. Checks: `tox -epy3`, `tox -eflake8`, `tox -emypy`, then `pre-commit run --all-files` from the repository root. Commit subject: `Book and release shape holds over the API.` |
-| 4b | xhigh | opus | none | **The consuming admission: hold selection, the guard's exclusion, and the move in one statement.** Read `D3` and `D6` in full, `F6`, `F7`, phase 3's `D1` and `D10`, the block comment above `_probe_admission_rows()` (`shakenfist/mariadb.py:30224`) and the `INVARIANT` comment inside `_direct_admit_instance_placement()` before writing a line. `D6` is the specification and its arithmetic is not negotiable: `held_* -= request`, `used_* += request`, `instance_uuid` set, one statement, `used + held` unchanged, and the guard for a consuming create loses its `+ request` term because the room is already booked. Add an optional `hold_uuid` parameter to `_direct_admit_instance_placement()` (`:30468`) and through `_grpc_*` and the public `admit_instance_placement()` (`:31342`), plus the proto field on the admit request (`protos/database.proto`) and `tox -e genprotos` — a new field number, never reusing one. When it is set: inside the transaction, before `_claim_node()` (`:30736`), take the hold with a guarded `UPDATE` on `namespace_claim_holds` whose `WHERE` requires `uuid = <hold>`, `instance_uuid IS NULL`, `node_uuid = <node>` and the three `cpus/memory_mb/disk_gb >= request` tests, setting `instance_uuid` and `updated_at = NOW(6)` (phase 3's `D1` says why `NOW(6)`); a rowcount of zero is the lost race and must abort the transaction with a denial a caller can tell from a capacity denial, because the caller's next move is to fall through to an unheld create rather than to the next node. Then `_claim_node()`'s guard drops `+ cpus`/`+ memory_mb`/`+ disk_gb` from its three allocation clauses and its `SET` gains the matching `held_* - request` beside each `used_* + request`. The demand clause (`_demand_guard_clause()`) is **unchanged** — read `D6`'s third bullet; a hold does not promise demand. Keep the statement order: the holds table is last in phase 3's canonical write order for the whole phase *except* this take, which must precede the node update because the node update's arithmetic depends on it; record that exception in the canonical-order comment at `:32534` with its reason, because a reader who finds a holds write out of order will assume a bug. Do not touch `_claim_capacity_guard()` (`:31711`), the claim branch (`:30660-30692`) or the cluster branch (`:30693-30719`): a hold sits inside `claimed`, so the claim side is correctly blind to it. Also add a `_direct_*` selector for `D3`'s best fit — unconsumed holds of a namespace's active claim, grouped by node, that a request fits within — as its own read function with its own gRPC and public wrappers, because step 4c needs it before it picks a node and the admission transaction is the wrong place to ask. Tests in `shakenfist/tests/test_mariadb_capacity_holds.py` and a live counterpart beside `test_mariadb_capacity_claims_live.py`: `used + held` is identical before and after a consumption, with a hold strictly larger than the instance on every dimension; a consuming create is admitted on a node whose `used + held` already equals its limit; the take's `WHERE` is asserted through `_compiled()` and the dispatching fake connection (`shakenfist/tests/test_mariadb_capacity_admission.py:49` and `:103`), as that suite already asserts the claim `UPDATE`; two concurrent consumptions of one hold admit exactly one (the live test, the only place this is visible); a hold too small on one dimension is not taken; and an unheld create's guard is byte-identical to today's. Read `docs/developer_guide/database_internals.md` for running the live suite — it needs `--serial`. Checks as 4a. Commit subject: `Consume a shape hold in the admission guard.` |
+| 4b | xhigh | opus | none | **The consuming admission: hold selection, the guard's exclusion, and the move in one statement.** Read `D3` and `D6` in full, `F6`, `F7`, phase 3's `D1` and `D10`, the block comment above `_probe_admission_rows()` (`shakenfist/mariadb.py:30224`) and the `INVARIANT` comment inside `_direct_admit_instance_placement()` before writing a line. `D6` is the specification and its arithmetic is not negotiable: `held_* -= request`, `used_* += request`, `instance_uuid` set, one statement, `used + held` unchanged, and the guard for a consuming create loses its `+ request` term because the room is already booked. Add an optional `hold_uuid` parameter to `_direct_admit_instance_placement()` (`:30468`) and through `_grpc_*` and the public `admit_instance_placement()` (`:31342`), plus the proto field on the admit request (`protos/database.proto`) and `tox -e genprotos` — a new field number, never reusing one. When it is set: inside the transaction and **after** the two `scheduler_node_capacity` updates, take the hold with a guarded `UPDATE` on `namespace_claim_holds` whose `WHERE` requires `uuid = <hold>`, `claim_uuid = <the claim this create is charged to>`, `instance_uuid IS NULL`, `node_uuid = <node>` and the three `cpus/memory_mb/disk_gb >= request` tests, setting `instance_uuid` and `updated_at = NOW(6)` (phase 3's `D1` says why `NOW(6)`); a rowcount of zero is the lost race and must abort the transaction with a denial a caller can tell from a capacity denial, because the caller's next move is to fall through to an unheld create rather than to the next node. The `claim_uuid` term is defence in depth: the API layer resolves a reference namespace-scoped, and this tier must not depend on it having done so. Then `_claim_node()`'s guard drops `+ cpus`/`+ memory_mb`/`+ disk_gb` from its three allocation clauses and its `SET` gains the matching `held_* - request` beside each `used_* + request`. The demand clause (`_demand_guard_clause()`) is **unchanged** — read `D6`'s third bullet; a hold does not promise demand. **Keep the canonical write order exactly as it is: the hold take goes last, after both node rows.** An earlier draft of this row said the take must precede the node update because the node update's arithmetic depends on it. Both halves were wrong and the correction is load bearing. There is no data dependency -- the `SET` moves the *request* size, which the caller already knows, and never reads the hold row -- and inverting the order is a deadlock: the canonical order is `cluster_capacity`, `namespace_claims`, `scheduler_node_capacity`, then `namespace_claim_holds` (`shakenfist/mariadb.py:32534-32540`), `_direct_book_claim_holds()` follows it, and a consuming create that took hold rows first would invert the lock order against a concurrent booking on the same claim and node. Lost-race detection is unaffected, because a zero rowcount on a take that runs last still aborts the transaction and rolls the node charge back with it. Add no exception to that comment; the order needs no amendment. Do not touch `_claim_capacity_guard()` (`:31711`), the claim branch (`:30660-30692`) or the cluster branch (`:30693-30719`): a hold sits inside `claimed`, so the claim side is correctly blind to it. Also add a `_direct_*` selector for `D3`'s best fit — unconsumed holds of a namespace's active claim, grouped by node, that a request fits within — as its own read function with its own gRPC and public wrappers, because step 4c needs it before it picks a node and the admission transaction is the wrong place to ask. Tests in `shakenfist/tests/test_mariadb_capacity_holds.py` and a live counterpart beside `test_mariadb_capacity_claims_live.py`: `used + held` is identical before and after a consumption, with a hold strictly larger than the instance on every dimension; a consuming create is admitted on a node whose `used + held` already equals its limit; the take's `WHERE` is asserted through `_compiled()` and the dispatching fake connection (`shakenfist/tests/test_mariadb_capacity_admission.py:49` and `:103`), as that suite already asserts the claim `UPDATE`; two concurrent consumptions of one hold admit exactly one (the live test, the only place this is visible); a hold too small on one dimension is not taken; and an unheld create's guard is byte-identical to today's. Read `docs/developer_guide/database_internals.md` for running the live suite — it needs `--serial`. Checks as 4a. Commit subject: `Consume a shape hold in the admission guard.` |
 | 4c | xhigh | opus | none | **The create path: resolve holds, reorder candidates, thread the consumption.** Read `D2`, `D3`, `F3` and `F10`. In `shakenfist/instance.py`, `place_on_candidates()` (`:1605`) gains the hold resolution: with the candidate list in hand and before the walk, read the namespace's unconsumed holds grouped by node (4b's selector), pick each candidate's best-fit hold by `D3`'s comparator, and build the reordered list — hold-bearing candidates first in their existing order, then the rest in theirs. Then `place_instance()` (`:1427`) and `_admit_placement()` (`:1250`) carry the chosen hold uuid for the candidate being tried, and a lost-race denial from 4b falls through to **the same candidate again without a hold** before moving to the next, because a node that had a hold for this create may still have ordinary room. Read `place_on_candidates()`'s docstring in full first: it documents the demand re-walk, and the note that "Only `self.place_instance()` is read from `self` here, which a preflight test double relies on" is a constraint this step must not break — the resolution must therefore take the namespace and the shape as arguments rather than reading more attributes off `self`. A namespace with no active claim does not read holds at all; a namespace with an active claim and no unconsumed holds gets the candidate list unchanged, and that is asserted rather than assumed. Record the consumed hold's uuid on the instance where the placement is recorded, in the `placement` attribute dict beside `node` (`:1462-1479`), so a reader of an instance can see which hold it took; it is written in the same `_admit_placement()` reply handling that already events the admission. Then the second placement walk: `shakenfist/operations/node_inst_netdesc_op.py`'s preflight re-run (`:302` is its refusal) goes through `place_on_candidates()` too, so it inherits the resolution for free — confirm that by reading it, and if it does not, say so rather than changing it. Tests in `shakenfist/tests/test_instance.py` and `test_scheduler.py`: a create in a namespace with a matching hold on the third-ranked candidate is placed there; the same create with no holds is placed on the first; a namespace with no holds gets an identical candidate list (assert the list, not the outcome); a create larger than every hold is placed as an unheld create and consumes nothing; a hold taken by a concurrent create makes this create retry the same node unheld; and the preflight walk honours a hold. Checks as 4a. Commit subject: `Consume shape holds on the create path.` |
 | 4d | high | opus | none | **The explicit hold reference on `POST /instances`.** Read `D5` and phase 0's `D7`'s *Consumption edges*. Add one optional body parameter `hold` to the create handler in `shakenfist/external_api/instance.py`, as one more block in the chain of handler guards the handler already is (`:745-757` region — read `docs/developer_guide/writing_an_endpoint.md` on where a body-key guard belongs), answered **before** `Instance.new()` so a refused reference creates nothing. Resolve it namespace-scoped against the namespace's active claim: not a hold of this namespace's claim is a 404 whose body names neither the owner nor whether the uuid exists, for `arg_is_claim_ref()`'s stated reason (`shakenfist/external_api/auth.py:2261`). A hold that exists but cannot be honoured is a 409 carrying `D5`'s token in its own `reason` key: `consumed` (its `instance_uuid` is set), `displaced` (`node_uuid` is NULL), `too_small` (the request exceeds it on a dimension), `node_not_a_candidate` (its node is not in the candidate list this create built). Do not mint `affinity` or `expired` — `D5` says why for each. A reference that resolves pins the walk to that hold's node and that hold alone: no implicit fallback, no other candidate, and a capacity refusal there is the ordinary refusal that node would give. Tests in `test_external_api.py` and `test_instance.py`: each of the four 409 tokens; the 404 for another namespace's hold, asserted on the body text as well as the status; a resolvable reference places on the hold's node and consumes it; a reference whose node the filters dropped is `node_not_a_candidate` and not a 507; and a create with no `hold` key behaves exactly as today. Checks as 4a. Commit subject: `Take a named shape hold on instance create.` |
 | 4e | high | opus | none | **The hold comes back when its instance goes, and travels when it moves.** Read `D6`'s third and fourth bullets and phase 0's `D7`'s *Rejected: release the hold when its instance is deleted* — the hold row is **not** deleted here, it returns to unconsumed on the node the instance was last on. In `_direct_release_instance_placement()` (`shakenfist/mariadb.py:30934`), inside the existing transaction and after the node decrement, clear the consuming instance's hold: `instance_uuid = NULL`, `updated_at = NOW(6)`, and `held_* += request` on that node to restore the hold's full contribution, floored with `_floored_node_decrement()`'s form (`:30037`) on the `used_*` side as it already is. Read that function's idempotency paragraph: the hold clear has to be idempotent in the same way, because the instance_location rows are the record of what is charged and a second release must touch no counter. For a move, `_direct_admit_instance_placement()` with `old_node_uuid` set carries the hold's `node_uuid` to the new node and moves its residue with the `used_*` transfer — one more statement in the pair of node updates that already run in uuid order (`:30728-30735`), under the same ordering discipline and for the same deadlock reason. Report what moved in the reply so the caller can event it, never eventing from sf-database. Tests in `test_mariadb_capacity_holds.py` and live: deleting a held instance leaves `used + held` unchanged on its node and the hold unconsumed and still booked there, with a hold strictly larger than the instance; a second release changes nothing; a delete-then-recreate in the same namespace takes the same hold back (this is the case three `G2` callers depend on, so assert it end to end); a move carries the booking and leaves neither node double-charged; and a reconcile pass after each of those agrees with the counters. Checks as 4a. Commit subject: `Return a shape hold when its instance is deleted.` |
@@ -844,6 +879,87 @@ expensive to redo:
 - **Before step `4g` writes the re-placement**, state the order the
   re-bookings are applied in, how the free figures are recomputed
   between them, and what the reply carries per hold — and wait.
+
+## Execution notes
+
+**2026-11-28 (AEDT).** The back brief was answered before step 4a
+ran, and all three answers are recorded here because later steps
+depend on them.
+
+- **The live MariaDB suite runs against both servers**, as phase 3
+  did: 11.8.9 with `innodb_snapshot_isolation` ON and 10.11.19 with
+  it OFF. Both were started as throwaway containers
+  (`sf-mariadb-118` on port 13318, `sf-mariadb-1011` on 13311) and
+  `mysqlclient` 2.3.2 was installed into the worktree's
+  `.tox/py3`. **Baseline taken before any step ran**, which is
+  what lets a later failure be attributed to this phase rather
+  than inherited: 260 live tests passed with zero skips on each
+  server. The selector is
+  `shakenfist\.tests\.test_mariadb_.*_live\.`, quoted with the
+  count because phase 3's notes record that the number alone does
+  not say what was counted -- dropping the trailing dot picks up
+  five tests in other modules.
+- **All three back-brief gates are honoured.** The management
+  session states the design and waits before 4b, 4c and 4g.
+- **This session has permission to push and open the pull
+  request** when the definition of done has been run, so it does
+  not ask again at the end.
+
+**Steps run strictly in sequence**, as the step plan requires. No
+two steps were run in parallel at any point.
+
+**Step 4a: the wire vocabulary in `D1` was wrong, and the step was
+right to depart from it.** `D1` named `{cpus, memory_mb, disk_gb}`
+as the booking body. That is the dict `book_holds()` takes, not a
+wire shape: `SHAPESPEC_SCHEMA` already publishes `cpus`, `memory`
+and `disk`/`disk_spec` for the placement query, its comment says
+those keys were chosen because "the claim verbs will publish the
+same vocabulary", and its `additionalProperties: False` exists
+specifically to answer "the human who typed `memory_mb`" with an
+error. Following `D1` literally would have published that typo as
+the contract and broken `G1`, the requirement `D1` cites. `D1` is
+corrected at its own site rather than only noted here. Two
+consequences of sharing the schema were accepted with it: `count`
+is honoured, and `affinity` is refused with a 400 rather than
+ignored, which phase 0's `D7` requires and which the published
+spec documents in both the parameter and the 400 so the contract
+does not overstate what it takes.
+
+**Step 4a: three refusal paths were added that the row did not
+name, all three on phase 3's own instruction.**
+`NamespaceClaim.book_holds()`'s docstring says its two refusal
+reasons are absent from the API's claim refusal table "because
+nothing a REST caller can reach books a hold yet; whatever adds
+that route adds them there too", and that a scheduling refusal is
+"deliberately not translated here" because a caller needs the
+stage and the refused shape's index. So `claim_capacity` and
+`node_capacity` joined `CLAIM_REFUSAL_STATUS` as 507s, and the
+scheduler's exception is translated with `capacity_error()`.
+Without the third an unplaceable booking would have been a 500.
+One wart is created and belongs to phase 5: this endpoint now has
+two shapes of 507, one carrying `stage`/`transient` and one not,
+which is `F4`'s gap seen from a new angle.
+
+**Step 4a also joined three censuses**, which are guards rather
+than incidental test edits: `test_openapi_spec.py`'s
+`STRUCTURED_PARAMETERS`, `test_parameter_declarations.py`'s pinned
+count of handlers behind `caller_is_admin` (29 to 32, three new
+handlers), and `test_required_sweep.py`'s census (76 to 77, the
+one new required body parameter) with a `seed_namespace_claim()`
+fixture. The management session checked the arithmetic of each
+rather than taking the new numbers on trust.
+
+**The 4b row carried a deadlock, found at its gate and fixed
+before the step ran.** The row said the hold take must precede the
+node update "because the node update's arithmetic depends on it".
+It does not -- the `SET` moves the request size, which the caller
+already has -- and taking hold rows before `scheduler_node_capacity`
+inverts the canonical lock order against a concurrent booking,
+which takes the capacity row first and the hold row last. Two such
+transactions on the same claim and node could then deadlock. The
+row now says the take goes last, which costs nothing: a zero
+rowcount still aborts the transaction and rolls back the node
+charge. This is the gate earning its place in the plan.
 
 ## Results
 
