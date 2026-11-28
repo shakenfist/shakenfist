@@ -455,6 +455,10 @@ service DatabaseService {
   // counters back.
   rpc BookNamespaceClaimHolds (BookNamespaceClaimHoldsRequest) returns (BookNamespaceClaimHoldsReply) {}
   rpc GetNamespaceClaimHolds (GetNamespaceClaimHoldsRequest) returns (GetNamespaceClaimHoldsReply) {}
+  // Which of a namespace's bookings a create could draw on, asked by
+  // the create before it chooses a node. A read rather than part of
+  // the admission, because the admission is told which node to charge.
+  rpc GetConsumableNamespaceClaimHolds (GetConsumableNamespaceClaimHoldsRequest) returns (GetConsumableNamespaceClaimHoldsReply) {}
   rpc ReleaseNamespaceClaimHolds (ReleaseNamespaceClaimHoldsRequest) returns (ReleaseNamespaceClaimHoldsReply) {}
 }
 
@@ -3000,6 +3004,19 @@ message AdmitInstancePlacementRequest {
   // The JSON written to instance_attributes.placement, masked to that
   // one column exactly as the generic attribute write path does.
   string placement_json = 11;
+  // A shape the namespace's claim has already booked on node_uuid,
+  // which this placement is consuming; empty for an ordinary create.
+  // The room moves from the node's held_* counters to its used_* ones
+  // and the hold row records the consuming instance, in the same
+  // transaction, so the node's total charge does not change. A
+  // consuming placement is therefore not refusable by an allocation
+  // dimension on that node -- the room was booked -- while the demand
+  // clause still applies, because a booking promises room and says
+  // nothing about load. A reply with failing_stage 'hold' means the
+  // shape was gone (taken, moved to another node, shrunk below this
+  // request, or released with its claim): not a capacity refusal, and
+  // the caller's next move is this same node with no hold.
+  string hold_uuid = 12;
 }
 
 // One dimension's numbers at the moment a guard refused, assembled from
@@ -3079,7 +3096,12 @@ message AdmitInstancePlacementReply {
   // subtracting cleanly -- a release racing the reconciler. The
   // counters are still correct after the next reconcile pass.
   bool clamped = 5;
-  string failing_stage = 6;   // '', 'cluster', 'claim' or 'node'
+  // '', 'cluster', 'claim', 'node' or 'hold'. The first four are
+  // capacity refusals and the caller walks to its next candidate.
+  // 'hold' is not a capacity refusal at all and carries no dimensions:
+  // the shape this create was told to consume was gone, and the
+  // caller's next move is the same node with no hold.
+  string failing_stage = 6;
   repeated CapacityDimensionDetail dimensions = 7;
   // The target node's counters after a successful admission, read back
   // by PK SELECT inside the transaction (MariaDB has no UPDATE ...
@@ -3461,6 +3483,32 @@ message GetNamespaceClaimHoldsRequest {
 }
 
 message GetNamespaceClaimHoldsReply {
+  repeated NamespaceClaimHold holds = 1;
+}
+
+// Which of a namespace's booked shapes a create could consume: the
+// unconsumed holds of its active claim, on the nodes the scheduler has
+// already shortlisted, that the create fits inside on all three
+// dimensions. Every test is pushed into SQL rather than sieved by the
+// caller, which is what keeps a fleet's bookings off the wire on every
+// create.
+message GetConsumableNamespaceClaimHoldsRequest {
+  string namespace = 1;
+  // The candidate nodes, dashed uuid form. Restricting the answer to
+  // the shortlist is what makes a held create obey the filters an
+  // unheld one obeys: every node in it has already satisfied the
+  // create's hard affinity and the live pre-filters.
+  repeated string node_uuids = 2;
+  int64 cpus = 3;
+  int64 memory_mb = 4;
+  int64 disk_gb = 5;          // Virtual size summed from disk_spec
+}
+
+// Smallest first by memory, then vCPUs, then disk, then oldest by
+// created_at, then by uuid, so the first row for a node is that node's
+// best fit and the caller needs no second sort. Empty means this create
+// is an unheld one, which is the answer for most creates.
+message GetConsumableNamespaceClaimHoldsReply {
   repeated NamespaceClaimHold holds = 1;
 }
 

@@ -832,6 +832,135 @@ class ReadClaimHoldsTestCase(_HoldMixin, base.ShakenFistTestCase):
                 mariadb._direct_get_namespace_claim_holds, str(CLAIM1))
 
 
+class ConsumableHoldReadTestCase(_HoldMixin, base.ShakenFistTestCase):
+    """The read a create makes before it chooses a node.
+
+    Every test the best-fit rule makes is pushed into SQL, so the
+    assertions here are about the statement rather than about a sieve in
+    Python. Which holds actually come back against a real server, and in
+    which order, is test_mariadb_capacity_holds_live.py's.
+    """
+
+    def _call(self, **kwargs):
+        args = {'namespace': 'ci-1', 'node_uuids': [str(NODE1), str(NODE2)],
+                'cpus': 2, 'memory_mb': 2048, 'disk_gb': 20}
+        args.update(kwargs)
+        return mariadb._direct_get_consumable_claim_holds(**args)
+
+    def _hold_select(self, router):
+        return [stmt for text, stmt in router.executed
+                if text.startswith('SELECT')
+                and 'FROM namespace_claim_holds' in text][0]
+
+    def test_the_read_is_scoped_to_the_namespaces_active_claim(self):
+        # A hold belongs to a claim, and the claim is resolved from the
+        # namespace rather than taken from the caller: a create asks
+        # "what has my namespace booked", never "is this hold mine".
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        holds = self._run(router)
+
+        self.assertEqual(1, len(holds))
+        where = ' '.join(_compiled(self._hold_select(router))[0].split())
+        self.assertIn('namespace_claim_holds.claim_uuid = %s', where)
+        claim_selects = [text for text, _ in router.executed
+                         if text.startswith('SELECT')
+                         and 'FROM namespace_claims' in text]
+        self.assertEqual(1, len(claim_selects))
+        self.assertIn('namespace_claims.state = %s', claim_selects[0])
+
+    def test_only_unconsumed_holds_are_offered(self):
+        # A hold whose instance_uuid is set has had its room moved into
+        # used_* already. Offering it again would consume one booking
+        # twice.
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        self._run(router)
+        self.assertIn(
+            'namespace_claim_holds.instance_uuid IS NULL',
+            _compiled(self._hold_select(router))[0])
+
+    def test_the_candidate_list_is_an_in_clause_and_not_a_sieve(self):
+        # Restricting to the candidates in SQL is what makes a held
+        # create obey the filters an unheld one obeys: every node in
+        # that list has already satisfied the create's hard affinity and
+        # the live pre-filters, so a second evaluation of either is
+        # neither needed nor wanted.
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        self._run(router)
+        text, params = _compiled(self._hold_select(router))
+        self.assertIn('namespace_claim_holds.node_uuid IN', text)
+        named = [v for v in params.values() if isinstance(v, (list, tuple))]
+        self.assertEqual([[NODE1, NODE2]], named)
+
+    def test_the_request_must_fit_on_all_three_dimensions(self):
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        self._run(router)
+        where = ' '.join(_compiled(self._hold_select(router))[0].split())
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(f'namespace_claim_holds.{dimension} >= %s', where)
+
+    def test_the_order_is_best_fit_then_oldest_then_uuid(self):
+        # Smallest by memory, then vCPUs, then disk, so the first row
+        # for a node is that node's best fit and the larger bookings are
+        # left for the larger creates they were taken for. Oldest-first
+        # mirrors the shrink rule's newest-first, so one ordering key
+        # governs both ends of a hold's life; the uuid is only reached
+        # when two bookings share a microsecond.
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        self._run(router)
+        text, _ = _compiled(self._hold_select(router))
+        self.assertIn(
+            'ORDER BY namespace_claim_holds.memory_mb, '
+            'namespace_claim_holds.cpus, namespace_claim_holds.disk_gb, '
+            'namespace_claim_holds.created_at, namespace_claim_holds.uuid',
+            ' '.join(text.split()))
+
+    def test_a_namespace_with_no_active_claim_reads_no_holds(self):
+        # What this feature costs a namespace which does not use it has
+        # to be one indexed claim read and nothing more.
+        router = _HoldRouter(claim=None)
+        self.assertEqual([], self._run(router))
+        self.assertEqual([], [text for text, _ in router.executed
+                              if 'namespace_claim_holds' in text])
+
+    def test_an_empty_candidate_list_opens_no_connection(self):
+        router = _HoldRouter()
+        self.assertEqual([], self._run(router, node_uuids=[]))
+        self.assertEqual([], router.executed)
+
+    def test_a_malformed_candidate_is_skipped_rather_than_fatal(self):
+        # A candidate list is node uuids by construction, so this is a
+        # programming error. The worst a skip can cost is a create that
+        # is unheld when it could have been held; refusing the create
+        # outright would be a worse answer to the same defect.
+        router = _HoldRouter(hold_rows=[_hold_row()])
+        self.assertEqual(
+            1, len(self._run(router, node_uuids=['nope', str(NODE1)])))
+        _, params = _compiled(self._hold_select(router))
+        named = [v for v in params.values() if isinstance(v, (list, tuple))]
+        self.assertEqual([[NODE1]], named)
+
+    def test_every_candidate_malformed_reads_as_unheld(self):
+        router = _HoldRouter()
+        self.assertEqual([], self._run(router, node_uuids=['nope']))
+        self.assertEqual([], router.executed)
+
+    def test_a_failed_read_raises_rather_than_reading_as_empty(self):
+        # An empty list has to mean "nothing to consume". A create that
+        # read a database blip as that would quietly stop honouring its
+        # namespace's bookings, which is the one failure a hold exists
+        # to prevent.
+        engine = mock.MagicMock()
+        engine.connect.return_value.__enter__.return_value.execute \
+            .side_effect = OperationalError(
+                'stmt', {}, Exception(2006, 'server has gone away'))
+        with mock.patch('shakenfist.mariadb._get_engine',
+                        return_value=engine):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_get_consumable_claim_holds,
+                'ci-1', [str(NODE1)], 2, 2048, 20)
+
+
 class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
     """The client side of the two hold RPCs this step implements."""
 
@@ -914,6 +1043,49 @@ class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_get_namespace_claim_holds, str(CLAIM1))
 
+    def test_the_consumable_read_sends_the_shape_and_the_candidates(self):
+        self.stub.GetConsumableNamespaceClaimHolds.return_value = \
+            database_pb2.GetConsumableNamespaceClaimHoldsReply(holds=[
+                database_pb2.NamespaceClaimHold(
+                    uuid=str(HOLD1), claim_uuid=str(CLAIM1),
+                    namespace='ci-1', cpus=4, memory_mb=4096, disk_gb=40,
+                    node_uuid=str(NODE1))])
+
+        [hold] = mariadb._grpc_get_consumable_claim_holds(
+            'ci-1', [str(NODE1), str(NODE2)], 2, 2048, 20)
+
+        self.assertEqual(str(HOLD1), hold['uuid'])
+        self.assertEqual('', hold['instance_uuid'])
+        request = self.stub.GetConsumableNamespaceClaimHolds.call_args[0][0]
+        self.assertEqual('ci-1', request.namespace)
+        self.assertEqual([str(NODE1), str(NODE2)], list(request.node_uuids))
+        self.assertEqual((2, 2048, 20), (request.cpus, request.memory_mb,
+                                         request.disk_gb))
+
+    def test_the_consumable_read_takes_the_bounded_budget(self):
+        # It runs on the instance-create hot path with a user waiting
+        # behind it, so it gets the same budget the admission it
+        # precedes gets rather than the default worst case.
+        with mock.patch('shakenfist.mariadb._grpc_call') as called:
+            called.return_value = \
+                database_pb2.GetConsumableNamespaceClaimHoldsReply()
+            mariadb._grpc_get_consumable_claim_holds(
+                'ci-1', [str(NODE1)], 2, 2048, 20)
+        self.assertEqual(
+            mariadb.BOUNDED_QUERY_TIMEOUT, called.call_args[1]['timeout'])
+        self.assertEqual(1, called.call_args[1]['max_slow_failures'])
+
+    def test_a_failed_consumable_read_raises(self):
+        # Same convention, and here the cost of getting it wrong is a
+        # create that silently stops honouring its namespace's
+        # bookings.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=grpc.RpcError()):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._grpc_get_consumable_claim_holds,
+                'ci-1', [str(NODE1)], 2, 2048, 20)
+
 
 class HoldPublicDispatchTestCase(base.ShakenFistTestCase):
     """The public wrappers pick a tier and change nothing else."""
@@ -953,6 +1125,26 @@ class HoldPublicDispatchTestCase(base.ShakenFistTestCase):
             self.assertEqual(
                 ['direct'], mariadb.get_namespace_claim_holds('c'))
         listed.assert_called_once_with('c')
+
+    def test_the_consumable_read_dispatches_to_grpc(self):
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=True), \
+                mock.patch(
+                    'shakenfist.mariadb._grpc_get_consumable_claim_holds',
+                    return_value=['grpc']) as read:
+            self.assertEqual(['grpc'], mariadb.get_consumable_claim_holds(
+                'ci-1', ['n'], 2, 2048, 20))
+        read.assert_called_once_with('ci-1', ['n'], 2, 2048, 20)
+
+    def test_the_consumable_read_dispatches_direct_otherwise(self):
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=False), \
+                mock.patch(
+                    'shakenfist.mariadb._direct_get_consumable_claim_holds',
+                    return_value=['direct']) as read:
+            self.assertEqual(['direct'], mariadb.get_consumable_claim_holds(
+                'ci-1', ['n'], 2, 2048, 20))
+        read.assert_called_once_with('ci-1', ['n'], 2, 2048, 20)
 
 
 class HoldServicerTestCase(base.ShakenFistTestCase):
@@ -1012,6 +1204,47 @@ class HoldServicerTestCase(base.ShakenFistTestCase):
             reply = self.service.GetNamespaceClaimHolds(
                 database_pb2.GetNamespaceClaimHoldsRequest(
                     claim_uuid=str(CLAIM1)), self.context)
+        self.assertEqual([], list(reply.holds))
+        self.context.set_code.assert_called_once_with(
+            grpc.StatusCode.INTERNAL)
+
+    def test_the_consumable_read_is_served_from_the_direct_read(self):
+        with mock.patch(
+                'shakenfist.mariadb._direct_get_consumable_claim_holds',
+                return_value=[self._hold()]) as read:
+            reply = self.service.GetConsumableNamespaceClaimHolds(
+                database_pb2.GetConsumableNamespaceClaimHoldsRequest(
+                    namespace='ci-1', node_uuids=[str(NODE1), str(NODE2)],
+                    cpus=2, memory_mb=2048, disk_gb=20), self.context)
+        self.assertEqual(str(HOLD1), reply.holds[0].uuid)
+        read.assert_called_once_with(
+            'ci-1', [str(NODE1), str(NODE2)], 2, 2048, 20)
+
+    def test_every_hold_rpc_has_a_prometheus_counter(self):
+        # The Monitor's counter list is a hand-maintained enumeration,
+        # so a new RPC silently loses its metric unless it is
+        # registered: the RPC works and the operator has no way to see
+        # it being used.
+        with mock.patch.object(database_main.daemon.WorkerPoolDaemon,
+                               '__init__', return_value=None), \
+                mock.patch.object(database_main, 'start_http_server'), \
+                mock.patch.object(database_main, 'Gauge'), \
+                mock.patch.object(database_main, 'Counter'):
+            monitor = database_main.Monitor('test')
+        for name in ('book_namespace_claim_holds',
+                     'get_namespace_claim_holds',
+                     'get_consumable_namespace_claim_holds',
+                     'release_namespace_claim_holds'):
+            self.assertIn(name, monitor.counters)
+
+    def test_a_failed_consumable_read_sets_internal(self):
+        with mock.patch(
+                'shakenfist.mariadb._direct_get_consumable_claim_holds',
+                side_effect=exceptions.DatabaseUnavailable('down')):
+            reply = self.service.GetConsumableNamespaceClaimHolds(
+                database_pb2.GetConsumableNamespaceClaimHoldsRequest(
+                    namespace='ci-1', node_uuids=[str(NODE1)],
+                    cpus=2, memory_mb=2048, disk_gb=20), self.context)
         self.assertEqual([], list(reply.holds))
         self.context.set_code.assert_called_once_with(
             grpc.StatusCode.INTERNAL)

@@ -471,6 +471,11 @@ class DatabaseServiceStub:
     counters back.
     """
     GetNamespaceClaimHolds: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetNamespaceClaimHoldsRequest, _database_pb2.GetNamespaceClaimHoldsReply]
+    GetConsumableNamespaceClaimHolds: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetConsumableNamespaceClaimHoldsRequest, _database_pb2.GetConsumableNamespaceClaimHoldsReply]
+    """Which of a namespace's bookings a create could draw on, asked by
+    the create before it chooses a node. A read rather than part of
+    the admission, because the admission is told which node to charge.
+    """
     ReleaseNamespaceClaimHolds: _grpc.UnaryUnaryMultiCallable[_database_pb2.ReleaseNamespaceClaimHoldsRequest, _database_pb2.ReleaseNamespaceClaimHoldsReply]
 
 @_typing.type_check_only
@@ -916,6 +921,11 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     counters back.
     """
     GetNamespaceClaimHolds: _aio.UnaryUnaryMultiCallable[_database_pb2.GetNamespaceClaimHoldsRequest, _database_pb2.GetNamespaceClaimHoldsReply]  # type: ignore[assignment]
+    GetConsumableNamespaceClaimHolds: _aio.UnaryUnaryMultiCallable[_database_pb2.GetConsumableNamespaceClaimHoldsRequest, _database_pb2.GetConsumableNamespaceClaimHoldsReply]  # type: ignore[assignment]
+    """Which of a namespace's bookings a create could draw on, asked by
+    the create before it chooses a node. A read rather than part of
+    the admission, because the admission is told which node to charge.
+    """
     ReleaseNamespaceClaimHolds: _aio.UnaryUnaryMultiCallable[_database_pb2.ReleaseNamespaceClaimHoldsRequest, _database_pb2.ReleaseNamespaceClaimHoldsReply]  # type: ignore[assignment]
 
 class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -2804,6 +2814,17 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _database_pb2.GetNamespaceClaimHoldsRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_database_pb2.GetNamespaceClaimHoldsReply, _abc.Awaitable[_database_pb2.GetNamespaceClaimHoldsReply]]: ...
+
+    @_abc_1.abstractmethod
+    def GetConsumableNamespaceClaimHolds(
+        self,
+        request: _database_pb2.GetConsumableNamespaceClaimHoldsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetConsumableNamespaceClaimHoldsReply, _abc.Awaitable[_database_pb2.GetConsumableNamespaceClaimHoldsReply]]:
+        """Which of a namespace's bookings a create could draw on, asked by
+        the create before it chooses a node. A read rather than part of
+        the admission, because the admission is told which node to charge.
+        """
 
     @_abc_1.abstractmethod
     def ReleaseNamespaceClaimHolds(

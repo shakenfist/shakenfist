@@ -2986,7 +2986,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 request.instance_uuid, request.namespace, request.node_uuid,
                 request.old_node_uuid, request.cpus, request.memory_mb,
                 request.disk_gb, request.demand_add, request.target_load,
-                request.enforce, request.placement_json)
+                request.enforce, request.placement_json, request.hold_uuid)
             if result['unguarded']:
                 # An admission with no capacity row to guard it.
                 # Counted separately so the soak can tell a guard which
@@ -3382,6 +3382,33 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             context.set_code(grpc.StatusCode.INTERNAL)
             context.set_details(_rpc_error('GetNamespaceClaimHolds'))
             return database_pb2.GetNamespaceClaimHoldsReply()
+
+    def GetConsumableNamespaceClaimHolds(
+        self,
+        request: database_pb2.GetConsumableNamespaceClaimHoldsRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetConsumableNamespaceClaimHoldsReply:
+        """List the holds a create of this shape could consume."""
+        try:
+            self.monitor.counters[
+                'get_consumable_namespace_claim_holds'].inc()
+            return database_pb2.GetConsumableNamespaceClaimHoldsReply(holds=[
+                self._hold_message(hold)
+                for hold in mariadb._direct_get_consumable_claim_holds(
+                    request.namespace, list(request.node_uuids),
+                    request.cpus, request.memory_mb, request.disk_gb)])
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetConsumableNamespaceClaimHolds failed', e)
+            # INTERNAL rather than an empty reply, for the reason the
+            # listing above sets it: a reply whose only payload is a
+            # repeated field cannot say "the read failed", and a create
+            # which read that as "nothing to consume" would quietly stop
+            # honouring its namespace's bookings.
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(
+                _rpc_error('GetConsumableNamespaceClaimHolds'))
+            return database_pb2.GetConsumableNamespaceClaimHoldsReply()
 
     def ReleaseNamespaceClaimHolds(
         self,
@@ -7202,6 +7229,7 @@ class Monitor(daemon.WorkerPoolDaemon):
             'delete_namespace_claim',
             # MariaDB namespace claim hold operations
             'book_namespace_claim_holds', 'get_namespace_claim_holds',
+            'get_consumable_namespace_claim_holds',
             'release_namespace_claim_holds',
         ]
         for op in operations:

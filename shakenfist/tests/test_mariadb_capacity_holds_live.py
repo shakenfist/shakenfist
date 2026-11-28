@@ -43,6 +43,7 @@ run serially -- ``stestr run --serial``, as CI does.
 """
 
 import functools
+import json
 import os
 import sys
 import threading
@@ -72,6 +73,9 @@ TEST_TABLES = [
     'object_references',
     'object_states',
     'instances',
+    # Consumption runs a real admission, which writes the placement
+    # attribute in the same transaction that takes the hold.
+    'instance_attributes',
     'nodes',
     'schema_versions',
 ]
@@ -79,6 +83,10 @@ TEST_TABLES = [
 # How many holders race for the last room in the claim.
 RACE_THREADS = 8
 RACE_ROUNDS = 5
+
+# How many creates race for one hold.
+CONSUME_THREADS = 4
+CONSUME_ROUNDS = 5
 
 
 class _LiveHoldFixture(base.ShakenFistTestCase):
@@ -114,6 +122,7 @@ class _LiveHoldFixture(base.ShakenFistTestCase):
                        mariadb._ensure_object_references_schema,
                        mariadb._ensure_nodes_schema,
                        mariadb._ensure_instances_schema,
+                       mariadb._ensure_instance_attributes_schema,
                        mariadb._ensure_node_metrics_schema,
                        mariadb._ensure_scheduler_node_capacity_schema,
                        mariadb._ensure_namespace_claims_schema,
@@ -297,6 +306,61 @@ class _LiveHoldFixture(base.ShakenFistTestCase):
         return mariadb._direct_update_namespace_claim(
             claim_uuid, fields, limits.get('cpus', 0),
             limits.get('memory_mb', 0), limits.get('disk_gb', 0), 0)
+
+    # ------------------------------------------------------------------
+    # Consumption
+    # ------------------------------------------------------------------
+
+    def _add_instance(self, namespace='ci-1', cpus=2, memory_mb=2048,
+                      disk_gb=20):
+        """An instance row and its attribute row, ready to be placed.
+
+        The admission writes the placement attribute in the same
+        transaction that takes the hold, so an instance with no
+        attribute row aborts the transaction before the arithmetic is
+        visible.
+        """
+        instance = uuid4()
+        with self.engine.connect() as conn:
+            self._insert(conn, mariadb._get_instances_table(), uuid=instance,
+                         cpus=cpus, memory=memory_mb,
+                         disk_spec=json.dumps([{'size': disk_gb}]),
+                         namespace=namespace, name=str(instance)[:8])
+            self._insert(conn, mariadb._get_instance_attributes_table(),
+                         uuid=instance, placement=json.dumps(None))
+            conn.commit()
+        return instance
+
+    def _admit(self, node, instance, hold='', namespace='ci-1', cpus=2,
+               memory_mb=2048, disk_gb=20, target_load=2.5, enforce=True):
+        return mariadb._direct_admit_instance_placement(
+            str(instance), namespace, str(node), '', cpus, memory_mb,
+            disk_gb, cpus * 0.5, target_load, enforce,
+            json.dumps({'node': str(node), 'placement_attempts': 1}),
+            str(hold) if hold else '')
+
+    def _charge(self, node):
+        """``(used + held)`` per dimension on a node, which must not move."""
+        row = self._node_row(node)
+        return {
+            'cpus': int(row.used_cpus) + int(row.held_cpus),
+            'memory_mb': int(row.used_memory_mb) + int(row.held_memory_mb),
+            'disk_gb': int(row.used_disk_gb) + int(row.held_disk_gb),
+        }
+
+    def _hold_row(self, hold_uuid):
+        table = mariadb._get_namespace_claim_holds_table()
+        with self.engine.connect() as conn:
+            return conn.execute(sa.select(table).where(
+                table.c.uuid == UUID(str(hold_uuid)))).first()
+
+    def _set_node_used(self, node, **used):
+        """Charge a node's used_* counters as placements would."""
+        table = mariadb._get_scheduler_node_capacity_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(table).where(
+                table.c.node_uuid == node).values(**used))
+            conn.commit()
 
     def _report(self, label, text):
         self.addDetail(label, content.text_content(text))
@@ -665,6 +729,528 @@ class HoldBookingLiveTestCase(_LiveHoldFixture):
             str(claim_uuid), 'ci-1', 16, 16384, 200, 3600)
 
         self.assertTrue(result['created'], result['error'])
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class HoldConsumptionLiveTestCase(_LiveHoldFixture):
+    """A real create drawing on a real booking, where the guards bind.
+
+    The unit suite can only assert the shape of the statements. The
+    whole point of consumption is an arithmetic identity -- a node's
+    used_* + held_* is the same number after a consuming create as
+    before it -- and the point of the guard change is that a node whose
+    counters exactly fill its limits still admits the create its holder
+    booked room for. Neither is visible without real columns to move.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def _book_one(self, claim, node, cpus=4, memory_mb=4096, disk_gb=40):
+        result = self._book(claim, [
+            self._shape(node, cpus=cpus, memory_mb=memory_mb,
+                        disk_gb=disk_gb)])
+        self.assertTrue(result['booked'],
+                        f'{result["error"]} {result["refused_reason"]}')
+        return result['holds'][0]['uuid']
+
+    def test_used_plus_held_is_unchanged_by_a_consumption(self):
+        # The identity the whole feature turns on, with a hold strictly
+        # larger than the instance on every dimension -- the case the
+        # arithmetic is easy to get wrong in, because the amount that
+        # leaves held_* is the request and not the booking.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        instance = self._add_instance(cpus=2, memory_mb=2048, disk_gb=20)
+
+        before = self._charge(node)
+        result = self._admit(node, instance, hold=hold)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        self.assertEqual(before, self._charge(node))
+
+        # And the two counters really did move, in opposite directions:
+        # an identity that held because nothing moved would be no test
+        # at all.
+        row = self._node_row(node)
+        self.assertEqual((2, 2048, 20), (int(row.used_cpus),
+                                         int(row.used_memory_mb),
+                                         int(row.used_disk_gb)))
+        self.assertEqual((6, 6144, 60), (int(row.held_cpus),
+                                         int(row.held_memory_mb),
+                                         int(row.held_disk_gb)))
+
+    def test_the_hold_row_records_the_instance_and_keeps_its_size(self):
+        # The row is the ground truth the reconciler folds, and its
+        # residue is size less the consuming instance's request. A take
+        # that shrank the row would make the fold compute that residue
+        # twice.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        instance = self._add_instance()
+
+        self.assertTrue(self._admit(node, instance, hold=hold)['admitted'])
+
+        row = self._hold_row(hold)
+        self.assertEqual(str(instance), str(row.instance_uuid))
+        self.assertEqual((8, 8192, 80), (int(row.cpus), int(row.memory_mb),
+                                         int(row.disk_gb)))
+        self.assertEqual(str(node), str(row.node_uuid))
+
+    def test_a_reconcile_pass_agrees_with_the_counters(self):
+        # The counters this transaction moved have to be the ones the
+        # reconciler recomputes from ground truth, or the drawdown and
+        # the fold are two ledgers that only agree until the next pass.
+        node = self._add_node()
+        self._make_schedulable(node)
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        instance = self._add_instance()
+
+        self.assertTrue(self._admit(node, instance, hold=hold)['admitted'])
+        after_admit = self._charge(node)
+
+        self.assertIsNotNone(self._reconcile())
+        self.assertEqual(after_admit, self._charge(node))
+        row = self._node_row(node)
+        self.assertEqual((6, 6144, 60), (int(row.held_cpus),
+                                         int(row.held_memory_mb),
+                                         int(row.held_disk_gb)))
+
+    def test_a_consuming_create_is_admitted_on_a_node_with_no_room_left(self):
+        # The point of a hold, and the one thing a holder is buying: the
+        # node's used_* + held_* already equals its limit on all three
+        # dimensions, so every other namespace's creates are refused
+        # here, and the holder's is not.
+        node = self._add_node(limit_cpus=16, limit_memory_mb=16384,
+                              limit_disk_gb=200)
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=4,
+                              memory_mb=4096, disk_gb=40)
+        self._set_node_used(node, used_cpus=12, used_memory_mb=12288,
+                            used_disk_gb=160)
+        self.assertEqual({'cpus': 16, 'memory_mb': 16384, 'disk_gb': 200},
+                         self._charge(node))
+
+        held = self._admit(
+            node, self._add_instance(cpus=4, memory_mb=4096, disk_gb=40),
+            hold=hold, cpus=4, memory_mb=4096, disk_gb=40)
+        self.assertTrue(held['admitted'],
+                        f'{held["error"]} {held["failing_stage"]}')
+        self.assertEqual({'cpus': 16, 'memory_mb': 16384, 'disk_gb': 200},
+                         self._charge(node))
+
+    def test_an_unheld_create_on_that_same_node_is_still_refused(self):
+        # The negative control for the test above: the guard change must
+        # not have made the node admit everything. Same node, same
+        # counters, no hold named.
+        node = self._add_node(limit_cpus=16, limit_memory_mb=16384,
+                              limit_disk_gb=200)
+        claim = self._create_claim()
+        self._book_one(node=node, claim=claim, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+        self._set_node_used(node, used_cpus=12, used_memory_mb=12288,
+                            used_disk_gb=160)
+
+        unheld = self._admit(
+            node, self._add_instance(cpus=4, memory_mb=4096, disk_gb=40),
+            cpus=4, memory_mb=4096, disk_gb=40)
+        self.assertFalse(unheld['admitted'])
+        self.assertEqual('node', unheld['failing_stage'])
+
+    def test_a_consuming_create_is_still_refused_on_demand(self):
+        # A hold books room and promises nothing about load. The shape
+        # was booked when the node was quiet and is consumed whenever
+        # its holder gets round to it, so the feedforward clause has to
+        # refuse here exactly as it would an unheld create.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        instance = self._add_instance()
+        metrics_t = mariadb._get_node_metrics_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(metrics_t).where(
+                metrics_t.c.node_uuid == node).values(
+                    cpu_load_1=64.0, cpu_schedulable=4))
+            conn.commit()
+
+        before = self._charge(node)
+        result = self._admit(node, instance, hold=hold, target_load=0.75)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual(before, self._charge(node))
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+
+    def test_a_hold_too_small_on_one_dimension_is_not_taken(self):
+        # Per dimension, not all three at once: a guard that tested the
+        # three as a block would pass this test for the wrong reason.
+        node = self._add_node()
+        claim = self._create_claim()
+        for short in ('cpus', 'memory_mb', 'disk_gb'):
+            sizes = {'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40}
+            request = dict(sizes)
+            request[short] = sizes[short] + 1
+            hold = self._book_one(node=node, claim=claim, **sizes)
+            instance = self._add_instance(**request)
+
+            before = self._charge(node)
+            result = self._admit(node, instance, hold=hold, **request)
+
+            self.assertTrue(result['success'], f'{short}: {result["error"]}')
+            self.assertFalse(result['admitted'], short)
+            self.assertEqual('hold', result['failing_stage'], short)
+            self.assertEqual(before, self._charge(node), short)
+            self.assertIsNone(self._hold_row(hold).instance_uuid, short)
+            self._release(claim, [hold])
+
+    def test_a_hold_on_another_node_is_not_taken(self):
+        # A hold defends a shape on a node. Consuming it anywhere else
+        # would move room the other node never booked.
+        node = self._add_node()
+        elsewhere = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=elsewhere, claim=claim)
+        instance = self._add_instance()
+
+        result = self._admit(node, instance, hold=hold)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+
+    def test_another_claims_hold_cannot_be_consumed_through_this_one(self):
+        # Defence in depth. The tier that resolves a hold reference does
+        # so namespace-scoped, and this statement must not depend on its
+        # having done so.
+        node = self._add_node()
+        mine = self._create_claim(namespace='ci-1')
+        theirs = self._create_claim(namespace='ci-2')
+        hold = self._book_one(node=node, claim=theirs)
+        instance = self._add_instance(namespace='ci-1')
+
+        result = self._admit(node, instance, hold=hold, namespace='ci-1')
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+        self.assertEqual([], self._hold_rows(mine))
+
+    def test_an_already_consumed_hold_cannot_be_consumed_again(self):
+        # instance_uuid IS NULL is the whole of the consumption state,
+        # so this is the sequential form of the race the concurrency
+        # suite below runs.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        first = self._add_instance()
+        self.assertTrue(self._admit(node, first, hold=hold)['admitted'])
+
+        after_first = self._charge(node)
+        result = self._admit(node, self._add_instance(), hold=hold)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertEqual(after_first, self._charge(node))
+        self.assertEqual(str(first), str(self._hold_row(hold).instance_uuid))
+
+    def test_a_displaced_hold_cannot_be_consumed(self):
+        # A hold with no node is booked on nothing, so there is no room
+        # on this node for it to move.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim)
+        holds_t = mariadb._get_namespace_claim_holds_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(holds_t).where(
+                holds_t.c.uuid == UUID(hold)).values(node_uuid=None))
+            conn.commit()
+
+        result = self._admit(node, self._add_instance(), hold=hold)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+
+    def test_a_namespace_whose_claim_lapsed_cannot_consume(self):
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim)
+        self._lapse_claim(claim)
+
+        result = self._admit(node, self._add_instance(), hold=hold)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+
+    def test_a_lost_take_leaves_no_placement_behind(self):
+        # The take runs last, after the node charge and the claim
+        # drawdown, so what makes that safe is that a zero rowcount
+        # aborts the whole transaction. Nothing may be left charged, or
+        # placed, for an instance that was refused.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim)
+        instance = self._add_instance()
+        other = self._add_instance()
+        self.assertTrue(self._admit(node, other, hold=hold)['admitted'])
+        before = self._charge(node)
+        claim_before = self._claim_row(claim)
+
+        result = self._admit(node, instance, hold=hold)
+
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertEqual(before, self._charge(node))
+        claim_after = self._claim_row(claim)
+        self.assertEqual(
+            (int(claim_before.used_cpus), int(claim_before.used_memory_mb),
+             int(claim_before.used_disk_gb)),
+            (int(claim_after.used_cpus), int(claim_after.used_memory_mb),
+             int(claim_after.used_disk_gb)))
+        refs_t = mariadb._get_object_references_table()
+        with self.engine.connect() as conn:
+            rows = conn.execute(sa.select(refs_t).where(
+                refs_t.c.target_uuid == str(instance))).fetchall()
+        self.assertEqual([], rows)
+
+    def test_the_claim_is_charged_exactly_as_it_is_for_any_create(self):
+        # A hold sits inside the claim's own limits, so the claim's
+        # used_* has to rise by the instance's request on a consuming
+        # create exactly as it does on an unheld one. The claim side is
+        # deliberately blind to holds.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        instance = self._add_instance(cpus=2, memory_mb=2048, disk_gb=20)
+
+        self.assertTrue(self._admit(node, instance, hold=hold)['admitted'])
+
+        row = self._claim_row(claim)
+        self.assertEqual((2, 2048, 20), (int(row.used_cpus),
+                                         int(row.used_memory_mb),
+                                         int(row.used_disk_gb)))
+
+    def test_the_consumable_read_offers_the_best_fit_first(self):
+        # The order the create path takes the first row of, against a
+        # real server: smallest by memory, then vCPUs, then disk, then
+        # oldest, with everything that does not fit left out.
+        node = self._add_node(limit_cpus=100, limit_memory_mb=100000,
+                              limit_disk_gb=1000)
+        elsewhere = self._add_node()
+        claim = self._create_claim(limit_cpus=100, limit_memory_mb=100000,
+                                   limit_disk_gb=1000)
+        too_small = self._book_one(node=node, claim=claim, cpus=1,
+                                   memory_mb=1024, disk_gb=10)
+        biggest = self._book_one(node=node, claim=claim, cpus=16,
+                                 memory_mb=16384, disk_gb=160)
+        best = self._book_one(node=node, claim=claim, cpus=4,
+                              memory_mb=4096, disk_gb=40)
+        other_node = self._book_one(node=elsewhere, claim=claim, cpus=4,
+                                    memory_mb=4096, disk_gb=40)
+
+        offered = mariadb._direct_get_consumable_claim_holds(
+            'ci-1', [str(node)], 2, 2048, 20)
+
+        self.assertEqual([best, biggest], [h['uuid'] for h in offered])
+        self.assertNotIn(too_small, [h['uuid'] for h in offered])
+        self.assertNotIn(other_node, [h['uuid'] for h in offered])
+
+    def test_the_consumable_read_leaves_out_what_has_been_consumed(self):
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(node=node, claim=claim, cpus=8,
+                              memory_mb=8192, disk_gb=80)
+        self.assertTrue(self._admit(
+            node, self._add_instance(), hold=hold)['admitted'])
+
+        self.assertEqual([], mariadb._direct_get_consumable_claim_holds(
+            'ci-1', [str(node)], 2, 2048, 20))
+
+    def test_the_consumable_read_is_namespace_scoped(self):
+        node = self._add_node()
+        self._create_claim(namespace='ci-1')
+        theirs = self._create_claim(namespace='ci-2')
+        hold = self._book_one(node=node, claim=theirs)
+
+        self.assertEqual([], mariadb._direct_get_consumable_claim_holds(
+            'ci-1', [str(node)], 2, 2048, 20))
+        self.assertEqual(
+            [hold],
+            [h['uuid'] for h in mariadb._direct_get_consumable_claim_holds(
+                'ci-2', [str(node)], 2, 2048, 20)])
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class HoldConsumptionConcurrencyLiveTestCase(_LiveHoldFixture):
+    """Several creates racing for one booking against a real MariaDB.
+
+    "Two creates cannot take one hold" is entirely a property of InnoDB
+    re-evaluating the take's WHERE against the row as committed by
+    whoever held the lock first, so no mock can say anything about it: a
+    probe-then-update would pass every unit test in the sibling module
+    and hand one booking to every racer. This is the only place the
+    guard is visible.
+    """
+
+    ENGINE_KWARGS = {'pool_size': CONSUME_THREADS + 8, 'max_overflow': 8,
+                     'pool_timeout': 120}
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+        self._report_server_regime()
+
+    def _report_server_regime(self):
+        with self.engine.connect() as conn:
+            version = conn.execute(sa.text('SELECT VERSION()')).scalar()
+            try:
+                snapshot = conn.execute(sa.text(
+                    'SELECT @@innodb_snapshot_isolation')).scalar()
+            except sa.exc.OperationalError:
+                snapshot = 'absent (server predates it)'
+        self._report('server-regime', (
+            f'MariaDB {version}, innodb_snapshot_isolation {snapshot}'))
+
+    def _run_concurrently(self, calls):
+        """Fire every call at once; return the replies.
+
+        The barrier is load bearing, for the reason the booking race
+        gives: without it thread startup staggers the calls enough that
+        the first transaction commits before the last begins.
+        """
+        barrier = threading.Barrier(len(calls))
+        outcomes = [None] * len(calls)
+        failures = []
+
+        def _worker(index, call):
+            try:
+                barrier.wait(timeout=120)
+                outcomes[index] = call()
+            except BaseException as e:
+                failures.append(f'{type(e).__name__}: {e}')
+
+        threads = [threading.Thread(target=_worker, args=(index, call))
+                   for index, call in enumerate(calls)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=300)
+
+        self.assertEqual([], failures, 'a call raised instead of replying')
+        self.assertNotIn(None, outcomes, 'a worker did not complete')
+        return outcomes
+
+    def test_concurrent_consumptions_of_one_hold_admit_exactly_one(self):
+        # Four creates, one booking, and a node with room for all four
+        # of them so no capacity guard can refuse anybody. The take is
+        # therefore the only thing that can, and exactly one create may
+        # land -- with the node charged once and the hold row naming the
+        # winner.
+        for round_number in range(CONSUME_ROUNDS):
+            node = self._add_node(limit_cpus=1000, limit_memory_mb=1024000,
+                                  limit_disk_gb=10000)
+            namespace = f'ns-{round_number}'
+            claim = self._create_claim(
+                namespace=namespace, limit_cpus=1000,
+                limit_memory_mb=1024000, limit_disk_gb=10000)
+            result = self._book(claim, [
+                self._shape(node, cpus=8, memory_mb=8192, disk_gb=80)])
+            self.assertTrue(result['booked'], f'round {round_number}')
+            hold = result['holds'][0]['uuid']
+            instances = [
+                self._add_instance(namespace=namespace, cpus=2,
+                                   memory_mb=2048, disk_gb=20)
+                for _ in range(CONSUME_THREADS)]
+            before = self._charge(node)
+
+            replies = self._run_concurrently([
+                functools.partial(self._admit, node, instance, hold=hold,
+                                  namespace=namespace)
+                for instance in instances])
+
+            for reply in replies:
+                self.assertTrue(reply['success'],
+                                f'round {round_number}: {reply["error"]}')
+            admitted = [r for r in replies if r['admitted']]
+            self.assertEqual(
+                1, len(admitted),
+                f'round {round_number}: {len(admitted)} of '
+                f'{CONSUME_THREADS} creates took one hold')
+            for reply in replies:
+                if reply['admitted']:
+                    continue
+                self.assertEqual('hold', reply['failing_stage'],
+                                 f'round {round_number}')
+
+            # One create's worth of room moved, and only one.
+            self.assertEqual(before, self._charge(node),
+                             f'round {round_number}')
+            row = self._node_row(node)
+            self.assertEqual((2, 2048, 20),
+                             (int(row.used_cpus), int(row.used_memory_mb),
+                              int(row.used_disk_gb)),
+                             f'round {round_number}')
+            self.assertEqual((6, 6144, 60),
+                             (int(row.held_cpus), int(row.held_memory_mb),
+                              int(row.held_disk_gb)),
+                             f'round {round_number}')
+            consumer = str(self._hold_row(hold).instance_uuid)
+            self.assertIn(consumer, [str(i) for i in instances],
+                          f'round {round_number}')
+
+        self._report('consume-race-shape', (
+            f'{CONSUME_ROUNDS} rounds x {CONSUME_THREADS} threads, 1 '
+            f'admitted and {CONSUME_THREADS - 1} refused per round'))
+
+    def test_a_booking_racing_a_consumption_leaves_the_counters_right(self):
+        # The order the take runs in is what keeps these two from
+        # deadlocking rather than queueing: a booking takes the capacity
+        # row then the hold row, and so does a consumption. Both
+        # succeed, and the node's used_* + held_* rises by exactly the
+        # new booking.
+        node = self._add_node(limit_cpus=1000, limit_memory_mb=1024000,
+                              limit_disk_gb=10000)
+        claim = self._create_claim(limit_cpus=1000,
+                                   limit_memory_mb=1024000,
+                                   limit_disk_gb=10000)
+        result = self._book(claim, [
+            self._shape(node, cpus=8, memory_mb=8192, disk_gb=80)])
+        self.assertTrue(result['booked'], result['error'])
+        hold = result['holds'][0]['uuid']
+        instance = self._add_instance(cpus=2, memory_mb=2048, disk_gb=20)
+        before = self._charge(node)
+
+        consumed, booked = self._run_concurrently([
+            functools.partial(self._admit, node, instance, hold=hold),
+            functools.partial(
+                self._book, claim,
+                [self._shape(node, cpus=1, memory_mb=1024, disk_gb=10)]),
+        ])
+
+        self.assertTrue(consumed['admitted'],
+                        f'{consumed["error"]} {consumed["failing_stage"]}')
+        self.assertTrue(booked['booked'],
+                        f'{booked["error"]} {booked["refused_reason"]}')
+        after = self._charge(node)
+        self.assertEqual(
+            {'cpus': before['cpus'] + 1,
+             'memory_mb': before['memory_mb'] + 1024,
+             'disk_gb': before['disk_gb'] + 10}, after)
 
 
 @unittest.skipUnless(

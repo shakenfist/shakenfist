@@ -9735,6 +9735,7 @@ class AdmitInstancePlacementRequest(_message.Message):
     TARGET_LOAD_FIELD_NUMBER: _builtins.int
     ENFORCE_FIELD_NUMBER: _builtins.int
     PLACEMENT_JSON_FIELD_NUMBER: _builtins.int
+    HOLD_UUID_FIELD_NUMBER: _builtins.int
     instance_uuid: _builtins.str
     """Dashed uuid form"""
     namespace: _builtins.str
@@ -9769,6 +9770,20 @@ class AdmitInstancePlacementRequest(_message.Message):
     """The JSON written to instance_attributes.placement, masked to that
     one column exactly as the generic attribute write path does.
     """
+    hold_uuid: _builtins.str
+    """A shape the namespace's claim has already booked on node_uuid,
+    which this placement is consuming; empty for an ordinary create.
+    The room moves from the node's held_* counters to its used_* ones
+    and the hold row records the consuming instance, in the same
+    transaction, so the node's total charge does not change. A
+    consuming placement is therefore not refusable by an allocation
+    dimension on that node -- the room was booked -- while the demand
+    clause still applies, because a booking promises room and says
+    nothing about load. A reply with failing_stage 'hold' means the
+    shape was gone (taken, moved to another node, shrunk below this
+    request, or released with its claim): not a capacity refusal, and
+    the caller's next move is this same node with no hold.
+    """
     def __init__(
         self,
         *,
@@ -9783,10 +9798,11 @@ class AdmitInstancePlacementRequest(_message.Message):
         target_load: _builtins.float = ...,
         enforce: _builtins.bool = ...,
         placement_json: _builtins.str = ...,
+        hold_uuid: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "demand_add", b"demand_add", "disk_gb", b"disk_gb", "enforce", b"enforce", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "old_node_uuid", b"old_node_uuid", "placement_json", b"placement_json", "target_load", b"target_load"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "demand_add", b"demand_add", "disk_gb", b"disk_gb", "enforce", b"enforce", "hold_uuid", b"hold_uuid", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "old_node_uuid", b"old_node_uuid", "placement_json", b"placement_json", "target_load", b"target_load"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -9968,7 +9984,12 @@ class AdmitInstancePlacementReply(_message.Message):
     counters are still correct after the next reconcile pass.
     """
     failing_stage: _builtins.str
-    """'', 'cluster', 'claim' or 'node'"""
+    """'', 'cluster', 'claim', 'node' or 'hold'. The first four are
+    capacity refusals and the caller walks to its next candidate.
+    'hold' is not a capacity refusal at all and carries no dimensions:
+    the shape this create was told to consume was gone, and the
+    caller's next move is the same node with no hold.
+    """
     node_used_cpus: _builtins.int
     """The target node's counters after a successful admission, read back
     by PK SELECT inside the transaction (MariaDB has no UPDATE ...
@@ -10994,6 +11015,79 @@ class GetNamespaceClaimHoldsReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetNamespaceClaimHoldsReply: _TypeAlias = GetNamespaceClaimHoldsReply  # noqa: Y015
+
+@_typing.final
+class GetConsumableNamespaceClaimHoldsRequest(_message.Message):
+    """Which of a namespace's booked shapes a create could consume: the
+    unconsumed holds of its active claim, on the nodes the scheduler has
+    already shortlisted, that the create fits inside on all three
+    dimensions. Every test is pushed into SQL rather than sieved by the
+    caller, which is what keeps a fleet's bookings off the wire on every
+    create.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    NODE_UUIDS_FIELD_NUMBER: _builtins.int
+    CPUS_FIELD_NUMBER: _builtins.int
+    MEMORY_MB_FIELD_NUMBER: _builtins.int
+    DISK_GB_FIELD_NUMBER: _builtins.int
+    namespace: _builtins.str
+    cpus: _builtins.int
+    memory_mb: _builtins.int
+    disk_gb: _builtins.int
+    """Virtual size summed from disk_spec"""
+    @_builtins.property
+    def node_uuids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """The candidate nodes, dashed uuid form. Restricting the answer to
+        the shortlist is what makes a held create obey the filters an
+        unheld one obeys: every node in it has already satisfied the
+        create's hard affinity and the live pre-filters.
+        """
+
+    def __init__(
+        self,
+        *,
+        namespace: _builtins.str = ...,
+        node_uuids: _abc.Iterable[_builtins.str] | None = ...,
+        cpus: _builtins.int = ...,
+        memory_mb: _builtins.int = ...,
+        disk_gb: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "disk_gb", b"disk_gb", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuids", b"node_uuids"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetConsumableNamespaceClaimHoldsRequest: _TypeAlias = GetConsumableNamespaceClaimHoldsRequest  # noqa: Y015
+
+@_typing.final
+class GetConsumableNamespaceClaimHoldsReply(_message.Message):
+    """Smallest first by memory, then vCPUs, then disk, then oldest by
+    created_at, then by uuid, so the first row for a node is that node's
+    best fit and the caller needs no second sort. Empty means this create
+    is an unheld one, which is the answer for most creates.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]: ...
+    def __init__(
+        self,
+        *,
+        holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["holds", b"holds"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetConsumableNamespaceClaimHoldsReply: _TypeAlias = GetConsumableNamespaceClaimHoldsReply  # noqa: Y015
 
 @_typing.final
 class ReleaseNamespaceClaimHoldsRequest(_message.Message):

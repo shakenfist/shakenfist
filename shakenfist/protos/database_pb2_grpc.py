@@ -1239,6 +1239,11 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.GetNamespaceClaimHoldsRequest.SerializeToString,
                 response_deserializer=database__pb2.GetNamespaceClaimHoldsReply.FromString,
                 _registered_method=True)
+        self.GetConsumableNamespaceClaimHolds = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetConsumableNamespaceClaimHolds',
+                request_serializer=database__pb2.GetConsumableNamespaceClaimHoldsRequest.SerializeToString,
+                response_deserializer=database__pb2.GetConsumableNamespaceClaimHoldsReply.FromString,
+                _registered_method=True)
         self.ReleaseNamespaceClaimHolds = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/ReleaseNamespaceClaimHolds',
                 request_serializer=database__pb2.ReleaseNamespaceClaimHoldsRequest.SerializeToString,
@@ -2856,6 +2861,15 @@ class DatabaseServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetConsumableNamespaceClaimHolds(self, request, context):
+        """Which of a namespace's bookings a create could draw on, asked by
+        the create before it chooses a node. A read rather than part of
+        the admission, because the admission is told which node to charge.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ReleaseNamespaceClaimHolds(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -4069,6 +4083,11 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
                     servicer.GetNamespaceClaimHolds,
                     request_deserializer=database__pb2.GetNamespaceClaimHoldsRequest.FromString,
                     response_serializer=database__pb2.GetNamespaceClaimHoldsReply.SerializeToString,
+            ),
+            'GetConsumableNamespaceClaimHolds': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetConsumableNamespaceClaimHolds,
+                    request_deserializer=database__pb2.GetConsumableNamespaceClaimHoldsRequest.FromString,
+                    response_serializer=database__pb2.GetConsumableNamespaceClaimHoldsReply.SerializeToString,
             ),
             'ReleaseNamespaceClaimHolds': grpc.unary_unary_rpc_method_handler(
                     servicer.ReleaseNamespaceClaimHolds,
@@ -10583,6 +10602,33 @@ class DatabaseService:
             '/shakenfist.protos.DatabaseService/GetNamespaceClaimHolds',
             database__pb2.GetNamespaceClaimHoldsRequest.SerializeToString,
             database__pb2.GetNamespaceClaimHoldsReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetConsumableNamespaceClaimHolds(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetConsumableNamespaceClaimHolds',
+            database__pb2.GetConsumableNamespaceClaimHoldsRequest.SerializeToString,
+            database__pb2.GetConsumableNamespaceClaimHoldsReply.FromString,
             options,
             channel_credentials,
             insecure,
