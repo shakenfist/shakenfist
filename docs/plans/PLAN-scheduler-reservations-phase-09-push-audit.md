@@ -1930,6 +1930,11 @@ production code is wrong. D7 keeps the fix out of this pull request.
 B3 to B5 are one-line changes grouped with B1 and B2 because they land in the
 same pull request and none is worth its own.
 
+Two further sites, both in `ARCHITECTURE.md`, were found by #5119's review
+after this table was written and are not rows in it: "is being built" and
+"pre-filter logic into SQL is still to come". They were corrected in #5119
+without a grade of their own; the 2026-11-28 execution note records them.
+
 **Advisory -- filed as issues.** Grouped by theme on Michael's decision, each
 issue carrying the full evidence for its members.
 
@@ -2115,13 +2120,15 @@ with a sweep for the word "advisory", and that sweep is the audit's single
 richest seam -- in both directions. It was done thoroughly in
 `tools/ci_headroom_report.py`, where nine lines corrected six separate sites
 and nothing survives. It missed two pages where the same fact is paraphrased
-without the word: one page now says a claim exceedance is "a warning, not a
+without the word: one page said a claim exceedance was "a warning, not a
 refusal" four hundred lines from its own heading "The ceiling is enforced", and
-another says hard claim ceilings are "still to come" three hundred lines from
-"Claim ceilings are enforced". Neither is reachable by grepping for a keyword,
-and neither per-phase review could have seen it, because each page was correct
-when its own phase edited it. That is the whole argument for this phase
-existing, demonstrated twice.
+another said hard claim ceilings were "still to come" three hundred lines from
+"Claim ceilings are enforced", until #5119 corrected both. Neither is reachable
+by grepping for a keyword, and neither per-phase review could have seen it,
+because each page was correct when its own phase edited it. That is the whole
+argument for this phase existing, demonstrated twice -- and a third time when
+the close-out's own sweep missed two `ARCHITECTURE.md` sentences of the same
+kind.
 
 **The defect this phase was created by is fixed, and its mirror image is not.**
 Phase 4 shipped the claims API without advertising `auth: namespace-claims`,
@@ -2155,18 +2162,19 @@ reading the lines rather than by assuming, including the one whose mechanism
 phase 6's binary affinity model could plausibly have broken and did not.
 
 **One lens contradicted another and the deeper one was right.** The record
-keeps both, because the site in question still reads as a defect and the reason
-it is not lives three files away in a `pass` branch. The management session had
+keeps both, because the site in question read as a defect and the reason it is
+not lives three files away in a `pass` branch; #5119 added the comment there
+that says so. The management session had
 confirmed the wrong verdict before the contradiction arrived; that is recorded
 in the execution notes rather than quietly corrected.
 
 **What was open, and how it closed.** Five documentation and comment
 corrections, graded blocking, landed in #5119: one commit each, four pages
-corrected and one comment added, with no change in behaviour. That pull
-request also carries this close-out, because the phase and the plan could not
-reach `Complete` until the corrections existed. Eight issues carry the
-advisory findings. Two
-findings dissolved under a sweep and became nothing: both turned out to be
+corrected and one comment added, with no change in behaviour, plus the two
+`ARCHITECTURE.md` sentences its review found. That pull request also carries
+this close-out, because the phase and the plan could not reach `Complete` until
+the corrections existed. Eight issues carry the advisory findings. Two findings
+dissolved under a sweep and became nothing: both turned out to be
 repository-wide conditions older than the plan, one of them already tracked by
 the repository's own tooling with a stated remedy.
 

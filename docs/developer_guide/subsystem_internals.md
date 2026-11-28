@@ -14,8 +14,8 @@ claim is a limit which binds rather than an advisory one. That plan is
 complete: what it left for later is in its *Future work*, chiefly a
 generic resource-claim primitive for the next finite resource and
 demand-based adaptive overcommit, rather than anything missing from the
-path described here. The general form
-of the idiom, for a new finite-resource claim to copy, is
+path described here. The general form of the idiom, for a new
+finite-resource claim to copy, is
 [Guarded counters for finite resources](database_internals.md#guarded-counters-for-finite-resources).
 
 The scheduler ranks hypervisors by load per schedulable thread and

@@ -1428,14 +1428,15 @@ phase 5b's hard-ceiling flip, which was landed with a sweep for the
 word "advisory". The sweep was thorough in
 `tools/ci_headroom_report.py`, where it corrected six separate
 sites. It could not see two paraphrases of the same fact that do
-not contain the word: `docs/operator_guide/scheduler.md:1087` still
-says a claim exceedance is "a warning, not a refusal", four hundred
+not contain the word: `docs/operator_guide/scheduler.md:1087` said
+a claim exceedance was "a warning, not a refusal", four hundred
 lines from its own heading "The ceiling is enforced", and
-`docs/developer_guide/subsystem_internals.md:12` still says hard
-claim ceilings are "still to come", three hundred lines from "Claim
+`docs/developer_guide/subsystem_internals.md:12` said hard claim
+ceilings were "still to come", three hundred lines from "Claim
 ceilings are enforced". Each page was correct when its own phase
 edited it, so no per-phase review could have caught either. Graded
-blocking and fixed in a follow-up pull request.
+blocking and corrected in #5119, along with two `ARCHITECTURE.md`
+sentences of the same kind that #5119's own review found.
 
 **The defect this phase was created by is fixed; its mirror image
 is not.** Phase 4 shipped the claims API without advertising
@@ -1465,8 +1466,8 @@ remedy. Neither is this plan's defect.
 refusal as transient was reported blocking and withdrawn: a move
 skips the claim guard entirely (`shakenfist/mariadb.py:30643`), so
 no claim-stage denial can arise on that path, which two tests pin.
-The site still reads as a defect, so the audit records why it is
-not and adds a comment saying so.
+The site read as a defect, so the audit records why it is not, and
+#5119 added a comment there saying so.
 
 **Five corrections were made at their source**, the largest being
 that this section's own range instruction had been superseded by
