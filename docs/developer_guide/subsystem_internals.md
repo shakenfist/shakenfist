@@ -10,9 +10,11 @@ Atomic reservation-table scheduling was built per
 The capacity tables, their reconciler, the guarded-UPDATE admission
 path that draws them down, the namespace claims API, the migration of
 every caller onto it and the hard claim ceiling have all landed, so a
-claim is a limit which binds rather than an advisory one. What is left
-is that plan's *Future work*, chiefly an admin-only cross-namespace
-claim listing filtered in SQL rather than in Python. The general form
+claim is a limit which binds rather than an advisory one. That plan is
+complete: what it left for later is in its *Future work*, chiefly a
+generic resource-claim primitive for the next finite resource and
+demand-based adaptive overcommit, rather than anything missing from the
+path described here. The general form
 of the idiom, for a new finite-resource claim to copy, is
 [Guarded counters for finite resources](database_internals.md#guarded-counters-for-finite-resources).
 

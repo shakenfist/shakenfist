@@ -298,14 +298,15 @@ class NodeInstNetdescOp(BaseClusterOperation):
                 # publishes it as error_stage (issue 4568).
                 #
                 # The stage is unconditional, and can be: a reschedule
-                # is always a move, because the instance already has a
-                # placement and the candidate list excludes the node it
-                # is on. The admission guard skips the claim entirely
-                # for a move -- a move consumes no new namespace
-                # capacity, since the instance's allocation has been
-                # counted there since its first placement -- so no
-                # candidate here can be refused at the claim stage, and
-                # there is no all-claim refusal to publish as
+                # is always a move. This preflight runs only for an
+                # instance the cluster has already placed on this node,
+                # so the placement attribute names it, and the candidate
+                # list above excludes it. The admission guard skips the
+                # claim entirely for a move -- a move consumes no new
+                # namespace capacity, because the instance's allocation
+                # has been counted there since its first placement -- so
+                # no candidate here can be refused at the claim stage,
+                # and there is no all-claim refusal to publish as
                 # capacity_claim the way the create path does.
                 raise LowResourceException(
                     'No node had capacity for this instance, '

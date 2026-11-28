@@ -2078,11 +2078,19 @@ which is the step that decides it. *The disagreement* records the adjudication.
 finding, and that pull request carries this close-out: the phase and the plan
 reach `Complete` there rather than here, because D9 holds them open while a
 finding has no disposition and the corrections did not exist when the record
-was written. Each correction was re-swept after it was made, since the defect
-being fixed was a keyword sweep missing paraphrases: every surviving use of
-"advisory" in `docs/` is about the placement query, which is advisory by
-construction, and the one remaining "still to come" outside the plans is
-`ARCHITECTURE.md`'s, on SQL pre-filter pushdown, which is accurate.
+was written. Each correction was re-swept after it was made -- and the sweep
+repeated the mistake it was checking for, which #5119's review caught. It
+searched for the two keywords this audit had already named rather than for
+paraphrases, and so missed `ARCHITECTURE.md`'s "is being built", which the
+close-out itself made false; it then recorded that page's "pre-filter logic
+into SQL is still to come" as accurate when it is a premise the plan
+withdrew, because the in-Python pre-filters are a deliberate ledger-aware
+prune and not the admission. Both are corrected in #5119. What the sweep can
+say is narrower: on the capacity pages every surviving use of "advisory" is
+about the placement query, which is advisory by construction, while elsewhere
+in `docs/` the word describes unrelated things -- advisory pre-commit hooks,
+advisory lint findings, an advisory `last_used` write -- which are the traps
+B2's row already enumerates.
 
 ## Outcome
 
