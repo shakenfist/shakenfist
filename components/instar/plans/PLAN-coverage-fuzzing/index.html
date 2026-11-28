@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/plans/PLAN-coverage-fuzzing/">
       
       
-        <link rel="prev" href="../PLAN-audit/">
+        <link rel="prev" href="../PLAN-release/">
       
       
         <link rel="next" href="../PLAN-fuzz-autofix/">
@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5682,62 +5710,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-release/" class="md-nav__link">
         
   
@@ -5746,34 +5718,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13435,6 +13379,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16125,7 +16097,7 @@ concepts (cargo-fuzz, libFuzzer, coverage instrumentation, LLVM
 sanitizers), research as needed to give a confident answer. Flag
 any uncertainty explicitly rather than guessing.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p>Phases 1-5 of the security audit (PLAN-audit.md) are complete.
+<p>Phases 1-5 of the security audit (<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-audit.md">PLAN-audit.md</a>) are complete.
 Phase 3 (differential fuzzing) compares instar against qemu-img on
 randomly generated valid images, but does not explore the malformed
 input space that coverage-guided fuzzing excels at. The <code>no_std</code>

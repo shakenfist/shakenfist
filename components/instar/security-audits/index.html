@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5147,6 +5175,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-this-page-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this page records
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#static-analysis-and-code-review" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5581,6 +5620,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adversarial-image-corpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adversarial image corpus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#differential-fuzzing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differential fuzzing
+      
+    </span>
+  </a>
   
 </li>
       
@@ -6248,62 +6309,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -6312,34 +6317,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13422,6 +13399,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15513,6 +15518,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-this-page-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this page records
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#static-analysis-and-code-review" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15951,6 +15967,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#adversarial-image-corpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adversarial image corpus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#differential-fuzzing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Differential fuzzing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coverage-guided-fuzzing-2026-03-19" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16050,6 +16088,16 @@ instar. For the threat model and CVE analysis, see <a href="/components/instar/s
 <p>If you discover a security vulnerability in instar, please report it
 via <a href="https://github.com/shakenfist/instar/security/advisories/new">GitHub Security Advisories</a>.
 Do not file public issues for security vulnerabilities.</p>
+<h2 id="what-this-page-records">What this page records<a class="headerlink" href="#what-this-page-records" title="Permanent link">&para;</a></h2>
+<p>This page records resolved findings: what was audited, with which
+techniques, at what scale, and the bugs each audit found and fixed. It
+deliberately does not describe an unresolved finding, because a public
+list of what is currently broken is a roadmap for an attacker; those
+stay in GitHub Security Advisory drafts, which are private until
+published, until there is a fix to describe. Findings are tracked as
+issues and advisories rather than in this page or in a plan for a
+second reason as well: the fuzzers file their own, every night, and a
+file that CI appends to is a file that conflicts with itself.</p>
 <h2 id="static-analysis-and-code-review">Static analysis and code review<a class="headerlink" href="#static-analysis-and-code-review" title="Permanent link">&para;</a></h2>
 <p><strong>Date:</strong> 2026-03-14
 <strong>Scope:</strong> All Rust source code in the instar workspace (15 crates)
@@ -16885,6 +16933,38 @@ improvements:</p>
 <li>I/O thread silently drops <code>process_queue</code> errors via <code>if let</code>.</li>
 <li>Mutex <code>unwrap()</code> could cascade if another thread panics.</li>
 </ul>
+<h2 id="adversarial-image-corpus">Adversarial image corpus<a class="headerlink" href="#adversarial-image-corpus" title="Permanent link">&para;</a></h2>
+<p><strong>Date:</strong> 2026-03-13
+<strong>Scope:</strong> Hand-crafted malformed images, one set per input format
+<strong>Techniques:</strong> Purpose-built images, each run through instar's operations
+under a timeout, an address-space limit and a crash check</p>
+<p>The audit added 61 adversarial images across 12 attack categories --
+header corruption, compression bombs, backing-chain traversal, cycles
+and depth, format confusion and polyglots, oversized fields, truncated
+headers and VMDK descriptor attacks among them -- and the corpus has
+grown since, as each later input format brought its own. The images
+live in <code>instar-testdata/custom/audit/</code>, are generated by scripts in
+<code>instar-testdata/scripts/</code> (the private test data repository, so that
+generators for hostile inputs do not ship with instar), and are
+registered in <code>tests/manifest.json</code>. What each category asserts is in
+<a href="/components/instar/testing/#adversarial-image-tests-test_adversarialpy">testing.md</a>.</p>
+<h2 id="differential-fuzzing">Differential fuzzing<a class="headerlink" href="#differential-fuzzing" title="Permanent link">&para;</a></h2>
+<p><strong>Date:</strong> 2026-03-18
+<strong>Scope:</strong> instar's operations against <code>qemu-img</code>'s, on randomly
+generated images and operation chains
+<strong>Techniques:</strong> Seeded random walks, with libyal's <code>qcowinfo</code>,
+<code>vmdkinfo</code> and <code>vhdiinfo</code> as an independent cross-check</p>
+<p>The fuzzer (<code>scripts/differential-fuzz.py</code>) generates an image with a
+random format and attributes, runs the same random chain of operations
+through both tools, and logs each divergence with the seed and the
+steps that reproduce it. It runs 100 iterations on a pull request that
+changes it, where a divergence fails the check, and 1000 every night,
+where it files a <code>security-audit</code> issue instead -- capped, and grouped
+by the shape of the divergence. Both run on an <code>xl</code> VM runner rather
+than bare metal, so that a runaway job cannot damage the host. As with
+coverage-guided fuzzing, its findings are tracked as those issues
+rather than here; how it works and what it does not cover are in
+<a href="/components/instar/testing/#differential-fuzzing">testing.md</a>.</p>
 <h2 id="coverage-guided-fuzzing-2026-03-19">Coverage-guided fuzzing (2026-03-19)<a class="headerlink" href="#coverage-guided-fuzzing-2026-03-19" title="Permanent link">&para;</a></h2>
 <h3 id="scope">Scope<a class="headerlink" href="#scope" title="Permanent link">&para;</a></h3>
 <p>Coverage-guided fuzzing of all <code>no_std</code> parser crates using

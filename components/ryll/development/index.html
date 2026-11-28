@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -11841,6 +11785,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#benchmarking-glz-dictionary-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmarking GLZ dictionary references
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -13165,6 +13120,34 @@
     
   
     Splitting bugreport.rs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
   
 
     
@@ -15457,6 +15440,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#benchmarking-glz-dictionary-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Benchmarking GLZ dictionary references
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16156,6 +16150,33 @@ and the run falls back to <code>--verbose</code>'s level.</p>
 advances a fixed eight-colour cycle and one step in eight is black,
 so the viewer legitimately goes black for one interval in eight. The
 script says so at startup.</p>
+<h3 id="benchmarking-glz-dictionary-references">Benchmarking GLZ dictionary references<a class="headerlink" href="#benchmarking-glz-dictionary-references" title="Permanent link">&para;</a></h3>
+<p><code>shakenfist-spice-compression</code> carries a manual benchmark for the cost
+of cross-image GLZ references, which is what the dictionary's shared
+source handling exists to keep down. It needs no guest and no server:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>cargo<span class="w"> </span>run<span class="w"> </span>-p<span class="w"> </span>shakenfist-spice-compression<span class="w"> </span>--release<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span>--no-default-features<span class="w"> </span>--features<span class="w"> </span>glz<span class="w"> </span>--example<span class="w"> </span>glz_references
+</code></pre></div>
+<p>It decodes a 1920x1080 image built from either one reference or 128
+references into a cached source, checks the decoded pixels before
+timing anything, and prints milliseconds per decode. Read it with
+three caveats:</p>
+<ul>
+<li>It reports <strong>elapsed decode time, not session frame rate</strong>. A
+  hundredfold change here is a change in one decode path, not in what
+  a user sees: the figures measured in
+  <a href="https://github.com/shakenfist/ryll/pull/739">shakenfist/ryll#739</a>
+  (175.7 ms to 1.5 ms at 128 references) are decode time alone.</li>
+<li>There is <strong>no threshold and no CI job</strong>. Nothing fails if it
+  regresses, so it is only worth running deliberately, and only
+  against another revision measured the same way — same command, same
+  <code>--release</code> profile, same machine, nothing else loaded.</li>
+<li>It measures <strong>one decoder against a one-entry dictionary</strong>, so it
+  says nothing about the other half of the old cost: the dictionary
+  mutex, held across the copy, with several display channels sharing
+  one dictionary. A change that helps there will not show up in these
+  numbers at all.</li>
+</ul>
 <h2 id="manual-verification-against-a-desktop-guest">Manual verification against a desktop guest<a class="headerlink" href="#manual-verification-against-a-desktop-guest" title="Permanent link">&para;</a></h2>
 <p>Some behaviour cannot be tested from the automated suite at all,
 because it needs a guest with a desktop session in it. <code>make
@@ -16164,8 +16185,8 @@ with <code>spice-vdagent</code>, an <code>intel-hda</code> audio device, user-mo
 networking and a cloud-init seed ISO. XFCE autologins as <code>debian</code>
 (password <code>ryll</code>), and the image ships with the screensaver and
 lock screen disabled.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>make<span class="w"> </span>test-qemu-desktop
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>target/release/ryll<span class="w"> </span>--web<span class="w"> </span>--direct<span class="w"> </span>localhost:5900
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>make<span class="w"> </span>test-qemu-desktop
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>target/release/ryll<span class="w"> </span>--web<span class="w"> </span>--direct<span class="w"> </span>localhost:5900
 </code></pre></div>
 <p>Each run starts from a fresh qcow2 overlay, so the downloaded base
 image stays pristine and repeated runs begin from identical state.
@@ -16203,8 +16224,8 @@ a symptom that looks like a client bug:</p>
 <code>pulseaudio-utils</code> or libcanberra — so there is nothing in it that
 can make a sound, and the audio check below cannot be done until you
 add one:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>alsa-utils<span class="w">      </span><span class="c1"># in the guest</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>speaker-test<span class="w"> </span>-t<span class="w"> </span>sine<span class="w"> </span>-f<span class="w"> </span><span class="m">440</span><span class="w"> </span>-l<span class="w"> </span><span class="m">3</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>alsa-utils<span class="w">      </span><span class="c1"># in the guest</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>speaker-test<span class="w"> </span>-t<span class="w"> </span>sine<span class="w"> </span>-f<span class="w"> </span><span class="m">440</span><span class="w"> </span>-l<span class="w"> </span><span class="m">3</span>
 </code></pre></div>
 <p>The guest has user-mode networking, so that works out of the box.
 Worth knowing before you conclude the audio path is broken: silence
@@ -16251,8 +16272,8 @@ omitting it from the offer — so the capability list is not evidence.
 serves a page to a browser, prints the video codecs from the offer the
 page actually generated with <code>getCapabilities</code> beside them, and exits
 non-zero when the two disagree:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>tools/browser-offer-probe.py<span class="w"> </span>--browser<span class="w"> </span>chromium
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>tools/browser-offer-probe.py<span class="w"> </span>--browser<span class="w"> </span>firefox-esr<span class="w"> </span>--profile<span class="w"> </span>~/.mozilla/firefox/&lt;profile&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>tools/browser-offer-probe.py<span class="w"> </span>--browser<span class="w"> </span>chromium
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>tools/browser-offer-probe.py<span class="w"> </span>--browser<span class="w"> </span>firefox-esr<span class="w"> </span>--profile<span class="w"> </span>~/.mozilla/firefox/&lt;profile&gt;
 </code></pre></div>
 <p>Pass a real <code>--profile</code> for Firefox. Without one it uses a throwaway
 profile, which has never downloaded OpenH264 and would report no H.264
@@ -16269,14 +16290,14 @@ do not, so run <code>make -n build</code> to see the docker line and add
 <code>--features rdp</code> to its cargo command; that leaves the binary at
 <code>target/debug/ryll</code> (or <code>target/release/ryll</code> from the <code>release</code>
 target's line). Then start the desktop guest and point ryll at it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>make<span class="w"> </span>test-qemu-desktop
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>target/debug/ryll<span class="w"> </span>--rdp<span class="w"> </span>--direct<span class="w"> </span>localhost:5900
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>make<span class="w"> </span>test-qemu-desktop
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>target/debug/ryll<span class="w"> </span>--rdp<span class="w"> </span>--direct<span class="w"> </span>localhost:5900
 </code></pre></div>
 <p>ryll prints the address, port, username, password and certificate
 fingerprint. If another RDP server already holds 3389 it falls back to an
 ephemeral port and prints that one. Connect with FreeRDP (3.15.0 from
 Debian 13's <code>freerdp3-x11</code> works):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>xfreerdp3<span class="w"> </span>/v:127.0.0.1:PORT<span class="w"> </span>/u:ryll<span class="w"> </span>/p:PASSWORD<span class="w"> </span>/cert:tofu
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>xfreerdp3<span class="w"> </span>/v:127.0.0.1:PORT<span class="w"> </span>/u:ryll<span class="w"> </span>/p:PASSWORD<span class="w"> </span>/cert:tofu
 </code></pre></div>
 <p>Use <code>/sec:nla</code> against a server started with <code>--rdp-security nla</code>. Check
 that typing, left, right and middle buttons, and the wheel all reach the
@@ -16291,9 +16312,9 @@ about 28 times a second.</p>
 <p><code>tools/pcap-inspect.py</code> is a pure-Python helper (no tshark
 or scapy dependency) for sifting through a ryll capture.
 Three subcommands:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>tools/pcap-inspect.py opcodes   &lt;path&gt;                 # histogram of SPICE message types
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>tools/pcap-inspect.py draw-copy &lt;path&gt;                 # DRAW_COPY breakdown by surface / image type
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>tools/pcap-inspect.py timeline  &lt;path&gt; [--since-last N]  # server-side messages in order
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>tools/pcap-inspect.py opcodes   &lt;path&gt;                 # histogram of SPICE message types
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>tools/pcap-inspect.py draw-copy &lt;path&gt;                 # DRAW_COPY breakdown by surface / image type
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>tools/pcap-inspect.py timeline  &lt;path&gt; [--since-last N]  # server-side messages in order
 </code></pre></div>
 <p>Typical use: when investigating a rendering artefact,
 <code>opcodes</code> tells you whether the problem window even
@@ -16310,7 +16331,7 @@ stream. The helper handles that without any extra flags.</p>
 <p><code>tools/web-smoke.sh</code> verifies that <code>ryll --web</code> starts,
 binds the HTTP server, and shuts down cleanly on SIGTERM.
 Usage:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>tools/web-smoke.sh [path-to-ryll-binary]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>tools/web-smoke.sh [path-to-ryll-binary]
 </code></pre></div>
 <p>Defaults to <code>target/release/ryll</code>; <code>WEB_PORT</code> env var
 overrides the port (default <code>18080</code>). The script creates a

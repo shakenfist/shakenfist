@@ -1170,6 +1170,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3444,6 +3455,34 @@
     
   
     Plans index
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
   
 
     
@@ -5810,62 +5849,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5874,34 +5857,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12984,6 +12939,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15097,6 +15080,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15266,6 +15260,45 @@ backs no required status check, which is why it also runs on pushes to
 <code>develop</code>: a commit that reached the branch without a pull request
 would otherwise never be scanned. The weekly cron catches a rule set
 that drifted under an unchanging tree.</p>
+<h3 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h3>
+<p>Renovate runs this repository, but not from this repository. There is
+no <code>renovate.yml</code> here: a single fleet runner in
+<a href="https://github.com/shakenfist/development">shakenfist/development</a>
+works over every managed repository in one pass, and discovers this one
+because <code>renovate.json</code> exists at the root. A copy of the workflow here
+would race it -- two Renovate instances over one repository produce
+duplicate or half-written pull requests -- so the copy this repository
+used to carry was deleted rather than disabled.</p>
+<p><code>renovate.json</code> is almost empty, and deliberately so. It extends
+<code>local&gt;shakenfist/development:renovate-fleet</code>, the preset that carries
+the whole fleet policy: the author and assignee, the dependency
+dashboard, the three day <code>minimumReleaseAge</code>, rollback pull requests,
+the <code>pre-commit</code> manager that bumps the hook revisions above, action
+digest pinning and the custom manager that keeps a <code># renovate:</code>
+version comment in step with the pin beside it, the Saturday cadence
+for ordinary updates and the monthly one for majors and CI tooling, and
+the rule that merges nothing automatically. A policy copied into every
+repository only reaches the ones somebody re-syncs; extended, a change
+to it reaches the fleet at once.</p>
+<p>What stays here is what only this repository needs. <code>constraints.python</code>
+matches <code>requires-python</code> in <code>pyproject.toml</code>, so no update is proposed
+that the oldest supported Python cannot install. The <code>packageRules</code>
+entry widening grpc ranges matches nothing today -- the dependencies are
+<code>oslo.concurrency</code>, <code>click</code> and <code>pyyaml</code> -- and is kept against
+clingwrap taking a grpc dependency again rather than as a live example:
+a client installed across many distributions wants the floor of a <code>&gt;=</code>
+constraint left alone, because a raised floor or an exact pin sends pip
+to a source build on the Pythons that have no wheels for older releases.</p>
+<p>Nothing else belongs at the top level of that file. Renovate resolves a
+repository's own keys after the presets it extends, so a top-level key
+the preset also sets replaces the preset's value outright -- the
+configuration still validates, Renovate still runs, and the fleet
+policy simply stops applying here with nothing to show it. A difference
+this repository genuinely needs goes in a <code>packageRules</code> entry scoped
+to what it is about, which Renovate appends to the preset's rules
+instead of replacing them. The
+<a href="https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md">audit spec</a>
+is the full statement of both the runner and the preset.</p>
 <h2 id="merging">Merging<a class="headerlink" href="#merging" title="Permanent link">&para;</a></h2>
 <p>Pull requests merge through a merge queue on <code>develop</code>, not with the
 merge button directly. A pull request can be queued once its "Can

@@ -393,6 +393,10 @@
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/plans/PLAN-advisory-ignore-review/</loc>
+         <lastmod>2026-11-28</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/plans/PLAN-audit-compliance-split/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
@@ -677,10 +681,6 @@
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/plans/PLAN-375-guest-idt/</loc>
-         <lastmod>2026-11-28</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-543-merge-queue-path/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
@@ -742,10 +742,6 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-amend/</loc>
-         <lastmod>2026-11-28</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/plans/PLAN-audit/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
@@ -1313,6 +1309,10 @@
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/</loc>
+         <lastmod>2026-11-28</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
@@ -1409,19 +1409,7 @@
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/plans/PLAN-release-v0.2/</loc>
-         <lastmod>2026-11-28</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/plans/PLAN-release-v0.3/</loc>
-         <lastmod>2026-11-28</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-release/</loc>
-         <lastmod>2026-11-28</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/plans/PLAN-resize-followup-01-targeted-prepass/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>
@@ -2366,6 +2354,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr23-followup/</loc>
+         <lastmod>2026-11-28</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-pr739-followup/</loc>
          <lastmod>2026-11-28</lastmod>
     </url>
     <url>

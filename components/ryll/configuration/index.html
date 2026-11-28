@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13255,6 +13199,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15844,7 +15816,7 @@ configuration section below.</p>
 <tr>
 <td><code>--glz-dictionary-cap-mib &lt;N&gt;</code></td>
 <td>256</td>
-<td>Cap the shared SPICE GLZ decompression dictionary at N MiB. The dictionary holds decoded RGBA entries that the server attached <code>IMAGE_FLAGS_CACHE_ME</code> to on Glz / ZlibGlz payloads so cross-frame back-references resolve; without a cap, full-frame ZlibGlzRgb workloads (observed in sessions 003a and 004d-g) grew the dictionary at roughly 30 MiB/s and drove a multi-GiB RSS runaway before the cap existed. An LRU evicts oldest entries when the cap is exceeded. Same trade-off shape as <code>--image-cache-cap-mib</code>: lower it on small-RAM hosts, raise it for sustained GLZ-heavy workloads to keep more cross-frame references hot. Must be at least 1</td>
+<td>Cap the shared SPICE GLZ decompression dictionary at N MiB. The dictionary holds decoded RGBA entries that the server attached <code>IMAGE_FLAGS_CACHE_ME</code> to on Glz / ZlibGlz payloads so cross-frame back-references resolve; without a cap, full-frame ZlibGlzRgb workloads (observed in sessions 003a and 004d-g) grew the dictionary at roughly 30 MiB/s and drove a multi-GiB RSS runaway before the cap existed. An LRU evicts oldest entries when the cap is exceeded. The cap bounds the pixels the dictionary owns: a decode in flight keeps its source image alive until the copy finishes, so resident bytes can briefly exceed the cap by one source image per decoding display channel (see <a href="/components/ryll/troubleshooting/">troubleshooting.md</a>). Same trade-off shape as <code>--image-cache-cap-mib</code>: lower it on small-RAM hosts, raise it for sustained GLZ-heavy workloads to keep more cross-frame references hot. Must be at least 1</td>
 </tr>
 <tr>
 <td><code>--preferred-compression &lt;MODE&gt;</code></td>

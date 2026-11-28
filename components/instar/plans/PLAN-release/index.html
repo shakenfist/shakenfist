@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/plans/PLAN-release/">
       
       
-        <link rel="prev" href="../PLAN-release-v0.3/">
+        <link rel="prev" href="../PLAN-distro-matrix-ci/">
       
       
-        <link rel="next" href="../PLAN-audit/">
+        <link rel="next" href="../PLAN-coverage-fuzzing/">
       
       
         
@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5679,62 +5707,6 @@
                 
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -6100,34 +6072,6 @@
   
 </nav>
       
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -13202,6 +13146,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15628,7 +15600,7 @@ has since been exercised a second time end-to-end by v0.3.0
   and the documented tag-and-push sequence. v0.2.0 and v0.3.0 both
   went out through it.</li>
 <li><strong>Phase 5 (pre-release audit)</strong> — discharged as a v0.2.0 gate;
-  the execution record is in <code>PLAN-release-v0.2.md</code>. The recurring
+  the execution record is in <a href="https://github.com/shakenfist/instar/blob/1da53abcad83f6bf5f289a07e67bfad4493aa648/docs/plans/PLAN-release-v0.2.md"><code>PLAN-release-v0.2.md</code></a>. The recurring
   items have since become standing CI rather than per-release
   checklists: <code>cargo audit</code> runs in <code>supply-chain.yml</code>, clippy in
   <code>lint.yml</code>, the functional suite in <code>functional-tests.yml</code>, and
@@ -15642,12 +15614,12 @@ has since been exercised a second time end-to-end by v0.3.0
 <p>The "phase 6 coverage fuzzing" referenced by the old status line
 was never a phase of this plan. Coverage-guided fuzzing and the
 security audit are separately registered master plans
-(<code>PLAN-coverage-fuzzing.md</code>, <code>PLAN-audit.md</code>) that continue on
+(<code>PLAN-coverage-fuzzing.md</code>, <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-audit.md"><code>PLAN-audit.md</code></a>) that continue on
 their own; they are release-quality work, not first-release
 blockers, and holding this plan open for them was what kept it
 marked in-progress long after it was finished.</p>
 <p>Per-release execution lives in its own plan
-(<code>PLAN-release-v0.2.md</code>, <code>PLAN-release-v0.3.md</code>, future
+(<a href="https://github.com/shakenfist/instar/blob/1da53abcad83f6bf5f289a07e67bfad4493aa648/docs/plans/PLAN-release-v0.2.md"><code>PLAN-release-v0.2.md</code></a>, <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-release-v0.3.md"><code>PLAN-release-v0.3.md</code></a>, future
 <code>PLAN-release-vN.M.md</code>). Future releases need this plan only as
 background; they do not reopen it.</p>
 <h2 id="goal">Goal<a class="headerlink" href="#goal" title="Permanent link">&para;</a></h2>
@@ -15858,12 +15830,12 @@ demand for the crates as standalone libraries.</p>
 <h2 id="phase-5-pre-release-audit">Phase 5: Pre-release audit<a class="headerlink" href="#phase-5-pre-release-audit" title="Permanent link">&para;</a></h2>
 <p>Discharged as a v0.2.0 gate — the execution record, including which
 items passed and which were carried forward, is in
-<code>PLAN-release-v0.2.md</code>. The recurring items are now standing CI
+<a href="https://github.com/shakenfist/instar/blob/1da53abcad83f6bf5f289a07e67bfad4493aa648/docs/plans/PLAN-release-v0.2.md"><code>PLAN-release-v0.2.md</code></a>. The recurring items are now standing CI
 (see the Status section). The checklist below is retained as the
 historical statement of what the gate required.</p>
 <p>Before tagging v0.2.0:</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Complete VMM boundary audit (PLAN-audit.md Phase 5) --
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Complete VMM boundary audit (<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-audit.md">PLAN-audit.md</a> Phase 5) --
   this is the most important remaining security item</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Run <code>cargo clippy --all-targets</code> with no warnings</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Run <code>cargo audit</code> for known vulnerable dependencies</li>

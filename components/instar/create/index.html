@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -4452,6 +4480,17 @@
     <span class="md-ellipsis">
       
         monolithicFlat
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#twogbmaxextentflat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twoGbMaxExtentFlat
       
     </span>
   </a>
@@ -5921,62 +5960,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5985,34 +5968,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13095,6 +13050,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15253,6 +15236,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#twogbmaxextentflat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twoGbMaxExtentFlat
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15397,8 +15391,9 @@ image matches <code>qemu-img info</code> on the corresponding <code>qemu-img cre
 image, modulo a documented divergence whitelist (filename, actual-size,
 vmdk per-invocation CIDs, vhdx log-size).</p>
 <p>Raw output is host-only — <code>open(O_CREAT|O_TRUNC) + ftruncate</code> plus
-optional preallocation — so it does not require KVM. A monolithicFlat
-VMDK is written on the host too (see <a href="#monolithicflat">below</a>). Every other target
+optional preallocation — so it does not require KVM. A monolithicFlat or
+twoGbMaxExtentFlat VMDK is written on the host too (see
+<a href="#monolithicflat">below</a> and <a href="#twogbmaxextentflat">below</a>). Every other target
 format runs the <code>create.bin</code> guest in the KVM sandbox and writes the
 metadata via virtio-block.</p>
 <h2 id="synopsis">Synopsis<a class="headerlink" href="#synopsis" title="Permanent link">&para;</a></h2>
@@ -15430,8 +15425,8 @@ is qemu-img's grammar. The suffix is case-insensitive, so <code>1g</code> is <co
 is refused, as a fraction of a byte is not a size. A fraction that is
 not a whole number of bytes is rounded to the nearest byte, with a half
 rounding upwards. <code>SIZE</code> is required unless <code>-b BACKING</code> is given, in
-which case it defaults to the backing file's virtual size. A monolithicFlat VMDK cannot have a backing
-file, so it always needs <code>SIZE</code>.</p>
+which case it defaults to the backing file's virtual size. A monolithicFlat or twoGbMaxExtentFlat VMDK
+cannot have a backing file, so it always needs <code>SIZE</code>.</p>
 <p>The full flag surface is reported by <code>instar create --help</code>.</p>
 <h2 id="target-formats">Target formats<a class="headerlink" href="#target-formats" title="Permanent link">&para;</a></h2>
 <table>
@@ -15458,8 +15453,8 @@ file, so it always needs <code>SIZE</code>.</p>
 </tr>
 <tr>
 <td>vmdk</td>
-<td>monolithicSparse, streamOptimized, monolithicFlat</td>
-<td>Yes (not monolithicFlat)</td>
+<td>monolithicSparse, streamOptimized, monolithicFlat, twoGbMaxExtentFlat</td>
+<td>Yes (not the flat subformats)</td>
 <td>info-equivalent</td>
 </tr>
 <tr>
@@ -15526,17 +15521,18 @@ specified.</p>
 - <code>data_file</code>, <code>data_file_raw</code>, <code>encrypt.*</code></p>
 <h3 id="vmdk">vmdk<a class="headerlink" href="#vmdk" title="Permanent link">&para;</a></h3>
 <p>Honoured:
-- <code>size</code>, <code>subformat</code> (monolithicSparse|streamOptimized|monolithicFlat)
-- <code>backing_file</code>, <code>backing_fmt</code> (not with monolithicFlat)
+- <code>size</code>, <code>subformat</code> (monolithicSparse|streamOptimized|monolithicFlat|twoGbMaxExtentFlat)
+- <code>backing_file</code>, <code>backing_fmt</code> (not with monolithicFlat or twoGbMaxExtentFlat)
 - <code>preallocation</code> (off|falloc|full; <code>falloc</code> and <code>full</code> are no-ops, <code>metadata</code> is refused)
 - <code>zeroed_grain</code> (ignored for the sparse subformats; <code>on</code> is refused for
-  monolithicFlat, as qemu-img refuses it)</p>
+  the flat subformats, as qemu-img refuses it)</p>
 <p>Accepted and ignored: <code>adapter_type</code>, <code>hwversion</code>, <code>toolsversion</code>.</p>
-<p>Rejected (instar doesn't emit these subformats):
-- <code>subformat=twoGbMaxExtent*</code></p>
-<p>Note: qemu-img doesn't accept an <code>-o grain_size=</code> key — grain is set by
-the subformat. instar exposes <code>--grain-size</code> as an independent flag, and
-also accepts <code>-o grain_size</code>. Neither is valid for monolithicFlat.</p>
+<p>Rejected (instar doesn't emit this subformat):
+- <code>subformat=twoGbMaxExtentSparse</code></p>
+<p>Note: qemu-img has no grain size option for vmdk at any subformat; <code>-o help</code>
+lists none and <code>-o grain_size=</code> is an invalid parameter. <code>--grain-size</code>, and
+<code>-o grain_size</code>, are instar's own extension, accepted for the sparse
+subformats and refused for both flat ones, which matches qemu-img's outcome.</p>
 <h4 id="monolithicflat">monolithicFlat<a class="headerlink" href="#monolithicflat" title="Permanent link">&para;</a></h4>
 <p><code>-o subformat=monolithicFlat</code> and <code>--subformat monolithicFlat</code> are the
 same request. The image is two files, written on the host with no guest:</p>
@@ -15599,10 +15595,87 @@ writes any extent name verbatim (see
 the metadata refusal qemu-img leaves a zero-byte descriptor behind;
 instar leaves nothing. If a failure happens after a file has been opened
 (the extent's name is taken by a directory, or the extent cannot be
-sized), instar removes every file it opened.</p>
+sized), instar removes the files it created and leaves any that were
+already there. A file it truncated before failing stays, empty: the
+guarantee is that a file create did not make is not deleted, not that its
+contents are preserved (qemu-img also leaves a truncated file behind).</p>
 <p>On success, <code>--output json</code> reports the descriptor as <code>filename</code>, its
 length as both <code>metadata_bytes_written</code> and <code>file_size_after</code>, and
 <code>resolved_unit_size</code> 0.</p>
+<h4 id="twogbmaxextentflat">twoGbMaxExtentFlat<a class="headerlink" href="#twogbmaxextentflat" title="Permanent link">&para;</a></h4>
+<p><code>-o subformat=twoGbMaxExtentFlat</code> and <code>--subformat twoGbMaxExtentFlat</code> are
+the same request. The image is a text descriptor at <code>FILENAME</code> plus one raw
+extent per 2 GiB of virtual size, the last holding the remainder, all
+written on the host with no guest. Each extent is sized with <code>ftruncate</code>, so
+it is a hole: a 64-extent image of 2 GiB apparent length each allocates
+almost nothing, and a split flat image costs its descriptor plus holes.</p>
+<p>Extents are named from <code>FILENAME</code> the way qemu-img names them: the basename
+is split at its last <code>.</code> and the extents are <code>&lt;prefix&gt;-f001&lt;postfix&gt;</code>
+through <code>-f064&lt;postfix&gt;</code>, in the same directory (<code>out.vmdk</code> gives
+<code>out-f001.vmdk</code>, <code>out-f002.vmdk</code> and so on). The descriptor is byte for byte
+the one qemu-img 6.2.0 and later writes, including its disk database lines,
+apart from the <code>CID</code>: qemu-img writes a random value there and instar writes
+a constant one, so its output is reproducible. Builds from 6.0.0 to 6.1.1
+differ by a single line — they write no <code>ddb.toolsVersion</code> and instar does;
+see <a href="/components/instar/quirks/">quirks.md</a>.</p>
+<p>Every extent is synced before the descriptor is created, so a <code>create</code> that
+fails part-way leaves extent files with no descriptor, never a descriptor
+naming extents that are not there. That ordering is for a failed create
+rather than for a host crash: the containing directory is not synced, so
+after a power loss the descriptor's directory entry can be on disk when an
+extent's is not. On a failure, <code>create</code> removes the files it made and leaves
+any that were already there.</p>
+<p>Refused, before any file is opened:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a <code>SIZE</code> needing more than 64 extents (over 128 GiB)</td>
+<td>The limit is instar's own and qemu-img has none (it has been measured writing 1000 extents at 2000 GiB and 16384 at 32 TiB). The guest's extent table is a fixed 64-entry array, so instar could not read such an image back, and an image instar cannot read is not output worth writing. 128 GiB exactly is accepted.</td>
+</tr>
+<tr>
+<td>a zero <code>SIZE</code></td>
+<td>A descriptor with no extent lines is one instar cannot read.</td>
+</tr>
+<tr>
+<td>a derived extent that already exists</td>
+<td>See below.</td>
+</tr>
+<tr>
+<td><code>-b</code> or <code>-o backing_file</code>, no <code>SIZE</code>, <code>-o zeroed_grain=on</code>, <code>--grain-size</code> or <code>-o grain_size</code>, <code>preallocation=metadata</code></td>
+<td>As for monolithicFlat, with the message naming twoGbMaxExtentFlat.</td>
+</tr>
+<tr>
+<td>an extent name holding <code>"</code>, CR or LF</td>
+<td>As for monolithicFlat.</td>
+</tr>
+</tbody>
+</table>
+<p>A pre-existing derived extent is refused and nothing at all is written, not
+even the descriptor: the refusal happens before any file is opened. A
+pre-existing descriptor is the other half of the asymmetry — a create that
+proceeds overwrites it, as <code>create</code> has always promised for the path you
+typed, while <code>out-f001.vmdk</code> and its siblings are paths instar derived, and
+truncating files nobody named is not done silently.</p>
+<p>The refusal is a deliberate divergence from qemu-img, which truncates a
+pre-existing extent in place and succeeds. It is not unambiguously better,
+and it has a cost: a user re-running a failed create in the same directory
+has to remove the extent files themselves, where qemu-img would have
+overwritten them.</p>
+<p>On success, <code>--output json</code> reports the descriptor as <code>filename</code>, its length
+as both <code>metadata_bytes_written</code> and <code>file_size_after</code>, and
+<code>resolved_unit_size</code> 0, as monolithicFlat does. The extents are not counted
+in <code>file_size_after</code>: a 128 GiB image spread over 65 files reports the few
+kilobytes of its descriptor, which is the only file <code>create</code> wrote bytes
+into.</p>
+<p><code>twoGbMaxExtentSparse</code> is not supported for <code>create</code>; the supported
+subformats are monolithicSparse, streamOptimized, monolithicFlat and
+twoGbMaxExtentFlat.</p>
 <h3 id="vpc-vhd">vpc (VHD)<a class="headerlink" href="#vpc-vhd" title="Permanent link">&para;</a></h3>
 <p>Honoured:
 - <code>size</code>, <code>subformat</code> (dynamic|fixed)

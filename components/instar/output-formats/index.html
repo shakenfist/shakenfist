@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5944,62 +5972,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -6008,34 +5980,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13118,6 +13062,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15776,7 +15748,8 @@ layer. For file-backed images, this includes:</p>
 directly. The addition improves transparency for debugging and scripting.</p>
 <p>An image that is several files on disk has one child per file. A VMDK
 descriptor that resolves to separate extent files -- <code>monolithicFlat</code> and the
-<code>twoGbMaxExtent*</code> split subformats -- exposes an <code>/extents.N</code> child per extent
+<code>twoGbMaxExtent*</code> split subformats (of which <code>instar create</code> can write
+<code>twoGbMaxExtentFlat</code>) -- exposes an <code>/extents.N</code> child per extent
 ahead of the descriptor's own <code>/file</code> child, and qemu-img walks the extents
 from last to first while keeping each one's own index, so the array reads
 <code>extents.N-1</code> down to <code>extents.0</code> and then <code>file</code>. Select a child by its

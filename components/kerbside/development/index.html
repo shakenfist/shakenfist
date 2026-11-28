@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13217,6 +13161,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16380,18 +16352,19 @@ whoever knew has forgotten. Anything without a reason to be there gets
 deleted instead: <code>bcrypt</code>, <code>flasgger</code>, <code>prometheus-client</code>, <code>psutil</code>
 and <code>pylogrus</code> all went that way in issue #399, and <code>flasgger</code> alone
 took six packages out of the install closure with it.</p>
-<p>Renovate also reads <code>.pre-commit-config.yaml</code>, because <code>renovate.json</code>
-turns its <code>pre-commit</code> manager on — it is opt-in, and a repository
-that leaves it off has its linters as the one set of pins nobody
-watches. Two of those hooks have a partner pin elsewhere in the tree,
+<p>Renovate also reads <code>.pre-commit-config.yaml</code>, because the fleet
+preset <code>renovate.json</code> extends turns its <code>pre-commit</code> manager on — it
+is opt-in, and a repository that leaves it off has its linters as the
+one set of pins nobody watches. Two of those hooks have a partner pin elsewhere in the tree,
 and in both cases the pair must move together or CI and the pre-commit
 hook disagree about what passes:</p>
 <ul>
 <li><strong>shellcheck</strong> is pinned as a hook revision and as a <code>shellcheck-py</code>
   dependency of the <code>shellcheck</code> tox environment, which is what CI
   runs. Upstream tags a fourth component — <code>v0.11.0.1</code> is shellcheck
-  0.11.0, packaging revision 1 — which is not semver, so <code>renovate.json</code>
-  also gives that dependency a regex versioning scheme. Without it the
+  0.11.0, packaging revision 1 — which is not semver, so the fleet
+  preset also gives that dependency a regex versioning scheme, for
+  every repository that uses the hook. Without it the
   <code>github-tags</code> lookup cannot resolve the current value at all, so the
   hook half of the group is never proposed and the tox pin moves alone.</li>
 <li><strong>skillsaw</strong> is pinned as a hook revision and as the <code>skillsaw==</code>

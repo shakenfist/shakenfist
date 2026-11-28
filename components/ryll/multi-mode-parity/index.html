@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12945,6 +12889,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15392,7 +15364,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>Unapplied-resize detection (guest never applies a <code>VDAgentMonitorsConfig</code>)</td>
 <td>available (a Warn notification in the store, so the bell shows it; <code>resize_unapplied_count</code> in a bug report)</td>
 <td>partial (the main channel logs it at WARN and the entry reaches the notification store <code>run_headless()</code> builds, which nothing prints — as for every other notification; see the Notifications rows)</td>
-<td>partial (logged at WARN only: nothing in <code>run_web</code>'s event drain handles <code>ChannelEvent::Notification</code>, and the control socket defines no notification event, so a browser session is told nothing)</td>
+<td>partial (logged at WARN, and the entry reaches the notification store through <code>run_web</code>'s notification relay, so a <code>--pedantic</code> report carries it; the control socket defines no notification event, so a browser session is still told nothing)</td>
 <td>partial (logged at WARN only, as in web mode)</td>
 </tr>
 <tr>
@@ -15903,14 +15875,14 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>SPICE_MSG_NOTIFY surfacing</td>
 <td>available</td>
 <td>partial (stored in notification store; printed nowhere in headless event loop unless captured by <code>--pedantic</code>)</td>
-<td>missing (out of MVP scope)</td>
+<td>partial (<code>run_web</code>'s notification relay stores it, so a <code>--pedantic</code> report carries it; nothing shows it to the browser)</td>
 <td>partial (logged by the main channel's <code>handle_message()</code>; nothing on <code>run_rdp</code>'s event bus stores or shows it)</td>
 </tr>
 <tr>
 <td>Gap observer notification feed</td>
 <td>available</td>
 <td>partial (registered by <code>register_gap_notification_observer()</code> in ryll's <code>run_headless()</code>; notifications accumulate in store but are never printed to stdout)</td>
-<td>missing (out of MVP scope)</td>
+<td>partial (registered by <code>run_web</code> too; the store reaches a <code>--pedantic</code> report and nothing else)</td>
 <td>partial (registered by <code>run_rdp</code>; notifications accumulate in the store but are never shown or printed)</td>
 </tr>
 <tr>

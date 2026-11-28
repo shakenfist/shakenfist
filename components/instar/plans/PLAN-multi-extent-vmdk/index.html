@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5682,62 +5710,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-release/" class="md-nav__link">
         
   
@@ -5746,34 +5718,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13014,6 +12958,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15511,8 +15483,12 @@ extent count and fixes the read-side ceiling with the same mechanism.</p>
 <p>Each question carries the planner's recommendation and its reasoning.
 The operator resolved questions 1 and 2 on 2026-11-16, before phase 1's
 plan was written, adopting both recommendations as drafted; each
-question records it. Questions 3 to 6 are still open, and phase 1's
-measurements settle much of 4 and 5.</p>
+question records it. Every question is now resolved: 3 by phase 4
+adopting its recommendation in the shipped emitter, 4 and 5 by the
+operator on 2026-11-26 as phase 5 was planned, and 6 by phase 5's
+survey confirming its premise in the code. Phase 1's measurements
+settled much of 4 and 5, and in both cases changed what was being
+asked -- each records how.</p>
 <ol>
 <li><strong>Simultaneous output devices, or sequential extent rotation?</strong>
    <em>Recommendation: rotation.</em> Four reasons, in order of weight.</li>
@@ -15594,6 +15570,15 @@ measurements settle much of 4 and 5.</p>
    inconsistent with each other until that retrofit lands -- new
    subformats carry <code>ddb.*</code>, old ones do not. Phase 17 documents it
    explicitly rather than leaving a reader to discover it.</p>
+<p><strong>Resolved by adoption in phase 4</strong>, as recommended.
+   <code>build_split_descriptor</code> emits the whole block --
+   <code>ddb.virtualHWVersion</code>, the three <code>ddb.geometry.*</code> values,
+   <code>ddb.adapterType</code> and <code>ddb.toolsVersion</code> -- and the retrofit for
+   <code>monolithicSparse</code>, <code>streamOptimized</code> and <code>monolithicFlat</code> is filed
+   as <a href="https://github.com/shakenfist/instar/issues/964">#964</a> and named
+   in Future work. The inconsistency the cost paragraph predicts is
+   therefore live from phase 4 onwards, and phase 17 still owes the
+   documentation of it.</p>
 <ol>
 <li><strong>How are extent paths derived, and what is refused?</strong>
    <em>Recommendation:</em> derive strictly from the output argument's own
@@ -15620,6 +15605,19 @@ measurements settle much of 4 and 5.</p>
    name is a different risk calculus for a tool whose threat model
    assumes hostile input. The recommendation above stands
    unresolved; the decision is the operator's.</p>
+<p><strong>Resolved 2026-11-26: refuse a derived extent that already
+   exists, and keep overwriting the descriptor the user named.</strong> Not
+   the recommendation as drafted, which refused everything. Phase 5's
+   survey found that <code>create</code> already advertises the opposite for its
+   own output -- <code>CreateArgs::filename</code>'s help text reads "Overwrites
+   if it already exists (matches qemu-img)" and
+   <code>run_create_vmdk_flat</code> implements it -- so refusing the named path
+   would make the split subformats the one <code>create</code> path that breaks
+   that promise. The line is drawn at what the user typed: <code>out.vmdk</code>
+   is theirs to lose, <code>out-f001.vmdk</code> is instar's invention. The cost
+   is that a user re-running a failed create must remove the extents
+   themselves, which phase 5 documents rather than presents as
+   unambiguously better.</p>
 <ol>
 <li><strong>What is the maximum extent count, and what happens past it?</strong>
    The <code>%03d</code> naming implies 999 extents, about 2 TiB. <em>Recommendation:</em>
@@ -15645,6 +15643,20 @@ measurements settle much of 4 and 5.</p>
    applies as stated. Whether instar matches qemu or imposes a
    documented limit of its own is the operator's decision, still
    open.</p>
+<p><strong>Resolved 2026-11-26: a documented limit of instar's own, at
+   <code>MAX_EXTENTS</code> extents -- 64, which is 128 GiB.</strong> Phase 5's survey
+   found the choice already foreclosed by phase 3, which landed after
+   this question was written: <code>shared::MAX_CHAIN_EXTENTS = 64</code> caps
+   the guest's extent table, and <code>layout_descriptor_extents</code> refuses a
+   descriptor declaring more rather than reading part of the image. So
+   matching qemu would mean writing images instar's own reader
+   refuses, leaving the differential fuzzer blind above the cap --
+   which is the reverse of question 2's reason for doing the read side
+   first. Phase 4 had reached the same conclusion from the emitter's
+   side and documented it there: a caller that wants readable output
+   must bound <code>extent_count</code> at <code>MAX_EXTENTS</code>. Phase 5 refuses above
+   it before opening any file, naming the limit, the extent count the
+   size needs, and the size.</p>
 <ol>
 <li><strong>Is flat create host-only, like monolithicFlat?</strong>
    <em>Recommendation: yes,</em> and it should land <em>before</em> the ABI work.
@@ -15655,6 +15667,13 @@ measurements settle much of 4 and 5.</p>
    delivery that does not depend on phases 6 to 8, and it de-risks the
    descriptor emitter and the path rules by exercising them first.</li>
 </ol>
+<p><strong>Resolved by adoption in phase 5</strong>, as recommended. Its survey
+   found the seam already where this answer assumed: <code>run_create</code>
+   returns early into <code>run_create_vmdk_flat</code> before any VM is
+   launched, and the VMM already links the <code>vmdk</code> crate and calls its
+   descriptor builder directly. Host-only was not a choice phase 5 had
+   to make, which is why it carries no ABI change and lands before the
+   rotation phases.</p>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
 <!-- shared-block: plan-push-audit-phase v4 -->
 <p>Push audit phase (shared block; do not edit -- the canonical
@@ -15790,13 +15809,13 @@ this table whether it is merged.</p>
 <tr>
 <td>4. Multi-extent descriptor emitter</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/">PLAN-multi-extent-vmdk-phase-04-descriptor.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>3aa85cc5</td>
 </tr>
 <tr>
 <td>5. Host-only flat create</td>
-<td>PLAN-multi-extent-vmdk-phase-05-flat-create.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/">PLAN-multi-extent-vmdk-phase-05-flat-create.md</a></td>
+<td>Planned</td>
 <td></td>
 </tr>
 <tr>
@@ -16091,14 +16110,22 @@ mechanical.</p>
 <ol>
 <li><code>instar create -f vmdk -o subformat=twoGbMaxExtentSparse</code> and
    <code>...=twoGbMaxExtentFlat</code> produce images byte-identical to
-   qemu-img's for every measured geometry, or divergent only where a
-   divergence is documented and justified.</li>
+   qemu-img's for every measured geometry instar accepts, or divergent
+   only where a divergence is documented and justified. Open question
+   5's resolution bounds that at 64 extents (128 GiB); above it instar
+   refuses where qemu writes.</li>
 <li><code>instar convert -O vmdk --subformat twoGbMaxExtent*</code> likewise.</li>
 <li><code>instar measure</code> reports what qemu-img reports for both subformats.</li>
 <li>instar reads a <code>twoGbMaxExtent*</code> image with more than 15 extents,
    and reads <code>twoGbMaxExtentSparse</code> sources at all.</li>
-<li>The size at which instar refuses a multi-extent image matches
-   qemu-img's, and the refusal leaves nothing behind.</li>
+<li>The size at which instar refuses a multi-extent image is its own
+   documented limit, not qemu-img's -- phase 1 measured that qemu has
+   no ceiling, and open question 5 resolves to 64 extents (128 GiB)
+   because that is what the guest's extent table can read back. The
+   message names the limit and the size that reached it, and the
+   refusal leaves nothing behind. This criterion previously asserted a
+   match with qemu-img; that rested on the <code>%03d</code>-implies-999 premise
+   phase 1 disproved, and was corrected when phase 5 was planned.</li>
 <li>A failure part-way through writing a multi-extent image never
    leaves a descriptor pointing at a set of extents that does not
    match it.</li>
@@ -16145,6 +16172,27 @@ Status line above.</p>
   length grows with its extent count. Raised at phase 4's back brief,
   where the operator kept the contract for now and asked for this
   issue.</p>
+</li>
+<li>
+<p><a href="https://github.com/shakenfist/instar/issues/985">#985</a>,
+  <code>create -f raw</code> unlinking its output on a late failure whether or not
+  that run created it -- the same defect class phase 5 fixed for the
+  flat VMDK writers, left in raw. Reproducible in one command on ext4
+  (<code>ftruncate</code> past the 16 TiB file-size maximum), so it is not a race
+  or a corner of a full filesystem. Found by phase 5's review and filed
+  rather than folded in, because raw is outside this plan's scope and
+  the fix wants its own tests: this is the class that was pinned as
+  intended behaviour by two green tests before phase 5 inverted them.</p>
+</li>
+<li>
+<p><a href="https://github.com/shakenfist/instar/issues/986">#986</a>, two
+  follow-ups on <code>VmdkCreatedFiles</code> raised in phase 5's review and
+  deferred there: opening derived extents with <code>O_EXCL</code> so the
+  "this run created it" flag is true by construction rather than by a
+  preceding stat, and moving the single-extent writer to
+  <code>terminal_safe_path</code> so the <code>render</code> closure that exists only to keep
+  the two writers' quoting apart can go. Neither is a defect; the
+  closure should not outlive the deferral that created it.</p>
 </li>
 <li>
 <p>Extending phase 4's pin-literal guard,

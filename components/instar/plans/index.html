@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5740,62 +5768,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-release/" class="md-nav__link">
         
   
@@ -5804,34 +5776,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12914,6 +12858,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15058,7 +15030,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-05-09</td>
-<td><a href="/components/instar/plans/PLAN-release-v0.2/">Release v0.2.0</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/1da53abcad83f6bf5f289a07e67bfad4493aa648/docs/plans/PLAN-release-v0.2.md">Release v0.2.0</a> (retired)</td>
 <td>Cut the v0.2.0 tag and publish signed GitHub Release artifacts (tarball, .deb, .rpm) for x86_64 Linux</td>
 <td>Complete</td>
 <td>(no phase files; sequential gates)</td>
@@ -15066,13 +15038,13 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-05-10</td>
 <td><a href="/components/instar/plans/PLAN-release/">First public release of instar</a></td>
-<td>Cargo.toml metadata, release workflow, .deb/.rpm packaging, and signing for instar's public releases (umbrella plan; v0.2.0 execution lives in <code>PLAN-release-v0.2.md</code>)</td>
+<td>Cargo.toml metadata, release workflow, .deb/.rpm packaging, and signing for instar's public releases (umbrella plan; the v0.2.0 execution record is the retired <code>PLAN-release-v0.2.md</code>, whose own row above links its final text)</td>
 <td>Complete</td>
 <td>(phases inline)</td>
 </tr>
 <tr>
 <td>2026-05-10</td>
-<td><a href="/components/instar/plans/PLAN-audit/">Security audit</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-audit.md">Security audit</a> (retired)</td>
 <td>Sweep instar for security weaknesses across the host VMM, KVM guest, call-table boundary, and format parsers, including coverage-guided fuzzing</td>
 <td>Complete</td>
 <td>(phases inline)</td>
@@ -15121,7 +15093,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-05-25</td>
-<td><a href="/components/instar/plans/PLAN-resize-followup-01-targeted-prepass/">resize followup-01: targeted refcount pre-pass</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-resize-followup-01-targeted-prepass.md">resize followup-01: targeted refcount pre-pass</a> (retired)</td>
 <td>Lift the qcow2 grow image-size ceiling (~128 GiB at default cluster) by replacing the guest's "stage every refcount block" pre-pass with a targeted pre-pass that stages only the specific blocks the chosen grow flavour will modify. New public <code>compute_qcow2_grow_query</code> planner helper computes the action + required-block set; guest pre-pass dispatches on it. Bound is now "what the filesystem can hold" instead of per-cluster-size. Shrink retains its older stage-all pre-pass (separate followup).</td>
 <td>Complete</td>
 <td>01a: planner helper, 01b: guest pre-pass, 01c: large-image integration tests, 01d: fuzz clamp relaxation, 01e: docs</td>
@@ -15219,14 +15191,14 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-07-25</td>
-<td><a href="/components/instar/plans/PLAN-375-guest-idt/">Guest IDT for loud codegen failures</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-375-guest-idt.md">Guest IDT for loud codegen failures</a> (retired)</td>
 <td>Install a minimal IDT in the guest <code>core</code> so a CPU exception is reported to the host as a named vector and faulting RIP over the existing serial <code>error</code> channel, instead of escalating to an opaque triple fault. Makes any recurrence of the <code>opt-level=z</code>+<code>lto</code> control-flow miscompile on <code>x86_64-unknown-none</code> (issue #375) loud rather than silent</td>
 <td>Complete</td>
 <td>(no phase files; single change)</td>
 </tr>
 <tr>
 <td>2026-07-28</td>
-<td><a href="/components/instar/plans/PLAN-release-v0.3/">Release v0.3.0</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-release-v0.3.md">Release v0.3.0</a> (retired)</td>
 <td>Cut the v0.3.0 tag and publish signed GitHub Release artifacts (tarball, .deb, .rpm) for x86_64 Linux, with the packaging manifests brought up to the 15/15 subcommand roster and the package smoke test extended to prove it</td>
 <td>Complete</td>
 <td>(no phase files; sequential gates)</td>
@@ -15271,7 +15243,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk/">Multi-extent VMDK output: twoGbMaxExtentSparse and twoGbMaxExtentFlat</a></td>
 <td>Write VMDK images split across many extent files, matching qemu-img, at any virtual size qemu-img supports, and lift the device-slot ceiling that caps multi-extent <em>reads</em> at 15 extents (about 30 GiB) today. The goals graph calls the prerequisite a multi-output-device call table; measurement says simultaneous output devices cannot reach parity (16 slots, 2 GiB per extent) and would roughly double the virtio statics in the core <code>.bss</code> region that has twice forced <code>OPERATION_LOAD_ADDR</code> to move, so open question 1 proposes sequential extent rotation instead. Closes the last leaf of the 2026 <em>VHD/VMDK writers done</em> goal</td>
 <td>In progress</td>
-<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-01-pin/">1: pin</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/">2: fixtures</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-03-read-ceiling/">3: read ceiling</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/">4: descriptor</a>, 5: flat create, 6: ABI, 7: core, 8: VMM, 9: grain tables, 10: sparse create, 11: convert, 12: measure, 13: check/resize, 14: baselines, 15: integration, 16: fuzz, 17: docs, 18: push audit (open questions 1 and 2 resolved 2026-11-16 -- sequential extent rotation, and the read-side ceiling fixed here as phase 3; phase 1 extends the existing 80-build qemu sweep rather than starting one, which is what its survey corrected in the master plan; phase 2 stores only split-sparse fixtures, because a split-flat extent is a full-length sparse file and git-LFS stores holes as bytes, and found a 26-extent real-world split-sparse image already in the corpus with 3.96 GiB extents, and fixed three shipping <code>info</code> divergences on multi-file VMDK -- the allocation sum, the child order and the version gate the children array bypassed -- which no fixture could expose until <code>vmdk-multi-flat</code> was un-flagged and given baselines; phase 3 changed the read-side mechanism after its survey found this architecture has no guest-to-host request channel for a device-slot rebind to use, so a descriptor's extents are concatenated behind one device host-side with an extent table published to the guest, which also means the 16-slot ceiling stops applying to extents rather than being raised -- the ceiling itself is now filed as #934, and its trap, a virtqueue assert hard-coding its own 16, was removed with it; phase 4 emits a descriptor only -- its survey found every byte already pinned by phase 1 over 80 builds, the CHS cylinder count a truncating divide that qemu does not clamp to 65535 (witnessed at 68656 by the 33 GiB fixture), a split-sparse extent's reserved descriptor region written as zeros, four descriptor builders in two crates where the plan assumed one, and the ddb.* lines qemu writes for monolithicFlat too -- a live, documented divergence with no issue filed, which is the issue phase 4 files)</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-01-pin/">1: pin</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/">2: fixtures</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-03-read-ceiling/">3: read ceiling</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/">4: descriptor</a> ✓, <a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/">5: flat create</a>, 6: ABI, 7: core, 8: VMM, 9: grain tables, 10: sparse create, 11: convert, 12: measure, 13: check/resize, 14: baselines, 15: integration, 16: fuzz, 17: docs, 18: push audit (open questions 1 and 2 resolved 2026-11-16 -- sequential extent rotation, and the read-side ceiling fixed here as phase 3; phase 1 extends the existing 80-build qemu sweep rather than starting one, which is what its survey corrected in the master plan; phase 2 stores only split-sparse fixtures, because a split-flat extent is a full-length sparse file and git-LFS stores holes as bytes, and found a 26-extent real-world split-sparse image already in the corpus with 3.96 GiB extents, and fixed three shipping <code>info</code> divergences on multi-file VMDK -- the allocation sum, the child order and the version gate the children array bypassed -- which no fixture could expose until <code>vmdk-multi-flat</code> was un-flagged and given baselines; phase 3 changed the read-side mechanism after its survey found this architecture has no guest-to-host request channel for a device-slot rebind to use, so a descriptor's extents are concatenated behind one device host-side with an extent table published to the guest, which also means the 16-slot ceiling stops applying to extents rather than being raised -- the ceiling itself is now filed as #934, and its trap, a virtqueue assert hard-coding its own 16, was removed with it; phase 4 emits a descriptor only -- its survey found every byte already pinned by phase 1 over 80 builds, the CHS cylinder count a truncating divide that qemu does not clamp to 65535 (witnessed at 68656 by the 33 GiB fixture), a split-sparse extent's reserved descriptor region written as zeros, four descriptor builders in two crates where the plan assumed one, and the ddb.* lines qemu writes for monolithicFlat too -- a live, documented divergence with no issue filed, which is the issue phase 4 files; phase 5 is host-only and needed open questions 4 and 5 resolved before it could be planned -- its survey found question 5 already foreclosed by phase 3's 64-extent guest extent table, which caps readable output at 128 GiB and so caps what is worth writing, and question 4's "refuse a pre-existing target" recommendation in conflict with <code>create</code>'s own documented promise to overwrite the file it was given, resolved by refusing only the extents instar derives; it also found the shipped single-extent cleanup path deletes a pre-existing descriptor it truncated, which phase 5 fixes where it lives)</td>
 </tr>
 <tr>
 <td>2026-11-18</td>

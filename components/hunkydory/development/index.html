@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -4116,6 +4144,17 @@
     <span class="md-ellipsis">
       
         Merging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
       
     </span>
   </a>
@@ -5760,62 +5799,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5824,34 +5807,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12934,6 +12889,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15036,6 +15019,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#releasing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15168,6 +15162,21 @@ fork's change under <code>.github/workflows/</code> as a request for those
 credentials, and review the whole diff with that in mind before
 enqueueing it; changes under <code>.github/</code> and <code>tools/</code> deserve the closest
 reading.</p>
+<h2 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h2>
+<p>Renovate proposes dependency updates, but no workflow in this repository
+runs it. The fleet runner, <code>.github/workflows/renovate-fleet.yml</code> in
+shakenfist/development, runs Renovate over every managed repository and is
+dispatched about hourly by the conductor; the schedule, the automerge and
+release-age policy, and the pre-commit manager all come from the
+<code>renovate-fleet</code> preset that <code>renovate.json</code> extends. <code>renovate.json</code> itself
+holds only what is particular to this repository: the note on <code>@vscode/vsce</code>
+bumps and the custom manager for the node image digest in
+<code>tools/container-image.sh</code>. The dependency dashboard issue is where a failed
+preset lookup or an unresolvable dependency shows up, since there is no
+longer a run in this repository's Actions tab to go red.</p>
+<p>To run Renovate by hand, dispatch the fleet runner from shakenfist/development
+with <code>autodiscover_filter</code> set to <code>shakenfist/hunkydory</code>, which limits the run
+to this repository; its <code>dry_run</code> input previews without writing.</p>
 <h2 id="releasing">Releasing<a class="headerlink" href="#releasing" title="Permanent link">&para;</a></h2>
 <p>Pushing a <code>v*</code> tag triggers <code>release.yml</code>. Its first job, <code>ci-gate</code>,
 checks that <code>ci.yml</code> succeeded on the tagged commit in its merge queue

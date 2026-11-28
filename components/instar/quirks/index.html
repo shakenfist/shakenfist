@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -6320,6 +6348,28 @@
     <span class="md-ellipsis">
       
         VMDK flat extent names must fit the descriptor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create refuses a pre-existing extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create stops at 64 extents (128 GiB)
       
     </span>
   </a>
@@ -9792,62 +9842,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -9856,34 +9850,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -16966,6 +16932,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -20286,6 +20280,28 @@
     <span class="md-ellipsis">
       
         VMDK flat extent names must fit the descriptor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create refuses a pre-existing extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create stops at 64 extents (128 GiB)
       
     </span>
   </a>
@@ -24475,28 +24491,65 @@ formats does allocate the appended region (see
 Base: <code>ddb.virtualHWVersion</code>, <code>ddb.geometry.cylinders</code>, <code>.heads</code> and
 <code>.sectors</code>, <code>ddb.adapterType</code>, and from qemu 6.2.0 <code>ddb.toolsVersion</code>
 (<code>tests/golden/qemu-create-pins.json</code> has the two groups either side of
-that boundary). instar's descriptors stop at the <code>#DDB</code> comment, for
+that boundary). instar's descriptors stop at the <code>#DDB</code> comment for
 monolithicFlat (from <code>create</code> and <code>convert</code>) and for the sparse
-subformats alike. So <code>-o adapter_type</code>, <code>hwversion</code> and <code>toolsversion</code>
-are accepted and change nothing. <code>qemu-img info</code> reports the same image
+subformats. <code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> is the
+exception, and the only one: its descriptor carries the whole <code>ddb.*</code>
+block in the form qemu 6.2.0 and later writes it, matching the pin byte
+for byte apart from the CID. Retrofitting those lines to the other
+subformats is #964. Either way <code>-o adapter_type</code>, <code>hwversion</code> and
+<code>toolsversion</code> are accepted and change nothing — the split descriptor's
+<code>ddb.*</code> values are constants too, not the values you pass. <code>qemu-img info</code> reports the same image
 either way: the tests compare its JSON for instar's and qemu's
 monolithicFlat images, ignoring only the CID and allocation.</p>
 <p>Every instar VMDK also carries the constant <code>CID=fffffffe</code> where qemu
 writes a random one. That is the same missing identity source as the
 all-zero VHD unique id (#566).</p>
 <h3 id="vmdk-flat-extent-names-must-fit-the-descriptor">VMDK flat extent names must fit the descriptor<a class="headerlink" href="#vmdk-flat-extent-names-must-fit-the-descriptor" title="Permanent link">&para;</a></h3>
-<p>A monolithicFlat descriptor names its extent on a line of text, as
+<p>A flat VMDK descriptor names each of its extents on a line of text, as
 <code>RW &lt;sectors&gt; FLAT "&lt;name&gt;" 0</code>. qemu-img writes the name verbatim
 (measured with qemu-img 10.0.13): a <code>"</code>, CR or LF in the output's
 basename ends the quoted string or the line, so the descriptor names a
 different file or gains lines of its own, and a non-UTF-8 name is
 written as raw bytes. instar refuses the quote, CR and LF in <code>create</code>
-and <code>convert</code>, before any file is opened, with <code>&lt;op&gt;: vmdk monolithicFlat
-cannot record the extent name "..." in its descriptor</code>. It never sees a
+and <code>convert</code>, before any file is opened, with <code>&lt;op&gt;: vmdk &lt;subformat&gt;
+cannot record the extent name "..." in its descriptor</code> — naming
+monolithicFlat or twoGbMaxExtentFlat, whichever was asked for. Under
+twoGbMaxExtentFlat every extent name is derived from <code>FILENAME</code> by
+inserting <code>-fNNN</code> before the last <code>.</code>, so a refused name is one the
+output's own basename produced. It never sees a
 non-UTF-8 name: its command line takes only UTF-8 arguments, and exits 2
 with <code>invalid UTF-8 was detected in one or more arguments</code>. Its
 descriptor reader requires UTF-8 too, so such an image could not be read
 back.</p>
+<h3 id="vmdk-split-flat-create-refuses-a-pre-existing-extent">VMDK split flat create refuses a pre-existing extent<a class="headerlink" href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" title="Permanent link">&para;</a></h3>
+<p><code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> derives its extent
+paths from <code>FILENAME</code> rather than being given them, and refuses to
+overwrite one that already exists: <code>create: the vmdk
+twoGbMaxExtentFlat extent '...' already exists; instar derived that
+path rather than being given it and will not overwrite it, so nothing
+has been written</code>. qemu-img truncates such a file in place and
+succeeds — measured across all 80 static builds, where the planted
+file comes back at the extent's length rather than its own, which is
+what tells truncate-in-place from unlink-and-recreate. The refusal
+happens before any file is opened, so a refused create leaves even the
+descriptor untouched; the descriptor itself is still overwritten by a
+create that proceeds, because that is the path the user typed. The cost
+is that re-running a failed create in the same directory needs the
+extent files removed by hand. See
+<a href="/components/instar/create/#twogbmaxextentflat">create.md</a>.</p>
+<h3 id="vmdk-split-flat-create-stops-at-64-extents-128-gib">VMDK split flat create stops at 64 extents (128 GiB)<a class="headerlink" href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" title="Permanent link">&para;</a></h3>
+<p>The guest's extent table is a fixed 64-entry array, so instar refuses a
+twoGbMaxExtentFlat <code>SIZE</code> needing more than 64 extents of 2 GiB —
+anything over 128 GiB — and says that the limit is its own rather than
+qemu's. qemu-img has no such ceiling: it has been measured writing 1000
+extents at 2000 GiB and 16384 at 32 TiB. An image instar could not read
+back is not output worth writing, which is why this is a refusal rather
+than a warning. The read side has the same ceiling, from the same array:
+a descriptor declaring more extents than the table holds is refused on
+input with <code>VMDK descriptor '...' declares N extents, more than the 64
+the guest's extent table holds; refusing to read part of the image</code>. See
+<a href="/components/instar/create/#twogbmaxextentflat">create.md</a>.</p>
 <h3 id="vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding<a class="headerlink" href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img create -f vpc</code> rounds the requested <code>virtual_size</code> up
 to the next CHS-aligned multiple (legacy VHD geometry layout);
@@ -24958,10 +25011,10 @@ revision attached the output at slot 0, which broke the
 guest's <code>init stage=probe device=output address=0x10001000</code>
 walk. Caught and fixed during development.</p>
 <h3 id="qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does">qcow2 grow has no image-size ceiling; qcow2 shrink does<a class="headerlink" href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does" title="Permanent link">&para;</a></h3>
-<p>After followup-01, qcow2 <em>grow</em> is bounded only by what the
-filesystem can hold — the guest's targeted pre-pass stages a
-small bounded set of refcount blocks (≤ 16) regardless of
-image size. Tested end-to-end through 1 TiB → 2 TiB in 163 ms.</p>
+<p>qcow2 <em>grow</em> is bounded only by what the filesystem can hold —
+the guest's targeted pre-pass stages a small bounded set of
+refcount blocks (≤ 16) regardless of image size. Tested
+end-to-end through 1 TiB → 2 TiB in 163 ms.</p>
 <p>qcow2 <em>shrink</em> still uses the older "stage every non-zero
 refcount block" pre-pass and so retains a per-cluster-size
 ceiling: 4 MiB of <code>EXISTING_STATE</code> divided by <code>cluster_size</code>

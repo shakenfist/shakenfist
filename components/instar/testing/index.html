@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5954,62 +5982,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -6018,34 +5990,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13128,6 +13072,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -17266,7 +17238,10 @@ fails rather than passing.</p>
 <h2 id="differential-fuzzing">Differential Fuzzing<a class="headerlink" href="#differential-fuzzing" title="Permanent link">&para;</a></h2>
 <p>The project includes a differential fuzzer (<code>scripts/differential-fuzz.py</code>)
 that compares instar against qemu-img on randomly generated images. It is
-part of the security audit plan (<code>PLAN-audit.md</code>).</p>
+one of the two standing outputs of the security audit, alongside
+coverage-guided fuzzing; both file their own <code>security-audit</code> issues
+every night, and <a href="/components/instar/security-audits/">security-audits.md</a> records what
+the audit covered and found.</p>
 <h3 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h3>
 <p>For each iteration the fuzzer:</p>
 <ol>
@@ -17465,6 +17440,14 @@ the nightly's work bought with about 20 minutes of an <code>xl</code> runner per
 merge, from the pool the merge queue waits on. The same reasoning
 removed coverage-guided fuzzing's post-merge run; see "CI integration"
 under Coverage-Guided Fuzzing.</p>
+<p>Both fuzzing jobs run on virtual-machine runners (<code>xl</code>) and not on
+bare metal, and that is a containment decision rather than a capacity
+one: these are the only jobs in the repository that run an unbounded
+number of randomly generated images, for hours, against a tool that
+writes files and starts VMs. A runaway run on a VM runner costs the
+runner; on bare metal it could cost the host the whole label pool
+depends on. Give a new long-running fuzz job a VM runner for the same
+reason, even where it needs no KVM.</p>
 <p>On failure, the workflow uploads logs as artifacts. The nightly and a
 manual run also file GitHub Issues with the <code>security-audit</code> label,
 including the seed, iteration, image attributes, and a reproduction
@@ -18325,7 +18308,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>179 cases</strong>, in seventeen groups. The prose below
+<p>There are <strong>184 cases</strong>, in eighteen groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -18388,6 +18371,10 @@ here are not, so they are the thing to re-derive if the two disagree.</p>
 <td style="text-align: right;">7</td>
 </tr>
 <tr>
+<td>split flat create</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
 <td>data-file entry</td>
 <td style="text-align: right;">8</td>
 </tr>
@@ -18409,7 +18396,7 @@ here are not, so they are the thing to re-derive if the two disagree.</p>
 </tr>
 <tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>179</strong></td>
+<td style="text-align: right;"><strong>184</strong></td>
 </tr>
 </tbody>
 </table>
@@ -18741,6 +18728,25 @@ the padding rule asserted only that <code>image-s999.vmdk</code> and
 <em>floor</em>. The mutant survived it, and only the broad golden comparison
 failed. The test now also asserts <code>image-s001.vmdk</code> and
 <code>image-s099.vmdk</code>, and kills it.</p>
+<p>Then <strong>4 split-flat-create cases</strong>, on the host path that writes a
+<code>twoGbMaxExtentFlat</code> image: the previous group guards the descriptor's
+bytes, these guard what <code>create</code> refuses before it writes any. Three
+turn a refusal into a plan that succeeds, which each named test sees as
+an <code>unwrap_err</code> on an <code>Ok</code> rather than as a different assertion or a
+build error. The first lets the extent count exceed what the guest's
+extent table holds, by bounding at one past the limit instead of at it:
+sixty-five extents stop being refused while sixty-four stay accepted,
+so the mutant is confined to the boundary the test is named for. The
+second disables the zero-size guard, which would otherwise emit a
+descriptor with no extent lines at all. The third stops a derived
+extent that already exists being refused, which is the divergence from
+qemu-img this subformat chose deliberately.</p>
+<p>The last is on the cleanup rather than a refusal. It records every
+opened file as one this run created, which is what the code did before:
+a failed create then deletes the descriptor it truncated even though
+the user had it beforehand. It is caught by an assertion on the
+surviving file rather than by an error, because the create fails either
+way -- what differs is what is left on disk afterwards.</p>
 <p>Then <strong>8 data-file entry cases</strong>, guarding the fix for
 issue #803. qemu applies two rules to the L2 entries of an image with
 an external data file, after an entry has classified as valid: a

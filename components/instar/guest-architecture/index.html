@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -4932,6 +4960,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#why-the-guest-ops-carry-inlinenever-and-why-the-idt-is-not-a-replacement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the guest ops carry #[inline(never)], and why the IDT is not a replacement
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5804,62 +5843,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5868,34 +5851,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12978,6 +12933,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15134,6 +15117,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#why-the-guest-ops-carry-inlinenever-and-why-the-idt-is-not-a-replacement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the guest ops carry #[inline(never)], and why the IDT is not a replacement
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -16091,6 +16085,49 @@ cannot steer it. So no fixture reaches it, and what is tested is the
 mechanism rather than a trigger: that the first failure is the one
 kept, and that recording one really does interrupt a thread blocked in
 a syscall.</p>
+<h2 id="why-the-guest-ops-carry-inlinenever-and-why-the-idt-is-not-a-replacement">Why the guest ops carry <code>#[inline(never)]</code>, and why the IDT is not a replacement<a class="headerlink" href="#why-the-guest-ops-carry-inlinenever-and-why-the-idt-is-not-a-replacement" title="Permanent link">&para;</a></h2>
+<p>Several guest operation runners are marked <code>#[inline(never)]</code>; the
+comments above the runners in, among others, <code>src/operations/amend</code>,
+<code>bitmap</code>, <code>commit</code>, <code>rebase</code> and <code>bench</code> say why the attribute is
+load-bearing. The history is issue
+<a href="https://github.com/shakenfist/instar/issues/375">#375</a>: built for
+<code>x86_64-unknown-none</code> with <code>opt-level = "z"</code> and <code>lto = true</code>, inlining
+a large runner into the <code>extern "C"</code> <code>_start</code> produced a miscompiled
+<code>_start</code>, and the guest jumped into the middle of an instruction, hit an
+invalid opcode and -- with no IDT -- triple-faulted before doing any
+work. The IDT described above is the safety net that makes a recurrence
+legible; the attributes remain the primary defence. Both exist because
+either alone is insufficient: the attributes stop the miscompile, and
+the IDT stops a future recurrence from being silent.</p>
+<p>Two explanations were tested and discarded before the IDT was written,
+and neither is worth testing again:</p>
+<ul>
+<li><strong>It is not SSE without <code>CR4.OSFXSR</code>.</strong> The guest boots with only
+  <code>CR4.PAE</code> set, so an SSE instruction would <code>#UD</code>, which fits the
+  symptom. But <code>x86_64-unknown-none</code> builds with <code>+soft-float</code>, and
+  every guest op binary disassembles to zero <code>xmm</code> instructions.
+  <code>CR4.OSFXSR</code> is irrelevant here.</li>
+<li><strong>The miscompile is intermittent, so its absence proves nothing.</strong>
+  On nightly <code>1.99.0</code> (2026-07-23) it did not reproduce even when
+  forced: <code>#[inline(always)]</code> on <code>amend</code>'s <code>run_qcow2</code> genuinely
+  inlines it -- the symbol disappears and <code>_start</code> grows to about
+  1.7 KB -- and the op still ran correctly. The attributes were
+  therefore non-load-bearing on that toolchain. That is an argument
+  for keeping them, not for removing them: a bug that does not
+  reproduce cannot be shown to be gone, so "remove the workaround and
+  see" is not a test that can pass. The attributes come out when the
+  miscompile has been reproduced and root-caused upstream, which is
+  what #375 stays open for.</li>
+</ul>
+<p>A standing fault-injection integration test was considered as an
+end-to-end guard that the exception path still reports rather than
+triple-faults, and deliberately not built: the VMM's guest setup is
+duplicated per operation with no shared injection point, so the
+plumbing would have cost more than the guard was worth against a
+<code>ud2</code> injected by hand. The exception path is instead covered by the
+host-side unit tests over <code>exception_name()</code> and the serial decoder,
+and the IDT install itself runs on every guest boot, so a broken
+install fails the whole integration suite rather than one test.</p>
 
 
 

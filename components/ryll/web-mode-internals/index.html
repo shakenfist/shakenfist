@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12692,6 +12636,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Server-side reaper (ryll/src/web/lifecycle.rs)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-may-stop-the-encoder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who may stop the encoder
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -13536,6 +13497,34 @@
     
   
     Splitting bugreport.rs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
   
 
     
@@ -16175,6 +16164,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Server-side reaper (ryll/src/web/lifecycle.rs)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-may-stop-the-encoder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who may stop the encoder
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -16592,6 +16598,24 @@ peer connection exists does <code>new</code> create both tracks (with explicit
 SSRC and codec <code>codings</code>) and add them, then create the control
 datachannel and spawn a task that pumps its events into
 <code>BridgeEvents::on_control_message</code>.</p>
+<p>The <code>MediaEngine</code> carries only what the pumps can send: one H.264
+entry (packetization mode 1, profile <code>42e01f</code>, the baseline profile
+openh264 emits) and one Opus entry — not webrtc-rs's
+<code>register_default_codecs</code>, which would have the answer advertise
+VP8, VP9, AV1, HEVC, RTX and three legacy audio codecs the bridge
+never sends. One H.264 entry serves every browser because <code>rtc</code>
+falls back to a mime-type-only match when the fmtp lines differ, so
+Chrome's <code>42001f</code> offer and Firefox's <code>42e01f</code> offer both match it.
+No RTCP feedback is registered with the codecs; the <code>nack</code>,
+<code>nack pli</code> and <code>transport-cc</code> the answer carries come from the
+interceptor registry, which is where the implementations are.</p>
+<p>A viewer that offers no H.264 at all still gets a session. After
+setting the remote description <code>accept_offer</code> checks whether video
+negotiated, and if not withdraws the video track, so the answer
+rejects the video m-line (<code>m=video 0</code>, RFC 9429 §5.3.1) while audio,
+input, the cursor and the control channel carry on. The page is told
+why the picture is missing by the no-video notice in the hello
+handshake below.</p>
 <p><code>BridgeEvents</code> holds the shared state and the callback bodies;
 <code>BridgeHandler</code> is a thin newtype around <code>Arc&lt;BridgeEvents&gt;</code>
 implementing 0.20's <code>PeerConnectionEventHandler</code> trait, which
@@ -16676,7 +16700,17 @@ entry point for the HTTP <code>/offer</code> handler. It:</p>
 <li>Sets the local description.</li>
 <li>Waits for ICE gathering to complete, by awaiting the sticky
    <code>gathered</code> signal raised by <code>BridgeEvents</code> (webrtc-rs 0.17's
-   <code>gathering_complete_promise()</code> does not exist in 0.20).</li>
+   <code>gathering_complete_promise()</code> does not exist in 0.20). The wait
+   is bounded by <code>GATHER_TIMEOUT</code> (20 s) and fails with a message
+   saying how many candidates the local description had reached,
+   because this wait is on the request path: unbounded, a gathering
+   that never completed parked the <code>POST /offer</code> request, and the
+   encoder restarted for it, for the life of the process. The
+   error is a <code>GatheringTimeout</code>, and the handler answers
+   <code>504 Gateway Timeout</code> on that type rather than the <code>400</code> an
+   unusable offer gets. It decides on the type rather than the
+   message because the other failures quote the SDP parser on the
+   browser's offer.</li>
 <li>Returns the fully-resolved answer SDP.</li>
 </ol>
 <p>ICE gathering completion is awaited so the answer already
@@ -16787,7 +16821,8 @@ position, no no-video notice. See <a class="magiclink magiclink-github magiclink
 <p>The browser sends <code>{"type":"hello"}</code> as soon as its end of the
 control channel opens, and the server answers with the current
 mouse mode — plus a no-video notice, if that viewer negotiated no
-codec we can send. The server cannot push either unprompted: it
+codec we can send (its answer rejected the video m-line; see
+<code>WebrtcBridge</code> above). The server cannot push either unprompted: it
 learned the mouse mode from SPICE session-init, seconds before the
 page loaded, and <code>send_control</code> drops anything written before the
 channel is open.</p>
@@ -17543,10 +17578,49 @@ task spawned from <code>run_web</code>. Its loop:</p>
    the reap is gated on the signal itself.</li>
 <li>Takes the bridge out of <code>bridge_slot</code>, calls
    <code>bridge.close().await</code>.</li>
-<li>Calls <code>EncoderInfra::stop()</code> — sends <code>EncoderControl::Stop</code>
-   and awaits the encoder task handle (2-second ceiling).</li>
-<li>Clears <code>opus_active_tx</code>.</li>
+<li>Calls <code>stop_viewer_pipeline</code> with the offer that installed the
+   bridge it was watching, which — if that offer still owns the
+   encoder — calls <code>EncoderInfra::stop()</code> (sends
+   <code>EncoderControl::Stop</code> and awaits the encoder task handle,
+   2-second ceiling) and clears <code>active_opus_tx</code>.</li>
 </ol>
+<h4 id="who-may-stop-the-encoder">Who may stop the encoder<a class="headerlink" href="#who-may-stop-the-encoder" title="Permanent link">&para;</a></h4>
+<p>There is one encoder and one audio slot per process, and both are
+taken over by an offer long before its bridge is installed: <code>POST
+/offer</code> restarts the encoder at step 3 and installs its audio sender
+at step 5, then can spend up to <code>GATHER_TIMEOUT</code> in <code>accept_offer</code>.
+So neither the bridge slot nor <code>bridge_generation</code> — which only
+installing a bridge moves — says whether a party that has concluded
+"no viewer is attached" is about to stop its own viewer's encoder or
+a newer one's. Three parties reach that conclusion: the reaper;
+<code>post_offer</code> itself as it replaces a viewer's bridge, which closes
+the old bridge and stops the old viewer's pipeline at step 2 rather
+than leaving it to the restart at step 3; and <code>post_offer</code>'s own
+failure paths, which close the bridge that will never be installed
+and stop the encoder restarted for it. The rule they share is that
+whoever takes a bridge out and closes it stops the pipeline of the
+offer that installed it. Step 2 needs it as much as the reaper does:
+the restart refuses (the 503 for a missing primary surface) without
+touching the running encoder, and a closed bridge's video pump keeps
+draining that encoder, so leaving it to step 3 left it encoding for
+nobody whenever step 3 failed.</p>
+<p>Each request therefore takes a number at entry
+(<code>WebState::offer_epoch</code>), the encoder records the number of the
+offer whose restart started it (<code>EncoderInfra::owner</code>), and step 7
+records the number against the installed bridge
+(<code>WebState::installed_offer</code>). <code>stop_viewer_pipeline</code> stops the
+encoder and clears the audio slot only if the caller's offer is
+still the owner, and does both under the encoder lock: a later offer
+installs its audio sender only after its own restart, which needs
+that lock, so the check covers the audio slot too.</p>
+<p>Two cases decide the shape. A page reload: the new offer has taken
+the old bridge out and restarted the encoder, the old bridge's death
+reaches the reaper while the new offer is gathering, and the reaper
+must leave the new pipeline alone. And a later offer that entered
+but failed before restarting the encoder (the 503 for a missing
+primary surface) took nothing over, so an earlier offer that then
+fails must still clean up — which is why the number is recorded at
+restart rather than read at entry.</p>
 <p>The SPICE session (<code>run_connection</code>) is left completely
 untouched. A subsequent <code>/offer</code> from the browser rebuilds
 a fresh bridge and encoder from the same live SPICE state.</p>
@@ -17557,7 +17631,9 @@ observes <code>None</code> and no-ops.</p>
 <h3 id="encoderinfrastop"><code>EncoderInfra::stop</code><a class="headerlink" href="#encoderinfrastop" title="Permanent link">&para;</a></h3>
 <p>A helper alongside <code>restart()</code>: sends <code>EncoderControl::Stop</code>
 to the running encoder task and joins the handle with a
-2-second timeout. Used by both the reaper (bridge died) and
+2-second timeout, and clears the recorded owner. Used by
+<code>stop_viewer_pipeline</code> (the reaper, a replaced bridge and failed
+offers, above) and
 the shutdown path (process exiting). Any orphaned task exits
 naturally on its next send error.</p>
 <h3 id="graceful-shutdown-sequence">Graceful shutdown sequence<a class="headerlink" href="#graceful-shutdown-sequence" title="Permanent link">&para;</a></h3>

@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5826,62 +5854,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5890,34 +5862,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13000,6 +12944,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15356,16 +15328,37 @@ bytes from 5246976 to the end of that cluster under both tools. A grow
 <em>past</em> the old EOF still reads as zeros, which is what the plan's
 zero-check covers.</p>
 <p><strong>Image-size ceiling.</strong> qcow2 grow is bounded only by what the
-filesystem can hold — followup-01's targeted refcount-block
-pre-pass keeps the guest's metadata staging budget O(1) blocks
-regardless of image size. Tested end-to-end through 1 TiB → 2 TiB
-in under 200 ms (<code>tests/test_resize.py:TestResizeLargeImages</code>).
-qcow2 shrink retains the older "stage every non-zero refcount
-block" pre-pass and so retains a per-cluster-size ceiling
-(~128 GiB at the default 64 KiB cluster); lifting it is the next
-follow-up in the Future-work section below. Raw / vmdk / vpc /
-vhdx have no analogous metadata-staging step and are bounded
-only by filesystem capacity.</p>
+filesystem can hold — the targeted refcount-block pre-pass keeps the
+guest's metadata staging budget O(1) blocks regardless of image size.
+Tested end-to-end through 1 TiB → 2 TiB in under 200 ms
+(<code>tests/test_resize.py:TestResizeLargeImages</code>). qcow2 shrink retains
+the older "stage every non-zero refcount block" pre-pass and so
+retains a per-cluster-size ceiling (~128 GiB at the default 64 KiB
+cluster); lifting it is the next follow-up in the Future-work section
+below. Raw / vmdk / vpc / vhdx have no analogous metadata-staging step
+and are bounded only by filesystem capacity.</p>
+<p>Two things about that pre-pass are deliberate, and both are easy to
+undo by accident. The grow flavour is decided from the header's scalar
+fields -- chief among them the cluster size, refcount width, the
+current and new virtual sizes, the current file size (the new L1
+region is appended at EOF, so it decides which refcount blocks the
+flavour touches), the L1 entry count and table offset, and the
+refcount table's offset and cluster count -- plus the refcount
+<em>table</em>, and from no refcount-block content. That is what makes the
+targeted staging possible at all: the guest can choose the flavour,
+ask which blocks that flavour will touch, and only then read them. A
+change that made the decision depend on block content would put the
+staging back where it started, because the guest would have to read
+blocks to find out which blocks to read.</p>
+<p>And when the planner reports <code>ScratchTooSmall</code> for a block the guest
+did not stage, neither the guest nor the host retries with a wider
+stage list. That path was considered and rejected: the
+block-identification helper is the single
+source of truth for what a flavour touches, so a <code>ScratchTooSmall</code>
+from it is a bug in that helper, and a fallback that quietly stages
+everything would turn each such bug into a silent return of the
+per-cluster-size ceiling. Failing loudly is what makes the unit tests,
+the crate integration test and the fuzz targets able to catch it.</p>
 <h2 id="output-format">Output format<a class="headerlink" href="#output-format" title="Permanent link">&para;</a></h2>
 <p>Human (default):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Image resized.
@@ -15542,16 +15535,16 @@ The create-side carry-forwards are listed in
  cluster_size with even modest virtual sizes overflows the
  scratch buffer (<code>image too large for the resize scratch
  buffer</code>). The picker filters the combination today.</li>
-<li>Targeted shrink-side refcount-block pre-pass. Followup-01
- lifted the per-cluster-size image-size ceiling for qcow2
- <em>grow</em> by staging only the refcount blocks the chosen flavour
+<li>Targeted shrink-side refcount-block pre-pass. The
+ per-cluster-size image-size ceiling is already lifted for qcow2
+ <em>grow</em>, by staging only the refcount blocks the chosen flavour
  will touch. Shrink retains the old "stage every non-zero
  block" pre-pass and so retains the ceiling (~128 GiB at the
  default 64 KiB cluster). Lifting it requires a two-phase
  shrink pre-pass: walk L2 tables first to identify which
  clusters will be discarded, then stage only the refcount
  blocks containing those clusters.</li>
-<li>Planner-side defensive checks for inconsistent host inputs (partially addressed by followup-01d's
+<li>Planner-side defensive checks for inconsistent host inputs (partially addressed by the
  vmdk <code>checked_mul</code>). The VHDX planner can return
  <code>Ok(plan { total_file_size: 0 })</code> when the host passes
  impossibly small file sizes — not reachable from real callers

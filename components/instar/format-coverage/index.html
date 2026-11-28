@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -6348,62 +6376,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -6412,34 +6384,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13522,6 +13466,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -16777,8 +16749,9 @@ format-coverage programme: instar writes <strong>raw, qcow2, vmdk, vpc (VHD), an
 vhdx</strong> only. qemu-img can additionally <em>create</em> vdi / parallels / qcow (v1) /
 qed images; instar refuses those by scope, not by inability (note 15).
 For vmdk, <code>create</code> and convert output write monolithicSparse,
-streamOptimized and monolithicFlat; neither writes the split
-twoGbMaxExtent subformats. For vhdx, <code>create</code> and convert output write
+streamOptimized and monolithicFlat; <code>create</code> also writes
+twoGbMaxExtentFlat, which convert output does not, and neither writes
+twoGbMaxExtentSparse. For vhdx, <code>create</code> and convert output write
 both dynamic and fixed (<code>--subformat fixed</code>). On vmdk, vpc and vhdx,
 <code>-o preallocation</code> accepts <code>off</code>, <code>falloc</code> and <code>full</code> and all three
 write the same image, so the modes are a no-op; <code>metadata</code> is refused.
@@ -17013,7 +16986,7 @@ above.</p>
 <tr>
 <td><strong>vmdk</strong></td>
 <td>Supported</td>
-<td>monolithicSparse (default), streamOptimized with <code>-c</code>, monolithicFlat with <code>--subformat monolithicFlat</code> (also from <code>instar create</code>, written on the host; the extent is named as qemu-img names it), configurable grain size (4KB-64KB via <code>--grain-size</code>) for sparse/streamOptimized</td>
+<td>monolithicSparse (default), streamOptimized with <code>-c</code>, monolithicFlat with <code>--subformat monolithicFlat</code> (also from <code>instar create</code>, written on the host; the extent is named as qemu-img names it), twoGbMaxExtentFlat from <code>instar create</code> only (written on the host, at most 64 extents which is 128 GiB, a limit that is instar's own), configurable grain size (4KB-64KB via <code>--grain-size</code>) for sparse/streamOptimized</td>
 </tr>
 <tr>
 <td><strong>vpc</strong> (VHD)</td>

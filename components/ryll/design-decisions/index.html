@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12864,6 +12808,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15055,7 +15027,20 @@ produced.</p>
    during the BIOS/GRUB/kernel-boot window. The decoder was ruled out
    separately: the control-byte parsing, pixel_flag and image_flag decoding
    and the pixel copy loops were compared against kerbside's Python <code>glz.py</code>
-   and found faithful. The cause is still open; the surviving hypotheses and
+   and found faithful. That reference no longer exists upstream -- kerbside
+   deleted its Python SPICE stack in <code>8bc00cc</code>, and the older
+   <code>testclient/ryll/decompressors.py</code> before it in <code>32dfbf8</code> -- so a later
+   comparison has to read it out of kerbside's history
+   (<code>git show 8bc00cc^:kerbside/utilities/glz.py</code>). The cross-image copy
+   loop that comparison covered was replaced by a bounded bulk copy in
+   #739, and re-checked against that same file and against spice-server's
+   <code>glz-encode-match.tmpl.c</code> and spice-gtk's <code>decode-glz-tmpl.c</code>: for
+   RGB32 it copies the same bytes for any well-formed stream. Malformed
+   streams are where the three diverge. Kerbside raises and abandons the
+   rest of the image, spice-gtk fails the decode outright, and ryll clips
+   the copy and carries on, so a reference that overruns its source or the
+   output renders a misaligned image here rather than an error. The cause
+   is still open; the surviving hypotheses and
    the pcap entry point for chasing them are in
    <a href="/components/ryll/plans/OPEN-QUESTIONS/">OPEN-QUESTIONS.md</a>.</p>
 </li>

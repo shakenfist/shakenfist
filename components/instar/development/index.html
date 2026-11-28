@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -4919,6 +4947,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Releases">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#distribution-channels-instar-does-not-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distribution channels instar does not use
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5982,62 +6027,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-release/" class="md-nav__link">
         
   
@@ -6046,34 +6035,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -13156,6 +13117,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15383,6 +15372,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Releases">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#distribution-channels-instar-does-not-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distribution channels instar does not use
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -16033,7 +16039,9 @@ and a version bump pushed straight to <code>develop</code> has no such run.</p>
    <code>make test-rust</code>, and then asks before it commits <code>Release 0.2.0.</code>,
    pushes the branch and opens a pull request. On <code>N</code>, or on any
    failure before the push, it deletes the branch and leaves the
-   checkout as it was.</li>
+   checkout as it was. Run <code>make audit</code> before proposing: the comment
+   above the <code>audit</code> target in the <code>Makefile</code> says which <code>cargo audit</code>
+   findings block a release and which do not.</li>
 <li><strong>Merge.</strong> Get the pull request reviewed and land it through the
    merge queue like any other change, then wait for the queue's
    <code>functional-tests.yml</code> run on the merged commit to finish.</li>
@@ -16123,6 +16131,33 @@ first. The version the tag must name is <code>src/vmm/Cargo.toml</code>'s;
 the same version. Bump with it, never with <code>tools/release-version.sh
 set</code>, which changes only <code>src/vmm/Cargo.toml</code> and would leave the
 other crates behind.</p>
+<h3 id="distribution-channels-instar-does-not-use">Distribution channels instar does not use<a class="headerlink" href="#distribution-channels-instar-does-not-use" title="Permanent link">&para;</a></h3>
+<p>Each of these was considered when the first public release was put
+together and deliberately left out. None is blocked on effort alone,
+so a proposal to add one should start from the reason it is absent.</p>
+<ul>
+<li><strong>crates.io, for the format crates.</strong> Every crate under
+  <code>src/crates/</code> is marked <code>publish = false</code>. They are not a general-purpose parser
+  API: they expose the bare-metal call-table ABI the guest
+  operations are built against, with the allocation and panic
+  discipline that implies. Publishing them usefully means designing
+  and maintaining a wrapper layer first, which is a project of its
+  own rather than a packaging step.</li>
+<li><strong>cargo-dist and release-plz.</strong> Both model a build that is
+  <code>cargo build</code> on a hosted runner. instar's is Docker plus a pinned
+  nightly plus a bare-metal cross-compile, with the guest binaries
+  converted to flat images and size-checked against the guest memory
+  map, so the parts these tools automate are the parts that are not
+  the hard ones here.</li>
+<li><strong>A Homebrew tap.</strong> instar needs <code>/dev/kvm</code>, so there is no macOS
+  build to tap.</li>
+<li><strong>musl static builds, and aarch64 packages.</strong> Neither is planned.
+  The glibc floor, not linking, is what decides which distributions
+  the release runs on -- see "Do not bump the release image's base"
+  above -- and aarch64 waits on test hardware, since a package built
+  for an architecture nothing in CI can boot is a claim rather than a
+  release.</li>
+</ul>
 <h2 id="github-automation">GitHub automation<a class="headerlink" href="#github-automation" title="Permanent link">&para;</a></h2>
 <p>This project uses Claude Code-powered GitHub automation for PR management.</p>
 <h3 id="bot-commands">Bot commands<a class="headerlink" href="#bot-commands" title="Permanent link">&para;</a></h3>
@@ -16659,6 +16694,28 @@ to the tinyvec its lockfile names.</p>
 <code>docker</code> datasource, so it still pins <code>debian:bullseye</code> (whose glibc
 2.31 sets the floor of the shipped binary) while leaving the crate
 pins in the same file managed.</p>
+<h2 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h2>
+<p>No workflow here runs Renovate. It runs centrally, from
+<code>shakenfist/development</code>'s fleet runner, over every repository in the
+organisation, and <code>renovate.json</code> extends that repository's
+<code>renovate-fleet</code> preset. The preset holds the policy shared across the
+fleet: the schedule (Saturdays, Sydney time, with majors and the
+grouped "CI tooling" pull request on the first of the month), the
+3-day <code>minimumReleaseAge</code>, automerge off, the pre-commit manager, SHA
+pins for third-party actions, the dependency dashboard and the
+assignee. <a href="https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md">The Renovate audit</a>
+describes the runner, its cadence and the preset's contents.</p>
+<p><code>renovate.json</code> keeps only what is instar's own: the bullseye freeze on
+the release image's base (see "Do not bump the release image's base"
+above), the crate groups, and the <code>customManagers</code> entry for the cargo
+tool pins, which <code>tools/ci/check-devcontainer-pins.sh</code> cross-checks
+against both Dockerfiles. Local <code>packageRules</code> are applied after the
+preset's, so they win where the two overlap.</p>
+<p>Do not add a <code>.github/workflows/renovate.yml</code> back: two Renovate
+instances over one repository race on branch creation. If updates seem
+to have stopped, the dependency dashboard issue shows when Renovate
+last saw this repository, and the fleet runner's run history in
+<code>shakenfist/development</code> shows why.</p>
 <h2 id="ci-tooling-guards">CI tooling guards<a class="headerlink" href="#ci-tooling-guards" title="Permanent link">&para;</a></h2>
 <p>The <code>ci-tooling</code> CI job runs the cheap guards over CI's own tooling:
 the test-partition check below, plus
@@ -16722,7 +16779,6 @@ so issues are automatically closed when the PR merges.</p>
 <li><code>.github/workflows/agent-context.yml</code> - skillsaw lint of <code>AGENTS.md</code>, <code>CLAUDE.md</code> and <code>.claude/</code>, by running the pre-commit hook (PR and push to develop, both path-filtered)</li>
 <li><code>.github/workflows/lint.yml</code> - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)</li>
 <li><code>.github/workflows/export-repo-config.yml</code> - nightly export of this repository's GitHub settings for the fleet configuration audit</li>
-<li><code>.github/workflows/renovate.yml</code> - self-hosted Renovate dependency updates (hourly)</li>
 <li><code>.github/workflows/mermaid-lint.yml</code> - renders every mermaid diagram in the repository's markdown and fails on any that does not parse (PR, push to develop, and workflow_dispatch; path-filtered to markdown)</li>
 </ul>
 <p>The self-hosted runners have no Docker preinstalled, so any job touching

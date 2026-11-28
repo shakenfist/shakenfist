@@ -3332,6 +3332,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5678,62 +5706,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5742,34 +5714,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -10623,6 +10567,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#claude-code-skills" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13039,6 +12994,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15246,6 +15229,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#claude-code-skills" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15547,6 +15541,21 @@ project's to write. It tracks
 <code>templates/test-drift-fix/test-drift-fix.yml</code> at <code>4cb0c43</code> and differs
 only at those three points, each marked in the file, so a diff against
 the template still reads cleanly.</p>
+<h2 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h2>
+<p>Renovate does not run from this repository. The fleet runner,
+<code>.github/workflows/renovate-fleet.yml</code> in
+<a href="https://github.com/shakenfist/development">shakenfist/development</a>,
+works over every <code>shakenfist/*</code> repository that carries a Renovate
+configuration, so <code>renovate.json</code> here is configuration only, and the
+updates stop if it is deleted. It extends the fleet preset,
+<code>renovate-fleet.json</code> in that repository, which holds the whole update
+policy, including the <code>pre-commit</code> manager that keeps the hook
+revisions in <code>.pre-commit-config.yaml</code> current; what each setting is
+lives there, not here, so that it cannot drift. This file adds only
+<code>constraints.python</code>, which moves with <code>requires-python</code> in
+<code>pyproject.toml</code>. How the runner is dispatched, and what to check when
+updates stop arriving, is in the
+<a href="https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md#the-central-runner">Renovate audit spec</a>.</p>
 <h2 id="claude-code-skills">Claude Code skills<a class="headerlink" href="#claude-code-skills" title="Permanent link">&para;</a></h2>
 <p>The <code>.claude/skills/</code> directory contains guidance for AI agents working on
 this codebase, covering documentation updates, testing discipline, and PR

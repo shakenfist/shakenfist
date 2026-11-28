@@ -16,7 +16,7 @@
         <link rel="prev" href="../audits/">
       
       
-        <link rel="next" href="PLAN-bot-bypass-identity/">
+        <link rel="next" href="PLAN-advisory-ignore-review/">
       
       
         
@@ -3346,6 +3346,34 @@
   
   
     <li class="md-nav__item">
+      <a href="PLAN-advisory-ignore-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5692,62 +5720,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.2.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-release-v0.3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Release v0.3.0
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-release/" class="md-nav__link">
         
   
@@ -5756,34 +5728,6 @@
     
   
     First public release of instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-audit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security audit
   
 
     
@@ -12866,6 +12810,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PR 739 follow-up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -15102,7 +15074,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-10</td>
 <td><a href="/components/development/plans/PLAN-size-ratchet/">Source size ratchet</a></td>
-<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md</td>
+<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md. Phases 1 and 2 complete. The ryll pilot (phase 3) landed as ryll #746 with <code>too-many-lines-threshold = 200</code>, thirteen <code>#[expect]</code>s and no <code>#[allow]</code>s, and took over shakenfist/ryll PLAN-app-split.md phase 6, since the split it waited on had landed; phases 4 and 5 remain</td>
 <td>In progress</td>
 </tr>
 <tr>
@@ -15128,6 +15100,12 @@ maintained document, so it may state things a later phase overturned.</p>
 <td><a href="/components/development/plans/PLAN-renovate-shellcheck-audit/">Require the shellcheck-py versioning rule</a></td>
 <td>Make the <code>renovate</code> criterion require the <code>shellcheck-py/shellcheck-py</code> versioning <code>packageRule</code> wherever the pre-commit hook is used, accepting the rule through the fleet preset as well as locally, so a hook revision Renovate cannot look up is reported rather than discovered. The survey found the recorded repository list stale: fourteen repositories have acquired the rule since it was written and the criterion newly fails four -- <code>agent-python</code>, <code>client-python</code>, <code>client-python-k3s</code> and <code>client-python-ova</code>, pinned to a March 2024 revision -- while <code>images</code> and <code>private-ci</code> carry the hook and are scoped out of the criterion entirely. Phase 2 audits that work and checks what the first run to carry the criterion does to the four</td>
 <td>In progress</td>
+</tr>
+<tr>
+<td>2026-11-26</td>
+<td><a href="/components/development/plans/PLAN-advisory-ignore-review/">Advisory ignore review</a></td>
+<td>Put every RustSec ignore on a review clock or remove it: cargo-deny expiry dates and a fatal unused-ignore lint in each repository's CI, and an <code>advisory-ignore-review</code> criterion that requires both and warns two weeks before an expiry breaks CI, adopted in ryll, andris and teneral. Nine of the fleet's twelve ignores were found to suppress nothing</td>
+<td>Not started</td>
 </tr>
 </tbody>
 </table>
