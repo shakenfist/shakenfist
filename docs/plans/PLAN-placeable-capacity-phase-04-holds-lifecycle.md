@@ -961,6 +961,68 @@ row now says the take goes last, which costs nothing: a zero
 rowcount still aborts the transaction and rolls back the node
 charge. This is the gate earning its place in the plan.
 
+**Step 4b went in as gated, with four calls the gate did not
+cover.** The denial for a lost take is `failing_stage == 'hold'` in
+the *database* tier's vocabulary (`cluster`/`claim`/`node`), which
+mints no API stage and leaves `capacity_held` free for 4f; it is
+what lets 4c tell a lost race from a capacity refusal.
+`enforce=False` does not relax the take's predicate, because every
+term in it is an identity or ownership test rather than a capacity
+guard, so a ground-truth writer cannot take a hold that moved,
+shrank or belongs to another claim. A consuming create in a
+namespace with no active claim is denied without touching the holds
+table. And the consumable read raises on a failed read rather than
+answering `[]`, which hands 4c a decision rather than making one.
+
+**The unheld path was proven unchanged rather than asserted to
+be.** The compiled node UPDATE for an unheld admission was dumped
+before and after the edit and diffed empty, and that string is now
+pinned as a module constant with a test over it, plus a companion
+test that an unheld create issues no statement naming the holds
+table. This matters because the step rewrote the SET as a dict: the
+rendering is identical because `values()` orders the SET by table
+column regardless, which is a fact worth having a test behind
+rather than a comment.
+
+**A test-harness ordering trap, found in review.**
+`_PlacementRouter` told the admission's node UPDATE from the
+release's floored decrement by looking for `GREATEST`, and a
+consuming drawdown now carries `GREATEST` on its held decrement
+too. Left alone, every consuming test would have been handed the
+release path's rowcount. The dispatch now tests `expected_demand=`
+first, which only the drawdown carries. Checked and commented in
+place.
+
+**`pip install mysqlclient` into `.tox/py3` broke the tox
+environment, and the live suite should not use that environment at
+all.** The driver the DSN names is not in the tox test extras, so
+it has to come from somewhere; installing it into the tox env makes
+tox consider that env dirty, and the pre-commit unit-test hook's
+own `tox` run then tried to recreate it, raced its teardown and
+deleted `.tox/py3` outright. The symptom is a `ModuleNotFoundError`
+from inside tox's own machinery (`cachetools._cached`) that looks
+nothing like an environment problem. Recovered with `tox -epy3 -r`,
+and pre-commit then passed. **Later live steps (4e, 4g) use a
+throwaway venv built outside the worktree** -- `python3 -m venv` plus
+`pip install -e '.[test]' mysqlclient` -- which leaves the worktree
+clean, because `.tox/` and `*.egg-info/` are both gitignored. The
+live counts below were taken before the breakage and are unaffected
+by it; the suite was re-run from the isolated venv afterwards to
+confirm it works.
+
+**Verification of step 4b, re-run by the management session rather
+than taken from the step's report.** Unit: 9102 ran, 8821 passed,
+281 skipped, 0 failed, against a pre-phase baseline of 9048 / 8786
+/ 262 -- which reconciles exactly, 35 new unit tests plus 19 new
+live tests that the unit run skips. Live, selector
+`shakenfist\.tests\.test_mariadb_.*_live\.`, `--serial`: 279
+passed with 0 skips on 11.8.9 with snapshot isolation ON, and 279
+on 10.11.19 with it OFF, both against the 260 baseline. `tox -e
+genprotos` is idempotent (stub md5s unchanged by a second run),
+and no proto field number was reused -- the one removed line is
+`failing_stage = 6`, which keeps its number while its comment moved
+above it to document the new `hold` value.
+
 ## Results
 
 To be filled in by the management session as the phase executes.
