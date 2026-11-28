@@ -31,6 +31,18 @@ CACHED_NETWORK_NODE = None
 
 UNREASONABLE_QUEUE_LENGTH = 20
 
+# How many ranking bands a pressure's own full point is divided into.
+# Each pressure the ranking reads is expressed as a fraction of where
+# that pressure is full -- CPU load per thread against
+# SCHEDULER_TARGET_LOAD, charged memory against the node's own memory
+# limit -- and then banded with this, so the two are comparable. They
+# were once banded on one 0.25-wide scale while disagreeing about where
+# full was, which made retuning SCHEDULER_TARGET_LOAD silently reweight
+# CPU pressure against memory pressure (issue 5116). Thirds reproduce
+# the 0.25 load-per-thread band the ordering was measured and tuned
+# against at the shipped 0.75 target load.
+PRESSURE_BANDS_PER_FULL = 3
+
 # Why an active node is missing from the resources summary's per_node,
 # as published in its `excluded` mapping. Clients match on these exact
 # strings, so they are a closed set: adding one is an API change.
@@ -271,6 +283,12 @@ class PlacementSnapshot:
         nowhere would be a second ledger which nothing could catch
         drifting.
 
+        held_* is not debited either, and for a different reason: a
+        placement books nothing, so a shape charged to a node moves
+        that node's used_* and leaves its holds exactly where they
+        were. The filters and the ranking both read held_* and both
+        see the unchanged figure, which is the right one.
+
         The ranking stages are a weaker guarantee. Load bucketing
         reads cpu_load_1, which nothing here can move -- a shape which
         has not started yet has no load -- and ram_fraction, which is
@@ -345,6 +363,19 @@ def _shapes_largest_first(shapes):
         range(len(shapes)),
         key=lambda index: (-shapes[index].memory_mb, -shapes[index].cpus,
                            -shapes[index].disk_gb, index))
+
+
+def _pressure_band(fraction):
+    """Which coarse ranking band a pressure fraction falls in.
+
+    The argument is a fraction of where that pressure is full, not a
+    raw load or a count of megabytes, which is the whole point: two
+    pressures with different full points cannot share one band scale,
+    and this takes both onto the same one. A fraction above 1.0 bands
+    above the full band rather than clamping, so a node over its own
+    limit still ranks behind one exactly at it.
+    """
+    return math.floor(max(0.0, fraction) * PRESSURE_BANDS_PER_FULL)
 
 
 def _weighted_shuffle(candidates, weights):
@@ -1859,13 +1890,16 @@ class Scheduler:
 
         # Order candidates by current CPU load, normalised by the
         # schedulable thread count so that differently sized machines
-        # are comparable. The buckets are deliberately coarse (0.25
-        # load per thread wide): the metrics snapshot can be up to a
-        # minute stale, so fine-grained ranking would stack an entire
-        # burst of requests onto whichever node looked best at the
-        # last refresh. Nodes without the reservation-aware
-        # cpu_schedulable field (written by an older resources daemon)
-        # fall back to the raw thread count in cpu_max.
+        # are comparable, and then by how much of SCHEDULER_TARGET_LOAD
+        # that uses: load per thread is the pressure, the target load is
+        # where it is full. The buckets are deliberately coarse (a third
+        # of full, which is 0.25 load per thread at the default target):
+        # the metrics snapshot can be up to a minute stale, so
+        # fine-grained ranking would stack an entire burst of requests
+        # onto whichever node looked best at the last refresh. Nodes
+        # without the reservation-aware cpu_schedulable field (written
+        # by an older resources daemon) fall back to the raw thread
+        # count in cpu_max.
         by_load = defaultdict(list)
         load_detail = {}
         denominators = {}
@@ -1882,32 +1916,52 @@ class Scheduler:
             # looks like the best candidate precisely because of the
             # workload that makes it dangerous, and attracts every
             # large instance in a burst until the capacity guard
-            # finally refuses it. The committed fraction is read from
-            # the same counters the guard draws down, so unlike the
-            # metrics it moves with every admission. A node ranks by
-            # whichever of its two pressures is worse, in the same
-            # coarse 0.25-wide bands so that similar nodes stay
-            # interchangeable and a burst still spreads.
+            # finally refuses it. The charged fraction is read from the
+            # same counters the guard draws down, so unlike the metrics
+            # it moves with every admission -- and it charges what the
+            # guard charges, which is used memory *and* the room a
+            # capacity claim has booked and nothing has consumed yet.
+            # A node ranked on used memory alone sat in the idlest
+            # band, drew the largest weight and then narrowly passed a
+            # guard which does count holds, concentrating a burst onto
+            # the most booked node in the cluster: issue 3636's funnel
+            # one dimension further on (issue 5116). A node ranks by
+            # whichever of its two pressures is worse, in equally
+            # coarse bands of its own full point, so that similar nodes
+            # stay interchangeable and a burst still spreads.
             ram_fraction = 0.0
             row = snapshot.capacity_row(c)
+            held_mb = row['held_memory_mb'] if row else 0
             if row and row['limit_memory_mb'] > 0:
-                committed_mb = max(
-                    row['used_memory_mb'],
+                charged_mb = max(
+                    row['used_memory_mb'] + held_mb,
                     snapshot.node_metrics(c).get(
                         'memory_total_instance_actual', 0))
-                ram_fraction = committed_mb / row['limit_memory_mb']
+                ram_fraction = charged_mb / row['limit_memory_mb']
             ram_headrooms[c] = max(0.1, 1.0 - ram_fraction)
 
+            # Each pressure is banded as a fraction of its own full
+            # point, never as a raw figure: a node at the target load
+            # and a node at its memory limit are both full, and so land
+            # in the same band however the target load is tuned. A
+            # target load at or below zero turns the demand bound off
+            # in the guard and leaves CPU with no full point to divide
+            # by, so there the raw load per thread bands directly.
+            cpu_fraction = normalised
+            if config.SCHEDULER_TARGET_LOAD > 0:
+                cpu_fraction = normalised / config.SCHEDULER_TARGET_LOAD
             bucket = max(
-                math.floor(normalised / 0.25),
-                math.floor(ram_fraction / 0.25))
+                _pressure_band(cpu_fraction),
+                _pressure_band(ram_fraction))
             denominators[c] = denom
             load_detail[c] = {
                 'cpu_load_1': raw_load,
                 'cpu_schedulable': denom,
                 'cpu_schedulable_from_fallback': from_fallback,
                 'normalised_load': normalised,
+                'cpu_load_fraction': cpu_fraction,
                 'ram_committed_fraction': ram_fraction,
+                'ram_held_mb': held_mb,
                 'bucket': bucket,
             }
             by_load[bucket].append(c)
