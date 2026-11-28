@@ -15499,9 +15499,9 @@ refused at the claim stage. That is all of them or none, because the claim's
 limits are namespace-denominated and do not depend on which node is asked. Any
 other mixture of refusing stages keeps its <code>507</code>. As with the <code>507</code>, read
 <code>transient</code> rather than the status code: <code>capacity_refusal_is_transient()</code>
-(<code>shakenfist/external_api/base.py</code>) answers <code>false</code> for <code>capacity_claim</code>, and
-the stage is in neither <code>TRANSIENT_CAPACITY_STAGES</code> nor the permanent set in
-<code>shakenfist/constants.py</code>.</p>
+(<code>shakenfist/constants.py</code>) answers <code>false</code> for <code>capacity_claim</code>, and the
+stage is in neither <code>TRANSIENT_CAPACITY_STAGES</code> nor <code>PERMANENT_CAPACITY_STAGES</code>,
+both beside it.</p>
 <p>Only an admission which counts against the claim can be refused this way. A
 placement recorded for an instance which is already running on a node is not
 refusable, so a claim can still be found over its limits; the

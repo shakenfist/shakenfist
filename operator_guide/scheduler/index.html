@@ -16551,8 +16551,11 @@ tells the whole story:</p>
 <li><code>placement admitted over namespace capacity claim</code> records that the
   admission succeeded but drew the namespace past the claim it holds,
   with the exceeded dimensions in <code>claim_dimensions</code>. See <a href="#namespace-capacity-claims">Namespace
-  capacity claims</a>; in this release that is
-  a warning, not a refusal.</li>
+  capacity claims</a>. A create which would
+  exceed the claim is refused, so this event records an admission the
+  claim guard could not refuse: a ground-truth write recording an
+  instance already running on a node, which counts against the claim
+  without being refusable.</li>
 <li>A schedule with no surviving pre-filter candidates raises an error
   recorded as <code>schedule has no candidates at stage &lt;name&gt;, aborting</code>
   -- the stage name plus the previous event's <code>dropped</code> map identify

@@ -15454,7 +15454,7 @@ table entirely (decision D8).</p>
 <tr>
 <td>9. Push audit</td>
 <td><a href="../PLAN-scheduler-reservations-phase-09-push-audit/">PLAN-scheduler-reservations-phase-09-push-audit.md</a></td>
-<td>In progress</td>
+<td>Complete</td>
 <td>—</td>
 </tr>
 </tbody>
@@ -16486,14 +16486,15 @@ phase 5b's hard-ceiling flip, which was landed with a sweep for the
 word "advisory". The sweep was thorough in
 <code>tools/ci_headroom_report.py</code>, where it corrected six separate
 sites. It could not see two paraphrases of the same fact that do
-not contain the word: <code>docs/operator_guide/scheduler.md:1087</code> still
-says a claim exceedance is "a warning, not a refusal", four hundred
+not contain the word: <code>docs/operator_guide/scheduler.md:1087</code> said
+a claim exceedance was "a warning, not a refusal", four hundred
 lines from its own heading "The ceiling is enforced", and
-<code>docs/developer_guide/subsystem_internals.md:12</code> still says hard
-claim ceilings are "still to come", three hundred lines from "Claim
+<code>docs/developer_guide/subsystem_internals.md:12</code> said hard claim
+ceilings were "still to come", three hundred lines from "Claim
 ceilings are enforced". Each page was correct when its own phase
 edited it, so no per-phase review could have caught either. Graded
-blocking and fixed in a follow-up pull request.</p>
+blocking and corrected in #5119, along with two <code>ARCHITECTURE.md</code>
+sentences of the same kind that #5119's own review found.</p>
 <p><strong>The defect this phase was created by is fixed; its mirror image
 is not.</strong> Phase 4 shipped the claims API without advertising
 <code>auth: namespace-claims</code>. That string is now advertised and pinned
@@ -16519,8 +16520,8 @@ remedy. Neither is this plan's defect.</p>
 refusal as transient was reported blocking and withdrawn: a move
 skips the claim guard entirely (<code>shakenfist/mariadb.py:30643</code>), so
 no claim-stage denial can arise on that path, which two tests pin.
-The site still reads as a defect, so the audit records why it is
-not and adds a comment saying so.</p>
+The site read as a defect, so the audit records why it is not, and</p>
+<h1 id="5119-added-a-comment-there-saying-so">5119 added a comment there saying so.<a class="headerlink" href="#5119-added-a-comment-there-saying-so" title="Permanent link">&para;</a></h1>
 <p><strong>Five corrections were made at their source</strong>, the largest being
 that this section's own range instruction had been superseded by
 <code>PUSH-AUDIT.md</code>'s range rule a month after it was written. Also:

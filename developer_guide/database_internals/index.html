@@ -15416,9 +15416,13 @@ neither should grow one.</p>
   no window between checking and taking. The mysqldb dialect sets
   <code>CLIENT_FOUND_ROWS</code>, so the count is rows matched rather than changed,
   which is what lets a zero-sized request read as a grant. Release is
-  the mirror, a decrement floored with <code>GREATEST(0, used - :x)</code>; a
-  release that had to clamp has found drift and should say so, as
-  <code>_floored_node_decrement()</code> does.</li>
+  the mirror, and is guarded too: a <code>used &gt;= :x</code> decrement first, and
+  only on a miss the unguarded <code>GREATEST(0, used - :x)</code> form, which is
+  the case where a reconcile pass has already recomputed the counter
+  from ground truth. The clamp is therefore the drift signal rather than
+  the mechanism, so a release which had to clamp says which counter it
+  was and by how much, as <code>_floored_node_counter_decrement()</code> and its
+  namespace-side mirror <code>_floored_namespace_decrement()</code> both do.</li>
 <li><strong>A reconciler</strong> which recomputes every counter from ground truth on
   a cadence, and is the only writer which <em>creates</em> a pool's row. An
   absent row therefore means "not reconciled yet", and the guard must
