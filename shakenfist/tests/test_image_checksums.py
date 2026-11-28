@@ -51,6 +51,13 @@ def _response(status_code, text=''):
     return resp
 
 
+def _found_on_node():
+    """What _blob_get() returns for a blob already on this node: the blob,
+    and False because ensure_local() did not have to replicate it.
+    """
+    return (mock.MagicMock(), False)
+
+
 class ResolveCirrosChecksumTestCase(base.ShakenFistTestCase):
     URL = 'http://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img'
 
@@ -452,7 +459,7 @@ class CachedBlobPathTestCase(base.ShakenFistTestCase):
                         side_effect=exceptions.HTTPError('404')):
                     with mock.patch.object(
                             helper, '_blob_get',
-                            return_value=(mock.MagicMock(), False)) as mock_blob_get:
+                            return_value=_found_on_node()) as mock_blob_get:
                         with mock.patch.object(
                                 helper, '_http_get_inner') as mock_http_get:
                             with mock.patch(
@@ -531,7 +538,7 @@ class ResolutionOrderingTestCase(base.ShakenFistTestCase):
                             'the source must not be consulted')):
                     with mock.patch.object(
                             helper, '_blob_get',
-                            return_value=(mock.MagicMock(), False)) as mock_blob_get:
+                            return_value=_found_on_node()) as mock_blob_get:
                         with mock.patch(
                                 'shakenfist.images.add_event_multi'):
                             helper.transfer_image(cached_only=True)
@@ -560,7 +567,7 @@ class ResolutionOrderingTestCase(base.ShakenFistTestCase):
                                    return_value=cached):
                 with mock.patch.object(
                         helper, '_blob_get',
-                        return_value=(mock.MagicMock(), False)) as mock_blob_get:
+                        return_value=_found_on_node()) as mock_blob_get:
                     with mock.patch('shakenfist.images.add_event_multi'):
                         helper.transfer_image(cached_only=True)
 
@@ -608,7 +615,7 @@ class ResolutionOrderingTestCase(base.ShakenFistTestCase):
                             return_value=resp) as mock_open:
                         with mock.patch.object(
                                 helper, '_blob_get',
-                                return_value=(mock.MagicMock(), False)) as mock_blob_get:
+                                return_value=_found_on_node()) as mock_blob_get:
                             with mock.patch(
                                     'shakenfist.images.add_event_multi'):
                                 helper.transfer_image()
@@ -683,8 +690,9 @@ class ResolutionOrderingTestCase(base.ShakenFistTestCase):
         helper = self._helper(images.BLOB_URL + 'a-blob-uuid')
         with mock.patch('shakenfist.images.requests.get',
                         side_effect=self._fake_get):
-            with mock.patch.object(helper, '_blob_get',
-                                   return_value=(mock.MagicMock(), False)) as mock_blob_get:
+            with mock.patch.object(
+                    helper, '_blob_get',
+                    return_value=_found_on_node()) as mock_blob_get:
                 with mock.patch('shakenfist.images.add_event_multi'):
                     helper.transfer_image()
 
@@ -910,7 +918,7 @@ class RequireImageChecksumTestCase(base.ShakenFistTestCase):
                         side_effect=exceptions.HTTPError('404')):
                     with mock.patch.object(
                             helper, '_blob_get',
-                            return_value=(mock.MagicMock(), False)) as mock_blob_get:
+                            return_value=_found_on_node()) as mock_blob_get:
                         with mock.patch(
                                 'shakenfist.images.add_event_multi'):
                             helper.transfer_image()

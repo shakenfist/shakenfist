@@ -188,8 +188,10 @@ carrying:
   alongside it -- each marked by a `fetching dependency` status event
   -- without being counted here, in `bytes` or in `source`. A leaf
   reported as `node` can still have had a parent replicated for it, so
-  for clusters with thin snapshots these sums are a lower bound.
-* `seconds` -- how long the fetch took.
+  for clusters with thin snapshots these sums are a lower bound. It is
+  absent for a blob with no recorded size, so a sum over events which
+  lack it is a lower bound too.
+* `seconds` -- how long the fetch took, to the millisecond.
 * `blob_uuid` -- the blob the fetch produced.
 
 The event is written each time an instance is created from the artifact

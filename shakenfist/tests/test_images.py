@@ -263,14 +263,14 @@ class TransferImageTestCase(base.ShakenFistTestCase):
         mock_blob_get.assert_called_once_with('sf://blob/blob-1')
         self.assertEqual(fetched_blob, b)
 
-    def _cluster_fetch_extra(self, mock_events, replicated):
+    def _cluster_fetch_extra(self, mock_events, replicated, size=4096):
         """Fetch a version the cluster holds, with ensure_local() either
         replicating the blob here or finding it already present, and
         return the event's payload.
         """
         cached_blob = mock.MagicMock(uuid='blob-1')
         fetched_blob = mock.MagicMock(uuid='blob-1')
-        fetched_blob.size = 4096
+        fetched_blob.size = size
         helper = self._helper()
 
         with mock.patch('shakenfist.images.blob.Blob.from_db',
@@ -309,6 +309,26 @@ class TransferImageTestCase(base.ShakenFistTestCase):
         extra = self._cluster_fetch_extra(mock_events, replicated=False)
         self.assertEqual('node', extra['source'])
         self.assertEqual('blob-1', extra['blob_uuid'])
+
+    def test_a_blob_with_no_recorded_size_reports_no_bytes(
+            self, mock_events):
+        """Blob.size is zero when no size is recorded. Reporting that
+        zero would be summed as if it were true, so the key is left out
+        and the sum is visibly over fewer events instead.
+        """
+        extra = self._cluster_fetch_extra(
+            mock_events, replicated=True, size=0)
+        self.assertEqual('cluster', extra['source'])
+        self.assertNotIn('bytes', extra)
+
+    def test_fetch_seconds_are_rounded_to_the_millisecond(self, mock_events):
+        """``seconds`` is read by operators off the event, and is rounded
+        to three places as the maintenance pass cost fields are.
+        """
+        with mock.patch('shakenfist.images.time.time',
+                        side_effect=[100.0, 101.23456789]):
+            extra = self._cluster_fetch_extra(mock_events, replicated=True)
+        self.assertEqual(1.235, extra['seconds'])
 
     def test_a_source_fetch_is_recorded_as_a_cache_miss(self, mock_events):
         """The other half: what the cluster had to pull from the source,

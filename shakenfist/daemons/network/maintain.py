@@ -8,6 +8,7 @@ from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import EVENT_TYPE_STATUS
 from shakenfist.daemons import daemon
+from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import ProcessExecutionError
 from shakenfist import instance
 from shakenfist.network import interface
@@ -105,20 +106,33 @@ def networks_with_interfaces():
 
     One read of the whole table rather than one per network: this runs
     every maintenance pass, and the per-network form would be a
-    networks-per-thirty-seconds sweep. It is still a whole-table read
-    on every node, hypervisors included, at one per pass: about 0.033
-    qps per node, charged to the (FindNetworkInterfaces, net) pair,
-    which is roughly a third again on that pair's budgeted per-node
-    base. The pair's note in database_load_budget.yaml records this
-    caller so a re-derivation keeps it. The pass skips the read when
-    the health check budget is disabled, because the order it feeds
-    cannot then change anything.
+    networks-per-thirty-seconds sweep. It is a whole-table read at one
+    per pass on the network node only: about 0.033 qps, charged to the
+    (FindNetworkInterfaces, net) pair. The pair's note in
+    database_load_budget.yaml records this caller so a re-derivation
+    keeps it. The pass skips the read on a hypervisor, whose networks
+    all come from its own instances' interfaces and so are all busy,
+    and when the health check budget is disabled, because in neither
+    case can the order it feeds change anything.
+
+    The answer only orders the health checks, so a database error
+    degrades it to an empty set -- and the pass to longest-waiting
+    order -- rather than failing the pass. The direct path already
+    returns nothing on a database error; the service path raises
+    DatabaseUnavailable (or its DatabaseCallFailed subclass, which is
+    what a whole-table reply too large for the channel becomes), and
+    that is caught here.
     """
     criteria = ObjectFilterCriteria(
         states=list(interface.NetworkInterface.ACTIVE_STATES))
-    return {
-        str(ni.network_uuid)
-        for ni in mariadb.find_network_interfaces(criteria)}
+    try:
+        interfaces = mariadb.find_network_interfaces(criteria)
+    except DatabaseUnavailable as e:
+        LOG.with_fields({'error': str(e)}).warning(
+            'Cannot read which networks have guests, health checking '
+            'in longest-waiting order this pass')
+        return set()
+    return {str(ni.network_uuid) for ni in interfaces}
 
 
 def health_check_order(network_uuids, busy_networks=frozenset()):
@@ -135,11 +149,10 @@ def health_check_order(network_uuids, busy_networks=frozenset()):
     is on more networks than the budget reaches -- the low hundreds at
     the default. It matters most during degradation, when every
     unreachable dnsmasq spends a full probe timeout, and there the
-    networks with
-    guests on them are the ones worth spending it on: an empty network
-    has nothing which can fail to get a DHCP lease. That is also what
-    makes many unused networks close to free for the network node,
-    which is what issue 925 asked for (#925).
+    networks with guests on them are the ones worth spending it on: an
+    empty network has nothing which can fail to get a DHCP lease. That
+    is also what makes many unused networks close to free for the
+    network node, which is what issue 925 asked for (#925).
     """
     return sorted(
         network_uuids,
@@ -778,8 +791,8 @@ class Job(util_concurrency.Job):
         order. The read behind it degrades to an empty set on a database
         error, and so to longest-waiting order; reporting the count is
         what makes that visible, as a zero against a node with guests.
-        It is None, and left out, when the bound is disabled and the
-        read is not made.
+        It is None, and left out, when the read is not made: on a
+        hypervisor, or when the bound is disabled.
 
         A pass skipped by the queue-depth guard does no work and reports
         nothing here; its node event says why it was skipped.
@@ -942,10 +955,13 @@ class Job(util_concurrency.Job):
             #
             # Which networks have guests on them only reorders the list,
             # and the order only matters when the budget can run out, so
-            # with the bound disabled the read is not worth making.
+            # with the bound disabled the read is not worth making. Nor
+            # is it on a hypervisor, whose networks all come from its
+            # own instances' interfaces and so all have guests.
             busy_networks = frozenset()
             networks_with_guests = None
-            if config.MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS:
+            if (config.NODE_IS_NETWORK_NODE
+                    and config.MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS):
                 busy_networks = networks_with_interfaces()
                 networks_with_guests = sum(
                     1 for u in host_networks if str(u) in busy_networks)

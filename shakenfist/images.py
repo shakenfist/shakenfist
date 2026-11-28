@@ -584,14 +584,20 @@ class ImageFetchHelper:
         # moved. It is this blob only: a thin snapshot's parent chain is
         # replicated by ensure_local() and get_image()'s dependency walk
         # without being counted, so the sums are a lower bound there.
+        # Blob.size is zero when no size is recorded -- a blob must have
+        # content, so zero only ever means unknown -- and that leaves
+        # ``bytes`` out rather than reporting a zero a consumer would
+        # add up as if it were true.
+        extra = {
+            'source': source,
+            'seconds': round(time.time() - fetch_started, 3),
+            'blob_uuid': str(b.uuid),
+        }
+        if b.size:
+            extra['bytes'] = b.size
         add_event_multi(
             EVENT_TYPE_USAGE, self.objects, 'image fetch complete',
-            extra={
-                'source': source,
-                'seconds': time.time() - fetch_started,
-                'bytes': b.size,
-                'blob_uuid': str(b.uuid),
-            })
+            extra=extra)
 
         return b
 

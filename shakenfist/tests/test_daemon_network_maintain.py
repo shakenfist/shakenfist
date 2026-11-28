@@ -10,6 +10,7 @@ each guard.
 
 from unittest import mock
 
+from shakenfist import exceptions
 from shakenfist.exceptions import ProcessExecutionError
 from shakenfist.tests import base
 from shakenfist.util import network as real_util_network
@@ -135,7 +136,8 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
                            namespace_routes_error=None,
                            clock_step=0.0,
                            health_check_budget=10.0,
-                           busy_networks=None):
+                           busy_networks=None,
+                           busy_networks_error=None):
         """Drive Job.execute() through exactly one pass of the outer loop
         and return a dict of the mocks that callers will most likely
         want to assert on.
@@ -305,6 +307,8 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
             mar.find_network_interfaces.return_value = [
                 mock.MagicMock(network_uuid=uuid)
                 for uuid in (busy_networks or [])]
+            if busy_networks_error is not None:
+                mar.find_network_interfaces.side_effect = busy_networks_error
             # find_network_vxids returns the claiming network's uuid as
             # well, because the reaper routes teardown of a network
             # which still exists through a cluster operation targeting
@@ -639,6 +643,45 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
 
         self.assertEqual(
             0, _pass_cost_fields(active)['networks_with_guests'])
+
+    def _assert_a_raising_interface_read_degrades_the_order(self, error):
+        """In service mode the read does not return nothing on a database
+        error, it raises. The answer only orders the health checks, so a
+        raise must degrade the pass to longest-waiting order rather than
+        fail it -- every network still checked, and the zero reported.
+        """
+        nets = [_build_mock_network(uuid='net-a', vxid=1, is_okay=True),
+                _build_mock_network(uuid='net-b', vxid=2, is_okay=True)]
+        active = self._run_one_iteration(
+            network_node=True, networks=nets, busy_networks_error=error)
+
+        for n in nets:
+            n.is_okay.assert_called_once()
+        self.assertEqual(
+            0, _pass_cost_fields(active)['networks_with_guests'])
+
+    def test_an_unavailable_database_degrades_the_order(self):
+        """An exhausted retry budget raises DatabaseUnavailable."""
+        self._assert_a_raising_interface_read_degrades_the_order(
+            exceptions.DatabaseUnavailable('gone'))
+
+    def test_a_failed_interface_call_degrades_the_order(self):
+        """A non-retryable failure raises DatabaseCallFailed, and a
+        whole-table reply too large for the channel is the likely one.
+        """
+        self._assert_a_raising_interface_read_degrades_the_order(
+            exceptions.DatabaseCallFailed('too big'))
+
+    def test_a_hypervisor_skips_the_interface_read(self):
+        """A hypervisor's networks are the ones its own instances have
+        interfaces on, so every one of them has guests and the read
+        cannot reorder anything. It is a whole-table read, so making it
+        on every hypervisor every pass is pure cost.
+        """
+        active = self._run_one_iteration(network_node=False)
+
+        active['mariadb'].find_network_interfaces.assert_not_called()
+        self.assertNotIn('networks_with_guests', _pass_cost_fields(active))
 
     def test_pass_seconds_includes_the_stray_vxlan_handling(self):
         """``pass_seconds`` is the whole pass, through to the stray vxlan

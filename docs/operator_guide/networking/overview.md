@@ -715,9 +715,8 @@ large: a node whose networks are all healthy pays tens of milliseconds
 each -- four execs, one of them the probe's interpreter start, plus a
 few database reads, more on a network with many guests because the
 vxlan mesh audit looks up where each of them is -- while a node in the
-middle of an incident
-affecting many `dnsmasq` processes at once pays the timeout for each
-affected network. A few hundred networks in the second state is more
+middle of an incident affecting many `dnsmasq` processes at once pays
+the timeout for each affected network. A few hundred networks in the second state is more
 than the 30 second cadence allows for.
 
 Every pass which runs therefore logs what it cost:
@@ -741,13 +740,16 @@ Maintenance pass complete; health_check_seconds=5.84; networks=112; networks_def
   when the pass started, which is what puts a network first in the
   health check order. It is read from the database once per pass, and a
   failed read leaves it at zero: a zero against a node with guests
-  means that pass fell back to longest-waiting order. It is absent when
-  the budget is disabled, because the order then decides nothing and
-  the read is not made.
+  means that pass fell back to longest-waiting order. It is absent on a
+  hypervisor, whose networks all have its own guests on them, and when
+  the budget is disabled, because in either case the order decides
+  nothing and the read is not made.
 * `pass_seconds` is the whole pass, through to the stray vxlan
   handling at its end. The difference between it and
-  `health_check_seconds` is the pass's fixed cost, any reconciliations
-  it enqueued and the stray vxlan handling.
+  `health_check_seconds` is everything the bound does not cover: the
+  pass's fixed cost, the per-network work listed under *Bounding the
+  health checks* below, any reconciliations it enqueued and the stray
+  vxlan handling.
 
 A pass skipped because the network queues are already backed up (see
 `MAINTAIN_QUEUE_DEPTH_THRESHOLD`) does no work and logs no cost line;
@@ -775,9 +777,12 @@ most likely in how many networks are unwell) or elsewhere.
 ### Bounding the health checks
 
 `MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS` (10 seconds by default, a third
-of the interval) is how long one pass may spend health checking before
-it defers the rest to a later pass. Setting it to zero disables the
-bound.
+of the interval) is how long one pass spends health checking before it
+stops starting new checks and defers the rest to a later pass. The
+budget is tested before each check, so a pass can overshoot it by the
+one check it started last -- at worst a DHCP probe timeout and a mesh
+audit. That is the right way round: testing afterwards would starve the
+last network. Setting the budget to zero disables the bound.
 
 At tens of milliseconds per healthy network, the default reaches
 somewhere between one and a few hundred networks per pass, depending
@@ -793,10 +798,23 @@ chiefly for is the degraded case, where enough unreachable `dnsmasq`
 processes to spend 2 seconds each would otherwise take the pass past
 its own cadence.
 
-The bound covers the health checks and nothing else. A deferred network
-is still loaded from the database each pass, before the pass decides
-to defer it, so that per-network read is part of `pass_seconds` however
-small the budget.
+The bound covers the health checks and nothing else, so it caps the
+probes rather than the pass. Per-network work outside it, which grows
+with network count and is in `pass_seconds` but not
+`health_check_seconds`:
+
+* every network, deferred or not, is loaded from the database before
+  the pass decides whether to defer it;
+* a `delete_wait` network is checked for a pending operation before a
+  delete is enqueued for it;
+* a checked network which shows drift, or which has routed addresses,
+  is checked for a pending operation; and a healthy network with routed
+  addresses has its routes read from the host, two commands per network
+  per pass, to find a missing one.
+
+On a badly degraded node with many drifted networks those can still
+take the pass past its interval while the budget is doing its job, so
+the overrun event below remains possible with the bound enabled.
 
 Networks with an interface attached are checked first, then the
 longest-waiting, so within each of those two groups the bound defers
