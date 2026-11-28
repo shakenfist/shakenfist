@@ -30379,9 +30379,22 @@ def _admission_denial_dimensions(
     now, at the depth the scheduler's Python rejection reasons have
     always carried.
     """
+    requested = {'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb}
+
+    if stage == 'cluster':
+        # The cluster stage reads the same row, against the same
+        # effective limit, as a claim refusal does, and
+        # _cluster_capacity_dimensions() is that computation -- with a
+        # migration term an admission has nothing to put in, because it
+        # moves no namespace between the claimed and unclaimed sums. Two
+        # copies of one triple is two places a fourth dimension, or a
+        # change to what the unclaimed guard compares, has to be made
+        # consistently, so this stage delegates rather than restating
+        # it.
+        return _cluster_capacity_dimensions(requested)
+
     engine = _get_engine()
     dimensions: list[CapacityDimensionDetailDict] = []
-    requested = {'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb}
 
     try:
         with engine.connect() as conn:
@@ -30393,23 +30406,6 @@ def _admission_denial_dimensions(
                             dimension,
                             getattr(claim, f'limit_{dimension}'),
                             getattr(claim, f'used_{dimension}'),
-                            requested[dimension]))
-
-            elif stage == 'cluster':
-                cluster = _get_cluster_capacity_table()
-                row = conn.execute(sa.select(cluster).where(
-                    cluster.c.id == 1)).first()
-                if row is not None:
-                    for dimension in CAPACITY_DIMENSIONS:
-                        # D14's unclaimed guard is
-                        # unclaimed_used + x <= total - claimed, so the
-                        # effective limit is what active claims have not
-                        # already spoken for.
-                        dimensions.append(_capacity_dimension(
-                            dimension,
-                            (getattr(row, f'total_{dimension}')
-                             - getattr(row, f'claimed_{dimension}')),
-                            getattr(row, f'unclaimed_used_{dimension}'),
                             requested[dimension]))
 
             elif stage == 'node':
@@ -31905,23 +31901,27 @@ def _cluster_capacity_dimensions(
         requested: dict[str, int],
         migrated: Optional[dict[str, int]] = None
 ) -> list[CapacityDimensionDetailDict]:
-    """Per-dimension detail for a mirror-guard refusal, read after rollback.
+    """Per-dimension detail for a cluster_capacity refusal, read after rollback.
 
-    The same shape, and the same caveat, as _admission_denial_dimensions()
-    for its cluster stage: MariaDB cannot say which WHERE clause failed
-    and the transaction that knew has been rolled back, so the numbers
-    come from a follow-up read and ``exceeded`` is recomputed from what
-    was read rather than asserted.
+    Every refusal by a guard on the cluster singleton reports through
+    here: a claim create or grow refused by _claim_capacity_guard(), and
+    an admission refused at the ``cluster`` stage, which
+    _admission_denial_dimensions() delegates here because it is the same
+    row read against the same effective limit. MariaDB cannot say which
+    WHERE clause failed and the transaction that knew has been rolled
+    back, so the numbers come from a follow-up read and ``exceeded`` is
+    recomputed from what was read rather than asserted.
 
     The triple is _claim_capacity_guard() rearranged into the
-    limit/used/requested shape every other denial detail uses. D14's
-    effective limit is what active claims have not already spoken for,
-    so ``limit`` is ``total - claimed``; ``used`` is the unclaimed sums
-    *after* the migration this operation would have performed, so a
-    creation's detail describes the state it was actually refused
-    against rather than one it was never testing. ``migrated`` is
-    therefore the same figure the guard was given, and defaults to zero
-    for a grow, which migrates nothing.
+    limit/used/requested shape every other denial detail uses. The
+    unclaimed guard's effective limit is what active claims have not
+    already spoken for, so ``limit`` is ``total - claimed``; ``used`` is
+    the unclaimed sums *after* the migration this operation would have
+    performed, so a creation's detail describes the state it was
+    actually refused against rather than one it was never testing.
+    ``migrated`` is therefore the same figure the guard was given, and
+    defaults to zero for a grow, which migrates nothing -- and for an
+    admission, which moves no namespace between the two sums at all.
     """
     engine = _get_engine()
     cluster = _get_cluster_capacity_table()
@@ -31943,7 +31943,7 @@ def _cluster_capacity_dimensions(
                         requested.get(dimension, 0)))
     except OperationalError as e:
         # Diagnostic, not load bearing: the refusal is already decided.
-        LOG.warning(f'Could not read claim refusal detail: {e}')
+        LOG.warning(f'Could not read cluster capacity refusal detail: {e}')
 
     return dimensions
 
