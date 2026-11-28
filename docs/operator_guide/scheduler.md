@@ -326,28 +326,42 @@ not move, so anything billing on allocation is unaffected.
 ## Load-aware ordering
 
 Candidate nodes that survive the hard filters are bucketed by
-**load per schedulable thread** (`cpu_load_1 / cpu_schedulable`)
-in coarse 0.25-wide bands, and the list is ordered lowest band
-first. Normalising by size is what lets a cluster of differently
+**load per schedulable thread** (`cpu_load_1 / cpu_schedulable`),
+expressed as a fraction of `SCHEDULER_TARGET_LOAD` -- where that
+pressure is full -- and banded in thirds of it. The list is ordered
+lowest band first. At the default 0.75 target load a band is 0.25
+load per thread wide, which is what the ordering was measured
+against. Normalising by size is what lets a cluster of differently
 sized machines compare fairly: an idle 24-thread node and a
 struggling 12-thread node no longer look equivalent just because
 both have a load average under 1.0.
 
 RAM commitment participates in the same banding: each node's
-committed memory (the larger of its capacity counters'
-`used_memory_mb` and its measured instance allocation) as a
-fraction of its memory limit is quantised into the same 0.25-wide
-bands, and a node ranks by whichever of its two bands is worse.
-Without this, a node carrying RAM-heavy but CPU-idle instances
-looks like the *best* candidate precisely because of the workload
-that makes it dangerous, and attracts every large instance in a
-burst until the capacity guard finally refuses it -- observed on a
-production cluster as one node at 109% of physical RAM sustaining
-swap and OOM kills while its peers sat a third full (issue 3636).
-Because the committed fraction is read from the counters that
-admission draws down, it moves with every placement rather than
-with the metrics refresh, so even a burst against one frozen
-metrics snapshot sees each placement land.
+charged memory (the larger of its capacity counters'
+`used_memory_mb` plus `held_memory_mb` and its measured instance
+allocation) as a fraction of its memory limit is banded in the same
+thirds, and a node ranks by whichever of its two bands is worse.
+Each pressure is banded as a fraction of its own full point rather
+than as a raw figure, so a node at the target load and a node at
+its memory limit land in the same band, and retuning
+`SCHEDULER_TARGET_LOAD` moves where CPU is full without silently
+reweighting CPU pressure against memory pressure (issue 5116).
+
+Without the memory band, a node carrying RAM-heavy but CPU-idle
+instances looks like the *best* candidate precisely because of the
+workload that makes it dangerous, and attracts every large instance
+in a burst until the capacity guard finally refuses it -- observed
+on a production cluster as one node at 109% of physical RAM
+sustaining swap and OOM kills while its peers sat a third full
+(issue 3636). Because the charged fraction is read from the
+counters that admission draws down, it moves with every placement
+rather than with the metrics refresh, so even a burst against one
+frozen metrics snapshot sees each placement land. It charges what
+the [node guard](#admission-is-a-guarded-capacity-claim) charges,
+holds included: a node whose limit is largely booked by a capacity
+claim's unconsumed holds would otherwise rank in the idlest band
+and then narrowly pass the guard, which is the same funnel one
+dimension further on.
 
 This stage **orders** the candidate list; it does not shorten it. A
 band says a node looks busier right now, not that it cannot host the
@@ -372,10 +386,12 @@ scaled by its uncommitted RAM fraction:
     weight = max(0.1, SCHEDULER_TARGET_LOAD x cpu_schedulable - cpu_load_1)
              x max(0.1, 1 - ram_committed_fraction)
 
-A machine with twice the headroom draws roughly twice the share of
-a burst. Every band is shuffled this way, not just the first choice
-from the best one, because callers fall through to later candidates
-when a placement fails.
+`ram_committed_fraction` is the same charged fraction the band
+reads, so held room costs weight as well as band. A machine with
+twice the headroom draws roughly twice the share of a burst. Every
+band is shuffled this way, not just the first choice from the best
+one, because callers fall through to later candidates when a
+placement fails.
 
 ### RAM overcommit
 
@@ -1071,8 +1087,10 @@ tells the whole story:
   so an empty breakdown there means "nothing was asked for" and
   not "the events went missing".
 - `schedule have lowest cpu load` includes per-node `load_detail`:
-  raw `cpu_load_1`, the denominator used, the normalised load, the
-  committed-RAM fraction and the bucket.
+  raw `cpu_load_1`, the denominator used, the normalised load, that
+  load as a fraction of `SCHEDULER_TARGET_LOAD`
+  (`cpu_load_fraction`), the charged-RAM fraction, how much of it is
+  room a capacity claim has booked (`ram_held_mb`) and the band.
 - `schedule final candidates` records the weighted ordering and
   each node's selection weight.
 - Once a candidate is walked for admission, `schedule candidate

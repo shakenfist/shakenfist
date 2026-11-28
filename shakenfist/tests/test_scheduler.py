@@ -1880,6 +1880,162 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
             nodes = scheduler.Scheduler().find_candidates(fake_inst)
             self.assertEqual(self._node_uuid('node2'), nodes[-1])
 
+    def test_booked_room_bands_a_node_like_used_room(self):
+        # The ranking charges what the node guard charges, and the
+        # guard charges used memory plus the room a capacity claim has
+        # booked and nothing has consumed (issue 5116). node2 is used
+        # to an eighth of its limit and has three quarters of it booked,
+        # so seven eighths is charged; node3 is used to seven eighths
+        # and has booked nothing; node4 is nearly empty. The two
+        # charged nodes band together behind node4, because
+        # a booking is room the guard will refuse a create for just as
+        # surely as a running instance is.
+        self._seed_metrics()
+        for n in ('node2', 'node3', 'node4'):
+            # Generous measured memory, so that the live check -- which
+            # treats an unconsumed booking as resident -- keeps every
+            # node in the list and this test is about ranking alone.
+            self.mock_mariadb.update_node_metrics(n, {
+                'cpu_load_1': 0.5, 'memory_available': 120000,
+                'memory_max': 80000})
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=66, limit_memory_mb=64000,
+            used_memory_mb=8000, held_memory_mb=48000)
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node3'), limit_cpus=66, limit_memory_mb=64000,
+            used_memory_mb=56000)
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node4'), limit_cpus=66, limit_memory_mb=64000,
+            used_memory_mb=8000)
+
+        fake_inst = self.mock_mariadb.create_instance('fake-inst')
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+
+        self.assertEqual(self._node_uuid('node4'), nodes[0])
+        detail = self._events(
+            aem, 'schedule have lowest cpu load')[0].kwargs['extra']
+        bands = {n: d['bucket'] for n, d in detail['load_detail'].items()}
+        self.assertEqual(
+            bands[self._node_uuid('node3')], bands[self._node_uuid('node2')])
+        self.assertLess(
+            bands[self._node_uuid('node4')], bands[self._node_uuid('node2')])
+        self.assertEqual(
+            48000,
+            detail['load_detail'][self._node_uuid('node2')]['ram_held_mb'])
+
+    def test_booked_room_weights_selection_within_a_band(self):
+        # And it costs weight as well as band, which is the half of the
+        # funnel that concentrates a burst: a node whose limit is mostly
+        # booked drew the largest share of a burst and then narrowly
+        # passed the guard, one create at a time. node2 is 90% booked
+        # and node3 5% used, both with the same load headroom.
+        self._seed_metrics()
+        for n in ('node2', 'node3', 'node4'):
+            self.mock_mariadb.update_node_metrics(n, {
+                'memory_available': 120000, 'memory_max': 80000})
+        for n in ('node2', 'node3'):
+            self.mock_mariadb.update_node_metrics(n, {'cpu_load_1': 17.6})
+        self.mock_mariadb.update_node_metrics('node4', {'cpu_load_1': 25.0})
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=66, limit_memory_mb=64000,
+            held_memory_mb=57600)
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node3'), limit_cpus=66, limit_memory_mb=64000,
+            used_memory_mb=3200)
+
+        fake_inst = self.mock_mariadb.create_instance('fake-inst')
+        random.seed(42)
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates(fake_inst)
+
+        # Both nodes are above the target load, so the load term floors
+        # at 0.1 for each and the RAM headroom alone separates them:
+        # 0.1 * 0.1 against 0.1 * 0.95, exactly as it does when the same
+        # room is used rather than booked.
+        weights = self._final_weights(aem)
+        self.assertAlmostEqual(0.01, weights[self._node_uuid('node2')])
+        self.assertAlmostEqual(0.095, weights[self._node_uuid('node3')])
+
+
+class PressureBandScaleTestCase(SchedulerTestCase):
+    """Two pressures, one band scale, each full at its own point.
+
+    CPU load per thread is full at SCHEDULER_TARGET_LOAD and charged
+    memory is full at the node's memory limit, so neither can be banded
+    as a raw figure: the two shared one 0.25-wide scale while
+    disagreeing about where full was, which made retuning the target
+    load reweight CPU pressure against memory pressure without saying
+    so (issue 5116). Each pressure is now a fraction of its own full
+    point before it is banded.
+    """
+
+    def _band_at_target(self, target_load):
+        """The band each node lands in, with the target load retuned.
+
+        node2 sits at three quarters of the target load and node3 at
+        three quarters of its memory limit, so the two are under
+        identical pressure by the only measure the ranking has.
+        """
+        self.mock_mariadb.set_node_metrics_same()
+        for n in ('node2', 'node3', 'node4'):
+            self.mock_mariadb.update_node_metrics(n, {
+                'cpu_max': 24, 'cpu_schedulable': 22, 'cpu_load_1': 0.1})
+            self.mock_mariadb.set_node_capacity(
+                self._node_uuid(n), limit_cpus=66, limit_memory_mb=64000,
+                used_memory_mb=0)
+        self.mock_mariadb.update_node_metrics('node2', {
+            'cpu_load_1': 0.75 * target_load * 22})
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node3'), limit_cpus=66, limit_memory_mb=64000,
+            used_memory_mb=48000)
+
+        cfg = fake_config.model_copy(
+            update={'SCHEDULER_TARGET_LOAD': target_load})
+        fake_inst = self.mock_mariadb.create_instance('fake-inst')
+        with mock.patch('shakenfist.scheduler.config', cfg):
+            with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+                scheduler.Scheduler().find_candidates(fake_inst)
+        detail = self._events(
+            aem, 'schedule have lowest cpu load')[0].kwargs['extra']
+        return {n: d['bucket'] for n, d in detail['load_detail'].items()}
+
+    def test_equal_pressure_fractions_band_together(self):
+        # At the shipped target load, and at a retuned one, a node at
+        # three quarters of its CPU full point and a node at three
+        # quarters of its memory limit are equally pressured and band
+        # together. On the old single scale the memory node banded 3 and
+        # the CPU node 1 at a target load of 0.5, so lowering the knob
+        # silently made CPU pressure cheaper than memory pressure.
+        for target_load in (0.75, 0.5, 1.0):
+            bands = self._band_at_target(target_load)
+            self.assertEqual(
+                bands[self._node_uuid('node3')],
+                bands[self._node_uuid('node2')],
+                'target load %s' % target_load)
+            self.assertLess(
+                bands[self._node_uuid('node4')],
+                bands[self._node_uuid('node2')],
+                'target load %s' % target_load)
+
+    def test_a_band_is_a_third_of_a_full_point(self):
+        # The band width at the shipped 0.75 target load is the 0.25
+        # load per thread the ordering was measured against, which is
+        # what thirds of a full point are chosen to preserve.
+        self.assertEqual(0, scheduler._pressure_band(0.0))
+        self.assertEqual(0, scheduler._pressure_band(0.33))
+        self.assertEqual(1, scheduler._pressure_band(0.34))
+        self.assertEqual(2, scheduler._pressure_band(0.75))
+        self.assertEqual(3, scheduler._pressure_band(1.0))
+
+    def test_a_pressure_over_full_bands_above_full(self):
+        # A node over its own limit -- measured allocation above the
+        # ledger, or a ledger the reconciler has yet to catch up with --
+        # ranks behind one exactly at it rather than clamping level with
+        # it.
+        self.assertEqual(4, scheduler._pressure_band(1.4))
+        self.assertEqual(0, scheduler._pressure_band(-1.0))
+
 
 class DiskReservationAdmissionTestCase(SchedulerTestCase):
     """Test disk admission against the candidate node's published reservation."""
@@ -4128,10 +4284,11 @@ class MultisetPlacementTestCase(SchedulerTestCase):
     def test_a_charge_reranks_the_node_it_was_charged_to(self):
         # Each shape is ranked against the charges applied so far, not
         # packed onto whichever node ranked best at the start. Half of
-        # this node's ledger goes to the first shape, which puts it two
-        # buckets behind its siblings for the second -- still a
-        # candidate, because it can host the shape, but no longer in the
-        # winning tier.
+        # this node's ledger goes to the first shape, which puts it a
+        # band behind its siblings for the second -- still a candidate,
+        # because it can host the shape, but no longer in the winning
+        # tier. A band is a third of a pressure's full point, so half a
+        # memory limit is band 1 (issue 5116).
         self.mock_mariadb.set_node_metrics_same(self._baseline())
         self._seed_memory_ledger(16384)
 
@@ -4147,7 +4304,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         self.assertEqual(2, len(published))
         extra = published[1].kwargs['extra']
         self.assertEqual(0, extra['lowest_load'])
-        self.assertEqual(2, extra['load_detail'][taken]['bucket'])
+        self.assertEqual(1, extra['load_detail'][taken]['bucket'])
         self.assertSetEqual(
             self._all_hypervisor_uuids() - {taken}, set(extra['candidates']))
 
