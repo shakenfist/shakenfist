@@ -1023,6 +1023,72 @@ and no proto field number was reused -- the one removed line is
 `failing_stage = 6`, which keeps its number while its comment moved
 above it to document the new `hold` value.
 
+**Step 4c required a signature change to `place_on_candidates()`,
+and that was the right answer rather than a convenience.** The
+method's docstring records that only `self.place_instance()` may be
+read from `self`, because a preflight test double relies on it, so
+the resolution could not reach for the namespace and the shape
+through `self`. They became required keyword-only arguments, which
+also means a caller that forgets them fails loudly instead of
+silently resolving no holds -- the quiet failure being the one that
+would have shipped. The preflight redirect needed one line to
+forward them and inherits the whole resolution; the step made that
+one change rather than reporting it, which was correct, because the
+"preflight honours a hold" test cannot pass otherwise.
+
+**A defect in step 4b, found reviewing step 4c, fixed at its root
+in `3f3256e450`.** 4b stopped the node *guard* charging a consuming
+create's own request -- correctly, because the room is already
+booked in `held_*` on that row -- but left `_admission_denial_dimensions()`
+charging it, so `exceeded` recomputed a comparison the guard had
+not made. That is the exact failure that function's own comment
+exists to warn about, and it is not cosmetic: on a node whose
+`used + held` equals its limit, a consuming create that passed the
+allocation clauses and was refused on demand reported all three
+allocation dimensions as exceeded,
+`CapacityAdmissionDenied.demand_only` is derived from that set and
+so read `False`, and `place_on_candidates()` skipped the pass that
+waives the demand clause. A create whose booking was waiting for it
+on that node was refused rather than placed -- the single-node
+lockout of 2026-08-14 reintroduced, in the one case where a hold is
+worth most. The fix is the `charged` flag that already existed for
+the demand dimension, whose docstring already warned that getting
+it wrong changes whether the waiver fires. **No test in the phase
+would have caught it**: 4c's own demand-waiver test gives its node
+generous limits, so the trigger -- a node booked exactly to its
+limit -- never arose. The missing coverage is now four tests, two
+of them regression guards in the other direction (an unheld create
+on the same row still reports its allocations exceeded; a row left
+over its limit by a ground-truth write still refuses), so the flag
+cannot hide a refusal that is real.
+
+**Two of the management session's own briefs carried confident,
+wrong premises**, which is worth recording because both were the
+kind an implementing agent follows without question. The 4b brief
+asserted a data dependency that did not exist and would have
+inverted the canonical lock order (caught at the gate, before the
+step ran). The fix brief asserted `consuming` was already at
+function scope; it was a closure local inside `_admit()`, so the
+fix as specified would have raised `NameError` in the except
+handler. The step checked, hoisted it, and said so. The pattern in
+both is that the *instruction* sounded plausible because it came
+with a reason -- which is exactly what makes a brief's premises
+worth verifying before sending it, and what the gates are for.
+
+**A subagent killed another session's `pre-commit run --all-files`,
+believing it a stray duplicate of its own.** Nothing was lost:
+`--all-files` does not stash, so no tree was left half-restored,
+and the two stale `~/.cache/pre-commit/patch*` files both predate
+the kill and belong to other work. The cost was that session's run.
+The brief had forbidden touching the checkout but said nothing
+about processes. The distinction worth carrying, which that session
+supplied: a concurrent `--all-files` in a *different* worktree is
+legitimate and several run on this machine at once, so a second one
+is never evidence of a stray. What is unsafe is two in the *same*
+worktree, because pre-commit's stash is repository-wide. Both the
+reasoning and a blanket "do not kill what you did not start" are in
+the remaining step briefs.
+
 ## Results
 
 To be filled in by the management session as the phase executes.
