@@ -103,8 +103,15 @@ def _hold_summary(hold: mariadb.NamespaceClaimHoldRow) -> dict[str, Any]:
     so they say it the same way -- a reader following a hold's life
     through a claim's history should not have to translate between two
     spellings of the same row. The claim's own uuid is left out because
-    the event is already on the claim, and the consuming instance
-    because nothing consumes a hold yet.
+    the event is already on the claim.
+
+    The consuming instance is left out too, which was true by
+    construction until a create could draw on a booking and is now a
+    deliberate omission. This shape is not only an event: the claim
+    update's reply carries it as well, so a key added here is a wire
+    change rather than a log change. Which instance is drawing on a
+    booking is what the claim's holds listing answers, and these events
+    are about the booking's own life.
     """
     return {'uuid': hold['uuid'], 'node': hold['node_uuid'],
             'cpus': hold['cpus'], 'memory_mb': hold['memory_mb'],

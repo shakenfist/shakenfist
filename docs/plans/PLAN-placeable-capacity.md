@@ -663,8 +663,9 @@ instance returns its hold, booked where it last was, until the claim
 is deleted, shrunk below it or expires; a refused create consumes
 nothing; a moved instance takes its booking with it. When a node
 stops accepting placements its unconsumed holds are re-placed onto
-another node in the same transaction if they fit (most recently
-booked first), otherwise *displaced*: inside the claim's aggregate
+another node in the same transaction if they fit (largest first,
+and the one held longest first among equals), otherwise
+*displaced*: inside the claim's aggregate
 limits, booked on no node, reported, an event on the claim — never
 left on a node that cannot host them, never dropped, never re-tried
 by the server. The holder re-books. Ground-truth writers that admit
