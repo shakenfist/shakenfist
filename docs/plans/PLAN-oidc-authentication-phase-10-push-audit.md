@@ -1795,6 +1795,137 @@ name, and the step judged the five named modules the better spend. No
 mutation testing, and 10d-1 was read-confirmed rather than reproduced
 against a live slow server.
 
+### 10e -- discovery, the login mint and key metadata
+
+Four findings, all advisory, all live, plus three items raised for the
+record. This step also found that a premise the plan and two briefs
+carried was false, which is the most consequential thing it returned.
+
+**The discovery endpoint is not unauthenticated. The premise was
+wrong.** This plan's survey, and the briefs for 10e and 10i, described
+`/auth/issuers/<uuid>/discover` as reachable without credentials. Both
+halves are wrong at `$TIP` and the error was mine. The route is
+`/auth/issuers/<issuer_name>/discover` -- a **name**, not a uuid
+(`shakenfist/external_api/app.py:742`) -- and
+`AuthIssuerDiscoverEndpoint.post` carries `@api_base.caller_is_admin`
+with `requires_admin=True` (`shakenfist/external_api/auth.py:1710`). All
+three callers of `oidc_discovery.fetch()` are admin-gated, so
+`oidc_discovery.py`'s own claim that discovery *"runs only when an
+administrator asks -- never on a request path"* holds. The genuinely
+public surface is four methods, found by grepping for the marker rather
+than by trusting the plan: `AuthEndpoint` (`auth.py:184`, `POST /auth`),
+`AuthFederatedEndpoint` (`:2647`), and `AuthLoginEndpoint` GET and POST
+(`:3003`, `:3131`). 10i was corrected mid-flight and reports that it had
+already caught the same error independently and graded against the
+corrected facts, so no finding in either step rests on it.
+
+**10e-1 -- the redirect refusal quotes the provider's `Location` header
+unbounded.** Advisory, live, from `d884dd56c1`.
+`shakenfist/oidc_discovery.py:376-381` interpolates `location` straight
+into the exception message. Every other provider-supplied string in that
+module goes through `_quoted()` -- used eight times -- whose docstring
+gives the reason: a hostile or broken provider can put its whole byte
+budget into one value, and it would land both in the response to the
+administrator and in the log line, and *"a sixty kilobyte refusal is not
+a vulnerability but it is a poor thing to put in a log aggregator"*.
+`location` is the one value that skips it, and a header is *less*
+bounded than a body here, because `FEDERATION_DISCOVERY_MAX_BYTES` never
+applies: the body is never read on this path. `http.client`'s line limit
+is 65536, so one `Location:` line can carry about 64 KB of
+provider-chosen text into syslog and into the caller's error. Fix:
+`_quoted(location)`.
+
+**10e-2 -- `shakenfist/external_api/auth.py` is 3,499 lines, and both
+groups grew it.** Advisory, live, from all four ranges. Confirmed with
+`wc -l`. `PUSH-AUDIT.md` says that because this project has not adopted
+the size ratchet, the push auditor applies the 1,500 line rule by hand,
+and no baseline or stated reason exists for this file. Measured growth:
+G2 took it 2,176 to 2,820 to 3,328, and G3 3,326 to 3,488. The seams are
+already named by the code -- the issuer and discovery endpoints are
+about 700 lines on their own -- and the comment arguing that the two
+public auth routes are *"easier to review as a pair"* is an argument for
+one module, not for this one. No other file these ranges touched is
+oversize.
+
+**10e-3 -- a login's audit cost is two events per key, and nothing caps
+keys per namespace.** Advisory, live, from `666cff3d9a`.
+`auth.py:3462-3469` writes an event against the key and another against
+the namespace. `FEDERATION_MAX_LOGIN_CREDENTIALS` caps one login at 16
+keys; nothing caps the aggregate, and keys are released only by time.
+At the default 60 attempts per minute one source holding fresh tokens
+drives on the order of 960 keys and 1,920 audit events a minute. This
+repository has already had an event-volume incident of exactly this
+shape, cited in the scheduled tasks beside the reaper. Not blocking
+because it needs a valid unreplayed token per login, so the actor is
+authenticated by the provider -- but see 10i's finding on the same
+accumulation reaching an unmetered bcrypt loop, which is the sharper
+end of this.
+
+**10e-4 -- the metadata listing's login-capability skip is silent.**
+Advisory, live, from `666cff3d9a`. `auth.py:3084-3085` does
+`if not login_audience(attrs): continue`, where the mint's identical
+test logs the reason. An operator who configured an issuer and cannot
+see it in `GET /auth/login` gets no log line saying why. One `LOG.info`
+closes it, and it matters because the reachable-`None` deployment this
+plan worries about is exactly the case that hits this path.
+
+**The four questions, answered.** On the **unauthenticated surface**,
+with the premise corrected: `GET /auth/login` publishes per issuer only
+`name`, `issuer_url`, `client_id`, `oidc_scopes` and whichever of the
+three endpoints are set, built field by field rather than from
+`external_view()`, deliberately withholding `jwks_uri`, `audience`, the
+uuid, state and version. It can make the server do one rate-limit write
+and one attributes read per configured issuer, metered on its own key.
+It **cannot name a URL**: no handler accepts an endpoint field, and the
+three endpoint columns are writable only from a validated document. The
+admin fetch is bounded -- `https` required before any socket, no
+redirects, five seconds to connect plus a whole-body deadline, and a
+64 KB cap -- and the four document-supplied fields are each checked for
+type, emptiness, `https` and length against `stored_max_length()` before
+storage. **This is correct**, and the only gap on the error paths is
+10e-1.
+
+**`login_audience()` has exactly two callers and both handle `None`** --
+the listing continues, the mint refuses with a login refusal -- and
+`grep` finds no third. The function also guards `if not attrs` itself,
+which matters because its second caller passes `issuer.configuration()`
+straight in and that can be `None`. Downstream, `validate_token` treats
+`None` as "use the issuer's audience" and refuses an empty string
+outright, so even a bypassed caller check fails closed rather than
+verifying a person's token against the workload audience.
+
+**The minted set is bounded per login and not in aggregate.** The cap is
+applied as a refusal of the whole login with a 507 rather than a
+truncation, and it sits *before* the replay claim and the mint, so a
+retry cannot skip it: a replay of the same token is refused on the
+issuer-keyed claim, and a fresh token re-enters at the top and meets the
+cap again. A second login mints again and accumulates rather than
+rotating, because of an eight-character random discriminator in the key
+name -- deliberate, with the reason in a comment. The aggregate gap is
+10e-3.
+
+**The `system` split is decided in one place and is now correct.** The
+projection is `_key_detail(key, attrs, caller_is_system)`, which adds
+provenance only under `if caller_is_system:`, and the predicate is
+`_caller_is_system()` -- `request_namespace() == 'system'`, deliberately
+not `caller_has_admin_rights()`. Both routes call it. There is no second
+decision: `NamespaceKey.external_view()` does serve provenance, but no
+API handler calls it, which its docstring states and the code matches.
+The adjacent leak routes are closed too -- the key's own audit events
+have no API route, and the namespace event the mint writes is served
+only behind admin plus namespace ownership. The docstring phase 6 found
+falsified is accurate again.
+
+**Raised for the record, not graded.** The discovery session is
+constructed outside the `try` whose `finally` closes it, so a raise
+while mounting leaves an unclosed session -- it holds no sockets at that
+point, so this is tidiness. And `iter_content` yields already
+decompressed chunks, so one iteration can add about 8 MB before the cap
+is tested; the path is admin-only and the peak is bounded, so it is
+worth a sentence in the comment rather than a change. No
+credential-shaped value was found in the touched tests, fixtures or
+pages.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
