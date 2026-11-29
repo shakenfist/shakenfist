@@ -197,9 +197,12 @@ Run at planning time, per range, so no step re-derives them:
   for is present now. Whether the stated reason is a good one is a
   judgement for step 10c, not a grep result.
 * **`# noqa` / `# type: ignore` / `pragma: no cover`** -- two, both in
-  tests, both carrying a reason: `# noqa: BLE001 - reported below` in
-  `shakenfist/tests/test_federation.py`, and a `nopushdown` on a mock
-  side-effect in `shakenfist/tests/external_api/test_login_mint.py`.
+  tests: `# noqa: BLE001 - reported below` in
+  `shakenfist/tests/test_federation.py`, which carries a reason, and a
+  bare `# noqa: E501` on a mock side-effect assignment in
+  `shakenfist/tests/external_api/test_login_mint.py`, which does not.
+  (This bullet first described the second as a `nopushdown`, which it is
+  not; step 10b reproduced the line and it was corrected here.)
 * **TODO / FIXME / HACK / XXX** -- none, in any range.
 * **`subprocess.` / `os.system` / `shell=True`** -- seven, all in phase
   9: six in
@@ -600,6 +603,573 @@ three lanes in run `46247053568` passed. Three of the four *smoke-test*
 lanes passed; a fifth job, *Node lifecycle*, failed separately at *Check
 logs* against an unreachable `sf-absent`, and two lanes were skipped. Both
 this plan and phase 9's were corrected before the plan was committed.
+
+## Findings
+
+### Wave 1
+
+Run at `689d1f6d01`'s content in the worktree as it stands (HEAD
+`f8d17e2a03`, three commits of `docs/plans/` only above it), by
+the step 10b sub-agent. No commit was checked out. Full output is
+kept in the session scratchpad; a line longer than 100 characters
+is cut at 100 and marked `[...]`, which affects only the
+generated `DESCRIPTOR = ...` lines.
+
+Part A, once:
+
+* `pre-commit run --all-files` -- exit 0. Every hook `Passed`.
+* `tox` -- exit 0. `py3`: 8782 passed, 0 failed. `flake8` OK.
+  `cover` OK (8782 passed, 0 failed). `congratulations :)`.
+* `tools/mermaid-lint.sh` -- exit 0 (read directly, unpiped).
+  `ok ARCHITECTURE.md`, `ok docs/developer_guide/state_machine.md`.
+* `tox -e genprotos && git diff --exit-code shakenfist/protos` --
+  exit 0 from both; `git diff` printed no output.
+
+Because nothing failed, no failing module needed attributing to a
+range.
+
+#### 72187d2ff
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    2735:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+    3501:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16shakenfist_enums.proto\x12\x [...]
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    5430:+        for data in mariadb.get_all_trusted_issuers():
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff 72187d2ff^1 72187d2ff --stat | tail -1`
+
+     53 files changed, 5223 insertions(+), 364 deletions(-)
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    87
+
+`git diff 72187d2ff^1 72187d2ff --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/authentication.md
+    docs/glossary.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-auth-federation-phase-02-key-objects.md
+    docs/plans/PLAN-auth-federation-phase-03-exchange.md
+    docs/plans/PLAN-auth-federation.md
+    docs/plans/index.md
+
+`git diff 72187d2ff^1 72187d2ff -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### c64269e63
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    5061:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    9567:+            except Exception as e:      # noqa: BLE001 - reported below
+
+`git diff c64269e63^1 c64269e63 --stat | tail -1`
+
+     57 files changed, 12380 insertions(+), 351 deletions(-)
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    311
+
+`git diff c64269e63^1 c64269e63 --name-only -- 'docs/*' '*.md'`
+
+    AGENTS.md
+    ARCHITECTURE.md
+    docs/developer_guide/api_reference/artifacts.md
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/authentication.md
+    docs/developer_guide/state_machine.md
+    docs/glossary.md
+    docs/operator_guide/authentication.md
+    docs/operator_guide/database.md
+    docs/plans/PLAN-auth-federation-phase-03-exchange.md
+    docs/plans/PLAN-auth-federation.md
+    docs/plans/index.md
+    docs/release_notes/v07-v08.md
+    docs/user_guide/objects.md
+
+`git diff c64269e63^1 c64269e63 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### 1e7a167ea
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff 1e7a167ea^1 1e7a167ea --stat | tail -1`
+
+     28 files changed, 2234 insertions(+), 150 deletions(-)
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    60
+
+`git diff 1e7a167ea^1 1e7a167ea --name-only -- 'docs/*' '*.md'`
+
+    AGENTS.md
+    ARCHITECTURE.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-auth-federation-phase-03-exchange.md
+    docs/release_notes/v07-v08.md
+
+`git diff 1e7a167ea^1 1e7a167ea -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### d884dd56c1
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    1669:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff d884dd56c1^1 d884dd56c1 --stat | tail -1`
+
+     33 files changed, 5705 insertions(+), 376 deletions(-)
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    106
+
+`git diff d884dd56c1^1 d884dd56c1 --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/authentication.md
+    docs/glossary.md
+    docs/operator_guide/authentication.md
+    docs/operator_guide/database.md
+    docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+
+`git diff d884dd56c1^1 d884dd56c1 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### 666cff3d9a
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    1357:+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0e\x64\x61tabase.proto\x12\x11 [...]
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    2280:+                side_effect=self.mock_mariadb._mariadb_get_mapping_rule_attributes  # noqa: E5 [...]
+
+`git diff 666cff3d9a^1 666cff3d9a --stat | tail -1`
+
+     30 files changed, 4391 insertions(+), 290 deletions(-)
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    115
+
+`git diff 666cff3d9a^1 666cff3d9a --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/authentication.md
+    docs/glossary.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-oidc-authentication-phase-03-discovery.md
+    docs/plans/PLAN-oidc-authentication-phase-04-credential-set.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+
+`git diff 666cff3d9a^1 666cff3d9a -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### e37a8f8931
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff e37a8f8931^1 e37a8f8931 --stat | tail -1`
+
+     13 files changed, 1375 insertions(+), 68 deletions(-)
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    22
+
+`git diff e37a8f8931^1 e37a8f8931 --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/authentication.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+
+`git diff e37a8f8931^1 e37a8f8931 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### 683b591c6b
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff 683b591c6b^1 683b591c6b --stat | tail -1`
+
+     9 files changed, 365 insertions(+), 54 deletions(-)
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    4
+
+`git diff 683b591c6b^1 683b591c6b --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/ci_api_coverage.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-oidc-authentication-phase-06-key-metadata.md
+    docs/release_notes/v07-v08.md
+    docs/user_guide/authentication.md
+
+`git diff 683b591c6b^1 683b591c6b -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### 25c09b60ae
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    713:+        print('  stage %s' % component)
+    781:+    print('wrote %s' % path)
+    812:+    print('  issuer      %s' % document['issuer'])
+    813:+    print('  endpoints   %s' % ', '.join(
+    815:+    print('  claims      %s' % ', '.join(sorted(claims)))
+    816:+    print('  groups      %s' % json.dumps(claims['groups']))
+    833:+            print('IDP_LAB_CAPTURE_%s is not set. Run capture-fixtures.sh '
+    839:+        print('Capturing %s.' % provider)
+    843:+            print('%s: %s' % (provider, e), file=sys.stderr)
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff 25c09b60ae^1 25c09b60ae --stat | tail -1`
+
+     25 files changed, 4854 insertions(+), 62 deletions(-)
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    13
+
+`git diff 25c09b60ae^1 25c09b60ae --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/api_reference/authentication.md
+    docs/developer_guide/authentication.md
+    docs/operator_guide/authentication.md
+    docs/plans/PLAN-oidc-authentication-phase-08-worked-examples.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+    docs/user_guide/authentication.md
+    tools/idp-lab/README.md
+
+`git diff 25c09b60ae^1 25c09b60ae -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### d8af94878a
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    1984:+    print('home=/home/debian')
+    1985:+    print('ca=%s' % os.environ.get('SF_SEAM_CA', 'yes'))
+    1997:+    print(201)
+    3416:+    print('wrote %s' % path)
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff d8af94878a^1 d8af94878a --stat | tail -1`
+
+     16 files changed, 5471 insertions(+), 20 deletions(-)
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    62
+
+`git diff d8af94878a^1 d8af94878a --name-only -- 'docs/*' '*.md'`
+
+    docs/developer_guide/ci.md
+    docs/plans/PLAN-oidc-authentication-phase-09-functional-idp.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+    tools/idp-lab/README.md
+
+`git diff d8af94878a^1 d8af94878a -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    1036:+        completed = subprocess.run(
+    1037:+            [self.sf_client] + args, stdin=subprocess.DEVNULL,
+    1038:+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    1142:+            proc = subprocess.Popen(
+    1145:+                stdin=subprocess.DEVNULL, stdout=out,
+    1146:+                stderr=subprocess.PIPE, text=True, close_fds=True,
+    2077:+        return subprocess.run(
+
+#### d483e3bce8
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].{120,}'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\bprint\('`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\betcd\b'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*\b(TODO|FIXME|HACK|XXX)\b'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*(# noqa|# type: ignore|pragma: no cover)'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 --stat | tail -1`
+
+     2 files changed, 72 insertions(+), 2 deletions(-)
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -cE '^\+\s*def test_'`
+
+    1
+
+`git diff d483e3bce8^1 d483e3bce8 --name-only -- 'docs/*' '*.md'`
+
+    no output
+
+`git diff d483e3bce8^1 d483e3bce8 -- '*.py' | grep -nE '^\+.*\b(subprocess\.|os\.system|shell=True)\b'`
+
+    no output
+
+#### F4 check for 2bbe472eff
+
+`git rev-list --parents -n1 2bbe472eff`:
+
+    2bbe472eff14307685f6409d35d3b618f1b38d90 ef04649484e34bb273da4dc0b89d53d53272d73d d05f19f90d39bae4c46d4b624b18d3d216ed652e
+
+Two parents beyond the commit itself, so it is a merge.
+
+`git diff --name-only 2bbe472eff^1 2bbe472eff`:
+
+    docs/plans/PLAN-oidc-authentication-phase-00-decisions.md
+    docs/plans/PLAN-oidc-authentication.md
+    docs/plans/index.md
+
+Nothing outside `docs/plans/`. F4 holds.
+
+#### Did F8 hold
+
+F8 held. Every hit matched a group it predicts and no range
+produced a hit in a category F8 calls empty. Counts: five
+over-length lines (`72187d2ff` x2, `c64269e63`, `d884dd56c1`,
+`666cff3d9a` x1 each), all generated `DESCRIPTOR = ...` lines;
+thirteen `print(` (nine in `25c09b60ae`, four in `d8af94878a`);
+no `etcd`; one pushdown candidate (`72187d2ff`, the
+`mariadb.get_all_trusted_issuers()` loop, unannotated in that
+range as F8 says, annotated at `$TIP` per F8); no TODO family;
+two suppressions; seven `subprocess.` hits, all in `d8af94878a`.
+New test functions: 87 + 311 + 60 + 106 + 115 + 22 + 4 + 13 + 62
++ 1 = 781, matching F8. No credential-shaped content appeared in
+any output.
+
+Unpredicted hits: none. One wording difference, not a new hit:
+F8 described the `test_login_mint.py` suppression as a
+`nopushdown` on a mock side-effect. The hit in `666cff3d9a`
+(`shakenfist/tests/external_api/test_login_mint.py`, diff line
+2280) is a bare `# noqa: E501` on a `side_effect=` assignment to
+`self.mock_mariadb._mariadb_get_mapping_rule_attributes`: a
+line-length suppression, with no `nopushdown` on that line and no
+reason given. It is the same hit F8 counts, so the count stands
+and only the description was wrong; F8 is corrected above. That it
+carries no reason is a question for step 10c, which reads
+suppressions for whether their stated reason is true -- this one
+has none to read.
+The other suppression is `# noqa: BLE001 - reported below` in
+`shakenfist/tests/test_federation.py` (`c64269e63`, diff line
+9567), as F8 says.
 
 ## Back brief
 
