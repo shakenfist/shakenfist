@@ -638,6 +638,12 @@ criteria stay open until a dispatch reaches step 10.
   that is addressed the provider's coverage can be dispatched but not
   depended on, and this phase's six lane-settled criteria stay open. Not
   this phase's code and not fixable here: it is under-cloud capacity.
+  Filed as #5138 on 2026-11-30, which records that this is the signature
+  of the closed #4529 and that neither of that issue's two routed
+  destinations fits a dispatched run with no queue in play. A third
+  dispatch, run `46299313262`, was sent at 2026-11-29 19:09 UTC on
+  `45132e42df`; whatever it reports belongs on #5138 and on this item,
+  not in the audit phase that happens to be running.
 
 * **`sf-client` cannot trust a private certificate authority for the
   provider.** The client-driven test works around it with

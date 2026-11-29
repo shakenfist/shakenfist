@@ -571,6 +571,36 @@ Run in `/srv/kasm_profiles/mikal/vscode/src/shakenfist/shakenfist` at
 * `grep -n get_all_trusted_issuers` at `$TIP`: the annotation F8 reports
   is present at `shakenfist/trusted_issuer.py:504`.
 
+## Execution notes
+
+**Back brief, 2026-11-30 (AEDT).** Both gates were put to Michael before
+any step ran.
+
+* **Gate 1, D2: answered as planned.** The baseline is all fourteen
+  ranges, G1 included -- the three `auth-federation` merges stay in, and
+  step 10d is the budget that buys them their only audit. The alternative
+  offered was the eight ranges this plan executed itself, at 24,245
+  insertions; it was declined.
+* **Gate 2, 10l's graded table**, stands as written: the table is agreed
+  before anything is filed.
+* **The pull request is authorised** for this phase, so 10l ends with the
+  push and the pull request rather than stopping at the commits.
+
+Two phase 9 matters were authorised in the same answer and are done. The
+slim-tier placement failure is filed as #5138, and `scheduled-tests.yml`
+was dispatched again as run `46299313262`. Neither is this phase's work:
+the audit reads diffs, so the lane's outcome changes nothing here, and it
+is recorded against phase 9's future work item instead. Step 10j's
+question about what this plan's coverage is actually worth is unaffected
+either way, because it asks about the state of the lane and not about one
+run of it.
+
+**A correction made while committing.** The close-out first said the other
+three lanes in run `46247053568` passed. Three of the four *smoke-test*
+lanes passed; a fifth job, *Node lifecycle*, failed separately at *Check
+logs* against an unreachable `sf-absent`, and two lanes were skipped. Both
+this plan and phase 9's were corrected before the plan was committed.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
