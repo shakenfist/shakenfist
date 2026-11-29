@@ -973,6 +973,13 @@ class MockMariaDB():
         self.test_obj.addCleanup(
             self.mariadb_get_namespace_claim_holds.stop)
 
+        self.mariadb_get_consumable_claim_holds = mock.patch(
+            'shakenfist.mariadb.get_consumable_claim_holds',
+            side_effect=self._mariadb_get_consumable_claim_holds)
+        self.mariadb_get_consumable_claim_holds.start()
+        self.test_obj.addCleanup(
+            self.mariadb_get_consumable_claim_holds.stop)
+
         self.mariadb_release_claim_holds = mock.patch(
             'shakenfist.mariadb.release_claim_holds',
             side_effect=self._mariadb_release_claim_holds)
@@ -3371,6 +3378,42 @@ class MockMariaDB():
         return [self._hold_row(row)
                 for row in self._hold_rows_for_claim(claim_uuid)]
 
+    def _mariadb_get_consumable_claim_holds(
+            self, namespace, node_uuids, cpus, memory_mb, disk_gb):
+        """Mock implementation of mariadb.get_consumable_claim_holds()
+
+        The unconsumed holds of the namespace's active claim which sit
+        on one of these candidate nodes and which a request of this size
+        fits inside on all three dimensions, best fit first: smallest by
+        memory, then vCPUs, then disk, then oldest, then by uuid. The
+        order is the contract -- a caller takes the first row it sees
+        for a node as that node's best fit and does not sort again -- so
+        this double sorts by the same key the real read orders on.
+
+        A namespace with no active claim has nothing to consume and
+        reads as an empty list, which is also what a claim with nothing
+        booked on these candidates and a request larger than everything
+        booked on them read as. The real read raises on a failed read
+        rather than reading as empty; a test which wants that sets a
+        side effect on this patch.
+        """
+        claim = self._claim_for_namespace(namespace)
+        if claim is None:
+            return []
+
+        wanted = {str(node_uuid) for node_uuid in node_uuids}
+        rows = [
+            row for row in self.namespace_claim_holds.values()
+            if row['claim_uuid'] == claim['uuid']
+            and not row['instance_uuid']
+            and row['node_uuid'] in wanted
+            and row['cpus'] >= cpus
+            and row['memory_mb'] >= memory_mb
+            and row['disk_gb'] >= disk_gb]
+        return [self._hold_row(row) for row in sorted(
+            rows, key=lambda r: (r['memory_mb'], r['cpus'], r['disk_gb'],
+                                 r['created_at'], r['uuid']))]
+
     def _mariadb_release_claim_holds(self, claim_uuid, hold_uuids=None,
                                      all_holds=False):
         """Mock implementation of mariadb.release_claim_holds()
@@ -3477,7 +3520,7 @@ class MockMariaDB():
     def _mariadb_admit_instance_placement(
             self, instance_uuid, namespace, node_uuid, cpus, memory_mb,
             disk_gb, placement_json, old_node_uuid='', enforce=True,
-            enforce_demand=True):
+            enforce_demand=True, hold_uuid=''):
         """Mock implementation of mariadb.admit_instance_placement()
 
         The counters are a simple in-memory ledger, but the reply shape,
@@ -3526,6 +3569,22 @@ class MockMariaDB():
         ``claim_uuid``, because which claim refused is an identity rather
         than a charge.
 
+        ``hold_uuid`` consumes a shape the namespace's claim has already
+        booked on this node, and the arithmetic is the real
+        transaction's: the three allocation clauses lose their request
+        term, because the room is already sitting in this row's
+        ``held_*`` counters, and the ``SET`` moves the request out of
+        ``held_*`` as it moves it into ``used_*`` -- so the node's
+        ``used + held`` is the same number after the admission as
+        before it. The demand clause is unchanged, because a booking
+        says nothing about load. The take itself is guarded on identity
+        and ownership rather than on capacity (the hold exists, belongs
+        to the claim being charged, is unconsumed, sits on this node and
+        is at least this large), and so is not relaxed by
+        ``enforce=False``; a take which matches nothing is reported as
+        ``failing_stage='hold'`` with nothing charged, which is not a
+        capacity refusal and says the booking was gone.
+
         The cluster singleton is still not modelled: an unclaimed
         namespace's charge has no caller-observable effect, so there is
         nothing for a caller-side test to assert about it.
@@ -3552,6 +3611,7 @@ class MockMariaDB():
 
         demand_add = cpus * config.SCHEDULER_DEMAND_PER_VCPU
         is_move = bool(old_node_uuid) and str(old_node_uuid) != str(node_uuid)
+        consuming = bool(hold_uuid)
 
         # The claim stage, evaluated before the node stage exactly as the
         # real transaction orders its statements -- so when both stages
@@ -3592,6 +3652,7 @@ class MockMariaDB():
                 else mariadb.UNGUARDED_NODE_NOT_SIZED)
         elif enforce:
             dimensions = []
+            refused = False
             for dimension, requested in (('cpus', cpus),
                                          ('memory_mb', memory_mb),
                                          ('disk_gb', disk_gb)):
@@ -3605,6 +3666,20 @@ class MockMariaDB():
                 dimensions.append(mariadb._capacity_dimension(
                     dimension, row['limit_' + dimension],
                     row['used_' + dimension] + held, requested, held=held))
+                # The refusal decision, which is the clause itself
+                # rather than the reported detail: a consuming create
+                # asserts only that the node's existing commitments fit
+                # inside its limits, because the room it takes is
+                # already in held_* on this row and charging it twice
+                # would let a hold's own node refuse the create it was
+                # booked for. The detail is reported exactly as the real
+                # reply reports it -- with the request charged -- so a
+                # refusal here names the same dimensions production
+                # would name.
+                charge = 0 if consuming else requested
+                if (row['used_' + dimension] + held + charge
+                        > row['limit_' + dimension]):
+                    refused = True
             if enforce_demand and row['demand_limit'] is not None:
                 # Check-then-charge, as the real clause does: the
                 # incoming placement's demand_add is reported but
@@ -3618,12 +3693,41 @@ class MockMariaDB():
                 dimensions.append(mariadb._capacity_dimension(
                     'demand', row['demand_limit'], row['expected_demand'],
                     demand_add, charged=False))
-            if any(d['exceeded'] for d in dimensions):
+                refused = refused or dimensions[-1]['exceeded']
+            if refused:
                 result['failing_stage'] = 'node'
                 result['dimensions'] = dimensions
                 self._trace(
                     f'MockMariaDB.admit_instance_placement('
                     f'{instance_uuid}, {node_uuid}): denied')
+                return result
+
+        # The hold take's guard, checked here rather than after the
+        # charges below because this double has no transaction to roll
+        # back. The real statement runs last, after both node rows, for
+        # a lock ordering reason a dict does not have; what a caller can
+        # observe is that a take which matches nothing charges nothing,
+        # and checking the predicate before anything is charged is what
+        # preserves that. The claim is resolved whether or not this is a
+        # move, because a move charges nothing on the namespace side but
+        # a hold still lives inside a claim and the take still has to
+        # prove it is this namespace's.
+        hold = None
+        if consuming:
+            hold_claim = self._claim_for_namespace(namespace)
+            hold = self.namespace_claim_holds.get(str(hold_uuid))
+            if (hold is None or hold_claim is None
+                    or hold['claim_uuid'] != hold_claim['uuid']
+                    or hold['instance_uuid']
+                    or hold['node_uuid'] != str(node_uuid)
+                    or hold['cpus'] < cpus
+                    or hold['memory_mb'] < memory_mb
+                    or hold['disk_gb'] < disk_gb):
+                result['failing_stage'] = 'hold'
+                self._trace(
+                    f'MockMariaDB.admit_instance_placement('
+                    f'{instance_uuid}, {node_uuid}): hold {hold_uuid} '
+                    f'was not there to take')
                 return result
 
         # Nothing can refuse from here on, so the counters are charged --
@@ -3660,6 +3764,24 @@ class MockMariaDB():
             row['used_memory_mb'] += memory_mb
             row['used_disk_gb'] += disk_gb
             row['expected_demand'] += demand_add
+            if consuming:
+                # The other half of the identity: the request moves out
+                # of held_* as it moves into used_*, so this node's
+                # used + held is the same number after the admission as
+                # before it, and the hold's residue keeps binding.
+                # Floored as the real statement floors it -- the take
+                # proves the hold is at least this large, but held_* is
+                # a fold the reconciler recomputes and a counter it has
+                # not yet corrected must not be driven negative here.
+                for dimension, requested in (('cpus', cpus),
+                                             ('memory_mb', memory_mb),
+                                             ('disk_gb', disk_gb)):
+                    field = 'held_' + dimension
+                    row[field] = max(0, row[field] - requested)
+
+        if hold is not None:
+            hold['instance_uuid'] = str(instance_uuid)
+            hold['updated_at'] = time.time()
 
         if is_move:
             clamp_detail = self._decrement_node_capacity(

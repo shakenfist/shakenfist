@@ -1447,9 +1447,37 @@ class InstancesEndpoint(api_base.Resource):
         # it becomes a 503 with cleanup rather than unwinding into the
         # catch-all 500 with the half-built instance abandoned in
         # 'initial' (issue 4246).
+        #
+        # The namespace and the request's size are passed in rather than
+        # read off the instance inside the walk, which is what lets the
+        # walk resolve this namespace's shape bookings against the
+        # candidate list. The triple is the one the admission itself
+        # charges, so a booking cannot be matched against one size and
+        # drawn down against another.
         try:
             placement, denials = inst.place_on_candidates(
-                candidates, 'schedule candidate refused by capacity guard')
+                candidates, 'schedule candidate refused by capacity guard',
+                namespace=inst.namespace, shape=inst._capacity_claim)
+
+        except exceptions.DatabaseUnavailable as e:
+            # The walk could not read this namespace's shape bookings. A
+            # booking is a promise the cluster made to a holder, so the
+            # walk raises rather than placing the instance as though
+            # there were none -- and the answer is the 503 with
+            # best-effort cleanup that a failed placement write below
+            # gets, for the same reasons. Caught here rather than left
+            # to the 503 decorator every handler carries, because that
+            # one would abandon this half-built instance in 'initial'
+            # with no response naming it (issue 4246).
+            try:
+                inst.enqueue_delete_due_error('placement hold read failed')
+            except exceptions.DatabaseException as cleanup_error:
+                LOG.with_fields({'instance': inst.uuid}).error(
+                    'Could not clean up instance after failed capacity '
+                    f'hold read: {cleanup_error}')
+            return api_base.retryable_error(
+                503, f'could not read capacity holds for instance '
+                f'{inst.uuid}: {e}')
 
         except exceptions.WriteException as e:
             # The placement write could not reach the database. This is

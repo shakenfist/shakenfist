@@ -1044,6 +1044,36 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.assertEqual(1, place.call_count)
         delete.assert_called_once_with('placement write failed')
 
+    def test_an_unreadable_hold_select_is_not_a_full_cluster(self):
+        # The walk reads the namespace's shape bookings before it picks
+        # a node, and raises rather than placing the instance as though
+        # there were none -- a booking is a promise the cluster made,
+        # and discarding it silently is worse than refusing the create.
+        # The same reasoning as the failed placement write above
+        # therefore applies to the answer: a 503 with a Retry-After and
+        # an error-deleted instance, not the catch-all 500 with the
+        # half-built instance abandoned in 'initial' (issue 4246).
+        self._roomy(self.NODE_A)
+
+        with self._candidates(self.NODE_A, self.NODE_B):
+            with mock.patch(
+                    'shakenfist.mariadb.get_consumable_claim_holds',
+                    side_effect=exceptions.DatabaseUnavailable(
+                        'database gone')):
+                with mock.patch(
+                        'shakenfist.instance.Instance.place_instance') as place:
+                    with mock.patch('shakenfist.instance.Instance.'
+                                    'enqueue_delete_due_error') as delete:
+                        resp = self._post('holds-unreadable')
+
+        self.assertEqual(503, resp.status_code, resp.get_json())
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        self.assertIn(
+            'could not read capacity holds', resp.get_json()['error'])
+        # Nothing was placed: the read happens before the walk.
+        self.assertFalse(place.called)
+        delete.assert_called_once_with('placement hold read failed')
+
     def test_a_database_failure_with_failed_cleanup_is_still_a_503(self):
         # The cleanup is itself a database write, so on the exact
         # outage that reaches this branch it may fail too. That must

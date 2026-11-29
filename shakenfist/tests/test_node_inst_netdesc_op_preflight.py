@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from shakenfist import constants
 from shakenfist import exceptions
+from shakenfist import mariadb
 from shakenfist.instance import Instance
 from shakenfist.operations.node_inst_netdesc_op import AbortInstanceStart
 from shakenfist.operations.node_inst_netdesc_op import NodeInstNetdescOp
@@ -37,7 +38,8 @@ class FakeInstance:
     """An instance double with a state machine we control."""
 
     def __init__(self, state_value, reject=(), deny=(), deny_demand=(),
-                 fetch_dependencies=None):
+                 fetch_dependencies=None, namespace='system',
+                 capacity_claim=(1, 1024, 8)):
         self._state_value = state_value
         self._reject = reject
         # Nodes whose capacity guard refuses this instance, as the
@@ -50,6 +52,15 @@ class FakeInstance:
         # place_on_candidates() names the instance in the refusal event
         # it addresses to the refusing node, so the double needs one.
         self.uuid = str(uuid4())
+        # The two facts the candidate walk is handed rather than reading
+        # off this double: whose shape bookings to resolve, and the
+        # triple the admission would charge. They are arguments to
+        # place_on_candidates() so that the walk still reads nothing but
+        # place_instance() from the object it is walking for -- but the
+        # *preflight* reads them from the instance it is redirecting, so
+        # the double carries them.
+        self.namespace = namespace
+        self._capacity_claim = capacity_claim
         self.state_sets = []
         self.delete_errors = []
         self.delete_error_stages = []
@@ -59,6 +70,10 @@ class FakeInstance:
         self.fetch_dependencies = fetch_dependencies or []
         self.disk_fetch_calls = []
         self.placement_attempts = []
+        # The booking each attempt was asked to consume, parallel to
+        # placement_attempts, so a test can assert that the walk tried
+        # the node a hold sits on *with* that hold.
+        self.hold_attempts = []
 
     @property
     def state(self):
@@ -80,8 +95,9 @@ class FakeInstance:
         self.delete_errors.append(message)
         self.delete_error_stages.append(stage)
 
-    def place_instance(self, node, enforce_demand=True):
+    def place_instance(self, node, enforce_demand=True, hold_uuid=''):
         self.placement_attempts.append(node)
+        self.hold_attempts.append(hold_uuid)
         if node in self._deny:
             raise exceptions.CapacityAdmissionDenied(
                 'node', [{'dimension': 'cpus', 'limit': 16.0, 'used': 16.0,
@@ -95,12 +111,13 @@ class FakeInstance:
         self.placed_on.append(node)
 
     def place_on_candidates(self, candidates, refusal_message, *,
-                            log_targets=None):
+                            namespace, shape, log_targets=None):
         # The candidate walk itself lives on the real Instance; run it
         # against this double's controllable place_instance so the
         # redirect behaviour this suite pins exercises the shared helper.
         return Instance.place_on_candidates(
-            self, candidates, refusal_message, log_targets=log_targets)
+            self, candidates, refusal_message, namespace=namespace,
+            shape=shape, log_targets=log_targets)
 
     def enqueue_disk_fetches(self, target_node, priority, request_id=None,
                              artifact_event=None):
@@ -202,6 +219,40 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
         mock_enqueue.assert_called_once_with(
             admitted, op.instance_uuid, op.net_desc, op.tasks,
             op.priority, op.request_id, depends_on=fetch_deps)
+
+    def test_redirect_honours_a_shape_hold(self):
+        # The redirect walk is Instance.place_on_candidates(), so the
+        # booking resolution and the reorder are not a second
+        # implementation here. What this pins is that the redirect hands
+        # that walk the namespace and the size of the request, which is
+        # all it needs to find a booking: without them the walk would
+        # silently place this instance as an unheld create on whichever
+        # candidate the ranker preferred.
+        candidates = [str(uuid4()) for _ in range(3)]
+        claim = self.mock_mariadb.set_namespace_claim(
+            'system', limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        self.mock_mariadb.set_node_capacity(
+            candidates[2], limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        booked = mariadb.book_claim_holds(
+            claim['uuid'], [{'node_uuid': candidates[2], 'cpus': 1,
+                             'memory_mb': 1024, 'disk_gb': 8}])
+        self.assertTrue(booked['booked'], booked)
+        hold = booked['holds'][0]['uuid']
+
+        inst = FakeInstance('created')
+
+        op, mock_enqueue, raised = self._redirect(inst, candidates)
+
+        self.assertIsNone(raised)
+        # The third-ranked candidate was tried first, carrying its
+        # booking, and nothing else was tried.
+        self.assertEqual([candidates[2]], inst.placement_attempts)
+        self.assertEqual([hold], inst.hold_attempts)
+        mock_enqueue.assert_called_once_with(
+            candidates[2], op.instance_uuid, op.net_desc, op.tasks,
+            op.priority, op.request_id, depends_on=None)
 
     def test_redirect_walks_past_a_denied_candidate(self):
         # The scheduler's candidate list is ordered by preference, but
