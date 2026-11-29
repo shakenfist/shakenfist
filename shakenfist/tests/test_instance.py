@@ -3918,8 +3918,14 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         instance_extras = self._claim_events(add_event)
         self.assertEqual(1, len(instance_extras))
 
-        self.assertEqual(1, ns_event.call_count)
-        args, kwargs = ns_event.call_args
+        # Selected by the object the event is addressed to, not by
+        # being the only one: the forced write above also events the
+        # node it was recorded against, carrying the guard's figures
+        # (issue 5111).
+        ns_calls = [c for c in ns_event.call_args_list
+                    if c.args[1] == 'namespace']
+        self.assertEqual(1, len(ns_calls))
+        args, kwargs = ns_calls[0].args, ns_calls[0].kwargs
         self.assertEqual(
             (EVENT_TYPE_AUDIT, 'namespace', 'unittest',
              self.CLAIM_EVENT),
@@ -4151,6 +4157,197 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
                   if c.args[1] == 'instance placement denied']
         self.assertEqual(1, len(denied))
         self.assertEqual('', denied[0]['claim'])
+
+    def test_a_denials_figures_go_to_the_node_not_the_instance(self):
+        # GET /instance/<ref>/events is gated on ownership and filters
+        # nothing further, so a denial's dimensions -- this node's own
+        # limit, usage and held room -- are published to the namespace
+        # which owns the instance if they are evented against it. The
+        # node's own events endpoint is admin-only, so that is where
+        # they go (issue 5111). place_on_candidates() splits its
+        # walk-level refusal event the same way, but this is the
+        # admission that actually refuses, so every denial of every
+        # caller passes through here.
+        self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(self.node2)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                exc = self.assertRaises(
+                    exceptions.CapacityAdmissionDenied,
+                    self.inst.place_instance, self.node2)
+
+        denied = [c for c in add_event.call_args_list
+                  if c.args[1] == 'instance placement denied']
+        self.assertEqual(1, len(denied))
+        self.assertEqual(
+            {'node': self.node2, 'failing_stage': 'node', 'claim': '',
+             'claim_dimensions': [], 'enforce': True},
+            denied[0].kwargs['extra'])
+        # The tenant's copy keeps itself off the log stream, because the
+        # node's copy below is the echo and it is the one carrying the
+        # figures: tools/ci_headroom_report.py censuses this message out
+        # of that stream and tallies each occurrence's dimensions, so a
+        # second echo without them would double every count and report
+        # the denial as having had no dimensions recorded.
+        self.assertTrue(denied[0].kwargs['suppress_event_logging'])
+
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == 'instance placement denied']
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            (EVENT_TYPE_AUDIT, ObjectType.NODE, self.node2,
+             'instance placement denied'),
+            figures[0].args)
+        self.assertFalse(
+            figures[0].kwargs.get('suppress_event_logging', False))
+
+        extra = figures[0].kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertEqual('', extra['claim'])
+        self.assertTrue(extra['enforce'])
+        # The same figures the exception carries, so the record an
+        # operator reads back and the refusal the walk acts on are one
+        # fact rather than two reads of the ledger.
+        self.assertEqual(exc.dimensions, extra['dimensions'])
+        self.assertTrue(
+            [d for d in extra['dimensions'] if d['exceeded']],
+            'the node refused, so its copy has to name a dimension '
+            'which was over: %s' % extra['dimensions'])
+
+    def test_a_claim_denials_figures_stay_with_the_namespace(self):
+        # The third stage, and the one the split does not apply to. A
+        # claim denial's dimensions are built from the namespace's own
+        # active claim -- its limit, its usage, the request and the
+        # shortfall -- and claim_capacity_error() already returns
+        # exactly those figures to the caller in the 403 body. So
+        # withholding them from the instance's own record would leave
+        # the record and the refusal disagreeing about one fact (issue
+        # 4568) while hiding nothing from anybody, and would cost a
+        # tenant the only figures it can act on. They travel under
+        # claim_dimensions, the key _event_claim_over_limit() already
+        # uses for namespace-denominated figures on a tenant-readable
+        # event.
+        claim = self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=1, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                exc = self.assertRaises(
+                    exceptions.CapacityAdmissionDenied,
+                    self.inst.place_instance, self.node2)
+
+        self.assertEqual('claim', exc.failing_stage)
+
+        denied = [c for c in add_event.call_args_list
+                  if c.args[1] == 'instance placement denied']
+        self.assertEqual(1, len(denied))
+        extra = denied[0].kwargs['extra']
+        self.assertEqual(claim['uuid'], extra['claim'])
+        # The same figures the 403 is built from, so the two cannot
+        # come to disagree about what was over.
+        self.assertEqual(exc.dimensions, extra['claim_dimensions'])
+        self.assertTrue(
+            [d for d in extra['claim_dimensions'] if d['exceeded']],
+            'the claim refused, so the tenant\'s copy has to name a '
+            'dimension which was over: %s' % extra['claim_dimensions'])
+        # And still not under the key the node/cluster figures use, so
+        # a reader -- or a leak scan -- can tell the two apart by name.
+        self.assertNotIn('dimensions', extra)
+
+        # The admin copy carries them too, unfiltered and under
+        # ``dimensions`` like every other stage. Not a leak -- node
+        # events are admin-only -- and deliberate:
+        # tools/ci_headroom_report.py reads ``dimensions`` out of this
+        # event for every stage and counts an event missing the key as
+        # malformed rather than as a denial with nothing exceeded, so a
+        # stage-dependent key here would report every claim refusal in
+        # a CI run as an event shape the tool cannot read.
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == 'instance placement denied']
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            exc.dimensions, figures[0].kwargs['extra']['dimensions'])
+        self.assertEqual(
+            'claim', figures[0].kwargs['extra']['failing_stage'])
+
+    def test_the_figures_cannot_be_overwritten_by_a_callers_extra(self):
+        # _event_denial_figures() exists to be the only half carrying
+        # the guard's working, so a caller which happens to pass one of
+        # its three field names must not silently replace the value.
+        # No current caller does; the contract is worth being
+        # structural rather than conventional.
+        self.mock_mariadb.set_node_capacity(self.node2)
+        result = {'failing_stage': 'node',
+                  'dimensions': [{'dimension': 'cpus', 'exceeded': True}]}
+
+        with mock.patch(
+                'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._event_denial_figures(
+                'instance placement denied', self.node2, result,
+                extra={'instance': 'not-this-one',
+                       'failing_stage': 'not-this-stage',
+                       'dimensions': [],
+                       'enforce': True})
+
+        extra = node_event.call_args.kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertEqual(result['dimensions'], extra['dimensions'])
+        # And a key which is not one of the three still arrives.
+        self.assertTrue(extra['enforce'])
+
+    def test_a_forced_writes_figures_go_to_the_node_not_the_instance(self):
+        # The other event on this path which carries the guard's
+        # working, and the same split for the same reason. Nothing
+        # refused this placement -- a guard cannot refuse a libvirt
+        # domain which already exists -- but the limits it was recorded
+        # past are still the node's own, and the instance's event log is
+        # still read by the namespace which owns it.
+        self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=1, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                self.inst.place_instance(self.node2, enforce=False)
+
+        forced = [c for c in add_event.call_args_list
+                  if c.args[1] == self.NODE_EVENT]
+        self.assertEqual(1, len(forced))
+        self.assertEqual(
+            {'node': self.node2, 'failing_stage': 'node',
+             'claim_dimensions': []},
+            forced[0].kwargs['extra'])
+        self.assertTrue(forced[0].kwargs['suppress_event_logging'])
+
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == self.NODE_EVENT]
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            (EVENT_TYPE_AUDIT, ObjectType.NODE, self.node2,
+             self.NODE_EVENT),
+            figures[0].args)
+        self.assertFalse(
+            figures[0].kwargs.get('suppress_event_logging', False))
+
+        extra = figures[0].kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertTrue(
+            [d for d in extra['dimensions'] if d['exceeded']],
+            'the write was recorded past a limit, so the node\'s copy '
+            'has to name which dimension: %s' % extra['dimensions'])
 
     def test_an_unguarded_placement_is_loud(self):
         # No capacity row for this node yet, mid-upgrade.
@@ -4775,6 +4972,257 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
 
         self.assertEqual([False], released)
         self.assertEqual(0, row['used_cpus'])
+
+
+class CapacityDenialDisclosureTestCase(base.ShakenFistTestCase):
+    """A denial's figures do not reach the namespace that owns the instance.
+
+    GET /instance/<ref>/events is gated on ownership alone, so anything
+    evented against an instance is readable by a non-admin namespace.
+    A denial's dimensions are the candidate node's own limit, used,
+    held, cpu_load_1 and expected_demand, or the cluster's totals net
+    of every namespace's claims -- which is the per-node detail
+    external_api/placement.py gates on admin rights. So the instance
+    gets the set level verdict and the node gets the figures (issue
+    5111).
+    """
+
+    def test_a_tenant_summary_names_stages_and_counts_not_figures(self):
+        denials = {
+            'node-a': {
+                'failing_stage': 'node',
+                'dimensions': [{'dimension': 'cpus', 'limit': 16.0,
+                                'used': 16.0, 'held': 2.0,
+                                'cpu_load_1': 14.2, 'exceeded': True}],
+                'claim': '',
+                'demand_only': False,
+            },
+            'node-b': {
+                'failing_stage': 'cluster',
+                'dimensions': [{'dimension': 'memory_mb', 'limit': 65536.0,
+                                'used': 65000.0, 'exceeded': True}],
+                'claim': '',
+                'demand_only': False,
+            },
+        }
+
+        extra = instance.tenant_denial_extra(denials)
+
+        self.assertEqual(
+            {'candidates_refused': 2,
+             'failing_stages': ['cluster', 'node'],
+             'claims': [],
+             'claim_dimensions': []},
+            extra)
+        # Nothing which could carry a figure, and no node names. The
+        # two limits above are the node's own and the cluster's own, so
+        # neither value may appear anywhere in the summary.
+        self.assertNotIn('dimensions', extra)
+        self.assertNotIn('denials', extra)
+        self.assertNotIn('candidates', extra)
+        self.assertNotIn('node-a', json.dumps(extra))
+        self.assertNotIn('16.0', json.dumps(extra))
+        self.assertNotIn('65536.0', json.dumps(extra))
+
+    def test_a_tenant_summary_names_the_namespaces_own_claim(self):
+        # The claim is the namespace's own ceiling, and the 403 body
+        # already names it, so the record the instance carries and the
+        # refusal the client reads stay the same fact (issue 4568).
+        claim = '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21'
+        denials = {
+            'node-a': {
+                'failing_stage': 'claim',
+                'dimensions': [{'dimension': 'cpus', 'limit': 4.0,
+                                'used': 4.0, 'exceeded': True}],
+                'claim': claim,
+                'demand_only': False,
+            },
+            'node-b': {
+                'failing_stage': 'claim',
+                'dimensions': [],
+                'claim': claim,
+                'demand_only': False,
+            },
+        }
+
+        extra = instance.tenant_denial_extra(denials)
+
+        # And the claim's own figures, because every candidate was
+        # refused by that claim: claim_capacity_error() publishes the
+        # same limit and shortfall to the client in the 403 body, so
+        # withholding them from the instance's own record would leave
+        # the record and the refusal disagreeing about one fact while
+        # hiding nothing from anybody (issue 4568). The selection is
+        # claim_only_denial()'s, which is the 403's own.
+        self.assertEqual(
+            {'candidates_refused': 2,
+             'failing_stages': ['claim'],
+             'claims': [claim],
+             'claim_dimensions': [{'dimension': 'cpus', 'limit': 4.0,
+                                   'used': 4.0, 'exceeded': True}]},
+            extra)
+
+    def test_a_mixed_walk_publishes_no_claim_figures(self):
+        # A walk in which only some candidates were refused by the
+        # claim is answered 507 with no figures at all, so the event
+        # must not carry claim figures the response withheld -- the
+        # same discriminator claim_only_denial() applies to the status
+        # code. The claim uuid still rides along: "which claim was in
+        # play" is not a figure.
+        claim = '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21'
+        extra = instance.tenant_denial_extra({
+            'node-a': {
+                'failing_stage': 'claim',
+                'dimensions': [{'dimension': 'cpus', 'limit': 4.0,
+                                'used': 4.0, 'exceeded': True}],
+                'claim': claim,
+                'demand_only': False,
+            },
+            'node-b': {
+                'failing_stage': 'node',
+                'dimensions': [{'dimension': 'cpus', 'limit': 16.0,
+                                'used': 16.0, 'exceeded': True}],
+                'claim': '',
+                'demand_only': False,
+            },
+        })
+
+        self.assertEqual(
+            {'candidates_refused': 2,
+             'failing_stages': ['claim', 'node'],
+             'claims': [claim],
+             'claim_dimensions': []},
+            extra)
+
+    def test_an_empty_denials_dict_summarises_to_nothing_refused(self):
+        # Every key present even with nothing to say, so a reader has
+        # one convention to handle rather than two.
+        self.assertEqual(
+            {'candidates_refused': 0, 'failing_stages': [],
+             'claims': [], 'claim_dimensions': []},
+            instance.tenant_denial_extra({}))
+
+    def test_a_denial_carrying_no_stage_does_not_publish_a_null_stage(self):
+        # A stage is always set today, but a None would otherwise reach
+        # sorted() and raise mid-refusal, turning a 507 into a 500.
+        extra = instance.tenant_denial_extra({
+            'node-a': {'failing_stage': None, 'dimensions': [],
+                       'claim': None, 'demand_only': False}})
+
+        self.assertEqual(
+            {'candidates_refused': 1, 'failing_stages': [],
+             'claims': [], 'claim_dimensions': []}, extra)
+
+
+class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
+    """The walk's own refusal events are split by audience."""
+
+    def setUp(self):
+        super().setUp()
+        fake_config = SFConfig(
+            STORAGE_PATH='/a/b/c',
+            DISK_BUS='virtio',
+            ZONE='sfzone',
+            NODE_NAME='node01',
+        )
+        self.config = mock.patch('shakenfist.instance.config', fake_config)
+        self.mock_config = self.config.start()
+        self.addCleanup(self.config.stop)
+
+        self.gmov = mock.patch(
+            'shakenfist.baseobject.get_minimum_object_version', return_value=6)
+        self.mock_gmov = self.gmov.start()
+        self.addCleanup(self.gmov.stop)
+
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        self.instance_uuid = str(uuid.uuid4())
+        self.mock_mariadb.create_instance(
+            'cirros', self.instance_uuid, cpus=2, memory=2048,
+            disk_spec=[{'base': 'cirros', 'size': 8}],
+            set_state=instance.Instance.STATE_CREATED)
+        self.inst = instance.Instance.from_db(self.instance_uuid)
+        self.node2 = self.mock_mariadb.node_uuids['node2']
+
+    def _refuse_everywhere(self):
+        def refuse(node, enforce_demand=True):
+            raise exceptions.CapacityAdmissionDenied(
+                'node',
+                [{'dimension': 'cpus', 'limit': 16.0, 'used': 16.0,
+                  'requested': 2.0, 'exceeded': True,
+                  'cpu_load_1': 14.2}])
+        return refuse
+
+    def test_the_instances_refusal_event_carries_no_dimensions(self):
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=self._refuse_everywhere()):
+            with mock.patch('shakenfist.instance.add_event_multi') as events:
+                chosen, denials = self.inst.place_on_candidates(
+                    [self.node2],
+                    'schedule candidate refused by capacity guard')
+
+        self.assertIsNone(chosen)
+
+        tenant = [c for c in events.call_args_list
+                  if c.args[1] == [self.inst]]
+        self.assertEqual(1, len(tenant))
+        self.assertEqual(
+            {'node': self.node2, 'failing_stage': 'node',
+             'claim_dimensions': [], 'enforce_demand': True},
+            tenant[0].kwargs['extra'])
+        # And it is the half which stays off the log stream. Not a
+        # tidiness point: tools/ci_headroom_report.py censuses this
+        # message out of Loki by message alone and tallies each
+        # occurrence's dimensions, so a second echo here would double
+        # every count and report half the denials as having had no
+        # dimensions recorded. The echo belongs on the copy with the
+        # figures on it, which is the node's below.
+        self.assertTrue(tenant[0].kwargs['suppress_event_logging'])
+
+        # But the figures are still recorded -- against the node, whose
+        # event log is admin-only.
+        admin = [c for c in events.call_args_list
+                 if c.args[1] == [(ObjectType.NODE, self.node2)]]
+        self.assertEqual(1, len(admin))
+        self.assertFalse(
+            admin[0].kwargs.get('suppress_event_logging', False),
+            'the node\'s copy is the one which keeps the Loki echo, '
+            'because it is the one carrying the dimensions')
+        self.assertEqual(
+            str(self.inst.uuid), admin[0].kwargs['extra']['instance'])
+        self.assertEqual(
+            denials[self.node2]['dimensions'],
+            admin[0].kwargs['extra']['dimensions'])
+
+    def test_the_demand_waiver_event_is_set_level(self):
+        # The waiver event used to publish the whole denials dict and
+        # the candidate list against the instance.
+        def refuse_on_demand(node, enforce_demand=True):
+            if enforce_demand:
+                raise exceptions.CapacityAdmissionDenied(
+                    'node',
+                    [{'dimension': 'cpus', 'limit': 16.0, 'used': 0.0,
+                      'requested': 2.0, 'exceeded': False},
+                     {'dimension': 'demand', 'limit': 6.0, 'used': 9.2,
+                      'requested': 2.5, 'exceeded': True}])
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=refuse_on_demand):
+            with mock.patch('shakenfist.instance.add_event_multi') as events:
+                chosen, _ = self.inst.place_on_candidates(
+                    [self.node2],
+                    'schedule candidate refused by capacity guard')
+
+        self.assertEqual(self.node2, chosen)
+        waivers = [
+            c for c in events.call_args_list
+            if c.args[2].startswith('no candidate admitted and some refused')]
+        self.assertEqual(1, len(waivers))
+        self.assertEqual(
+            {'candidates_refused': 1, 'failing_stages': ['node'],
+             'claims': [], 'claim_dimensions': []},
+            waivers[0].kwargs['extra'])
 
 
 class InstancePortAllocationTestCase(base.ShakenFistTestCase):

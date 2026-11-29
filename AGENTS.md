@@ -66,6 +66,7 @@ metrics. The headlines:
 - An arm which blames the caller catches the caller's own exception
   type.
 - An environment variable is not a test fixture.
+- An event on a tenant's object is published to the tenant.
 
 ## Things that will bite you
 

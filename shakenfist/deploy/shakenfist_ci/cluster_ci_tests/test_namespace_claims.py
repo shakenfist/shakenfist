@@ -442,6 +442,50 @@ class ClaimAPIMixin:
         return [e for e in events
                 if str(e.get('message', '')) == CLAIM_OVER_LIMIT_MESSAGE]
 
+    def _refused_instance_uuid(self, name):
+        """The uuid of the instance a refused create left behind.
+
+        A refused create errors the instance and enqueues its delete,
+        so by the time anything reads for it the row may well be gone
+        from the *active* listing -- which is what ``get_instances()``
+        answers, and what a name lookup is restricted to. Listed with
+        ``all=True`` instead, which includes deleted instances
+        (``InstancesEndpoint.get()`` drops the 'active' prefilter), so
+        this is not a race against the delete queue: the row is there
+        until the cleaner hard deletes it an hour later, which is also
+        how long the events endpoint keeps answering for it.
+
+        Asserts a single match rather than taking the first, because
+        reading a stranger's events would make the assertions below
+        pass or fail for the wrong instance. The namespace is this
+        test's own, so one match is what there is.
+        """
+        matched = [inst['uuid'] for inst in self.test_client.get_instances(
+            all=True) if inst.get('name') == name]
+        self.assertEqual(
+            1, len(matched),
+            'Expected exactly one instance named %s in this namespace, '
+            'found %s. The assertions which follow read one instance\'s '
+            'events, so more than one would read the wrong instance.'
+            % (name, matched))
+        return matched[0]
+
+    def _tenant_visible_events(self, instance_uuid):
+        """Every event the owning namespace can read for an instance.
+
+        Read through the namespace's own client, which is the whole
+        point: GET /instance/<ref>/events is gated by
+        requires_instance_ownership and filters nothing further, so
+        this is literally what a tenant sees.
+        """
+        events = self.test_client.get_instance_events(
+            instance_uuid, limit=1000)
+        self.addDetail(
+            'tenant visible events for instance %s' % instance_uuid,
+            content.text_content(json.dumps(
+                events, indent=4, sort_keys=True, default=str)))
+        return events
+
 
 class TestNamespaceClaimLifecycle(ClaimAPIMixin, base.BaseNamespacedTestCase):
     """Claim CRUD and the refusals, with no instances involved."""
@@ -887,6 +931,97 @@ class TestNamespaceClaimAccounting(ClaimAPIMixin,
             'The claim reads %s'
             % (footprint, self._claim_used(refused),
                json.dumps(refused, sort_keys=True, default=str)))
+
+        # And the refusal told the namespace which stage refused without
+        # telling it the cluster's shape. A denial carries the guard's
+        # working -- for a node denial that node's own limit, usage,
+        # held room and load, and for a cluster denial the cluster's
+        # totals net of every namespace's claims -- and the instance's
+        # event log is readable by whoever owns the instance, so those
+        # figures must not be in it (issue 5111). POST /placement draws
+        # the same line for the same data at read time.
+        refused_uuid = self._refused_instance_uuid('claim-exceeds')
+
+        leaked = []
+        summaries = []
+        claim_figures = []
+        for event in self._tenant_visible_events(refused_uuid):
+            extra = event.get('extra')
+            if not isinstance(extra, dict):
+                continue
+            # 'dimensions' and 'denials' are the two keys the guard's
+            # own working travels under. 'claim_dimensions' is
+            # deliberately not one of them: a claim's limits are the
+            # namespace's own data, which is why it is a separate key
+            # (tenant_claim_dimensions()).
+            for field in ('dimensions', 'denials'):
+                if field in extra:
+                    leaked.append((event.get('message'), field, extra[field]))
+            if extra.get('claim_dimensions'):
+                claim_figures.append(extra['claim_dimensions'])
+            if str(event.get('message', '')) == (
+                    'schedule failed, every candidate refused by capacity '
+                    'guard'):
+                summaries.append(extra)
+
+        self.assertEqual(
+            [], leaked,
+            'The namespace which owns instance %s can read capacity '
+            'figures out of its event log. Each entry below is (message, '
+            'field, value): %s'
+            % (refused_uuid,
+               json.dumps(leaked, indent=4, sort_keys=True, default=str)))
+
+        # And what it does get is the set level verdict, which is what a
+        # tenant needs: how many candidates refused, which stages, and
+        # its own claim. Asserted rather than assumed, so the test above
+        # cannot pass by the events having gone missing altogether.
+        self.assertNotEqual(
+            [], summaries,
+            'Instance %s was refused at every candidate but carries no '
+            'exhaustion event, so the assertion above proved nothing. '
+            'Its events are attached to this test.' % refused_uuid)
+        for summary in summaries:
+            self.assertIn('candidates_refused', summary)
+            self.assertEqual(
+                ['claim'], summary.get('failing_stages'),
+                'Every candidate was refused by the namespace\'s own '
+                'claim, so that is the only guard stage the summary '
+                'should name: %s'
+                % json.dumps(summary, sort_keys=True, default=str))
+            self.assertEqual(
+                [claim['uuid']], summary.get('claims'),
+                'The summary does not name the claim which refused, '
+                'which is the one thing an operator has to grow: %s'
+                % json.dumps(summary, sort_keys=True, default=str))
+
+        # And the other half of the boundary, which the absence check
+        # above must not be read as denying: the claim's own figures
+        # *are* the namespace's own data, the 403 this create received
+        # published them, so the instance's own record publishes them
+        # too (issue 4568). Over-redaction here would cost a tenant the
+        # only figures it can act on while hiding nothing, because it
+        # already read them in the refusal body.
+        self.assertNotEqual(
+            [], claim_figures,
+            'Instance %s was refused by this namespace\'s own claim at '
+            'every candidate, and the 403 it received named the limit '
+            'and the shortfall, but nothing in its own event log does. '
+            'Its events are attached to this test.' % refused_uuid)
+        for figures in claim_figures:
+            exceeded = [d for d in figures
+                        if isinstance(d, dict) and d.get('exceeded')]
+            self.assertNotEqual(
+                [], exceeded,
+                'The claim refused, so its figures have to name a '
+                'dimension which was over: %s'
+                % json.dumps(figures, sort_keys=True, default=str))
+            for dimension in exceeded:
+                # 'limit' is always built; 'shortfall' is optional in
+                # the proto so an older sf-database reads as "not
+                # reported" rather than as zero, which is why
+                # claim_capacity_error() treats it as optional too.
+                self.assertIn('limit', dimension)
 
         # The guard refused the create, so no placement was admitted
         # over this claim and there is no over-limit event anywhere --

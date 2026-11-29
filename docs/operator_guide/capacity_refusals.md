@@ -199,6 +199,14 @@ message deliberately recommends nothing: telling an operator to grow a claim by
 four vCPUs is worse than saying nothing when the claim is already gone. Read
 `dimensions` as detail if there is any, never as a required field.
 
+The same claim, and the same figures, are on the refused instance's own
+events as `claim` and `claim_dimensions`, so a client which did not keep the
+response body can read back what refused it. That is deliberate and is the one
+exception to the rule that the capacity figures behind a refusal are
+admin-only: a claim's limits are the namespace's own data, unlike a node's or
+the cluster's. See
+[the scheduler guide](scheduler.md#admission-is-a-guarded-capacity-claim).
+
 What to do about one:
 
 - **Grow the claim** by the `shortfall` the body reports, per dimension, or

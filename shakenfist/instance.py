@@ -280,6 +280,144 @@ def map_weighted_affinity(spec):
     }
 
 
+def claim_only_denial(denials):
+    """The one denial to publish when a claim refused the whole walk.
+
+    ``place_on_candidates()`` returns a refusal per candidate, and a
+    walk can mix stages: one node full, another refused by the cluster's
+    unclaimed room. Those are capacity shortages and stay a 507. A walk
+    in which *every* candidate was refused at the claim stage is a
+    different fact -- the namespace has spent the capacity it declared,
+    and no node in the cluster could have taken the instance -- and is
+    answered 403. Returns that denial, or None if the walk was anything
+    else.
+
+    "Every candidate, or none" is not a coincidence: the claim guard is
+    namespace-denominated and node-independent, so it gives the same
+    answer at every candidate, and a mixed dict therefore means some
+    candidate was refused for a reason a client should treat
+    differently. Deciding on the mixture rather than on the presence of
+    a claim denial is what keeps a cluster that is genuinely full from
+    being reported as a namespace which is over its quota.
+
+    One denial is returned rather than a merged summary because each
+    denial's claim uuid and per-dimension figures are read either side
+    of its own rollback, so only the pair from a single candidate is
+    known to describe a single claim.
+
+    This lives here rather than beside the endpoint which answers the
+    403 because ``tenant_denial_extra()`` has to make the same choice:
+    the figures the set level event publishes and the figures the
+    response publishes are one fact, so they cannot be selected by two
+    rules (issue 4568).
+    """
+    if not denials:
+        return None
+    walk = list(denials.values())
+    if any(denial.get('failing_stage') != 'claim' for denial in walk):
+        return None
+    return walk[0]
+
+
+def tenant_claim_dimensions(failing_stage, dimensions):
+    """The part of a denial's dimensions a namespace may read.
+
+    A denial's ``dimensions`` are named for the guard which refused, and
+    only two of the three guards are denominated in anything a tenant
+    may not see. A ``node`` denial reports that candidate's own
+    ``limit``, ``used``, ``held``, ``cpu_load_1`` and
+    ``expected_demand``; a ``cluster`` denial reports the cluster's
+    totals net of what every other namespace has claimed. Both are the
+    per-node and cluster-wide detail ``external_api/placement.py`` gates
+    on ``caller_has_admin_rights()``, so neither may be evented against
+    an instance (issue 5111).
+
+    A ``claim`` denial is not like either. Its figures are built from
+    ``_active_claim_for_namespace()`` -- the namespace's own
+    ``limit_*``/``used_*`` with the request and the shortfall -- which is
+    the namespace's own data, and ``claim_capacity_error()`` already
+    returns exactly those figures to the caller in the 403 body. So
+    withholding them from the instance's own record would leave the
+    record and the refusal disagreeing about one fact (issue 4568) while
+    hiding nothing: it would cost a tenant the only figures it can act
+    on. They travel under ``claim_dimensions``, which is the key
+    ``_event_claim_over_limit()`` already uses for namespace-denominated
+    figures on a tenant-readable event.
+
+    Returns an empty list for any other stage, so a caller gets the
+    key-always-present shape the rest of this path uses without having
+    to know which stages qualify.
+    """
+    if failing_stage != 'claim':
+        return []
+    return dimensions or []
+
+
+def tenant_denial_extra(denials):
+    """Render a capacity denials dict down to what its namespace may read.
+
+    A denial carries the guard's working, and for the ``node`` and
+    ``cluster`` stages that working is per-node and cluster-wide
+    capacity detail -- see ``tenant_claim_dimensions()``, which draws
+    the line this uses. The owning namespace reads an instance's event
+    log through ``GET /instance/<ref>/events``, which is gated on
+    ownership alone, so eventing those figures against the instance
+    publishes them to a tenant (issue 5111).
+
+    What a tenant is owed is the set level verdict, which is what this
+    returns: how many candidates refused, which stages refused them,
+    the claim which refused where one did, and -- where the whole walk
+    was refused by that claim -- the claim's own figures. The claim
+    half is included because a namespace's own ceiling is its own data,
+    and because ``claim_capacity_error()`` publishes the same claim and
+    the same dimensions in the 403 body, so the record the instance
+    carries and the refusal the client reads stay the same fact (issue
+    4568). The selection is ``claim_only_denial()``'s, which is the
+    selection the 403 itself makes, for the same reason.
+
+    Every key is always present, including when its value is empty, so
+    a reader has one convention to handle rather than two: an empty
+    ``claims`` means no claim refused, and an empty ``claim_dimensions``
+    means no claim refused the whole walk. That is the convention the
+    per-candidate denial event uses for its own ``claim``.
+
+    The per-candidate node and cluster figures are not merely dropped:
+    the refusal event ``place_on_candidates()`` writes against each
+    refusing node keeps them, and node events are admin-only.
+    """
+    # Every claim-stage denial in one walk is the instance's namespace's
+    # own claim, so this is a list only so that it cannot assert a
+    # uniqueness nothing here checks.
+    #
+    # Every read in this function and in claim_only_denial() is a
+    # .get(), including the ones inside a test that has already proved
+    # the key truthy: a summary which raises KeyError mid-refusal turns
+    # a 507 into a 500, which is the same failure mode the None stage
+    # test exists for, and one convention is cheaper to keep right than
+    # a per-key judgement about which denials can be trusted.
+    claims = sorted({
+        d.get('claim') for d in denials.values() if d.get('claim')})
+
+    # Only a walk refused by the claim at every candidate, because that
+    # is the only walk whose client is told the figures too. A mixture
+    # is answered 507 with no figures at all, and an event carrying
+    # them there would publish a claim figure the response withheld.
+    whole_walk = claim_only_denial(denials)
+
+    return {
+        'candidates_refused': len(denials),
+        'failing_stages': sorted({
+            d.get('failing_stage') for d in denials.values()
+            if d.get('failing_stage')}),
+        'claims': claims,
+        'claim_dimensions': (
+            tenant_claim_dimensions(
+                whole_walk.get('failing_stage'),
+                whole_walk.get('dimensions'))
+            if whole_walk is not None else []),
+    }
+
+
 class Instance(dbowo):
     object_type = ObjectType.INSTANCE
     initial_version = 19
@@ -1321,6 +1459,64 @@ class Instance(dbowo):
 
         return result
 
+    def _event_denial_figures(self, message, location, result, extra=None):
+        """Record a capacity denial's own figures against the node that refused.
+
+        The second half of every capacity denial event on this path, and
+        the only half allowed to carry the guard's working *for the
+        guards whose working is not the tenant's own data*: for a
+        ``node`` denial the candidate's own ``limit``, ``used``,
+        ``held``, ``cpu_load_1`` and ``expected_demand``, and for a
+        ``cluster`` denial the cluster's totals net of what every
+        namespace has claimed. An event addressed to the instance is
+        published to the namespace which owns the instance, so those
+        figures may only be addressed to the refusing node, whose
+        ``NodeEventsEndpoint`` is ``caller_is_admin`` -- see
+        ``tenant_denial_extra()`` and the coding rule it cites (issue
+        5111). The tenant-facing half names the node and the stage.
+
+        A ``claim`` denial's dimensions are the third case and are not
+        node or cluster data at all, so they are on the tenant's half
+        as well, as ``claim_dimensions`` -- see
+        ``tenant_claim_dimensions()``. They stay on this half too,
+        unfiltered and under ``dimensions`` like every other stage,
+        rather than being moved: ``tools/ci_headroom_report.py`` reads
+        ``dimensions`` out of this event for every stage and counts an
+        event which does not carry the key as *malformed* rather than
+        as a denial with nothing exceeded (``_dimensions_of()``), so a
+        stage-dependent key here would report every claim refusal in a
+        CI run as an event shape the tool does not recognise. One
+        uniform admin record, and the tenant's half carries the subset
+        which is the tenant's own.
+
+        ``message`` is deliberately the same message the tenant-facing
+        half carries, and this is the half which keeps the Loki echo
+        (its caller suppresses the other). One denial is therefore still
+        one line on the log stream, and it is the line with the figures
+        on it: ``tools/ci_headroom_report.py`` censuses its three guard
+        messages out of that stream by message alone and tallies each
+        occurrence's ``dimensions``, so a second echo carrying none
+        would double every count and report the denial as having no
+        dimensions recorded. Same one-fact-two-events shape as the
+        namespace copy in ``_event_claim_over_limit()``, with the
+        suppression on the other half of the pair because here it is the
+        node, not the instance, which may read the figures.
+        """
+        # The caller's extra first, so the three fields this function
+        # exists to record cannot be silently replaced by a caller
+        # which happens to use one of their names. No current caller
+        # does; the contract is that this half is the one which carries
+        # the guard's working, which is worth being structural.
+        figures = {
+            **(extra or {}),
+            'instance': str(self.uuid),
+            'failing_stage': result['failing_stage'],
+            'dimensions': result['dimensions'],
+        }
+        eventlog.add_event(
+            EVENT_TYPE_AUDIT, ObjectType.NODE, location, message,
+            extra=figures)
+
     def _event_admission_over_limit(self, location, result):
         """Record that a ground-truth placement write exceeded a guard."""
         self.log.with_fields({
@@ -1328,14 +1524,22 @@ class Instance(dbowo):
             'failing_stage': result['failing_stage'],
             'dimensions': result['dimensions']}).warning(
                 'Recording a placement which exceeds the capacity guard')
+        message = 'placement recorded despite exceeding capacity guard'
         self.add_event(
-            EVENT_TYPE_AUDIT,
-            'placement recorded despite exceeding capacity guard',
+            EVENT_TYPE_AUDIT, message,
             extra={
                 'node': location,
                 'failing_stage': result['failing_stage'],
-                'dimensions': result['dimensions']
-            })
+                # Empty here in practice -- what a ground-truth write
+                # is recorded past is a node's guard, and a claim over
+                # its ceiling is _event_claim_over_limit()'s event --
+                # but routed through the same helper as the refusals so
+                # the rule is read off one function rather than
+                # depending on a stage never arriving here.
+                'claim_dimensions': tenant_claim_dimensions(
+                    result['failing_stage'], result['dimensions'])
+            }, suppress_event_logging=True)
+        self._event_denial_figures(message, location, result)
 
     def _event_claim_over_limit(self, location, result):
         """Record that a placement drew a namespace past its claim.
@@ -1502,19 +1706,48 @@ class Instance(dbowo):
                 return
 
             if not result['admitted']:
-                # The claim rides along for the same reason the
+                # Two events for one refusal, for the reason
+                # _event_denial_figures() gives: this is the admission
+                # which refused, so this is where the guard's working is
+                # known, and the instance's event log is read by the
+                # namespace that owns the instance. The node, the stage
+                # and -- where a claim refused -- that claim's own
+                # figures go to the instance; the node and cluster
+                # figures go to the node that refused (issue 5111).
+                #
+                # The claim rides along on both for the same reason the
                 # over-limit events above carry it: a namespace grown by
                 # delete-and-create rather than by update leaves a trail
                 # spanning several claims, and "which claim refused
                 # this" is not answerable from the namespace name alone.
                 # Empty on a node or cluster denial, which has no claim
-                # to name, so a reader tests for the name.
+                # to name, so a reader tests for the name. It is on the
+                # tenant's copy because a namespace's own ceiling is its
+                # own data -- claim_capacity_error() already names it in
+                # the 403 body, so the record the instance carries and
+                # the refusal the client reads stay the same fact
+                # (issue 4568).
+                denial_message = 'instance placement denied'
                 self.add_event(
-                    EVENT_TYPE_AUDIT, 'instance placement denied',
+                    EVENT_TYPE_AUDIT, denial_message,
                     extra={
                         'node': location,
                         'failing_stage': result['failing_stage'],
-                        'dimensions': result['dimensions'],
+                        'claim': result['claim_uuid'],
+                        # The claim's own figures, where a claim is what
+                        # refused: the namespace's limit, usage, request
+                        # and shortfall, which claim_capacity_error()
+                        # already returns to the caller. Empty for a
+                        # node or cluster denial, whose figures are the
+                        # cluster's shape -- see
+                        # tenant_claim_dimensions().
+                        'claim_dimensions': tenant_claim_dimensions(
+                            result['failing_stage'], result['dimensions']),
+                        'enforce': enforce
+                    }, suppress_event_logging=True)
+                self._event_denial_figures(
+                    denial_message, location, result,
+                    extra={
                         'claim': result['claim_uuid'],
                         'enforce': enforce
                     })
@@ -1629,11 +1862,15 @@ class Instance(dbowo):
         ordered list of objects the event is recorded against, and
         defaults to ``[self]`` (the create path events the instance
         alone); the start redirect passes ``[operation, instance]`` to
-        event both.
+        event both. That event names the node and the stage; the same
+        refusal is evented a second time against the node itself,
+        carrying the dimensions, because an instance's event log is read
+        by its namespace and a node's is not (see
+        ``tenant_denial_extra()``).
 
-        Only ``self.place_instance()`` is read from ``self`` here, which
-        a preflight test double relies on; reading any other attribute
-        would break that double.
+        Only ``self.place_instance()`` and ``self.uuid`` are read from
+        ``self`` here, which a preflight test double relies on; reading
+        any other attribute would break that double.
 
         ``WriteException`` is deliberately not caught here: an
         unreachable database is not a full cluster, and asking the next
@@ -1671,10 +1908,43 @@ class Instance(dbowo):
                         'claim': e.claim_uuid,
                         'demand_only': e.demand_only,
                     }
+                    # Two events for one refusal, because they have
+                    # different audiences. log_targets includes the
+                    # instance, whose event log its namespace reads, so
+                    # it gets the node, the stage, and the dimensions
+                    # only where the stage is the namespace's own claim
+                    # -- a node or cluster denial's dimensions are the
+                    # candidate's own capacity figures, or the cluster's
+                    # totals net of every namespace's claims. Those go
+                    # to the node that refused, where only an
+                    # administrator can read them (issue 5111), and
+                    # tenant_claim_dimensions() is the one place that
+                    # decides which is which. The node uuid stays on the
+                    # tenant's copy because the filter pipeline in front
+                    # of this walk already events its candidate lists
+                    # against the same instance, so withholding it here
+                    # would withhold nothing while costing a tenant the
+                    # trace of which node took their instance.
+                    #
+                    # The node's copy below is the one which keeps the
+                    # Loki echo, so one refusal is still one line on the
+                    # log stream and it is the line with the figures on
+                    # it -- see _event_denial_figures(), which splits
+                    # the admission's own denial event the same way.
                     add_event_multi(
                         EVENT_TYPE_AUDIT, log_targets, refusal_message,
                         extra={
                             'node': candidate,
+                            'failing_stage': e.failing_stage,
+                            'claim_dimensions': tenant_claim_dimensions(
+                                e.failing_stage, e.dimensions),
+                            'enforce_demand': enforce_demand,
+                        }, suppress_event_logging=True)
+                    add_event_multi(
+                        EVENT_TYPE_AUDIT,
+                        [(ObjectType.NODE, candidate)], refusal_message,
+                        extra={
+                            'instance': str(self.uuid),
                             'failing_stage': e.failing_stage,
                             'dimensions': e.dimensions,
                             'enforce_demand': enforce_demand,
@@ -1684,11 +1954,15 @@ class Instance(dbowo):
         chosen = walk(True)
         if chosen is None and any(
                 d['demand_only'] for d in denials.values()):
+            # Set level, for the reason tenant_denial_extra() gives:
+            # the denials dict is the guard's working, and the candidate
+            # list is which nodes exist. Each denial's own detail is
+            # already evented against the node that refused.
             add_event_multi(
                 EVENT_TYPE_AUDIT, log_targets,
                 'no candidate admitted and some refused on demand '
                 'alone, waiving demand guard',
-                extra={'candidates': candidates, 'denials': denials})
+                extra=tenant_denial_extra(denials))
             chosen = walk(False)
         return chosen, denials
 

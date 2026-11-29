@@ -1156,3 +1156,111 @@ The general form: when behaviour must differ under test, key it on something
 only true under test. A `conftest`, a package `__init__`, a base class or a
 fixture all qualify. The invoking command line does not, and a guard written
 for one invocation site only covers the sites that are files.
+
+## An event on a tenant's object is published to the tenant
+
+`GET /instance/<ref>/events` is gated by `requires_instance_ownership` and
+nothing else. There is no event-type filter on it, no per-field redaction
+anywhere in `object_events_response()`, and no plan for either: an event is a
+durable record, so the only place the audience of one can be decided is where
+it is written. Before putting a figure in an event's `extra`, ask who can read
+the object it is addressed to.
+
+The scheduling refusal path got this wrong in both directions at once. A
+capacity denial carries the guard's working -- for the `node` stage the
+candidate's own `limit`, `used`, `held`, `cpu_load_1` and `expected_demand`,
+and for the `cluster` stage the cluster's totals net of what every other
+namespace has claimed -- and all of it was evented against the instance, which
+is to say published to the namespace that asked for the instance. The HTTP
+responses on the same path were already careful: the 507 says only how many
+candidates refused, and `claim_capacity_error()` filters a claim denial down to
+the caller's own claim's dimension, limit, used and shortfall. So the leak was
+the event and not the response, which is exactly the shape this rule is for
+(issue 5111).
+
+The question is who may read the object, which is not the same question as
+whether the figure looks like capacity data. The `claim` stage is the third
+case and goes the other way: its dimensions are built from the namespace's own
+active claim, so they are the tenant's own data, and the 403 body already
+returns them. Redacting those would have left the instance's record and the
+refusal the client read disagreeing about one fact (issue 4568) while hiding
+nothing -- over-redaction is a defect of the same rule, not a safe default. So
+a claim denial's figures ride the tenant's copy as `claim_dimensions`, the key
+`_event_claim_over_limit()` already uses for namespace-denominated figures on a
+tenant-readable event, and `instance.tenant_claim_dimensions()` is the one
+place that decides which stage is which. They stay on the admin copy under
+`dimensions` as well, because `tools/ci_headroom_report.py` reads that key for
+every stage and counts an event missing it as *malformed* rather than as a
+denial with nothing exceeded.
+
+The line was already drawn for the same data, one module away.
+`POST /placement` publishes its per-node answer only to
+`caller_has_admin_rights()`, because "a tenant learning which node UUIDs
+exist, how much room each has and which filter stage each failed is a cluster
+topology disclosure no other endpoint gives a non-administrator". When two
+surfaces carry the same figures, the stricter one is the project's position and
+the looser one is the defect -- not a judgement to be re-made per call site.
+
+The fix is not to stop recording the figures. Every event on this path which
+carries them is written twice: once against the instance (and the operation,
+for the start redirect) naming the node and the stage, and once against the
+refusing node itself carrying the `dimensions`. Node events are admin-only
+(`NodeEventsEndpoint` is `@caller_is_admin`), so nothing is lost to an
+operator. There are three such pairs, and the split belongs at each of them
+because each is a separate writer:
+
+- `Instance.place_on_candidates()`, for the walk's per-candidate refusal.
+- `Instance.place_instance()`, for the admission which actually refused. This
+  is the one every denial of every caller passes through, so it is also the
+  one a caller that does not walk candidates would otherwise leak through.
+- `Instance._event_admission_over_limit()`, for a ground-truth write recorded
+  *past* a guard. Nothing refused it, but the limits it exceeded are still the
+  node's own.
+
+The set level events then render through `instance.tenant_denial_extra()`,
+which is the one place that decides what a namespace may read about a walk,
+rather than three call sites each spreading a `denials` dict into an `extra`.
+
+The node's copy is the half that keeps the Loki echo, and the tenant's copy
+passes `suppress_event_logging=True` -- the same one-fact-two-events shape
+`_event_claim_over_limit()` uses for its namespace copy, with the suppression
+on the other half because here it is the node that may read the figures. So
+one refusal is still one line on the log stream, and it is the line with the
+figures on it. That matters beyond log budget: `tools/ci_headroom_report.py`
+censuses its three guard messages out of that stream by message alone and
+tallies each occurrence's `dimensions`, so a pair of echoes under one message
+would double every count and report half the denials as having had no
+dimensions recorded. It also moves which object labels the line: the echo now
+carries `node=<uuid>` with the instance uuid inside `extra`, so a stream query
+keyed on the instance field must read `extra.instance` instead.
+
+### Where this rule is not yet held
+
+The denial path holds it. Four older writers on the same path do not, and are
+tracked as known, named exemptions in
+[issue 5128](https://github.com/shakenfist/shakenfist/issues/5128) rather than
+being left for someone to rediscover:
+
+- `instance placed` publishes `node_used_cpus`, `node_used_memory_mb`,
+  `node_used_disk_gb` and `node_expected_demand` for the node it landed on.
+- The scheduler pre-filters' `schedule at stage <s>` events publish each
+  candidate's `dropped` reason dict -- `limit_cpus`, `hard_max_cpus`,
+  `committed_cpus`, `held_cpus`, `cpu_schedulable`, `available_mb`,
+  `held_memory_mb` and disk busy time. For *every* candidate, which is a wider
+  disclosure than the `dimensions` issue 5111 moved.
+- `schedule final candidates` publishes per-node selection `weights`.
+- `capacity counter clamped at zero` publishes `clamps`, per-dimension counter
+  drift for a named node.
+
+They were not fixed alongside the denials because the filter-stage events are
+a genuinely different problem rather than more of the same one: a pre-filter
+drops a candidate before any node is chosen, so there is no refusing node to
+address the figures to, and the "Diagnosing a placement decision" procedure in
+`docs/operator_guide/scheduler.md` reads those `dropped` reasons off the
+instance's own events. Moving them would scatter one decision across N
+objects, which is a better boundary and a worse diagnostic, and that trade is
+a decision rather than a mechanical split.
+
+The point of writing them down is the rule's own position restated: the
+stricter surface is the project's position and the looser one is the defect.
+An exemption is a defect with an issue number, not a second judgement.
