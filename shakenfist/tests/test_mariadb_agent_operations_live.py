@@ -910,6 +910,25 @@ class AgentOperationDirectAccessLiveTestCase(base.ShakenFistTestCase):
         self.assertEqual(0.0, out.deadline)
         self.assertEqual(0.0, out.progress_timeout)
 
+    def test_a_checked_attributes_read_confirms_an_absent_row(self):
+        # The direct half of the checked reader, against a real engine.
+        # (True, None) is "the read worked and there is no such row",
+        # which is what the dependency evaluator reads as a dependency
+        # deleted mid-wait; (False, None) is reserved for a read which
+        # failed and is not reachable from here.
+        aop_uuid = uuid4()
+        self.assertEqual(
+            (True, None),
+            mariadb._direct_get_agent_operation_attributes_checked(aop_uuid))
+
+        self.assertTrue(mariadb._direct_create_agent_operation_attributes(
+            AgentOperationAttributesData(
+                uuid=aop_uuid, results={'0': {'return-code': 0}})))
+        readable, out = (
+            mariadb._direct_get_agent_operation_attributes_checked(aop_uuid))
+        self.assertTrue(readable)
+        self.assertEqual({'0': {'return-code': 0}}, out.results)
+
     def test_attributes_round_trip_and_mask(self):
         aop_uuid = uuid4()
         self.assertTrue(mariadb._direct_create_agent_operation_attributes(

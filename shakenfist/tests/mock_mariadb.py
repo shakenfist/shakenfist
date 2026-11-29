@@ -796,6 +796,13 @@ class MockMariaDB():
         self.test_obj.addCleanup(
             self.mariadb_get_agent_operation_attributes.stop)
 
+        self.mariadb_get_agent_operation_attributes_checked = mock.patch(
+            'shakenfist.mariadb.get_agent_operation_attributes_checked',
+            side_effect=self._mariadb_get_agent_operation_attributes_checked)
+        self.mariadb_get_agent_operation_attributes_checked.start()
+        self.test_obj.addCleanup(
+            self.mariadb_get_agent_operation_attributes_checked.stop)
+
         self.mariadb_update_agent_operation_attributes = mock.patch(
             'shakenfist.mariadb.update_agent_operation_attributes',
             side_effect=self._mariadb_update_agent_operation_attributes)
@@ -2685,6 +2692,18 @@ class MockMariaDB():
             f'MockMariaDB.get_agent_operation_attributes'
             f'({key}): {data}')
         return data
+
+    def _mariadb_get_agent_operation_attributes_checked(
+            self, aop_uuid
+    ) -> tuple[bool, Optional[AgentOperationAttributesData]]:
+        """Mock of mariadb.get_agent_operation_attributes_checked().
+
+        The real one reports whether the read itself worked, for the
+        reason _mariadb_get_state_checked() does. Nothing in this mock
+        can fail a read, so it always answers that it did; a test which
+        wants a failed read patches this.
+        """
+        return True, self._mariadb_get_agent_operation_attributes(aop_uuid)
 
     def _mariadb_update_agent_operation_attributes(
             self, data: AgentOperationAttributesData,
