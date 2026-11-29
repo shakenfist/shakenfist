@@ -15367,10 +15367,13 @@ which reads it, the second one runs on the schedule the first one
 established, but it also runs when the first one errored, expired or
 was aborted -- against whatever the guest looks like at that point.</p>
 <p>There is one exception, and it is inside a single operation rather than
-between two. An operation carries a list of commands, and that list
-does abort at the first failure. It is not composable from the API,
-though: you cannot put half of a chain in one operation's command list
-and reach it from another operation.</p>
+between two. An operation carries a list of commands, and the remaining
+commands are dropped if the operation itself errors or expires. That is
+narrower than it sounds: a command which <em>runs</em> and exits non-zero does
+neither, so the list runs on -- see the paragraph below on what counts
+as a failure. Nor is it composable from the API: you cannot put half of
+a chain in one operation's command list and reach it from another
+operation.</p>
 <p>What bridges the gap is a dependency edge, which is a statement about
 two operations rather than about queue adjacency -- and that is what
 makes it correct in a queue shared by callers who do not know about
@@ -15398,7 +15401,11 @@ against whatever the failed command left behind. The field needs a
 server advertising the
 <code>agentoperation-dependency-require-success</code> capability token and a
 client which knows the key, since an API client refuses an edge key
-it has not heard of rather than sending it on.
+it has not heard of rather than sending it on. No released client
+can send it yet
+(<a href="https://github.com/shakenfist/client-python/issues/462">client-python#462</a>),
+so for every caller today a <code>depends_on</code> edge is satisfied by a
+dependency which finished, whatever it exited with.
 * <strong><code>runs_after</code> is ordering only.</strong> The new operation waits for the
   named operation to finish and then runs, whatever that operation's
   outcome was. A <code>runs_after</code> edge never aborts anything and never sets
@@ -15524,9 +15531,15 @@ is exactly what the caller declared the edge to prevent. Check
 has to work against both.</p>
 <h3 id="put-a-file-run-it-fetch-the-result">Put a file, run it, fetch the result<a class="headerlink" href="#put-a-file-run-it-fetch-the-result" title="Permanent link">&para;</a></h3>
 <p>Three links on one instance, each fate shared with the one before it.
-Ordering here is free from the queue; what the edges buy is that the
-script is not executed when the upload failed, and that nothing tries
-to fetch a report which was never written.</p>
+Ordering here is free from the queue; what the edges buy is that
+neither later link is attempted when the operation before it never
+<em>finished</em> -- a wedged side channel, a fired deadline, a cascade from
+something further back. They do not buy anything about the exit codes:
+a <code>collect.sh</code> which runs and exits non-zero completes its operation,
+so the fetch is still attempted and may ask for a report which was
+never written. Add
+<a href="../api_reference/instances/#agentdependency"><code>require_success</code></a> to each
+edge for that, once a client can send it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">apiclient</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">sf_client</span> <span class="o">=</span> <span class="n">apiclient</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">async_strategy</span><span class="o">=</span><span class="n">apiclient</span><span class="o">.</span><span class="n">ASYNC_CONTINUE</span><span class="p">)</span>

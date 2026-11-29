@@ -15552,9 +15552,9 @@ before this repository can emit one (decision 3).</p>
 <tr>
 <td>6</td>
 <td><a href="../PLAN-agent-operation-dependencies-phase-06-push-audit/">PLAN-agent-operation-dependencies-phase-06-push-audit.md</a></td>
-<td>In progress</td>
-<td>Push audit. Survey corrections to this row, applied at source. (a) <strong>The diff this row asked for cannot be taken.</strong> It said "the accumulated diff of every phase in this plan against <code>develop</code>", but every phase is merged, so <code>git diff develop...HEAD</code> -- what every command in <code>PUSH-AUDIT.md</code> is written against -- is empty and each check would report success against nothing read. The row predates the rule it conflicts with: it was written on 2026-08-24 by <code>fcffffb020</code>, a bulk commit which gave the same sentence to several plans, and <code>PUSH-AUDIT.md</code> learned to read this column on 2026-09-13 in <code>f445a9d31e</code>, which forbids a union pass outright -- "a plan with four merges gets four passes, not one pass over a union that git cannot express". The baseline is therefore an explicit merge list, as the deadlines plan's phase 8 also found. (b) The footprint here is <strong>six merges, one per phase</strong>, and no phase landed an extra pull request in this repository -- unlike the deadlines plan, whose equivalent survey found nine merges for seven phases. Three of the six carry no Python at all (phases 0, 4 and 5), so the code waves have four ranges rather than six. (c) <strong>#5099 is in the baseline</strong>, which is the decision row (h) left to this phase. It is the only merge outside the phase branches in this plan's subject matter: every merge in the window was diffed against its first parent and grepped for the dependency vocabulary, and of thirteen non-phase matches ten are <em>cluster</em> operation dependency changes, which share the <code>depends_on</code>/<code>runs_after</code> vocabulary, while <code>2b551a5986</code> changed <code>fail()</code> -- a deadlines-plan method the cascade does not route through -- and <code>a57e5b06b6</code> reflowed a comment about abort <em>files</em>. (d) <strong>Neither cross-repository half can be cited rather than read</strong>, which is what <code>PUSH-AUDIT.md</code> normally prescribes: <code>client-python</code> has no <code>PUSH-AUDIT.md</code> at all, so phase 3's half was never audited and could not have been, and phase 5 never ran the one <code>client-python-k3s</code> has. Both diffs are read against this repository's published contract, neither repository is edited, and findings become issues there. Findings land as their own pull request, and the plan is not complete until each is resolved or declined in writing here; if the audit finds nothing, that is recorded in one sentence -- and given (c)'s unreviewed range, a wholly clean result is itself worth a second look</td>
-<td>—</td>
+<td>Complete</td>
+<td>Push audit. Survey corrections to this row, applied at source. (a) <strong>The diff this row asked for cannot be taken.</strong> It said "the accumulated diff of every phase in this plan against <code>develop</code>", but every phase is merged, so <code>git diff develop...HEAD</code> -- what every command in <code>PUSH-AUDIT.md</code> is written against -- is empty and each check would report success against nothing read. The row predates the rule it conflicts with: it was written on 2026-08-24 by <code>fcffffb020</code>, a bulk commit which gave the same sentence to several plans, and <code>PUSH-AUDIT.md</code> learned to read this column on 2026-09-13 in <code>f445a9d31e</code>, which forbids a union pass outright -- "a plan with four merges gets four passes, not one pass over a union that git cannot express". The baseline is therefore an explicit merge list, as the deadlines plan's phase 8 also found. (b) The footprint here is <strong>six merges, one per phase</strong>, and no phase landed an extra pull request in this repository -- unlike the deadlines plan, whose equivalent survey found nine merges for seven phases. Three of the six carry no Python at all (phases 0, 4 and 5), so the code waves have four ranges rather than six. (c) <strong>#5099 is in the baseline</strong>, which is the decision row (h) left to this phase. It is the only merge outside the phase branches in this plan's subject matter: every merge in the window was diffed against its first parent and grepped for the dependency vocabulary, and of thirteen non-phase matches ten are <em>cluster</em> operation dependency changes, which share the <code>depends_on</code>/<code>runs_after</code> vocabulary, while <code>2b551a5986</code> changed <code>fail()</code> -- a deadlines-plan method the cascade does not route through -- and <code>a57e5b06b6</code> reflowed a comment about abort <em>files</em>. (d) <strong>Neither cross-repository half can be cited rather than read</strong>, which is what <code>PUSH-AUDIT.md</code> normally prescribes: <code>client-python</code> has no <code>PUSH-AUDIT.md</code> at all, so phase 3's half was never audited and could not have been, and phase 5 never ran the one <code>client-python-k3s</code> has. Both diffs are read against this repository's published contract, neither repository is edited, and findings become issues there. Findings land as their own pull request, and the plan is not complete until each is resolved or declined in writing here; if the audit finds nothing, that is recorded in one sentence -- and given (c)'s unreviewed range, a wholly clean result is itself worth a second look. (e) <strong>The audit was not clean, and its findings are resolved in the follow-up pull request this row's <code>Merged</code> cell does not name</strong> -- a pull request cannot record its own merge, which is why the audit's merge is what sits here and the plan reaches <code>Complete</code> with the findings fixed rather than with them filed. Three blocking findings and eleven advisory ones were fixed, four were declined in writing, and four became issues in the two client repositories. The blocking one vindicated decision 2: <code>_dependency_succeeded()</code> conflated an absent attribute row with a failed read, inside the #5099 range no phase of any plan owns, and the fix is the <code>get_agent_operation_attributes_checked</code> trio decision 2's objectors would never have had read. Two decisions of the follow-up are worth recording because they reverse what the audit proposed. Finding 6 was dispositioned "fix the published wording or the guard": the guard is right and the wording was fixed, because <code>test_an_explicit_false_require_success_is_accepted_anywhere</code> pins the lax behaviour deliberately -- an explicit <code>false</code> is what an omitted field already means, so an ordering edge sending one is not asking about an outcome. And finding 9's third item, the success cache's <code>False</code> path, is resolved structurally rather than by a test: the <code>(readable, succeeded)</code> pair became four <code>OUTCOME_</code> verdict strings, all non-empty, so the falsy-cache hazard cannot be written any more and a mutant of <code>if cached is not None:</code> is confirmed to survive. The declines are in Future work</td>
+<td><code>09dc95a6fb</code> (<a href="https://github.com/shakenfist/shakenfist/pull/5127">#5127</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -15619,6 +15619,42 @@ not lost:</p>
   about what an edge catches -- <code>error</code>, <code>abort</code>, <code>expired</code>, <code>deleted</code>,
   and not a command which ran and failed -- remains the behaviour
   every caller gets.</p>
+</li>
+<li>
+<p><strong>Splitting the side channel daemon.</strong>
+  <code>shakenfist/daemons/sidechannel/main.py</code> is 2,892 lines, from 2,266
+  before phase 2, and the dependency evaluator is already a drawn
+  seam: its constants, three caches and six methods have one entry
+  point and no coupling to the monitor or executor classes beyond
+  three dictionaries. Phase 6's audit raised it and the follow-up
+  declined it -- this repository has no size ratchet, and splitting a
+  daemon is not an audit's work. Recorded rather than filed, because
+  nothing is wrong today.</p>
+</li>
+<li>
+<p><strong>The edge lists fail open across an sf-api/sf-database version
+  skew.</strong> A new sf-api against an older sf-database answers 200 and
+  stores empty edge lists while still advertising the capability, so
+  an operation the caller gated runs ungated. Phase 6's audit found
+  it and the follow-up declined it as a defect: the failure is
+  observable, because the echoed <code>depends_on</code> comes back empty and
+  phase 3's client compares what it sent against what came back, and
+  the remedy is the deploy order this repository already documents.
+  It belongs in the operator guide's upgrade notes as a hazard rather
+  than in the code as a check. <code>require_success</code> is not exposed to it,
+  since #5099 added no proto field and rides inside the existing JSON.</p>
+</li>
+<li>
+<p><strong>Functional coverage for <code>require_success</code>.</strong> There is none and
+  there can be none, because the field is unreachable from the
+  published client -- the same client gap as the entry above this one.
+  Phase 6's audit recorded that as the honest answer to "which
+  functional test proves this field works", and the follow-up declined
+  to invent one: a test which builds the request by hand would prove
+  the server reads the key and nothing about the path a caller takes.
+  It resolves when
+  <a href="https://github.com/shakenfist/client-python/issues/462">client-python#462</a>
+  does, at which point the smoke tier can carry it.</p>
 </li>
 <li>
 <p><strong>A submitter identity on an agent operation.</strong> Decision 1 rests on

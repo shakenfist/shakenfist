@@ -16303,11 +16303,17 @@ whose other dependencies have already finished.</p>
   reaching <code>complete</code> is the whole of what such a command has to report. Omit
   it, or send false, for the historical behaviour. It is only meaningful in a
   <code>depends_on</code> list, because a <code>runs_after</code> edge is satisfied by any finished
-  dependency and says nothing about its outcome; a <code>runs_after</code> edge which
-  carries it is refused with a 400 rather than ignored. A server advertises
+  dependency and says nothing about its outcome; a <code>runs_after</code> edge which asks
+  for success is refused with a 400 rather than ignored. An explicit <code>false</code> is
+  accepted on either list, since that is what omitting the field already
+  means. A server advertises
   that it understands the field with the
   <code>agentoperation-dependency-require-success</code> capability token, separately from
-  <code>agentoperation-dependencies</code>, because the default is the other way round.</p>
+  <code>agentoperation-dependencies</code>, because the default is the other way round.
+  No released <code>shakenfist_client</code> can send the key
+  (<a href="https://github.com/shakenfist/client-python/issues/462">client-python#462</a>),
+  so a caller using the Python client cannot ask for this yet and gets the
+  finished-not-succeeded reading whatever it passes.</p>
 </li>
 </ul>
 <h3 id="fetching-information-about-an-instances-agent-operations">Fetching information about an Instance's Agent Operations<a class="headerlink" href="#fetching-information-about-an-instances-agent-operations" title="Permanent link">&para;</a></h3>

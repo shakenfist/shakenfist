@@ -16083,6 +16083,15 @@ section, findings are fixed in a <strong>follow-up pull request</strong> after
 this audit merges; that pull request records this phase's merge
 commit and is where the plan reaches <code>Complete</code>. Nothing in this
 pull request changes code or documentation outside <code>docs/plans/</code>.</p>
+<p><strong>The follow-up has landed, and the <code>Outcome</code> column is its record.</strong>
+Three blocking and eleven advisory findings were fixed, four were
+declined in writing and are in the master plan's Future work, and the
+four client-repository issues stay filed there. Two dispositions were
+reversed on the evidence, which is the part of this table worth
+reading twice: finding 6 was fixed in the published wording rather
+than in the guard, and finding 9's third item turned out to be
+resolvable structurally rather than by a test. Both are argued in the
+rows themselves.</p>
 <table>
 <thead>
 <tr>
@@ -16090,6 +16099,7 @@ pull request changes code or documentation outside <code>docs/plans/</code>.</p>
 <th>Severity</th>
 <th>Where</th>
 <th>Disposition</th>
+<th>Outcome</th>
 </tr>
 </thead>
 <tbody>
@@ -16098,156 +16108,182 @@ pull request changes code or documentation outside <code>docs/plans/</code>.</p>
 <td>Blocking</td>
 <td><code>sidechannel/main.py:2218</code>, read conflation in <code>_dependency_succeeded()</code></td>
 <td>Follow-up pull request. Needs a <code>get_agent_operation_attributes_checked</code> direct/gRPC/public trio, matching <code>get_state_checked</code>. Latent today, because no published client can send <code>require_success</code></td>
+<td><strong>Fixed.</strong> The trio exists, <code>_dependency_succeeded()</code> became <code>_dependency_outcome()</code> returning one of four <code>OUTCOME_</code> verdicts, and an absent row now cascades <code>missing</code> at once instead of being held for the budget and blamed on database connectivity. Two tests fail on the old conflation, confirmed by mutation</td>
 </tr>
 <tr>
 <td>2</td>
 <td>Blocking</td>
 <td><code>release_notes/v07-v08.md:2263</code> contradicts <code>:2331</code></td>
 <td>Follow-up pull request. One word, and the most-read artifact the feature has</td>
+<td><strong>Fixed.</strong> "succeeded" to "finished" at <code>:2263</code></td>
 </tr>
 <tr>
 <td>3</td>
 <td>Blocking</td>
 <td><code>agentoperation_data.py:88</code>, <code>agentoperation.py:253</code></td>
 <td>Follow-up pull request. Both comments are false and sit at the point of definition</td>
+<td><strong>Fixed.</strong> Both now say where the evaluation happens</td>
 </tr>
 <tr>
 <td>4</td>
 <td>Advisory</td>
 <td><code>main.py:2226</code>, success cache written unconditionally and its cap untested</td>
 <td>Follow-up pull request, with finding 9's test</td>
+<td><strong>Fixed.</strong> The write is guarded by the dependency being in the terminal cache, which checks the invariant the docstring asserts of its caller, and the key carries the mixed-type note its twin has</td>
 </tr>
 <tr>
 <td>5</td>
 <td>Advisory</td>
 <td><code>main.py:2426</code>, nonzero-exit cascade audits <code>CASCADE_EVENT_FAILED</code></td>
 <td>Follow-up pull request. A third constant</td>
+<td><strong>Fixed.</strong> <code>CASCADE_EVENT_NONZERO_EXIT</code>, with a test pinning that neither other text is emitted</td>
 </tr>
 <tr>
 <td>6</td>
 <td>Advisory</td>
 <td><code>base.py:919</code>, <code>require_success: false</code> accepted on a <code>runs_after</code> edge</td>
 <td>Follow-up pull request. Fix the published wording or the guard, not both</td>
+<td><strong>Fixed in the wording, and the disposition reversed.</strong> The guard is right: <code>test_an_explicit_false_require_success_is_accepted_anywhere</code> pins the lax behaviour on purpose, because an explicit <code>false</code> is what an omitted field already means, so an ordering edge sending one is not asking about an outcome. The published description and the API reference said any <code>runs_after</code> edge "which carries this" was refused; both now say one which <em>asks for success</em> is</td>
 </tr>
 <tr>
 <td>7</td>
 <td>Advisory</td>
 <td><code>agentoperation.py:609</code>, <code>dependency_failure</code> left written after a failed transition</td>
 <td>Follow-up pull request. One line in the except arm</td>
+<td><strong>Fixed.</strong> The except arm clears the field before auditing. An <code>UPDATE ... WHERE uuid</code> matches nothing once <code>delete()</code> has removed the row, so it cannot resurrect one</td>
 </tr>
 <tr>
 <td>8</td>
 <td>Advisory</td>
 <td><code>main.py</code> is 2,892 lines; the evaluator is a drawn seam</td>
 <td>Declined for this plan. Recorded in Future work; this repository has no ratchet and splitting a daemon is not an audit's work</td>
+<td><strong>Declined</strong>, and now actually in the master plan's Future work, which the audit said without doing</td>
 </tr>
 <tr>
 <td>9</td>
 <td>Advisory</td>
 <td>Three untested branches in #5099: the cache cap, the <code>isinstance</code> filter, the cache's <code>False</code> path</td>
 <td>Follow-up pull request. Three tests</td>
+<td><strong>Two fixed, one resolved structurally.</strong> The cache cap and the <code>isinstance</code> filter have tests, both confirmed by mutation. The cache's <code>False</code> path cannot be tested any more and does not need to be: the verdicts are four non-empty strings, so the falsy-cache hazard is unwritable, and a mutant of <code>if cached is not None:</code> was confirmed to survive for that reason rather than for want of a test</td>
 </tr>
 <tr>
 <td>10</td>
 <td>Advisory</td>
 <td><code>tools/mutate-agent-dependencies.py:468</code>, a timed-out mutant reported LIVE</td>
 <td>Follow-up pull request. It inverts the project's convention, and this phase was bitten by the tool's other two hazards</td>
+<td><strong>Fixed.</strong> A <code>timeout</code> exit of 124 counts as killed and says so, the verdict prints are flushed, and the mutant set went from 42 to 47 for the guards this follow-up added. Its moved anchor was updated, which is the hazard the tool's <code>SKIP</code> verdict exists for</td>
 </tr>
 <tr>
 <td>11</td>
 <td>Advisory</td>
 <td><code>shakenfist_ci/base.py:1678</code>, the terminal-state copy is pinned by nothing</td>
 <td>Follow-up pull request. The AST-parse precedent already exists in this repository</td>
+<td><strong>Fixed.</strong> <code>test_agent_operation_state_lists.py</code>, which AST-parses the suite's copy and compares it with the server's terminal set, and spells that set out so a state added to the server fails here too</td>
 </tr>
 <tr>
 <td>12</td>
 <td>Advisory</td>
 <td><code>agent_operations.md:77</code> and <code>:256</code>, the command-list claim and the canonical example</td>
 <td>Follow-up pull request. The example's first clause is not asserted</td>
+<td><strong>Fixed.</strong> The command-list paragraph now says the drop happens on error or expiry, and the worked example says what the edges buy and what they do not. The first clause is still not asserted</td>
 </tr>
 <tr>
 <td>13</td>
 <td>Advisory</td>
 <td>The <code>require_success</code>-unreachable caveat is in one place of four</td>
 <td>Follow-up pull request</td>
+<td><strong>Fixed.</strong> The caveat is on the model page's own paragraph, the API reference's field contract and the release note, as well as the fleet example it was already on</td>
 </tr>
 <tr>
 <td>14</td>
 <td>Advisory</td>
 <td>A system-created edge discloses a foreign namespace's operation to a tenant</td>
 <td>Follow-up pull request, as one sentence of documentation. By design, but unsaid</td>
+<td><strong>Fixed.</strong> Said out loud in the helper's own comment, where the <code>system</code> branch is</td>
 </tr>
 <tr>
 <td>15</td>
 <td>Advisory</td>
 <td>Version-skew fail-open on the edge lists</td>
 <td>Declined as a defect, recorded as an operator-guide hazard in Future work. Observable, and the remedy is the documented deploy order</td>
+<td><strong>Declined</strong>, and in the master plan's Future work with the reason and where it belongs</td>
 </tr>
 <tr>
 <td>16</td>
 <td>Advisory</td>
 <td><code>test_ci_agentop_waiters.py</code> covers two of four waiting suites</td>
 <td>Follow-up pull request</td>
+<td><strong>Fixed.</strong> The waiter list is four suites rather than two, and a new test derives the set from the suite tree so it cannot fall behind again</td>
 </tr>
 <tr>
 <td>17</td>
 <td>Advisory</td>
 <td>Sentinel wire literals pinned asymmetrically</td>
 <td>Follow-up pull request</td>
+<td><strong>Fixed.</strong> All three sentinels pinned as literals</td>
 </tr>
 <tr>
 <td>18</td>
 <td>Advisory</td>
 <td><code>require_success</code> has no functional coverage and can have none</td>
 <td>Declined. Structural, and it resolves when <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/client-python/issues/462" title="GitHub Issue: shakenfist/client-python #462">client-python#462</a> does. Recorded in Future work</td>
+<td><strong>Declined</strong>, and in the master plan's Future work</td>
 </tr>
 <tr>
 <td>19</td>
 <td>Advisory</td>
 <td><code>ARCHITECTURE.md</code> has no row for the model page</td>
 <td>Declined, per that table's own escape clause</td>
+<td><strong>Declined</strong>, unchanged</td>
 </tr>
 <tr>
 <td>C1</td>
 <td>Blocking, this plan's own</td>
 <td>Four merge hashes in decision 1, F3 and the Definition of done did not resolve</td>
 <td><strong>Fixed at source in this phase.</strong> Found independently by steps 6b, 6c and 6d</td>
+<td><strong>Unchanged.</strong> Fixed at source in the audit itself</td>
 </tr>
 <tr>
 <td>C2</td>
 <td>Correction</td>
 <td>The master plan's Future work says nine ownership sites remain open as #4887</td>
 <td><strong>Fixed at source in this phase.</strong> They were swept by <code>99f78d1ab8</code>, and #4887 is closed</td>
+<td><strong>Unchanged.</strong> Fixed at source in the audit itself</td>
 </tr>
 <tr>
 <td>C3</td>
 <td>Correction</td>
 <td>Decision 8 said the plan reaches <code>Complete</code> in this pull request</td>
 <td><strong>Fixed at source in this phase.</strong> The follow-up pull request completes it, which is also the only honest order while findings are open</td>
+<td><strong>Unchanged.</strong> Fixed at source in the audit itself</td>
 </tr>
 <tr>
 <td>I1</td>
 <td>Advisory</td>
 <td><code>client-python</code>: a non-finite <code>settle_seconds</code> is accepted, and a <code>TypeError</code> escapes for a non-list</td>
 <td><strong>Filed as <a href="https://github.com/shakenfist/client-python/issues/465">client-python#465</a>.</strong> Same-day patch, no decision needed</td>
+<td><strong>Unchanged.</strong> Stays open in that repository</td>
 </tr>
 <tr>
 <td>I2</td>
 <td>Advisory</td>
 <td><code>client-python</code>: the chain walk knows two of three <code>dependency_failure</code> sentinels</td>
 <td><strong>Filed as <a href="https://github.com/shakenfist/client-python/issues/466">client-python#466</a>.</strong> Coupled to adopting <code>require_success</code>, so the issue says it wants a decision rather than a same-day fix</td>
+<td><strong>Unchanged.</strong> Stays open in that repository</td>
 </tr>
 <tr>
 <td>I3</td>
 <td>Advisory</td>
 <td><code>client-python</code>: <code>AGENTS.md</code> calls the 64-edge limit deployment configuration; it is a published constant</td>
 <td><strong>Filed as <a href="https://github.com/shakenfist/client-python/issues/467">client-python#467</a>.</strong> Documentation patch</td>
+<td><strong>Unchanged.</strong> Stays open in that repository</td>
 </tr>
 <tr>
 <td>I4</td>
 <td>Advisory</td>
 <td><code>client-python-k3s</code>: <code>execute_and_await()</code> can refuse after all, on a half-upgraded cluster</td>
 <td><strong>Filed as <a href="https://github.com/shakenfist/client-python-k3s/issues/183">client-python-k3s#183</a>.</strong> A deliberate inversion of <code>client-python</code>'s choice, so the issue hands the call to whoever owns that method</td>
+<td><strong>Unchanged.</strong> Stays open in that repository</td>
 </tr>
 </tbody>
 </table>

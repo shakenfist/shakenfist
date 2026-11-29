@@ -18073,7 +18073,7 @@ cannot be done at all by a caller which is not the one waiting.</p>
 in either of two lists:</p>
 <ul>
 <li><code>depends_on</code> is fate sharing. The new operation runs only if the operation
-  it names succeeded. If that operation errored, expired, was aborted or has
+  it names finished. If that operation errored, expired, was aborted or has
   gone away, the dependent is not run at all: it moves to <code>abort</code>, and its
   <code>dependency_failure</code> field says which dependency, and in what state, caused
   that.</li>
@@ -18144,7 +18144,10 @@ per-edge boolean on <code>depends_on</code> only and is gated behind its own
 <code>agentoperation-dependency-require-success</code> capability token. A dependent
 abandoned by one is aborted with a <code>dependency_failure</code> state of
 <code>nonzero-exit</code>, a third sentinel that field can carry beside <code>missing</code> and
-<code>unreadable</code>.</p>
+<code>unreadable</code>. No released <code>shakenfist_client</code> can send the key
+(<a href="https://github.com/shakenfist/client-python/issues/462">client-python#462</a>),
+so until that closes the field is reachable only by a caller which builds
+the request itself.</p>
 <p>The model, with worked examples, is in
 <a href="../../developer_guide/agent_operations/">agent operations</a>. The parameters,
 refusals and objects are in
