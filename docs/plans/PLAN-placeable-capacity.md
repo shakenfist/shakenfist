@@ -816,6 +816,18 @@ stale (see the Prompt).
 
 ### Future work
 
+- **The preflight redirect publishes the guard stage for every
+  refusal.** `operations/node_inst_netdesc_op.py`'s re-placement
+  walk builds the same denials the create path does, so it could
+  tell a claim-only or a booked-only walk from a genuinely full
+  cluster, but it publishes `capacity_guard` for all three. The
+  classifiers live in the API layer, which nothing below it
+  imports -- which is why the stage sets themselves live in
+  `shakenfist/constants.py` -- so closing this means deciding
+  where the classifier belongs rather than copying it, and a
+  second copy is how two publishers come to disagree about one
+  refusal. It predates this plan for the claim stage, which phase
+  5b shipped, and phase 4 declined it for the same reason.
 - **Lame-duck and evacuate** (#1364) on the same per-node
   mechanism, with an admin-scoped hold (`Q6`).
 - **The `G2` holders adopt holds:** 33fl's `static-runners` and
