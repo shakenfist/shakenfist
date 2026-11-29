@@ -28901,7 +28901,17 @@ def _reconcile_scheduler_capacity_pass(
             # that the UPDATE above is holding.
             expired_holds = _read_expired_claim_holds(conn)
             if expired_holds:
-                released, clamps = _release_hold_rows(conn, expired_holds)
+                # The consuming instances' allocations, which the
+                # credit below is net of, read on this pass's own
+                # connection: it has no probe connection outside a write
+                # transaction to use instead, and by here it has written
+                # -- which is the only thing the ER_CHECKREAD invariant
+                # constrains. Reading inside also means the answer
+                # cannot be stale, because this pass holds the lapsed
+                # claims' row locks from the UPDATE above.
+                released, clamps = _release_hold_rows(
+                    conn, expired_holds,
+                    _read_hold_consumption(expired_holds, conn))
                 LOG.warning(
                     f'Released {released} shape hold(s) belonging to '
                     f'expired namespace claims, with {len(clamps)} node '
@@ -31353,17 +31363,16 @@ def _direct_admit_instance_placement(
                         continue
 
                     # What the booking still holds beyond the request
-                    # the node pair moved: its size less that request,
-                    # which is the residue the reconciler's own fold
-                    # computes and the only part of this booking that is
-                    # in held_* at all. Floored per dimension, for an
-                    # instance whose allocation has grown since it
-                    # consumed. A booking the instance exactly fills has
-                    # no residue and so no counter to move.
-                    residue = (max(0, hold['cpus'] - cpus),
-                               max(0, hold['memory_mb'] - memory_mb),
-                               max(0, hold['disk_gb'] - disk_gb))
-                    if any(residue):
+                    # the node pair moved, which is the only part of it
+                    # that is in held_* at all. The request is this
+                    # instance's, which this transaction was handed, so
+                    # there is nothing to read for it. A booking the
+                    # instance exactly fills has no residue and so no
+                    # counter to move.
+                    residue = _hold_residue(hold, {
+                        'cpus': cpus, 'memory_mb': memory_mb,
+                        'disk_gb': disk_gb})
+                    if any(residue.values()):
                         # A node with no capacity row is credited
                         # nowhere, as it is charged nowhere: the hold row
                         # still moves, and a hold on a node the
@@ -31371,7 +31380,9 @@ def _direct_admit_instance_placement(
                         # counter until it has one.
                         clamp_detail = _carry_hold_residue(
                             conn, booked_node_key,
-                            node_key if node_present else None, residue)
+                            node_key if node_present else None,
+                            (residue['cpus'], residue['memory_mb'],
+                             residue['disk_gb']))
                         if clamp_detail is not None:
                             outcome['clamped'] = True
                             outcome['clamps'].append(clamp_detail)
@@ -33051,6 +33062,14 @@ def _direct_update_namespace_claim(
             _read_hold_rows(claim_key), new_limits,
             shrinking) if shrinking else []
         released_keys = [UUID(row['uuid']) for row in releasing]
+        # What the instances consuming those bookings are drawing on
+        # them, so the credit inside the transaction is net of it. On a
+        # probe connection of its own, beside the rows themselves and
+        # for the same reason: this transaction's first statement has to
+        # be a guarded UPDATE. A shrink which releases nothing, and the
+        # common case where nothing it releases has been consumed, read
+        # nothing here at all.
+        consumed = _read_hold_consumption(releasing)
 
         with engine.begin() as conn:
             # INVARIANT: the first statement executed on this connection
@@ -33142,7 +33161,8 @@ def _direct_update_namespace_claim(
                 # change, and a drifted node counter is neither
                 # something the operator asked about nor something they
                 # can act on -- the next reconcile pass recomputes it.
-                deleted, _clamped = _release_hold_rows(conn, releasing)
+                deleted, _clamped = _release_hold_rows(
+                    conn, releasing, consumed)
                 if deleted != len(releasing):
                     raise _ClaimRowStale()
                 outcome['released_holds'] = releasing
@@ -33512,9 +33532,133 @@ def _hold_size(row: NamespaceClaimHoldRow) -> dict[str, int]:
     the whole row *is* the holding, so there is no prefix to strip -- and
     this is the one place that turns them into the dimension-keyed form
     the rest of the capacity arithmetic is written in.
+
+    This is the *claim*-side figure, and the whole of it: a booking is
+    room inside its claim's limits for its whole life, whether or not an
+    instance is drawing on it, which is what the claim's own hold-sum
+    guard asserts (_claim_hold_sum_guard) and what decides which
+    bookings a shrink has to give back. The node-side figure is smaller
+    once a hold has been consumed, and is _hold_residue().
     """
     return {'cpus': int(row['cpus']), 'memory_mb': int(row['memory_mb']),
             'disk_gb': int(row['disk_gb'])}
+
+
+def _hold_residue(row: NamespaceClaimHoldRow,
+                  request: Optional[dict[str, int]]) -> dict[str, int]:
+    """How much of one hold's booking is in its node's held_* counters.
+
+    A hold charges its node its whole size while nothing has consumed
+    it. A consumption moves the consuming instance's own request out of
+    ``held_*`` and into ``used_*``, so what is left booked on the node
+    is the difference -- and a writer which gives a node back anything
+    else leaves a counter the next reconcile pass contradicts.
+    ``request`` is that instance's allocation, and None for a hold
+    nothing has consumed, whose residue is the whole of _hold_size().
+
+    A hold whose instance has gone is None here too, and holds its whole
+    size again: the release of a placement returns its booking to
+    unconsumed rather than ending it, and a row whose instance has
+    vanished some other way is a booking charged to a node with nothing
+    drawing on it.
+
+    Floored per dimension, for an instance which has grown past the
+    booking it consumed: that booking then contributes nothing, rather
+    than cancelling out another hold's genuine room, and ``used_*``
+    already counts the grown instance in full.
+
+    **This is the Python dialect of one definition, and the other half
+    of it is SQL.** _RECONCILE_HELD_SQL recomputes exactly this quantity
+    in bulk -- ``GREATEST(0, h.cpus - COALESCE(i.cpus, 0))`` and the
+    JSON_TABLE disk subquery beside it -- and the reconciler is the
+    authority on ``held_*``. The two have to move together: an
+    incremental writer which disagrees with that fold is wrong by
+    construction, because the fold is what the counter is restated from
+    on the next pass.
+    """
+    size = _hold_size(row)
+    if request is None:
+        return size
+    return {dimension: max(0, size[dimension] - request[dimension])
+            for dimension in CAPACITY_DIMENSIONS}
+
+
+def _read_hold_consumption(
+        rows: list[NamespaceClaimHoldRow],
+        conn: Optional[sa.Connection] = None) -> dict[str, dict[str, int]]:
+    """The allocation of every instance consuming one of these holds.
+
+    Keyed by instance uuid in the spelling the hold rows carry, which is
+    what _hold_residue() subtracts a booking's consumer by. A set with
+    no consumed hold in it reads nothing at all and costs no statement,
+    so an ordinary release is exactly the statements it has always been.
+
+    The allocation comes from the instances table rather than from a
+    copy on the hold row, for the reason the reconciler's fold reads it
+    there: that table is the ground truth ``used_*`` is summed from, so
+    the room a consumption took out of ``held_*`` and the room it put
+    into ``used_*`` cannot disagree about one instance. The disk figure
+    goes through disk_spec_virtual_gb(), which is the executable
+    specification of the JSON_TABLE aggregation that fold uses, so the
+    two dialects agree on one instance's disks as well.
+
+    ``conn`` is the connection to read on, and None asks for one of its
+    own. A caller which already probes outside its write transaction
+    passes nothing and reads there, for the reason _read_hold_rows()
+    does: that transaction's first statement has to be a guarded UPDATE.
+    The expiry sweep inside a reconcile pass has no probe connection of
+    its own, reads on the pass's, and passes it -- legal because the
+    pass has already written by then, and the first statement is the
+    only one the ER_CHECKREAD invariant constrains.
+
+    A probing caller carries the staleness every other probe here does,
+    and it resolves the same three ways. A consumption landing between
+    the probe and the transaction makes the decrement too large by that
+    instance's request; the decrement is floored, so it cannot drive a
+    counter negative; and the next reconcile pass restates the counter
+    from the fold. The claim delete does better than that and catches it
+    outright, because its own guard asserts the claim's ``used_*`` is
+    still what the probe read, and a consumption moves it.
+    """
+    wanted = sorted({row['instance_uuid'] for row in rows
+                     if row['instance_uuid']})
+    if not wanted:
+        return {}
+
+    instances = _get_instances_table()
+    statement = sa.select(
+        instances.c.uuid, instances.c.cpus, instances.c.memory,
+        instances.c.disk_spec).where(
+            instances.c.uuid.in_([UUID(key) for key in wanted]))
+    if conn is None:
+        with _get_engine().connect() as probe:
+            fetched = probe.execute(statement).fetchall()
+    else:
+        fetched = conn.execute(statement).fetchall()
+
+    consumed: dict[str, dict[str, int]] = {}
+    for row in fetched:
+        # disk_spec is a LONGTEXT of JSON text, so it arrives as that
+        # text and the sum needs it decoded first. Text the decoder
+        # cannot read counts as no disk, which is what the fold's own
+        # arithmetic gives it: its JSON_TYPE guard skips a spec that is
+        # not an array, and the COALESCE turns the missing row into
+        # zero. The booking then keeps its whole disk in held_*, which
+        # errs towards a node holding more room than it needs to.
+        spec: Any = row.disk_spec
+        if isinstance(spec, str):
+            try:
+                spec = json.loads(spec)
+            except ValueError:
+                LOG.warning(
+                    f'Instance {row.uuid} has an unreadable disk_spec, so '
+                    f'the booking it consumed is credited no disk')
+                spec = []
+        consumed[str(row.uuid)] = {
+            'cpus': int(row.cpus), 'memory_mb': int(row.memory),
+            'disk_gb': disk_spec_virtual_gb(spec),
+        }
+    return consumed
 
 
 def _parse_hold_shapes(
@@ -34017,7 +34161,8 @@ def _read_hold_rows(
 
 
 def _release_hold_rows(
-        conn: sa.Connection, rows: list[NamespaceClaimHoldRow]
+        conn: sa.Connection, rows: list[NamespaceClaimHoldRow],
+        consumed: dict[str, dict[str, int]]
 ) -> tuple[int, list[CapacityClampDetailDict]]:
     """Give these holds' booked room back and delete their rows.
 
@@ -34026,6 +34171,22 @@ def _release_hold_rows(
     the rows, which is the canonical table order (and, within the node
     table, the fixed intra-table order that keeps two releases touching
     the same pair of nodes queueing rather than deadlocking).
+
+    What each node gets back is the hold's *residue* and not its size,
+    which for an unconsumed hold is the same number and for a consumed
+    one is not: the consuming instance's request left ``held_*`` when it
+    was admitted and is in ``used_*``, where this release does not touch
+    it, so crediting the size would take room off the node that the
+    booking is no longer charging it. ``consumed`` is the allocation of
+    each consuming instance, from _read_hold_consumption() -- every
+    caller reaches here with consumed rows in the set, because none of
+    them filters those out and a hold ends with its claim whether an
+    instance is drawing on it or not.
+
+    A node whose holds are all fully consumed is still decremented, by
+    nothing: the statement is what takes that node's capacity row lock,
+    and the two statements which end a consumption rely on a release
+    holding it before the hold row moves (see _consumed_hold_guard()).
 
     A hold with no node is booked on nothing, so there is no counter to
     credit -- only its row goes.
@@ -34047,7 +34208,8 @@ def _release_hold_rows(
             continue
         node_total = per_node.setdefault(
             UUID(row['node_uuid']), {d: 0 for d in CAPACITY_DIMENSIONS})
-        for dimension, booked in _hold_size(row).items():
+        for dimension, booked in _hold_residue(
+                row, consumed.get(row['instance_uuid'])).items():
             node_total[dimension] += booked
 
     for node_key in sorted(per_node, key=lambda key: key.int):
@@ -34145,6 +34307,11 @@ def _direct_release_claim_holds(
             # holding any more.
             return outcome
         claim_present = _read_claim_row(claim_key) is not None
+        # On the probe connection, like the rows above: a consumed hold
+        # is released by this route exactly as any other is -- nothing
+        # above the database tier refuses one -- and the node credit
+        # below has to be net of what its instance took.
+        consumed = _read_hold_consumption(rows)
 
         with engine.begin() as conn:
             # INVARIANT: the first statement executed on this connection
@@ -34163,7 +34330,7 @@ def _direct_release_claim_holds(
                             updated_at=sa.func.now())).rowcount == 0:
                     raise _HoldReleaseStale()
 
-            deleted, clamps = _release_hold_rows(conn, rows)
+            deleted, clamps = _release_hold_rows(conn, rows, consumed)
             if deleted != len(rows):
                 raise _HoldReleaseStale()
 
@@ -34243,6 +34410,12 @@ def _direct_delete_namespace_claim(
         if current is None:
             return outcome
         held = _read_hold_rows(claim_key)
+        # On the probe connection, beside the rows: a claim's holds go
+        # with it whether an instance is drawing on them or not, so the
+        # credit below has to be net of what those instances took. The
+        # claim DELETE's own guard on used_* is what notices a
+        # consumption which landed since this read.
+        consumed = _read_hold_consumption(held)
 
         active = current.state == CLAIM_STATE_ACTIVE
         limits = {d: int(getattr(current, f'limit_{d}'))
@@ -34323,7 +34496,7 @@ def _direct_delete_namespace_claim(
             # the claim's own capacity, and a hold whose instance has
             # been deleted is deliberately not what ends a hold -- only
             # its claim going away, lapsing, or shrinking under it is.
-            deleted, clamps = _release_hold_rows(conn, held)
+            deleted, clamps = _release_hold_rows(conn, held, consumed)
             if deleted != len(held):
                 raise _ClaimRowStale()
             outcome['released_holds'] = held

@@ -370,6 +370,40 @@ class _LiveHoldFixture(base.ShakenFistTestCase):
                 (int(row.held_cpus), int(row.held_memory_mb),
                  int(row.held_disk_gb)))
 
+    def _held(self, node):
+        """The node's ``held_*`` triple, in the fold's own order."""
+        return self._counters(node)[1]
+
+    def _reconciler_held(self, node):
+        """What the reconciler's own fold recomputes as this node's held_*.
+
+        The authority on ``held_*``: a pass restates the counter from
+        this, so an incremental writer whose arithmetic disagrees leaves
+        a number the next pass contradicts. Asserting a writer against
+        this rather than against a literal is what makes a test about
+        the two definitions agreeing, instead of about one of them
+        matching whatever the test's author believed it to be.
+        """
+        with self.engine.connect() as conn:
+            return mariadb._reconcile_fetch_held(conn).get(node, (0, 0, 0))
+
+    def _set_instance_allocation(self, instance, cpus, memory_mb, disk_gb):
+        """Grow an instance row behind the ledger's back.
+
+        Which is how a test reaches the case the fold's per-hold clamp
+        exists for: an instance drawing more than the booking it
+        consumed was ever booked for. No transition credits this, so
+        the counters are left as they were and the next pass is what
+        restates them.
+        """
+        table = mariadb._get_instances_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(table).where(
+                table.c.uuid == instance).values(
+                    cpus=cpus, memory=memory_mb,
+                    disk_spec=json.dumps([{'size': disk_gb}])))
+            conn.commit()
+
     def _charge(self, node):
         """``(used + held)`` per dimension on a node, which must not move."""
         row = self._node_row(node)
@@ -2232,6 +2266,222 @@ class HoldReleaseLiveTestCase(_LiveHoldFixture):
         self.assertTrue(result['updated'], result['refused_reason'])
         self.assertEqual([], result['released_holds'])
         self.assertEqual(1, len(self._hold_rows(claim)))
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class ConsumedHoldReleaseLiveTestCase(_LiveHoldFixture):
+    """Ending a booking an instance is drawing on.
+
+    Only part of a consumed booking is in its node's ``held_*``: the
+    consuming instance's own request moved into ``used_*`` when it was
+    admitted, and nothing puts it back while that instance is still
+    there. So every path that ends such a booking has to give the node
+    back what is left of it rather than its whole size -- and what the
+    result is measured against here is not a number this file believes
+    but the reconciler's own fold, which is what the counter is
+    restated from on the next pass. Agreeing with it is the invariant;
+    any particular figure is just today's arithmetic.
+
+    **Every case books a second, unconsumed shape on the same node**,
+    and that is load bearing rather than decoration. Without it a
+    credit of the whole size lands on a counter it would drive below
+    zero, the floor catches it, and the wrong answer and the right one
+    are both zero -- which is why the single-booking tests in this
+    module all passed while the arithmetic was wrong.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def _consume(self, node, hold, cpus=2, memory_mb=2048, disk_gb=20):
+        """Place a new instance of this shape on the node, taking a hold."""
+        instance = self._add_instance(cpus=cpus, memory_mb=memory_mb,
+                                      disk_gb=disk_gb)
+        admitted = self._admit(node, instance, hold=hold, cpus=cpus,
+                               memory_mb=memory_mb, disk_gb=disk_gb)
+        self.assertTrue(admitted['admitted'], admitted['failing_stage'])
+        return instance
+
+    def _one_claim_pair(self, node):
+        """An older unconsumed booking and a newer consumed one, one claim.
+
+        4/4096/40 booked first and left alone, then 8/8192/80 booked and
+        consumed by a 2/2048/20 instance. The booking is strictly larger
+        than its instance on every dimension, so its residue is non-zero
+        everywhere and a credit of the size is visibly not a credit of
+        the residue. Returns ``(claim, consumed hold uuid)``.
+        """
+        claim = self._create_claim()
+        self._book(claim, [self._shape(node, 4, 4096, 40)])
+        booked = self._book(claim, [self._shape(node, 8, 8192, 80)])
+        self.assertTrue(booked['booked'], booked['error'])
+        hold = booked['holds'][0]['uuid']
+        self._consume(node, hold)
+        self.assertEqual(((2, 2048, 20), (10, 10240, 100)),
+                         self._counters(node))
+        return claim, hold
+
+    def _two_claim_pair(self, node):
+        """A consumed booking on one claim, an unconsumed one on another.
+
+        The shape the paths that end *every* hold of a claim need: the
+        surviving booking has to belong to a claim that is still active,
+        or there is nothing left on the node for an over-credit to be
+        visible in. Returns ``(claim, consumed hold uuid)``.
+        """
+        other = self._create_claim(namespace='ci-2')
+        self._book(other, [self._shape(node, 4, 4096, 40)])
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node, 8, 8192, 80)])
+        self.assertTrue(booked['booked'], booked['error'])
+        hold = booked['holds'][0]['uuid']
+        self._consume(node, hold)
+        self.assertEqual(((2, 2048, 20), (10, 10240, 100)),
+                         self._counters(node))
+        return claim, hold
+
+    def test_a_shrink_leaves_the_node_what_the_fold_recomputes(self):
+        # The case the defect was found in. Shrinking the claim to four
+        # vCPUs releases the consumed booking and leaves the older one,
+        # so what the node should still hold is that booking alone.
+        node = self._add_node()
+        claim, hold = self._one_claim_pair(node)
+
+        result = self._shrink(claim, cpus=4)
+
+        self.assertTrue(result['updated'], result['error'])
+        self.assertEqual([hold],
+                         [row['uuid'] for row in result['released_holds']])
+        self.assertEqual(self._reconciler_held(node), self._held(node))
+        self.assertEqual((4, 4096, 40), self._held(node))
+
+    def test_a_pass_after_that_shrink_moves_nothing(self):
+        # The other direction on the same invariant: if the writer and
+        # the fold agree, a pass is a no-op for this counter. A writer
+        # which over-credited would be corrected here instead, which is
+        # the window a node can over-admit in.
+        node = self._add_node()
+        claim, _ = self._one_claim_pair(node)
+        self._make_schedulable(node)
+        self.assertTrue(self._shrink(claim, cpus=4)['updated'])
+        before = self._counters(node)
+
+        self.assertIsNotNone(self._reconcile())
+
+        self.assertEqual(before, self._counters(node))
+
+    def test_a_claim_delete_leaves_the_node_what_the_fold_recomputes(self):
+        node = self._add_node()
+        claim, hold = self._two_claim_pair(node)
+
+        result = mariadb._direct_delete_namespace_claim(claim)
+
+        self.assertTrue(result['deleted'], result['error'])
+        self.assertEqual([hold],
+                         [row['uuid'] for row in result['released_holds']])
+        self.assertFalse(result['clamped'])
+        self.assertEqual(self._reconciler_held(node), self._held(node))
+        self.assertEqual((4, 4096, 40), self._held(node))
+
+    def test_a_named_release_leaves_the_node_what_the_fold_recomputes(self):
+        # Nothing above the database tier refuses to release a consumed
+        # booking -- the REST route hands the uuid straight down -- so
+        # this path is in scope exactly like the other three. It is also
+        # the one whose reply carries the clamps, which the old
+        # arithmetic reported here for a credit that was simply too
+        # large.
+        node = self._add_node()
+        claim, hold = self._two_claim_pair(node)
+
+        result = self._release(claim, [hold])
+
+        self.assertTrue(result['success'], result['error'])
+        self.assertEqual([hold], [row['uuid'] for row in result['released']])
+        self.assertFalse(result['clamped'])
+        self.assertEqual([], result['clamps'])
+        self.assertEqual(self._reconciler_held(node), self._held(node))
+        self.assertEqual((4, 4096, 40), self._held(node))
+
+    def test_the_instance_keeps_its_room_after_its_booking_is_released(self):
+        # Releasing the booking takes back only what the booking still
+        # held: the instance is still placed, still charged to used_*,
+        # and the node's total commitment therefore falls by exactly
+        # the residue.
+        node = self._add_node()
+        claim, hold = self._two_claim_pair(node)
+        before = self._charge(node)
+
+        self.assertTrue(self._release(claim, [hold])['success'])
+
+        after = self._charge(node)
+        self.assertEqual((2, 2048, 20), self._counters(node)[0])
+        self.assertEqual({'cpus': 6, 'memory_mb': 6144, 'disk_gb': 60},
+                         {dimension: before[dimension] - after[dimension]
+                          for dimension in before})
+
+    def test_the_expiry_sweep_leaves_the_counters_the_fold_recomputes(self):
+        # This path is self-correcting and the test says so rather than
+        # claiming more than it proves: the sweep runs inside a pass
+        # which restates held_* from the fold a few statements later, in
+        # the same transaction, so no credit it could make is visible
+        # afterwards. What is asserted is the whole pass's answer, with
+        # the lapsed claim's consumed booking in it. The amount the
+        # sweep's own statement carries is asserted in the mocked
+        # reconciler suite, which is the only place it can be seen.
+        node = self._add_node()
+        self._make_schedulable(node)
+        claim, _ = self._two_claim_pair(node)
+        self._lapse_claim(claim)
+
+        result = self._reconcile()
+
+        self.assertIsNotNone(result)
+        self.assertEqual(1, result['claims_expired'])
+        self.assertEqual([], self._hold_rows(claim))
+        self.assertEqual(self._reconciler_held(node), self._held(node))
+        self.assertEqual((4, 4096, 40), self._held(node))
+
+    def test_an_instance_grown_past_its_booking_is_credited_nothing(self):
+        # The per-hold clamp the fold has, on the writer's side. The
+        # instance now draws more than was ever booked for it, so the
+        # booking holds nothing and ending it credits nothing -- rather
+        # than cancelling out the other claim's genuine room, which a
+        # negative would.
+        node = self._add_node()
+        claim, hold = self._two_claim_pair(node)
+        self._set_instance_allocation(
+            self._hold_row(hold).instance_uuid, 12, 12288, 120)
+        before = self._held(node)
+
+        result = self._release(claim, [hold])
+
+        self.assertTrue(result['success'], result['error'])
+        self.assertFalse(result['clamped'])
+        self.assertEqual([], result['clamps'])
+        self.assertEqual(before, self._held(node))
+        self.assertEqual([], self._hold_rows(claim))
+
+    def test_a_consumed_bookings_whole_size_still_binds_its_claim(self):
+        # The claim side is deliberately untouched by any of this. A
+        # booking is room inside its claim's limits for its whole life,
+        # consumed or not, so which bookings a shrink has to give back
+        # is decided from their sizes: a shrink to six vCPUs would have
+        # left this booking's residue of six alone, and does not.
+        node = self._add_node()
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node, 8, 8192, 80)])
+        hold = booked['holds'][0]['uuid']
+        self._consume(node, hold)
+
+        result = self._shrink(claim, cpus=6)
+
+        self.assertTrue(result['updated'], result['error'])
+        self.assertEqual([hold],
+                         [row['uuid'] for row in result['released_holds']])
 
 
 @unittest.skipUnless(

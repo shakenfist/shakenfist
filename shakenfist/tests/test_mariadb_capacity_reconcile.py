@@ -15,6 +15,7 @@ running it (test_mariadb_capacity_reconcile_live.py validates execution
 against a real MariaDB).
 """
 
+import json
 import math
 from types import SimpleNamespace
 from unittest import mock
@@ -837,13 +838,23 @@ def _capacity_row(node_uuid, limit_cpus, limit_memory_mb, limit_disk_gb,
 
 
 def _hold_row(uuid, claim_uuid, node_uuid, cpus=2, memory_mb=2048,
-              disk_gb=20):
+              disk_gb=20, instance_uuid=None):
     """A hold row in the shape _hold_select() projects."""
     return SimpleNamespace(
         uuid=uuid, claim_uuid=claim_uuid, namespace='ns1', cpus=cpus,
         memory_mb=memory_mb, disk_gb=disk_gb, node_uuid=node_uuid,
-        instance_uuid=None, created_at=1799000000.0,
+        instance_uuid=instance_uuid, created_at=1799000000.0,
         updated_at=1799000000.0)
+
+
+def _consuming_instance_row(uuid, cpus=2, memory_mb=2048, disk_gb=20):
+    """A row in the shape the consuming-allocation read projects.
+
+    ``disk_spec`` is the JSON text its LONGTEXT column really hands
+    back, which the sum has to decode before it can add anything up.
+    """
+    return SimpleNamespace(uuid=uuid, cpus=cpus, memory=memory_mb,
+                           disk_spec=json.dumps([{'size': disk_gb}]))
 
 
 def _held_row(node_uuid, cpus=0, memory_mb=0, disk_gb=0):
@@ -889,6 +900,12 @@ class _ReconcileRouterMixin:
 
         if 'UPDATE namespace_claims' in text and 'expires_at' in text:
             return self._fake_result(rowcount=3)
+        # The allocations of the instances consuming the bookings a
+        # lapsed claim leaves behind, told apart by the one column
+        # nothing else here projects.
+        if 'instances.disk_spec' in text:
+            return self._fake_result(
+                rows=getattr(self, 'instance_rows', []))
         # The hold branches come before the claims one, because a hold
         # read filters on the claims table in a subquery and would
         # otherwise be answered with claim rows.
@@ -1273,7 +1290,7 @@ class ReconcileLapsedHoldReleaseTestCase(
     the claim it belongs to.
     """
 
-    def _run(self, hold_rows):
+    def _run(self, hold_rows, instance_rows=None):
         self.previous_rows = []
         self.metrics_rows = []
         self.non_hypervisor_rows = []
@@ -1282,6 +1299,7 @@ class ReconcileLapsedHoldReleaseTestCase(
         self.active_rows = []
         self.claim_rows = []
         self.hold_rows = hold_rows
+        self.instance_rows = instance_rows or []
         self.executed = []
         self.all_statements = []
 
@@ -1362,6 +1380,50 @@ class ReconcileLapsedHoldReleaseTestCase(
         self.assertEqual([], self._texts('UPDATE scheduler_node_capacity'))
         self.assertEqual(
             [], self._texts('DELETE FROM namespace_claim_holds'))
+
+    def test_a_lapsed_consumed_bookings_credit_is_its_residue(self):
+        # Only part of a consumed booking is in held_*: the consuming
+        # instance's request moved into used_* when it was admitted and
+        # the sweep does not touch that, so crediting the whole size
+        # would take room off the node the booking is not charging it
+        # for. This pass restates held_* from the fold a few statements
+        # later, which is why the amount rather than the resulting
+        # counter is what there is to assert.
+        instance = UUID(int=9)
+        self._run([_hold_row(UUID(int=1), CLAIM1, NODE1, cpus=8,
+                             memory_mb=8192, disk_gb=80,
+                             instance_uuid=instance)],
+                  instance_rows=[_consuming_instance_row(
+                      instance, cpus=2, memory_mb=2048, disk_gb=20)])
+
+        [decrement] = [stmt for text, stmt in self.all_statements
+                       if text.startswith('UPDATE scheduler_node_capacity')]
+        params = decrement.compile(dialect=MYSQL_DIALECT).params
+        self.assertEqual(
+            [6, 6144, 60], [params['held_cpus_1'], params['held_memory_mb_1'],
+                            params['held_disk_gb_1']])
+
+    def test_the_allocation_read_follows_the_expiry_update(self):
+        # The pass has no probe connection outside a write transaction
+        # to read on, so this read rides on its own -- legal only
+        # because the pass has already written by then.
+        instance = UUID(int=9)
+        self._run([_hold_row(UUID(int=1), CLAIM1, NODE1,
+                             instance_uuid=instance)],
+                  instance_rows=[_consuming_instance_row(instance)])
+        texts = [text for text, _ in self.all_statements]
+        read = next(index for index, text in enumerate(texts)
+                    if 'instances.disk_spec' in text)
+        self.assertEqual(0, next(
+            index for index, text in enumerate(texts)
+            if text.startswith('UPDATE namespace_claims')))
+        self.assertLess(0, read)
+
+    def test_a_pass_with_nothing_consumed_reads_no_allocation(self):
+        self._run([_hold_row(UUID(int=1), CLAIM1, NODE1)])
+        self.assertEqual(
+            [], [text for text, _ in self.all_statements
+                 if 'instances.disk_spec' in text])
 
 
 class ReconcileHeldCounterTestCase(

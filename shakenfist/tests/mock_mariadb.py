@@ -3273,20 +3273,49 @@ class MockMariaDB():
         return {dimension: sum(row[dimension] for row in rows)
                 for dimension in ('cpus', 'memory_mb', 'disk_gb')}
 
+    def _hold_consumption(self, rows):
+        """The allocation of every instance consuming one of these holds.
+
+        The mirror of mariadb._read_hold_consumption(), and read from
+        the instance rows for its reason: they are the ground truth
+        used_* is charged from, so the room a consumption took out of
+        held_* and the room it put into used_* cannot disagree. An
+        instance that is not there contributes no entry, which leaves
+        its booking holding its whole size.
+        """
+        consumed = {}
+        for row in rows:
+            data = self.instance_objects.get(row['instance_uuid'])
+            if data is None:
+                continue
+            consumed[row['instance_uuid']] = {
+                'cpus': data.cpus, 'memory_mb': data.memory,
+                'disk_gb': mariadb.disk_spec_virtual_gb(data.disk_spec)}
+        return consumed
+
     def _release_hold_rows(self, rows):
         """Give these holds' room back to their nodes and delete them.
+
+        What a node gets back is each hold's residue and not its size,
+        through the same mariadb._hold_residue() the real transaction
+        uses: a consumed booking's room is only partly in held_*,
+        because the consuming instance's request moved into used_* when
+        it was admitted and a release of the booking does not touch it.
 
         Floored on the held_* side for the reason the used_* decrements
         are floored: a counter the reconciler has not yet corrected must
         not be driven negative by a release. A hold booked on no node
         has no counter to credit, so only its row goes.
         """
+        consumed = self._hold_consumption(rows)
         for row in rows:
             capacity = self.node_capacity.get(row['node_uuid'])
             if capacity is not None:
-                for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+                residue = mariadb._hold_residue(
+                    self._hold_row(row), consumed.get(row['instance_uuid']))
+                for dimension, booked in residue.items():
                     field = 'held_' + dimension
-                    capacity[field] = max(0, capacity[field] - row[dimension])
+                    capacity[field] = max(0, capacity[field] - booked)
             del self.namespace_claim_holds[row['uuid']]
         return [self._hold_row(row) for row in rows]
 
@@ -3824,11 +3853,10 @@ class MockMariaDB():
             # move, so the consuming instance is unchanged.
             for carried in self._holds_consumed_by(
                     instance_uuid, [old_node_uuid], namespace):
-                residue = {
-                    dimension: max(0, carried[dimension] - requested)
-                    for dimension, requested in (('cpus', cpus),
-                                                 ('memory_mb', memory_mb),
-                                                 ('disk_gb', disk_gb))}
+                residue = mariadb._hold_residue(
+                    self._hold_row(carried),
+                    {'cpus': cpus, 'memory_mb': memory_mb,
+                     'disk_gb': disk_gb})
                 old_capacity = self.node_capacity.get(str(old_node_uuid))
                 if old_capacity is not None:
                     for dimension, booked in residue.items():
