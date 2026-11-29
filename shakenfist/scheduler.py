@@ -19,6 +19,7 @@ from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import GiB
 from shakenfist.node import Node
 from shakenfist.node import Nodes
+from shakenfist.schema.object_types import ObjectType
 from shakenfist.util import general as util_general
 
 
@@ -446,6 +447,101 @@ def _weighted_shuffle(candidates, weights):
         candidates,
         key=lambda c: random.random() ** (1.0 / weights[c]),
         reverse=True)
+
+
+def _decision_subject(related_objects):
+    """Identity fields naming what a decision was about.
+
+    The admin half of a decision event is addressed to the node which
+    made the decision rather than to the object the decision is about,
+    so it has to name that object itself. An instance travels under
+    ``instance``, which is the key the node side of a capacity refusal
+    already uses, so one log stream query or dashboard reads both
+    (issue 5111).
+
+    Not every decision is about an instance: booking holds on a
+    namespace claim asks this same pipeline about a set of shapes, and
+    its events are addressed to the claim. Those are named under
+    ``subject`` instead, because a null ``instance`` would read as a
+    decision about an instance nobody can find.
+    """
+    subjects = []
+    for obj in related_objects:
+        if isinstance(obj, tuple):
+            subjects.append((obj[0], str(obj[1])))
+        else:
+            subjects.append((obj.object_type, str(obj.uuid)))
+
+    for object_type, object_uuid in subjects:
+        if object_type == ObjectType.INSTANCE:
+            return {'instance': object_uuid}
+    return {'subject': ['%s:%s' % s for s in subjects]}
+
+
+def _publish_decision(related_objects, message, extra=None, figures=None):
+    """Publish one scheduling decision event to each of its audiences.
+
+    A decision's audit events are addressed to the instance being
+    placed, and ``GET /instance/<ref>/events`` is gated on ownership
+    alone, so everything on them is published to the namespace which
+    asked for the instance. ``figures`` is the part of a decision which
+    may not be: each dropped candidate's reason dict, the affinity
+    scorer's per-candidate breakdown, the ranking's per-node load detail
+    and the selection weights are all per-node capacity and load
+    figures, which ``POST /placement`` gates on
+    ``caller_has_admin_rights()`` as "a cluster topology disclosure no
+    other endpoint gives a non-administrator" (issue 5128).
+
+    They are published against the node this decision was *made* on,
+    whose ``NodeEventsEndpoint`` is ``caller_is_admin``, rather than
+    against the candidates they describe. That is the answer to the
+    question this split had to settle before it could be made: a
+    pre-filter drops a candidate before any node is chosen, so unlike a
+    refusal there is no refusing node to address the figures to, and
+    addressing each candidate's reason to that candidate would scatter
+    one decision across as many event logs as the cluster has nodes --
+    a better boundary and a much worse diagnostic. The deciding node is
+    always known, is one object, and holds the stages of one decision in
+    the order they ran, so "Diagnosing a placement decision" stays a
+    walk down a single event log.
+
+    ``extra`` is the half the namespace may read, and draws the same
+    line ``instance.tenant_denial_extra()`` drew for the refusal half:
+    which candidates a stage left standing and what the stage was, but
+    none of the arithmetic behind it. Two dicts rather than one filtered
+    here, for the reason ``Instance._event_node_figures()`` gives.
+
+    The admin copy keeps the Loki echo and the tenant's suppresses it,
+    so one decision is still one line per stage on the log stream and it
+    is the line with the figures on it: ``tools/ci_headroom_report.py``
+    censuses these messages out of that stream by message alone and
+    tallies each occurrence's ``dropped``, so a second echo carrying
+    none would double every stage's event count and report half its
+    drops as having had no reason recorded.
+
+    A call with no ``related_objects`` publishes nothing at all, admin
+    half included, which is how a speculative evaluation -- ``POST
+    /placement`` -- stays out of the event log.
+    """
+    if not related_objects:
+        return
+
+    if not figures or not config.NODE_UUID:
+        # No figures to place, or nowhere admin-only to place them: a
+        # process which has not resolved its own node uuid has no node
+        # event log to write to, so the working is dropped rather than
+        # published to the tenant. Fail closed on a field.
+        add_event_multi(
+            EVENT_TYPE_AUDIT, related_objects, message, extra=extra)
+        return
+
+    add_event_multi(
+        EVENT_TYPE_AUDIT, [(ObjectType.NODE, config.NODE_UUID)], message,
+        extra={**(extra or {}), **figures,
+               **_decision_subject(related_objects)})
+    add_event_multi(
+        EVENT_TYPE_AUDIT, related_objects, message, extra=extra,
+        suppress_event_logging=True)
 
 
 def get_network_node():
@@ -1470,8 +1566,11 @@ class Scheduler:
         reason that is not the reason.
         """
         extra = {'candidates': candidates}
-        if dropped:
-            extra['dropped'] = dropped
+        # Each dropped candidate's reason dict is that candidate's own
+        # capacity and load working, so it is the admin half -- see
+        # _publish_decision(). Which candidates a stage left standing
+        # stays with the instance, as the node a refusal names does.
+        figures = {'dropped': dropped} if dropped else None
 
         if dropped and dropped_at is not None:
             for node in dropped:
@@ -1483,10 +1582,10 @@ class Scheduler:
                 dropped_at.setdefault(node, stage)
 
         if not candidates:
-            add_event_multi(
-                EVENT_TYPE_AUDIT, related_objects,
+            _publish_decision(
+                related_objects,
                 f'schedule has no candidates at stage {stage}, aborting',
-                extra=extra)
+                extra=extra, figures=figures)
             message = f'No nodes remaining at scheduling stage {stage}'
             if detail:
                 message = f'{message}: {detail}'
@@ -1495,9 +1594,9 @@ class Scheduler:
             # machine-readable field and must not parse the prose.
             raise exception_class(message, stage=stage)
 
-        add_event_multi(
-            EVENT_TYPE_AUDIT, related_objects,
-            f'schedule at stage {stage}', extra=extra)
+        _publish_decision(
+            related_objects, f'schedule at stage {stage}',
+            extra=extra, figures=figures)
 
     def find_candidates(self, inst, candidates=None):
         """Candidate nodes for one instance, best first.
@@ -2000,13 +2099,19 @@ class Scheduler:
 
         highest_affinity = sorted(by_affinity, reverse=True)[0]
         preferred = by_affinity[highest_affinity]
-        add_event_multi(
-            EVENT_TYPE_AUDIT, related_objects,
-            'schedule have highest affinity',
+        # The scorer's working is per-candidate detail about what every
+        # candidate node is already running -- including, for a
+        # neighbour skipped as foreign, another namespace's name -- so
+        # it is the admin half. The winning score and the tier it
+        # selected are about this request and stay with the instance.
+        _publish_decision(
+            related_objects, 'schedule have highest affinity',
             extra={
                 'candidates': preferred,
                 'requested_affinity': requested_affinity,
                 'highest_affinity': highest_affinity,
+            },
+            figures={
                 'by_affinity': {
                     str(k): v for k, v in by_affinity.items()},
                 'affinity_detail': affinity_detail,
@@ -2137,11 +2242,10 @@ class Scheduler:
             by_load[bucket].append(c)
 
         lowest_load = sorted(by_load)[0]
-        add_event_multi(
-            EVENT_TYPE_AUDIT, related_objects,
-            'schedule have lowest cpu load',
-            extra={
-                'candidates': by_load[lowest_load],
+        _publish_decision(
+            related_objects, 'schedule have lowest cpu load',
+            extra={'candidates': by_load[lowest_load]},
+            figures={
                 'lowest_load': lowest_load,
                 'load_detail': load_detail,
             })
@@ -2180,10 +2284,10 @@ class Scheduler:
                      raw_load)) * ram_headrooms[c]
             ordered.extend(_weighted_shuffle(tier, weights))
         candidates = ordered
-        add_event_multi(
-            EVENT_TYPE_AUDIT, related_objects,
-            'schedule final candidates',
-            extra={'candidates': candidates, 'weights': weights})
+        _publish_decision(
+            related_objects, 'schedule final candidates',
+            extra={'candidates': candidates},
+            figures={'weights': weights})
         return PlacementCandidates(
             candidates=candidates,
             # A node the affinity tier narrowing readmitted is being

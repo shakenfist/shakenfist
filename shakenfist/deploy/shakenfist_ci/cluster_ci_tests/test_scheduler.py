@@ -87,7 +87,7 @@ class TestAffinity(base.BaseNamespacedTestCase):
         self._await_networks_ready([self.net['uuid']])
 
     def _scheduler_events(self, instance_uuid):
-        """The scheduler's audit trail for an instance.
+        """The scheduler's audit trail for an instance, both halves.
 
         Read with event_type='audit' and the API's maximum limit rather
         than its default of 100. The rows come back newest first, and
@@ -97,11 +97,31 @@ class TestAffinity(base.BaseNamespacedTestCase):
         ones this test needs. Both arguments matter: 1000 is the
         endpoint's hard cap, so the audit filter is what keeps a busy
         create inside it rather than being tidiness.
+
+        The arithmetic behind each stage -- the dropped maps, the
+        affinity breakdown, the load detail and the selection weights --
+        is not on the instance at all. It is recorded against the node
+        which *made* the decision, because per-node capacity and load
+        figures are administrator-only and an instance's events are
+        readable by the namespace which owns it (issue 5128). Which node
+        that was is not knowable from here, so every node's audit trail
+        is read and the copies belonging to this instance are selected
+        by the instance uuid each one carries in its extra. Both halves
+        are returned as one list: a reader which wants the arithmetic
+        asks for the half carrying extra.instance.
         """
-        return [
+        events = [
             e for e in self.system_client.get_instance_events(
                 instance_uuid, event_type='audit', limit=1000)
             if str(e.get('message', '')).startswith('schedule')]
+
+        for node in self.system_client.get_nodes():
+            events.extend(
+                e for e in self.system_client.get_node_events(
+                    node['name'], event_type='audit', limit=1000)
+                if str(e.get('message', '')).startswith('schedule')
+                and (e.get('extra') or {}).get('instance') == instance_uuid)
+        return events
 
     def _add_scheduler_detail(self, name, events):
         """Attach the scheduler's audit trail for an instance.
@@ -149,9 +169,15 @@ class TestAffinity(base.BaseNamespacedTestCase):
              if str(e.get('message', '')) == 'schedule inputs'
              and not (e.get('extra') or {}).get('forced_candidates')],
             key=lambda e: e.get('timestamp') or 0)
+        # Only the deciding node's copy of the event, which is the half
+        # carrying affinity_detail -- the instance's copy has the
+        # winning score and tier and none of the breakdown this test
+        # reads (issue 5128). extra.instance is what marks it, because
+        # the object it is addressed to is a node.
         affinity = [
             e for e in events
-            if str(e.get('message', '')) == 'schedule have highest affinity']
+            if str(e.get('message', '')) == 'schedule have highest affinity'
+            and (e.get('extra') or {}).get('instance')]
 
         if not inputs or not affinity:
             self.fail(
