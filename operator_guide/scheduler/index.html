@@ -15821,27 +15821,40 @@ It is not comparable with the same instance's historical values. The
 not move, so anything billing on allocation is unaffected.</p>
 <h2 id="load-aware-ordering">Load-aware ordering<a class="headerlink" href="#load-aware-ordering" title="Permanent link">&para;</a></h2>
 <p>Candidate nodes that survive the hard filters are bucketed by
-<strong>load per schedulable thread</strong> (<code>cpu_load_1 / cpu_schedulable</code>)
-in coarse 0.25-wide bands, and the list is ordered lowest band
-first. Normalising by size is what lets a cluster of differently
+<strong>load per schedulable thread</strong> (<code>cpu_load_1 / cpu_schedulable</code>),
+expressed as a fraction of <code>SCHEDULER_TARGET_LOAD</code> -- where that
+pressure is full -- and banded in thirds of it. The list is ordered
+lowest band first. At the default 0.75 target load a band is 0.25
+load per thread wide, which is what the ordering was measured
+against. Normalising by size is what lets a cluster of differently
 sized machines compare fairly: an idle 24-thread node and a
 struggling 12-thread node no longer look equivalent just because
 both have a load average under 1.0.</p>
 <p>RAM commitment participates in the same banding: each node's
-committed memory (the larger of its capacity counters'
-<code>used_memory_mb</code> and its measured instance allocation) as a
-fraction of its memory limit is quantised into the same 0.25-wide
-bands, and a node ranks by whichever of its two bands is worse.
-Without this, a node carrying RAM-heavy but CPU-idle instances
-looks like the <em>best</em> candidate precisely because of the workload
-that makes it dangerous, and attracts every large instance in a
-burst until the capacity guard finally refuses it -- observed on a
-production cluster as one node at 109% of physical RAM sustaining
-swap and OOM kills while its peers sat a third full (issue 3636).
-Because the committed fraction is read from the counters that
-admission draws down, it moves with every placement rather than
-with the metrics refresh, so even a burst against one frozen
-metrics snapshot sees each placement land.</p>
+charged memory (the larger of its capacity counters'
+<code>used_memory_mb</code> plus <code>held_memory_mb</code> and its measured instance
+allocation) as a fraction of its memory limit is banded in the same
+thirds, and a node ranks by whichever of its two bands is worse.
+Each pressure is banded as a fraction of its own full point rather
+than as a raw figure, so a node at the target load and a node at
+its memory limit land in the same band, and retuning
+<code>SCHEDULER_TARGET_LOAD</code> moves where CPU is full without silently
+reweighting CPU pressure against memory pressure (issue 5116).</p>
+<p>Without the memory band, a node carrying RAM-heavy but CPU-idle
+instances looks like the <em>best</em> candidate precisely because of the
+workload that makes it dangerous, and attracts every large instance
+in a burst until the capacity guard finally refuses it -- observed
+on a production cluster as one node at 109% of physical RAM
+sustaining swap and OOM kills while its peers sat a third full
+(issue 3636). Because the charged fraction is read from the
+counters that admission draws down, it moves with every placement
+rather than with the metrics refresh, so even a burst against one
+frozen metrics snapshot sees each placement land. It charges what
+the <a href="#admission-is-a-guarded-capacity-claim">node guard</a> charges,
+holds included: a node whose limit is largely booked by a capacity
+claim's unconsumed holds would otherwise rank in the idlest band
+and then narrowly pass the guard, which is the same funnel one
+dimension further on.</p>
 <p>This stage <strong>orders</strong> the candidate list; it does not shorten it. A
 band says a node looks busier right now, not that it cannot host the
 instance -- every node reaching this stage has already passed every
@@ -15862,10 +15875,12 @@ scaled by its uncommitted RAM fraction:</p>
 <div class="highlight"><pre><span></span><code>weight = max(0.1, SCHEDULER_TARGET_LOAD x cpu_schedulable - cpu_load_1)
          x max(0.1, 1 - ram_committed_fraction)
 </code></pre></div>
-<p>A machine with twice the headroom draws roughly twice the share of
-a burst. Every band is shuffled this way, not just the first choice
-from the best one, because callers fall through to later candidates
-when a placement fails.</p>
+<p><code>ram_committed_fraction</code> is the same charged fraction the band
+reads, so held room costs weight as well as band. A machine with
+twice the headroom draws roughly twice the share of a burst. Every
+band is shuffled this way, not just the first choice from the best
+one, because callers fall through to later candidates when a
+placement fails.</p>
 <h3 id="ram-overcommit">RAM overcommit<a class="headerlink" href="#ram-overcommit" title="Permanent link">&para;</a></h3>
 <p><code>RAM_OVERCOMMIT_RATIO</code> (default 3.0) bounds allocated guest memory
 per unit of physical RAM, both in the RAM pre-filter and in the
@@ -16538,8 +16553,10 @@ tells the whole story:</p>
   so an empty breakdown there means "nothing was asked for" and
   not "the events went missing".</li>
 <li><code>schedule have lowest cpu load</code> includes per-node <code>load_detail</code>:
-  raw <code>cpu_load_1</code>, the denominator used, the normalised load, the
-  committed-RAM fraction and the bucket.</li>
+  raw <code>cpu_load_1</code>, the denominator used, the normalised load, that
+  load as a fraction of <code>SCHEDULER_TARGET_LOAD</code>
+  (<code>cpu_load_fraction</code>), the charged-RAM fraction, how much of it is
+  room a capacity claim has booked (<code>ram_held_mb</code>) and the band.</li>
 <li><code>schedule final candidates</code> records the weighted ordering and
   each node's selection weight.</li>
 <li>Once a candidate is walked for admission, <code>schedule candidate
