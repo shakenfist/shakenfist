@@ -3819,6 +3819,19 @@ those images are masked out, so its `same_bytes_as_off` is true by
 construction. Only its allocation comparison is measured. The `falloc`
 and `full` entries are the ones that carry evidence.
 
+Two masks decide which bytes are not evidence. Bytes that differ
+between four `off` images are masked by observation, which catches
+anything random at create time: GUIDs, CIDs and the checksums over
+them. Observation cannot catch a field that changes slowly, so those
+are masked by format in `known_volatile()`: the VHD footer's
+timestamp, UUID and checksum, whole, in every footer qemu writes. The
+timestamp is a big-endian seconds counter, and a sample a second wide
+sees only its low byte move. When the mask was observed alone, a run
+that crossed a 256-second boundary between the `off` images and a
+mode image failed the pin (#939). A new format with a clock or
+counter in its metadata needs an entry there; retrying does not cover
+it.
+
 A split-subformat case records the normalised descriptor and, beside
 it, the extents it names: `extent_names`, each name with the image's
 stem replaced by `$STEM`, so the pin holds the naming scheme and not

@@ -191,11 +191,25 @@ being normalised. The full account, including which locator key `info`
 prefers and why the relative case is rendered back, is the "VHD/VHDX
 differencing" section of [quirks.md](/components/instar/quirks/).
 
-For a qcow2 or VMDK backing reference, `info` and the reading operations
-can still disagree. A name such as `C:\images\base.qcow2` is also a
-legal POSIX file name, and chain discovery treats it as relative: if a
-file of exactly that name sits in the image's directory, `convert` and
-`compare` read it, while `info` reports the reference with no "actual
-path". Making discovery refuse a Windows absolute reference instead
-would change what those operations open, so it is left for its own
-change ([issue #899](https://github.com/shakenfist/instar/issues/899)).
+This holds for a qcow2 or VMDK backing reference too, and `info` and
+the reading operations agree about it. A name such as
+`C:\images\base.qcow2` is also a legal POSIX file name, and chain
+discovery used to join it onto the image's directory: a file of exactly
+that name sitting beside the image was opened as the backing file,
+while `info` reported the reference with no "actual path" and so showed
+nothing of the kind. Discovery now refuses such a reference, naming it,
+and the reading operations open nothing for it -- which is also what
+`qemu-img` does, for its own reason: it reads everything before the
+first colon as a protocol name and reports `Unknown protocol 'C'`.
+Both drive-letter spellings count, `C:\images\base.qcow2` and
+`C:/images/base.qcow2`, as does a `\\server\share` root.
+
+Plain `info` still describes such an image and exits zero, printing the
+reference as recorded with no "actual path": it reports what the header
+says and refuses nothing. `info --chain` on a qcow2 or VMDK overlay now
+exits non-zero instead, because a qcow2 chain is not fail-soft -- a
+listing that cannot be completed is an error rather than a short
+listing. A VHD or VHDX reporting walk still ends its listing at the
+child that records the reference, prints the reason on stderr, and
+exits zero, which is the fail-soft behaviour differencing parents have
+always had.
