@@ -769,12 +769,16 @@ because the same statement is taking it off there.
 Alongside `used_cpus`, `used_memory_mb` and `used_disk_gb` -- what the
 claim's namespace holds *right now* -- every claim also publishes
 `peak_used_cpus`, `peak_used_memory_mb` and `peak_used_disk_gb`: the
-largest each counter has ever reached while the claim has existed.
+largest each counter reached while the claim was covering placements.
 The admission path raises the mark inside the same transaction that
 draws the claim down, the five-minute reconciler raises it towards
 whatever ground truth it recomputes `used_*` to, and nothing ever
 lowers it -- releasing an instance drops `used_*` but leaves the mark
-exactly where it was. A claim created over a namespace that already
+exactly where it was. An expired claim's marks stop where expiry left
+them, while its `used_*` keeps tracking its namespace: once a claim
+has lapsed its namespace's usage is charged to the cluster's unclaimed
+side, so raising the mark towards it would credit the claim with room
+it never covered. A claim created over a namespace that already
 holds instances (above) starts its mark at the same migrated drawdown
 that seeds `used_*`, for the same reason: a namespace already holding
 ten vCPU has already reached a peak of ten, and seeding the mark at
@@ -814,7 +818,11 @@ Expiry is not cleanup. A claim stops covering placements the moment it
 expires -- from then on its namespace's creates are charged to the
 cluster's unclaimed side -- and the next reconcile pass drops its limits
 out of `claimed_*` and folds its namespace's usage back into
-`unclaimed_used_*`. But the row stays, holding no capacity and covering
+`unclaimed_used_*`. The pass keeps recomputing an expired claim's
+`used_*` from the same ground truth as an active one's, so the figure
+an operator reads against a lapsed claim is still what its namespace
+holds now rather than whatever it held when the claim was last
+active. But the row stays, holding no capacity and covering
 nothing, until somebody deletes it, and it cannot be grown back to life:
 an expired claim must be deleted and replaced. Expired claims are
 included in the namespace's claim listing precisely because their
