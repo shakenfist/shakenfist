@@ -454,7 +454,9 @@ A capacity claim can book room for instances it has not created yet. Each
 booking is a **hold**: one row in `namespace_claim_holds` recording a shape
 (`cpus`, `memory_mb`, `disk_gb`), the claim and namespace it belongs to,
 and the node it was booked on. A hold is room *inside* the claim's own
-limits, promised to one node, which no other placement may take.
+limits, promised to one node, which no other placement may take. The
+operator's view of the same feature, with what a hold promises and what it does
+not, is [shape holds](../operator_guide/scheduler.md#shape-holds).
 
 The hold rows are the ground truth. `scheduler_node_capacity.held_cpus`,
 `held_memory_mb` and `held_disk_gb` are a per-node fold of them, in the
@@ -462,21 +464,37 @@ same relation as `used_*` is to the placement reference rows. Booking and
 release keep the counters current on the hot path; the reconciler then
 recomputes them from the rows wholesale on every pass and overwrites
 whatever it finds, so a counter that drifted is corrected rather than
-trusted. Admission never touches `held_*`: an admission records an
-instance arriving, which charges `used_*`.
+trusted. An admission which consumes no hold never touches `held_*`: it records an
+instance arriving, which charges `used_*`. One which consumes a hold moves that
+instance's request from `held_*` to `used_*`, as described below.
 
-Three columns are worth knowing before reading the table's definition:
+Four columns are worth knowing before reading the table's definition:
 
 - **`instance_uuid` is the whole of the consumption state.** Null means
   the hold is unconsumed; set means an instance is using it. There is
   deliberately no boolean beside it, because a flag would be a second
   ledger that agrees with the uuid only until the next write. What a
   consumed hold still contributes cannot be computed without the
-  instance anyway. Nothing sets the column yet, so every hold is
-  currently unconsumed.
+  instance anyway. A create which consumes a hold sets it in the same
+  guarded statement that moves the hold's room from `held_*` to `used_*`,
+  and the delete of that instance clears it again (see *Consuming a hold* below).
 - **`node_uuid` is nullable** because a hold outlives its node. Null says
-  the room is still owed to the claim but is currently unplaced, and such
-  a hold contributes to no node's counters.
+  the room is still owed to the claim but is currently unplaced -- the hold
+  is **displaced** -- and such a hold contributes to no node's counters.
+- **`displaced_from` records the node a displaced hold was on.** Clearing
+  `node_uuid` is what loses that node, so the same statement writes it
+  here, and the statement that re-books the hold onto a node clears it
+  again. It is reporting only: nothing reads it to decide anything. It is
+  null for a hold on a node and also for a hold displaced before the column
+  existed, which is why a report can show a displaced hold with no origin.
+  Adding it took `namespace_claim_holds` to **schema version 2**. The
+  migration is `ALTER TABLE ... ADD COLUMN IF NOT EXISTS displaced_from ...
+  NULL AFTER node_uuid`, with the type compiled from the table definition
+  so the DDL cannot drift from it. The `IF NOT EXISTS` makes a re-run, or a
+  crash between the `ALTER` and the version write, a no-op, and `AFTER
+  node_uuid` makes an upgraded table match a fresh one column for column.
+  There is no backfill and none is possible, since the fact was lost when
+  the row was displaced.
 - **`namespace` is a denormalisation** of what the claim row already
   says, carried so the per-node fold and the release paths do not join to
   `namespace_claims`. The reconciler is its authority.
@@ -503,9 +521,10 @@ clamped at zero *before* the sum (`GREATEST(0, ...)`), so an instance
 resized larger than its hold cannot offset another hold's booking on the
 same node. Only holds whose claim is in coverage state `active` count.
 A hold whose node has no capacity row after the pass contributes to
-nothing and is left alone, neither deleted nor given a null node, for the
-reason an instance stranded on a drained hypervisor is excluded from the
-unclaimed totals.
+nothing, for the reason an instance stranded on a drained hypervisor is
+excluded from the unclaimed totals. The same pass then re-places or
+displaces it (see *When a node leaves* below), so that state does not
+persist beyond the pass.
 
 Two statements say what a hold may and may not do:
 
@@ -516,11 +535,123 @@ Two statements say what a hold may and may not do:
   with `COALESCE` around the `SUM` because a claim with no holds would
   otherwise compare against `NULL` and fail its own guard.
 - **A node cannot be booked past its room**: the node guard is
-  `used_* + held_* + request <= limit_*`, for admissions and bookings
-  alike, so a booking binds every other namespace's creates and not only
+  `used_* + held_* + request <= limit_*`, for unheld admissions and bookings
+  alike (a consuming admission drops the `+ request`, below), so a booking binds every other namespace's creates and not only
   the holder's. The claim branch and the cluster branch of an admission do
   not gain a hold term, because a hold is already inside the claim's
   limits and so inside `claimed_*`.
+
+**The invariant: `used + held` does not move across a consumption or across a
+held instance's delete.** A hold charges its node its whole size for its
+whole life. An unconsumed hold contributes `size` to `held_*`; a consumed one
+contributes `size - consumed_request`, and `used_*` carries the instance.
+Both counters therefore move by the instance's **request**, never by the
+hold's size, which appears in neither statement. Worked: a hold of 8 vCPUs,
+8192 MB and 80 GB consumed by a 2/2048/20 instance leaves `held_*` at
+6/6144/60 and `used_*` at 2/2048/20, and the delete restores `held_*` to
+8/8192/80 by adding back the 2/2048/20 it lent. Adding the hold's full size
+back would count the residue twice on every delete. A test of this has to use
+a hold strictly larger than its instance on every dimension and assert `used`
+and `held` separately, because the sum alone is the thing that does not move.
+Every decrement uses the floored form of `_floored_node_decrement()`.
+
+A hold's contribution to `held_*` is defined once in each dialect:
+`_hold_residue()` in Python and `_RECONCILE_HELD_SQL` in SQL, and the release
+paths all call the helper rather than restating it. Releasing a consumed hold
+credits the node its residue, not its size, because the instance's request
+already left `held_*` when it was admitted.
+
+**Consuming a hold.** Consumption is one statement inside the admission transaction: `held_* -=
+request`, `used_* += request`, and the hold row's `instance_uuid` set, taken
+with a guarded `UPDATE` whose `WHERE` names the hold's identity, its claim and
+its node, and `instance_uuid IS NULL`. A rowcount of zero aborts the
+transaction and rolls back the node charge, and is denied at the database
+tier's own `hold` stage, which is not an API stage: nothing was measured, a
+retry can clear it, and the walk in `Instance.place_on_candidates()` retries
+that candidate last without the booking. The hold take is the *last* statement,
+so the canonical lock order (node row, then hold row) is kept; taking the hold
+first would invert it against a concurrent booking and deadlock. `enforce=False`
+does not relax the take, since every term in it is an identity or ownership
+test and not a capacity guard.
+
+The node guard for a consuming create is `used_* + held_* <= limit_*`: the
+`+ request` term drops out because the room is already booked. It is the
+allocation clauses only. The `demand` clause and the live pre-filters still
+apply, which is what a hold does not promise. `_admission_denial_dimensions()`
+must apply the same rule when it recomputes which dimensions were exceeded, or
+`CapacityAdmissionDenied.demand_only` reads false on a node booked exactly to
+its limit and the pass which waives demand never runs.
+
+**Which hold.** `best_fit_holds()` reads the namespace's consumable holds on
+the candidate nodes in one query ordered best fit first: smallest by memory,
+then vCPUs, then disk, then the **oldest** `created_at`, then uuid, among holds
+the request fits inside on all three dimensions. The first row per node is that
+node's best fit. `hold_ordered_candidates()` then brings the nodes carrying a
+fitting hold to the front, each group in its existing rank order, because the
+ranker deliberately spreads allocation away from the most committed nodes and a
+hold the ranker routes the create past defends nothing. With no holds the
+candidate list is returned unchanged, so a namespace using none sees no change.
+A namespace with no active claim costs one claim read and no hold read, and a failed read raises rather
+than answering "no holds", which would silently turn a held create into an
+unheld one.
+
+**A named hold** (the `hold` parameter on `POST /instances`) pins the walk to
+the one node it is booked on: `place_on_candidates()` raises on more than one
+candidate when `hold` is given, and a lost take is answered by resolving the
+reference again and returning whichever token is now true, or `404`. Four
+refusals (`consumed`, `displaced`, `too_small`, and not found) need only the
+hold row and the requested shape and are answered before `Instance.new()`.
+`node_not_a_candidate` needs the candidate list, which is computed from the
+instance's own placement and affinity attributes, so it is answered after the
+instance exists and tears it down. The shape is `Instance._capacity_claim`,
+built by `requested_capacity()`, so a hold is matched against exactly the size
+the admission will charge.
+
+**Delete and move.** `_direct_release_instance_placement()` returns a consumed
+hold to unconsumed rather than ending it: `used_* -= request`, `held_* +=
+request`, `instance_uuid` cleared, on the node the instance was last on. The
+held increment is not floored, since an increment cannot go negative and a
+ceiling would hide an overbooked row. A move carries the booking: the hold's
+`node_uuid` follows the instance and the `held_*` residue moves with it in the
+same transaction as the `used_*` transfer, node rows locked in uuid order.
+
+**When a node leaves.** The trigger is a node losing its `scheduler_node_capacity` row in the
+reconciler pass, the `removals` list. That is the only place a capacity row is
+deleted and the booking guard refuses a node with no row, so it is the only way
+a hold comes to name a node without one; a second deleter or a second hold
+creator would invalidate that argument and widen the trigger with it. In the
+same pass and transaction, `_reconcile_replace_holds()` takes each
+**unconsumed** hold on a removed node, **largest first and oldest first among
+equals**:
+
+- **Re-places** it onto a node that still has a row and fits it on the ledger,
+  `used + held + size <= limit` on all three dimensions, choosing the node with
+  the most room free, and credits the destination.
+- **Otherwise displaces** it: `node_uuid` is cleared and `displaced_from` is
+  written by the same statement.
+
+Largest first is first-fit-decreasing: it loses as few bookings as possible by
+trying the hardest to fit while the room is least fragmented. The oldest among
+equals is the mirror of the shrink, which releases the *newest* first, because
+the holds a holder has had longest are the ones it is most likely relying on.
+The free figures are a running tally built from the limits, usage and booked
+figures the pass has just recomputed, decremented as each booking lands. The
+transaction holds those rows' locks and is their only writer, so the tally
+cannot go stale, and deciding every booking from one initial snapshot would
+place several into the same room. A destination already over its limit has a
+negative free figure and fits nothing.
+
+This is a ledger fit and not a scheduling decision. The reconciler runs inside
+sf-database and must not call the scheduler, so re-placement consults no live
+check, no affinity and no ranking. Each move is guarded on the row still being
+unconsumed and still on the node it was read from, so a hold consumed mid-pass
+is not moved. A consumed hold is never re-placed or displaced: its room is in
+`used_*` and its instance's fate belongs to the cleaner, a restore or a delete.
+The server never retries a displaced hold. The reply carries each outcome as
+identity, claim, namespace, size, the node left and the node landed on (empty
+for a displaced hold), and the cluster daemon emits the claim events and the
+`scheduler_capacity_holds_replaced_total` and
+`scheduler_capacity_holds_displaced_total` counters from it, not sf-database.
 
 **Held disk must never enter the disk limit.** The reconciler derives
 `limit_disk_gb` from `used_disk_gb` plus the headroom the filesystem
@@ -529,10 +660,10 @@ bookings, and the guard then admits them a second time. The call takes
 `used[2]` alone and a named test asserts it, because the mistake is one
 word on a line that already passes a `used_*` figure.
 
-**Release.** A hold ends in exactly four ways: a caller releases it,
-its claim is deleted, the expiry sweep lapses the claim, or a shrink
-leaves the sum of holds above the new limit. It does *not* end when its
-instance is deleted. Claim delete and the expiry sweep release every
+**Release.** A hold ends in exactly four ways: a caller releases it
+(`DELETE` on the hold), its claim is deleted, the expiry sweep lapses the
+claim, or a shrink leaves the sum of holds above the new limit. It does *not*
+end when its instance is deleted: that returns it to unconsumed. Claim delete and the expiry sweep release every
 hold the claim has; a shrink names the holds it releases one by one,
 newest first, stopping as soon as the claim fits, and considers only the
 dimensions actually being shrunk. All four go through one helper, so the
@@ -558,20 +689,77 @@ of `disk_available`, which is a filesystem measurement with no ledger term
 in it. A client modelling the ledger reads `disk_limit_gb`,
 `disk_committed_gb` and `disk_held_gb`.
 
+**Two cluster-level fields, with no per-node home.** `_summarize_resources()`
+also publishes `displaced_holds` and `overbooked_nodes`, and changes no
+per-node field to do it. Neither belongs under a node: a displaced hold is on
+no node, and an overbooked node may be one the summary leaves out of
+`per_node` for stale metrics or queue depth, because overbooking is a property
+of the ledger and not of the measurements.
+
+- **`displaced_holds`** is `{count, holds, degraded}`. `holds` is
+  `mariadb.get_displaced_claim_holds()`, oldest first, each entry in the shape
+  the reconcile pass reports a displacement in (`hold`, `claim`, `namespace`,
+  the three dimensions, `left_node`, `node`) so one parser reads both. `node` is
+  always empty and `left_node` is the hold's `displaced_from`. `degraded` is
+  true when the read failed, in which case `count` is zero and `holds` empty:
+  the flag is what tells that apart from "nothing is displaced", as
+  `capacity_degraded` does for the counters, and the endpoint answers through a
+  failed read rather than raising. The read needs no consumption filter,
+  because a consuming take names `node_uuid`, which a null never matches.
+- **`overbooked_nodes`** is a list of `{node_uuid, dimensions}`, read from the
+  capacity rows by `_overbooked_nodes()` and empty in the ordinary case.
+  `mariadb.overbooked_dimensions()` is the one definition, shared with the
+  reconcile pass that records the same condition, so the two cannot disagree
+  about the boundary. A dimension is over when `limit - used - held` is
+  **negative**, so **a node exactly at its limit is not overbooked**: the guard
+  admits `used + held + request <= limit`, and a node with nothing left refuses
+  the next request without anything having been committed twice. **The
+  condition is recorded and never corrected.** A ground-truth writer (the
+  cleaner recording a libvirt domain that exists) is admitted with the guards
+  off, so it can book past a holder's room, and refusing it would leave the
+  ledger wrong. No hold is displaced for it. The pass logs a warning, adds an
+  event to the node, and increments `scheduler_capacity_nodes_overbooked_total`,
+  which counts findings and not nodes currently over. There is no second
+  `degraded` flag: the entries come from the rows `capacity_degraded` already
+  describes.
+
 Any test that says a pre-filter and the guard agree has to compare them
 one dimension at a time. Memory is usually the binding dimension on these
 nodes, so a whole-statement comparison passes with the cpu term deleted
 from the guard, hidden behind the memory clause that refuses in all the
 same cases.
 
-Nothing a caller can reach creates a hold yet: there is no API route and
-no advertised capability, so `held_*` is zero everywhere and these terms
-change no arithmetic in a running cluster. Booking is reachable only
-through the database tier's RPCs and `NamespaceClaim.book_holds()`. The
-booking refusal reasons `claim_capacity` and `node_capacity` are not in
-the API layer's claim refusal table (`CLAIM_REFUSAL_STATUS`) and have to be
-mapped by whatever adds the route; `not_found` and `not_active` already
-are.
+**The REST surface.** `POST`, `GET` and `DELETE` under
+`/auth/namespaces/<namespace>/claims/<claim_ref>/holds` call
+`NamespaceClaim.book_holds()`, `.holds()` and `.release_holds()` and add no
+database function. The body is the shape vocabulary of `POST /placement`
+(`SHAPESPEC_SCHEMA`), not the object layer's dict, and the disk of a `disk_spec`
+is summed by `mariadb.disk_spec_virtual_gb(..., strict=True)` exactly as
+`PlacementShape.from_instance()` sums it, so a hold and the create that consumes
+it cannot disagree about how large a request is. `affinity` is refused with a
+`400`: a hold carries none, and the affinity a create is filtered against is its
+own. The booking refusal reasons `claim_capacity` and `node_capacity` are in
+`CLAIM_REFUSAL_STATUS` as `507`s, and a set no node can host raises the
+scheduling stage's own exception, which the handler translates with
+`capacity_error()` and the index of the refused shape. The `claim-shape-holds`
+capability covers the routes, the create's `hold` parameter and the
+`capacity_held` stage.
+
+**The `capacity_held` stage.** When every candidate's denial was a node denial
+and booked room alone caused each one, the create's `507` carries
+`CAPACITY_HELD_STAGE`, classified in neither `TRANSIENT_CAPACITY_STAGES` nor
+`PERMANENT_CAPACITY_STAGES`, so `capacity_refusal_is_transient()` answers
+`False` by the absence of an entry, as it does for `capacity_claim`. The test
+is made on the denial's numbers by `_held_only_dimensions()`: on every
+dimension carrying a booked figure, `used - held + requested <= limit`, and on
+at least one, `limit < used + requested`. A dimension with no `held` figure
+that is exceeded (the `demand` clause, or a reply from an sf-database that
+predates the field) answers no, because absent means not reported and never
+nothing booked. Any mixture, including a `hold`, `claim` or `cluster` stage in
+the walk, stays `capacity_guard`. The preflight redirect in
+`operations/node_inst_netdesc_op.py` walks the same candidates and still
+publishes the guard stage for a booked-only walk; the classifier lives in the
+API layer, which nothing below it imports.
 
 ## Node resource health
 

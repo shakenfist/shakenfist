@@ -724,9 +724,9 @@ def _displaced_holds():
     booking on no node cannot be reported under one. Each entry is the
     shape the reconcile pass reports a displacement in, built by the
     same helper, so a reader of the summary and a reader of the pass's
-    log need one parser; both of its node fields are empty, because a
-    displaced row records neither and the claim's event history is
-    where the node it left is kept.
+    log need one parser. ``node`` is empty, because the booking is on
+    no node, and ``left_node`` names the node whose departure displaced
+    it, read from the row's own ``displaced_from``.
 
     Always carries ``count``, ``holds`` and ``degraded``. A failed read
     publishes no holds and ``degraded`` True rather than raising,

@@ -1062,13 +1062,18 @@ class InstancesEndpoint(api_base.Resource):
                 'uuid.', None),
             (507, 'Unable to allocate resources for the instance. A refusal '
                 'from scheduling carries `stage` (the scheduler filter that '
-                'refused, or `capacity_guard`) and a boolean `transient` in '
-                'the body. When `transient` is true the response also '
-                'carries a `Retry-After` header naming the number of seconds '
-                'to wait before trying again. A refusal no wait can clear -- '
-                'a structural filter stage such as `cpu_max_per_instance`, '
-                'or a congested network -- is not transient and carries no '
-                '`Retry-After`.', instance_post_507_example,
+                'refused, `capacity_guard`, `capacity_claim` or '
+                '`capacity_held`) and a boolean `transient` in the body. '
+                'When `transient` is true the response also carries a '
+                '`Retry-After` header naming the number of seconds to wait '
+                'before trying again. A refusal no wait can clear -- a '
+                'structural filter stage such as `cpu_max_per_instance`, or '
+                'a congested network -- is not transient and carries no '
+                '`Retry-After`. `capacity_held` is also not transient: every '
+                'candidate node had the room, but it is booked by a capacity '
+                'claim and no teardown elsewhere returns it. `capacity_claim` '
+                'is published as the `403` above, not as a `507`.',
+                instance_post_507_example,
                 {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})
          ]))
     @api_base.requires_namespace_exist_if_specified

@@ -50,7 +50,7 @@ EXPECTED_CAPABILITIES = {
         'trusted-issuers', 'generated-key-secrets', 'scope-enforcement',
         'mapping-rules', 'federated-exchange', 'issuer-discovery',
         'human-login-metadata', 'human-login',
-        'namespace-claims', 'namespace-events',
+        'namespace-claims', 'claim-shape-holds', 'namespace-events',
         'namespace-claim-events', 'namespace-key-metadata'],
     'blobs': [
         'blob-metadata', 'blob-search-by-hash', 'blob-data-limit',
@@ -142,6 +142,14 @@ class RootCapabilitiesTestCase(base.ShakenFistTestCase):
         self.assertIn('namespace-claims',
                       external_api.API_CAPABILITIES['auth'])
         self.assertIn('namespace-claims', self.client.get('/').data.decode())
+
+    def test_claim_shape_holds_is_advertised(self):
+        # The holds sub-resource, the create's hold parameter and the
+        # capacity_held stage have no other feature-detection route.
+        self.assertIn('claim-shape-holds',
+                      external_api.API_CAPABILITIES['auth'])
+        self.assertIn('claim-shape-holds',
+                      self.client.get('/').data.decode())
 
     def test_vdi_console_proxy_follows_kerbside_config(self):
         # Issue 4003: the /vdiconsoleproxy endpoint 404s when
