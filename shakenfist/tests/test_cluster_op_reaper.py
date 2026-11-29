@@ -10,7 +10,10 @@ from unittest import mock
 from prometheus_client import REGISTRY
 
 from shakenfist.config import config
+from shakenfist.constants import NoSuchObject
 from shakenfist.daemons.cluster import scheduled_tasks
+from shakenfist.exceptions import DatabaseCallFailed
+from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import InvalidStateException
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.tests import base
@@ -162,6 +165,35 @@ class StuckJobReaperTestCase(base.ShakenFistTestCase):
         event_args = mock_op.add_event.call_args
         self.assertIn('exceeded', event_args[0][1])
         self.assertEqual(5, event_args.kwargs['extra']['attempts'])
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_rejection_of_an_unknown_operation_type_is_skipped(
+            self, mock_get_class):
+        # A row enqueued by a newer peer naming an operation type this
+        # node does not have, which an ordinary rolling upgrade
+        # produces. get_object_class() raises NoSuchObject, not
+        # KeyError, so the guard here caught nothing and the exception
+        # unwound the rest of the maintenance batch -- leaving this job
+        # due so the same row re-broke the batch every cycle.
+        mock_get_class.side_effect = NoSuchObject('from_the_future')
+
+        now = time.time()
+        self._add_row(
+            row_id=42, queue_name='q',
+            claimed_at=now - 3600.0, attempts=5,
+            payload={
+                'operation_type': 'from_the_future',
+                'operation_uuid': 'aaaa',
+            })
+
+        scheduled_tasks.reap_stuck_cluster_operation_jobs()
+
+        # The row is still rejected -- it is past max_attempts and
+        # nothing here can run it -- the pass just cannot event
+        # against an operation class it does not have.
+        self.assertEqual(1, self._rejected_delta())
+        self.assertEqual(0, len(self.mock_mariadb.work_queue_store))
 
     @mock.patch(
         'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
@@ -525,3 +557,150 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, fields['rows'])
         self.assertFalse(fields['more_available'])
         self.assertEqual(['a-queue'], fields['queues'])
+
+    def test_the_log_line_says_the_page_did_not_hold_everything(self):
+        # The False case above is the easy one. A backlog deeper than
+        # the page is the condition this pass exists for, and the log
+        # line is what says the count it reports is a floor.
+        with mock.patch.object(
+                scheduled_tasks, 'UNCLAIMED_REPORT_LIMIT', 2):
+            for row_id in range(1, 6):
+                self._add_row(row_id, age=400.0 + row_id)
+            mock_log = self._run()
+
+        fields = mock_log.with_fields.call_args[0][0]
+        self.assertEqual(2, fields['rows'])
+        self.assertTrue(fields['more_available'])
+
+    def _streak(self):
+        return REGISTRY.get_sample_value(
+            'cluster_sweep_work_list_failure_streak',
+            {'sweep': 'unclaimed_work_items',
+             'object_type': 'work_queue'}) or 0.0
+
+    def test_a_failed_read_does_not_report_a_drained_queue(self):
+        # The gauge is what docs/operator_guide/database.md tells
+        # operators to alert on, and zero is its "the queue is
+        # draining". A read which did not happen must not write that:
+        # a deep backlog is both what this exists to report and what
+        # makes the query slow or large enough to fail, so collapsing
+        # the two reports health at exactly the moment there is none.
+        self._add_row(1, age=5000.0)
+        self._run()
+        self.assertGreater(self._gauge(), 4999)
+        before = self._streak()
+
+        with mock.patch.object(
+                scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
+                return_value=None):
+            self._run()
+
+        self.assertGreater(self._gauge(), 4999)
+        self.assertEqual(before + 1, self._streak())
+
+    def test_the_tier_being_gone_does_not_report_a_drained_queue(self):
+        # The other shape a failed read arrives in: the retry budget in
+        # _grpc_call is spent and DatabaseUnavailable is raised rather
+        # than None returned. Either way it is a skipped pass, not an
+        # empty queue, and it must not unwind the maintenance batch.
+        self._add_row(1, age=5000.0)
+        self._run()
+        before = self._streak()
+
+        with mock.patch.object(
+                scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
+                side_effect=DatabaseUnavailable('gone')):
+            self._run()
+
+        self.assertGreater(self._gauge(), 4999)
+        self.assertEqual(before + 1, self._streak())
+
+    def test_a_successful_pass_clears_the_streak(self):
+        with mock.patch.object(
+                scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
+                return_value=None):
+            self._run()
+        self.assertGreater(self._streak(), 0)
+
+        self._run()
+
+        self.assertEqual(0, self._streak())
+
+    def test_demotion_stops_the_gauge_reporting_a_backlog(self):
+        # Only the elected node runs this pass, so a node which saw a
+        # backlog and then lost the lock would otherwise keep
+        # exporting that age forever, firing the "it keeps climbing"
+        # alert against work it is no longer doing. Zero rather than
+        # cleared because the gauge carries no labels, so there is no
+        # child series to drop -- see clear_unclaimed_metrics().
+        self._add_row(1, age=5000.0)
+        self._run()
+        self.assertGreater(self._gauge(), 4999)
+
+        scheduled_tasks.clear_unclaimed_metrics()
+
+        self.assertEqual(0, self._gauge())
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_an_operation_type_this_node_does_not_know_is_skipped(
+            self, mock_get_class):
+        # A row enqueued by a newer peer during a rolling upgrade.
+        # get_object_class() raises NoSuchObject, which is not a
+        # KeyError, so a guard written for KeyError let this unwind
+        # the whole maintenance batch and leave the job due -- the
+        # same row re-breaking the batch every cycle.
+        mock_get_class.side_effect = NoSuchObject('from_the_future')
+        self._add_row(1, age=301.0, payload={
+            'operation_type': 'from_the_future',
+            'operation_uuid': 'op-uuid',
+        })
+
+        self._run()
+
+        self.assertEqual(1, self._seen_delta())
+        self.assertGreater(self._gauge(), 300)
+        self.mock_events.assert_not_called()
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_one_rows_event_failing_does_not_drop_the_rest(
+            self, mock_get_class):
+        # from_db() and add_event_multi() both talk to the database, so
+        # a tier which goes away mid-page would otherwise drop every
+        # row after the first failure -- and, propagating, end the
+        # maintenance batch.
+        good = mock.MagicMock()
+        good.event_references.return_value = [('artifact_op', 'op-2')]
+        mock_get_class.return_value.from_db.side_effect = [
+            DatabaseUnavailable('gone'), good]
+        self._add_row(1, age=301.0, payload={
+            'operation_type': 'artifact_op', 'operation_uuid': 'op-1'})
+        self._add_row(2, age=302.0, payload={
+            'operation_type': 'artifact_op', 'operation_uuid': 'op-2'})
+
+        self._run()
+
+        # Oldest first, so row 2 is read first and row 1 is the one
+        # which fails; either way the pass reports the other.
+        self.assertEqual(1, self.mock_events.call_count)
+        self.assertEqual(2, self._seen_delta())
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_a_failing_event_write_does_not_drop_the_rest(
+            self, mock_get_class):
+        # The same for the write rather than the read, and for the
+        # non-retryable shape: DatabaseCallFailed subclasses
+        # DatabaseUnavailable, so both arrive at the same guard.
+        mock_get_class.return_value.from_db.return_value = mock.MagicMock()
+        self.mock_events.side_effect = [DatabaseCallFailed('boom'), None]
+        self._add_row(1, age=301.0, payload={
+            'operation_type': 'artifact_op', 'operation_uuid': 'op-1'})
+        self._add_row(2, age=302.0, payload={
+            'operation_type': 'artifact_op', 'operation_uuid': 'op-2'})
+
+        self._run()
+
+        self.assertEqual(2, self.mock_events.call_count)
+        self.assertEqual(2, self._seen_delta())

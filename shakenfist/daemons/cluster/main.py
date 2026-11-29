@@ -1258,6 +1258,28 @@ class Monitor(daemon.Daemon):
         scheduler.every(60).minutes.do(
             scheduled_tasks.publish_deleted_object_backlog)
 
+    # Every leader-only metric this daemon publishes, and the call
+    # which stops it publishing. They are listed in one place because
+    # the failure they share is invisible: a demoted node which keeps
+    # answering contradicts whichever node takes over, and an alert on
+    # a gauge nothing will ever write again fires forever against work
+    # this node is no longer doing. Each entry's own reasoning is in
+    # the function it names. A new leader-only gauge belongs here, and
+    # test_demotion_stops_publishing_every_leader_metric is what says
+    # so when it is forgotten.
+    LEADER_METRIC_RESETS = (
+        'clear_scheduler_capacity_metrics',
+        'clear_sweep_failure_metrics',
+        'clear_deleted_object_metrics',
+        'clear_namespace_key_health_metrics',
+        'clear_unclaimed_metrics',
+    )
+
+    def _stop_publishing_leader_metrics(self):
+        """Stop answering for the metrics only the leader publishes."""
+        for name in self.LEADER_METRIC_RESETS:
+            getattr(scheduled_tasks, name)()
+
     def _run_inner(self):
         last_defer_message = 0
 
@@ -1425,17 +1447,9 @@ class Monitor(daemon.Daemon):
                         'Cluster maintenance lock lost; re-entering election')
                     self.is_elected = False
 
-            # No longer the leader (lock lost, or shutting down). The
-            # capacity gauges describe cluster-wide singleton state, so
-            # stop publishing them rather than leaving this node
-            # contradicting whichever node takes over. The sweep failure
-            # streaks go the same way: only the leader sweeps, so a
-            # demoted node holding a non-zero streak would keep an alert
-            # firing against work it is no longer doing.
-            scheduled_tasks.clear_scheduler_capacity_metrics()
-            scheduled_tasks.clear_sweep_failure_metrics()
-            scheduled_tasks.clear_deleted_object_metrics()
-            scheduled_tasks.clear_namespace_key_health_metrics()
+            # No longer the leader (lock lost, or shutting down).
+            self._stop_publishing_leader_metrics()
+            scheduled_tasks.clear_unclaimed_metrics()
 
         # Stop being the cluster maintenance node if we were. Release
         # may raise LockNotHeld if our lease has lapsed -- swallow it,

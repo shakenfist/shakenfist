@@ -872,11 +872,12 @@
       "scheduled_at": "DOUBLE NOT NULL"
     },
     "indexes": {
-      "ix_work_queue_ready": "(queue_name, claimed_at, scheduled_at)"
+      "ix_work_queue_ready": "(queue_name, claimed_at, scheduled_at)",
+      "ix_work_queue_unclaimed": "(claimed_at, scheduled_at)"
     },
     "primary_key": [
       "id"
     ],
-    "version": 2
+    "version": 3
   }
 }

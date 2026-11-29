@@ -5,6 +5,7 @@ from typing import Any
 from typing import Callable
 from typing import NamedTuple
 from typing import Optional
+from typing import Union
 
 from prometheus_client import Counter
 from prometheus_client import Gauge
@@ -305,8 +306,8 @@ class WorkList(NamedTuple):
     tier_unavailable: bool
 
 
-def _record_sweep_read(sweep: str, object_type: ObjectType,
-                       uuids: Optional[list[str]],
+def _record_sweep_read(sweep: str, object_type: Union[ObjectType, str],
+                       uuids: Optional[list[Any]],
                        error: Optional[str]) -> None:
     """Account one work-list read against the failure streak gauge.
 
@@ -315,6 +316,12 @@ def _record_sweep_read(sweep: str, object_type: ObjectType,
     retries on its behalf (#3638), so the streak is the only signal an
     operator gets. A successful read clears the streak for that label
     set; a failed one increments it and says so in the log.
+
+    ``object_type`` is the second half of the label set, which names
+    *which* work list rather than necessarily an SF object type: the
+    unclaimed-work-item pass reads work_queue rows, which no object
+    type describes. A plain string is accepted for those, and
+    ObjectType is a str enum, so both stringify to the label.
     """
     key = (sweep, str(object_type))
 
@@ -337,9 +344,9 @@ def _record_sweep_read(sweep: str, object_type: ObjectType,
             sweep=sweep, object_type=str(object_type)).set(0)
 
 
-def _sweep_read(sweep: str, object_type: ObjectType,
+def _sweep_read(sweep: str, object_type: Union[ObjectType, str],
                 read: Callable[[], Any],
-                uuids_of: Callable[[Any], Optional[list[str]]]
+                uuids_of: Callable[[Any], Optional[list[Any]]]
                 ) -> tuple[Any, bool]:
     """Run one sweep's work-list read, with its failures accounted for.
 
@@ -481,6 +488,37 @@ def clear_sweep_failure_metrics() -> None:
     _SWEEP_FAILURE_STREAK.clear()
     ZOMBIE_LIVENESS_FAILURE_STREAK.clear()
     _ZOMBIE_LIVENESS_STREAK.clear()
+
+
+def clear_unclaimed_metrics() -> None:
+    """Drop the unclaimed-work-item gauge when this node is demoted.
+
+    Only the elected cluster maintainer runs
+    ``report_unclaimed_cluster_operation_jobs()``, so a node which saw
+    a two hour backlog and then lost the lock would otherwise keep
+    exporting that age forever -- nothing on that node will ever run
+    the publishing code again, and the "the value keeps climbing"
+    alert the operator guide recommends would fire indefinitely
+    against work it is no longer doing. The newly elected node
+    repopulates on its first pass. This is the same reasoning as
+    ``clear_deleted_object_metrics()``.
+
+    Set to zero rather than cleared, which is the opposite of what the
+    four gauges beside it do, because this one carries no labels.
+    ``clear()`` drops a labelled gauge's child series, so a demoted
+    node stops answering for them entirely; an unlabelled gauge has no
+    children and prometheus_client creates it at zero on import, so
+    there is nothing to drop and ``clear()`` is a no-op. Zero is
+    therefore not a claim this node invents: it is what every node
+    which has never held the lock has been exporting all along, which
+    is why an alert on this gauge has to be a ``max()`` across nodes
+    whatever we do here. Joining them is the most a demoted node can
+    honestly say.
+
+    UNCLAIMED_SEEN is deliberately left alone: it is a counter, so it
+    is monotonic and aggregates correctly across nodes.
+    """
+    UNCLAIMED_OLDEST.set(0)
 
 
 def clear_deleted_object_metrics() -> None:
@@ -864,8 +902,23 @@ def report_unclaimed_cluster_operation_jobs():
     if threshold <= 0:
         return
 
-    rows, more_available = mariadb.list_unclaimed_work_queue_rows(
-        threshold, UNCLAIMED_REPORT_LIMIT)
+    # A failed read is not a drained queue. The gauge below is what
+    # docs/operator_guide/database.md tells operators to alert on, so
+    # writing its zero for a read which did not happen reports health
+    # at exactly the moment there is none -- and a deep backlog, the
+    # condition this pass exists to report, is also what makes the
+    # query slow or large enough to fail. The read goes against the
+    # same failure streak as every other sweep in this module, and the
+    # gauge is left holding whatever the last successful pass saw.
+    page, _ = _sweep_read(
+        'unclaimed_work_items', 'work_queue',
+        lambda: mariadb.list_unclaimed_work_queue_rows(
+            threshold, UNCLAIMED_REPORT_LIMIT),
+        lambda read: read[0])
+    if page is None:
+        return
+
+    rows, more_available = page
     if not rows:
         UNCLAIMED_OLDEST.set(0)
         return
@@ -904,26 +957,45 @@ def report_unclaimed_cluster_operation_jobs():
 
         if not op_type or not op_uuid:
             continue
+
+        # One row's event failing must not take the rest of the page
+        # with it. from_db() and add_event_multi() both talk to the
+        # database, so a tier which goes away mid-page would otherwise
+        # drop every row after the first failure -- and, because this
+        # propagates to _run_due_scheduled_jobs()'s caller, end the
+        # whole maintenance batch and leave this job due, so the same
+        # row re-breaks the batch every cycle. NoSuchObject is the
+        # rolling-upgrade case: a row enqueued by a newer peer naming
+        # an operation type this node does not have. It is not a
+        # KeyError, which is what get_object_class() does not raise.
         try:
             cls = get_object_class(op_type)
-        except KeyError:
-            continue
-        op = cls.from_db(op_uuid, suppress_failure_audit=True)
-        if op is None:
-            continue
+            op = cls.from_db(op_uuid, suppress_failure_audit=True)
+            if op is None:
+                continue
 
-        # Against the operation and everything it targets: the
-        # operation is swept once it goes terminal, and the artifact or
-        # instance a client is awaiting is where this will be looked
-        # for.
-        eventlog.add_event_multi(
-            EVENT_TYPE_AUDIT, op.event_references(),
-            'work item has not been claimed by any worker',
-            extra={
-                'queue_name': row['queue_name'],
-                'age_seconds': age,
-                'threshold': threshold,
-            })
+            # Against the operation and everything it targets: the
+            # operation is swept once it goes terminal, and the
+            # artifact or instance a client is awaiting is where this
+            # will be looked for.
+            eventlog.add_event_multi(
+                EVENT_TYPE_AUDIT, op.event_references(),
+                'work item has not been claimed by any worker',
+                extra={
+                    'queue_name': row['queue_name'],
+                    'age_seconds': age,
+                    'threshold': threshold,
+                })
+        except NoSuchObject:
+            continue
+        except DatabaseUnavailable as e:
+            # DatabaseCallFailed subclasses this, so both the tier
+            # being gone and the tier answering with a failure arrive
+            # here.
+            LOG.with_fields(fields).warning(
+                f'Could not event an unclaimed work item, so the rest of '
+                f'the page is reported without it: {e}')
+            continue
 
 
 @util_general.recorded_method
@@ -989,7 +1061,13 @@ def reap_stuck_cluster_operation_jobs():
                 continue
             try:
                 cls = get_object_class(op_type)
-            except KeyError:
+            except NoSuchObject:
+                # A row enqueued by a newer peer naming an operation
+                # type this node does not have, which a rolling
+                # upgrade produces. get_object_class() raises
+                # NoSuchObject, not KeyError, so the guard this
+                # replaces never caught anything and the exception
+                # unwound the whole maintenance batch instead.
                 continue
             op = cls.from_db(op_uuid)
             if op is None:

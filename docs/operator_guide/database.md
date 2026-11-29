@@ -1173,6 +1173,17 @@ act on here.
   condition from a deep but moving backlog. The per-queue
   `processing`/`queued`/`deferred` counts the cluster daemon logs at
   debug every minute are what tell the two apart.
+
+  Because zero is a claim that the queue is draining, the pass only
+  ever writes it after a read which succeeded. A pass which could not
+  read the list leaves the gauge holding what the last successful pass
+  saw and counts itself into
+  `cluster_sweep_work_list_failure_streak{sweep="unclaimed_work_items"}`,
+  so an unreadable tier shows up as a rising streak rather than as a
+  drained queue. Only the elected cluster node runs this pass, so
+  alert on the maximum across nodes: every other node reports zero,
+  and a node which loses the lock returns to zero rather than holding
+  the last age it saw.
 - **`cluster_op_unclaimed_total`** — a counter of rows as they cross
   the threshold.
 

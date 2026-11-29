@@ -5,6 +5,7 @@ import functools
 import json
 import os
 import socket
+import stat
 import threading
 import time
 from uuid import UUID
@@ -1181,11 +1182,13 @@ class SideChannelExecutorJob(SideChannelJob):
             self.log.debug(f'... wrote {len(d)} bytes to partial blob')
         else:
             # The agent fstat()s the file it opened and sends that stat
-            # before the first chunk, so a complete transfer delivers
-            # exactly stat_result['size'] bytes. Nothing downstream can
-            # tell whether it did: the terminating chunk is empty
-            # whether the agent sent the whole file, part of it, or
-            # none of it. Without this comparison a short transfer
+            # before the first chunk, so for a regular file a complete
+            # transfer delivers exactly stat_result['size'] bytes --
+            # see the S_ISREG gate below for why that qualification
+            # matters. Nothing downstream can tell whether it did: the
+            # terminating chunk is empty whether the agent sent the
+            # whole file, part of it, or none of it. Without this
+            # comparison a short transfer
             # registers a blob whose own recorded stat_result claims
             # the size the file had, and a transfer which delivered
             # nothing at all answers with a stat_result and no
@@ -1204,6 +1207,7 @@ class SideChannelExecutorJob(SideChannelJob):
             # asked for.
             transferred = self._blob_partial_file.tell()
             expected = (self._stat_result or {}).get('size')
+            mode = (self._stat_result or {}).get('mode')
 
             if expected is None:
                 self.log.with_fields({
@@ -1214,7 +1218,43 @@ class SideChannelExecutorJob(SideChannelJob):
                     f'agent sent no stat for {self._agent_path_for_get}, '
                     f'so the transfer cannot be verified')
 
-            if transferred != expected:
+            if not mode:
+                # A real st_mode always carries file type bits, so a
+                # zero or absent mode is a stat we cannot interpret
+                # rather than one describing a file of no type. Refuse
+                # it rather than skipping the comparison below, which
+                # would quietly restore the behaviour this check
+                # exists to remove.
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'expected': expected,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer carried no file mode')
+                raise GetException(
+                    f'agent sent no file mode for '
+                    f'{self._agent_path_for_get}, so the transfer cannot '
+                    f'be verified')
+
+            # st_size only predicts how many bytes a read produces for
+            # a regular file. A FIFO, a character device and anything
+            # under /proc or /sys stat at zero while delivering
+            # content, so comparing would turn `agent/get
+            # /proc/meminfo` -- which worked, and which neither the API
+            # nor the operator guide restricts -- into a terminal
+            # error. For those the transfer is registered as it was
+            # before this check existed, and the log line says the
+            # size was not verified rather than leaving a reader to
+            # infer that it was.
+            if not stat.S_ISREG(mode):
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'stat_size': expected,
+                    'mode': mode,
+                    'path': self._agent_path_for_get
+                }).info('Agent file transfer is not a regular file, so its '
+                        'delivered size cannot be checked against its stat')
+
+            elif transferred != expected:
                 self.log.with_fields({
                     'transferred': transferred,
                     'expected': expected,

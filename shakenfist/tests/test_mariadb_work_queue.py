@@ -919,6 +919,8 @@ class WorkQueueListUnclaimedTestCase(base.ShakenFistTestCase):
         self.assertTrue(more)
 
     def test_a_zero_limit_asks_the_database_nothing(self):
+        # And answers an empty page rather than a failed read: nothing
+        # was asked, so nothing failed.
         self.assertEqual(
             ([], False),
             mariadb._direct_work_queue_list_unclaimed(300.0, 0))
@@ -946,16 +948,19 @@ class WorkQueueListUnclaimedTestCase(base.ShakenFistTestCase):
         self.assertIn('LIMIT 21', compiled)
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_a_database_error_reports_nothing(self, mock_get_engine):
+    def test_a_database_error_is_a_failed_read_not_an_empty_page(
+            self, mock_get_engine):
         mock_engine, mock_conn = _make_mock_engine()
         mock_conn.execute.side_effect = OperationalError(
             'SELECT 1', {}, Exception('boom'))
         mock_get_engine.return_value = mock_engine
 
-        # A reporting pass which runs again a minute later has no
-        # business raising into the cluster daemon's task loop.
-        self.assertEqual(
-            ([], False),
+        # None, not ([], False). The caller publishes the oldest age as
+        # a gauge operators alert on, so an empty page for a read which
+        # did not happen writes a reassuring zero at the moment the
+        # tier could not answer -- and a deep backlog, which is what
+        # this reports, is also what makes the query fail.
+        self.assertIsNone(
             mariadb._direct_work_queue_list_unclaimed(300.0, 20))
 
 
@@ -980,11 +985,10 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
             rows)
         self.assertTrue(more)
 
-    def test_an_sf_database_which_cannot_answer_reports_nothing(self):
-        # Including one too old to implement the call, which answers
-        # UNIMPLEMENTED. Saying nothing is the right answer for a
-        # reporting pass mid-upgrade; raising would stop the cluster
-        # daemon's task loop.
+    def test_an_sf_database_too_old_to_answer_reports_nothing(self):
+        # UNIMPLEMENTED is the one status which reads as an empty page:
+        # mid rolling-upgrade that genuinely is all this pass can say,
+        # and raising would stop the cluster daemon's task loop.
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
                            side_effect=FakeRpcError(
@@ -992,3 +996,41 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
             self.assertEqual(
                 ([], False),
                 mariadb._grpc_work_queue_list_unclaimed(300.0, 20))
+
+    def test_any_other_status_is_a_failed_read(self):
+        # _grpc_call turns everything but UNIMPLEMENTED into
+        # DatabaseUnavailable or DatabaseCallFailed, so this arm is
+        # defensive -- but a status we cannot read must not borrow the
+        # mixed-version answer and report a drained queue.
+        for code in (grpc.StatusCode.UNAVAILABLE,
+                     grpc.StatusCode.RESOURCE_EXHAUSTED,
+                     grpc.StatusCode.INTERNAL):
+            with mock.patch('shakenfist.mariadb._get_database_stub'), \
+                    mock.patch('shakenfist.mariadb._grpc_call',
+                               side_effect=FakeRpcError(code)):
+                self.assertIsNone(
+                    mariadb._grpc_work_queue_list_unclaimed(300.0, 20),
+                    f'{code} was reported as an empty queue')
+
+    def test_a_non_retryable_call_failure_is_a_failed_read(self):
+        # The INTERNAL the servicer sets for an unexpected exception
+        # arrives here as DatabaseCallFailed, not as an RpcError.
+        with mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch(
+                    'shakenfist.mariadb._grpc_call',
+                    side_effect=exceptions.DatabaseCallFailed('boom')):
+            self.assertIsNone(
+                mariadb._grpc_work_queue_list_unclaimed(300.0, 20))
+
+    def test_the_tier_being_gone_reaches_the_caller(self):
+        # DatabaseUnavailable is deliberately not a grpc.RpcError, so
+        # it propagates: the caller counts it against its failure
+        # streak, which is the only signal an operator gets for a pass
+        # which has quietly stopped reporting.
+        with mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch(
+                    'shakenfist.mariadb._grpc_call',
+                    side_effect=exceptions.DatabaseUnavailable('gone')):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._grpc_work_queue_list_unclaimed, 300.0, 20)

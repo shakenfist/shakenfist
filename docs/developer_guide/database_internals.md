@@ -772,6 +772,28 @@ old etcd two-prefix (`/sf/queue/`, `/sf/processing/`) design. Dequeue
 uses `SELECT ... FOR UPDATE SKIP LOCKED` so concurrent workers
 either claim distinct rows or one gets nothing.
 
+It carries two indexes, because dequeue and the reapers ask opposite
+questions. `ix_work_queue_ready` on `(queue_name, claimed_at,
+scheduled_at)` serves dequeue, which always names the queues it
+drains. The reaper queries name no queue at all -- the unclaimed
+report deliberately asks across every queue, because a queue nobody
+enumerates is exactly the one nothing is draining -- so they cannot
+seek on that index's leading column. `ix_work_queue_unclaimed` on
+`(claimed_at, scheduled_at)` is theirs: NULLs are indexed, so
+`claimed_at IS NULL` is a seekable range for the unclaimed report and
+`claimed_at <= cutoff` is one for the stuck-row reaper, and
+`scheduled_at` beneath it satisfies the unclaimed query's `ORDER BY`
+so its `LIMIT` stops after a page of index entries instead of after
+sorting the table. Without it both queries were `ALL` plans with a
+filesort: measured on MariaDB 10.11, the unclaimed query took 17.5ms
+at 125k rows and 2.5-4.3 **seconds** at 654k -- once the filesort
+spills to disk the cost stops being linear in the depth -- against
+0.3ms seeking at either size. That pass runs every minute and is
+heaviest exactly when the backlog it reports on is deep. The write
+side costs roughly 7.5us per claim, because the claim `UPDATE` moves
+this index's entry. `test_mariadb_work_queue_schema_live.py` pins both
+plans against a real server.
+
 Creating a cluster operation is atomic: the `CreateAndEnqueueCluster`
 gRPC RPC writes the `cluster_operations` row, the `object_states`
 row, and the `work_queue` row in a single MariaDB transaction.

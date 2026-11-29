@@ -3,6 +3,7 @@
 import functools
 import os
 import shutil
+import stat
 import tempfile
 import time
 from unittest import mock
@@ -2289,12 +2290,15 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         self.blob_uuid = str(uuid4())
         self.partial = os.path.join(self.blob_dir, self.blob_uuid) + '.partial'
 
-    def _make_executor(self, written, stat_size):
+    def _make_executor(self, written, stat_size, mode=0o100640):
         """An executor part way through a get-file transfer.
 
         ``written`` bytes are already in the partial file, and the
         agent's stat claimed ``stat_size`` -- None for a transfer
-        which never carried a stat at all.
+        which never carried a stat at all. ``mode`` defaults to a
+        regular file; pass a FIFO or character device mode for the
+        paths whose stat size does not predict their content, or 0 for
+        a stat we cannot interpret.
         """
         job = sidechannel.SideChannelExecutorJob.__new__(
             sidechannel.SideChannelExecutorJob)
@@ -2316,7 +2320,8 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         if written:
             job._blob_partial_file.write(b'x' * written)
         job._stat_result = (
-            None if stat_size is None else {'mode': 33152, 'size': stat_size})
+            None if stat_size is None
+            else {'mode': mode, 'size': stat_size})
 
         job._send_replies_single_envelope = mock.MagicMock()
         return job
@@ -2400,6 +2405,63 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         self.assertEqual('a-fetched-blob', result['content_blob'])
         self.assertEqual(567, result['stat_result']['size'])
         self.assertTrue(job.ready)
+
+    def test_a_fifo_which_delivers_content_is_not_a_failure(self):
+        """st_size only predicts a read's length for a regular file. A
+        FIFO, a character device and anything under /proc or /sys stat
+        at zero while delivering content, so comparing would turn
+        `agent/get /proc/meminfo` -- which worked, and which neither
+        the API nor the operator guide restricts -- into a terminal
+        error."""
+        job = self._make_executor(
+            written=2048, stat_size=0, mode=stat.S_IFIFO | 0o640)
+        registered = mock.MagicMock()
+        registered.uuid = 'a-fetched-blob'
+
+        with mock.patch.object(sidechannel.blob.Blob, 'new',
+                               return_value=registered) as blob_new, \
+                mock.patch.object(sidechannel, 'add_event_multi'):
+            job._handle_file_chunk(mock.MagicMock(), self._termination(2048))
+
+        blob_new.assert_called_once()
+        result = job.agentop.add_result.call_args[0][1]
+        self.assertEqual('a-fetched-blob', result['content_blob'])
+        self.assertTrue(job.ready)
+
+    def test_a_proc_file_is_fetched_and_said_to_be_unverified(self):
+        """And the log says the size was not checked, rather than
+        leaving a reader to assume that it was."""
+        job = self._make_executor(
+            written=1234, stat_size=0, mode=stat.S_IFCHR | 0o444)
+
+        with mock.patch.object(sidechannel.blob.Blob, 'new'), \
+                mock.patch.object(sidechannel, 'add_event_multi'):
+            job._handle_file_chunk(mock.MagicMock(), self._termination(1234))
+
+        said = ' '.join(
+            str(c) for c in job.log.with_fields.return_value.info.call_args_list)
+        self.assertIn('not a regular file', said)
+
+    def test_a_regular_file_is_still_compared(self):
+        """The control for the two above: the gate is on the file type,
+        not a blanket exemption."""
+        job = self._make_executor(
+            written=100, stat_size=567, mode=stat.S_IFREG | 0o640)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+        self.assertIn('100 of 567 bytes', str(e))
+
+    def test_a_stat_with_no_file_mode_fails_the_operation(self):
+        """A real st_mode always carries file type bits, so a zero mode
+        is a stat we cannot interpret rather than one describing a file
+        of no type. Refusing it is what stops "cannot tell" quietly
+        becoming "do not check"."""
+        job = self._make_executor(written=100, stat_size=567, mode=0)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+        self.assertIn('no file mode', str(e))
 
     def test_a_genuinely_empty_file_registers_no_blob(self):
         """Both ends agree the file is empty, which is not a failure --

@@ -16,6 +16,7 @@ from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import final_object_states
 from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
 from shakenfist.constants import get_object_class
+from shakenfist.daemons.cluster import main as cluster_main
 from shakenfist.daemons.cluster import scheduled_tasks as st
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import HardDeleteBatchUnavailable
@@ -4316,3 +4317,39 @@ class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):
         self.assertIn('Processed 2 items from per-instance queue', messages)
         for message in messages:
             self.assertNotIn('per-blob', message)
+
+
+class LeaderMetricDemotionTestCase(base.ShakenFistTestCase):
+    """Losing the lock has to stop every leader-only metric.
+
+    Each ``clear_*`` function had a unit test calling it directly, but
+    nothing checked that the demotion path calls it -- so the fifth one
+    could be written, tested and never wired up, and the only symptom
+    would be an alert firing forever on a node which is not the leader.
+    """
+
+    def test_demotion_stops_publishing_every_leader_metric(self):
+        monitor = cluster_main.Monitor.__new__(cluster_main.Monitor)
+
+        with mock.patch.object(cluster_main, 'scheduled_tasks') as mock_st:
+            monitor._stop_publishing_leader_metrics()
+
+        called = sorted(
+            name for name, _args, _kwargs in mock_st.mock_calls
+            if name.startswith('clear_'))
+        self.assertEqual(
+            sorted(cluster_main.Monitor.LEADER_METRIC_RESETS), called)
+
+    def test_every_leader_only_clear_is_on_the_demotion_path(self):
+        # The list is only as good as its completeness, and the thing
+        # which goes wrong is forgetting to add to it. Every
+        # clear_*_metrics() scheduled_tasks exports describes
+        # leader-only publishing, so the two sets have to match: a new
+        # one which is not on the demotion path fails here rather than
+        # in production six months later.
+        exported = {
+            name for name in dir(st)
+            if name.startswith('clear_') and callable(getattr(st, name))}
+
+        self.assertEqual(
+            exported, set(cluster_main.Monitor.LEADER_METRIC_RESETS))

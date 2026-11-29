@@ -127,6 +127,16 @@ The failure is terminal rather than retried: the retry path is for an
 attempt which stalled, not one which failed, so a caller which still
 wants the file asks again.
 
+The comparison applies to regular files only. `st_size` predicts how
+many bytes a read produces for a regular file and for nothing else: a
+FIFO, a character device, and anything under `/proc` or `/sys` stats
+at zero while delivering content. Those paths are still fetched, and
+the sidechannel daemon logs that it could not check the delivered size
+against the stat rather than leaving a reader to assume it did. The
+blob's recorded stat is then the agent's real one, so for such a path
+it describes the file's type and permissions but not the length of the
+content stored beside it.
+
 *Which* budget expired an operation is the `expiry_reason` field on
 the operation's external view: `deadline` for the wall clock,
 `progress` for the progress timeout, and null while the operation has
