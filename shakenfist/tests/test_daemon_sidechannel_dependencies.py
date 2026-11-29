@@ -502,6 +502,27 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
                     sidechannel.DEPENDENCY_UNREADABLE,
                     sidechannel.DEPENDENCY_NONZERO_EXIT}))
 
+    def test_an_outcome_is_not_cached_before_the_dependency_is_terminal(self):
+        # The invariant the docstring asserts of its caller, checked at
+        # the write. A verdict remembered before the dependency finished
+        # is remembered for the rest of the dispatcher generation, which
+        # makes it the worse of the two caches to populate early.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        self.daemon.terminal_dependency_cache.clear()
+
+        self.assertEqual(
+            sidechannel.OUTCOME_SUCCEEDED,
+            self.daemon._dependency_outcome(edge))
+        self.assertEqual({}, self.daemon.dependency_success_cache)
+
+        # And with the state read having established terminal, which is
+        # what the walk itself always does first, it is remembered.
+        agentop = self._agentop(depends_on=[edge])
+        self.daemon._dependencies_met(self.inst, agentop)
+        self.assertEqual({str(dep_op.uuid): sidechannel.OUTCOME_SUCCEEDED},
+                         self.daemon.dependency_success_cache)
+
     def test_a_result_with_no_return_code_satisfies_require_success(self):
         # A file transfer records a stat and a blob rather than an exit
         # code, and an operation which reached complete has done what

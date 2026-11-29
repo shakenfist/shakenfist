@@ -2230,6 +2230,13 @@ class Monitor(daemon.Daemon):
         without that, an operation held by a second edge would re-read
         this one on every pass.
         """
+        # Keyed on the uuid alone, which is correct only while
+        # VALID_DEPENDENCY_OPERATIONS admits exactly one op_type, for
+        # the reason _dependency_state()'s key says so there. The
+        # mixed-type edges of issue #4824 would make this key ambiguous
+        # too, and this cache is the worse of the two to get wrong: a
+        # wrong terminal state is re-read next generation, where a
+        # wrong outcome is remembered for the life of this one.
         op_uuid = str(dep['op_uuid'])
 
         cached = self.dependency_success_cache.get(op_uuid)
@@ -2248,9 +2255,21 @@ class Monitor(daemon.Daemon):
             for result in attrs.results.values()
             if isinstance(result, dict))
         outcome = OUTCOME_SUCCEEDED if succeeded else OUTCOME_NONZERO
-        self._remember_capped(
-            self.dependency_success_cache, op_uuid, outcome,
-            TERMINAL_DEPENDENCY_CACHE_SIZE)
+
+        # Cached only once the state read has established that the
+        # dependency is terminal, which is checked here rather than
+        # assumed of the caller. The docstring's safety argument is that
+        # a terminal operation's results cannot change again; the
+        # argument is sound and the write used to make it unconditional,
+        # so a caller which asked before the dependency finished -- a
+        # require_success variant on runs_after, or #4824's mixed-type
+        # edges -- would have had a premature verdict remembered for the
+        # rest of the generation. Its twin caches terminal states only,
+        # for the same reason.
+        if op_uuid in self.terminal_dependency_cache:
+            self._remember_capped(
+                self.dependency_success_cache, op_uuid, outcome,
+                TERMINAL_DEPENDENCY_CACHE_SIZE)
         return outcome
 
     def _remember_capped(self, cache, key, value, limit):
