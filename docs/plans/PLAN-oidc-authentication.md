@@ -1446,7 +1446,7 @@ not land anywhere else.
 | 7. Interactive CLI flows, the credential set and the token cache | client-python | [PLAN-oidc-authentication-phase-07-client-flows.md](https://github.com/shakenfist/client-python/blob/9fa1ff244970fed548dfefe5142a7a516f48abc3/docs/plans/PLAN-oidc-authentication-phase-07-client-flows.md) (in shakenfist/client-python) | Complete | client-python `9fa1ff2449` (#456) |
 | 8. Worked operator examples for Keycloak and Authentik | shakenfist | [PLAN-oidc-authentication-phase-08-worked-examples.md](PLAN-oidc-authentication-phase-08-worked-examples.md) | Complete | `25c09b60ae` (#5028) |
 | 9. Functional coverage against a real provider | shakenfist, actions | [PLAN-oidc-authentication-phase-09-functional-idp.md](PLAN-oidc-authentication-phase-09-functional-idp.md) | Complete | shakenfist `d8af94878a` (#5103), `d483e3bce8` (#5118); actions `e7778e2aa7` (#271). The second shakenfist pull request installs the Docker client the provider script needs, which the lane's first real run found missing -- it is phase 9's own code and so is in phase 10's audit baseline |
-| 10. Push audit | shakenfist | PLAN-oidc-authentication-phase-10-push-audit.md | Not started | — |
+| 10. Push audit | shakenfist | [PLAN-oidc-authentication-phase-10-push-audit.md](PLAN-oidc-authentication-phase-10-push-audit.md) | In progress | — |
 
 The `Merged` column records what put each phase on `develop`:
 the merge commit of its pull request, or an explicit
@@ -1735,12 +1735,26 @@ So the human login path gains its first real-provider
 coverage here and still has no merge-gating functional test,
 which phase 10 should record.
 
-**Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over the
-accumulated diff of every phase in this plan against
-`develop`, not the last phase's diff alone. Findings land as
-their own pull request, and the plan is not complete until
-each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.
+**Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over every
+phase of this plan that landed. This section used to ask for
+"the accumulated diff of every phase in this plan against
+`develop`", which is superseded: `PUSH-AUDIT.md` gained a
+*What `$RANGE` means* section on 2026-09-13 (`f445a9d31e`)
+which rules that union out in terms, because by the time
+this phase runs every phase has merged, `develop...HEAD` is
+empty, and no single range is the union of eleven merges.
+The range comes from the Execution table's `Merged` column
+instead, one pass per recorded merge, findings pooled.
+Phase 10's own plan carries the resulting baseline as its
+D1, and its D2 decides the question this table makes
+unavoidable: phases 1 and 2 are `Superseded` rows pointing
+at `auth-federation`'s phase 3 merges, and that plan was
+retired without ever having a push-audit row, so nothing
+has audited the verification half of the relying party and
+nothing else ever will. Findings land as their own pull
+request, and the plan is not complete until each is
+resolved or declined in writing here. If the audit finds
+nothing, that is recorded in one sentence.
 
 ## Agent guidance
 

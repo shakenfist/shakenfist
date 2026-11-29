@@ -1,0 +1,592 @@
+# OIDC authentication phase 10: push audit
+
+## Prompt
+
+Michael asked for the next phase of the OIDC authentication plan to be
+planned. Phase 9 was merged but six of its thirteen done-criteria waited
+on a `workflow_dispatch` of the weekly cluster lanes, which no pull
+request can run, so he chose to dispatch first and plan afterwards
+rather than planning over an unproven phase. Phase 10 is the plan's last
+row: it runs `PUSH-AUDIT.md` over every phase that landed and records
+what it finds.
+
+## Planning effort
+
+**High.** Not because the work is hard to describe -- the runbook is
+written -- but because the whole value of the phase is in the baseline,
+and this plan's baseline is contested in a way no previous audit's was.
+Two of its eleven rows are marked `Superseded` and point at another
+plan's merges, that other plan never ran a push audit, and those two
+rows carry 45% of the diff. Getting the range list wrong either wastes
+the phase on code two reviews have already read, or leaves the
+verification half of a relying party permanently unaudited. The
+judgement is in D2, and it is the first gate of the back brief.
+
+## Scope
+
+**In scope.**
+
+* Running `PUSH-AUDIT.md`'s wave 1 and wave 2 over the ranges D1 names,
+  one pass per range, findings pooled -- including the two
+  `client-python` ranges, which cannot be cited to an audit there because
+  that repository has no `PUSH-AUDIT.md` (F6), and the one
+  `shakenfist/actions` range, which has a runbook but did not run it
+  (F7).
+* The cross-phase lens: the questions only answerable with every phase
+  in front of you, which is what this phase exists for.
+* Recording the findings, grading them, and filing the advisory ones.
+* Closing out phase 9, which is this plan's first commit (D9).
+
+**Out of scope.**
+
+* **Fixing the findings.** The `implement-phase` skill's push-audit
+  section is explicit: findings are fixed in a follow-up pull request
+  after the audit merges, and that pull request is what marks the plan
+  `Complete`. This phase's pull request records the audit and leaves the
+  plan `In progress` (D8).
+* **Problems that predate the plan.** They are issues, not findings.
+* **The thirty-eight non-phase merges** that touch this plan's files.
+  D3 declines them and says why.
+* **Phase 5**, abandoned, and phases 1 and 2's *plan* files, which
+  belong to the retired `auth-federation` plan. D2 takes their code and
+  not their planning.
+* **Re-auditing the documentation this plan did not write.**
+  `docs/operator_guide/authentication.md` is touched by eight of the ten
+  code-bearing ranges and by a further eight merges outside them; only
+  the plan's own lines are in scope.
+
+## What the survey found
+
+Nine findings. The master plan's phase 10 section is four sentences
+long, and one of them is wrong in a way that would have invalidated the
+phase.
+
+### F1 -- the master plan asks for a range `git` cannot express, and the rule that forbids it postdates the ask
+
+The phase 10 section says the audit runs over *"the accumulated diff of
+every phase in this plan against `develop`, not the last phase's diff
+alone"*. That instruction cannot be followed. Every phase has merged, so
+`develop...HEAD` is empty, and there is no single range that is the union
+of eleven merges.
+
+`PUSH-AUDIT.md` gained a *What `$RANGE` means* section on 2026-09-13
+(`f445a9d31e`, *Teach the audit runbook to read the Merged column*) which
+rules the union out in terms: ranges come from the plan's `Merged`
+column, one pass per recorded merge, pooled, and *"a plan with four
+merges gets four passes, not one pass over a union that git cannot
+express"*. The master plan's sentence predates that rule, so it is stale
+rather than wrong-headed. **Corrected at source** in this phase's
+planning commit; the section now points at the rule and at D1.
+
+The same section's second half is sound and is kept: findings land as
+their own pull request, and the plan is not complete until each is
+resolved or declined in writing.
+
+### F2 -- every hash in the `Merged` column resolves, and all eleven are ancestors of `develop`
+
+Checked with `git cat-file -e <sha>^{commit}` and
+`git merge-base --is-ancestor <sha> origin/develop` for all eleven
+in-repository hashes, plus the two in `client-python` and the one in
+`shakenfist/actions` in their own checkouts. All fourteen resolve; the
+eleven in this repository are ancestors of `develop`.
+
+This check is here because it has failed before. The
+`agent-operation-dependencies` phase 6 audit found four of its own
+transcribed hashes unresolvable at execution time, which made the
+baseline the phase existed to get right unusable. So the hashes in D1
+were resolved from the file, not retyped from the pull request list.
+
+### F3 -- `auth-federation` never ran a push audit, so phases 1 and 2 have never been audited by anything
+
+The Execution table records phases 1 and 2 as `Superseded`, landing as
+`PLAN-auth-federation.md` phase 3's steps. That plan has been retired;
+read at the commit its link pins (`6ba39f69f4`), its Execution table has
+seven rows -- glossary, key objects, exchange, docs, OIDC plan refresh,
+secret types, leak detection -- and **no push-audit row at all**, with
+rows 6 and 7 `Not started`.
+
+`PUSH-AUDIT.md` allows a range to be *cited* rather than read when it
+"is audited there, as part of the pull request that lands it". There is
+no audit to cite. So the three merges behind phases 1 and 2 --
+`72187d2ff` (#3556), `c64269e63` (#3625), `1e7a167ea` (#3641), together
+19,837 insertions across 138 files -- have never been read by a push
+audit, and if this phase declines them, nothing ever will. That is D2.
+
+### F4 -- only one of the eleven in-repository ranges is plan-file-only
+
+| Range | Date | Files | Non-plan | Insertions |
+|-------|------|-------|----------|------------|
+| `2bbe472eff` (#4831, phase 0) | 2026-11-07 | 3 | **0** | 2,012 |
+| `72187d2ff` (#3556, phase 1) | 2026-08-02 | 53 | 49 | 5,223 |
+| `c64269e63` (#3625, phases 1, 2) | 2026-08-06 | 57 | 54 | 12,380 |
+| `1e7a167ea` (#3641, phase 2) | 2026-08-08 | 28 | 27 | 2,234 |
+| `d884dd56c1` (#4891, phase 3) | 2026-11-12 | 33 | 30 | 5,705 |
+| `666cff3d9a` (#4913, phase 4) | 2026-11-14 | 30 | 26 | 4,391 |
+| `e37a8f8931` (#4975, phase 6) | 2026-11-18 | 13 | 10 | 1,375 |
+| `683b591c6b` (#4979, phase 6) | 2026-11-18 | 9 | 8 | 365 |
+| `25c09b60ae` (#5028, phase 8) | 2026-11-22 | 25 | 22 | 4,854 |
+| `d8af94878a` (#5103, phase 9) | 2026-11-27 | 16 | 13 | 5,471 |
+| `d483e3bce8` (#5118, phase 9) | 2026-11-29 | 2 | 2 | 72 |
+
+Ten ranges carry code. Phase 0 was a decisions document and carries
+none, which is the shape the `scheduler-reservations` audit saw ten
+times; here it happens once.
+
+### F5 -- phase 9 has a second merge, which was not in the `Merged` column
+
+`d483e3bce8` (#5118, *Install the Docker client, not just the daemon*)
+is a two-file fix to `tools/ci-idp-keycloak.sh` and its seam test, landed
+2026-11-29. Its own commit message says it was *"found while verifying
+that phase 9 of the OIDC authentication plan was genuinely complete
+before planning its push audit"*: the first run of phase 9's provider
+script on a cluster node failed at `sudo: docker: command not found`,
+because Debian split the client out of `docker.io` at 26.1.4 and the
+script installs with `--no-install-recommends`.
+
+It is phase 9's own code, fixed four days later, so it belongs in phase
+9's `Merged` cell and therefore in this audit. Added by this phase's
+first commit. Phase 6 already sets the precedent of a two-merge cell.
+
+### F6 -- `client-python` has no `PUSH-AUDIT.md`, and its half of this plan is 2,934 lines of product code
+
+`git ls-tree origin/develop` in
+`/srv/kasm_profiles/mikal/vscode/src/shakenfist/client-python` returns no
+`PUSH-AUDIT.md`. So neither cross-repository range can be cited:
+
+| Range | Phase | Files | Insertions | Product code |
+|-------|-------|-------|------------|--------------|
+| `1bd5d3c` (#454) | 6 | 7 | 395 | `apiclient.py` +34, `commandline/namespace.py` +105 |
+| `9fa1ff2449` (#456) | 7 | 16 | 9,078 | `commandline/auth.py` +1,900, `credentials.py` +716, `apiclient.py` +318, `main.py` +76 |
+
+Phase 7's range is the largest single unaudited body of code in this
+plan once the plan file (1,261 lines) and the 4,442 lines of tests come
+out: a new 716-line credential store that writes tokens to disk, and
+1,900 lines of login command surface. It gets its own step at high
+effort, not a footnote (D5).
+
+### F7 -- the `actions` range exists, is tiny, and did not run that repository's own audit
+
+Phase 9b landed as `e7778e2aa7` (shakenfist/actions#271), one file,
+`.github/workflows/smoke-cluster.yml`, +33 lines: the *Stand up an
+identity provider* step. That repository **does** have a
+`PUSH-AUDIT.md`, but #271's body contains no audit section, so the
+citation route is unavailable and it is read here instead (D6). At
+thirty-three lines of YAML this costs almost nothing.
+
+### F8 -- the four wave 1 style greps and the six wave 2 sweep commands are clean across all ten code-bearing ranges, once five groups of hits are attributed
+
+Run at planning time, per range, so no step re-derives them:
+
+* **Lines over 120 characters** -- five hits, in four ranges, every one
+  the generated `DESCRIPTOR = _descriptor_pool.Default()...` line in
+  `shakenfist/protos/database_pb2.py` or
+  `shakenfist/protos/shakenfist_enums_pb2.py`. Generated; not a finding.
+* **`print()`** -- thirteen hits. Nine in `25c09b60ae` and one in
+  `d8af94878a` are in `tools/idp-lab/capture-fixtures.py`, a command-line
+  tool where stdout is the interface. Three in `d8af94878a` are
+  `print('home=/home/debian')`, `print('ca=%s' % ...)` and `print(201)`
+  inside a Python stub that `test_ci_idp_keycloak_seams.py` writes to
+  disk for the shell under test to invoke -- stdout is that stub's
+  interface too.
+* **New `etcd` references** -- none, in any range.
+* **SQL-pushdown violations** -- one candidate, in `72187d2ff`:
+  `for data in mariadb.get_all_trusted_issuers():` in
+  `shakenfist/trusted_issuer.py`. At `$TIP` that line reads
+  `for data in mariadb.get_all_trusted_issuers():  # nopushdown: as above`
+  (`shakenfist/trusted_issuer.py:504`), so the annotation the rule asks
+  for is present now. Whether the stated reason is a good one is a
+  judgement for step 10c, not a grep result.
+* **`# noqa` / `# type: ignore` / `pragma: no cover`** -- two, both in
+  tests, both carrying a reason: `# noqa: BLE001 - reported below` in
+  `shakenfist/tests/test_federation.py`, and a `nopushdown` on a mock
+  side-effect in `shakenfist/tests/external_api/test_login_mint.py`.
+* **TODO / FIXME / HACK / XXX** -- none, in any range.
+* **`subprocess.` / `os.system` / `shell=True`** -- seven, all in phase
+  9: six in
+  `shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_oidc_login.py`,
+  which drives `sf-client` as a subprocess by design, and one in the
+  seams test. Input to step 10i, which asks whether anything
+  caller-controlled reaches a shell.
+* **New test functions** -- 781 across the ten ranges, against 241
+  non-plan files changed. No range added product code with no tests.
+
+### F9 -- `docs/operator_guide/authentication.md` is the page where a later phase is most likely to have falsified an earlier one
+
+Documentation pages by the number of code-bearing ranges touching them:
+
+| Page | Ranges |
+|------|--------|
+| `docs/operator_guide/authentication.md` | 8 |
+| `docs/developer_guide/authentication.md` | 6 |
+| `docs/developer_guide/api_reference/authentication.md` | 6 |
+| `docs/glossary.md` | 4 |
+| `docs/release_notes/v07-v08.md` | 3 |
+| `docs/user_guide/authentication.md`, `docs/operator_guide/database.md`, `ARCHITECTURE.md`, `AGENTS.md`, `tools/idp-lab/README.md` | 2 each |
+
+Eight separate phases editing one page is the condition that produced
+the `scheduler-reservations` audit's three blocking findings, where one
+page called a claim exceedance "a warning, not a refusal" four hundred
+lines from its own heading "The ceiling is enforced". This plan has a
+known candidate of exactly that shape, named by its own phases: phase
+4's survey found that *"a human login cannot validate against an
+issuer's configured audience at all"*, and phase 9 reworded a
+done-criterion because `login_audience()` returns `attrs.client_id or
+None` and never consults `attrs.audience`. Whether every page now agrees
+on that is step 10h's first question.
+
+### What the survey found to be correct
+
+The master plan's phase 10 section is right that findings land as their
+own pull request and that a clean result is recorded in one sentence.
+The Execution table's repo attributions are right: phases 6 and 7 do
+name `client-python`, phase 9 does name `actions`, and those are the
+only cross-repository rows. Phase 5 is genuinely abandoned, with no
+merge and no plan file. The `index.md` denominator of 11 counts all
+eleven rows including the two superseded and the one abandoned, so the
+plan reaches `Complete` at 8 of 11; that is the existing convention and
+this phase keeps it.
+
+## Decisions
+
+**D1 -- the baseline is the `Merged` column: eleven in-repository
+ranges, two in `client-python`, one in `shakenfist/actions`.** Each
+`<sha>^1..<sha>`, run once per range, findings pooled. The fourteen
+hashes are F2's and F4's tables plus F6's and F7's. No union pass, per
+F1.
+
+**D2 -- phases 1 and 2's three `auth-federation` ranges are IN the
+baseline.** This is the contested decision and the first gate of the
+back brief.
+
+For: they are rows in *this* plan's Execution table with merge commits
+recorded in its `Merged` column, which is exactly what `PUSH-AUDIT.md`
+says the range comes from. Nothing has ever push-audited them (F3) and
+nothing ever will if this phase declines them -- `auth-federation` is
+retired with no audit row. They are not peripheral to this plan's
+subject matter; they *are* the verification half of the relying party
+that phases 3, 4 and 6 are built on, which is why rows 1 and 2 exist
+rather than being deleted.
+
+Against: they belong to another plan, they are four months old, and they
+are 19,837 of the 44,082 insertions in the in-repository baseline, so
+including them
+roughly doubles the phase.
+
+The precedent is the `agent-operation-dependencies` audit, which faced
+the mirror image -- a merge in its subject matter that no phase owned --
+included it, and found the phase's headline defect inside it, 617 lines
+that nothing else would ever have reviewed. The asymmetry decides it:
+declining is unrecoverable, and including costs money.
+
+If Michael would rather the audit stop at the phases this plan executed
+itself, the baseline drops to eight in-repository ranges and 24,245
+insertions, steps 10d and 10g get materially cheaper, and the phase
+records in one sentence that the validation half is unaudited and names
+`auth-federation`'s missing audit row as the reason.
+
+**D3 -- the thirty-eight non-phase merges touching this plan's files are
+declined.** The sweep: every merge on `--first-parent` between
+`72187d2ff^1` and `develop` whose diff touches
+`shakenfist/external_api/auth.py`, `shakenfist/oidc_discovery.py`,
+`federation.py`, `trusted_issuer.py`, `mapping_rule.py`,
+`namespace_key.py`, `schema/trusted_issuer_attributes.py`,
+`tools/ci-idp-keycloak.sh`, `tools/idp-lab/` or any of the four
+`authentication.md` pages, excluding the eleven known ranges. Thirty-
+eight matched.
+
+They are declined because `shakenfist/external_api/auth.py` is shared
+address space, not shared subject matter: the single largest non-phase
+edit to it is `7bd7bbd03c` (#3790), which added 438 lines of *capacity
+claim* endpoints from the scheduler-reservations plan, and the next
+several are the `api-input-validation` phases, two `consistency-fixes`
+sweeps and the issue-fix workflow. Each belongs to a plan that owns it.
+
+One was examined rather than counted, because it touches the one file
+nothing else owns. `d1d7ab470a` (#5029, *One fact, written down twice*)
+edits `shakenfist/oidc_discovery.py` -- but only its comments, correcting
+a prose claim about column widths after issue 4901 -- and refactors
+phase 6's own `AuthNamespaceKeysEndpoint` from a `get_args` schema to
+`@api_base.use_declared_args`, four days after phase 6 landed. It is
+still declined: the hoist is a mechanical application of a repository-
+wide convention, `use_declared_args(parameters, defaults, ...)` carries
+the `load_default` the old schema held, and the risk it would create --
+a declared boolean the server reads as a truthy string -- is covered on
+every pull request by `shakenfist/tests/external_api/test_boolean_sweep.py`,
+which is *derived*: it walks `declarations.handlers()` and reports every
+declared boolean, so phase 6's `detail` parameter is in it by
+construction rather than by someone remembering to add it.
+
+**D4 -- `pre-commit` and `tox` run once, at `$TIP`, and the merge
+commits are not checked out.** The `transient-capacity-refusals` audit
+checked out each of its ten merge commits and ran the hooks
+contemporaneously. Three of these ranges are from August; the answer
+there would be dominated by hooks that did not exist then, and by a
+`tox` environment four months of dependency pins away. What runs per
+range is F8's ten grep-level commands, where a range-specific defect
+actually shows.
+
+**D5 -- `client-python`'s two ranges are audited here, at high effort,
+under the `plan-push-audit-phase` floor checklist.** F6 is why they
+cannot be cited. Phase 7's range is credential-handling product code
+with an on-disk token cache, so it is read as product code and not as a
+compliance checklist: the floor's five items each get a verdict, and so
+do this plan's own questions about cache file modes, token printing and
+degradation against a server that lacks the endpoints.
+
+**D6 -- `shakenfist/actions`#271 is read here, not cited.** F7: the
+repository has a runbook, the pull request did not run it, thirty-three
+lines of YAML.
+
+**D7 -- a finding must quote a line at `$TIP`, or it is not a finding.**
+`$TIP` is the `develop` commit the phase branches from, `689d1f6d01`.
+Every candidate is confirmed against the file as it stands now and
+classified as: **live** (the defect is in the tree at `$TIP`),
+**superseded** (a later range fixed it -- name the range), or
+**historical** (true of the diff, not of the tree). Only live findings
+are graded. A report that names no file and no line is rejected and the
+step is re-run.
+
+**D8 -- this pull request does not mark the plan `Complete`, and does
+not fix anything.** The `implement-phase` skill's push-audit section:
+findings are fixed in a follow-up pull request which records this
+phase's merge commit and marks the plan `Complete`. So this phase's
+close-out sets phase 10 to `Complete` with no `Merged` cell -- a phase
+cannot record its own merge -- leaves the plan `In progress` at 8 of 11,
+and the follow-up moves it to `Complete`. Advisory findings are filed as
+issues from this pull request; blocking ones are recorded here and fixed
+there.
+
+**D9 -- phase 9's close-out is this phase's first commit, and it records
+the lane result rather than deferring it.** Six of phase 9's thirteen
+done-criteria waited on a `workflow_dispatch` of `scheduled-tests.yml`,
+which no pull request can run. The dispatch of 2026-11-28
+(`46115316781`) failed in phase 9's own *Stand up an identity provider*
+step, which is what #5118 fixes (F5); a fresh dispatch of
+`46247053568` against `689d1f6d01` was made at the start of this
+planning session. Phase 9's `Merged` cell becomes
+`d8af94878a` (#5103) and `d483e3bce8` (#5118), with
+`actions e7778e2aa7` (#271) noted.
+
+That run has now reported, and it **failed two steps before phase 9's
+own step**: at *Build the smoke cluster*, because the slim-tier
+topology's under-cloud instance -- 6 vCPU and 12,288 MiB, which is the
+memory phase 9's finding 3 chose this lane for -- was refused nine times
+over 555 seconds with `507 ... sufficient_idle_memory` against `sfcbr`.
+*Stand up an identity provider* was skipped, so #5118's fix is still
+unproven and all six criteria stay open. The other three smoke-test
+lanes in that run passed; a fifth job, *Node lifecycle*, failed
+separately for a reason of its own.
+
+So phase 9 is recorded `Complete` on its code, with its six lane-settled
+criteria recorded as still unmet, both dispatches and their two distinct
+causes written into its *Execution notes*, and the lane's inability to
+place its own instance carried as its future work. The precedent is the
+`scheduler-reservations` and `agent-operation-dependencies` plans, which
+each recorded a phase `Complete` with a live proof that no pull request
+could produce. Nothing about the audit changes: it reads diffs, not a
+cluster.
+
+**D10 -- the cross-phase lens gets its own step, and its first question
+is named.** This is the only lens no per-phase audit could have run, so
+it is step 10k and not a clause in another step. Its named question
+comes from the plan's own history: phase 4's survey found that a human
+login cannot validate against `audience` at all, phase 9 reworded a
+done-criterion for the same reason, and `docs/operator_guide/authentication.md`
+was edited by eight ranges. The sibling question -- what one phase
+published that another was meant to consume -- is asked the same way the
+`scheduler-reservations` audit asked it, by enumerating the capability
+tokens, configuration options, API fields and audit event keys these
+ranges added and asking what reads each one.
+
+## Step plan
+
+Every step works in
+`/srv/kasm_profiles/mikal/vscode/src/shakenfist/shakenfist-wt-oidc-p10`,
+takes `$TIP` as `689d1f6d01` and the ranges as D1 defines them, and
+classifies every finding under D7. Read-only steps change no files; the
+management session records each step's report into this plan under a
+`### ` heading named for the step.
+
+The groups the judgement lenses read, rather than range by range:
+
+* **G1 -- the validation half** (D2): `72187d2ff`, `c64269e63`,
+  `1e7a167ea`. Per-issuer validators, the OIDC validator, JWKS fetch and
+  cache, mapping rules, trusted issuers. 138 files, +19,837.
+* **G2 -- discovery and the login mint**: `d884dd56c1`, `666cff3d9a`.
+  `shakenfist/oidc_discovery.py`, `client_id`, `oidc_scopes`, the
+  unauthenticated discovery endpoint, the credential set at login. 63
+  files, +10,096.
+* **G3 -- key metadata**: `e37a8f8931`, `683b591c6b`. The `detail` view,
+  expiry, scopes, provenance and the `system`-caller split. 22 files,
+  +1,740.
+* **G4 -- the operator surface and the lab**: `25c09b60ae`. The Keycloak
+  and Authentik walkthroughs, `tools/idp-lab/`. 25 files, +4,854.
+* **G5 -- functional coverage**: `d8af94878a`, `d483e3bce8`.
+  `tools/ci-idp-keycloak.sh`, the cluster test, the page parser and its
+  fixtures. 18 files, +5,543.
+* **G6 -- the client half** (D5): `client-python` `1bd5d3c`,
+  `9fa1ff2449`. 23 files, +9,473.
+* **G7 -- the lane step** (D6): `actions` `e7778e2aa7`. 1 file, +33.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 10a | high | management session | none | **Done in the planning commit.** Close out phase 9 per D9 -- set its `Merged` cell to `d8af94878a` (#5103) and `d483e3bce8` (#5118), note `actions e7778e2aa7` (#271), record both lane dispatches and their two distinct causes in its *Execution notes*, mark its six lane-settled criteria still unmet, and carry the slim-tier placement failure as its future work -- then write this plan and register it in the master plan's Execution table and `docs/plans/index.md`, correcting the phase 10 section's superseded range instruction per F1. Two commits: `Close out the functional coverage phase.` and `Plan the OIDC push audit.` |
+| 10b | low | sonnet | none | **Wave 1 and the wave 2 mechanical sweep.** First, once, at `$TIP`, each under `timeout 2400`: `pre-commit run --all-files`; `tox`; `tools/mermaid-lint.sh` (read its exit status directly -- piping it through `tail` or `grep` reports the filter's status and turns every failure green); `tox -e genprotos && git diff --exit-code shakenfist/protos` (four ranges change `protos/database.proto`). Do **not** check out any merge commit; D4 says why. Then, for each of the **ten code-bearing in-repository ranges** of D1 separately, run `PUSH-AUDIT.md`'s four wave 1 style greps and the six commands of its wave 2 mechanical sweep, substituting `git diff <sha>^1 <sha>` for `$RANGE`. Never use `git log` on a range. For `2bbe472eff`, instead confirm F4: that it is a merge with two parents (`git rev-list --parents -n1`) and that `git diff --name-only` lists nothing outside `docs/plans/`. F8 already has every expected hit and its attribution -- your job is to confirm F8 is still true and to report anything F8 does not predict, which is the interesting output. Record every command and its literal output, or "no output", in a new `## Findings` -> `### Wave 1` section of this plan, one `#### <sha>` sub-heading per range whose second word is the bare sha. Fix nothing. If `pre-commit` or `tox` fails, record the failing test names, check with `git diff --name-only <sha>^1 <sha>` whether any range touched the failing module, and carry on. Commit subject: `Record wave 1 of the OIDC push audit.` |
+| 10c | medium | sonnet | none | **Style conformance, judgment portion.** Read-only. Apply `PUSH-AUDIT.md`'s *Style conformance — judgment portion* brief to G1 to G5 together. Skip `shakenfist/protos/*_pb2*`, which is generated. The rules most at risk here: the three-layer `_direct_*` / `_grpc_*` / public pattern in `shakenfist/mariadb.py`, which G1, G2 and G3 each added accessors under (`get_all_trusted_issuers`, the mapping-rule accessors, the namespace-key metadata reads) -- check every one has all three layers and that no non-database-daemon path calls `_direct_*`; the SQL-pushdown rule, including the judgement F8 left open, whether `# nopushdown: as above` at `shakenfist/trusted_issuer.py:504` states a reason that is actually true of that loop; and the unit/field-rename rule across the expiry and scope fields G3 publishes. Confirm each candidate at `$TIP` and classify under D7. Return findings with file, line, range and grade, or "Style checks passed" plus the files read. |
+| 10d | high | opus | none | **2a code quality over G1, the validation half.** Read-only, and this is the step D2 exists to buy. 138 files and +19,837, never read by any push audit (F3), four months old, and the foundation every later phase stands on. Apply `PUSH-AUDIT.md`'s 2a brief and all its shared blocks. Where to spend it: `shakenfist/federation.py` (the JWKS fetch, its cache and its failure modes), `shakenfist/trusted_issuer.py`, `shakenfist/mapping_rule.py`, `shakenfist/namespace_key.py`, and the validator split in `shakenfist/external_api/auth.py`. The specific questions: does the JWKS cache have a bound, an expiry and a failure path that fails closed rather than open, and can a slow or hostile issuer hold a request open; is signature verification separated from claim verification such that a token failing one cannot pass through on the other; does every validator reject an algorithm it did not expect (`alg: none`, a symmetric algorithm where an asymmetric key was configured); and is `get_all_trusted_issuers()` on a request path. Confirm every candidate at `$TIP` -- four months of other plans have edited these files, so a defect in the diff may be gone, which is D7's `superseded` -- and classify under D7. Return findings with file, line, range, grade and classification. |
+| 10e | high | opus | none | **2a code quality over G2 and G3** -- discovery, the login mint and key metadata. Read-only. 85 files and +11,836. Apply `PUSH-AUDIT.md`'s 2a brief and its shared blocks. Where to spend it: `shakenfist/oidc_discovery.py`, the discovery and login endpoints in `shakenfist/external_api/auth.py`, and the metadata view. The specific questions: the discovery endpoint is **unauthenticated** by design, so establish what an unauthenticated caller can learn and what it can make the server do -- in particular whether it can cause an outbound fetch to an attacker-named URL, and whether the four endpoint fields are validated before they are stored or used; whether `login_audience()` returning `attrs.client_id or None` is handled by every caller, including the `None` case; whether the credential set minted at login is bounded (how many keys, for how long, and what happens on a second login); and whether the `detail` view's `system`-versus-owner split is decided in one place or in several, given phase 6's own survey found its docstring falsified by phase 4. Confirm at `$TIP`, classify under D7, return findings with file, line, range, grade and classification. |
+| 10f | medium | opus | none | **2a code quality over G4 and G5** -- the lab, the CI provider script and the functional test. Read-only. 43 files and +10,397, almost none of it product code, which changes what to look for: this is machinery that runs as root on a CI node and handles real tokens. Apply `PUSH-AUDIT.md`'s 2a brief. Where to spend it: `tools/ci-idp-keycloak.sh` and `tools/idp-lab/*.sh` -- quoting, `set -e`/`set -u`, whether a failed step can leave the node in a state the next step reads as success, and whether the `--no-install-recommends` package list #5118 fixed is now complete (F5 is one occurrence of that class; ask whether `jq`, `curl` or `openssl` are assumed present the same way `docker` was); `tools/idp-lab/capture-fixtures.py` and whether its scrubbing is complete by construction or by enumeration, given phase 9's Results record that a form-only scrub missed an auth session identifier inside a `<script>`; and the committed fixtures under `shakenfist/tests/files/idp/` -- read them and confirm no session code, grant code, signing key or real hostname survives. Confirm at `$TIP`, classify under D7. Return findings with file, line, range, grade and classification. |
+| 10g | high | opus | worktree (client-python) | **G6: the client half, audited from here (D5).** Read-only, in a worktree of `/srv/kasm_profiles/mikal/vscode/src/shakenfist/client-python` at `develop`. Ranges `1bd5d3c^1..1bd5d3c` (#454) and `9fa1ff2449^1..9fa1ff2449` (#456). That repository has no `PUSH-AUDIT.md` (F6), so apply the five numbered items of the `plan-push-audit-phase` floor checklist quoted from `PLAN-TEMPLATE.md`, giving each a verdict or a sentence saying why it does not apply -- and then read `shakenfist_client/credentials.py` (+716) and `shakenfist_client/commandline/auth.py` (+1,900) as product code, because that is where the risk is. The specific questions: what mode is the token cache file created with, and is the mode set before the token is written or after; does any command, error path, traceback or `--verbose` rendering print a token, a refresh token, a client secret or a namespace key, checked against that module's own docstring promise which phase 9's done-criteria rely on; does `logout` discard everything `login` wrote, including on a partial login; does the device flow bound its polling and respect `interval` and `expires_in` rather than spinning; and does `apiclient` feature-detect the login and metadata endpoints and degrade rather than traceback against a server that lacks them. Confirm each finding against `client-python`'s `develop` tip, not against the 2026-11 tree. Record "client-python should carry its own `PUSH-AUDIT.md`" as a Future work item for that repository; do **not** add one. Return a per-item report naming the files and functions read. |
+| 10h | medium | opus | none | **2c documentation review over G1 to G5.** Read-only. Apply `PUSH-AUDIT.md`'s 2c brief and all its shared blocks. Start where F9 says the risk is: `docs/operator_guide/authentication.md`, edited by eight of the ten code-bearing ranges. Then `docs/developer_guide/authentication.md` (6), `docs/developer_guide/api_reference/authentication.md` (6), `docs/glossary.md` (4), `docs/release_notes/v07-v08.md` (3), `docs/user_guide/authentication.md`, `docs/operator_guide/database.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/developer_guide/ci.md` and `tools/idp-lab/README.md`. Check every configuration option, API field, endpoint path, scope name, claim name and status code against the code at `$TIP`. **The question that matters: is any fact about this plan stated differently on two pages.** The named candidate is the audience one -- `login_audience()` (`shakenfist/external_api/auth.py`) returns `attrs.client_id or None` and never reads `attrs.audience`, phase 4's survey said an operator following the guide would configure logins that can never succeed, and phase 9 reworded a done-criterion rather than change the product; say what each page now tells an operator to put in `audience` and whether any of them still implies it is checked. The second named candidate is phase 8's own survey finding, that claim matching refuses a non-string claim value while a group claim is an array in both Keycloak and Authentik -- say whether every page that advises a group binding now says so. Also apply `plan-references-in-code` and `plan-phase-references` to every range's added lines. Do **not** review this plan's own phase plan files. Return findings, or "No documentation gaps found" plus the pages read. |
+| 10i | high | opus | none | **2d security review over G1 to G5, plus G7.** Read-only. Apply `PUSH-AUDIT.md`'s 2d brief. This is a login path, so the whole of it is in scope rather than one area, but spend the budget in this order. (1) **Token handling**: can a JWT, an identity token, a client secret, a refresh token or a minted namespace key reach a log line, an audit event, an exception message or an API response body -- `auth-federation` phase 6 introduced secret types for this and phase 7 was *Not started*, so the leak-detection half was never built; check against `shakenfist/namespace_key.py`'s secret types and `.gitleaks.toml`, which `d884dd56c1` edited. (2) **The unauthenticated surface**: `/auth/issuers/<uuid>/discover` and the login metadata endpoint are reachable without credentials -- establish what they disclose about configured issuers, whether either can be made to fetch an attacker-named URL, and whether either is rate-limited or can be used as an oracle for which issuer uuids exist. (3) **Authorisation**: that a login cannot mint a key for a namespace the identity is not bound to, including by supplying a namespace in a body while authenticated for another, and that the `detail` metadata view does not hand provenance naming a real person to every caller who can read the namespace -- phase 6's own survey raised that and the fix is the `system` split, so verify the split holds at `$TIP` rather than reading its docstring. (4) **Injection and shell safety**: the seven `subprocess` hits F8 attributes, and whether any claim value, issuer URL or namespace name reaches a shell, a SQL string or a filesystem path by interpolation. (5) **Floor item 3** over every range's added lines and over `e7778e2aa7` in the `actions` checkout: no secret, token, private hostname or non-placeholder IP address. Return findings with severity, file, line, vulnerability class and recommended fix, each confirmed at `$TIP`. |
+| 10j | medium | opus | none | **2b test review over G1 to G6.** Read-only. Apply `PUSH-AUDIT.md`'s 2b brief and its `functional-test-coverage` block. 781 new test functions across the ranges (F8), so the question is not quantity. Four questions beyond the brief. (1) The validation half is tested against **a throwaway in-process JWKS server**, which the master plan itself calls "the right trade for testing validation and no use at all for testing a flow" -- say precisely which assertions rest on that mock and which would survive a real provider, and whether the mock is taught the same shape as the code in any place where both could be wrong together. (2) Phase 9's functional test is **weekly, not merge-gating**, by a deliberate decision about primary memory -- say which of this plan's behaviours now have no merge-gating coverage at all, and whether `test_ci_oidc_login_guard.py` genuinely fails if someone moves the provider's lane into the merge queue, which is what phase 9 claims holds that decision in place. Then the question R5 turned up: both dispatches of that lane have failed without ever reaching the provider's own step, the second on an under-cloud capacity refusal for the very memory size the lane was chosen for, so say what this plan's coverage is actually worth today and whether anything would tell anyone that the provider step has still never run -- a weekly lane whose failures arrive as a `ci-failure` issue can report red for a reason that has nothing to do with the thing it was built to test. (3) The device-login page parser is unit tested against two **committed captures**; say whether a provider upgrade that changes those pages fails loudly in CI or silently stops testing anything. (4) `test_boolean_sweep.py`, `test_required_sweep.py` and `test_parameter_declarations.py` are derived sweeps that D3 relies on -- confirm they are genuinely derived from `declarations.handlers()` and that this plan's endpoints are in them by construction, because D3's decline of #5029 rests on that. Return findings grouped by file, with grades and classifications. |
+| 10k | high | opus | none | **The cross-phase lens (D10).** Read-only, and this is the step the phase exists for -- no per-phase audit could have run it. Answer three questions in order and do not generalise beyond them. (1) **What did one phase assume that another changed?** The named candidate is the audience contract: phase 0 settled that a human session exchanges an IdP token for a namespace key, phase 4's survey found an identity token's audience is the client identifier and not the cluster API URL the operator guide names, phase 6 found phase 4 had falsified its own view's docstring, and phase 9 reworded a done-criterion rather than change the product. Trace that one fact through all five phases and say where it is now stated wrongly, in code, comment, docstring, test name or page. (2) **What did a phase publish that another was meant to consume?** Enumerate every configuration option, API field, scope name, claim name, capability token, audit event key and exception type these ranges added, and for each say what advertises it, what consumes it, and whether a client that does not know it degrades or breaks. Name the enumeration method, not just the result. The known shape of this defect in this repository is a server publishing a capability no client reads, and this plan has a client half that landed in a different repository at a different time, which is the condition that produces it. (3) **What is only missing when you look at the whole?** A helper that exists twice because two phases each added it; a code path no phase's tests reach because each tested its own half; a documented operator workflow that needs a command from one phase and a field from another and was never run end to end -- the Keycloak walkthrough plus the device login is exactly that shape, and phase 8's group-claim finding says one such walkthrough has never been able to work. State plainly where the answer is "they agree"; that is a result. Confirm every claim at `$TIP` per D7. Return findings with file, line, the phases involved, grade and classification. |
+| 10l | high | management session | none | **Triage, disposition and close-out.** Not a sub-agent: grading and disposition are decisions. Pool 10b to 10k's findings. Grade each blocking or advisory, give each a disposition, and spot-check one "still true at `$TIP`" claim per report against the file itself before recording it -- a report that names no files or functions is rejected and re-run. Present the graded table at the back brief's second gate before filing anything. Then file the advisory findings as issues (with Michael's authorisation, per the repository's issue conventions) or as Future work entries, record the blocking ones and say that the follow-up pull request fixes them (D8), and write `### Disposition` into this plan's Findings section. Write this plan's *Outcome*: what each step read, what was found, and "nothing" where that is the answer -- `PUSH-AUDIT.md` says a clean result is recorded in one sentence and is a real result. Add an *Audit of phases 0 to 9* subsection to the master plan's phase 10 section. Set phase 10 to `Complete` with no `Merged` cell, leave the plan `In progress` at 8 of 11 per D8, run `python3 tools/check-plan-status.py` and `pre-commit run --all-files`. Run the private-data probe set over every line this phase adds before committing. Commit subject: `Record the OIDC push audit.` |
+
+10c to 10k are independent of each other and run in parallel once 10b
+has reported; 10b's wave 1 output is an input to 10d, 10e, 10f and 10i,
+so those take it from this plan's Findings section rather than re-running
+the sweep.
+
+## Risks and mitigations
+
+**R1 -- the audit rubber-stamps merged code.** It is the standing failure
+of this phase in every plan, and four months and two reviews per pull
+request make "it has been fine in production" a comfortable answer.
+*Mitigation:* D7's classification, which forces a quoted line at `$TIP`
+and rejects a finding that cannot produce one; the group structure, so
+each lens reads a subsystem rather than a diff; 10l's spot-check of one
+claim per report; and 10k carrying the whole-plan question as a step
+rather than a clause.
+
+**R2 -- G1 swallows the budget.** 19,837 insertions is 45% of the
+baseline and the oldest code in it, and a reader who tries to read all
+of it will read none of it carefully. *Mitigation:* 10d's brief names
+five files and four questions rather than asking for a review of the
+range, and the questions are the ones that would be expensive to get
+wrong in a token validator. If D2 is overturned at the back brief, this
+risk goes away and so does the step.
+
+**R3 -- a finding is really a finding against another plan.** `auth.py`
+is shared address space (D3), so a defect found inside one of this
+plan's ranges may belong to the scheduler-reservations claims endpoints
+or to the input-validation phases that edited the same file.
+*Mitigation:* D7 asks every finding to name its range, and 10l's triage
+checks each one's blame before filing; a defect that turns out to
+predate the plan is filed as an issue, not recorded as a finding, per
+the `implement-phase` skill.
+
+**R4 -- the client half is audited against a moving tip.** `client-python`
+has had merges since #456, and 10g confirms findings against that
+repository's `develop` rather than the 2026-11 tree, so a defect may
+already be fixed there. *Mitigation:* that is the correct answer and D7
+has a word for it, `superseded`; 10g is told to name the commit that
+fixed it rather than to report it as live.
+
+**R5 -- phase 9's lane is still red when this phase wants to commit.**
+**This fired**, before the plan was committed: run `46247053568` failed
+at *Build the smoke cluster* on an under-cloud capacity refusal, two
+steps before phase 9's own step (D9). *Mitigation, as taken:* D9
+decouples them -- the audit reads diffs, not a cluster -- so the
+close-out records the failure and its cause, phase 9 is `Complete` on
+its code with six criteria open, and 10j is told to treat a weekly lane
+that cannot place its own instance as part of its coverage question
+rather than as someone else's problem.
+
+## Definition of done
+
+* [ ] Every one of D1's fourteen ranges has a `#### <sha>` entry under
+      `## Findings` -> `### Wave 1` with the literal output of
+      `PUSH-AUDIT.md`'s ten per-range commands, or the words "no
+      output", and `2bbe472eff` has F4's two-parent and
+      nothing-outside-`docs/plans/` confirmation instead. Checked by
+      counting the headings, not by reading the prose: the count is
+      eleven in-repository plus the three cross-repository entries.
+* [ ] `pre-commit run --all-files` and `tox` were run once at `$TIP` and
+      their results recorded, and no merge commit was checked out.
+      Falsifiable from the recorded commands.
+* [ ] Every finding names a file, a line and a range, and carries one of
+      D7's three classifications. A finding with no line is not in the
+      record.
+* [ ] F8 is either confirmed range by range or corrected. A step that
+      reports a style hit F8 already attributes, without saying F8 is
+      wrong, is re-run.
+* [ ] The audience contract is traced through phases 0, 4, 6 and 9 and a
+      verdict recorded for each of: `login_audience()`'s code,
+      `docs/operator_guide/authentication.md`,
+      `docs/developer_guide/authentication.md`, the metadata view's
+      docstring, and phase 9's reworded criterion. Five verdicts, not a
+      paragraph.
+* [ ] The group-claim finding from phase 8 has a verdict against every
+      page that advises a group binding.
+* [ ] `client-python`'s two ranges have a per-item verdict against the
+      five floor items plus 10g's five named questions, and the token
+      cache's file mode is stated as an octal read from the code.
+* [ ] No line this phase adds contains a token, a key, a credential, a
+      private hostname or a non-placeholder IP address. Checked with the
+      private-data probe set, not by reading.
+* [x] Phase 9's `Merged` cell names `d8af94878a` and `d483e3bce8`, and
+      each of its six previously unticked criteria carries a sentence
+      saying why it is still unmet -- done in the planning commit, since
+      run `46247053568` failed before reaching the step that would have
+      settled them (D9).
+* [ ] The master plan's phase 10 section no longer asks for an
+      accumulated diff (F1), and its *Audit of phases 0 to 9*
+      subsection records what was found, including "nothing" where that
+      is the answer.
+* [ ] Phase 10 reads `Complete` with no `Merged` cell; the plan reads
+      `In progress` at 8 of 11; `python3 tools/check-plan-status.py`
+      agrees.
+* [ ] `pre-commit run --all-files` passes on the branch.
+
+## Checks run at planning time
+
+Run in `/srv/kasm_profiles/mikal/vscode/src/shakenfist/shakenfist` at
+`689d1f6d01` unless stated:
+
+* All fourteen `Merged` hashes resolved with
+  `git cat-file -e <sha>^{commit}`; the eleven in-repository ones
+  confirmed ancestors of `origin/develop` with
+  `git merge-base --is-ancestor`. All pass (F2).
+* `git diff --shortstat` and `--name-only` per range, for F4's table and
+  the group sizes.
+* The four wave 1 style greps and the six wave 2 sweep commands, per
+  range, with every hit attributed to a file (F8).
+* `git ls-tree --name-only origin/develop | grep -i push` in
+  `client-python`: no `PUSH-AUDIT.md` (F6). The same check in
+  `shakenfist/actions`: present (F7).
+* `gh pr view 271 --repo shakenfist/actions --json body`: no audit
+  section (F7).
+* `git show 6ba39f69f4:docs/plans/PLAN-auth-federation.md`: seven
+  Execution rows, no push-audit row (F3).
+* `git log -S'What \`$RANGE\` means' -- PUSH-AUDIT.md`: `f445a9d31e`,
+  2026-09-13 (F1).
+* The D3 sweep: `git rev-list --merges --first-parent 72187d2ff^1..origin/develop`
+  filtered by `git diff --name-only <m>^1..<m>` over the ten
+  subject-matter paths, less the eleven known ranges. Thirty-eight
+  matches, each read far enough to attribute to an owning plan or
+  sweep; `d1d7ab470a` read hunk by hunk.
+* `shakenfist/tests/external_api/test_boolean_sweep.py` read to confirm
+  it is derived from `declarations.handlers()`, which D3 depends on.
+* `grep -n get_all_trusted_issuers` at `$TIP`: the annotation F8 reports
+  is present at `shakenfist/trusted_issuer.py:504`.
+
+## Back brief
+
+Before executing any step of this plan, please back brief the operator
+as to your understanding of the plan and how the work you intend to do
+aligns with that plan.
+
+Two gates in particular.
+
+**The first gate is D2**, and it is cheap now and expensive later.
+Including phases 1 and 2's three `auth-federation` ranges roughly
+doubles the phase and buys the only audit those 19,837 insertions will
+ever get; excluding them drops the baseline to eight ranges and 24,245
+insertions and makes steps 10d and 10g much cheaper. Do not start 10b
+before Michael has agreed which baseline is being audited, because the
+wave 1 record is per range and would have to be re-run.
+
+**The second gate is 10l's graded table**, before any issue is filed.
+Filing is outward-facing and the grading is a judgement, so the table is
+presented and agreed rather than acted on.
