@@ -15545,6 +15545,13 @@ between, the response still says which claim refused but has no figures, and its
 message deliberately recommends nothing: telling an operator to grow a claim by
 four vCPUs is worse than saying nothing when the claim is already gone. Read
 <code>dimensions</code> as detail if there is any, never as a required field.</p>
+<p>The same claim, and the same figures, are on the refused instance's own
+events as <code>claim</code> and <code>claim_dimensions</code>, so a client which did not keep the
+response body can read back what refused it. That is deliberate and is the one
+exception to the rule that the capacity figures behind a refusal are
+admin-only: a claim's limits are the namespace's own data, unlike a node's or
+the cluster's. See
+<a href="../scheduler/#admission-is-a-guarded-capacity-claim">the scheduler guide</a>.</p>
 <p>What to do about one:</p>
 <ul>
 <li><strong>Grow the claim</strong> by the <code>shortfall</code> the body reports, per dimension, or</li>

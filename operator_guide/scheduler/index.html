@@ -16050,15 +16050,52 @@ on each candidate in turn, and the guarded claim is the admission, so
 one node being momentarily full only costs an extra round trip. Only
 once every candidate has refused does the request fail, with a 507
 reporting how many candidates refused it.
-The per-candidate detail -- which node was refused, and on which
-dimension(s) (<code>cpus</code>, <code>memory_mb</code>, <code>disk_gb</code>, or the <code>demand</code>
-feedforward term described below) -- is attached to the instance's
-<code>schedule failed, every candidate refused by capacity guard</code> audit
-event rather than to the response body, so diagnosing a 507 means
-reading the instance's events. It is the same audit detail the
-scheduler has always published, now sourced from the guard that
-actually admitted or refused the placement rather than a snapshot of
-it.</p>
+The per-candidate detail is in the audit events rather than in the
+response body, so diagnosing a 507 means reading events -- but it is
+split across two objects, because an instance's event log is readable
+by the namespace which owns the instance and a node's is not. The
+instance gets which node refused and at which stage (<code>cluster</code>,
+<code>claim</code> or <code>node</code>), and then a set level summary on exhaustion:
+<code>candidates_refused</code>, the <code>failing_stages</code> seen across the walk, and
+the namespace's own claim where one refused. The figures the guard
+compared -- the dimension(s) (<code>cpus</code>, <code>memory_mb</code>, <code>disk_gb</code>, or the
+<code>demand</code> feedforward term described below) with their limits, usage
+and held room, or the cluster's own totals for a cluster-stage
+refusal -- are attached to <strong>the refusing node's</strong> events instead, so
+read <code>sf-client node events &lt;node&gt;</code> for those. A node's event log is
+busy (the resources daemon writes to it continuously), so narrow the
+read rather than paging back through it:
+<code>sf-client node events &lt;node&gt; --type audit --limit 500</code>. That split is
+deliberate: those are the same per-node and cluster-wide capacity
+figures <code>POST /placement</code> gates on administrator rights, and an
+instance's events are gated on ownership alone (issue 5111). It is
+the same audit detail the scheduler has always published, sourced
+from the guard that actually admitted or refused the placement rather
+than a snapshot of it.</p>
+<p>One exception to the split, in the other direction: where the stage is
+<code>claim</code>, the figures are the namespace's own claim limits, usage and
+shortfall rather than anything about the cluster, and the 403 the
+client receives already names them. Those stay on the instance, as
+<code>claim_dimensions</code>, so the record and the refusal say the same thing.
+The set level summary carries them too, but only where the claim
+refused <em>every</em> candidate -- which is the same test that makes the
+response a 403 rather than a 507, so the event never publishes a
+figure the response withheld.</p>
+<p>On the log stream (Loki) these refusal lines are now labelled with the
+<strong>node</strong>, not the instance: the node's copy is the one that keeps the
+echo, and the instance uuid travels inside <code>extra</code>. That applies to
+<code>schedule candidate refused by capacity guard</code>, <code>instance placement
+denied</code> and <code>placement recorded despite exceeding capacity guard</code>, so
+a query or dashboard keyed on the <code>instance</code> field must read
+<code>extra.instance</code> for these three.</p>
+<p>Be aware that an instance's event log is not yet free of per-node
+capacity figures outside this path: <code>instance placed</code> carries the
+chosen node's ledger usage and demand estimate, the pre-filter stage
+events below carry each candidate's <code>dropped</code> reasons, <code>schedule final
+candidates</code> carries per-node <code>weights</code>, and <code>capacity counter clamped
+at zero</code> carries per-dimension <code>clamps</code>. Those are tracked as known
+exemptions in <a href="https://github.com/shakenfist/shakenfist/issues/5128">issue
+5128</a>.</p>
 <p>The filter pipeline in front of that walk is evaluated for a requested
 shape -- vCPUs, memory, disk, affinity and namespace -- rather than for
 an instance, and it can evaluate several shapes at once, all or
@@ -16182,7 +16219,15 @@ against once more than one has existed. It is deliberately distinct
 from <code>placement recorded despite exceeding capacity guard</code>, which is a
 different event about a different thing: that one says a ground-truth
 writer was forced past a <em>node's</em> guard, this one says a placement was
-charged to its <em>namespace's</em> claim and the claim is now over.</p>
+charged to its <em>namespace's</em> claim and the claim is now over. That
+other event is split across two objects like the refusals above --
+the instance's copy names the node and the stage it was recorded past,
+and the refusing node's copy carries the <code>dimensions</code> -- because the
+limits a forced write exceeded are the node's own figures. This one is
+not: a claim's limits are the namespace's own data, so
+<code>claim_dimensions</code> stays on both copies. That is the same distinction
+the refusals draw by stage, and it is made in one place for both:
+<code>instance.tenant_claim_dimensions()</code>.</p>
 <p>Both trails are admin-gated like the claim verbs themselves.
 <code>sf-client namespace claim events &lt;namespace&gt; &lt;claim-uuid&gt;</code> reads the
 claim's own events while it still exists, and
@@ -16617,10 +16662,27 @@ tells the whole story:</p>
   each node's selection weight.</li>
 <li>Once a candidate is walked for admission, <code>schedule candidate
   refused by capacity guard</code> records the failing stage (<code>cluster</code>,
-  <code>claim</code> or <code>node</code>) and dimension(s) from the guarded capacity
-  claim itself -- distinct from, and later than, the pre-filters'
-  <code>dropped</code> reasons above. <code>schedule failed, every candidate refused
-  by capacity guard</code> follows if every candidate is refused.</li>
+  <code>claim</code> or <code>node</code>) from the guarded capacity claim itself --
+  distinct from, and later than, the pre-filters' <code>dropped</code> reasons
+  above. The same message is recorded against the refusing node
+  carrying the <code>dimensions</code> the guard compared, which is where to
+  read the figures; the instance's copy names the node and the stage,
+  plus <code>claim_dimensions</code> where the stage was <code>claim</code>, because the
+  node and cluster dimensions are capacity detail an instance's
+  namespace may not read and a claim's are its own (issue 5111).
+  <code>schedule failed, every candidate refused by capacity guard</code> follows
+  if every candidate is refused, summarising the walk as
+  <code>candidates_refused</code>, <code>failing_stages</code>, <code>claims</code> and
+  <code>claim_dimensions</code> -- every key always present, empty where there is
+  nothing to say.</li>
+<li>Underneath the walk, the admission itself records <code>instance
+  placement denied</code> for each refusal, split across the same two
+  objects for the same reason: the instance's copy names the node,
+  the stage, the claim which refused (empty where none did), that
+  claim's own <code>claim_dimensions</code> and whether the guard was enforced,
+  and the refusing node's copy carries the <code>dimensions</code>. Every denial
+  passes through this event, including those of a caller which does
+  not walk a candidate list at all.</li>
 <li><code>placement admitted over namespace capacity claim</code> records that the
   admission succeeded but drew the namespace past the claim it holds,
   with the exceeded dimensions in <code>claim_dimensions</code>. See <a href="#namespace-capacity-claims">Namespace

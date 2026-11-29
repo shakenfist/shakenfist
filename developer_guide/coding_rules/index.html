@@ -15994,6 +15994,104 @@ nothing now depends on them being remembered.</p>
 only true under test. A <code>conftest</code>, a package <code>__init__</code>, a base class or a
 fixture all qualify. The invoking command line does not, and a guard written
 for one invocation site only covers the sites that are files.</p>
+<h2 id="an-event-on-a-tenants-object-is-published-to-the-tenant">An event on a tenant's object is published to the tenant<a class="headerlink" href="#an-event-on-a-tenants-object-is-published-to-the-tenant" title="Permanent link">&para;</a></h2>
+<p><code>GET /instance/&lt;ref&gt;/events</code> is gated by <code>requires_instance_ownership</code> and
+nothing else. There is no event-type filter on it, no per-field redaction
+anywhere in <code>object_events_response()</code>, and no plan for either: an event is a
+durable record, so the only place the audience of one can be decided is where
+it is written. Before putting a figure in an event's <code>extra</code>, ask who can read
+the object it is addressed to.</p>
+<p>The scheduling refusal path got this wrong in both directions at once. A
+capacity denial carries the guard's working -- for the <code>node</code> stage the
+candidate's own <code>limit</code>, <code>used</code>, <code>held</code>, <code>cpu_load_1</code> and <code>expected_demand</code>,
+and for the <code>cluster</code> stage the cluster's totals net of what every other
+namespace has claimed -- and all of it was evented against the instance, which
+is to say published to the namespace that asked for the instance. The HTTP
+responses on the same path were already careful: the 507 says only how many
+candidates refused, and <code>claim_capacity_error()</code> filters a claim denial down to
+the caller's own claim's dimension, limit, used and shortfall. So the leak was
+the event and not the response, which is exactly the shape this rule is for
+(issue 5111).</p>
+<p>The question is who may read the object, which is not the same question as
+whether the figure looks like capacity data. The <code>claim</code> stage is the third
+case and goes the other way: its dimensions are built from the namespace's own
+active claim, so they are the tenant's own data, and the 403 body already
+returns them. Redacting those would have left the instance's record and the
+refusal the client read disagreeing about one fact (issue 4568) while hiding
+nothing -- over-redaction is a defect of the same rule, not a safe default. So
+a claim denial's figures ride the tenant's copy as <code>claim_dimensions</code>, the key
+<code>_event_claim_over_limit()</code> already uses for namespace-denominated figures on a
+tenant-readable event, and <code>instance.tenant_claim_dimensions()</code> is the one
+place that decides which stage is which. They stay on the admin copy under
+<code>dimensions</code> as well, because <code>tools/ci_headroom_report.py</code> reads that key for
+every stage and counts an event missing it as <em>malformed</em> rather than as a
+denial with nothing exceeded.</p>
+<p>The line was already drawn for the same data, one module away.
+<code>POST /placement</code> publishes its per-node answer only to
+<code>caller_has_admin_rights()</code>, because "a tenant learning which node UUIDs
+exist, how much room each has and which filter stage each failed is a cluster
+topology disclosure no other endpoint gives a non-administrator". When two
+surfaces carry the same figures, the stricter one is the project's position and
+the looser one is the defect -- not a judgement to be re-made per call site.</p>
+<p>The fix is not to stop recording the figures. Every event on this path which
+carries them is written twice: once against the instance (and the operation,
+for the start redirect) naming the node and the stage, and once against the
+refusing node itself carrying the <code>dimensions</code>. Node events are admin-only
+(<code>NodeEventsEndpoint</code> is <code>@caller_is_admin</code>), so nothing is lost to an
+operator. There are three such pairs, and the split belongs at each of them
+because each is a separate writer:</p>
+<ul>
+<li><code>Instance.place_on_candidates()</code>, for the walk's per-candidate refusal.</li>
+<li><code>Instance.place_instance()</code>, for the admission which actually refused. This
+  is the one every denial of every caller passes through, so it is also the
+  one a caller that does not walk candidates would otherwise leak through.</li>
+<li><code>Instance._event_admission_over_limit()</code>, for a ground-truth write recorded
+  <em>past</em> a guard. Nothing refused it, but the limits it exceeded are still the
+  node's own.</li>
+</ul>
+<p>The set level events then render through <code>instance.tenant_denial_extra()</code>,
+which is the one place that decides what a namespace may read about a walk,
+rather than three call sites each spreading a <code>denials</code> dict into an <code>extra</code>.</p>
+<p>The node's copy is the half that keeps the Loki echo, and the tenant's copy
+passes <code>suppress_event_logging=True</code> -- the same one-fact-two-events shape
+<code>_event_claim_over_limit()</code> uses for its namespace copy, with the suppression
+on the other half because here it is the node that may read the figures. So
+one refusal is still one line on the log stream, and it is the line with the
+figures on it. That matters beyond log budget: <code>tools/ci_headroom_report.py</code>
+censuses its three guard messages out of that stream by message alone and
+tallies each occurrence's <code>dimensions</code>, so a pair of echoes under one message
+would double every count and report half the denials as having had no
+dimensions recorded. It also moves which object labels the line: the echo now
+carries <code>node=&lt;uuid&gt;</code> with the instance uuid inside <code>extra</code>, so a stream query
+keyed on the instance field must read <code>extra.instance</code> instead.</p>
+<h3 id="where-this-rule-is-not-yet-held">Where this rule is not yet held<a class="headerlink" href="#where-this-rule-is-not-yet-held" title="Permanent link">&para;</a></h3>
+<p>The denial path holds it. Four older writers on the same path do not, and are
+tracked as known, named exemptions in
+<a href="https://github.com/shakenfist/shakenfist/issues/5128">issue 5128</a> rather than
+being left for someone to rediscover:</p>
+<ul>
+<li><code>instance placed</code> publishes <code>node_used_cpus</code>, <code>node_used_memory_mb</code>,
+  <code>node_used_disk_gb</code> and <code>node_expected_demand</code> for the node it landed on.</li>
+<li>The scheduler pre-filters' <code>schedule at stage &lt;s&gt;</code> events publish each
+  candidate's <code>dropped</code> reason dict -- <code>limit_cpus</code>, <code>hard_max_cpus</code>,
+  <code>committed_cpus</code>, <code>held_cpus</code>, <code>cpu_schedulable</code>, <code>available_mb</code>,
+  <code>held_memory_mb</code> and disk busy time. For <em>every</em> candidate, which is a wider
+  disclosure than the <code>dimensions</code> issue 5111 moved.</li>
+<li><code>schedule final candidates</code> publishes per-node selection <code>weights</code>.</li>
+<li><code>capacity counter clamped at zero</code> publishes <code>clamps</code>, per-dimension counter
+  drift for a named node.</li>
+</ul>
+<p>They were not fixed alongside the denials because the filter-stage events are
+a genuinely different problem rather than more of the same one: a pre-filter
+drops a candidate before any node is chosen, so there is no refusing node to
+address the figures to, and the "Diagnosing a placement decision" procedure in
+<code>docs/operator_guide/scheduler.md</code> reads those <code>dropped</code> reasons off the
+instance's own events. Moving them would scatter one decision across N
+objects, which is a better boundary and a worse diagnostic, and that trade is
+a decision rather than a mechanical split.</p>
+<p>The point of writing them down is the rule's own position restated: the
+stricter surface is the project's position and the looser one is the defect.
+An exemption is a defect with an issue number, not a second judgement.</p>
 
 
 

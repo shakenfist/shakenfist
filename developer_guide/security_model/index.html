@@ -14966,6 +14966,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#an-objects-events-are-as-visible-as-the-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An object's events are as visible as the object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#resolving-a-name" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15131,6 +15142,41 @@ already had is lost.</p>
 <p>Both refuse with <code>404</code> rather than <code>403</code>, so a refusal does not confirm that
 the object exists. Scope enforcement is a separate and earlier gate — a caller
 who fails the scope check gets <code>403</code> without either decorator running.</p>
+<h3 id="an-objects-events-are-as-visible-as-the-object">An object's events are as visible as the object<a class="headerlink" href="#an-objects-events-are-as-visible-as-the-object" title="Permanent link">&para;</a></h3>
+<p><code>requires_instance_ownership</code> guards <code>GET /instance/&lt;ref&gt;/events</code> and nothing
+further filters it: <code>object_events_response()</code> reads the rows and returns them,
+with no event-type filter and no per-field redaction. So an event addressed to
+an instance is readable by the namespace which owns that instance, and the
+decision about who may see a figure has to be taken where the event is written
+rather than where it is read.</p>
+<p>That is the whole of why the scheduler's capacity denials are evented twice.
+The node and the stage go to the instance; the dimensions the guard compared —
+a node's own <code>limit</code>, <code>used</code>, <code>held</code> and load, or the cluster's totals net of
+every namespace's claims — go to the refusing node, whose events endpoint is
+<code>@caller_is_admin</code>. The same split is made at each of the three places that
+know those figures: the walk's per-candidate refusal, the admission which
+refused, and a ground-truth write recorded past a guard. <code>POST /placement</code>
+draws the same line at read time for the same figures, and
+<a href="../coding_rules/#an-event-on-a-tenants-object-is-published-to-the-tenant">the coding rule</a>
+records what happened when the two surfaces disagreed.</p>
+<p>A <em>claim</em> denial is the exception, and deliberately so. Its figures are the
+namespace's own <code>limit_*</code>/<code>used_*</code> with the request and the shortfall, which is
+the namespace's own data rather than the cluster's shape, and
+<code>claim_capacity_error()</code> already returns them to the caller in the 403 body. So
+those travel as <code>claim_dimensions</code> on the tenant's copy as well: withholding
+them would leave the record and the refusal disagreeing about one fact while
+hiding nothing from anybody. <code>instance.tenant_claim_dimensions()</code> is the one
+place that decides which of the three stages qualifies.</p>
+<p><strong>An instance's event log is not yet free of per-node capacity figures.</strong>
+The denial path holds this boundary; four older writers on the same path do
+not, and are tracked as known exemptions in
+<a href="https://github.com/shakenfist/shakenfist/issues/5128">issue 5128</a>: <code>instance
+placed</code>'s <code>node_used_*</code> and <code>node_expected_demand</code>, the scheduler pre-filters'
+per-candidate <code>dropped</code> reasons, <code>schedule final candidates</code>' per-node
+<code>weights</code>, and <code>capacity counter clamped at zero</code>'s <code>clamps</code>. Read this
+section as the rule and the direction, not as a description of a boundary the
+whole tree already holds. The coding rule carries the same list and says why
+each one is harder than the denial split.</p>
 <h3 id="resolving-a-name">Resolving a name<a class="headerlink" href="#resolving-a-name" title="Permanent link">&para;</a></h3>
 <p>Guarding a lookup is a separate problem from performing one, and for a name
 the two have to agree. <code>{artifact_ref}</code> accepts a UUID or a name; a UUID
