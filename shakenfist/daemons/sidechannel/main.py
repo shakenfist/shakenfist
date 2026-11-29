@@ -30,6 +30,7 @@ from shakenfist import instance
 from shakenfist import mariadb
 from shakenfist.operations.agentoperation import AgentOperation
 from shakenfist.operations.agentoperation import CASCADE_EVENT_GAVE_UP
+from shakenfist.operations.agentoperation import CASCADE_EVENT_NONZERO_EXIT
 from shakenfist.protos import agent_pb2
 from shakenfist.protos import common_pb2
 from shakenfist.schema.object_types import ObjectType
@@ -211,6 +212,18 @@ DEPENDENCY_NONZERO_EXIT = 'nonzero-exit'
 SETTLE_SATISFIED = 'satisfied'
 SETTLE_SETTLING = 'settling'
 SETTLE_EXHAUSTED = 'exhausted'
+
+# What a require_success edge's outcome check has to say for itself.
+# Four answers rather than two, for the reason the settle verdicts are
+# three: a read which failed, and a row which is confirmed absent, cost
+# the dependent different fates. Returning a (readable, succeeded) pair
+# instead conflated them, because an absent attribute row and a failed
+# read both arrive as None from mariadb -- the defect
+# get_state_checked() exists to prevent on the state half of this walk.
+OUTCOME_SUCCEEDED = 'succeeded'
+OUTCOME_NONZERO = 'nonzero'
+OUTCOME_MISSING = 'missing'
+OUTCOME_UNREADABLE = 'unreadable'
 
 # How many terminal dependency observations the dispatcher remembers.
 # Not because memory is tight -- an entry is a uuid and a short string --
@@ -1731,9 +1744,9 @@ class Monitor(daemon.Daemon):
         # terminal states are ever stored here; see _dependency_state().
         self.terminal_dependency_cache = {}
 
-        # Whether a completed dependency's commands succeeded, by
-        # operation uuid, for require_success edges only; see
-        # _dependency_succeeded().
+        # A completed dependency's OUTCOME_ verdict, by operation uuid,
+        # for require_success edges only. Only the two verdicts which
+        # read a row are ever stored here; see _dependency_outcome().
         self.dependency_success_cache = {}
 
         # runs_after warnings already audited, keyed by (operation,
@@ -2185,15 +2198,24 @@ class Monitor(daemon.Daemon):
             self._cache_terminal_dependency(op_uuid, value)
         return True, value
 
-    def _dependency_succeeded(self, dep):
+    def _dependency_outcome(self, dep):
         """Did a finished dependency's commands succeed?
 
-        Returns (readable, succeeded): (True, bool) when the
-        dependency's results were read, and (False, None) when the read
-        failed. That first element is load bearing for the reason
-        _dependency_state()'s is -- a read which failed is not evidence
-        that a command failed, and the depends_on walk acts irreversibly
-        on this answer.
+        Returns one of the OUTCOME_ verdicts. Four of them rather than a
+        (readable, succeeded) pair for the reason _dependency_state()
+        reports readability separately -- a read which failed is not
+        evidence that a command failed, and the depends_on walk acts
+        irreversibly on this answer -- and one more besides, because an
+        attribute row which is confirmed absent is not a failed read
+        either. Every live operation has one: _db_create() writes it in
+        the same call which creates the operation, and delete() drops it
+        and only then assigns the deleted state. So an absent row means
+        the dependency went away while this dependent was waiting on it,
+        which is OUTCOME_MISSING and cascades at once, where a failed
+        read is held and bounded like every other failed read here.
+        Reporting the two as one sentenced a deleted dependency's
+        dependent to the whole wait budget and then named the node's
+        database connectivity as the reason.
 
         Only an execute command reports an exit code. A file transfer
         records a stat and a blob instead, and an operation which
@@ -2209,24 +2231,47 @@ class Monitor(daemon.Daemon):
         without that, an operation held by a second edge would re-read
         this one on every pass.
         """
+        # Keyed on the uuid alone, which is correct only while
+        # VALID_DEPENDENCY_OPERATIONS admits exactly one op_type, for
+        # the reason _dependency_state()'s key says so there. The
+        # mixed-type edges of issue #4824 would make this key ambiguous
+        # too, and this cache is the worse of the two to get wrong: a
+        # wrong terminal state is re-read next generation, where a
+        # wrong outcome is remembered for the life of this one.
         op_uuid = str(dep['op_uuid'])
 
         cached = self.dependency_success_cache.get(op_uuid)
         if cached is not None:
-            return True, cached
+            return cached
 
-        attrs = mariadb.get_agent_operation_attributes(UUID(op_uuid))
+        readable, attrs = mariadb.get_agent_operation_attributes_checked(
+            UUID(op_uuid))
+        if not readable:
+            return OUTCOME_UNREADABLE
         if attrs is None:
-            return False, None
+            return OUTCOME_MISSING
 
         succeeded = all(
             result.get('return-code', 0) == 0
             for result in attrs.results.values()
             if isinstance(result, dict))
-        self._remember_capped(
-            self.dependency_success_cache, op_uuid, succeeded,
-            TERMINAL_DEPENDENCY_CACHE_SIZE)
-        return True, succeeded
+        outcome = OUTCOME_SUCCEEDED if succeeded else OUTCOME_NONZERO
+
+        # Cached only once the state read has established that the
+        # dependency is terminal, which is checked here rather than
+        # assumed of the caller. The docstring's safety argument is that
+        # a terminal operation's results cannot change again; the
+        # argument is sound and the write used to make it unconditional,
+        # so a caller which asked before the dependency finished -- a
+        # require_success variant on runs_after, or #4824's mixed-type
+        # edges -- would have had a premature verdict remembered for the
+        # rest of the generation. Its twin caches terminal states only,
+        # for the same reason.
+        if op_uuid in self.terminal_dependency_cache:
+            self._remember_capped(
+                self.dependency_success_cache, op_uuid, outcome,
+                TERMINAL_DEPENDENCY_CACHE_SIZE)
+        return outcome
 
     def _remember_capped(self, cache, key, value, limit):
         """Add to one of the dispatcher's caches, evicting the oldest first.
@@ -2410,9 +2455,9 @@ class Monitor(daemon.Daemon):
             # is checked before the settle: there is nothing to settle
             # for when the thing which was supposed to happen did not.
             if dep.get('require_success'):
-                readable, succeeded = self._dependency_succeeded(dep)
+                outcome = self._dependency_outcome(dep)
 
-                if not readable:
+                if outcome == OUTCOME_UNREADABLE:
                     # Held rather than judged, exactly as a failed state
                     # read above is, and bounded the same way.
                     if self._wait_budget_spent(agentop, budget):
@@ -2422,9 +2467,24 @@ class Monitor(daemon.Daemon):
                         return False, 'gave up trying to read a dependency result'
                     return False, 'dependency results could not be read'
 
-                if not succeeded:
+                if outcome == OUTCOME_MISSING:
+                    # The dependency was deleted between the state read
+                    # which found it complete and this one. Cascaded at
+                    # once rather than held, because the same answer
+                    # arrives from the walk's own missing arm above and a
+                    # deleted dependency is never coming back.
+                    self._cascade_abort(agentop, dep, DEPENDENCY_MISSING)
+                    return False, 'dependency is missing'
+
+                if outcome == OUTCOME_NONZERO:
+                    # Its own event, rather than the default which says
+                    # the dependency failed. It did not: it completed,
+                    # and a command it ran exited non-zero, which is the
+                    # entire distinction this sentinel exists to draw
+                    # and is what an operator's alerting keys on.
                     self._cascade_abort(
-                        agentop, dep, DEPENDENCY_NONZERO_EXIT)
+                        agentop, dep, DEPENDENCY_NONZERO_EXIT,
+                        event=CASCADE_EVENT_NONZERO_EXIT)
                     return False, 'dependency command exited non-zero'
 
             settle = self._settle_verdict(agentop, dep, dep_state, budget)

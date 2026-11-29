@@ -257,6 +257,38 @@ class AgentOperationDependencyCascadeTestCase(base.ShakenFistTestCase):
             setattr, op, 'state', BaseOperation.STATE_ABORT)
         self.assertEqual(BaseOperation.STATE_COMPLETE, op.state.value)
 
+    def test_a_cascade_which_lost_its_race_clears_the_reason(self):
+        # The window the guard above cannot close, which the guard's own
+        # docstring describes and the except arm used to leave behind:
+        # the reason is written before the state transition is
+        # attempted, so an operation which went terminal in between was
+        # published reading expired while carrying a dependency_failure
+        # claiming a dependency aborted it. agentoperation_attributes.py
+        # promises that field is NULL unless the cascade happened, so it
+        # is taken back rather than left.
+        dep = self._edge()
+        op = self._make_agentop(
+            state=[AgentOperation.STATE_QUEUED], depends_on=[dep])
+
+        real_attributes = op._attributes
+
+        def expire_mid_cascade():
+            # The state is assigned rather than expire()d, because
+            # expire() reads attributes too and would recurse through
+            # this patch.
+            attrs = real_attributes()
+            if op.state.value != AgentOperation.STATE_EXPIRED:
+                op.state = AgentOperation.STATE_EXPIRED
+            return attrs
+
+        with mock.patch.object(op, '_attributes',
+                               side_effect=expire_mid_cascade):
+            self.assertFalse(op.cascade_abort_for_dependency(dep, 'missing'))
+
+        self.assertEqual(AgentOperation.STATE_EXPIRED, op.state.value)
+        self.assertIsNone(op.dependency_failure)
+        self.assertIsNone(self._view(op)['dependency_failure'])
+
     def test_an_aborted_operation_may_be_deleted_but_not_errored(self):
         dep = self._edge()
         op = self._make_agentop(

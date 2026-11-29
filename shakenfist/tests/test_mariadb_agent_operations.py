@@ -14,6 +14,9 @@
 from unittest import mock
 from uuid import UUID
 
+import grpc
+
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.daemons.database.main import DatabaseService
 from shakenfist.protos import database_pb2
@@ -336,6 +339,49 @@ class AgentOperationGrpcClientTestCase(base.ShakenFistTestCase):
         self.assertEqual(0.0, out.last_progress)
         self.assertEqual(4, out.attempts)
         self.assertEqual('progress', out.expiry_reason)
+
+    def test_a_checked_attributes_read_separates_absent_from_failed(self):
+        # The whole purpose of the checked reader, and the reason the
+        # dependency evaluator cannot use the unchecked one: it answers
+        # None for both of these, so a caller which acts on absence
+        # treats a wedged subchannel as proof that an operation
+        # recorded nothing.
+        self.reply = mock.MagicMock(found=False)
+        self.assertEqual(
+            (True, None),
+            mariadb._grpc_get_agent_operation_attributes_checked(AOP_UUID))
+
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=grpc.RpcError('unavailable')):
+            self.assertEqual(
+                (False, None),
+                mariadb._grpc_get_agent_operation_attributes_checked(
+                    AOP_UUID))
+
+    def test_a_checked_attributes_read_catches_a_failed_call(self):
+        # DatabaseCallFailed as well as RpcError, because a failed call
+        # raises the first and an UNIMPLEMENTED still arrives as the
+        # second. get_state_checked() catches both for this reason and
+        # the two must not disagree.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseCallFailed('down')):
+            self.assertEqual(
+                (False, None),
+                mariadb._grpc_get_agent_operation_attributes_checked(
+                    AOP_UUID))
+
+    def test_the_unchecked_attributes_read_is_the_checked_one(self):
+        # Delegation rather than a second copy of the parsing, which is
+        # how _direct_get_state() and _grpc_get_state() are built.
+        stored = AgentOperationAttributesData(
+            uuid=AOP_UUID, results={}, last_progress=1.0, attempts=1)
+        self.reply = mock.MagicMock(
+            found=True, data=self.service._agentop_attrs_to_proto(stored))
+        checked = mariadb._grpc_get_agent_operation_attributes_checked(
+            AOP_UUID)
+        plain = mariadb._grpc_get_agent_operation_attributes(AOP_UUID)
+        self.assertTrue(checked[0])
+        self.assertEqual(checked[1], plain)
 
     def test_create_request_carries_the_edge_lists(self):
         self.assertTrue(mariadb._grpc_create_agent_operation(

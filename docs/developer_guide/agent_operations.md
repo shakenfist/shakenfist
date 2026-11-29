@@ -74,10 +74,13 @@ established, but it also runs when the first one errored, expired or
 was aborted -- against whatever the guest looks like at that point.
 
 There is one exception, and it is inside a single operation rather than
-between two. An operation carries a list of commands, and that list
-does abort at the first failure. It is not composable from the API,
-though: you cannot put half of a chain in one operation's command list
-and reach it from another operation.
+between two. An operation carries a list of commands, and the remaining
+commands are dropped if the operation itself errors or expires. That is
+narrower than it sounds: a command which *runs* and exits non-zero does
+neither, so the list runs on -- see the paragraph below on what counts
+as a failure. Nor is it composable from the API: you cannot put half of
+a chain in one operation's command list and reach it from another
+operation.
 
 What bridges the gap is a dependency edge, which is a statement about
 two operations rather than about queue adjacency -- and that is what
@@ -108,7 +111,11 @@ agent operations which already exist:
     server advertising the
     `agentoperation-dependency-require-success` capability token and a
     client which knows the key, since an API client refuses an edge key
-    it has not heard of rather than sending it on.
+    it has not heard of rather than sending it on. No released client
+    can send it yet
+    ([client-python#462](https://github.com/shakenfist/client-python/issues/462)),
+    so for every caller today a `depends_on` edge is satisfied by a
+    dependency which finished, whatever it exited with.
 * **`runs_after` is ordering only.** The new operation waits for the
   named operation to finish and then runs, whatever that operation's
   outcome was. A `runs_after` edge never aborts anything and never sets
@@ -254,9 +261,15 @@ has to work against both.
 ### Put a file, run it, fetch the result
 
 Three links on one instance, each fate shared with the one before it.
-Ordering here is free from the queue; what the edges buy is that the
-script is not executed when the upload failed, and that nothing tries
-to fetch a report which was never written.
+Ordering here is free from the queue; what the edges buy is that
+neither later link is attempted when the operation before it never
+*finished* -- a wedged side channel, a fired deadline, a cascade from
+something further back. They do not buy anything about the exit codes:
+a `collect.sh` which runs and exits non-zero completes its operation,
+so the fetch is still attempted and may ask for a report which was
+never written. Add
+[`require_success`](api_reference/instances.md#agentdependency) to each
+edge for that, once a client can send it.
 
 ```python
 from shakenfist_client import apiclient

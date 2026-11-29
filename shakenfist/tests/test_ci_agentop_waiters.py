@@ -98,7 +98,10 @@ def _load_suite_modules():
                   'shakenfist_ci.process', 'shakenfist_ci.retries',
                   'shakenfist_ci.smoke_ci_tests',
                   'shakenfist_ci.smoke_ci_tests.test_agentop_deadlines',
-                  'shakenfist_ci.smoke_ci_tests.test_agentop_dependencies')
+                  'shakenfist_ci.smoke_ci_tests.test_agentop_dependencies',
+                  'shakenfist_ci.smoke_ci_tests.test_agentops',
+                  'shakenfist_ci.guest_ci_tests',
+                  'shakenfist_ci.guest_ci_tests.test_agentops')
     saved_path = list(sys.path)
     saved_modules = {name: sys.modules.get(name) for name in stub_names}
     root_logger = logging.getLogger()
@@ -122,7 +125,10 @@ def _load_suite_modules():
         import shakenfist_ci.smoke_ci_tests.test_agentop_deadlines as deadlines
         import shakenfist_ci.smoke_ci_tests.test_agentop_dependencies \
             as dependencies
-        return ci_base, deadlines, dependencies
+        import shakenfist_ci.smoke_ci_tests.test_agentops as smoke_agentops
+        import shakenfist_ci.guest_ci_tests.test_agentops as guest_agentops
+        return (ci_base, deadlines, dependencies, smoke_agentops,
+                guest_agentops)
 
     finally:
         sys.path[:] = saved_path
@@ -135,11 +141,20 @@ def _load_suite_modules():
         root_logger.setLevel(saved_level)
 
 
-ci_base, deadlines, dependencies = _load_suite_modules()
+(ci_base, deadlines, dependencies, smoke_agentops,
+ guest_agentops) = _load_suite_modules()
 
 
+# Every suite class which calls a waiter. Four rather than two: the
+# smoke and guest test_agentops.py both do, and a copy of a waiter left
+# on either of those leaf classes was exactly the shape this file was
+# written to catch and would have been missed.
+# test_every_waiting_suite_is_covered() derives this set from the suite
+# tree rather than trusting the list, so it cannot fall behind again.
 SUITE_CLASSES = (deadlines.TestAgentOperationDeadlines,
-                 dependencies.TestAgentOperationDependencies)
+                 dependencies.TestAgentOperationDependencies,
+                 smoke_agentops.TestAgentOperations,
+                 guest_agentops.TestAgentOperations)
 
 
 class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
@@ -167,6 +182,35 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
                     f'{attr} defines its own {name}; the shared one on '
                     'BaseNamespacedTestCase is the only copy there should '
                     'be')
+
+    def test_every_waiting_suite_is_covered(self):
+        # The list above is hand written, so this derives the same set
+        # from the tree and compares them. Without it the name of this
+        # file over-reaches: it covered two of the four suites which
+        # call a waiter, and nothing said so.
+        waiting = set()
+        for (root, _, names) in os.walk(CI_SUITE):
+            for name in names:
+                if not name.endswith('.py'):
+                    continue
+                path = os.path.join(root, name)
+                if os.path.samefile(
+                        path, os.path.join(CI_SUITE, 'base.py')):
+                    continue
+                with open(path) as f:
+                    text = f.read()
+                if not any(waiter in text for waiter in WAITERS):
+                    continue
+                relative = os.path.relpath(path, os.path.dirname(CI_SUITE))
+                waiting.add(
+                    relative[:-len('.py')].replace(os.sep, '.'))
+
+        self.assertEqual(
+            waiting,
+            {suite_class.__module__ for suite_class in SUITE_CLASSES},
+            'a suite module calls one of the shared waiters and is not '
+            'in SUITE_CLASSES, so nothing checks that it resolves the '
+            'shared implementation rather than a leaf class copy')
 
     def test_every_waiting_suite_resolves_the_shared_waiter(self):
         for suite_class in SUITE_CLASSES:

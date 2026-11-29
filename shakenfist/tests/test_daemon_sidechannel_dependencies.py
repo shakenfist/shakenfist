@@ -436,7 +436,11 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
         return dep_op, edge
 
     def _attribute_reads_of(self, op_uuid):
-        return [c for c in mariadb.get_agent_operation_attributes.call_args_list
+        # The checked reader, because that is the one the evaluator
+        # uses: the dependent reads its own row through the unchecked
+        # one, so counting that would count the wrong operation.
+        reader = mariadb.get_agent_operation_attributes_checked
+        return [c for c in reader.call_args_list
                 if str(c.args[0]) == str(op_uuid)]
 
     def test_a_nonzero_exit_dispatches_without_require_success(self):
@@ -497,6 +501,47 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
             3, len({sidechannel.DEPENDENCY_MISSING,
                     sidechannel.DEPENDENCY_UNREADABLE,
                     sidechannel.DEPENDENCY_NONZERO_EXIT}))
+
+    def test_an_outcome_is_not_cached_before_the_dependency_is_terminal(self):
+        # The invariant the docstring asserts of its caller, checked at
+        # the write. A verdict remembered before the dependency finished
+        # is remembered for the rest of the dispatcher generation, which
+        # makes it the worse of the two caches to populate early.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        self.daemon.terminal_dependency_cache.clear()
+
+        self.assertEqual(
+            sidechannel.OUTCOME_SUCCEEDED,
+            self.daemon._dependency_outcome(edge))
+        self.assertEqual({}, self.daemon.dependency_success_cache)
+
+        # And with the state read having established terminal, which is
+        # what the walk itself always does first, it is remembered.
+        agentop = self._agentop(depends_on=[edge])
+        self.daemon._dependencies_met(self.inst, agentop)
+        self.assertEqual({str(dep_op.uuid): sidechannel.OUTCOME_SUCCEEDED},
+                         self.daemon.dependency_success_cache)
+
+    def test_a_nonzero_exit_audits_its_own_event(self):
+        # Not CASCADE_EVENT_FAILED, which is what this branch used to
+        # take by omitting the argument. The dependency did not fail --
+        # it completed, and a command it ran exited non-zero, which is
+        # the whole distinction the nonzero-exit sentinel draws. An
+        # operator's alerting keys on this text.
+        _, edge = self._completed(
+            results=[{'return-code': 1}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+
+        with mock.patch(
+                'shakenfist.operations.agentoperation.add_event_multi'
+        ) as mock_event:
+            self.daemon._dependencies_met(self.inst, agentop)
+
+        texts = [call.args[2] for call in mock_event.call_args_list]
+        self.assertIn(agentoperation.CASCADE_EVENT_NONZERO_EXIT, texts)
+        self.assertNotIn(agentoperation.CASCADE_EVENT_FAILED, texts)
+        self.assertNotIn(agentoperation.CASCADE_EVENT_GAVE_UP, texts)
 
     def test_a_result_with_no_return_code_satisfies_require_success(self):
         # A file transfer records a stat and a blob rather than an exit
@@ -561,12 +606,12 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
         agentop = self._agentop(
             depends_on=[met, self._edge(str(uuid.uuid4()))])
 
-        mariadb.get_agent_operation_attributes.reset_mock()
+        mariadb.get_agent_operation_attributes_checked.reset_mock()
         self.daemon._dependencies_met(self.inst, agentop)
         self.daemon._dependencies_met(self.inst, agentop)
 
         self.assertEqual(1, len(self._attribute_reads_of(dep_op.uuid)))
-        self.assertEqual({str(dep_op.uuid): True},
+        self.assertEqual({str(dep_op.uuid): sidechannel.OUTCOME_SUCCEEDED},
                          self.daemon.dependency_success_cache)
 
     def _unreadable_results(self, dep_op):
@@ -579,15 +624,20 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
         behaviour for a backend which is down for everything -- hold,
         do not judge -- and it is not what these two tests are about.
         """
-        real = mariadb.get_agent_operation_attributes
+        real = mariadb.get_agent_operation_attributes_checked
 
         def read(aop_uuid):
             if str(aop_uuid) == str(dep_op.uuid):
-                return None
+                # (False, None), which is a read that failed. (True,
+                # None) is a row confirmed absent and means something
+                # else entirely -- see the missing-row test below, which
+                # is the distinction this pair of reads used to lose.
+                return False, None
             return real(aop_uuid)
 
         return mock.patch.object(
-            mariadb, 'get_agent_operation_attributes', side_effect=read)
+            mariadb, 'get_agent_operation_attributes_checked',
+            side_effect=read)
 
     def test_an_unreadable_result_blocks_rather_than_cascading(self):
         # A read which failed is evidence of nothing, so it must not
@@ -621,6 +671,159 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
         self.assertEqual(BaseOperation.STATE_ABORT, agentop.state.value)
         self.assertEqual(sidechannel.DEPENDENCY_UNREADABLE,
                          agentop.dependency_failure['state'])
+
+    def _absent_results(self, dep_op):
+        """Confirm this dependency's attributes row absent.
+
+        (True, None) rather than (False, None): the read worked and
+        there is no row. Every live operation has one -- _db_create()
+        writes it in the same call which creates the operation -- so
+        this is what a dependency deleted mid-wait looks like.
+        """
+        real = mariadb.get_agent_operation_attributes_checked
+
+        def read(aop_uuid):
+            if str(aop_uuid) == str(dep_op.uuid):
+                return True, None
+            return real(aop_uuid)
+
+        return mock.patch.object(
+            mariadb, 'get_agent_operation_attributes_checked',
+            side_effect=read)
+
+    def test_an_absent_result_row_cascades_as_missing(self):
+        # The defect the push audit found. Both an absent row and a
+        # failed read arrive from the unchecked reader as None, and
+        # reading them as one held a deleted dependency's dependent for
+        # the whole wait budget and then blamed the node's database
+        # connectivity. A deleted dependency is never coming back, so
+        # this cascades at once, with the sentinel the walk's own
+        # missing arm uses.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+
+        with self._absent_results(dep_op):
+            dispatchable, reason = self.daemon._dependencies_met(
+                self.inst, agentop)
+
+        self.assertFalse(dispatchable)
+        self.assertIn('missing', reason)
+        self.assertEqual(BaseOperation.STATE_ABORT, agentop.state.value)
+        self.assertEqual(sidechannel.DEPENDENCY_MISSING,
+                         agentop.dependency_failure['state'])
+
+    def test_an_absent_row_is_not_an_unreadable_one(self):
+        # The two differ in the one element that matters, and this is
+        # the assertion a reader of the fix should be able to find: the
+        # same dependency, read two ways, reaches two different
+        # terminal reasons.
+        absent_op, absent_edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        absent = self._agentop(depends_on=[absent_edge])
+
+        unreadable_op, unreadable_edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        unreadable = self._agentop(depends_on=[unreadable_edge])
+        self._anchor(unreadable, 301)
+
+        with self._absent_results(absent_op):
+            self.daemon._dependencies_met(self.inst, absent)
+        with self._unreadable_results(unreadable_op):
+            self.daemon._dependencies_met(self.inst, unreadable)
+
+        self.assertEqual(sidechannel.DEPENDENCY_MISSING,
+                         absent.dependency_failure['state'])
+        self.assertEqual(sidechannel.DEPENDENCY_UNREADABLE,
+                         unreadable.dependency_failure['state'])
+
+    def test_an_unreadable_verdict_is_not_cached(self):
+        # Neither verdict which failed to read a row may be remembered:
+        # the whole point of holding on one is that the next pass tries
+        # again. Its twin _dependency_state() caches only terminal
+        # states for the same reason.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+
+        with self._unreadable_results(dep_op):
+            self.daemon._dependencies_met(self.inst, agentop)
+        self.assertEqual({}, self.daemon.dependency_success_cache)
+
+        with self._absent_results(dep_op):
+            self.daemon._dependencies_met(self.inst, agentop)
+        self.assertEqual({}, self.daemon.dependency_success_cache)
+
+    def test_the_success_cache_evicts_its_oldest_entry(self):
+        # The cap is the unbounded-growth class this daemon has been
+        # bitten by before, and it was the one cap of three with no
+        # eviction test: replacing the capped write with a plain
+        # assignment survived every test in this file.
+        self.daemon.dependency_success_cache = {
+            f'op-{index}': sidechannel.OUTCOME_SUCCEEDED
+            for index in range(sidechannel.TERMINAL_DEPENDENCY_CACHE_SIZE)}
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+
+        self.daemon._dependencies_met(self.inst, agentop)
+
+        cache = self.daemon.dependency_success_cache
+        self.assertEqual(
+            sidechannel.TERMINAL_DEPENDENCY_CACHE_SIZE, len(cache))
+        self.assertNotIn('op-0', cache)
+        self.assertEqual(sidechannel.OUTCOME_SUCCEEDED,
+                         cache[str(dep_op.uuid)])
+
+    def test_a_cached_nonzero_verdict_is_honoured(self):
+        # A remembered failure is answered without a re-read, which the
+        # audit found untested. It is worth saying what this does not
+        # prove: the hazard there was a cached False read back as a
+        # cache miss, and the OUTCOME_ verdicts close that structurally
+        # rather than by assertion, because every one of them is a
+        # non-empty string. "if cached is not None" is kept as the
+        # honest spelling of the question, not as a live guard.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 1}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+        self.daemon.dependency_success_cache[str(dep_op.uuid)] = (
+            sidechannel.OUTCOME_NONZERO)
+
+        mariadb.get_agent_operation_attributes_checked.reset_mock()
+        dispatchable, reason = self.daemon._dependencies_met(
+            self.inst, agentop)
+
+        self.assertFalse(dispatchable)
+        self.assertIn('non-zero', reason)
+        self.assertEqual([], self._attribute_reads_of(dep_op.uuid))
+
+    def test_a_non_dict_result_does_not_break_the_dispatch_loop(self):
+        # The isinstance filter had no test, and dropping it survived
+        # because nothing supplied a non-dict result. add_result()
+        # always writes a dictionary, so this is defensive -- but it is
+        # called from the dispatch loop, and an AttributeError there
+        # takes out every instance's dispatch on the node.
+        dep_op, edge = self._completed(
+            results=[{'return-code': 0}], require_success=True)
+        attrs = mariadb.get_agent_operation_attributes(dep_op.uuid)
+        attrs.results['legacy'] = 'a hand written row'
+        mariadb.update_agent_operation_attributes(attrs, fields=['results'])
+        agentop = self._agentop(depends_on=[edge])
+
+        dispatchable, reason = self.daemon._dependencies_met(
+            self.inst, agentop)
+
+        self.assertTrue(dispatchable)
+        self.assertIsNone(reason)
+
+    def test_the_sentinels_carry_their_documented_wire_values(self):
+        # All three pinned as literals, not just the first. These are a
+        # published contract -- a client branches on dependency_failure
+        # state -- and renaming one to a novel string broke nothing,
+        # because only its distinctness from the others was asserted.
+        self.assertEqual('missing', sidechannel.DEPENDENCY_MISSING)
+        self.assertEqual('unreadable', sidechannel.DEPENDENCY_UNREADABLE)
+        self.assertEqual('nonzero-exit', sidechannel.DEPENDENCY_NONZERO_EXIT)
 
     def test_a_new_dispatcher_generation_forgets_success_verdicts(self):
         # The same lifetime as the terminal state cache, for the same

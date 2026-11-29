@@ -31,6 +31,8 @@ LOG, _ = logs.setup(__name__)
 # a client can always tell them apart.
 CASCADE_EVENT_FAILED = 'operation aborted by failed dependency'
 CASCADE_EVENT_GAVE_UP = 'operation aborted waiting for a dependency'
+CASCADE_EVENT_NONZERO_EXIT = (
+    'operation aborted by a dependency command which failed')
 
 
 class AgentOperation(BaseOperation):
@@ -250,9 +252,9 @@ class AgentOperation(BaseOperation):
         only name an operation which already exists, so an operation
         can point at nothing but its own past and the graph of edges is
         acyclic by construction. None and an empty list mean the same
-        thing. Nothing evaluates either list yet -- an operation
-        created with edges is dispatched exactly as one created without
-        them.
+        thing. Both lists are evaluated by the sidechannel dispatcher
+        when the operation reaches its instance's queue head, which is
+        where the cascade to abort and the wait budget live.
         """
         AgentOperation._db_create(operation_uuid, {
             'uuid': operation_uuid,
@@ -619,10 +621,22 @@ class AgentOperation(BaseOperation):
         except exceptions.InvalidStateException:
             # The operation went terminal between the guard above and
             # here, which is the window the guard cannot close. The
-            # dependency_failure write has already landed, which the
-            # docstring accounts for, so this audits the same no-op the
-            # guard audits: an operator looking for a cascade which did
-            # not take finds the same event either way.
+            # reason write has already landed, so it is taken back
+            # before auditing: leaving it would put an operation on the
+            # wire reading expired while carrying a dependency_failure
+            # claiming a dependency aborted it, which is exactly what
+            # the guard above exists to prevent and what
+            # agentoperation_attributes.py promises cannot happen. A
+            # row which delete() has already removed takes no update,
+            # because the write is an UPDATE ... WHERE uuid and matches
+            # nothing, so this cannot resurrect one.
+            attrs.dependency_failure = None
+            mariadb.update_agent_operation_attributes(
+                attrs, fields=['dependency_failure'])
+
+            # Then the same no-op the guard audits, so an operator
+            # looking for a cascade which did not take finds the same
+            # event either way.
             add_event_multi(
                 EVENT_TYPE_AUDIT,
                 [(self.object_type, self.uuid),

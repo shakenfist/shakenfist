@@ -85,8 +85,10 @@ class AgentOperationData(BaseModel):
     # present, means the edge is satisfied that many seconds after its
     # operation completed rather than immediately.
     #
-    # Nothing evaluates either list yet. An operation created with edges
-    # today is dispatched exactly as one created without them.
+    # The sidechannel dispatcher evaluates both lists between
+    # agent_operation_next() and start_instance_executor(), so an
+    # operation with edges is held at its instance's queue head until
+    # they are satisfied, bounded by AGENT_OPERATION_DEPENDENCY_WAIT.
     depends_on: list[dict] = []
     runs_after: list[dict] = []
 

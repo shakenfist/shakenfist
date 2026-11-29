@@ -872,34 +872,44 @@ this audit merges; that pull request records this phase's merge
 commit and is where the plan reaches `Complete`. Nothing in this
 pull request changes code or documentation outside `docs/plans/`.
 
-| # | Severity | Where | Disposition |
-|---|----------|-------|-------------|
-| 1 | Blocking | `sidechannel/main.py:2218`, read conflation in `_dependency_succeeded()` | Follow-up pull request. Needs a `get_agent_operation_attributes_checked` direct/gRPC/public trio, matching `get_state_checked`. Latent today, because no published client can send `require_success` |
-| 2 | Blocking | `release_notes/v07-v08.md:2263` contradicts `:2331` | Follow-up pull request. One word, and the most-read artifact the feature has |
-| 3 | Blocking | `agentoperation_data.py:88`, `agentoperation.py:253` | Follow-up pull request. Both comments are false and sit at the point of definition |
-| 4 | Advisory | `main.py:2226`, success cache written unconditionally and its cap untested | Follow-up pull request, with finding 9's test |
-| 5 | Advisory | `main.py:2426`, nonzero-exit cascade audits `CASCADE_EVENT_FAILED` | Follow-up pull request. A third constant |
-| 6 | Advisory | `base.py:919`, `require_success: false` accepted on a `runs_after` edge | Follow-up pull request. Fix the published wording or the guard, not both |
-| 7 | Advisory | `agentoperation.py:609`, `dependency_failure` left written after a failed transition | Follow-up pull request. One line in the except arm |
-| 8 | Advisory | `main.py` is 2,892 lines; the evaluator is a drawn seam | Declined for this plan. Recorded in Future work; this repository has no ratchet and splitting a daemon is not an audit's work |
-| 9 | Advisory | Three untested branches in #5099: the cache cap, the `isinstance` filter, the cache's `False` path | Follow-up pull request. Three tests |
-| 10 | Advisory | `tools/mutate-agent-dependencies.py:468`, a timed-out mutant reported LIVE | Follow-up pull request. It inverts the project's convention, and this phase was bitten by the tool's other two hazards |
-| 11 | Advisory | `shakenfist_ci/base.py:1678`, the terminal-state copy is pinned by nothing | Follow-up pull request. The AST-parse precedent already exists in this repository |
-| 12 | Advisory | `agent_operations.md:77` and `:256`, the command-list claim and the canonical example | Follow-up pull request. The example's first clause is not asserted |
-| 13 | Advisory | The `require_success`-unreachable caveat is in one place of four | Follow-up pull request |
-| 14 | Advisory | A system-created edge discloses a foreign namespace's operation to a tenant | Follow-up pull request, as one sentence of documentation. By design, but unsaid |
-| 15 | Advisory | Version-skew fail-open on the edge lists | Declined as a defect, recorded as an operator-guide hazard in Future work. Observable, and the remedy is the documented deploy order |
-| 16 | Advisory | `test_ci_agentop_waiters.py` covers two of four waiting suites | Follow-up pull request |
-| 17 | Advisory | Sentinel wire literals pinned asymmetrically | Follow-up pull request |
-| 18 | Advisory | `require_success` has no functional coverage and can have none | Declined. Structural, and it resolves when client-python#462 does. Recorded in Future work |
-| 19 | Advisory | `ARCHITECTURE.md` has no row for the model page | Declined, per that table's own escape clause |
-| C1 | Blocking, this plan's own | Four merge hashes in decision 1, F3 and the Definition of done did not resolve | **Fixed at source in this phase.** Found independently by steps 6b, 6c and 6d |
-| C2 | Correction | The master plan's Future work says nine ownership sites remain open as #4887 | **Fixed at source in this phase.** They were swept by `99f78d1ab8`, and #4887 is closed |
-| C3 | Correction | Decision 8 said the plan reaches `Complete` in this pull request | **Fixed at source in this phase.** The follow-up pull request completes it, which is also the only honest order while findings are open |
-| I1 | Advisory | `client-python`: a non-finite `settle_seconds` is accepted, and a `TypeError` escapes for a non-list | **Filed as [client-python#465](https://github.com/shakenfist/client-python/issues/465).** Same-day patch, no decision needed |
-| I2 | Advisory | `client-python`: the chain walk knows two of three `dependency_failure` sentinels | **Filed as [client-python#466](https://github.com/shakenfist/client-python/issues/466).** Coupled to adopting `require_success`, so the issue says it wants a decision rather than a same-day fix |
-| I3 | Advisory | `client-python`: `AGENTS.md` calls the 64-edge limit deployment configuration; it is a published constant | **Filed as [client-python#467](https://github.com/shakenfist/client-python/issues/467).** Documentation patch |
-| I4 | Advisory | `client-python-k3s`: `execute_and_await()` can refuse after all, on a half-upgraded cluster | **Filed as [client-python-k3s#183](https://github.com/shakenfist/client-python-k3s/issues/183).** A deliberate inversion of `client-python`'s choice, so the issue hands the call to whoever owns that method |
+**The follow-up has landed, and the `Outcome` column is its record.**
+Three blocking and eleven advisory findings were fixed, four were
+declined in writing and are in the master plan's Future work, and the
+four client-repository issues stay filed there. Two dispositions were
+reversed on the evidence, which is the part of this table worth
+reading twice: finding 6 was fixed in the published wording rather
+than in the guard, and finding 9's third item turned out to be
+resolvable structurally rather than by a test. Both are argued in the
+rows themselves.
+
+| # | Severity | Where | Disposition | Outcome |
+|---|----------|-------|-------------|---------|
+| 1 | Blocking | `sidechannel/main.py:2218`, read conflation in `_dependency_succeeded()` | Follow-up pull request. Needs a `get_agent_operation_attributes_checked` direct/gRPC/public trio, matching `get_state_checked`. Latent today, because no published client can send `require_success` | **Fixed.** The trio exists, `_dependency_succeeded()` became `_dependency_outcome()` returning one of four `OUTCOME_` verdicts, and an absent row now cascades `missing` at once instead of being held for the budget and blamed on database connectivity. Two tests fail on the old conflation, confirmed by mutation |
+| 2 | Blocking | `release_notes/v07-v08.md:2263` contradicts `:2331` | Follow-up pull request. One word, and the most-read artifact the feature has | **Fixed.** "succeeded" to "finished" at `:2263` |
+| 3 | Blocking | `agentoperation_data.py:88`, `agentoperation.py:253` | Follow-up pull request. Both comments are false and sit at the point of definition | **Fixed.** Both now say where the evaluation happens |
+| 4 | Advisory | `main.py:2226`, success cache written unconditionally and its cap untested | Follow-up pull request, with finding 9's test | **Fixed.** The write is guarded by the dependency being in the terminal cache, which checks the invariant the docstring asserts of its caller, and the key carries the mixed-type note its twin has |
+| 5 | Advisory | `main.py:2426`, nonzero-exit cascade audits `CASCADE_EVENT_FAILED` | Follow-up pull request. A third constant | **Fixed.** `CASCADE_EVENT_NONZERO_EXIT`, with a test pinning that neither other text is emitted |
+| 6 | Advisory | `base.py:919`, `require_success: false` accepted on a `runs_after` edge | Follow-up pull request. Fix the published wording or the guard, not both | **Fixed in the wording, and the disposition reversed.** The guard is right: `test_an_explicit_false_require_success_is_accepted_anywhere` pins the lax behaviour on purpose, because an explicit `false` is what an omitted field already means, so an ordering edge sending one is not asking about an outcome. The published description and the API reference said any `runs_after` edge "which carries this" was refused; both now say one which *asks for success* is |
+| 7 | Advisory | `agentoperation.py:609`, `dependency_failure` left written after a failed transition | Follow-up pull request. One line in the except arm | **Fixed.** The except arm clears the field before auditing. An `UPDATE ... WHERE uuid` matches nothing once `delete()` has removed the row, so it cannot resurrect one |
+| 8 | Advisory | `main.py` is 2,892 lines; the evaluator is a drawn seam | Declined for this plan. Recorded in Future work; this repository has no ratchet and splitting a daemon is not an audit's work | **Declined**, and now actually in the master plan's Future work, which the audit said without doing |
+| 9 | Advisory | Three untested branches in #5099: the cache cap, the `isinstance` filter, the cache's `False` path | Follow-up pull request. Three tests | **Two fixed, one resolved structurally.** The cache cap and the `isinstance` filter have tests, both confirmed by mutation. The cache's `False` path cannot be tested any more and does not need to be: the verdicts are four non-empty strings, so the falsy-cache hazard is unwritable, and a mutant of `if cached is not None:` was confirmed to survive for that reason rather than for want of a test |
+| 10 | Advisory | `tools/mutate-agent-dependencies.py:468`, a timed-out mutant reported LIVE | Follow-up pull request. It inverts the project's convention, and this phase was bitten by the tool's other two hazards | **Fixed.** A `timeout` exit of 124 counts as killed and says so, the verdict prints are flushed, and the mutant set went from 42 to 47 for the guards this follow-up added. Its moved anchor was updated, which is the hazard the tool's `SKIP` verdict exists for |
+| 11 | Advisory | `shakenfist_ci/base.py:1678`, the terminal-state copy is pinned by nothing | Follow-up pull request. The AST-parse precedent already exists in this repository | **Fixed.** `test_agent_operation_state_lists.py`, which AST-parses the suite's copy and compares it with the server's terminal set, and spells that set out so a state added to the server fails here too |
+| 12 | Advisory | `agent_operations.md:77` and `:256`, the command-list claim and the canonical example | Follow-up pull request. The example's first clause is not asserted | **Fixed.** The command-list paragraph now says the drop happens on error or expiry, and the worked example says what the edges buy and what they do not. The first clause is still not asserted |
+| 13 | Advisory | The `require_success`-unreachable caveat is in one place of four | Follow-up pull request | **Fixed.** The caveat is on the model page's own paragraph, the API reference's field contract and the release note, as well as the fleet example it was already on |
+| 14 | Advisory | A system-created edge discloses a foreign namespace's operation to a tenant | Follow-up pull request, as one sentence of documentation. By design, but unsaid | **Fixed.** Said out loud in the helper's own comment, where the `system` branch is |
+| 15 | Advisory | Version-skew fail-open on the edge lists | Declined as a defect, recorded as an operator-guide hazard in Future work. Observable, and the remedy is the documented deploy order | **Declined**, and in the master plan's Future work with the reason and where it belongs |
+| 16 | Advisory | `test_ci_agentop_waiters.py` covers two of four waiting suites | Follow-up pull request | **Fixed.** The waiter list is four suites rather than two, and a new test derives the set from the suite tree so it cannot fall behind again |
+| 17 | Advisory | Sentinel wire literals pinned asymmetrically | Follow-up pull request | **Fixed.** All three sentinels pinned as literals |
+| 18 | Advisory | `require_success` has no functional coverage and can have none | Declined. Structural, and it resolves when client-python#462 does. Recorded in Future work | **Declined**, and in the master plan's Future work |
+| 19 | Advisory | `ARCHITECTURE.md` has no row for the model page | Declined, per that table's own escape clause | **Declined**, unchanged |
+| C1 | Blocking, this plan's own | Four merge hashes in decision 1, F3 and the Definition of done did not resolve | **Fixed at source in this phase.** Found independently by steps 6b, 6c and 6d | **Unchanged.** Fixed at source in the audit itself |
+| C2 | Correction | The master plan's Future work says nine ownership sites remain open as #4887 | **Fixed at source in this phase.** They were swept by `99f78d1ab8`, and #4887 is closed | **Unchanged.** Fixed at source in the audit itself |
+| C3 | Correction | Decision 8 said the plan reaches `Complete` in this pull request | **Fixed at source in this phase.** The follow-up pull request completes it, which is also the only honest order while findings are open | **Unchanged.** Fixed at source in the audit itself |
+| I1 | Advisory | `client-python`: a non-finite `settle_seconds` is accepted, and a `TypeError` escapes for a non-list | **Filed as [client-python#465](https://github.com/shakenfist/client-python/issues/465).** Same-day patch, no decision needed | **Unchanged.** Stays open in that repository |
+| I2 | Advisory | `client-python`: the chain walk knows two of three `dependency_failure` sentinels | **Filed as [client-python#466](https://github.com/shakenfist/client-python/issues/466).** Coupled to adopting `require_success`, so the issue says it wants a decision rather than a same-day fix | **Unchanged.** Stays open in that repository |
+| I3 | Advisory | `client-python`: `AGENTS.md` calls the 64-edge limit deployment configuration; it is a published constant | **Filed as [client-python#467](https://github.com/shakenfist/client-python/issues/467).** Documentation patch | **Unchanged.** Stays open in that repository |
+| I4 | Advisory | `client-python-k3s`: `execute_and_await()` can refuse after all, on a half-upgraded cluster | **Filed as [client-python-k3s#183](https://github.com/shakenfist/client-python-k3s/issues/183).** A deliberate inversion of `client-python`'s choice, so the issue hands the call to whoever owns that method | **Unchanged.** Stays open in that repository |
 
 ### The audit's overall result
 

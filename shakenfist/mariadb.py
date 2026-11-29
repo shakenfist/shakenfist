@@ -21796,6 +21796,16 @@ def _direct_get_agent_operation_attributes(
         aop_uuid: UUID
 ) -> Optional[AgentOperationAttributesData]:
     """Get AgentOperation attributes from MariaDB."""
+    return _direct_get_agent_operation_attributes_checked(aop_uuid)[1]
+
+
+def _direct_get_agent_operation_attributes_checked(
+        aop_uuid: UUID
+) -> tuple[bool, Optional[AgentOperationAttributesData]]:
+    """Read attributes directly, reporting whether the read worked.
+
+    This is the direct access version used by the database daemon.
+    """
     engine = _get_engine()
     table = _get_agent_operation_attributes_table()
 
@@ -21806,7 +21816,7 @@ def _direct_get_agent_operation_attributes(
             result = conn.execute(stmt).fetchone()
 
             if result is None:
-                return None
+                return True, None
 
             # Parse JSON results field
             results = result.results
@@ -21821,7 +21831,7 @@ def _direct_get_agent_operation_attributes(
             if isinstance(dependency_failure, str):
                 dependency_failure = json.loads(dependency_failure)
 
-            return AgentOperationAttributesData(
+            return True, AgentOperationAttributesData(
                 uuid=result.uuid,
                 results=results if results else {},
                 last_progress=result.last_progress,
@@ -21834,7 +21844,7 @@ def _direct_get_agent_operation_attributes(
         LOG.warning(
             f'MariaDB get failed for '
             f'agent_operation_attributes {aop_uuid}: {e}')
-        return None
+        return False, None
 
 
 def _agent_operation_attributes_column_values(
@@ -22033,16 +22043,28 @@ def _grpc_get_agent_operation_attributes(
         aop_uuid: UUID
 ) -> Optional[AgentOperationAttributesData]:
     """Get AgentOperation attributes via the database service."""
+    return _grpc_get_agent_operation_attributes_checked(aop_uuid)[1]
+
+
+def _grpc_get_agent_operation_attributes_checked(
+        aop_uuid: UUID
+) -> tuple[bool, Optional[AgentOperationAttributesData]]:
+    """Read attributes via the microservice, reporting whether it worked.
+
+    The reply's found flag is what separates a confirmed absent row from
+    a failed call, which is why it is returned rather than folded into a
+    None as _grpc_get_agent_operation_attributes() does.
+    """
     try:
         stub = _get_database_stub()
         request = database_pb2.GetAgentOperationAttributesRequest(
             uuid=str(aop_uuid))
         reply = _grpc_call(stub.GetAgentOperationAttributes, request)
         if not reply.found:
-            return None
+            return True, None
         d = reply.data
         results = json.loads(d.results_json) if d.results_json else {}
-        return AgentOperationAttributesData(
+        return True, AgentOperationAttributesData(
             uuid=d.uuid,
             results=results,
             last_progress=(d.last_progress
@@ -22057,11 +22079,15 @@ def _grpc_get_agent_operation_attributes(
                 d.dependency_wait_started
                 if d.HasField('dependency_wait_started') else None),
         )
-    except grpc.RpcError as e:
+    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+        # Reporting a failed read as (False, None) is this wrapper's
+        # whole purpose, so it catches the DatabaseCallFailed a failed
+        # call raises as well as the UNIMPLEMENTED which still arrives
+        # as an RpcError, exactly as _grpc_get_state_checked() does.
         LOG.error(
             f'gRPC GetAgentOperationAttributes failed for '
             f'{aop_uuid}: {e}')
-        return None
+        return False, None
 
 
 def _grpc_update_agent_operation_attributes(
@@ -22197,6 +22223,33 @@ def get_agent_operation_attributes(
     if _use_database_service():
         return _grpc_get_agent_operation_attributes(aop_uuid)
     return _direct_get_agent_operation_attributes(aop_uuid)
+
+
+def get_agent_operation_attributes_checked(
+        aop_uuid: UUID
+) -> tuple[bool, Optional[AgentOperationAttributesData]]:
+    """Read AgentOperation attributes, reporting whether the read worked.
+
+    get_agent_operation_attributes() returns None for two different
+    facts -- there is no attribute row for this operation, and the read
+    failed -- because both backends catch their transport error and
+    return None. A caller which acts irreversibly on absence cannot use
+    that: it would treat an sf-database restart or a wedged subchannel
+    as proof that an operation recorded no results. This is the same
+    distinction get_state_checked() exists to make, and the dependency
+    evaluator needs both of them for the same reason.
+
+    Args:
+        aop_uuid: The UUID of the AgentOperation.
+
+    Returns:
+        (True, data) when an attribute row was read, (True, None) when
+        the read succeeded and there is no such row, and (False, None)
+        when the read failed and nothing can be concluded about it.
+    """
+    if _use_database_service():
+        return _grpc_get_agent_operation_attributes_checked(aop_uuid)
+    return _direct_get_agent_operation_attributes_checked(aop_uuid)
 
 
 def update_agent_operation_attributes(
