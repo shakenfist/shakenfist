@@ -250,7 +250,7 @@ These are constraints and rejected alternatives behind the panel; the
 - **A panel, not a modal dialog.** It stays open while the user works in
   the guest and shows live status, as the Traffic viewer does. The status
   bar's `USB: ...` label is kept as a glance indicator; the panel adds
-  the management detail. Both are driven by `usb_device_description`.
+  the management detail. Both are driven by `UsbPanel::device_description`.
 - **Enumeration is on demand, never per frame.** `enumerate_devices()`
   calls `nusb::list_devices()`, which is synchronous (under about 100 ms
   in practice), so the panel enumerates on first open and on Refresh. It

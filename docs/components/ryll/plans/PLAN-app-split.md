@@ -218,9 +218,9 @@ with web mode).
 | 2. Module directory and pure state | [PLAN-app-split-phase-02-pure-state.md](/components/ryll/plans/PLAN-app-split-phase-02-pure-state/) | Complete | b245380 (#501) |
 | 3. Events and bug-report flow | [PLAN-app-split-phase-03-events.md](/components/ryll/plans/PLAN-app-split-phase-03-events/) | Complete | 79fc466 (#714), cdecf94 (#717) |
 | 4. Split `ui` into per-panel files | [PLAN-app-split-phase-04-panels.md](/components/ryll/plans/PLAN-app-split-phase-04-panels/) | Complete | ecf54b5 (#726) |
-| 5. Panel state sub-structs | [PLAN-app-split-phase-05-substructs.md](/components/ryll/plans/PLAN-app-split-phase-05-substructs/) | In progress | |
-| 6. Function-length lint | shakenfist/development `PLAN-size-ratchet.md`, phase 3 | Complete | debf8b1 (#746) |
-| 7. Push audit | This file, below | Not started | |
+| 5. Panel state sub-structs | [PLAN-app-split-phase-05-substructs.md](/components/ryll/plans/PLAN-app-split-phase-05-substructs/) | Complete | e2b1fd3 (#804) |
+| 6. Function-length lint | shakenfist/development `PLAN-size-ratchet.md`, phase 3; landed in this repository | Complete | debf8b1 (#746) |
+| 7. Push audit | [PLAN-app-split-phase-07-push-audit.md](/components/ryll/plans/PLAN-app-split-phase-07-push-audit/) | Complete | |
 
 Phase plans are written at the start of each phase (see the
 `next-phase` skill), so each can react to what the previous one
@@ -574,6 +574,114 @@ Intent column.
 Matching is case-insensitive, so `In Progress` is accepted, but the
 spelling above is the one to write.
 <!-- shared-block-end -->
+
+## Items deferred from the push audit
+
+Phase 7 audited the accumulated diff of phases 1-6 (111 file entries
+over 72 distinct files, +12 855 / -6 749, from seven recorded merge
+commits) on 2026-11-29. Wave 1 passed with 1 845 tests. Four judgement
+agents raised **no high-severity findings**; the refactor moved no
+trust boundary.
+
+Because the audit did raise findings, this plan is **not complete**
+until each is resolved or declined. They land as their own pull
+request, which is the carrier for phase 7's `Merged` cell and for this
+plan's index row reaching `Complete`.
+
+### To fix in the findings pull request
+
+1. **The three panel sub-structs have no tests.** `UsbPanel`,
+   `WebdavPanel` and `TrafficViewer` carry zero `#[test]` functions,
+   and the only constructions of them in the tree are in production
+   `RyllApp::new`. Their transition methods encode a distinction a
+   reader cannot guess -- `channel_disconnected` keeps the error
+   fields, `reset_for_session` clears seven and keeps three -- and
+   phase 5's own risk 3 named that split as the phase's main
+   future-bug risk, mitigated by a doc comment alone. `UsbPanel::new`
+   and `WebdavPanel::new` take only an mpsc sender, so the usual
+   obstacle (nothing can construct a `RyllApp`) does not apply.
+   Found independently by the code-quality and test agents.
+
+2. **`ui_element_flags_stay_with_their_names` pins one of ten
+   bindings.** `ryll/src/app/trigger_snapshot.rs` sets a single flag
+   true and asserts the open list equals that one name, so a swap
+   between any two of the other nine flag-to-name bindings leaves
+   every one false and the test still passes. The ten names are a
+   published contract that bug reports carry and `docs/diagnostics.md`
+   lists. The companion test does pin all ten names and their order,
+   so the gap is the binding only. Found independently by two agents.
+
+3. **The usbredir `#[expect]` reason describes state the struct does
+   not hold.** `shakenfist-spice-renderer/src/channels/usbredir.rs`
+   justifies `handle_usbredir_message`'s length by saying its arms
+   share "the device's configuration, alt-setting and in-flight
+   transfer state". There is no in-flight transfer state in the file,
+   no configuration or alt-setting field on the struct -- both live
+   inside `backend` -- and the four config and alt-setting arms are
+   stateless delegations. What the arms share is `backend` and the
+   send helper. Phase 6 added this reason, and phase 6's whole bargain
+   was that a long function carries a justification a reviewer can
+   read, so a reason that misdescribes the code buys the exemption
+   without paying for it.
+
+4. **Ten documentation pointers name a directory where a file is now
+   nameable.** The `app.rs` to `ryll/src/app/` substitution left
+   `docs/design-decisions.md` (four), `docs/session-lifecycle.md`
+   (two), `STYLEGUIDE.md` (two), `docs/multi-mode-parity.md` and
+   `AGENTS.md` pointing at a directory of a dozen files. Criteria
+   that are legitimately directory-scoped, such as "no file under
+   `ryll/src/app/` exceeds 800 lines", are not affected.
+
+### Declined, with reasons
+
+5. **`reconnect.rs` is 881 lines, over the 800-line rule phases 4 and
+   5 set for files under `ryll/src/app/`.** Declined. The 350 lines
+   that pushed it over arrived in #718, on `develop`, in reconnect
+   logic no phase of this plan touched; it was 533 lines at phase 3's
+   merge. The rule was a check on this plan's own output. Splitting
+   reconnect logic is a separate change with its own plan, and
+   `tools/source-size-ratchet.py` will not see the file until 1 500
+   lines. Recorded here so the unticked box has a reason attached.
+
+6. **Headless and `--web` modes gained an `info!` per surface
+   create/destroy.** Declined. Phase 1 consolidated the GUI's draw
+   dispatch into the shared `SurfaceMirror`, which carries the GUI's
+   three existing `info!` calls; those two modes previously logged
+   nothing on that path. The content is ids and dimensions only, so
+   this is log volume and not disclosure, and surfaces are created a
+   handful of times per session rather than per frame. Sharing the
+   dispatch was phase 1's purpose and the GUI's behaviour is
+   deliberate. Worth an issue if headless log volume ever bites.
+
+### Pre-existing, to be filed as issues rather than findings
+
+7. `UsbPanel` and `WebdavPanel` duplicate roughly sixty lines of
+   skeleton, including the ten-second error auto-clear.
+8. `connection.rs`'s `reconnect()` still hand-lists about forty reset
+   fields as a parallel copy of `RyllApp::new`.
+9. `WebdavPanel::show` is a single long function while
+   `UsbPanel::show` is split into helpers.
+10. The GUI draw order has no automated test. The plans acknowledge
+    this openly; the only check in existence is a manual guest run,
+    last recorded on 2026-11-15.
+11. USB `is_connected` compares a formatted description string against
+    a device label, so a label format change would silently break the
+    Disconnect button. Moved unchanged by this plan.
+12. `SurfaceMirror::surfaces` is unbounded; a server may create
+    surfaces without destroying them. Unchanged by this plan.
+
+### What the audit found correct
+
+No high-severity findings in any of the four waves. Mechanically
+verified and net zero across the whole patch: added bare `pub` or
+`pub(crate)` items under `ryll/src/app/` (zero), `AppSnapshot` field
+assignments (25 added, 25 removed), and `Arc::new`, `Mutex::new`,
+`tokio::spawn` and `thread::spawn` sites (14/14, 7/7, 1/1, 5/5). No
+test was dropped in the refactor: of 49 function names removed and not
+re-added under the same name, none has vanished from the tree. The
+SPICE parsers were not modified, every ticket and TLS line is a
+verbatim move, and the patch removes a `u32` overflow panic in the
+surface auto-create path in favour of `saturating_add`.
 
 ## Agent guidance
 
