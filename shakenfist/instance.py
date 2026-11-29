@@ -1364,6 +1364,44 @@ class Instance(dbowo):
 
         return result
 
+    def _event_denial_figures(self, message, location, result, extra=None):
+        """Record a capacity denial's own figures against the node that refused.
+
+        The second half of every capacity denial event on this path, and
+        the only half allowed to carry the guard's working: for a
+        ``node`` denial the candidate's own ``limit``, ``used``,
+        ``held``, ``cpu_load_1`` and ``expected_demand``, and for a
+        ``cluster`` denial the cluster's totals net of what every
+        namespace has claimed. An event addressed to the instance is
+        published to the namespace which owns the instance, so those
+        figures may only be addressed to the refusing node, whose
+        ``NodeEventsEndpoint`` is ``caller_is_admin`` -- see
+        ``tenant_denial_extra()`` and the coding rule it cites (issue
+        5111). The tenant-facing half names the node and the stage.
+
+        ``message`` is deliberately the same message the tenant-facing
+        half carries, and this is the half which keeps the Loki echo
+        (its caller suppresses the other). One denial is therefore still
+        one line on the log stream, and it is the line with the figures
+        on it: ``tools/ci_headroom_report.py`` censuses its three guard
+        messages out of that stream by message alone and tallies each
+        occurrence's ``dimensions``, so a second echo carrying none
+        would double every count and report the denial as having no
+        dimensions recorded. Same one-fact-two-events shape as the
+        namespace copy in ``_event_claim_over_limit()``, with the
+        suppression on the other half of the pair because here it is the
+        node, not the instance, which may read the figures.
+        """
+        figures = {
+            'instance': str(self.uuid),
+            'failing_stage': result['failing_stage'],
+            'dimensions': result['dimensions'],
+        }
+        figures.update(extra or {})
+        eventlog.add_event(
+            EVENT_TYPE_AUDIT, ObjectType.NODE, location, message,
+            extra=figures)
+
     def _event_admission_over_limit(self, location, result):
         """Record that a ground-truth placement write exceeded a guard."""
         self.log.with_fields({
@@ -1371,14 +1409,14 @@ class Instance(dbowo):
             'failing_stage': result['failing_stage'],
             'dimensions': result['dimensions']}).warning(
                 'Recording a placement which exceeds the capacity guard')
+        message = 'placement recorded despite exceeding capacity guard'
         self.add_event(
-            EVENT_TYPE_AUDIT,
-            'placement recorded despite exceeding capacity guard',
+            EVENT_TYPE_AUDIT, message,
             extra={
                 'node': location,
-                'failing_stage': result['failing_stage'],
-                'dimensions': result['dimensions']
-            })
+                'failing_stage': result['failing_stage']
+            }, suppress_event_logging=True)
+        self._event_denial_figures(message, location, result)
 
     def _event_claim_over_limit(self, location, result):
         """Record that a placement drew a namespace past its claim.
@@ -1545,19 +1583,38 @@ class Instance(dbowo):
                 return
 
             if not result['admitted']:
-                # The claim rides along for the same reason the
+                # Two events for one refusal, for the reason
+                # _event_denial_figures() gives: this is the admission
+                # which refused, so this is where the guard's working is
+                # known, and the instance's event log is read by the
+                # namespace that owns the instance. The node and the
+                # stage go to the instance; the dimensions go to the
+                # node that refused (issue 5111).
+                #
+                # The claim rides along on both for the same reason the
                 # over-limit events above carry it: a namespace grown by
                 # delete-and-create rather than by update leaves a trail
                 # spanning several claims, and "which claim refused
                 # this" is not answerable from the namespace name alone.
                 # Empty on a node or cluster denial, which has no claim
-                # to name, so a reader tests for the name.
+                # to name, so a reader tests for the name. It is on the
+                # tenant's copy because a namespace's own ceiling is its
+                # own data -- claim_capacity_error() already names it in
+                # the 403 body, so the record the instance carries and
+                # the refusal the client reads stay the same fact
+                # (issue 4568).
+                denial_message = 'instance placement denied'
                 self.add_event(
-                    EVENT_TYPE_AUDIT, 'instance placement denied',
+                    EVENT_TYPE_AUDIT, denial_message,
                     extra={
                         'node': location,
                         'failing_stage': result['failing_stage'],
-                        'dimensions': result['dimensions'],
+                        'claim': result['claim_uuid'],
+                        'enforce': enforce
+                    }, suppress_event_logging=True)
+                self._event_denial_figures(
+                    denial_message, location, result,
+                    extra={
                         'claim': result['claim_uuid'],
                         'enforce': enforce
                     })
@@ -1732,13 +1789,19 @@ class Instance(dbowo):
                     # against the same instance, so withholding it here
                     # would withhold nothing while costing a tenant the
                     # trace of which node took their instance.
+                    #
+                    # The node's copy below is the one which keeps the
+                    # Loki echo, so one refusal is still one line on the
+                    # log stream and it is the line with the figures on
+                    # it -- see _event_denial_figures(), which splits
+                    # the admission's own denial event the same way.
                     add_event_multi(
                         EVENT_TYPE_AUDIT, log_targets, refusal_message,
                         extra={
                             'node': candidate,
                             'failing_stage': e.failing_stage,
                             'enforce_demand': enforce_demand,
-                        })
+                        }, suppress_event_logging=True)
                     add_event_multi(
                         EVENT_TYPE_AUDIT,
                         [(ObjectType.NODE, candidate)], refusal_message,

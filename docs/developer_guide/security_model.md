@@ -113,8 +113,10 @@ That is the whole of why the scheduler's capacity denials are evented twice.
 The node and the stage go to the instance; the dimensions the guard compared —
 a node's own `limit`, `used`, `held` and load, or the cluster's totals net of
 every namespace's claims — go to the refusing node, whose events endpoint is
-`@caller_is_admin`. `POST /placement` draws the same line at read time for the
-same figures, and
+`@caller_is_admin`. The same split is made at each of the three places that
+know those figures: the walk's per-candidate refusal, the admission which
+refused, and a ground-truth write recorded past a guard. `POST /placement`
+draws the same line at read time for the same figures, and
 [the coding rule](coding_rules.md#an-event-on-a-tenants-object-is-published-to-the-tenant)
 records what happened when the two surfaces disagreed.
 

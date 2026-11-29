@@ -663,7 +663,13 @@ against once more than one has existed. It is deliberately distinct
 from `placement recorded despite exceeding capacity guard`, which is a
 different event about a different thing: that one says a ground-truth
 writer was forced past a *node's* guard, this one says a placement was
-charged to its *namespace's* claim and the claim is now over.
+charged to its *namespace's* claim and the claim is now over. That
+other event is split across two objects like the refusals above --
+the instance's copy names the node and the stage it was recorded past,
+and the refusing node's copy carries the `dimensions` -- because the
+limits a forced write exceeded are the node's own figures. This one is
+not: a claim's limits are the namespace's own data, so
+`claim_dimensions` stays on both copies.
 
 Both trails are admin-gated like the claim verbs themselves.
 `sf-client namespace claim events <namespace> <claim-uuid>` reads the
@@ -1098,6 +1104,13 @@ tells the whole story:
   guard` follows if every candidate is refused, summarising the walk
   as `candidates_refused`, `failing_stages` and -- where a claim
   refused -- `claims`.
+- Underneath the walk, the admission itself records `instance
+  placement denied` for each refusal, split across the same two
+  objects for the same reason: the instance's copy names the node,
+  the stage, the claim which refused (empty where none did) and
+  whether the guard was enforced, and the refusing node's copy carries
+  the `dimensions`. Every denial passes through this event, including
+  those of a caller which does not walk a candidate list at all.
 - `placement admitted over namespace capacity claim` records that the
   admission succeeded but drew the namespace past the claim it holds,
   with the exceeded dimensions in `claim_dimensions`. See [Namespace

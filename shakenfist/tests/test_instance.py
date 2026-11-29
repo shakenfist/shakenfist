@@ -3918,8 +3918,14 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         instance_extras = self._claim_events(add_event)
         self.assertEqual(1, len(instance_extras))
 
-        self.assertEqual(1, ns_event.call_count)
-        args, kwargs = ns_event.call_args
+        # Selected by the object the event is addressed to, not by
+        # being the only one: the forced write above also events the
+        # node it was recorded against, carrying the guard's figures
+        # (issue 5111).
+        ns_calls = [c for c in ns_event.call_args_list
+                    if c.args[1] == 'namespace']
+        self.assertEqual(1, len(ns_calls))
+        args, kwargs = ns_calls[0].args, ns_calls[0].kwargs
         self.assertEqual(
             (EVENT_TYPE_AUDIT, 'namespace', 'unittest',
              self.CLAIM_EVENT),
@@ -4151,6 +4157,109 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
                   if c.args[1] == 'instance placement denied']
         self.assertEqual(1, len(denied))
         self.assertEqual('', denied[0]['claim'])
+
+    def test_a_denials_figures_go_to_the_node_not_the_instance(self):
+        # GET /instance/<ref>/events is gated on ownership and filters
+        # nothing further, so a denial's dimensions -- this node's own
+        # limit, usage and held room -- are published to the namespace
+        # which owns the instance if they are evented against it. The
+        # node's own events endpoint is admin-only, so that is where
+        # they go (issue 5111). place_on_candidates() splits its
+        # walk-level refusal event the same way, but this is the
+        # admission that actually refuses, so every denial of every
+        # caller passes through here.
+        self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(self.node2)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                exc = self.assertRaises(
+                    exceptions.CapacityAdmissionDenied,
+                    self.inst.place_instance, self.node2)
+
+        denied = [c for c in add_event.call_args_list
+                  if c.args[1] == 'instance placement denied']
+        self.assertEqual(1, len(denied))
+        self.assertEqual(
+            {'node': self.node2, 'failing_stage': 'node', 'claim': '',
+             'enforce': True},
+            denied[0].kwargs['extra'])
+        # The tenant's copy keeps itself off the log stream, because the
+        # node's copy below is the echo and it is the one carrying the
+        # figures: tools/ci_headroom_report.py censuses this message out
+        # of that stream and tallies each occurrence's dimensions, so a
+        # second echo without them would double every count and report
+        # the denial as having had no dimensions recorded.
+        self.assertTrue(denied[0].kwargs['suppress_event_logging'])
+
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == 'instance placement denied']
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            (EVENT_TYPE_AUDIT, ObjectType.NODE, self.node2,
+             'instance placement denied'),
+            figures[0].args)
+        self.assertFalse(
+            figures[0].kwargs.get('suppress_event_logging', False))
+
+        extra = figures[0].kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertEqual('', extra['claim'])
+        self.assertTrue(extra['enforce'])
+        # The same figures the exception carries, so the record an
+        # operator reads back and the refusal the walk acts on are one
+        # fact rather than two reads of the ledger.
+        self.assertEqual(exc.dimensions, extra['dimensions'])
+        self.assertTrue(
+            [d for d in extra['dimensions'] if d['exceeded']],
+            'the node refused, so its copy has to name a dimension '
+            'which was over: %s' % extra['dimensions'])
+
+    def test_a_forced_writes_figures_go_to_the_node_not_the_instance(self):
+        # The other event on this path which carries the guard's
+        # working, and the same split for the same reason. Nothing
+        # refused this placement -- a guard cannot refuse a libvirt
+        # domain which already exists -- but the limits it was recorded
+        # past are still the node's own, and the instance's event log is
+        # still read by the namespace which owns it.
+        self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=1, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                self.inst.place_instance(self.node2, enforce=False)
+
+        forced = [c for c in add_event.call_args_list
+                  if c.args[1] == self.NODE_EVENT]
+        self.assertEqual(1, len(forced))
+        self.assertEqual(
+            {'node': self.node2, 'failing_stage': 'node'},
+            forced[0].kwargs['extra'])
+        self.assertTrue(forced[0].kwargs['suppress_event_logging'])
+
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == self.NODE_EVENT]
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            (EVENT_TYPE_AUDIT, ObjectType.NODE, self.node2,
+             self.NODE_EVENT),
+            figures[0].args)
+        self.assertFalse(
+            figures[0].kwargs.get('suppress_event_logging', False))
+
+        extra = figures[0].kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertTrue(
+            [d for d in extra['dimensions'] if d['exceeded']],
+            'the write was recorded past a limit, so the node\'s copy '
+            'has to name which dimension: %s' % extra['dimensions'])
 
     def test_an_unguarded_placement_is_loud(self):
         # No capacity row for this node yet, mid-upgrade.

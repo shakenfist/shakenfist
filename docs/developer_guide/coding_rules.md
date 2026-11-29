@@ -1186,12 +1186,33 @@ topology disclosure no other endpoint gives a non-administrator". When two
 surfaces carry the same figures, the stricter one is the project's position and
 the looser one is the defect -- not a judgement to be re-made per call site.
 
-The fix is not to stop recording the figures. `Instance.place_on_candidates()`
-writes each refusal twice: once against `log_targets` (the instance, and the
-operation for the start redirect) naming the node and the stage, and once
-against the refusing node itself carrying the `dimensions`. Node events are
-admin-only (`NodeEventsEndpoint` is `@caller_is_admin`), so nothing is lost to
-an operator. The set level events then render through
-`instance.tenant_denial_extra()`, which is the one place that decides what a
-namespace may read about a walk, rather than three call sites each spreading a
-`denials` dict into an `extra`.
+The fix is not to stop recording the figures. Every event on this path which
+carries them is written twice: once against the instance (and the operation,
+for the start redirect) naming the node and the stage, and once against the
+refusing node itself carrying the `dimensions`. Node events are admin-only
+(`NodeEventsEndpoint` is `@caller_is_admin`), so nothing is lost to an
+operator. There are three such pairs, and the split belongs at each of them
+because each is a separate writer:
+
+- `Instance.place_on_candidates()`, for the walk's per-candidate refusal.
+- `Instance.place_instance()`, for the admission which actually refused. This
+  is the one every denial of every caller passes through, so it is also the
+  one a caller that does not walk candidates would otherwise leak through.
+- `Instance._event_admission_over_limit()`, for a ground-truth write recorded
+  *past* a guard. Nothing refused it, but the limits it exceeded are still the
+  node's own.
+
+The set level events then render through `instance.tenant_denial_extra()`,
+which is the one place that decides what a namespace may read about a walk,
+rather than three call sites each spreading a `denials` dict into an `extra`.
+
+The node's copy is the half that keeps the Loki echo, and the tenant's copy
+passes `suppress_event_logging=True` -- the same one-fact-two-events shape
+`_event_claim_over_limit()` uses for its namespace copy, with the suppression
+on the other half because here it is the node that may read the figures. So
+one refusal is still one line on the log stream, and it is the line with the
+figures on it. That matters beyond log budget: `tools/ci_headroom_report.py`
+censuses its three guard messages out of that stream by message alone and
+tallies each occurrence's `dimensions`, so a pair of echoes under one message
+would double every count and report half the denials as having had no
+dimensions recorded.
