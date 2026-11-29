@@ -1171,6 +1171,90 @@ The other suppression is `# noqa: BLE001 - reported below` in
 `shakenfist/tests/test_federation.py` (`c64269e63`, diff line
 9567), as F8 says.
 
+### 10c -- style conformance, judgment portion
+
+Five candidates, all advisory, none blocking. Each was reproduced in the
+managing session before being recorded, and one was narrowed on review.
+
+**10c-1 -- the `nopushdown` reason at `trusted_issuer.py:504` is not
+enforced.** Advisory, live, from `72187d2ff`. The line is
+
+    for data in mariadb.get_all_trusted_issuers():  # nopushdown: as above
+
+and the comment above it says issuers are cluster level, one per
+identity provider, so a full listing is both correct and cheap. The
+first half of that is a convention rather than a bound: nothing in
+`shakenfist/config.py` caps the issuer count. The listing is also on an
+anonymous path. `federation.issuer_claiming_url()`
+(`shakenfist/federation.py:278`) iterates `TrustedIssuers([])` with no
+filter at all and compares `issuer.issuer_url` in Python, and its own
+docstring says the caller is anonymous and must not be able to multiply
+the work without a meter. The login metadata endpoint
+(`shakenfist/external_api/auth.py:3064`) is unauthenticated too, though
+it does pass a state filter and sits behind a 429. There is a pushdown
+primitive for issuer *name* (`get_trusted_issuer_by_name`) and none for
+`issuer_url`, so a `find_trusted_issuers(issuer_url=...)` is the shape
+of the fix. Graded advisory because the annotation is present and the
+rate limit is above the call. What is wrong is the stated reason, which
+is exactly the judgement wave 1 left open.
+
+**10c-2 -- an inert `# noqa: E501`.** Advisory, live, from
+`666cff3d9a`. `shakenfist/tests/external_api/test_login_mint.py:356` is
+96 characters including the comment, against the `--max-line-length=120`
+that `tools/flake8wrap.sh:13` sets, so the suppression suppresses
+nothing. This is the hit whose description in F8 was wrong, and F8 is
+corrected above.
+
+**10c-3 -- an inert `# noqa: BLE001`.** Advisory, live, from
+`c64269e63`. `shakenfist/tests/test_federation.py:457` reads
+`except Exception as e:      # noqa: BLE001 - reported below`. It does
+carry a reason, but the only linter pinned is `flake8==7.5.0`
+(`pyproject.toml:256`), which has no blind-except plugin, and no `BLE`
+code appears in any configuration -- so the suppression can never fire.
+**Narrowed on review:** the step reported a second occurrence at `:497`
+and said it had not traced where that came from. `git blame` attributes
+`:457` to `83eb5bc147`, which is inside `c64269e63`, and `:497` to
+`0c69722b29` (2026-09-17, *Address review comments on PyJWT 2.14
+adoption*), which is in none of the fourteen ranges. Only one of the two
+belongs to this audit; the other is outside the baseline and is not a
+finding of this phase.
+
+**10c-4 -- triple single quotes, which the repository forbids in
+terms.** Advisory, live, from `d8af94878a`.
+`docs/developer_guide/standards.md` says "Never triple single quotes;
+triple double quotes instead", and
+`shakenfist/tests/test_ci_idp_keycloak_seams.py` opens `SSH_STUB` at
+line 108 and `SCP_STUB` at line 194 with a triple single quote, closing
+at 187 and 202. Neither stub contains a triple double quote of its own,
+so the change is safe to make. No wave 1 grep covers this rule, which
+is why it took a reader to find it.
+
+**10c-5 -- declined.** A double-quoted string inside an f-string
+expression at `shakenfist/mariadb.py:1995`. The quotes sit inside the
+expression, where single quotes would collide with the f-string's own;
+this is noise rather than a violation.
+
+**Clean at `$TIP`, checked rather than assumed.** The three-layer
+`_direct_*` / `_grpc_*` / public pattern holds for every accessor G1, G2
+and G3 added -- the trusted-issuer, mapping-rule and namespace-key
+reads, `find_mapping_rules`, and the two federation reapers -- and the
+step verified over `shakenfist/mariadb.py` that no path outside that
+module and the database daemon calls a `_direct_*` function. Every
+`database.proto` rpc in these subject areas has a handler in
+`shakenfist/daemons/database/main.py` and a counter in that daemon's
+Monitor list. `TrustedIssuer`, `MappingRule` and `NamespaceKey` each
+define `state_targets` and log through `add_event` with an audit or
+mutate event type. On units and renames, `expiry` is epoch seconds and
+stays distinct from the `expires_in_seconds` duration, and a null
+`scopes` list is documented as unrestricted. One field defect the step
+found is already `superseded`: `e37a8f8931`'s detail view passed
+`namespace` where it meant `namespace_from_db.uuid`, and `683b591c6b`
+fixed it.
+
+**Not covered by this step:** the G4 and G5 shell scripts, which belong
+to 10f; import order outside the five main modules; and test-file style
+beyond quotes and suppressions.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
