@@ -15505,7 +15505,12 @@ touch it:</p>
   in the same statement that increments <code>used_*</code>.</li>
 <li><strong>The reconciler</strong>, inside <code>_RECONCILE_CLAIM_USAGE_SQL</code>, raises the
   mark to <code>GREATEST(peak_used_*, COALESCE(&lt;recomputed used_*&gt;, 0))</code>
-  every five minutes, alongside rewriting <code>used_*</code> from ground truth.</li>
+  every five minutes, alongside rewriting <code>used_*</code> from ground truth.
+  It rewrites <code>used_*</code> for an expired claim too, so the figure an
+  operator reads is never frozen, but raises the mark only while the
+  claim is active: a lapsed claim's namespace draws on the unclaimed
+  side, and a mark raised towards that would credit the claim with
+  room it never covered.</li>
 <li><strong>Claim creation</strong>, inside <code>_direct_create_namespace_claim()</code>, seeds
   the mark from the same migrated drawdown that seeds <code>used_*</code> -- a
   namespace that already holds instances when its claim is created has
