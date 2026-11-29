@@ -3576,7 +3576,10 @@ class MockMariaDB():
         ``held_*`` counters, and the ``SET`` moves the request out of
         ``held_*`` as it moves it into ``used_*`` -- so the node's
         ``used + held`` is the same number after the admission as
-        before it. The demand clause is unchanged, because a booking
+        before it. The published dimension detail drops the request term
+        with the clause, so a consuming create refused on demand alone
+        reports only ``demand`` as exceeded and keeps the demand-only
+        waiver. The demand clause itself is unchanged, because a booking
         says nothing about load. The take itself is guarded on identity
         and ownership rather than on capacity (the hold exists, belongs
         to the claim being charged, is unconsumed, sits on this node and
@@ -3662,23 +3665,23 @@ class MockMariaDB():
                 # caller-side test down a walk the real code does not
                 # take. The booked half is reported separately for the
                 # same reason the real denial reports it.
+                # A consuming create's clause drops the request term,
+                # because the room it takes is already in held_* on this
+                # row and charging it twice would let a hold's own node
+                # refuse the create it was booked for. charged= carries
+                # that, so the reported exceeded flag *is* the clause and
+                # the decision below cannot drift from the detail: a
+                # double which reported the request charged would mark
+                # all three dimensions exceeded on a node booked to its
+                # limit, and because demand_only is derived from the
+                # exceeded set, the demand-waiver tests would then
+                # exercise a walk the real code does not take.
                 held = row['held_' + dimension]
                 dimensions.append(mariadb._capacity_dimension(
                     dimension, row['limit_' + dimension],
-                    row['used_' + dimension] + held, requested, held=held))
-                # The refusal decision, which is the clause itself
-                # rather than the reported detail: a consuming create
-                # asserts only that the node's existing commitments fit
-                # inside its limits, because the room it takes is
-                # already in held_* on this row and charging it twice
-                # would let a hold's own node refuse the create it was
-                # booked for. The detail is reported exactly as the real
-                # reply reports it -- with the request charged -- so a
-                # refusal here names the same dimensions production
-                # would name.
-                charge = 0 if consuming else requested
-                if (row['used_' + dimension] + held + charge
-                        > row['limit_' + dimension]):
+                    row['used_' + dimension] + held, requested,
+                    charged=not consuming, held=held))
+                if dimensions[-1]['exceeded']:
                     refused = True
             if enforce_demand and row['demand_limit'] is not None:
                 # Check-then-charge, as the real clause does: the

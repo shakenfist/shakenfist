@@ -29887,19 +29887,35 @@ def _capacity_dimension(
     dimensions that actually failed rather than reporting every
     dimension of the failing stage as suspect.
 
-    ``charged`` says whether this request is part of the comparison, and
-    exists for exactly one caller: the D13 demand dimension. It is
-    keyword-only because it cannot be got wrong quietly -- the value
+    ``charged`` says whether this request is part of the comparison. It
+    is keyword-only because it cannot be got wrong quietly -- the value
     decides which dimensions report ``exceeded``, and a wrong one there
     changes whether the demand-only waiver fires (below), so it must
     never be supplied by landing in the right argument position by
-    accident. The three allocation dimensions are guarded as
-    ``used + requested <= limit``, but the demand clause compares only
-    the node's existing state (``cpu_load_1 + expected_demand <= target_load x
-    cpu_schedulable``) and does not charge the incoming placement --
-    that is what makes it satisfiable at every node size. Reporting
-    demand as ``used + requested > limit`` anyway would mark a denial
-    the clause did not make, and because
+    accident.
+
+    Two callers pass it False, for different reasons, and both are
+    recomputing a comparison their guard really made rather than the
+    one an allocation clause usually makes.
+
+    The first is the demand dimension. The three allocation
+    dimensions are guarded as ``used + requested <= limit``, but the
+    demand clause compares only the node's existing state
+    (``cpu_load_1 + expected_demand <= target_load x cpu_schedulable``)
+    and does not charge the incoming placement -- that is what makes it
+    satisfiable at every node size.
+
+    The second is a node-stage allocation dimension for a placement
+    *consuming* a hold. Those clauses drop the request term too, because
+    the room is already booked in ``held_*`` on the row being guarded,
+    and that omission is the whole promise a hold makes: the node its
+    holder reserved cannot refuse the create it reserved for. A node
+    booked exactly to its limit is the normal state for such a create,
+    so charging the request here would report all three dimensions as
+    exceeded on every one of them.
+
+    Reporting either case as ``used + requested > limit`` anyway would
+    mark a denial the clause did not make, and because
     ``CapacityAdmissionDenied.demand_only`` is derived from the
     ``exceeded`` set, that would in turn change whether the demand-only
     waiver fires. ``requested`` is still reported, because an operator
@@ -30521,7 +30537,8 @@ def _delete_instance_location_rows(
 def _admission_denial_dimensions(
         stage: str, namespace: str, node_key: UUID, cpus: int,
         memory_mb: int, disk_gb: int, demand_add: float,
-        target_load: float) -> list[CapacityDimensionDetailDict]:
+        target_load: float, *,
+        consuming: bool) -> list[CapacityDimensionDetailDict]:
     """Per-dimension detail for a denial, read fresh after the rollback.
 
     MariaDB has no way to report which of an UPDATE's WHERE clauses was
@@ -30532,6 +30549,17 @@ def _admission_denial_dimensions(
     from what was read rather than asserted: the reply says what is true
     now, at the depth the scheduler's Python rejection reasons have
     always carried.
+
+    ``consuming`` says the placement is drawing on a shape its claim has
+    already booked on this node, which is what decides whether the node
+    stage's allocation dimensions charge the request. It is keyword-only
+    and has no default for the reason ``_capacity_dimension()``'s
+    ``charged`` is keyword-only: getting it wrong changes which
+    dimensions report ``exceeded`` and so whether the demand-only waiver
+    fires, and a bare bool at the end of eight positional arguments is
+    exactly the value that lands in the wrong place quietly. A new
+    caller has to say which kind of create it is rather than inherit the
+    unheld arithmetic by omission.
     """
     requested = {'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb}
 
@@ -30576,12 +30604,31 @@ def _admission_denial_dimensions(
                         # refusal arrives with no dimension named. The
                         # booked part travels separately as well, so a
                         # reader can tell which term bound.
+                        #
+                        # charged=not consuming for the same reason, on
+                        # the other half of the comparison: a consuming
+                        # create's allocation clauses do not add the
+                        # request, because the room is already sitting
+                        # in held_* on this very row. Charging it here
+                        # would report all three dimensions as exceeded
+                        # on a node booked exactly to its limit -- the
+                        # case a hold exists for -- and because
+                        # demand_only is read off the exceeded set, a
+                        # held create refused on demand alone would then
+                        # lose the waiver re-pass and be refused
+                        # outright -- the single-node lockout the waiver
+                        # exists to prevent, reintroduced for exactly
+                        # the creates a hold was meant to protect. The
+                        # request is still reported: an operator reading
+                        # the event wants to know what the placement
+                        # would have added.
                         held = float(getattr(row, f'held_{dimension}'))
                         dimensions.append(_capacity_dimension(
                             dimension,
                             getattr(row, f'limit_{dimension}'),
                             getattr(row, f'used_{dimension}') + held,
-                            requested[dimension], held=held))
+                            requested[dimension],
+                            charged=not consuming, held=held))
 
                     # The D13 demand clause is the other way the node
                     # guard can refuse, and a denial with no exceeded
@@ -30738,6 +30785,14 @@ def _direct_admit_instance_placement(
 
     now = time.time()
 
+    # Whether this placement is drawing on a shape its namespace's claim
+    # has already booked, which changes the node guard's arithmetic, adds
+    # one statement at the end, and changes which comparison the denial
+    # detail recomputes. Named once at function scope so those three
+    # cannot disagree about which kind of create this is -- the denial
+    # detail is assembled in the except handler below, outside _admit().
+    consuming = hold_key is not None
+
     def _admit() -> AdmitPlacementResult:
         outcome = _empty_admit_result()
 
@@ -30774,13 +30829,6 @@ def _direct_admit_instance_placement(
         node_guarded = enforce and node_present
         cluster_guarded = enforce and node_present
         claim_guarded = enforce and CLAIM_ENFORCEMENT_HARD
-
-        # Whether this placement is drawing on a shape its namespace's
-        # claim has already booked, which changes the node guard's
-        # arithmetic and adds one statement at the end. Named here so
-        # the two halves cannot disagree about which kind of create
-        # this is.
-        consuming = hold_key is not None
 
         # Set by the claim branch below, and the only thing that makes
         # the advisory read-back run: a move and an unclaimed namespace
@@ -31199,7 +31247,7 @@ def _direct_admit_instance_placement(
         result['claim_uuid'] = denial.claim_uuid
         result['dimensions'] = _admission_denial_dimensions(
             denial.stage, namespace, node_key, cpus, memory_mb, disk_gb,
-            demand_add, target_load)
+            demand_add, target_load, consuming=consuming)
         return result
     except _PlacementRowMissing as e:
         LOG.warning(f'MariaDB admit_instance_placement refused: {e}')

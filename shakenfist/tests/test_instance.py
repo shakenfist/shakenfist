@@ -5714,6 +5714,85 @@ class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
             [(self.node4, hold, True), (self.node2, '', True),
              (self.node4, hold, False)], attempts)
 
+    def test_a_wholly_booked_node_refused_on_demand_keeps_the_waiver(self):
+        """The waiver survives on the node a hold matters most on.
+
+        A node whose spare room is entirely booked has ``used + held``
+        equal to its limits -- which is the normal state for a held
+        create, not an edge case. The allocation clauses pass there
+        because a consuming create charges no request, so if the
+        published detail charged one anyway all three dimensions would
+        report exceeded, ``demand_only`` would read False, and a create
+        the waiver would have placed on its own holder's node would be
+        refused instead. That is the single-node lockout the waiver
+        exists to prevent, arriving by the back door.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=2, limit_memory_mb=2048,
+            limit_disk_gb=8, expected_demand=9.2, demand_limit=6.0)
+        hold = self._book(self.node4)
+        # used + held is now exactly the node's limits on all three.
+        row = self.mock_mariadb.node_capacity[self.node4]
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(row['limit_' + dimension],
+                             row['used_' + dimension]
+                             + row['held_' + dimension], dimension)
+        self._full(self.node2)
+        self._full(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk()
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual(self.instance_uuid,
+                         self._hold(hold)['instance_uuid'])
+        # The first pass's refusal of that node named demand and
+        # nothing else, which is what let the waiver fire.
+        self.assertEqual('node', denials[self.node4]['failing_stage'])
+        self.assertEqual(
+            {'demand'},
+            {d['dimension'] for d in denials[self.node4]['dimensions']
+             if d['exceeded']})
+        self.assertTrue(denials[self.node4]['demand_only'])
+        # And the consumption moved room rather than adding it.
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(row['limit_' + dimension],
+                             row['used_' + dimension]
+                             + row['held_' + dimension], dimension)
+
+    def test_an_unheld_create_on_a_booked_out_node_gets_no_waiver(self):
+        """The other direction, through the same double.
+
+        The same node and the same demand state, with no booking for
+        this create to draw on. Its allocation clauses do charge the
+        request, so they are exceeded, the refusal is not demand-only,
+        and waiving demand would not have helped -- the room genuinely
+        belongs to somebody else.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=2, limit_memory_mb=2048,
+            limit_disk_gb=8, expected_demand=9.2, demand_limit=6.0)
+        # Booked by somebody else's claim, so this namespace resolves no
+        # hold on it.
+        other = self.mock_mariadb.set_namespace_claim(
+            'someone-else', limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        self.assertTrue(mariadb.book_claim_holds(
+            other['uuid'], [{'node_uuid': self.node4, 'cpus': 2,
+                             'memory_mb': 2048, 'disk_gb': 8}])['booked'])
+        self._full(self.node2)
+        self._full(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk()
+
+        self.assertIsNone(chosen)
+        self.assertEqual(
+            {'cpus', 'memory_mb', 'disk_gb', 'demand'},
+            {d['dimension'] for d in denials[self.node4]['dimensions']
+             if d['exceeded']})
+        self.assertFalse(denials[self.node4]['demand_only'])
+
 
 class InstancePortAllocationTestCase(base.ShakenFistTestCase):
     def setUp(self):

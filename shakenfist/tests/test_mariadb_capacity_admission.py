@@ -1013,6 +1013,139 @@ class AdmitConsumingHoldTestCase(_PlacementMixin, base.ShakenFistTestCase):
         self.assertEqual([], router.executed)
 
 
+class ConsumingDenialDetailTestCase(_PlacementMixin,
+                                    base.ShakenFistTestCase):
+    """What a refused consuming create publishes per dimension.
+
+    The published detail is not only diagnostic: the walkers read
+    ``exceeded`` back through ``CapacityAdmissionDenied.demand_only`` to
+    decide whether to re-walk with the demand clause waived. So the
+    detail has to recompute the comparison the guard actually made, and
+    for a consuming create that comparison has no request term. Getting
+    it wrong is silent in the dangerous direction -- a node booked
+    exactly to its limit is the normal state for a held create, so every
+    such create would report three exceeded allocation dimensions, lose
+    the waiver, and be refused on a node its own holder had reserved.
+    """
+
+    def _call(self, **kwargs):
+        args = {
+            'instance_uuid': str(INST1), 'namespace': 'ci-1',
+            'node_uuid': str(NODE1), 'old_node_uuid': '', 'cpus': 4,
+            'memory_mb': 4096, 'disk_gb': 40, 'demand_add': 10.0,
+            'target_load': 0.75, 'enforce': True,
+            'placement_json': PLACEMENT_JSON, 'hold_uuid': str(HOLD1),
+        }
+        args.update(kwargs)
+        return mariadb._direct_admit_instance_placement(**args)
+
+    def _router(self, over=0, rowcounts=None):
+        """A node booked to its limit on all three dimensions.
+
+        ``used + held`` equals ``limit`` exactly, which is what a node
+        whose spare room is entirely booked looks like, and ``over``
+        pushes it past -- the state a ground-truth write can leave
+        behind, where the consuming clause really does refuse.
+        ``expected_demand`` is above the bound the router's metrics row
+        implies (0.75 x 16 schedulable threads, less a measured load of
+        4.0), so the demand clause is what refused.
+        """
+        return _PlacementRouter(
+            claim=_claim_row(),
+            node_row=_capacity_row(
+                limit_cpus=16, used_cpus=12 + over, held_cpus=4,
+                limit_memory_mb=16384, used_memory_mb=12288 + over,
+                held_memory_mb=4096,
+                limit_disk_gb=200, used_disk_gb=160 + over,
+                held_disk_gb=40,
+                expected_demand=8.5),
+            rowcounts=rowcounts or {'node_claim': 0})
+
+    def _by_dimension(self, result):
+        return {d['dimension']: d for d in result['dimensions']}
+
+    def _exceeded(self, result):
+        return {d['dimension'] for d in result['dimensions']
+                if d['exceeded']}
+
+    def test_a_demand_refusal_on_a_fully_booked_node_is_demand_only(self):
+        result = self._run(self._router())
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'demand'}, self._exceeded(result))
+        # The property is what gates the waiver, so assert the property
+        # and not only the dimension list it is derived from.
+        self.assertTrue(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+
+    def test_the_unexceeded_dimensions_still_report_what_was_asked(self):
+        # charged=False changes which comparison is recomputed, not what
+        # is published: an operator reading the event still needs the
+        # request this placement would have added and how much of used
+        # is somebody's booking.
+        details = self._by_dimension(self._run(self._router()))
+
+        for dimension, requested, held in (('cpus', 4.0, 4.0),
+                                           ('memory_mb', 4096.0, 4096.0),
+                                           ('disk_gb', 40.0, 40.0)):
+            detail = details[dimension]
+            self.assertFalse(detail['exceeded'], dimension)
+            self.assertEqual(requested, detail['requested'], dimension)
+            self.assertEqual(held, detail['held'], dimension)
+            # used carries the sum the guard compared, and shortfall is
+            # derived from the same effective value as exceeded, so the
+            # two never disagree about which dimensions are over.
+            self.assertEqual(detail['limit'], detail['used'], dimension)
+            self.assertEqual(0.0, detail['shortfall'], dimension)
+
+    def test_an_unheld_create_on_the_same_row_is_not_demand_only(self):
+        # The regression guard for the other direction. This row has no
+        # room for an unheld create, so its allocation dimensions must
+        # still report exceeded and the waiver must stay shut -- the fix
+        # must not make every node denial look demand-only.
+        result = self._run(self._router(), hold_uuid='')
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb', 'demand'},
+                         self._exceeded(result))
+        self.assertFalse(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+
+    def test_an_overbooked_row_still_names_its_allocation_dimensions(self):
+        # charged=False must not hide a refusal the consuming clause
+        # really made. A ground-truth write admits past the guard, so
+        # used + held can sit above limit; a consuming create is then
+        # refused on the allocation clause, and the denial has to say so
+        # rather than claim a waivable demand refusal.
+        result = self._run(self._router(over=1))
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb', 'demand'},
+                         self._exceeded(result))
+        self.assertFalse(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            detail = self._by_dimension(result)[dimension]
+            self.assertEqual(1.0, detail['shortfall'], dimension)
+
+    def test_a_claim_denial_is_unaffected_by_the_hold(self):
+        # A hold sits inside the claim's own limits, so the claim side
+        # is blind to it and its detail still charges the request. The
+        # claim here holds nothing yet, so these dimensions are over
+        # only *because* the request is charged -- which is what makes
+        # this the discriminating case rather than an incidental one.
+        router = self._router(rowcounts={'claim_update': 0,
+                                         'node_claim': 0})
+        result = self._run(router, cpus=20, memory_mb=20000, disk_gb=140)
+
+        self.assertEqual('claim', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb'},
+                         self._exceeded(result))
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(0.0, self._by_dimension(result)[dimension][
+                'used'], dimension)
+
+
 class AdmitDenialTestCase(_PlacementMixin, base.ShakenFistTestCase):
     """rowcount 0 on a guarded UPDATE aborts and reports why."""
 
@@ -2185,10 +2318,12 @@ class DimensionDetailTestCase(base.ShakenFistTestCase):
         self.assertTrue(detail['exceeded'])
 
     def test_an_uncharged_dimension_reports_state_not_state_plus_request(self):
-        # The demand dimension is the one caller: its clause tests the node's existing state alone, so the detail
-        # has to as well or it names refusals the guard did not make.
-        # requested is still reported, because an operator wants to
-        # know what the placement would have added.
+        # Two clauses test the row's existing state alone and add no
+        # request: the demand clause, and a consuming create's three
+        # allocation clauses. The detail has to do the same or it names
+        # refusals the guard did not make. requested is still reported,
+        # because an operator wants to know what the placement would
+        # have added.
         for used, requested, limit, charged, expected in (
                 (11.0, 10.0, 12.0, True, True),
                 (11.0, 10.0, 12.0, False, False),
