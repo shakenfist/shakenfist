@@ -1255,6 +1255,117 @@ fixed it.
 to 10f; import order outside the five main modules; and test-file style
 beyond quotes and suppressions.
 
+### 10f -- the lab, the CI provider script and the functional test
+
+Thirteen candidates over G4 and G5. Two are blocking, one was
+**downgraded on review** because its evidence did not say what the step
+said it said, and the rest are advisory. All reproduced in the managing
+session.
+
+**10f-1 -- the committed claim fixtures carry per-login identifiers, and
+the guard that would have caught them from a real directory does not
+look at them.** Advisory, live, from `25c09b60ae`. Verified by loading
+both files and listing their keys:
+`shakenfist/tests/files/idp/keycloak-id-token-claims.json` carries
+`jti`, `sid` and `at_hash`, and the Authentik one carries `jti` and
+`sid`. `redact()`'s guard
+(`tools/idp-lab/capture-fixtures.py:407-411`) tests only the six names
+in `IDENTIFYING_CLAIMS` -- `email`, `preferred_username`, `nickname`,
+`name`, `given_name`, `family_name` -- so a session or token identifier
+is never examined. What makes this a finding rather than a curiosity is
+`redact()`'s own docstring, which contemplates exactly the dangerous
+case: *"A lab pointed at a directory of real people -- which is a
+reasonable thing to do with these scripts"*. Pointed there, the capture
+would be refused for a real name and written for a real session
+identifier.
+
+**Downgraded on review.** The step graded this blocking on the ground
+that three documents assert these fields are absent. They do not. What
+`capture-fixtures.py:21-23` and `capture-fixtures.sh:15-16` say is that
+keys, timestamps, session identifiers, token identifiers and the subject
+are *per-login or per-container*, which explains why a regenerated
+capture is never byte-identical -- it is not a promise that they were
+removed. The module docstring's promise is narrower still: no credential
+and no signed token, and the subject replaced. A `sid` is none of those.
+So the mechanism the step found is real and the contradiction it claimed
+is not, and the committed values themselves are throwaway lab ones. The
+fix stands either way: scrub `sid`, `jti`, `at_hash`, `nonce` and
+`session_state`, or say in the docstring that they are kept and why.
+
+**10f-2 -- the page scrub is an enumeration of five patterns and
+asserts nothing.** Blocking, live, from `d8af94878a`.
+`tools/idp-lab/capture-fixtures.py:224-230` holds five regular
+expressions and `save_page` applies them and writes. The grant-code
+pattern is `(name="code" value=")[^"]*(")`, which is sensitive to
+attribute order: a provider release emitting `value="..." name="code"`,
+or inserting an attribute between the two, matches nothing, and
+`save_page` writes a **live grant code** into a file destined for a
+public repository without complaint. The comment immediately above the
+list records that the `checkAuthSession` case *"is the one a scrub of
+the forms alone misses"* -- that is, this scrub has already been caught
+short once by this exact mechanism, which is the strongest argument
+that enumeration is the wrong shape here. Fix by construction: require
+every pattern to match at least once and fail the capture otherwise.
+
+**10f-3 -- the claim guard is a deny-list of six names.** Advisory,
+live, from `25c09b60ae`. Same code as 10f-1, different consequence: a
+provider configured to emit `phone_number`, `address`, `upn`, `profile`
+or any custom claim writes it through untouched. Inverting it to an
+allow-list of the claim names the captures are known to carry would
+make it fail closed.
+
+**10f-4 -- the `--no-install-recommends` class is still open, and
+`openssl` is assumed on the node exactly as `docker` was.** Advisory,
+live, from `d8af94878a`. `tools/ci-idp-keycloak.sh:384` runs `openssl
+req -x509` on the node. Nothing checks for it: `command -v` appears
+**once** in that 1,013-line script, at line 477, for `docker` -- the
+one tool #5118 had to fix. `tools/ci-jwks-ca.sh` runs its own `openssl`
+on the runner, so it proves nothing about the node. The repository's own
+convention is the opposite: the `internal_ca` role checks `command -v
+certtool && command -v openssl` and then installs `gnutls-bin openssl`,
+and its comment concedes that `openssl` only *usually* is present. The
+step's verdicts on the rest: `jq` is not a dependency anywhere, by
+design, because the scripts parse with `python3 -I`; `curl` on nodes is
+proven, because `ci-jwks-ca.sh` curls `/readyz` on each node before this
+script runs; `python3` is runner-only. Still unchecked node-side:
+`openssl`, `sudo`, `systemctl`, `iptables`, `ip`, `sed`.
+
+**10f-5 to 10f-13, advisory, live.** The Keycloak admin-API harness
+exists twice (`ci-idp-keycloak.sh:596-656` and
+`tools/idp-lab/configure-keycloak.sh:49-80`) and the copies have already
+diverged on the rule the CI copy states absolutely -- that a credential
+in a command line is readable in `ps` -- which the lab copy breaks for
+all three of its credentials. A failed object creation reads as success
+in the lab: `configure-keycloak.sh:77` tolerates 409 on a person who was
+never looked up, against the header's claim that every object is checked
+for before creation, so a regenerated password silently does not take.
+Credentials are interpolated into JSON by `printf` in two places where a
+sibling already uses `json.dump`. The discovery plaintext check
+(`ci-idp-keycloak.sh:890`) inspects only top-level strings, eight lines
+below a comment noting that this provider republishes the device
+endpoint inside a nested dictionary. The provider image is pinned by a
+mutable tag rather than a digest, which defeats the reproducibility
+argument its own comment makes. The provider's TLS private key is left
+mode 0644 inside a 0700 directory, safe but undocumented where the
+lab's copy explains the same trade. `${primary}` is not validated where
+node names one line away are. Per-login identifiers reach failure
+messages in `test_oidc_login.py:1221` and three `capture-fixtures.py`
+prints. And two files are large: `ci-idp-keycloak.sh` at 1,013 lines is
+over the candidate threshold, and `test_oidc_login.py` at 1,449 was
+created 51 lines under the 1,500 ceiling.
+
+**Checked and sound.** `set -eu` with `pipefail` is genuinely in force
+where it matters, and the step checked the specific masquerades rather
+than asserting them: `kc_expect_created "$(kc_write ...)"` fails closed
+because a connection failure falls to the `*)` arm and calls `fail`;
+the `VAR=$(... | python3 ...)` assignments are simple commands, so
+`pipefail` does abort them; `fail` inside the per-node loop does exit,
+because the loop reads a here-string rather than a pipe. The CI script
+is immune to 10f-6 because it replaces the container every run. The HTML
+page fixtures are clean -- every per-login identifier is replaced -- and
+the only hosts anywhere in the fixture directory are `localhost`. No key
+material, no client secret, no plan or phase citations.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
