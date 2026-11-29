@@ -218,6 +218,16 @@ metrics. The headlines:
   directly. See
   [docs/developer_guide/ci.md](docs/developer_guide/ci.md#creating-instances-in-the-functional-suite).
 
+- **A CI suite request body names declared parameters only.** An
+  undeclared body key is refused with a 400 before the handler runs, so
+  a functional test which sends one never reaches its assertions —
+  which is how the only test of the OIDC audience contract asserted
+  nothing for as long as its weekly lane took to run. A derived unit
+  test compares the suite's bodies against the declarations; a test
+  whose subject is the refusal carries an `# undeclared-body: <reason>`
+  comment. See
+  [docs/developer_guide/ci.md](docs/developer_guide/ci.md#request-bodies-in-the-functional-suite).
+
 - **A unit test's log output is captured, and a test must not add a
   second log handler to an already-handled logger.** The handlers
   `logs.setup()` installs bind the process's stdout at import time, and

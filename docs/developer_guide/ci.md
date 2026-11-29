@@ -769,6 +769,41 @@ tests planned in
 need the marker too, to assert that a genuinely full cluster refuses
 rather than have the refusal waited away.
 
+## Request bodies in the functional suite
+
+Request validation refuses an undeclared body key outright --
+`<name>: not declared by this endpoint`, 400, before the handler runs -- so
+a functional test which sends one never reaches its own assertions. The
+test looks correct, fails in setup, and what it was written to prove stays
+unproven.
+
+`shakenfist/tests/test_ci_request_bodies.py` compares the suite's request
+bodies against the declarations on every pull request. It parses the suite
+with `ast` rather than importing it, reduces each request's URL to literal
+text with a wildcard for everything it cannot read, matches that against
+`app.py`'s mounts, and checks the body's keys against what that endpoint
+declares in any location -- which is what the validator does, so a query
+parameter sent in the body is not a finding. It reads a body given as a
+dict literal, spread through `**`, or returned by a helper which does
+nothing else; a body assembled by mutation is not readable and is not
+checked, and a URL it cannot place to exactly one route is not checked
+either, which is how the identity provider's own endpoints and Loki's stay
+out of it without being named.
+
+A test whose subject *is* the refusal says so with an
+`# undeclared-body: <reason>` comment immediately above the call, with the
+same shape and the same empty-reason rule as `# raw-create:`. There is one
+such site: `cluster_ci_tests/test_api_validation.py`, which asserts the
+refusal is what the API answers.
+
+This exists because of issue 5152. `test_oidc_login.py` built one issuer
+body and sent it to `POST /auth/issuers`, which takes the issuer's name in
+the body, and to `PUT /auth/issuers/<issuer_name>`, which takes it in the
+path and so does not declare it. Every repoint was refused, and the only
+test that checks a human login is verified against `client_id` rather than
+against the cluster's API URL failed in its setup. On a weekly lane that
+is a week of silence, which is why the check runs here rather than there.
+
 ## Hard power events in the functional suite
 
 A hard reboot (`reset()`) and a power off (`destroy()`) are both a pulled
