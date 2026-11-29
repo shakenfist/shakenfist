@@ -1489,6 +1489,132 @@ collection or plugin repositories consume the new `Client.__init__`
 raise path, which is 10g-2's unverified half and belongs to those
 repositories.
 
+### 10j -- test review
+
+781 new test functions landed across these ranges, so quantity was never
+the question. Five findings, one blocking, all live -- the test files
+these ranges added have not been edited since. All reproduced in the
+managing session.
+
+**10j-1 -- nothing reports that the provider step has never run.**
+**Blocking**, live, from `d8af94878a` with `actions e7778e2aa7`.
+`tools/ci_report_scheduled_failures.py:57` is
+`FAILED_CONCLUSIONS = ('failure', 'timed_out')`, and the tool files an
+issue per *failed lane*: `:155` selects jobs whose conclusion is in that
+tuple and `:164` asks whether all of them succeeded. It has no notion of
+a step that never executed or a test that skipped. Both dispatches of
+`debian-13-slim-tier` died upstream of the provider step -- the second on
+the capacity refusal now filed as #5138 -- so the issue text is
+indistinguishable from "login is broken" and from "login was tested and
+passed everything except one lane". This is the finding that makes the
+rest of the phase's coverage claims unverifiable from outside, and it is
+why it is graded blocking: the fix is to assert a *positive* signal, the
+provider bring-up step's conclusion or a count of executed rather than
+skipped `test_oidc_login.py` tests, and fail the lane when it is absent.
+
+**10j-2 -- a test whose name promises the captures are version-checked,
+and whose body never opens one.** Advisory, live, from `d8af94878a`.
+`shakenfist/tests/test_ci_idp_keycloak_seams.py:612` is
+`test_the_provider_version_matches_the_lab_and_the_captures`, and its
+body reads the image tag out of `tools/ci-idp-keycloak.sh` and out of
+the compose file and compares those two. No capture under
+`shakenfist/tests/files/idp/` carries a version marker -- confirmed
+across all six -- so the captures half of that name cannot be asserted
+at all. Worse, the failure message instructs the reader to *"move both
+tags in one commit"*, which is precisely the action that leaves all four
+captures stale and the test green.
+
+**10j-3 -- the only merge-gating functional coverage of the exchange
+silences itself when its fixture is missing.** Advisory, live, from
+`c64269e63`.
+`shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_federation.py:335`
+skips when `self.jwks_server.fetches` is empty, and five of that file's
+sixteen tests route through the same guard. If `tools/ci-jwks-ca.sh` did
+not run, or the bundle did not reach sf-api, or the cluster cannot route
+back, all five skip and the lane is green. `test_oidc_login.py` was
+deliberately built the other way, its own comment saying that *"a skip
+here cannot be told apart from a provider which has never worked"* --
+this file predates that reasoning and was never brought into line. What
+goes undetected is signature verification regressing on the merge gate.
+
+**10j-4 -- every login-mint test sends a scalar group claim.** Advisory,
+live, from `666cff3d9a`. `test_login_mint.py:140` sets
+`'groups': 'sf-staff'`, a string, in all 72 of that file's tests, and
+`test_federated_exchange.py:763` makes the *matcher* a list while still
+sending a string claim. Phase 8's own survey found that a group claim is
+an **array** in both Keycloak and Authentik. So no endpoint-level test
+presents the shape a real provider emits; the array path is covered only
+by `match_claims()` unit tests and by the weekly lane, which has never
+run. This is the mock teaching the code's own misunderstanding back to
+it, which is the specific failure the step was asked to look for.
+
+**10j-5 -- one RSA key set answers for every issuer, and only RS256 is
+exercised.** Advisory, live, from `72187d2ff`. `shakenfist/federation.py`
+allows nine algorithms across three families; `shakenfist/tests/
+fake_jwks.py:41` can only mint RSA with `alg: RS256`, so the PS and ES
+branches are never run -- and both committed discovery captures
+advertise `ES256`. The fake also answers a URL *prefix*, handing the same
+key set to every issuer, so no test can prove that issuer A's token is
+refused when signed with issuer B's key. Advisory because
+`test_each_issuer_is_fetched_from_its_own_jwks_uri` states the limitation
+in its own comment.
+
+**The four questions, answered.** The **unit JWKS mock is patched at the
+transport** (`urllib.request.OpenerDirector.open`) rather than at
+`PyJWKClient.fetch_data`, with a docstring explaining that the deeper
+patch would disable the very cache the tests exist to check -- that is
+the right seam. Resting on it: every signature assertion in four test
+files, and all of the caching, stampede-collapse, cooldown and
+slow-issuer isolation cases. Surviving a real provider unchanged: the
+`alg`/`none`/HMAC refusals, including a hand-rolled HS256-signed-with-
+the-public-key case which is genuinely adversarial; expiry, nbf and
+skew; audience-override logic; rule matching and ordering; and claim
+matching, which is fed real decoded captures. Taught the same shape as
+the code in two places, which are 10j-4 and 10j-5.
+
+**Merge-gating coverage.** Merge lanes are `debian-13-slim-primary` and
+`guests`; the provider is weekly. With **no merge-gating coverage at
+all**: discovery against a real document, the login metadata endpoint,
+`POST /auth/login`, the minted credential set, key metadata and
+provenance against a real identity, the device flow, the page parser
+against live pages, and the client's login, logout and cache -- that is
+everything phases 3, 4, 6, 7, 8 and 9 added. What remains merge-gating
+is the service-account exchange, itself subject to 10j-3. **The guard
+does hold, non-vacuously:** `test_ci_oidc_login_guard.py` parses
+`functional-tests.yml`'s lane list and asserts the tier lane is absent,
+catches the same move under a new lane name by topology, and guards
+against a vacuous parse; a missing job or non-JSON lane list raises
+rather than passing. **What the coverage is worth today: nominal.** The
+provider step has never executed, so those behaviours rest on unit tests
+and on eight functional tests that have never run -- and per 10j-1
+nothing would say so.
+
+**The page parser silently stops testing anything.** `test_ci_idp_
+pages.py`'s sixteen tests read two committed captures by path, so a
+provider upgrade changes neither and the suite keeps passing against
+pages the provider no longer serves. The parser's refuse-an-unknown-page
+behaviour is the loud half, but it only fires against a live page --
+that is, in the lane that has never got there -- and 10j-2 removes the
+remaining backstop.
+
+**The derived sweeps are genuinely derived, so D3 stands.**
+`declarations.handlers()` globs `external_api/*.py` and AST-walks for
+handler classes; all twenty classes in `auth.py` subclass
+`api_base.Resource` directly, so none falls into the exclusion for
+classes that subclass another endpoint. `boolean_declarations()` and
+`required_declarations()` both walk `handlers()` and raise on a
+declaration they cannot read statically rather than skipping it, and
+`test_every_declared_boolean_has_a_reading` asserts the set difference
+**both ways** -- so phase 6's `detail` had to be added and cannot be
+dropped. Confirmed present at `test_boolean_sweep.py:165`. D3's decline
+of #5029 rests on this and it holds.
+
+**Not got to:** the bodies of nine test files enumerated by name only,
+so G3's metadata coverage is unreviewed in detail; and whether
+`tools/ci-jwks-ca.sh` runs on the merge-gating lane, which decides
+whether 10j-3 is latent or active -- that wiring is in
+`shakenfist/actions`.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
