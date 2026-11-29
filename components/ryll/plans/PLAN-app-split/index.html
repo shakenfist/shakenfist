@@ -12949,6 +12949,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Items deferred from the push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#to-fix-in-the-findings-pull-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        To fix in the findings pull request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declined-with-reasons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declined, with reasons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pre-existing-to-be-filed-as-issues-rather-than-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-existing, to be filed as issues rather than findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-audit-found-correct" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the audit found correct
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-guidance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15487,6 +15548,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Items deferred from the push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#to-fix-in-the-findings-pull-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        To fix in the findings pull request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declined-with-reasons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declined, with reasons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pre-existing-to-be-filed-as-issues-rather-than-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-existing, to be filed as issues rather than findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-audit-found-correct" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the audit found correct
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-guidance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15953,19 +16075,19 @@ with web mode).</p>
 <tr>
 <td>5. Panel state sub-structs</td>
 <td><a href="/components/ryll/plans/PLAN-app-split-phase-05-substructs/">PLAN-app-split-phase-05-substructs.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>e2b1fd3 (#804)</td>
 </tr>
 <tr>
 <td>6. Function-length lint</td>
-<td>shakenfist/development <code>PLAN-size-ratchet.md</code>, phase 3</td>
+<td>shakenfist/development <code>PLAN-size-ratchet.md</code>, phase 3; landed in this repository</td>
 <td>Complete</td>
 <td>debf8b1 (#746)</td>
 </tr>
 <tr>
 <td>7. Push audit</td>
-<td>This file, below</td>
-<td>Not started</td>
+<td><a href="/components/ryll/plans/PLAN-app-split-phase-07-push-audit/">PLAN-app-split-phase-07-push-audit.md</a></td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -16300,6 +16422,117 @@ Intent column.</p>
 spelling above is the one to write.</p>
 <!-- shared-block-end -->
 
+<h2 id="items-deferred-from-the-push-audit">Items deferred from the push audit<a class="headerlink" href="#items-deferred-from-the-push-audit" title="Permanent link">&para;</a></h2>
+<p>Phase 7 audited the accumulated diff of phases 1-6 (111 file entries
+over 72 distinct files, +12 855 / -6 749, from seven recorded merge
+commits) on 2026-11-29. Wave 1 passed with 1 845 tests. Four judgement
+agents raised <strong>no high-severity findings</strong>; the refactor moved no
+trust boundary.</p>
+<p>Because the audit did raise findings, this plan is <strong>not complete</strong>
+until each is resolved or declined. They land as their own pull
+request, which is the carrier for phase 7's <code>Merged</code> cell and for this
+plan's index row reaching <code>Complete</code>.</p>
+<h3 id="to-fix-in-the-findings-pull-request">To fix in the findings pull request<a class="headerlink" href="#to-fix-in-the-findings-pull-request" title="Permanent link">&para;</a></h3>
+<ol>
+<li>
+<p><strong>The three panel sub-structs have no tests.</strong> <code>UsbPanel</code>,
+   <code>WebdavPanel</code> and <code>TrafficViewer</code> carry zero <code>#[test]</code> functions,
+   and the only constructions of them in the tree are in production
+   <code>RyllApp::new</code>. Their transition methods encode a distinction a
+   reader cannot guess -- <code>channel_disconnected</code> keeps the error
+   fields, <code>reset_for_session</code> clears seven and keeps three -- and
+   phase 5's own risk 3 named that split as the phase's main
+   future-bug risk, mitigated by a doc comment alone. <code>UsbPanel::new</code>
+   and <code>WebdavPanel::new</code> take only an mpsc sender, so the usual
+   obstacle (nothing can construct a <code>RyllApp</code>) does not apply.
+   Found independently by the code-quality and test agents.</p>
+</li>
+<li>
+<p><strong><code>ui_element_flags_stay_with_their_names</code> pins one of ten
+   bindings.</strong> <code>ryll/src/app/trigger_snapshot.rs</code> sets a single flag
+   true and asserts the open list equals that one name, so a swap
+   between any two of the other nine flag-to-name bindings leaves
+   every one false and the test still passes. The ten names are a
+   published contract that bug reports carry and <code>docs/diagnostics.md</code>
+   lists. The companion test does pin all ten names and their order,
+   so the gap is the binding only. Found independently by two agents.</p>
+</li>
+<li>
+<p><strong>The usbredir <code>#[expect]</code> reason describes state the struct does
+   not hold.</strong> <code>shakenfist-spice-renderer/src/channels/usbredir.rs</code>
+   justifies <code>handle_usbredir_message</code>'s length by saying its arms
+   share "the device's configuration, alt-setting and in-flight
+   transfer state". There is no in-flight transfer state in the file,
+   no configuration or alt-setting field on the struct -- both live
+   inside <code>backend</code> -- and the four config and alt-setting arms are
+   stateless delegations. What the arms share is <code>backend</code> and the
+   send helper. Phase 6 added this reason, and phase 6's whole bargain
+   was that a long function carries a justification a reviewer can
+   read, so a reason that misdescribes the code buys the exemption
+   without paying for it.</p>
+</li>
+<li>
+<p><strong>Ten documentation pointers name a directory where a file is now
+   nameable.</strong> The <code>app.rs</code> to <code>ryll/src/app/</code> substitution left
+   <code>docs/design-decisions.md</code> (four), <code>docs/session-lifecycle.md</code>
+   (two), <code>STYLEGUIDE.md</code> (two), <code>docs/multi-mode-parity.md</code> and
+   <code>AGENTS.md</code> pointing at a directory of a dozen files. Criteria
+   that are legitimately directory-scoped, such as "no file under
+   <code>ryll/src/app/</code> exceeds 800 lines", are not affected.</p>
+</li>
+</ol>
+<h3 id="declined-with-reasons">Declined, with reasons<a class="headerlink" href="#declined-with-reasons" title="Permanent link">&para;</a></h3>
+<ol>
+<li>
+<p><strong><code>reconnect.rs</code> is 881 lines, over the 800-line rule phases 4 and
+   5 set for files under <code>ryll/src/app/</code>.</strong> Declined. The 350 lines
+   that pushed it over arrived in #718, on <code>develop</code>, in reconnect
+   logic no phase of this plan touched; it was 533 lines at phase 3's
+   merge. The rule was a check on this plan's own output. Splitting
+   reconnect logic is a separate change with its own plan, and
+   <code>tools/source-size-ratchet.py</code> will not see the file until 1 500
+   lines. Recorded here so the unticked box has a reason attached.</p>
+</li>
+<li>
+<p><strong>Headless and <code>--web</code> modes gained an <code>info!</code> per surface
+   create/destroy.</strong> Declined. Phase 1 consolidated the GUI's draw
+   dispatch into the shared <code>SurfaceMirror</code>, which carries the GUI's
+   three existing <code>info!</code> calls; those two modes previously logged
+   nothing on that path. The content is ids and dimensions only, so
+   this is log volume and not disclosure, and surfaces are created a
+   handful of times per session rather than per frame. Sharing the
+   dispatch was phase 1's purpose and the GUI's behaviour is
+   deliberate. Worth an issue if headless log volume ever bites.</p>
+</li>
+</ol>
+<h3 id="pre-existing-to-be-filed-as-issues-rather-than-findings">Pre-existing, to be filed as issues rather than findings<a class="headerlink" href="#pre-existing-to-be-filed-as-issues-rather-than-findings" title="Permanent link">&para;</a></h3>
+<ol>
+<li><code>UsbPanel</code> and <code>WebdavPanel</code> duplicate roughly sixty lines of
+   skeleton, including the ten-second error auto-clear.</li>
+<li><code>connection.rs</code>'s <code>reconnect()</code> still hand-lists about forty reset
+   fields as a parallel copy of <code>RyllApp::new</code>.</li>
+<li><code>WebdavPanel::show</code> is a single long function while
+   <code>UsbPanel::show</code> is split into helpers.</li>
+<li>The GUI draw order has no automated test. The plans acknowledge
+    this openly; the only check in existence is a manual guest run,
+    last recorded on 2026-11-15.</li>
+<li>USB <code>is_connected</code> compares a formatted description string against
+    a device label, so a label format change would silently break the
+    Disconnect button. Moved unchanged by this plan.</li>
+<li><code>SurfaceMirror::surfaces</code> is unbounded; a server may create
+    surfaces without destroying them. Unchanged by this plan.</li>
+</ol>
+<h3 id="what-the-audit-found-correct">What the audit found correct<a class="headerlink" href="#what-the-audit-found-correct" title="Permanent link">&para;</a></h3>
+<p>No high-severity findings in any of the four waves. Mechanically
+verified and net zero across the whole patch: added bare <code>pub</code> or
+<code>pub(crate)</code> items under <code>ryll/src/app/</code> (zero), <code>AppSnapshot</code> field
+assignments (25 added, 25 removed), and <code>Arc::new</code>, <code>Mutex::new</code>,
+<code>tokio::spawn</code> and <code>thread::spawn</code> sites (14/14, 7/7, 1/1, 5/5). No
+test was dropped in the refactor: of 49 function names removed and not
+re-added under the same name, none has vanished from the tree. The
+SPICE parsers were not modified, every ticket and TLS line is a
+verbatim move, and the patch removes a <code>u32</code> overflow panic in the
+surface auto-create path in favour of <code>saturating_add</code>.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>
 <!-- shared-block: subagent-execution-model v1 -->

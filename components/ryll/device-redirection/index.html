@@ -15657,7 +15657,7 @@ panel) also offer a bug report button pre-populated with
 <li><strong>A panel, not a modal dialog.</strong> It stays open while the user works in
   the guest and shows live status, as the Traffic viewer does. The status
   bar's <code>USB: ...</code> label is kept as a glance indicator; the panel adds
-  the management detail. Both are driven by <code>usb_device_description</code>.</li>
+  the management detail. Both are driven by <code>UsbPanel::device_description</code>.</li>
 <li><strong>Enumeration is on demand, never per frame.</strong> <code>enumerate_devices()</code>
   calls <code>nusb::list_devices()</code>, which is synchronous (under about 100 ms
   in practice), so the panel enumerates on first open and on Refresh. It
