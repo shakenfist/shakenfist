@@ -14,6 +14,11 @@ class CountingIPAM:
     point of the fix is the shape of the access, so the double counts
     both forms and the tests assert on the counts rather than on the
     outcome alone.
+
+    The fake only answers for the accessors the real IPAM has. Anything
+    else is recorded in ``off_contract`` before the AttributeError, so a
+    sweep reaching for an accessor which does not exist fails the shape
+    assertion rather than disappearing into _run_reaper()'s except.
     """
 
     def __init__(self, reservations):
@@ -21,9 +26,17 @@ class CountingIPAM:
         self.in_use = set(reservations)
         self.per_address_reads = 0
         self.bulk_reads = 0
+        self.off_contract = []
         self.released = []
         self.broadcast_address = '192.168.10.255'
         self.network_address = '192.168.10.0'
+
+    def __getattr__(self, name):
+        # Only reached for attributes the fake does not define, and so
+        # never for the instance attributes set above.
+        if not name.startswith('_'):
+            self.__dict__.setdefault('off_contract', []).append(name)
+        raise AttributeError(name)
 
     def get_reservation(self, address):
         self.per_address_reads += 1
@@ -32,12 +45,6 @@ class CountingIPAM:
     def get_all_reservations(self):
         self.bulk_reads += 1
         return dict(self.reservations)
-
-    def get_allocation_age(self, address):
-        # The old second read per address. Nothing should call this in a
-        # sweep any more.
-        self.per_address_reads += 1
-        return 0
 
     def is_free(self, address):
         return address not in self.reservations
@@ -107,6 +114,9 @@ class ReservationSweepShapeTestCase(base.ShakenFistTestCase):
             ipam.bulk_reads, 1,
             'The reaper did not read the reservation table at all, so this '
             'test proves nothing')
+        self.assertEqual(
+            [], ipam.off_contract,
+            'The reaper asked the IPAM for an accessor it does not have')
 
     def test_reaper_read_count_does_not_grow_with_address_count(self):
         # The assertion that actually holds the fix in place: the same
@@ -119,3 +129,5 @@ class ReservationSweepShapeTestCase(base.ShakenFistTestCase):
         self.assertEqual(small.bulk_reads, large.bulk_reads)
         self.assertEqual(0, small.per_address_reads)
         self.assertEqual(0, large.per_address_reads)
+        self.assertEqual([], small.off_contract)
+        self.assertEqual([], large.off_contract)

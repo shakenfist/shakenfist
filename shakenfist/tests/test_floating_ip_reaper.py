@@ -75,9 +75,6 @@ class FakeIPAM:
         self.table_reads += 1
         return dict(self.reservations)
 
-    def get_allocation_age(self, address):
-        return 0
-
     def release(self, address):
         self.released.append(address)
 
@@ -87,8 +84,8 @@ def _reservation(user_type=None, user_uuid=None, reserved_at=0):
     res.reservation_type = ReservationType.GATEWAY
     res.user_type = user_type
     res.user_uuid = user_uuid
-    # The reaper's age check reads this directly now rather than going
-    # back to the database via get_allocation_age().
+    # The reaper's age check reads this off the bulk reservation record
+    # it already holds, rather than going back to the database for it.
     res.reserved_at = reserved_at
     return res
 

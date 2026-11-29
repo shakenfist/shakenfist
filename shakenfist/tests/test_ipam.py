@@ -417,3 +417,32 @@ class IPAMTestCase(base.ShakenFistTestCase):
                          ipm.in_use)
         mock_get_state.assert_not_called()
         mock_set_state.assert_not_called()
+
+    def test_ipam_has_no_age_accessor_returning_a_timestamp(self):
+        # get_allocation_age() returned reserved_at, which is a
+        # timestamp and not an age, and Optional[float] described both
+        # equally well so the annotation hid it. Its only caller went
+        # away when the floating IP reaper started reading reserved_at
+        # off the bulk reservation record, leaving a misnamed method for
+        # the next person to reach for by name (issue 5132).
+        #
+        # An age accessor is welcome back, but it has to subtract from
+        # the current clock. This pins the deletion so the old body
+        # cannot return under the old name.
+        self.assertFalse(hasattr(ipam.IPAM, 'get_allocation_age'))
+
+    def test_reservation_carries_a_timestamp_not_an_age(self):
+        # The fact the deleted accessor got wrong, asserted on the
+        # record a caller computing an age would now read: reserved_at
+        # is wall clock, so an age is time.time() minus it.
+        ipam_uuid = str(uuid.uuid4())
+        ipm = ipam.IPAM.new(ipam_uuid, None, ipam_uuid, '192.168.1.0/24')
+
+        before = time.time()
+        self.assertTrue(ipm.reserve(
+            '192.168.1.10', (ObjectType.INSTANCE, TEST_USER_UUID),
+            ReservationType.FLOATING, ''))
+
+        reservation = ipm.get_reservation('192.168.1.10')
+        self.assertGreaterEqual(reservation.reserved_at, before)
+        self.assertLessEqual(reservation.reserved_at, time.time())
