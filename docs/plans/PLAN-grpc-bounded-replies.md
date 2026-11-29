@@ -309,12 +309,18 @@ Sequencing constraints:
   `GetObjectEvents` as deferred; issue 3638 is that deferral coming due.
   Phase 3 should read its phase 4 plan for the REST contract
   constraints on event reads before changing them.
-- **`PLAN-database-load-reduction` phase 3 (client consolidation) is
-  helpful and not blocking.** It consolidates the three sf-database
-  client stacks into one, which would give this plan a single seam to
-  put a pagination loop or stream accumulator behind instead of three.
-  If it has landed, use it; if not, phase 3 should avoid entrenching
-  the duplication.
+- **The sf-database client is already consolidated, so the seam this
+  plan wanted exists.** Database load reduction's phase 3 (retired,
+  `ff69d8d0c`) found that two of the three apparent client stacks were
+  one: `shakenfist/database.py` had no non-test importer and was
+  deleted. The single live client is `mariadb.py`'s `_grpc_call` /
+  `_get_database_stub` (`mariadb.py:873,937`), and every channel comes
+  from `make_database_channel()` in `util/grpc_channel.py`, so a
+  pagination loop or stream accumulator goes behind one seam rather
+  than three. The one deliberate exception is the import-time bootstrap
+  one-shot at `config.py:272`, which runs before `config` exists and so
+  cannot import `mariadb`; it reads cluster config only and is not a
+  path this plan needs to bound.
 - **The OpenTelemetry thread would improve phase 1.** The reply-size
   histogram is a poor cousin of proper instrumentation. If OTel has
   landed, prefer it; if not, phase 1's histogram stands alone and is

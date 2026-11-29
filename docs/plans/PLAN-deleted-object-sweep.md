@@ -451,8 +451,9 @@ natural experiment rather than by inference.
   pairs growing 2.7x to 6x at a flat request rate, and
   `GetInstance::cleaner` going from 0.9 to 7.5 qps, to that. It also
   ties sf-database at 322/s against a 176/s baseline, which matters
-  to the [database load reduction](PLAN-database-load-reduction.md)
-  model. The sfcbr CI conductor's `get_instances(all=True)` per
+  to the database load model in
+  `shakenfist/data/database_load_budget.yaml`. The sfcbr CI
+  conductor's `get_instances(all=True)` per
   namespace teardown was sized on the assumption of one hour of
   retention.
 - **Things that wait for a hard delete wait indefinitely.** The REST

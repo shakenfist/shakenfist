@@ -6818,8 +6818,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
 # database_<op>_total counters (and every dashboard/alert on them) are left
 # untouched. A single server interceptor increments this one labelled counter
 # so we can answer "which daemon drives operation X", and -- where the
-# caller named the pass it was in -- which of that daemon's loops. See
-# PLAN-database-load-reduction-phase-04-attribution.md.
+# caller named the pass it was in -- which of that daemon's loops. The
+# caller-node metadata is sent but deliberately not a label, and is reserved
+# for the mTLS peer-identity cross-check; see "Attributing database load to
+# callers" in docs/operator_guide/database.md.
 DATABASE_REQUESTS = Counter(
     'database_requests_total',
     'sf-database gRPC requests, by operation, calling daemon and task.',

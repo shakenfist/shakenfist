@@ -47,8 +47,10 @@ WATCHDOG_PET_INTERVAL = 10
 # check_daemon_state(). The read is rate-limited to this cadence (rather than
 # running on every 0.2s idle tick) because it only notices an externally
 # written stop request; local SIGTERM shutdown is handled by exit_gracefully()
-# and the abort_path check in idle(), which are unaffected. See
-# PLAN-database-load-reduction-phase-01-idle-loop.md.
+# and the abort_path check in idle(), which are unaffected. This interval is
+# also what sets this read's floor in the database load model -- see "Daemon
+# liveness (systemd watchdog)" in docs/developer_guide/subsystem_internals.md
+# for the stop-latency it trades against.
 DAEMON_STATE_POLL_INTERVAL = 2
 
 
@@ -74,7 +76,7 @@ DAEMON_STATE_POLL_MAX_INTERVAL = 60
 # sleep geometrically towards IDLE_POLL_MAX_SECONDS and snaps back to the
 # fast interval the moment any work is found, so a burst is still drained at
 # full speed and only the idle->work transition pays the extra latency. See
-# PLAN-database-load-reduction-phase-05-next-tier.md and issue #3499.
+# issue #3499.
 #
 # That claim held only for the two conditions the dispatcher could tell
 # apart. A burst large enough to fill the worker pool made every further

@@ -24,7 +24,8 @@ Two precedents matter.
 established the retrospective form and recorded afterwards why it still
 missed a defect: it asked whether a change was *correct* and never
 asked what the corrected code would then *do*.
-[PLAN-database-load-reduction-phase-08-push-audit.md](PLAN-database-load-reduction-phase-08-push-audit.md)
+[`PLAN-database-load-reduction-phase-08-push-audit.md`](https://github.com/shakenfist/shakenfist/blob/53856648845115e1e31aaf44e3bc0d7af9c62819/docs/plans/PLAN-database-load-reduction-phase-08-push-audit.md)
+(retired; the plans index links its text)
 applied that lesson by adding a fifth lens for what its plan had
 *stopped* doing, because deleted code leaves nothing for a reviewer to
 look at. D3 below is the same move for this plan's blind spot, which is
@@ -189,7 +190,7 @@ range and pool the findings". Read literally against seventeen ranges
 and six lenses that is 102 agent runs, which is not what the sentence is
 for: it exists to stop an auditor diffing a union that git cannot
 express and calling it one pass. The precedent resolved this the same
-way -- `PLAN-database-load-reduction-phase-08-push-audit.md`'s steps 8c
+way -- the retired database-load-reduction push audit's steps 8c
 to 8g each read all ten of its ranges -- and this plan follows it. The
 mechanical greps run per range, because a grep is cheap and a pooled
 grep loses which change introduced the hit. Each judgment agent reads

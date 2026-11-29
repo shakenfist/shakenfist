@@ -131,9 +131,9 @@ FILE_HEADER = """\
 # and every consumer -- the functional CI check, the generated
 # Prometheus rules, `sf-ctl database-load`, and our own nightly report
 # -- reads this file rather than carrying its own copy. See
-# docs/operator_guide/database.md for the operator's view and
-# docs/plans/PLAN-database-load-reduction-phase-07-regression-detection.md
-# for how the numbers were derived.
+# docs/operator_guide/database.md for the operator's view, and the _doc
+# block below for how these numbers were derived, what their measurement
+# could and could not see, and how to re-derive them.
 #
 # DO NOT hand-edit levels to make a check pass. A budget that tracks
 # whatever the code currently does is not a budget. If load has moved,
