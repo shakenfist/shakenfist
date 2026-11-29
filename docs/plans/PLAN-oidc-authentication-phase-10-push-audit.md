@@ -1615,6 +1615,186 @@ so G3's metadata coverage is unreviewed in detail; and whether
 whether 10j-3 is latent or active -- that wiring is in
 `shakenfist/actions`.
 
+### 10d -- the validation half
+
+This is the step D2 exists to buy, and it returned the phase's most
+serious finding. Seven findings, one blocking. All reproduced in the
+managing session.
+
+**Two corrections to the brief first, both mine.** The brief named
+`shakenfist/namespace_key.py` as G1 territory; it is not in G1 at all --
+none of the three ranges touches it, and the file was added by
+`af919f0aba`. Anything there is pre-plan, so an issue rather than a
+finding. And G1 contains its own self-run security pass, `2feb509bbf`
+(*auth: fixes from the pre-push security audit*), an ancestor of
+`c64269e63`, which closed two scope-escalation paths. So F3's "never
+read by a push audit" is true of the runbook and not of the branch --
+worth recording, because it slightly reduces what D2 bought while
+leaving the decision right.
+
+**10d-1 -- the JWKS fetch has no body cap and no whole-body deadline;
+the admin-only discovery fetch has both.** **Blocking**, live, from
+`c64269e63`. `shakenfist/federation.py:186-193` builds the
+`PyJWKClient` with `timeout=FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` and
+nothing else, and `PyJWKClient.fetch_data` then calls `json.load` on the
+response with no size limit. `timeout` is a *per-socket-operation*
+timeout. Confirmed by grep: there is **no** byte cap and no deadline
+anywhere in `federation.py`.
+
+What makes this blocking is that the repository already wrote this
+hazard down, in detail, and then put the weaker guard on the more
+exposed path. `shakenfist/config.py:588-632` gives the discovery fetch
+both `FEDERATION_DISCOVERY_MAX_BYTES` and a whole-body deadline, and
+explains why: *"a provider which sends one byte just inside each read
+timeout would otherwise be bounded only by FEDERATION_DISCOVERY_MAX_
+BYTES -- which on the defaults is days rather than seconds"*, and
+*"Nothing else bounds a response which is not a discovery document at
+all -- an HTML login page, or a tarball behind a misconfigured reverse
+proxy."* The JWKS setting's own text says *"this is also the longest one
+unreachable identity provider can pin an API worker"* and that PyJWT's
+30-second default is *"long enough that a provider blackholing traffic
+exhausts the worker pool"*. The two settings were deliberately split so
+that lengthening the administrative timeout would not lengthen the
+anonymous one -- the reasoning is explicitly that the anonymous path is
+the dangerous one. The guards did not follow the reasoning.
+
+Failure scenario: a trusted issuer's `jwks_uri` falls behind a proxy
+that trickles bytes or serves a large body. Each unauthenticated `POST
+/auth/federated` or `POST /auth/login` occupies one of five synchronous
+gunicorn workers for far longer than five seconds while accumulating the
+body in memory. One request per second from one source -- inside the
+default 60 per minute, and there are three independent buckets --
+saturates the node's whole API tier, not only federation.
+
+**10d-1 is worse than either step could see alone, and this was settled
+in the managing session.** 10i graded the anonymous-triggered JWKS fetch
+a considered trade on the ground that
+`FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS` throttles forced fetches,
+but flagged that it could not verify the cooldown's semantics: the host
+carries PyJWT 2.10.1, which predates the cooldown entirely. The pinned
+2.15.1 is in the tox environment, and reading it settles the question
+against the trade. In `PyJWKClient.get_signing_key`:
+
+    if not cooling_down:
+        signing_keys = self.get_signing_keys(refresh=True)
+        self._last_successful_fetch = time.monotonic()
+
+The timestamp is assigned **after** the refresh, so a fetch that raises
+never records one, `cooling_down` stays false, and the next request with
+an unknown `kid` tries again. The cooldown therefore bounds forced
+fetches only while the provider is *healthy*; during an outage it does
+not bound them at all. So an anonymous caller fabricating a novel `kid`
+per request against a configured-but-unreachable issuer gets one fetch
+attempt per request, each serialised under that issuer's lock, and --
+by 10d-1 -- each bounded only by a per-socket timeout with no cap on
+the body and no deadline over the transfer. The cooldown is not the
+backstop the surrounding comments assume it is, which is why 10d-1 is
+graded blocking rather than advisory.
+
+**10d-2 -- three realistic JWKS responses escape the exception
+translation and become a 500.** Advisory, live, from `c64269e63`.
+`federation.py:214` and `:222` catch `PyJWKClientError` and
+`DecodeError`. Verified against the pinned PyJWT 2.15.1 that
+`PyJWKSetError` is **not** a subclass of `PyJWKClientError` -- they are
+siblings under `PyJWTError` -- and `fetch_data` catches only
+`URLError`, `TimeoutError` and `HTTPException`, so a
+`json.JSONDecodeError` passes through too. The step probed a local
+server: `{"keys": []}` and `{"something": 1}` both raise
+`PyJWKSetError`, and `<html>` raises `JSONDecodeError`. All three
+escape `validate_token` and land in `suppress_exceptions_to_client` as
+an opaque 500. It fails **closed** and discloses nothing, which is why
+it is advisory; the cost is that the single likeliest operator error --
+pointing `jwks_uri` at the discovery document instead of the key set --
+yields `server error` on every exchange instead of the categorised 503
+that exists for the same class of mistake, plus an exception record per
+request up to the rate limit.
+
+**10d-3 -- a replay row's lifetime is the issuer's `exp`, uncapped.**
+Advisory, live, from `c64269e63`. `federation.py:722-723` stores the
+token's own `exp` and nothing bounds it above, while the reaper deletes
+on `expires_at < cutoff`, so a token stamped with an absurd expiry
+leaves a row no sweep collects. The analogous minted-key lifetime *is*
+capped, by `validate_key_ttl` against `MAX_KEY_TTL_SECONDS`, with the
+reason written beside it. Needs a trusted-but-misconfigured issuer, so
+it is slow table growth rather than an attack.
+
+**10d-4 -- `JWKSCache`'s concurrency reasoning does not hold at node
+scale.** Advisory, live, from `c64269e63`. The cache is module level and
+`sf-api` runs five synchronous workers under `--preload`, so each forks
+its own copy. The class docstring claims *"one PyJWKClient now
+serialises those fifty by itself"* and that the per-issuer lock keeps one
+unreachable provider from delaying another's tokens. Across processes
+neither holds: a rotation produces up to five simultaneous fetches per
+node, the cache lifespan is honoured five times over per window, and
+under one-request-per-process the per-issuer lock can never be
+contended. A consequence worth stating: `forget()` affects only the
+worker that served the request, so there is no cluster-wide way to force
+a refetch after a key compromise other than restarting sf-api.
+
+**10d-5 to 10d-7, advisory, live.**
+`FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` lacks the `ge=1` its three
+siblings carry, each of which documents that *"0 does not mean 'no
+timeout' here"* -- a zero makes every socket operation non-blocking and
+blames the provider for refusing every exchange. The login path reads
+the issuer's attributes row twice, on an unauthenticated path whose
+neighbours go to lengths to avoid exactly that. And
+`federation_rate_limits.source` takes the server default collation where
+its sibling `federation_replay.token_id` carries sixteen lines on why
+`utf8mb4_nopad_bin` is required -- the same column shape with the
+reasoning applied to one of the pair.
+
+**The four questions, answered.** The **JWKS cache is bounded** (keyed
+on issuer uuid, so operator-bounded), **expires** correctly on the hit,
+forced-refetch and post-failure paths, with no negative caching and no
+cache poisoning on failure, and **fails closed** everywhere the step
+could reach -- the database accessors raise rather than guess, and a
+`None` from `get_objects_by_state` refuses the login rather than
+skipping the state filter. The timeout is honoured on the fetch and the
+retry. The one defect in that answer is 10d-1.
+
+**Signature versus claim verification is correct.** There is exactly one
+`jwt.decode` with `verify_signature: True` in product code, the signing
+key is obtained before it, and the only pre-signature claim read is
+`unverified_issuer`, whose result only selects which configured issuer's
+key to verify against. `jwks_uri` always comes from the stored row and
+never from the token -- no `jku` or `x5u` handling exists anywhere. The
+claim checks are inside the same `jwt.decode` as the signature check, so
+they cannot be reached independently, and all seven federation
+exceptions are siblings, so no handler catches a base class and swallows
+a narrower failure.
+
+**Algorithm confusion is correctly refused, verified by probe rather
+than by reading.** `ALLOWED_ALGORITHMS` is asymmetric-only and is passed
+explicitly on the one decode. The step forged tokens and decoded them
+with the production options: `alg: none` is refused, HS256 keyed on the
+issuer's own PEM public key is refused, lowercase `hs256` is refused, a
+missing `exp` is refused, and a correct RS256 token is accepted as the
+control. One advisory caveat: an `aud` **array** containing the expected
+value is accepted and `azp` is never checked, where OpenID Connect
+requires `azp` to be examined when `aud` has multiple values -- the
+audience-confusion sibling of this question. It needs a provider
+configured to put this cluster's client identifier in another client's
+audience.
+
+**`get_all_trusted_issuers()` is on three unauthenticated request
+paths**, and costs two further round trips per listed issuer because
+state and `issuer_url` read separately. The answer is that it is
+adequately *metered* rather than cheap: all three sites count against
+the rate limiter before the scan, each on its own key, with the counter
+in MariaDB so the limit is cluster-wide, and the meter was deliberately
+moved above the scan. So no finding here -- but the step notes that
+`trusted_issuer.py:504`'s annotation calls the listing *cheap* three
+lines before `issuer_claiming_url`'s docstring says *"It is not free,
+though: this is a scan"*. The two comments disagree, which is 10c-1.
+
+**Not reached, and worth saying:** roughly 70% of G1 by file count --
+`daemons/database/main.py` (+296), the `external_api` artifact, label,
+instance and namespace changes, and about 6,500 lines of new tests. G1's
+artifact and label access-control half is subject matter the row did not
+name, and the step judged the five named modules the better spend. No
+mutation testing, and 10d-1 was read-confirmed rather than reproduced
+against a live slow server.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
