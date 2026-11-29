@@ -1941,6 +1941,103 @@ worth a sentence in the comment rather than a change. No
 credential-shaped value was found in the touched tests, fixtures or
 pages.
 
+### 10h -- documentation review
+
+Five findings, two blocking, all live. Both blocking ones are the F9
+shape -- one fact stated two ways -- and both were reproduced in the
+managing session.
+
+**10h-1 -- the replay grain is stated per-rule on four pages and
+per-issuer in the code.** **Blocking**, live, from `c64269e63`. The code
+at `$TIP` is explicit: `shakenfist/mariadb.py:2832-2838` says *"The
+second key component is what the token was spent *on*: a mapping rule
+for a targeted exchange, a trusted issuer for a human login"*, and
+`shakenfist/external_api/auth.py:3366-3369` says a login *"claims the
+token once, against the issuer and not against a rule"*. The developer
+guide agrees (`docs/developer_guide/authentication.md:649-653`). Four
+operator-facing pages do not, all written by `c64269e63` before login
+existed and never revisited by `666cff3d9a`, which added login and
+edited two of them:
+
+* `docs/operator_guide/authentication.md:1117` -- *"An identity token is
+  single-use per rule. The same token may still be exchanged through a
+  different rule"*, under an *Abuse resistance* heading scoped to
+  `/auth/federated` although `POST /auth/login` now shares both tables.
+* `docs/glossary.md:137-139` -- *"single-use *per rule*"*.
+* `ARCHITECTURE.md:296-298` -- *"`federation_replay`, keyed
+  `(token_id, rule_uuid)`"*. This is the sharpest error of the four: for
+  a login that column holds an **issuer** uuid.
+* `docs/operator_guide/database.md:1926` -- *"One row per identity token
+  exchanged through one rule"*.
+
+It misleads operationally: these pages imply a login that failed part
+way can be retried rule by rule, and the developer guide explains that
+it deliberately cannot, because that would let a failed login be retried
+into a silently short credential set.
+
+**10h-2 -- the enforced length limit is 1024 and the documentation says
+255.** **Blocking**, live, from `d884dd56c1`. The code's own docstring
+at `shakenfist/external_api/auth.py:1134-1143` states it: *"issuer_url,
+jwks_uri and audience declare 1024 and hold 1024"* now that the column
+builder reads the declaration (issue 4901). Two pages say otherwise, and
+both clauses of the operator guide's sentence are false:
+`docs/operator_guide/authentication.md:264-267` -- *"Every one of
+`issuer_url`, `jwks_uri`, `audience`, `client_id` and `oidc_scopes` may
+be up to 255 characters, which is what their columns hold"* -- and
+`docs/developer_guide/api_reference/authentication.md:455-457`, three
+times. `client_id` and `oidc_scopes` are correctly 255. What makes this
+worth recording beyond the error itself: `d884dd56c1` wrote both pages,
+and the widening that falsified them landed in a merge **D3 declined**.
+So the staleness entered this plan's documentation from outside this
+plan's ranges, which is an argument the next audit should weigh when it
+decides a sweep. 10k found the same defect independently.
+
+**10h-3 to 10h-5, advisory, live.** The glossary never learned that
+human login exists: its `identity token` entry still says the token is
+presented to `/auth/federated` with a namespace and a rule name and is
+verified against *audience*, and `666cff3d9a` added a `credential set`
+entry that links to it without revisiting the parent term -- so the
+glossary is the one page that still implies a person's token is checked
+against `audience`. `ARCHITECTURE.md` has no login, discovery or
+credential-set entry at all; its auth section describes only
+`/auth/federated`, and a grep for login, discovery or oidc in that file
+returns nothing, although the component inventory and the data flow both
+changed and two further unauthenticated routes exist. The release notes
+have the same omission -- three ranges edited that file and none
+announced login, discovery, the credential set or the schema migrations.
+And `docs/developer_guide/ci_api_coverage.md:207-209` still says
+`get_namespace_key` is *Not tested* where `test_oidc_login.py:635`
+exercises it, weekly-lane only, which is worth saying rather than
+leaving the row wrong.
+
+**The audience contract is superseded, which is the headline result.**
+Phase 4's survey said an operator following the guide would configure
+logins that can never succeed. That is **no longer true**. Every page
+still tells an operator to put the cluster API URL in `audience`, and
+that is now correct, because `audience` governs the workload exchange
+only; and five places now say plainly that it is not what a login
+checks, including a warning box at
+`docs/operator_guide/authentication.md:528-548` which adds that *"The
+fix is to check that `client_id` is the identifier the provider actually
+issues tokens for, not to change `audience`"*. One page still implies
+otherwise, which is 10h-3.
+
+**The group claim is superseded and fixed.** `shakenfist/federation.py:
+413-449` matches an array claim by membership, with the reasoning in
+place -- both providers write groups as an array, so refusing an array
+would mean no group could ever express an entitlement -- and every page
+that advises a group binding now says so. One gap: the operator guide's
+own rule-writing section never states the array rule, which first
+appears inside the Keycloak walkthrough.
+
+**Plan citations.** G1 added seventeen phase and decision citations
+across its three ranges; **all historical** -- none survives at `$TIP`
+outside `docs/plans/` and `docs/components/`. G2 to G5 added none.
+
+**Not got to:** line-by-line reads of the database guide, the CI guide
+and the release notes outside their auth sections, and two pages
+`c64269e63` touched as omnibus content.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
