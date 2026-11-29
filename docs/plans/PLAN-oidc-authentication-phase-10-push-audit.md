@@ -2038,6 +2038,138 @@ outside `docs/plans/` and `docs/components/`. G2 to G5 added none.
 and the release notes outside their auth sections, and two pages
 `c64269e63` touched as omnibus content.
 
+### 10i -- security review
+
+Six findings, none critical or high. The token-handling half, injection
+and the secret floor all came back sound, which on a login path is a
+result worth stating precisely rather than in one word. Reproduced in
+the managing session.
+
+**10i-1 -- unmetered bcrypt fan-out on `POST /auth`, amplified by this
+plan's mint-per-exchange keys.** **Medium, live**, from `72187d2ff` with
+the accumulation from `c64269e63` and `666cff3d9a`. Confirmed by grep:
+`federation.enforce_rate_limit` is called at `auth.py:2713`, `:3057` and
+`:3199` -- three of the four public auth routes -- and **not** on `POST
+/auth`, which is `@api_base.public` at `:184`. Its cost is linear in the
+number of *live* keys in the named namespace: the loop at `:233` runs
+one `bcrypt.checkpw` per key, and the comment above it confirms expired
+keys are filtered in SQL, so the bound is the live set. Nothing caps
+that set -- no per-namespace key ceiling exists anywhere, and
+`usable_key_counts()` is a gauge whose alert fires on *zero*. The
+exchange and the login mint each append a **new** key with a random
+discriminator rather than rotating one, with a lifetime up to
+`MAX_KEY_TTL_SECONDS` of 86,400.
+
+So this plan's minting pattern feeds the one public auth route with no
+meter. At the default 60 exchanges per minute per source over a
+24-hour lifetime, one source can leave on the order of 86,400 live keys
+in a namespace; an anonymous caller then sends `POST /auth` naming that
+namespace with any well-formed secret and one request runs that many
+bcrypt comparisons, pinning a worker. Nothing meters how many such
+requests arrive. The operator guide reasons carefully about bcrypt cost
+on the *new* routes and says nothing about this one being linear in live
+keys, so it is not a trade written down somewhere. Fix: meter `POST
+/auth` on its own prefixed budget -- the pattern is there three times
+already -- and bound the fan-out, because metering caps the rate but not
+the per-request cost. This is the sharper end of 10e-3.
+
+**10i-2 -- `key_name_prefix` is not held to the key-name grammar.** Low,
+live, from `666cff3d9a`. Type, length and reserved names are checked and
+the character set is not, so a caller holding `rule.write` in their own
+namespace can write a prefix containing a colon; the minted name becomes
+part of the JWT identity, whose parser raises on anything but a
+two-part split, and that exception is not in the authorization handler's
+arm list -- so it becomes a 500 plus an exception record per request. No
+privilege crossing, because the namespace is the first field and nothing
+can be prepended. Self-inflicted availability.
+
+**10i-3 -- the exchange mints into the caller-supplied namespace string
+rather than the resolved one.** Low, live, from `c64269e63`.
+`auth.py:2866` passes the raw request-body string, where the login path
+at `:3425` correctly uses `rule.namespace`. Resolution is by SQL
+equality under a collation the compatibility check accepts
+case-insensitively, so `{"namespace": "CI"}` resolves the `ci` rule and
+writes a key row spelled `CI`. **No privilege crossing** -- the
+authorisation predicates are exact Python comparisons and
+`request_namespace()` returns the canonical name, so the `system` check
+cannot be reached by case-folding. What it leaves is a row spelled
+differently from its namespace, surviving only because the collation
+folds it back on every read.
+
+**10i-4 -- an issuer-existence oracle on `POST /auth/federated`.** Low,
+live, from `c64269e63`. `issuer_for_token` reads the *unverified* `iss`,
+so an anonymous caller sending an unsigned token gets one refusal for an
+unconfigured issuer URL and a different one for a configured URL. That
+discloses issuer URLs `GET /auth/login` is deliberately built to
+withhold, since it filters on `client_id`. Mitigated by needing to guess
+a full URL and by the meter. Fix: collapse the two categories in the
+response and keep the distinction in the log, as the login refusal
+already does.
+
+**10i-5 and 10i-6, informational.** `e7778e2aa7` interpolates a
+workflow input unquoted inside a `run:` block -- not attacker-reachable,
+a `workflow_call` input rather than event data, and the twenty-somethingth
+instance of that pattern in a file it copied from; everything else in
+that range is sound, including `set -e`, a timeout, a quoted script path
+and a correctly narrow condition on the topology. And there is no
+internal-address guard on the admin-set `issuer_url`, which is recorded
+and explicitly not recommended for fixing, since an administrator
+already holds strictly larger powers.
+
+**Token handling is sound, and the mechanism is worth recording.** The
+route-level predicate `handles_credentials()` returns true for `/auth`
+and every `/auth/...` path, and all three body loggers consult it, so
+the identity token in the request and the minted secrets in the response
+are **dropped whole** rather than redacted field by field. There is no
+`client_secret` field anywhere in the tree, so the device and PKCE
+design has no client secret to leak. `SecretStr` wrapping holds end to
+end, with the create path stripping key and nonce from the audit
+metadata as well as wrapping them, and every `get_secret_value()` call
+site in product code is a storage, wire or point-of-use boundary.
+Exception messages name the issuer and the library's exception type,
+never the token, and the token identity stored for replay is a bounded
+`jti` or a hash of the signed material. Provenance carries `sub`, `jti`
+and matched claims, and every route that could serve them is behind
+admin plus namespace ownership, so its audience matches the `detail`
+view's. The leak-detection half `auth-federation` never built is still
+not built, and detection rests on the type system plus the route-level
+drop -- which is why 10i-1 aside, the result here is clean.
+
+**Injection and shell safety are sound.** Both subprocess sites in the
+lane test pass argv lists with no shell, with closed descriptors, a
+null stdin and an explicit environment; the seam test runs `bash` with a
+PATH-shadowed stub directory. No `shell=True`, `os.system`, `eval` or
+`sh -c` anywhere in the ranges. No SQL is built by interpolation -- the
+two `sa.text()` hits are a constant DDL string and a test teardown over
+a hardcoded list, and all six new accessors are parameterised. No
+filesystem path in any range is built from a claim value, an issuer URL
+or a namespace name. The shell machinery is unusually careful: every
+script sets `-eu` with `pipefail`, and the CI script builds each JSON
+document with `python3 -I` reading values from the **environment**
+rather than argv, precisely so a generated password never appears in a
+command line, writing its descriptor at mode `0400`.
+
+**The secret floor is clean** across all added lines of the ten
+in-repository ranges plus the actions range: no private key, JWT, API
+token, session or grant code. Every password is generated at run time or
+is an obvious test placeholder; every address is loopback, RFC 1918 or
+documentation range; every hostname is a documentation host, `localhost`
+or a public project host. The committed captures are properly scrubbed,
+**including the `<script>` case phase 9's own Results flagged** -- the
+sign-in page carries the scrubbed marker inside a `<script type=
+"module">` as well as in the form action.
+
+**One grading resolved in the managing session.** 10i graded the
+anonymous-triggered JWKS fetch a considered trade on the strength of the
+rotation cooldown, and said plainly that it could not verify the
+cooldown because this host carries PyJWT 2.10.1, older than the pin.
+Reading the pinned 2.15.1 settles it the other way; see 10d-1, which
+that reading promoted rather than confirmed.
+
+**Not got to:** the scrub-by-construction question, left to 10f; the
+full claim-value validator set as logic; prose consistency, left to 10h;
+and timing side channels, judged not worth a finding and not measured.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
