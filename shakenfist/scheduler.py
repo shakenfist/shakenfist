@@ -60,6 +60,12 @@ EXCLUSION_REASONS = frozenset((
 # The figures summarize_resources() publishes from the cluster_capacity
 # singleton, in the order they are published: the row's last write, its
 # nine stored counters, and the headroom derived from them.
+#
+# This is the published key set the 'cluster-capacity' capability token
+# advertises, so adding a counter to mariadb.CLUSTER_CAPACITY_COUNTERS
+# widens an API payload from two modules away. It is pinned, with the
+# cluster CI suite's unimportable copy of the counters, by
+# ClusterCapacityFiguresTestCase in shakenfist/tests/test_scheduler.py.
 CLUSTER_CAPACITY_FIGURES = (
     ('updated_at',)
     + mariadb.CLUSTER_CAPACITY_COUNTERS

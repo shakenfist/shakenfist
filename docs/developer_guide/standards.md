@@ -203,6 +203,16 @@ CI does enforce this in the merge queue — but not on a pull request,
 where that job does not run. See
 `docs/plans/PLAN-scheduler-reservations-phase-03-primitive.md` step 6a.
 
+Those ordering assertions are per-transaction and were opt-in, so a
+transaction added without one failed nothing on a pull request. They are
+now mandatory by census: `shakenfist/tests/test_mariadb_transaction_ordering.py`
+lists every `engine.begin()` block in `shakenfist/mariadb.py` against
+either the test which pins its first statement — checked to still exist —
+or a recorded reason it carries no guarded `UPDATE` at all. A new
+transaction fails that test until it is classified, which is the point:
+the classification is the question this section exists to make somebody
+answer.
+
 ## Secret-carrying fields are `SecretStr`
 
 Fields which hold a credential — `key` and `nonce` on

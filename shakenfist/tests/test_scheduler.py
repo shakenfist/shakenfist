@@ -9,6 +9,7 @@ from unittest import mock
 from shakenfist import baseobject
 from shakenfist import exceptions
 from shakenfist import instance
+from shakenfist import mariadb
 from shakenfist import scheduler
 from shakenfist.config import SFConfig
 from shakenfist.constants import DISK_BUSY_PER_SECOND_METRIC
@@ -24,6 +25,29 @@ SIZING_PATH = os.path.join(
     REPO_ROOT, 'shakenfist', 'deploy', 'shakenfist_ci', 'sizing.py')
 HEADROOM_REPORT_PATH = os.path.join(
     REPO_ROOT, 'tools', 'ci_headroom_report.py')
+CLUSTER_CI_NODES_PATH = os.path.join(
+    REPO_ROOT, 'shakenfist', 'deploy', 'shakenfist_ci', 'cluster_ci_tests',
+    'test_nodes.py')
+
+# The cluster_capacity ledger's published key set, in the order
+# summarize_resources() publishes it. This is a contract and not an
+# implementation detail: the 'cluster-capacity' capability token exists
+# so a client can feature-detect this payload, so a figure added or
+# removed is an API change and a figure's name is part of it. The list
+# scheduler.py ships is derived -- mariadb.CLUSTER_CAPACITY_COUNTERS plus
+# the unallocated_* headroom -- which means adding a counter widens the
+# published payload with no edit anywhere near the API, which is what
+# this pin is for. The same lesson taken from a capability token that
+# once shipped missing, and pinned in
+# shakenfist/tests/external_api/test_root.py.
+PUBLISHED_CLUSTER_CAPACITY_FIGURES = (
+    'updated_at',
+    'total_cpus', 'total_memory_mb', 'total_disk_gb',
+    'claimed_cpus', 'claimed_memory_mb', 'claimed_disk_gb',
+    'unclaimed_used_cpus', 'unclaimed_used_memory_mb',
+    'unclaimed_used_disk_gb',
+    'unallocated_cpus', 'unallocated_memory_mb', 'unallocated_disk_gb',
+)
 
 
 def _load_by_path(name, path):
@@ -41,6 +65,33 @@ def _load_by_path(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _module_constants(path, names):
+    """Read module level literal assignments without importing the module.
+
+    The cluster CI suite imports shakenfist_client, which is not a test
+    dependency of this repository, so nothing under
+    ``shakenfist/deploy/shakenfist_ci/cluster_ci_tests/`` can be
+    imported here. ``test_noderesourcehealth_script.py`` reads that tree
+    with ``ast`` for the same reason.
+    """
+    with open(path) as f:
+        tree = ast.parse(f.read())
+
+    found = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in names:
+                found[target.id] = ast.literal_eval(node.value)
+
+    missing = sorted(set(names) - set(found))
+    if missing:
+        raise AssertionError(
+            '%s no longer defines %s' % (path, ', '.join(missing)))
+    return found
 
 
 fake_config = SFConfig(
@@ -1178,17 +1229,49 @@ class SummaryExclusionsTestCase(SchedulerTestCase):
         self.assertNotIn(node2, s.summarize_resources()['excluded'])
 
 
+class ClusterCapacityFiguresTestCase(base.ShakenFistTestCase):
+    """scheduler.CLUSTER_CAPACITY_FIGURES is a published contract.
+
+    It is the key set of the cluster_capacity ledger in
+    GET /admin/resources, and it is derived rather than written out, so
+    adding a counter to mariadb.CLUSTER_CAPACITY_COUNTERS widens the
+    published payload without anybody editing the API. Two readers have
+    to follow it when it moves and neither can import it: the cluster CI
+    suite, which runs from an installed package against a remote
+    cluster, and the OpenAPI example in external_api/admin.py, which
+    test_admin.py pins against the live endpoint.
+    """
+
+    def test_the_published_figures_are_the_pinned_list(self):
+        # Order included: the docstring on the constant promises the
+        # order the summary publishes in.
+        self.assertEqual(PUBLISHED_CLUSTER_CAPACITY_FIGURES,
+                         scheduler.CLUSTER_CAPACITY_FIGURES)
+
+    def test_every_counter_is_published(self):
+        # The derivation, asserted from the other end: a counter the
+        # ledger stores and the summary does not publish is a figure an
+        # operator cannot see.
+        for counter in mariadb.CLUSTER_CAPACITY_COUNTERS:
+            self.assertIn(counter, scheduler.CLUSTER_CAPACITY_FIGURES)
+
+    def test_the_cluster_ci_suites_copy_of_the_counters_agrees(self):
+        # cluster_ci_tests/test_nodes.py asserts every counter is present
+        # in the response, against a list it cannot import. A unit run
+        # never reaches that suite, so without this the two lists agree
+        # only by hand.
+        constants = _module_constants(
+            CLUSTER_CI_NODES_PATH, ['CLUSTER_CAPACITY_COUNTERS'])
+        self.assertEqual(
+            list(mariadb.CLUSTER_CAPACITY_COUNTERS),
+            constants['CLUSTER_CAPACITY_COUNTERS'])
+
+
 class SummaryClusterCapacityTestCase(SchedulerTestCase):
     """The cluster_capacity singleton, as the resources summary publishes it."""
 
-    FIGURES = (
-        'updated_at',
-        'total_cpus', 'total_memory_mb', 'total_disk_gb',
-        'claimed_cpus', 'claimed_memory_mb', 'claimed_disk_gb',
-        'unclaimed_used_cpus', 'unclaimed_used_memory_mb',
-        'unclaimed_used_disk_gb',
-        'unallocated_cpus', 'unallocated_memory_mb', 'unallocated_disk_gb',
-    )
+    # The published contract, which is what the summary has to emit.
+    FIGURES = PUBLISHED_CLUSTER_CAPACITY_FIGURES
 
     def setUp(self):
         super().setUp()

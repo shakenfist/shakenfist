@@ -17,7 +17,9 @@ import json
 import logging
 from unittest import mock
 
+from shakenfist.external_api import admin as api_admin
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import auth as api_auth
 from shakenfist.namespace import Namespace
 from shakenfist.namespace_claim import NamespaceClaim
 from shakenfist.schema.event import EventReadRow
@@ -847,3 +849,63 @@ class CapacityEventsTestCase(ClaimEndpointTestCase):
         self.assertEqual(401, self.client.get(
             '/auth/namespaces/ci/claims/%s/events'
             % self.claim_uuid).status_code)
+
+
+class ClaimExampleTestCase(ClaimEndpointTestCase):
+    """The published examples have to be the shapes the endpoints return.
+
+    Client scripts are written against the OpenAPI examples, so a field
+    a claim gains or loses without the example following is a contract
+    quietly broken. ``admin_resources_get_example`` has had this test
+    since it was written (``test_admin.py``); the two claim examples
+    shipped without one, which is the asymmetry this closes -- one of
+    them is the response body of five routes and the other of a sixth,
+    and between them they were referenced only by the ``swag_from``
+    calls that publish them.
+
+    Both examples are rendered by one ``NamespaceClaim.external_view()``,
+    so they are also checked against each other: an example updated
+    alone is the same defect one step removed.
+    """
+
+    def _rendered(self):
+        """A real claim, as the per-namespace GET renders it."""
+        claim_uuid = self._created(namespace='ci')
+        resp = self.client.get(
+            '/auth/namespaces/ci/claims/%s' % claim_uuid,
+            headers={'Authorization': self.admin})
+        self.assertEqual(200, resp.status_code, resp.get_data(as_text=True))
+        return resp.get_json()
+
+    def test_the_claim_example_has_every_key_the_response_has(self):
+        example = json.loads(api_auth.claim_example)
+        self.assertEqual(set(example), set(self._rendered()))
+
+    def test_the_admin_example_has_every_key_the_response_has(self):
+        example = json.loads(api_admin.admin_claims_get_example)
+        self._created(namespace='ci')
+        expired = self._created(namespace='other')
+        self._row(expired)['state'] = 'expired'
+
+        resp = self.client.get(
+            '/admin/claims', headers={'Authorization': self.admin})
+        self.assertEqual(200, resp.status_code)
+        body = resp.get_json()
+
+        # Two claims in the example and two in the response, because the
+        # example exists to show that the listing crosses namespaces and
+        # carries both coverage states.
+        self.assertEqual(2, len(example))
+        self.assertEqual(2, len(body))
+        self.assertEqual({'active', 'expired'},
+                         {c['coverage_state'] for c in example})
+        for claim in example:
+            for listed in body:
+                self.assertEqual(set(claim), set(listed))
+
+    def test_the_two_examples_render_the_same_object(self):
+        # One external_view() builds both, so a key in one and not the
+        # other means one of them was updated on its own.
+        self.assertEqual(
+            set(json.loads(api_auth.claim_example)),
+            set(json.loads(api_admin.admin_claims_get_example)[0]))
