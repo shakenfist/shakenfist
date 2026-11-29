@@ -15272,17 +15272,18 @@ patches via virtio-block.</p>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>                               existing file's magic bytes
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  -b, --backing &lt;BACKING&gt;      Required. New backing file path,
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>                               or empty string ("") to detach.
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>  -F, --backing-format &lt;FMT&gt;   qcow2 | vmdk | raw. Optional
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>                               format hint for the new backing;
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>                               the guest probes it either way.
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>  -u, --backing-unsafe         Unsafe (metadata-only) rebase.
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>                               Trusts the caller that the new
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>                               backing has the same content as
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>                               the old; no chain comparison, no
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>                               data copy.
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>  -q, --quiet                  Suppress the success line.
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>                               Errors still go to stderr.
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>      --output &lt;FORMAT&gt;        human (default) | json
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>  -F, --backing-format &lt;FMT&gt;   qcow2 | vmdk | raw. Optional.
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>                               The guest probes the new backing
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>                               either way; this is what gets
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>                               recorded in the overlay.
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>  -u, --backing-unsafe         Unsafe (metadata-only) rebase.
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>                               Trusts the caller that the new
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>                               backing has the same content as
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>                               the old; no chain comparison, no
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>                               data copy.
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>  -q, --quiet                  Suppress the success line.
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>                               Errors still go to stderr.
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>      --output &lt;FORMAT&gt;        human (default) | json
 </code></pre></div>
 <p>The full flag surface is reported by <code>instar rebase --help</code>.</p>
 <h2 id="mode-grammar">Mode grammar<a class="headerlink" href="#mode-grammar" title="Permanent link">&para;</a></h2>
@@ -15406,6 +15407,41 @@ The path is stored in the qcow2 header (or the vmdk descriptor)
 verbatim — instar does not canonicalise to absolute paths.</p>
 <p>Detach is signalled by <code>-b ""</code>. The backing pointer is zeroed
 and the overlay becomes standalone.</p>
+<p>A qcow2 overlay also records its backing's <em>format</em>, in a header
+extension, and a reader trusts that field over probing the file. So
+a rebase that changes format rewrites it: without <code>-F</code>, to the
+format chain discovery found for the new backing; with <code>-F</code>, to
+what <code>-F</code> says. <code>-u</code> is no exception -- the new backing is still
+opened to discover its format, so <code>rebase -u -b new.raw</code> records
+<code>raw</code> with no <code>-F</code> given. A v2 (<code>compat=0.10</code>) overlay is no
+exception either: qemu writes the record into v2 headers too, at
+offset 72, and rebase finds and rewrites it there. The record is
+looked for in the overlay's first sector, where qemu and instar
+always put it; one a third-party writer placed further out is left
+as it was.</p>
+<p>The name written is the driver's, as <code>qemu-img rebase -F &lt;driver&gt;</code>
+would write it, for every format discovery identifies: <code>vpc</code> for
+VHD, <code>vmdk</code> for a VMDK descriptor or a VMDK3 image as well as a
+VMDK4 one, <code>qcow</code> for qcow version 1, <code>vdi</code>, and so on; an ISO is
+<code>raw</code>, since qemu has no ISO driver. <code>-F</code> spells only <code>qcow2</code>,
+<code>vmdk</code> and <code>raw</code>, so the rest are reached without it -- <code>-u</code> in
+particular accepts a backing in a format rebase cannot read, and
+records it all the same. <code>create</code> writes the record from the same
+table, so the two cannot come to spell a format differently.</p>
+<p>The record is rewritten in place, at the width it already has.
+Every driver name pads to the same 8 bytes except <code>parallels</code>,
+which pads to 16, so a rebase that would change an overlay's record
+between <code>parallels</code> and any other name is refused, in either mode,
+with "the overlay's recorded backing format cannot be updated in
+place", and the overlay is left untouched. Leaving the old name
+behind instead would write an overlay that <code>qemu-img</code> refuses to
+open. <code>qemu-img rebase</code> relays the header out and handles this.</p>
+<p>An overlay that recorded no format keeps recording
+none -- a reader then probes the backing file, as it did before --
+because adding a record means relaying the extension chain out, and
+that is the same deferred work as long-path relocation. A detach
+leaves the record alone: there is no backing left for it to
+describe.</p>
 <h2 id="differencing-images-in-the-backing-chain">Differencing images in the backing chain<a class="headerlink" href="#differencing-images-in-the-backing-chain" title="Permanent link">&para;</a></h2>
 <p><code>rebase</code> only accepts a qcow2 or vmdk overlay as the image being
 rebased — any other format, VHD and VHDX included, is refused outright
@@ -15437,6 +15473,15 @@ operations use:</p>
  master-plan TODO; for now the picker in the differential
  fuzzer matches the backing-name length to the overlay's
  existing slot.</li>
+<li><strong><code>-u</code> still requires the new backing to exist.</strong> <code>qemu-img
+ rebase -u -F raw -b not-yet-there.raw overlay.qcow2</code> succeeds,
+ writing the reference for a file that is not there yet; instar
+ refuses it with <code>Path resolution error: ... No such file or
+ directory</code>, because chain discovery runs on the new backing
+ whatever mode it is in -- which is also how <code>-u</code> comes to record
+ the discovered format. The error message says to pass <code>-u</code> to
+ skip the existence check, which only applies to the check at
+ argument-parsing time. Tracked as issue #979.</li>
 <li><strong>Safe-mode rebase for vmdk is not yet supported.</strong> instar
  rejects with <code>ERROR_UNSUPPORTED_FORMAT</code>. qemu-img also
  rejects vmdk rebase entirely (there is no upstream vmdk
@@ -15556,6 +15601,19 @@ operations use:</p>
  succeeds but the resulting overlay has inconsistent
  metadata; the master plan tracks this as a future
  hardening item.</li>
+<li><strong>A chain member rebase cannot read is refused by its own
+ reason.</strong> Safe mode reads the old and new chains through the
+ guest's chain reader, which serves qcow2, raw, VHD and VHDX
+ members; a chain holding any other format -- a VMDK backing
+ file, say, which <code>qemu-img rebase</code> reads -- is refused before
+ anything is read or written, with a message naming the formats
+ it can read. That includes an overlay with internal snapshots,
+ where a safe rebase grows the refcount structures before it
+ copies anything: the chain is checked first, so the refused
+ overlay is byte-for-byte what it was. It used to be refused inside the per-cluster reader,
+ which could only report that a read had failed, and that
+ surfaced as <code>ERROR_PARSE_FAILED</code>: "the overlay's header could
+ not be parsed", about an overlay that parses perfectly well.</li>
 <li><strong>External-data-file qcow2 overlays are refused.</strong> Rebase
  refuses any overlay with the <code>INCOMPAT_EXTERNAL_DATA</code>
  feature bit set; that's the qcow2 v3 external data file

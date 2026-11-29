@@ -23822,11 +23822,16 @@ different confidence levels).</p>
 <h3 id="instar-behavior_5">instar Behavior<a class="headerlink" href="#instar-behavior_5" title="Permanent link">&para;</a></h3>
 <p><strong>Default behavior (secure)</strong>: instar requires files detected as "raw" to have
 a valid partition table (MBR or GPT). Files without recognized format headers
-AND without valid partition tables are rejected as "unknown format" rather
-than being silently accepted as raw images.</p>
-<p>This prevents the backing file disclosure attacks described above, because
-<code>/etc/shadow</code> would be rejected as "not a valid disk image" rather than
-being treated as a raw disk.</p>
+AND without valid partition tables are <em>named</em> "unknown" rather than "raw".</p>
+<p>The gate decides the name; each operation decides what to do with it. <code>instar
+bench</code> declines an <code>unknown</code> file named on its command line. The backing-chain
+reader reads an <code>unknown</code> chain member as raw, as qemu-img does, so a chain
+instar reads is a chain qemu-img reads.</p>
+<p>So this gate is not what prevents the backing file disclosure attacks described
+above. The backing-path allowlist is: a backing, data-file or extent reference
+is checked against it before anything on disk is opened, so a reference to
+<code>/etc/shadow</code> never resolves. See
+<a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a>.</p>
 <p><strong>With <code>--unsafe-quirks</code> flag</strong>: instar matches qemu-img's behavior, treating
 any unrecognized file as a valid raw image. This is required for exact
 qemu-img output compatibility but should only be used in controlled testing

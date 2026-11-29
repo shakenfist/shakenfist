@@ -16706,8 +16706,12 @@ have already been rejected by the scratch memory bounds check.</p>
 </li>
 <li>
 <p><strong>Raw format hardening:</strong> Files without valid format headers or
-   partition tables are rejected by default. The <code>--unsafe-quirks</code>
-   flag is required to accept them (matching qemu-img behaviour).</p>
+   partition tables are named <code>unknown</code> rather than <code>raw</code> by default
+   (the <code>--unsafe-quirks</code> flag names them <code>raw</code>, matching qemu-img).
+   Each operation decides what the name means for it; in backing
+   position the chain reader reads such a file as raw, as qemu-img
+   does, and the backing-path allowlist is what keeps a backing
+   reference away from files that are not images.</p>
 </li>
 <li>
 <p><strong>Checked arithmetic:</strong> All critical address calculations

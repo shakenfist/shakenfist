@@ -18611,7 +18611,12 @@ qcow2-luks).</p>
 <li>
 <p><strong>MBR/GPT Partition Table Detection</strong> - Implemented as part of <code>--unsafe-quirks</code>
    feature. By default, files without recognized format headers must have a valid
-   partition table (MBR or GPT) to be accepted as RAW disk images.</p>
+   partition table (MBR or GPT) to be <em>named</em> RAW; one without is named
+   <code>unknown</code>. Each operation decides what that name means for it: <code>bench</code>
+   declines an <code>unknown</code> input, while the chain reader reads an <code>unknown</code>
+   backing member as raw, as qemu-img does. The backing-path allowlist, not this
+   detection, is what keeps a backing reference away from files like
+   <code>/etc/shadow</code> -- see <a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a>.</p>
 </li>
 <li>
 <p>MBR: Valid 0x55AA signature at offset 510, plus valid boot indicators (0x00/0x80)</p>

@@ -16574,6 +16574,18 @@ image" rather than being silently accepted as "raw."</p>
 <p>This is why oslo.utils <code>format_inspector</code> detects MBR/GPT partition tables -
 to distinguish genuine raw disk images from arbitrary files that qemu-img would
 happily accept. See <a href="/components/instar/quirks/#raw-as-fallback-format">quirks.md</a> for details.</p>
+<p><strong>What instar does with that distinction.</strong> instar's secure-mode <code>info</code> makes
+the same one: a file with no recognised header and no partition table is
+<em>named</em> <code>unknown</code> rather than <code>raw</code>. The name is a statement about
+identification, and what each operation does with it is that operation's
+decision -- <code>instar bench</code> declines such a file when it is the image named on
+the command line. It is not what stops the attack above. In backing position
+instar reads an unidentified chain member as raw, as qemu-img does, so a chain
+instar reads is a chain qemu-img reads; what stops a backing reference reaching
+<code>/etc/shadow</code> is that the reference never resolves, because every backing,
+data-file and extent reference is checked against the backing-path allowlist
+before anything on disk is opened. See
+<a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a> for the allowlist.</p>
 <hr />
 <h2 id="recommendations">Recommendations<a class="headerlink" href="#recommendations" title="Permanent link">&para;</a></h2>
 <h3 id="for-all-platforms">For All Platforms<a class="headerlink" href="#for-all-platforms" title="Permanent link">&para;</a></h3>
