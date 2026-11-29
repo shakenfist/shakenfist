@@ -1239,6 +1239,59 @@ a hold's contribution to `held_*` is expressed twice in the tree, in
 requires the two be reduced to one definition rather than corrected
 separately.
 
+
+**Step 4e2 needed no correction, and it improved on its row in three
+places.** The row asked that the duplicated definition be reduced to
+one; the step found a *third* rendering the management session had
+missed -- the move path's own `max(0, hold - request)` triple, added by
+4e the day before -- and folded that into the helper too. It found that
+the mock double carried the same defect for the same reason, mirroring
+the arithmetic instead of sharing it, and made it call the real helper.
+And it worked out a test requirement the row had not: for the paths
+that end *every* hold of a claim, the surviving booking has to belong
+to a **different, still-active** claim, because the reconciler's fold
+counts only active claims' holds and a sibling booking on the same
+lapsing claim would be invisible to it as well. The row's instruction
+to carry a second booking was necessary but not sufficient, and the
+step is what noticed.
+
+**What the management session verified rather than accepted.** The
+step's load-bearing claim is that `disk_spec_virtual_gb()` is the
+oracle for the held fold's disk term. Its docstring only claims to
+specify `_RECONCILE_USAGE_SQL`, which is a different statement, so the
+claim was checked rather than read: the two `JSON_TABLE` subqueries are
+identical character for character -- same projection, same `DEFAULT '0'
+ON EMPTY`/`ON ERROR`, same `JSON_TYPE(...) = 'ARRAY'` guard, same
+grouping -- so the oracle covers both. Also checked: that a node whose
+bookings are all fully consumed is still issued its zero decrement, so
+4e's argument that a release takes the node's capacity row lock before
+the hold row moves still holds; that the consumption map's keys and the
+hold rows' `instance_uuid` are the same spelling, since a mismatch
+would silently restore the defect while every test still passed; and
+that a hold whose instance has vanished is credited its whole size,
+which is what the fold's `COALESCE(i.cpus, 0)` gives it.
+
+**The defect's own probe, re-run.** The management session's original
+proof read `held 2/2048/20` where the fold recomputed `4/4096/40`. On
+this tree it reads `4/4096/40` immediately after the shrink, with no
+reconcile pass run.
+
+**Two things the step declined, both correctly.** The expiry sweep's
+credit has no live statement proof: the same pass restates `held_*`
+from the fold a few statements later, so no credit it makes is
+observable live. Its outcome is asserted live and its amount in the
+mocked reconciler suite, and the test says which. And the release
+`DELETE` gained no instance term to make a stale probe re-probe,
+because that would change the compiled statement for every release,
+which the row required stay byte-identical; the staleness is floored,
+the next pass restates it, and the claim delete's own `used_*` guard
+catches it outright.
+
+**Counts.** Unit 9221 ran / 8919 passed / 302 skipped / 0 failed, and
+the live suite 300 of 300 on both 11.8.9 with
+`innodb_snapshot_isolation` ON and 10.11.19 with it off, each re-run in
+the management session.
+
 ## Results
 
 To be filled in by the management session as the phase executes.
