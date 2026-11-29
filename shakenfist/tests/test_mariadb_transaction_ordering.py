@@ -102,6 +102,8 @@ UNGUARDED = {
         2, 'DDL, as above: one block reads the column list and one alters'),
     '_ensure_trusted_issuer_attributes_schema': (
         2, 'DDL, as above'),
+    '_ensure_namespace_claim_holds_schema': (
+        1, 'DDL, as above: the v1 -> v2 ALTER which adds displaced_from'),
     '_direct_record_event_batch': (
         1, 'INSERT IGNORE only, in one batch; no statement has a guard '
            'clause to re-evaluate'),

@@ -127,13 +127,14 @@ def _capacity_row(node_uuid=NODE1, limit_cpus=16, limit_memory_mb=16384,
 
 
 def _hold_row(uuid=HOLD1, claim_uuid=CLAIM1, node_uuid=NODE1,
-              instance_uuid=None, cpus=4, memory_mb=4096, disk_gb=40):
+              instance_uuid=None, cpus=4, memory_mb=4096, disk_gb=40,
+              displaced_from=None):
     """A row in the shape _hold_select() projects."""
     return SimpleNamespace(
         uuid=uuid, claim_uuid=claim_uuid, namespace='ci-1', cpus=cpus,
         memory_mb=memory_mb, disk_gb=disk_gb, node_uuid=node_uuid,
-        instance_uuid=instance_uuid, created_at=1799000000.0,
-        updated_at=1799000000.0)
+        displaced_from=displaced_from, instance_uuid=instance_uuid,
+        created_at=1799000000.0, updated_at=1799000000.0)
 
 
 def _hold_sums(cpus=4, memory_mb=4096, disk_gb=40):
@@ -883,6 +884,84 @@ class ReadClaimHoldsTestCase(_HoldMixin, base.ShakenFistTestCase):
                 mariadb._direct_get_namespace_claim_holds, str(CLAIM1))
 
 
+class DisplacedHoldReadTestCase(_HoldMixin, base.ShakenFistTestCase):
+    """The cluster-wide read of bookings charged to no node.
+
+    What the resources summary publishes. The answer is deliberately
+    the shape the reconcile pass reports a displacement in, so the
+    standing report and the pass's own outcome need one parser between
+    them.
+    """
+
+    def _call(self, **kwargs):
+        return mariadb._direct_get_displaced_claim_holds(**kwargs)
+
+    def test_the_read_asks_for_bookings_on_no_node(self):
+        router = _HoldRouter(hold_rows=[_hold_row(node_uuid=None)])
+        holds = self._run(router)
+
+        self.assertEqual(1, len(holds))
+        [select] = router.of('SELECT')
+        text, _ = _compiled(select)
+        self.assertIn('namespace_claim_holds.node_uuid IS NULL', text)
+        self.assertIn('ORDER BY namespace_claim_holds.created_at, '
+                      'namespace_claim_holds.uuid', ' '.join(text.split()))
+        # No claim term: a booking on no node cannot be reported under
+        # a node, so the question is asked of every claim at once.
+        self.assertNotIn('claim_uuid = %s', text)
+
+    def test_an_entry_is_the_relocated_booking_shape(self):
+        router = _HoldRouter(hold_rows=[
+            _hold_row(node_uuid=None, displaced_from=NODE2)])
+        [hold] = self._run(router)
+
+        self.assertEqual({
+            'hold': str(HOLD1), 'claim': str(CLAIM1), 'namespace': 'ci-1',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+            'left_node': str(NODE2), 'node': '',
+        }, hold)
+
+    def test_left_node_comes_from_the_row(self):
+        # The standing report names the same node the pass which
+        # displaced the booking named, because that pass wrote it into
+        # the row in the same statement that cleared node_uuid. Without
+        # the column this field could only ever be empty here, which is
+        # what it was before the column existed.
+        router = _HoldRouter(hold_rows=[
+            _hold_row(node_uuid=None, displaced_from=NODE2)])
+        [hold] = self._run(router)
+        self.assertEqual(str(NODE2), hold['left_node'])
+        self.assertEqual('', hold['node'])
+
+    def test_a_booking_displaced_before_the_column_existed_is_empty(self):
+        # No backfill was possible: clearing node_uuid is what loses the
+        # node, so for a row already displaced at upgrade time the fact
+        # is gone. It reads as "displaced, origin not recorded" rather
+        # than as an error, and the next displacement records one.
+        router = _HoldRouter(hold_rows=[_hold_row(node_uuid=None)])
+        [hold] = self._run(router)
+        self.assertEqual('', hold['left_node'])
+        self.assertEqual('', hold['node'])
+
+    def test_nothing_displaced_reads_as_empty(self):
+        self.assertEqual([], self._run(_HoldRouter(hold_rows=[])))
+
+    def test_a_failed_read_raises_rather_than_reading_as_empty(self):
+        # "Nothing is displaced" is a claim about the cluster, and an
+        # operator acts on it: a summary which published it because the
+        # read failed would say the cluster is holding bookings open
+        # which it is not.
+        engine = mock.MagicMock()
+        engine.connect.return_value.__enter__.return_value.execute \
+            .side_effect = OperationalError(
+                'stmt', {}, Exception(2006, 'server has gone away'))
+        with mock.patch('shakenfist.mariadb._get_engine',
+                        return_value=engine):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._direct_get_displaced_claim_holds)
+
+
 class ConsumableHoldReadTestCase(_HoldMixin, base.ShakenFistTestCase):
     """The read a create makes before it chooses a node.
 
@@ -1137,6 +1216,34 @@ class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
                 mariadb._grpc_get_consumable_claim_holds,
                 'ci-1', [str(NODE1)], 2, 2048, 20)
 
+    def test_the_displaced_read_converts_every_booking(self):
+        # Unmarshalled by the reconcile reply's own reader, because the
+        # servicer fills the same message: one definition of a
+        # displaced booking on the wire, and one reader of it.
+        self.stub.GetDisplacedNamespaceClaimHolds.return_value = \
+            database_pb2.GetDisplacedNamespaceClaimHoldsReply(holds=[
+                database_pb2.RelocatedHold(
+                    hold=str(HOLD1), claim=str(CLAIM1), namespace='ci-1',
+                    cpus=4, memory_mb=4096, disk_gb=40)])
+
+        [hold] = mariadb._grpc_get_displaced_claim_holds()
+
+        self.assertEqual({
+            'hold': str(HOLD1), 'claim': str(CLAIM1), 'namespace': 'ci-1',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+            'left_node': '', 'node': '',
+        }, hold)
+
+    def test_a_failed_displaced_read_raises(self):
+        # Same convention, and here the cost of getting it wrong is an
+        # operator told the cluster is holding bookings open which it
+        # is not.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=grpc.RpcError()):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._grpc_get_displaced_claim_holds)
+
 
 class HoldPublicDispatchTestCase(base.ShakenFistTestCase):
     """The public wrappers pick a tier and change nothing else."""
@@ -1197,6 +1304,24 @@ class HoldPublicDispatchTestCase(base.ShakenFistTestCase):
                 'ci-1', ['n'], 2, 2048, 20))
         read.assert_called_once_with('ci-1', ['n'], 2, 2048, 20)
 
+    def test_the_displaced_read_dispatches_to_grpc(self):
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=True), \
+                mock.patch(
+                    'shakenfist.mariadb._grpc_get_displaced_claim_holds',
+                    return_value=['grpc']) as read:
+            self.assertEqual(['grpc'], mariadb.get_displaced_claim_holds())
+        read.assert_called_once_with()
+
+    def test_the_displaced_read_dispatches_direct_otherwise(self):
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=False), \
+                mock.patch(
+                    'shakenfist.mariadb._direct_get_displaced_claim_holds',
+                    return_value=['direct']) as read:
+            self.assertEqual(['direct'], mariadb.get_displaced_claim_holds())
+        read.assert_called_once_with()
+
 
 class HoldServicerTestCase(base.ShakenFistTestCase):
     """The servicer handlers behind the two implemented RPCs."""
@@ -1212,7 +1337,8 @@ class HoldServicerTestCase(base.ShakenFistTestCase):
         hold = {
             'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
             'namespace': 'ci-1', 'cpus': 4, 'memory_mb': 4096,
-            'disk_gb': 40, 'node_uuid': str(NODE1), 'instance_uuid': '',
+            'disk_gb': 40, 'node_uuid': str(NODE1),
+            'displaced_from': '', 'instance_uuid': '',
             'created_at': 1799000000.0, 'updated_at': 1799000000.0,
         }
         hold.update(kwargs)
@@ -1285,6 +1411,7 @@ class HoldServicerTestCase(base.ShakenFistTestCase):
         for name in ('book_namespace_claim_holds',
                      'get_namespace_claim_holds',
                      'get_consumable_namespace_claim_holds',
+                     'get_displaced_namespace_claim_holds',
                      'release_namespace_claim_holds'):
             self.assertIn(name, monitor.counters)
 
@@ -1296,6 +1423,36 @@ class HoldServicerTestCase(base.ShakenFistTestCase):
                 database_pb2.GetConsumableNamespaceClaimHoldsRequest(
                     namespace='ci-1', node_uuids=[str(NODE1)],
                     cpus=2, memory_mb=2048, disk_gb=20), self.context)
+        self.assertEqual([], list(reply.holds))
+        self.context.set_code.assert_called_once_with(
+            grpc.StatusCode.INTERNAL)
+
+    def test_the_displaced_read_is_served_from_the_direct_read(self):
+        # Splatted into RelocatedHold, which raises on an unknown field
+        # name, so a key added to the standing report without the
+        # pass's own reply fails here rather than diverging quietly.
+        displaced = {
+            'hold': str(HOLD1), 'claim': str(CLAIM1), 'namespace': 'ci-1',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+            'left_node': '', 'node': '',
+        }
+        with mock.patch(
+                'shakenfist.mariadb._direct_get_displaced_claim_holds',
+                return_value=[displaced]) as read:
+            reply = self.service.GetDisplacedNamespaceClaimHolds(
+                database_pb2.GetDisplacedNamespaceClaimHoldsRequest(),
+                self.context)
+        self.assertEqual(str(HOLD1), reply.holds[0].hold)
+        self.assertEqual('', reply.holds[0].node)
+        read.assert_called_once_with()
+
+    def test_a_failed_displaced_read_sets_internal(self):
+        with mock.patch(
+                'shakenfist.mariadb._direct_get_displaced_claim_holds',
+                side_effect=exceptions.DatabaseUnavailable('down')):
+            reply = self.service.GetDisplacedNamespaceClaimHolds(
+                database_pb2.GetDisplacedNamespaceClaimHoldsRequest(),
+                self.context)
         self.assertEqual([], list(reply.holds))
         self.context.set_code.assert_called_once_with(
             grpc.StatusCode.INTERNAL)
@@ -1416,7 +1573,8 @@ class ClaimBookHoldsTestCase(base.ShakenFistTestCase):
         hold = {
             'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
             'namespace': 'ci-1', 'cpus': 4, 'memory_mb': 4096,
-            'disk_gb': 40, 'node_uuid': str(NODE1), 'instance_uuid': '',
+            'disk_gb': 40, 'node_uuid': str(NODE1),
+            'displaced_from': '', 'instance_uuid': '',
             'created_at': 1799000000.0, 'updated_at': 1799000000.0,
         }
         with mock.patch('shakenfist.mariadb.book_claim_holds',
@@ -2405,7 +2563,8 @@ class HoldReleaseServicerTestCase(base.ShakenFistTestCase):
         return {
             'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
             'namespace': 'ci-1', 'cpus': 4, 'memory_mb': 4096,
-            'disk_gb': 40, 'node_uuid': str(NODE1), 'instance_uuid': '',
+            'disk_gb': 40, 'node_uuid': str(NODE1),
+            'displaced_from': '', 'instance_uuid': '',
             'created_at': 1799000000.0, 'updated_at': 1799000000.0,
         }
 
@@ -2512,7 +2671,8 @@ class ClaimReleaseHoldsTestCase(base.ShakenFistTestCase):
         return {
             'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
             'namespace': 'ci-1', 'cpus': 4, 'memory_mb': 4096,
-            'disk_gb': 40, 'node_uuid': str(NODE1), 'instance_uuid': '',
+            'disk_gb': 40, 'node_uuid': str(NODE1),
+            'displaced_from': '', 'instance_uuid': '',
             'created_at': 1799000000.0, 'updated_at': 1799000000.0,
         }
 

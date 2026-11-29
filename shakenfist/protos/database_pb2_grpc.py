@@ -1244,6 +1244,11 @@ class DatabaseServiceStub:
                 request_serializer=database__pb2.GetConsumableNamespaceClaimHoldsRequest.SerializeToString,
                 response_deserializer=database__pb2.GetConsumableNamespaceClaimHoldsReply.FromString,
                 _registered_method=True)
+        self.GetDisplacedNamespaceClaimHolds = channel.unary_unary(
+                '/shakenfist.protos.DatabaseService/GetDisplacedNamespaceClaimHolds',
+                request_serializer=database__pb2.GetDisplacedNamespaceClaimHoldsRequest.SerializeToString,
+                response_deserializer=database__pb2.GetDisplacedNamespaceClaimHoldsReply.FromString,
+                _registered_method=True)
         self.ReleaseNamespaceClaimHolds = channel.unary_unary(
                 '/shakenfist.protos.DatabaseService/ReleaseNamespaceClaimHolds',
                 request_serializer=database__pb2.ReleaseNamespaceClaimHoldsRequest.SerializeToString,
@@ -2870,6 +2875,17 @@ class DatabaseServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetDisplacedNamespaceClaimHolds(self, request, context):
+        """Every booking currently charged to no node, cluster wide, for the
+        resources summary to publish. Standing state rather than a pass's
+        outcome, so it is asked of the table rather than read out of a
+        reconcile reply: a displaced booking stays displaced until its
+        holder books again.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ReleaseNamespaceClaimHolds(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -4088,6 +4104,11 @@ def add_DatabaseServiceServicer_to_server(servicer, server):
                     servicer.GetConsumableNamespaceClaimHolds,
                     request_deserializer=database__pb2.GetConsumableNamespaceClaimHoldsRequest.FromString,
                     response_serializer=database__pb2.GetConsumableNamespaceClaimHoldsReply.SerializeToString,
+            ),
+            'GetDisplacedNamespaceClaimHolds': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDisplacedNamespaceClaimHolds,
+                    request_deserializer=database__pb2.GetDisplacedNamespaceClaimHoldsRequest.FromString,
+                    response_serializer=database__pb2.GetDisplacedNamespaceClaimHoldsReply.SerializeToString,
             ),
             'ReleaseNamespaceClaimHolds': grpc.unary_unary_rpc_method_handler(
                     servicer.ReleaseNamespaceClaimHolds,
@@ -10629,6 +10650,33 @@ class DatabaseService:
             '/shakenfist.protos.DatabaseService/GetConsumableNamespaceClaimHolds',
             database__pb2.GetConsumableNamespaceClaimHoldsRequest.SerializeToString,
             database__pb2.GetConsumableNamespaceClaimHoldsReply.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDisplacedNamespaceClaimHolds(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/shakenfist.protos.DatabaseService/GetDisplacedNamespaceClaimHolds',
+            database__pb2.GetDisplacedNamespaceClaimHoldsRequest.SerializeToString,
+            database__pb2.GetDisplacedNamespaceClaimHoldsReply.FromString,
             options,
             channel_credentials,
             insecure,

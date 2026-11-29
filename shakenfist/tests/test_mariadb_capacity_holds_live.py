@@ -65,6 +65,7 @@ from testtools import content
 
 from shakenfist.constants import GiB
 from shakenfist import mariadb
+from shakenfist.schema import sqlalchemy as sf_sqlalchemy
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 
@@ -2660,3 +2661,186 @@ class HoldReleaseConcurrencyLiveTestCase(_LiveHoldFixture):
             rows = self._hold_rows(claim)
             self.assertEqual(sum(row.cpus for row in rows),
                              self._node_row(node).held_cpus)
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class HoldSchemaMigrationLiveTestCase(_LiveHoldFixture):
+    """The v1 -> v2 upgrade that adds displaced_from.
+
+    A schema step is exactly where a unit test says least. The sibling
+    suite can assert the rendered DDL and nothing else: whether the
+    ALTER runs, whether it keeps the rows it finds, whether a second run
+    is a no-op and whether the result matches what a fresh create
+    produces are all facts about a server. This phase's predecessor
+    learned that the expensive way -- a column change which looked right
+    as DDL and was a silent no-op against a real server -- so these go
+    against both MariaDB versions.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def _columns(self):
+        """The holds table's columns as the server has them, in order."""
+        with self.engine.connect() as conn:
+            return [row[0] for row in conn.execute(sa.text(
+                'SELECT COLUMN_NAME FROM information_schema.COLUMNS '
+                'WHERE TABLE_SCHEMA = DATABASE() '
+                "AND TABLE_NAME = 'namespace_claim_holds' "
+                'ORDER BY ORDINAL_POSITION')).fetchall()]
+
+    def _raw_hold_rows(self):
+        """The hold rows as the server has them, whatever shape that is.
+
+        Not _hold_rows(), which projects the current table definition
+        and would ask a version 1 table for a column it does not have.
+        """
+        with self.engine.connect() as conn:
+            return {row._mapping['uuid']: dict(row._mapping)
+                    for row in conn.execute(sa.text(
+                        'SELECT * FROM namespace_claim_holds')).fetchall()}
+
+    def _regress_to_version_1(self):
+        """Put the table back into its version 1 shape, rows and all.
+
+        A cluster that has not taken this upgrade has the table without
+        displaced_from and recorded at version 1. Dropping the column
+        rather than rebuilding the table from an old definition keeps
+        the rest of the shape -- indexes, the microsecond timestamps --
+        exactly as the current definition makes it, so this test is
+        about the one column and not about a hand-copied table.
+        """
+        with self.engine.connect() as conn:
+            conn.execute(sa.text(
+                'ALTER TABLE namespace_claim_holds '
+                'DROP COLUMN displaced_from'))
+            conn.commit()
+        mariadb._set_table_version(self.engine, 'namespace_claim_holds', 1)
+
+    def test_a_fresh_create_lands_at_the_current_version(self):
+        # setUp already ran the ensure against an empty database, so
+        # this is the install path rather than the upgrade one: it
+        # creates from the definition and never passes through the
+        # ALTER.
+        self.assertEqual(
+            mariadb.NAMESPACE_CLAIM_HOLDS_VERSION,
+            mariadb._get_table_version(self.engine, 'namespace_claim_holds'))
+        self.assertIn('displaced_from', self._columns())
+
+    def test_the_upgrade_keeps_the_rows_it_finds(self):
+        # The point of the test. A booking is real money to its holder,
+        # and an ALTER that rebuilt the table would lose every one.
+        node = self._add_node()
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node)])
+        self.assertTrue(booked['booked'], booked['refused_reason'])
+
+        # Read the rows *after* regressing, so "before" is the version 1
+        # shape an upgrading cluster really has: read beforehand it
+        # would already carry the new column and the comparison below
+        # would be against the wrong thing.
+        self._regress_to_version_1()
+        self.assertNotIn('displaced_from', self._columns())
+        before = self._raw_hold_rows()
+        self.assertEqual(1, len(before))
+        self.assertNotIn('displaced_from', next(iter(before.values())))
+
+        result = mariadb._ensure_namespace_claim_holds_schema(self.engine)
+
+        self.assertEqual({'start_version': 1, 'end_version': 2,
+                          'target_version': 2, 'migrated': True},
+                         {k: v for k, v in result.items() if k != 'table'})
+        after = self._raw_hold_rows()
+        self.assertEqual(set(before), set(after))
+        for hold_uuid, row in after.items():
+            # The new column is NULL, which is the truth: this booking
+            # is on a node and has left none.
+            self.assertIsNone(row.pop('displaced_from'), hold_uuid)
+            self.assertEqual(before[hold_uuid], row, hold_uuid)
+
+    def test_the_upgrade_is_idempotent(self):
+        # A re-run, and a run from a version the ALTER has already been
+        # applied to: ADD COLUMN IF NOT EXISTS means a crash between the
+        # ALTER and the version write costs nothing on the next pass.
+        self._regress_to_version_1()
+        mariadb._ensure_namespace_claim_holds_schema(self.engine)
+        columns = self._columns()
+
+        second = mariadb._ensure_namespace_claim_holds_schema(self.engine)
+        self.assertFalse(second['migrated'])
+        self.assertEqual(2, second['end_version'])
+        self.assertEqual(columns, self._columns())
+
+        # And the stronger case: the column is there but the version
+        # says it is not, which is what a crash in between leaves.
+        mariadb._set_table_version(self.engine, 'namespace_claim_holds', 1)
+        third = mariadb._ensure_namespace_claim_holds_schema(self.engine)
+        self.assertTrue(third['migrated'])
+        self.assertEqual(columns, self._columns())
+
+    def test_a_migrated_table_matches_a_fresh_one(self):
+        # Including column order, which the ALTER's AFTER clause is for.
+        # Nothing reads these rows positionally, but an operator
+        # comparing an upgraded cluster with a fresh one should get an
+        # empty answer.
+        fresh = self._columns()
+        self._regress_to_version_1()
+        mariadb._ensure_namespace_claim_holds_schema(self.engine)
+        self.assertEqual(fresh, self._columns())
+
+        # And the definition the code builds its statements from agrees
+        # with what the server has, which is what _hold_select() needs:
+        # a projection naming a column the table lacks is an error at
+        # the first read rather than at the first displacement.
+        table = mariadb._get_namespace_claim_holds_table()
+        self.assertEqual({c.name for c in table.c}, set(self._columns()))
+        self.assertEqual(
+            {'missing_columns': [], 'extra_columns': [], 'type_mismatches': []},
+            sf_sqlalchemy.compare_schemas(self.engine, table))
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class DisplacedFromLiveTestCase(_LiveHoldFixture):
+    """What writes and clears displaced_from, against a real server.
+
+    The column exists because clearing node_uuid is what loses the node
+    a displaced booking was on, so the two have to move together in one
+    statement. Whether they actually do is a fact about the row after
+    the statement ran.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def test_a_fresh_booking_has_left_no_node(self):
+        node = self._add_node()
+        claim = self._create_claim()
+        booked = self._book(claim, [self._shape(node)])
+        self.assertTrue(booked['booked'], booked['refused_reason'])
+
+        [row] = self._hold_rows()
+        self.assertEqual(node, row.node_uuid)
+        self.assertIsNone(row.displaced_from)
+        # And the reply says so in the wire spelling, which is empty
+        # rather than None.
+        self.assertEqual('', booked['holds'][0]['displaced_from'])
+
+    def test_the_listing_publishes_it(self):
+        # Published to the holder, not only on the admin resources
+        # summary: the holder is the party that has to re-book, and the
+        # summary is admin scoped.
+        node = self._add_node()
+        claim = self._create_claim()
+        self._book(claim, [self._shape(node)])
+
+        [hold] = mariadb._direct_get_namespace_claim_holds(claim)
+        self.assertIn('displaced_from', hold)
+        self.assertEqual('', hold['displaced_from'])

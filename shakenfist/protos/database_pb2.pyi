@@ -9708,7 +9708,12 @@ class RelocatedHold(_message.Message):
     memory_mb: _builtins.int
     disk_gb: _builtins.int
     left_node: _builtins.str
-    """Dashed uuid form of the node which left service"""
+    """Dashed uuid form of the node which left service. The pass that
+    moved the booking names it outright; a later reader of the holds
+    table takes it from the row's own displaced_from, which that pass
+    wrote in the same statement. Empty only for a booking displaced
+    before that column existed.
+    """
     node: _builtins.str
     """Dashed uuid form of the node it landed on, and empty for a
     displaced booking, which is what its row now says too.
@@ -9734,6 +9739,42 @@ class RelocatedHold(_message.Message):
 Global___RelocatedHold: _TypeAlias = RelocatedHold  # noqa: Y015
 
 @_typing.final
+class OverbookedNode(_message.Message):
+    """One node whose counters say it has committed past a limit --
+    used_* + held_* > limit_* on the named dimensions. Ground truth
+    wins, so this is recorded rather than corrected: a guard cannot
+    refuse a libvirt domain which already exists, and no booking is
+    displaced for it. The overbooking resolves itself as the instances
+    which caused it are deleted.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NODE_UUID_FIELD_NUMBER: _builtins.int
+    DIMENSIONS_FIELD_NUMBER: _builtins.int
+    node_uuid: _builtins.str
+    """Dashed uuid form"""
+    @_builtins.property
+    def dimensions(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """The dimensions over the limit, named as the capacity counters
+        name them: cpus, memory_mb, disk_gb. Never empty.
+        """
+
+    def __init__(
+        self,
+        *,
+        node_uuid: _builtins.str = ...,
+        dimensions: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["dimensions", b"dimensions", "node_uuid", b"node_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OverbookedNode: _TypeAlias = OverbookedNode  # noqa: Y015
+
+@_typing.final
 class ReconcileSchedulerCapacityReply(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -9745,6 +9786,7 @@ class ReconcileSchedulerCapacityReply(_message.Message):
     CLUSTER_FIELD_NUMBER: _builtins.int
     REPLACED_HOLDS_FIELD_NUMBER: _builtins.int
     DISPLACED_HOLDS_FIELD_NUMBER: _builtins.int
+    OVERBOOKED_NODES_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     nodes_added: _builtins.int
     nodes_removed: _builtins.int
@@ -9761,6 +9803,13 @@ class ReconcileSchedulerCapacityReply(_message.Message):
 
     @_builtins.property
     def displaced_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]: ...
+    @_builtins.property
+    def overbooked_nodes(self) -> _containers.RepeatedCompositeFieldContainer[Global___OverbookedNode]:
+        """Nodes the pass found committed past a limit, one entry per node
+        however many dimensions are over. Evented and counted by the
+        caller, like the two above.
+        """
+
     def __init__(
         self,
         *,
@@ -9772,10 +9821,11 @@ class ReconcileSchedulerCapacityReply(_message.Message):
         cluster: Global___ClusterCapacity | None = ...,
         replaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
         displaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+        overbooked_nodes: _abc.Iterable[Global___OverbookedNode] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["cluster", b"cluster"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "displaced_holds", b"displaced_holds", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "replaced_holds", b"replaced_holds", "success", b"success"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "displaced_holds", b"displaced_holds", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "overbooked_nodes", b"overbooked_nodes", "replaced_holds", b"replaced_holds", "success", b"success"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -10933,11 +10983,11 @@ class NamespaceClaimHold(_message.Message):
     epoch seconds computed server side with UNIX_TIMESTAMP(), for the same
     reason NamespaceClaim's are.
 
-    ``node_uuid`` and ``instance_uuid`` are nullable in the table and an
-    empty string here means NULL. An empty node is a hold that is owed but
-    unplaced because its hypervisor left service; an empty instance is a
-    hold nothing has consumed yet, and a set one is the whole of the
-    consumption state.
+    ``node_uuid``, ``displaced_from`` and ``instance_uuid`` are nullable
+    in the table and an empty string here means NULL. An empty node is a
+    hold that is owed but unplaced because its hypervisor left service;
+    an empty instance is a hold nothing has consumed yet, and a set one
+    is the whole of the consumption state.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -10952,6 +11002,7 @@ class NamespaceClaimHold(_message.Message):
     INSTANCE_UUID_FIELD_NUMBER: _builtins.int
     CREATED_AT_FIELD_NUMBER: _builtins.int
     UPDATED_AT_FIELD_NUMBER: _builtins.int
+    DISPLACED_FROM_FIELD_NUMBER: _builtins.int
     uuid: _builtins.str
     """Dashed uuid form"""
     claim_uuid: _builtins.str
@@ -10966,6 +11017,13 @@ class NamespaceClaimHold(_message.Message):
     """Dashed uuid form, or empty for unconsumed"""
     created_at: _builtins.float
     updated_at: _builtins.float
+    displaced_from: _builtins.str
+    """The node a displaced booking was on, dashed uuid form, and empty
+    on a booking that is on a node. Also empty on one displaced before
+    the column existed, where the fact was lost rather than never
+    true. The statement that clears node_uuid sets this, and the one
+    that re-books the row clears it, so it is never stale.
+    """
     def __init__(
         self,
         *,
@@ -10979,10 +11037,11 @@ class NamespaceClaimHold(_message.Message):
         instance_uuid: _builtins.str = ...,
         created_at: _builtins.float = ...,
         updated_at: _builtins.float = ...,
+        displaced_from: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim_uuid", b"claim_uuid", "cpus", b"cpus", "created_at", b"created_at", "disk_gb", b"disk_gb", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "updated_at", b"updated_at", "uuid", b"uuid"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim_uuid", b"claim_uuid", "cpus", b"cpus", "created_at", b"created_at", "disk_gb", b"disk_gb", "displaced_from", b"displaced_from", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "updated_at", b"updated_at", "uuid", b"uuid"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -11197,6 +11256,54 @@ class GetConsumableNamespaceClaimHoldsReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetConsumableNamespaceClaimHoldsReply: _TypeAlias = GetConsumableNamespaceClaimHoldsReply  # noqa: Y015
+
+@_typing.final
+class GetDisplacedNamespaceClaimHoldsRequest(_message.Message):
+    """Every booking charged to no node, cluster wide. The request carries
+    no filter: the summary which asks publishes a cluster-level figure,
+    because a booking on no node cannot be reported under one.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetDisplacedNamespaceClaimHoldsRequest: _TypeAlias = GetDisplacedNamespaceClaimHoldsRequest  # noqa: Y015
+
+@_typing.final
+class GetDisplacedNamespaceClaimHoldsReply(_message.Message):
+    """RelocatedHold rather than NamespaceClaimHold, deliberately: this is
+    the same shape the reconcile pass reports a displacement in, so the
+    standing report and the pass's own outcome agree without a
+    translation between them. ``node`` is always empty here, because
+    every row in this reply is on no node; ``left_node`` comes from the
+    row's displaced_from and names the node whose departure displaced it.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]: ...
+    def __init__(
+        self,
+        *,
+        holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["holds", b"holds"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetDisplacedNamespaceClaimHoldsReply: _TypeAlias = GetDisplacedNamespaceClaimHoldsReply  # noqa: Y015
 
 @_typing.final
 class ReleaseNamespaceClaimHoldsRequest(_message.Message):

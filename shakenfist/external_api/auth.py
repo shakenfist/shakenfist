@@ -2608,6 +2608,12 @@ class AuthNamespaceClaimEventsEndpoint(api_base.Resource):
 # is a cluster administration operation even though the resource hangs
 # off a namespace.
 
+# ``displaced_from`` is published here and not only on the admin
+# resources summary, because the holder is the party that has to act on
+# a displacement -- the server never re-books one -- and the summary is
+# admin scoped, so a holder reading only its own claim would otherwise
+# see a booking which is owed and unplaced with no way to tell what
+# unplaced it. It is empty on a booking which is on a node.
 hold_example = """{
     "uuid": "9c4b6e51-7a3e-4a52-9b2a-2d1f4c7e8a90",
     "claim_uuid": "0b2b4f76-0a1b-4d0f-8b3f-6f1a2c4d5e6f",
@@ -2616,6 +2622,7 @@ hold_example = """{
     "memory_mb": 8192,
     "disk_gb": 50,
     "node_uuid": "3f6b1c22-5d44-4a9e-8c1b-7e2a9f0d4b61",
+    "displaced_from": "",
     "instance_uuid": "",
     "created_at": 1755213600.0,
     "updated_at": 1755213600.0

@@ -3513,13 +3513,15 @@ def _relocated_hold(hold, claim, node='', left_node='node-gone',
 
 
 def _capacity_reply(nodes, nodes_added=0, nodes_removed=0, claims_expired=0,
-                    replaced_holds=None, displaced_holds=None):
+                    replaced_holds=None, displaced_holds=None,
+                    overbooked_nodes=None):
     return {
         'success': True,
         'nodes_added': nodes_added,
         'nodes_removed': nodes_removed,
         'replaced_holds': replaced_holds or [],
         'displaced_holds': displaced_holds or [],
+        'overbooked_nodes': overbooked_nodes or [],
         'claims_expired': claims_expired,
         'nodes': nodes,
         'cluster': {
@@ -3960,6 +3962,7 @@ class ReconcileRelocatedHoldsTestCase(base.ShakenFistTestCase):
         reply = _capacity_reply([_capacity_node(NODE_UUID_1)])
         del reply['replaced_holds']
         del reply['displaced_holds']
+        del reply['overbooked_nodes']
 
         with mock.patch(
                 'shakenfist.daemons.cluster.scheduled_tasks.'
@@ -3971,6 +3974,100 @@ class ReconcileRelocatedHoldsTestCase(base.ShakenFistTestCase):
         fields = with_fields.call_args[0][0]
         self.assertEqual(0, fields['holds_replaced'])
         self.assertEqual(0, fields['holds_displaced'])
+        self.assertEqual(0, fields['nodes_overbooked'])
+
+
+class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
+    """What the task does with the nodes a pass found over a limit.
+
+    The pass records the condition and corrects nothing: a guard cannot
+    refuse a libvirt domain which already exists, and displacing a
+    holder's booking for somebody else's domain would punish the
+    holder. So the node's history and this counter are the whole of
+    what an operator gets, and they are made here because sf-database
+    emits no events of its own.
+    """
+
+    def _run(self, overbooked=None):
+        nodes = {}
+
+        def _from_db(node_uuid, suppress_failure_audit=False):
+            return nodes.setdefault(node_uuid, mock.MagicMock())
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    overbooked_nodes=overbooked)), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                side_effect=_from_db), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+        return nodes, with_fields
+
+    def test_one_event_per_node_whatever_is_over(self):
+        # Three dimensions over is one piece of news about one node,
+        # not three problems.
+        nodes, _ = self._run([{
+            'node_uuid': NODE_UUID_1,
+            'dimensions': ['cpus', 'memory_mb', 'disk_gb']}])
+
+        [call] = nodes[NODE_UUID_1].add_event.call_args_list
+        self.assertIn('exceed its limits', call.args[1])
+        self.assertIn('cpus, memory_mb, disk_gb', call.args[1])
+        self.assertEqual(['cpus', 'memory_mb', 'disk_gb'],
+                         call.kwargs['extra']['dimensions'])
+
+    def test_two_overbooked_nodes_are_evented_separately(self):
+        nodes, _ = self._run([
+            {'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}])
+
+        self.assertEqual({NODE_UUID_1, NODE_UUID_2}, set(nodes))
+        for node_uuid in (NODE_UUID_1, NODE_UUID_2):
+            self.assertEqual(1, nodes[node_uuid].add_event.call_count)
+
+    def test_each_overbooked_node_is_counted_once(self):
+        before = _sample('scheduler_capacity_nodes_overbooked_total') or 0.0
+
+        self._run([
+            {'node_uuid': NODE_UUID_1,
+             'dimensions': ['cpus', 'memory_mb']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}])
+
+        self.assertEqual(
+            before + 2,
+            _sample('scheduler_capacity_nodes_overbooked_total'))
+
+    def test_a_pass_that_found_nothing_events_nothing(self):
+        nodes, with_fields = self._run()
+        self.assertEqual({}, nodes)
+        self.assertEqual(0, with_fields.call_args[0][0]['nodes_overbooked'])
+
+    def test_a_node_that_has_gone_is_logged_and_skipped(self):
+        # The node object can be deleted between the pass and here.
+        # Failing the task for it would cost the pass's metrics and
+        # summary as well.
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    overbooked_nodes=[{'node_uuid': NODE_UUID_1,
+                                       'dimensions': ['cpus']}])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                return_value=None), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        warned = [call[0][0] for call in with_fields.call_args_list
+                  if 'node' in call[0][0] and 'dimensions' not in call[0][0]]
+        self.assertEqual([NODE_UUID_1], [f['node'] for f in warned])
+        self.assertIsNotNone(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'))
 
 
 class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):

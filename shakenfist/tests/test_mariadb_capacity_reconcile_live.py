@@ -1251,3 +1251,130 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
                          [h['node'] for h in result['replaced_holds']])
         self.assertEqual(self.node_b, self._hold_rows()[hold].node_uuid)
         self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    # Overbooking, and the standing report of what is displaced.
+    #
+    # Both are read off the counters a pass computes from ground truth,
+    # so a mocked fixture can only show what the pass does with figures
+    # a test chose. What has to be proved against a real server is that
+    # the fold and the limit arithmetic really do produce the condition
+    # these report -- in particular where the boundary falls, since a
+    # node exactly at its limit is not overbooked and the difference is
+    # one character in the comparison.
+
+    def _room_for_one_more_vcpu(self):
+        """What is free in node_a's vCPU dimension, after a pass.
+
+        Derived from the row the pass has just written rather than from
+        the fixture's own arithmetic: the limits come from the metrics
+        through the overcommit ratios, so a test that hardcoded them
+        would be asserting against its own copy of that derivation.
+        """
+        self._reconcile()
+        row = self._capacity_rows()[self.node_a]
+        return row.limit_cpus - row.used_cpus - row.held_cpus
+
+    def test_a_node_exactly_at_its_vcpu_limit_is_not_overbooked(self):
+        # The guard admits used + held + request <= limit, so a node
+        # with nothing free refuses the next create without anything
+        # having been committed twice.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=self._room_for_one_more_vcpu(),
+                       memory_mb=0, disk_gb=0)
+        result = self._reconcile()
+
+        row = self._capacity_rows()[self.node_a]
+        self.assertEqual(row.limit_cpus, row.used_cpus + row.held_cpus)
+        self.assertEqual([], result['overbooked_nodes'])
+
+    def test_one_vcpu_past_the_limit_is_reported(self):
+        # The other side of the same threshold, so the pair says where
+        # the boundary is rather than only that a figure over it is
+        # reported.
+        claim = self._active_claim()
+        self._add_hold(
+            claim, self.node_a, cpus=self._room_for_one_more_vcpu() + 1,
+            memory_mb=0, disk_gb=0)
+        result = self._reconcile()
+
+        self.assertEqual(
+            [{'node_uuid': str(self.node_a), 'dimensions': ['cpus']}],
+            result['overbooked_nodes'])
+
+    def test_an_overbooking_is_recorded_and_not_corrected(self):
+        # Ground truth wins: the counters say what the fold says, so
+        # the next read sees the overbooking rather than a figure
+        # clamped to make the ledger look consistent -- and no booking
+        # is displaced for it, because that would punish a holder for
+        # somebody else's domain.
+        claim = self._active_claim()
+        over = self._room_for_one_more_vcpu() + 10
+        hold = self._add_hold(claim, self.node_a, cpus=over, memory_mb=0,
+                              disk_gb=0)
+        result = self._reconcile()
+
+        self.assertEqual(1, len(result['overbooked_nodes']))
+        self.assertEqual([], result['displaced_holds'])
+        self.assertEqual([], result['replaced_holds'])
+        row = self._capacity_rows()[self.node_a]
+        self.assertEqual(over, row.held_cpus)
+        self.assertLess(row.limit_cpus, row.used_cpus + row.held_cpus)
+        self.assertEqual(self.node_a, self._hold_rows()[hold].node_uuid)
+        # And it is still reported on the pass after, because nothing
+        # has changed to clear it.
+        self.assertEqual(1, len(self._reconcile()['overbooked_nodes']))
+
+    def test_a_displaced_booking_is_reported_by_the_standing_read(self):
+        # The report GET /admin/resources publishes, held against the
+        # pass that produced the state: a displacement is standing
+        # state until its holder books again, so it is asked of the
+        # table rather than read out of one pass's reply, and the two
+        # are deliberately one shape.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=1000,
+                              memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        [displaced] = result['displaced_holds']
+        standing = mariadb._direct_get_displaced_claim_holds()
+        self.assertEqual(1, len(standing))
+        # Identical, field for field, including the node the booking
+        # left: the pass names it from what it is doing, the standing
+        # read from the displaced_from that same statement wrote, and a
+        # report an operator acts on must not depend on which of the
+        # two they happened to read.
+        self.assertEqual(str(self.node_a), displaced['left_node'])
+        self.assertEqual(displaced, standing[0])
+        self.assertEqual(str(hold), standing[0]['hold'])
+        self.assertEqual(self.node_a, self._hold_rows()[hold].displaced_from)
+
+    def test_a_re_placement_leaves_no_node_it_had_left(self):
+        # The other half of the pair. A booking re-booked onto a node
+        # with room must not go on naming a node it left: the same
+        # statement that sets node_uuid clears displaced_from, so a
+        # booking displaced, re-booked onto a returning node and
+        # displaced again names the node it left most recently.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(hold)],
+                         [h['hold'] for h in result['replaced_holds']])
+        row = self._hold_rows()[hold]
+        self.assertEqual(self.node_b, row.node_uuid)
+        self.assertIsNone(row.displaced_from)
+        self.assertEqual([], mariadb._direct_get_displaced_claim_holds())
+
+    def test_a_booking_still_on_a_node_is_not_displaced(self):
+        # The read's whole predicate, asserted negatively: a booking
+        # with a node is defending a slot and is nobody's problem.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+        self._reconcile()
+        self.assertEqual([], mariadb._direct_get_displaced_claim_holds())

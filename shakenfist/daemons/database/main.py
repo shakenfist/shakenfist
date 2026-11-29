@@ -2962,6 +2962,12 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 reply.replaced_holds.add(**hold)
             for hold in result['displaced_holds']:
                 reply.displaced_holds.add(**hold)
+            # Nodes the pass found committed past a limit. Reported for
+            # the same reason and in the same way: ground truth wins,
+            # so a guard cannot refuse what is already running, and the
+            # caller is what events and counts it.
+            for node in result['overbooked_nodes']:
+                reply.overbooked_nodes.add(**node)
             return reply
         except Exception as e:
             util_exceptions.ignore_exception(
@@ -3344,6 +3350,7 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             memory_mb=hold['memory_mb'],
             disk_gb=hold['disk_gb'],
             node_uuid=hold['node_uuid'] or '',
+            displaced_from=hold['displaced_from'] or '',
             instance_uuid=hold['instance_uuid'] or '',
             created_at=hold['created_at'],
             updated_at=hold['updated_at'])
@@ -3425,6 +3432,38 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             context.set_details(
                 _rpc_error('GetConsumableNamespaceClaimHolds'))
             return database_pb2.GetConsumableNamespaceClaimHoldsReply()
+
+    def GetDisplacedNamespaceClaimHolds(
+        self,
+        request: database_pb2.GetDisplacedNamespaceClaimHoldsRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.GetDisplacedNamespaceClaimHoldsReply:
+        """List every booking charged to no node, cluster wide."""
+        try:
+            self.monitor.counters[
+                'get_displaced_namespace_claim_holds'].inc()
+            reply = database_pb2.GetDisplacedNamespaceClaimHoldsReply()
+            # Splatted into RelocatedHold, the same message the
+            # reconcile reply's own hold lists use, which raises on an
+            # unknown field name: the standing report and the pass's
+            # outcome are one shape, so a key added to one without the
+            # other fails here rather than diverging quietly.
+            for hold in mariadb._direct_get_displaced_claim_holds():
+                reply.holds.add(**hold)
+            return reply
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database GetDisplacedNamespaceClaimHolds failed', e)
+            # INTERNAL rather than an empty reply, for the reason the
+            # two listings above set it: a reply whose only payload is
+            # a repeated field cannot say "the read failed", and a
+            # summary which read that as "nothing is displaced" would
+            # tell an operator the cluster is holding bookings it is
+            # not.
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(
+                _rpc_error('GetDisplacedNamespaceClaimHolds'))
+            return database_pb2.GetDisplacedNamespaceClaimHoldsReply()
 
     def ReleaseNamespaceClaimHolds(
         self,
@@ -7246,6 +7285,7 @@ class Monitor(daemon.WorkerPoolDaemon):
             # MariaDB namespace claim hold operations
             'book_namespace_claim_holds', 'get_namespace_claim_holds',
             'get_consumable_namespace_claim_holds',
+            'get_displaced_namespace_claim_holds',
             'release_namespace_claim_holds',
         ]
         for op in operations:

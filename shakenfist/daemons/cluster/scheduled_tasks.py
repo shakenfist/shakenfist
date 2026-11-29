@@ -543,6 +543,17 @@ SCHEDULER_CAPACITY_HOLDS_DISPLACED = Counter(
     'scheduler_capacity_holds_displaced_total',
     'Shape holds left booked on no node because the node they were booked '
     'on lost its capacity row and no surviving node had room for them.')
+# Nodes the pass found committed past a limit on at least one
+# dimension. A counter and not a gauge, deliberately: it counts the
+# times a pass found a node overbooked rather than how many nodes are
+# overbooked now, which is what GET /admin/resources publishes. One
+# increment per node per pass, however many dimensions are over, so a
+# node overbooked on all three does not read as three nodes.
+SCHEDULER_CAPACITY_NODES_OVERBOOKED = Counter(
+    'scheduler_capacity_nodes_overbooked_total',
+    'Times a reconcile pass found a node whose used plus held counters '
+    'exceed one of its limits, which a ground-truth write can do because '
+    'it is admitted without the guards.')
 SCHEDULER_CAPACITY_LAST_SUCCESS = Gauge(
     'scheduler_capacity_reconcile_last_success_timestamp',
     'Unix timestamp of the last successful scheduler capacity reconcile '
@@ -2088,6 +2099,46 @@ def _event_relocated_holds(message: str, holds: list[dict[str, Any]]) -> None:
         claim.event_relocated_holds(message, claim_holds)
 
 
+def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
+    """Record on each node that its counters stand over one of its limits.
+
+    One event per node per pass, however many dimensions are over: the
+    news is that this node has been committed past what it has, and the
+    dimensions are detail inside that. Three events for one node would
+    read as three problems.
+
+    Nothing is corrected. A ground-truth writer -- the cleaner
+    recording a libvirt domain that already exists -- is admitted
+    without the guards, so it can book past whatever a holder had
+    reserved, and a guard cannot refuse a domain which is already
+    running. Displacing a holder's booking for it would punish the
+    holder for somebody else's domain, and the condition clears itself
+    as the instances which caused it are deleted. So this is history
+    for whoever asks why a node refused a create, and nothing more.
+
+    A node whose object has gone between the pass and here is logged
+    and skipped, for the reason _event_relocated_holds() skips a
+    vanished claim.
+    """
+    for node in nodes:
+        dimensions = node['dimensions']
+        LOG.with_fields({
+            'node': node['node_uuid'],
+            'dimensions': dimensions,
+        }).warning('Node capacity counters exceed its limits')
+        node_obj = Node.from_db(node['node_uuid'], suppress_failure_audit=True)
+        if not node_obj:
+            LOG.with_fields({'node': node['node_uuid']}).warning(
+                'Cannot record an overbooked node: the node has gone')
+            continue
+        node_obj.add_event(
+            EVENT_TYPE_AUDIT,
+            'node capacity counters exceed its limits on '
+            f'{", ".join(dimensions)}; a ground-truth write has booked past '
+            'what this node has, which clears as its instances are deleted',
+            extra={'dimensions': dimensions})
+
+
 @util_general.recorded_method
 def reconcile_scheduler_capacity() -> None:
     """Run the scheduler capacity reconciler cadence.
@@ -2223,6 +2274,15 @@ def reconcile_scheduler_capacity() -> None:
             'shape holds displaced because their node left service and no '
             'node had room for them', displaced_holds)
 
+    # Nodes this pass found committed past a limit. Read with a default
+    # for the same reason the two hold lists are: an sf-database that
+    # predates the field reports no overbooking rather than failing the
+    # pass.
+    overbooked_nodes = reply.get('overbooked_nodes') or []
+    SCHEDULER_CAPACITY_NODES_OVERBOOKED.inc(len(overbooked_nodes))
+    if overbooked_nodes:
+        _event_overbooked_nodes(overbooked_nodes)
+
     SCHEDULER_CAPACITY_LAST_SUCCESS.set(time.time())
 
     LOG.with_fields({
@@ -2234,5 +2294,6 @@ def reconcile_scheduler_capacity() -> None:
         **{'drift_%s' % r: m for r, m in drift_magnitude.items()},
         'holds_replaced': len(replaced_holds),
         'holds_displaced': len(displaced_holds),
+        'nodes_overbooked': len(overbooked_nodes),
         'duration': duration
     }).info('Scheduler capacity reconcile pass complete')

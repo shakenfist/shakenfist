@@ -2482,6 +2482,7 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
             {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
              'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
              'disk_gb': 80, 'node_uuid': str(NODE1),
+             'displaced_from': '',
              'instance_uuid': str(INST1), 'created_at': 1799000000.5,
              'updated_at': 1799000001.25},
         ],
@@ -2771,6 +2772,7 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
                      {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
                       'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
                       'disk_gb': 80, 'node_uuid': str(NODE1),
+                      'displaced_from': '',
                       'instance_uuid': '', 'created_at': 1799000000.5,
                       'updated_at': 1799000002.75},
                  ]}
@@ -3254,8 +3256,10 @@ class HoldRpcTestCase(base.ShakenFistTestCase):
         message = database_main.DatabaseService._hold_message({
             'uuid': 'h', 'claim_uuid': 'c', 'namespace': 'ns', 'cpus': 1,
             'memory_mb': 2, 'disk_gb': 3, 'node_uuid': None,
+            'displaced_from': None,
             'instance_uuid': None, 'created_at': 1.0, 'updated_at': 2.0})
         self.assertEqual('', message.node_uuid)
+        self.assertEqual('', message.displaced_from)
         self.assertEqual('', message.instance_uuid)
 
 

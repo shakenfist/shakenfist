@@ -659,6 +659,8 @@ class ReconcileEmptyClusterTestCase(base.ShakenFistTestCase):
             # lose, so no booking moved.
             'replaced_holds': [],
             'displaced_holds': [],
+            # And no node has counters to stand over a limit.
+            'overbooked_nodes': [],
         }, result)
         conn.commit.assert_called_once()
 
@@ -846,18 +848,19 @@ def _capacity_row(node_uuid, limit_cpus, limit_memory_mb, limit_disk_gb,
 
 
 def _hold_row(uuid, claim_uuid, node_uuid, cpus=2, memory_mb=2048,
-              disk_gb=20, instance_uuid=None, created_at=1799000000.0):
+              disk_gb=20, instance_uuid=None, created_at=1799000000.0,
+              displaced_from=None):
     """A hold row in the shape _hold_select() projects."""
     return SimpleNamespace(
         uuid=uuid, claim_uuid=claim_uuid, namespace='ns1', cpus=cpus,
         memory_mb=memory_mb, disk_gb=disk_gb, node_uuid=node_uuid,
-        instance_uuid=instance_uuid, created_at=created_at,
-        updated_at=created_at)
+        displaced_from=displaced_from, instance_uuid=instance_uuid,
+        created_at=created_at, updated_at=created_at)
 
 
 def _hold_row_dict(uuid, claim_uuid=CLAIM1, node_uuid=NODE3, cpus=2,
                    memory_mb=2048, disk_gb=20, instance_uuid=None,
-                   created_at=1799000000.0):
+                   created_at=1799000000.0, displaced_from=None):
     """A hold in the dict form every reader of a hold row sees.
 
     Built by handing a projected row to the real converter rather than
@@ -866,7 +869,7 @@ def _hold_row_dict(uuid, claim_uuid=CLAIM1, node_uuid=NODE3, cpus=2,
     return mariadb._hold_row_to_dict(_hold_row(
         uuid, claim_uuid, node_uuid, cpus=cpus, memory_mb=memory_mb,
         disk_gb=disk_gb, instance_uuid=instance_uuid,
-        created_at=created_at))
+        created_at=created_at, displaced_from=displaced_from))
 
 
 def _consuming_instance_row(uuid, cpus=2, memory_mb=2048, disk_gb=20):
@@ -1603,6 +1606,87 @@ class ReconcileHeldCounterTestCase(
         self.assertEqual([], writes)
 
 
+class ReconcileOverbookingTestCase(
+        _ReconcileRouterMixin, base.ShakenFistTestCase):
+    """A pass reports a node whose counters stand over one of its limits.
+
+    A ground-truth writer -- the cleaner recording a libvirt domain
+    which already exists -- is admitted with the guards off, so it can
+    book past whatever a holder had reserved. The guard cannot refuse a
+    domain which is already running, and refusing to record it would
+    leave the ledger wrong, so the pass records the condition and
+    corrects nothing. Nothing is displaced for it.
+
+    The fixture is ReconcileHeldCounterTestCase's, borrowed rather than
+    copied because the condition is read off exactly the figures that
+    class is about: NODE1's recomputed limits are 42 vCPUs, 188633 MB
+    and 758 GB, against a usage of 2 / 2048 / 30.
+    """
+
+    _run = ReconcileHeldCounterTestCase._run
+    _capacity_upserts = ReconcileHeldCounterTestCase._capacity_upserts
+
+    def test_a_node_inside_its_limits_is_not_reported(self):
+        result, _ = self._run([_held_row(NODE1, 6, 6144, 60)])
+        self.assertEqual([], result['overbooked_nodes'])
+
+    def test_a_node_exactly_at_its_limit_is_not_overbooked(self):
+        # The boundary, and it is the whole of this test: the guard
+        # admits used + held + request <= limit, so a node with nothing
+        # free refuses the next create without anything having been
+        # committed twice. 2 + 40 is exactly 42.
+        result, _ = self._run([_held_row(NODE1, 40, 0, 0)])
+        self.assertEqual([], result['overbooked_nodes'])
+
+    def test_one_vcpu_past_the_limit_is_reported(self):
+        # One more than the case above, which is what makes that case
+        # an assertion about the boundary rather than about the fixture.
+        result, _ = self._run([_held_row(NODE1, 41, 0, 0)])
+        self.assertEqual(
+            [{'node_uuid': str(NODE1), 'dimensions': ['cpus']}],
+            result['overbooked_nodes'])
+
+    def test_a_node_over_on_every_dimension_is_one_entry(self):
+        # One entry per node however many dimensions are over: the news
+        # is that this node has been committed past what it has, and
+        # the caller events and counts from this list. Three entries
+        # would read as three overbooked nodes.
+        result, _ = self._run([_held_row(NODE1, 100, 200000, 800)])
+        self.assertEqual(
+            [{'node_uuid': str(NODE1),
+              'dimensions': ['cpus', 'memory_mb', 'disk_gb']}],
+            result['overbooked_nodes'])
+
+    def test_the_reported_dimensions_are_the_ones_over(self):
+        result, _ = self._run([_held_row(NODE1, 0, 200000, 0)])
+        self.assertEqual(['memory_mb'],
+                         result['overbooked_nodes'][0]['dimensions'])
+
+    def test_nothing_is_displaced_for_an_overbooking(self):
+        # Displacing a holder's booking because somebody else's domain
+        # was recorded would punish the holder for it, and the
+        # overbooking clears itself as the instances which caused it
+        # are deleted. So the pass touches no hold row.
+        result, _ = self._run([_held_row(NODE1, 100, 200000, 800)])
+        self.assertEqual([], result['displaced_holds'])
+        self.assertEqual([], result['replaced_holds'])
+        writes = [text for text, _ in self.all_statements
+                  if 'namespace_claim_holds' in text
+                  and not text.lstrip().startswith('SELECT')]
+        self.assertEqual([], writes)
+
+    def test_the_counters_are_still_written_as_the_fold_computed_them(self):
+        # Recorded, not corrected: the row says what the fold says, so
+        # the next read sees the overbooking rather than a figure
+        # clamped to make the ledger look consistent.
+        result, conn = self._run([_held_row(NODE1, 41, 0, 0)])
+        params = self._capacity_upserts(conn)[NODE1]
+        self.assertEqual(41, params['held_cpus'])
+        self.assertEqual(2, params['used_cpus'])
+        self.assertEqual(42, params['limit_cpus'])
+        self.assertEqual(1, len(result['overbooked_nodes']))
+
+
 class HoldReplacementOrderTestCase(base.ShakenFistTestCase):
     """The order re-placed bookings are tried in, as a sort key.
 
@@ -1782,6 +1866,23 @@ class ReconcileHoldReplacementTestCase(
         self.assertEqual([4, 4096, 40],
                          [credit['held_cpus_1'], credit['held_memory_mb_1'],
                           credit['held_disk_gb_1']])
+
+    def test_a_re_placement_clears_the_node_it_had_left(self):
+        # One statement sets node_uuid and clears displaced_from, so a
+        # booking displaced, re-booked onto a returning node and
+        # displaced again names the node it left most recently rather
+        # than the first node it ever left.
+        self._run([_hold_row(HOLD1, CLAIM1, NODE3)])
+        [move] = self._hold_moves()
+        self.assertEqual(NODE1, move.params['node_uuid'])
+        self.assertIsNone(move.params['displaced_from'])
+
+    def test_a_displacement_records_the_node_it_left(self):
+        self._run([_hold_row(HOLD1, CLAIM1, NODE3, cpus=4096,
+                             memory_mb=4, disk_gb=4)])
+        [move] = self._hold_moves()
+        self.assertIsNone(move.params['node_uuid'])
+        self.assertEqual(NODE3, move.params['displaced_from'])
 
     def test_the_move_is_guarded_on_the_node_and_on_being_unconsumed(self):
         # The read says these rows are unconsumed and on the departing
@@ -2189,6 +2290,10 @@ class ReconcileReplyRoundTripTestCase(base.ShakenFistTestCase):
             'hold': str(HOLD2), 'claim': str(CLAIM1), 'namespace': 'ns1',
             'cpus': 8, 'memory_mb': 8192, 'disk_gb': 80,
             'left_node': str(NODE3), 'node': '',
+        }],
+        'overbooked_nodes': [{
+            'node_uuid': str(NODE1),
+            'dimensions': ['cpus', 'memory_mb', 'disk_gb'],
         }],
     }
 

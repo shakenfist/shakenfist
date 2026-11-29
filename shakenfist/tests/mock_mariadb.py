@@ -980,6 +980,13 @@ class MockMariaDB():
         self.test_obj.addCleanup(
             self.mariadb_get_consumable_claim_holds.stop)
 
+        self.mariadb_get_displaced_claim_holds = mock.patch(
+            'shakenfist.mariadb.get_displaced_claim_holds',
+            side_effect=self._mariadb_get_displaced_claim_holds)
+        self.mariadb_get_displaced_claim_holds.start()
+        self.test_obj.addCleanup(
+            self.mariadb_get_displaced_claim_holds.stop)
+
         self.mariadb_release_claim_holds = mock.patch(
             'shakenfist.mariadb.release_claim_holds',
             side_effect=self._mariadb_release_claim_holds)
@@ -3212,10 +3219,12 @@ class MockMariaDB():
     def _hold_row(self, row):
         """One hold row in the shape mariadb's hold reads return.
 
-        ``node_uuid`` and ``instance_uuid`` are the empty string rather
-        than None when the column is NULL, which is how this tier's wire
-        surface spells an absent uuid: an empty node is a hold booked on
-        nothing, and an empty instance is a hold nothing has consumed.
+        ``node_uuid``, ``displaced_from`` and ``instance_uuid`` are the
+        empty string rather than None when the column is NULL, which is
+        how this tier's wire surface spells an absent uuid: an empty
+        node is a hold booked on nothing, an empty displaced_from is a
+        booking which is on a node, and an empty instance is a hold
+        nothing has consumed.
         """
         return {
             'uuid': row['uuid'],
@@ -3225,6 +3234,7 @@ class MockMariaDB():
             'memory_mb': row['memory_mb'],
             'disk_gb': row['disk_gb'],
             'node_uuid': row['node_uuid'],
+            'displaced_from': row.get('displaced_from', ''),
             'instance_uuid': row['instance_uuid'],
             'created_at': row['created_at'],
             'updated_at': row['updated_at'],
@@ -3406,6 +3416,10 @@ class MockMariaDB():
                 'memory_mb': int(shape['memory_mb']),
                 'disk_gb': int(shape['disk_gb']),
                 'node_uuid': str(shape['node_uuid']),
+                # A fresh booking is on a node, so it has no node it
+                # left; the real INSERT leaves the column NULL for the
+                # same reason.
+                'displaced_from': '',
                 'instance_uuid': '',
                 'created_at': now,
                 'updated_at': now,
@@ -3464,6 +3478,28 @@ class MockMariaDB():
         return [self._hold_row(row) for row in sorted(
             rows, key=lambda r: (r['memory_mb'], r['cpus'], r['disk_gb'],
                                  r['created_at'], r['uuid']))]
+
+    def _mariadb_get_displaced_claim_holds(self):
+        """Mock implementation of mariadb.get_displaced_claim_holds()
+
+        Every booking charged to no node, oldest first, in the shape
+        the reconcile pass reports a displacement in -- built by the
+        real mariadb._relocated_hold_reply(), so a key added to that
+        shape reaches this mock without anything here being edited.
+        Both node fields are empty: a displaced row records neither.
+
+        A stored row's absent node is the empty string, which is how
+        this mock spells a NULL column, so that is what is filtered on
+        here where the real read asks for NULL. The real read raises on
+        a failed read rather than reading as empty; a test which wants
+        that sets a side effect on this patch.
+        """
+        rows = [row for row in self.namespace_claim_holds.values()
+                if not row['node_uuid']]
+        return [
+            mariadb._relocated_hold_reply(self._hold_row(row), None, None)
+            for row in sorted(rows, key=lambda r: (r['created_at'],
+                                                   r['uuid']))]
 
     def _mariadb_release_claim_holds(self, claim_uuid, hold_uuids=None,
                                      all_holds=False):

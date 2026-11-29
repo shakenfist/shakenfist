@@ -476,6 +476,13 @@ class DatabaseServiceStub:
     the create before it chooses a node. A read rather than part of
     the admission, because the admission is told which node to charge.
     """
+    GetDisplacedNamespaceClaimHolds: _grpc.UnaryUnaryMultiCallable[_database_pb2.GetDisplacedNamespaceClaimHoldsRequest, _database_pb2.GetDisplacedNamespaceClaimHoldsReply]
+    """Every booking currently charged to no node, cluster wide, for the
+    resources summary to publish. Standing state rather than a pass's
+    outcome, so it is asked of the table rather than read out of a
+    reconcile reply: a displaced booking stays displaced until its
+    holder books again.
+    """
     ReleaseNamespaceClaimHolds: _grpc.UnaryUnaryMultiCallable[_database_pb2.ReleaseNamespaceClaimHoldsRequest, _database_pb2.ReleaseNamespaceClaimHoldsReply]
 
 @_typing.type_check_only
@@ -925,6 +932,13 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     """Which of a namespace's bookings a create could draw on, asked by
     the create before it chooses a node. A read rather than part of
     the admission, because the admission is told which node to charge.
+    """
+    GetDisplacedNamespaceClaimHolds: _aio.UnaryUnaryMultiCallable[_database_pb2.GetDisplacedNamespaceClaimHoldsRequest, _database_pb2.GetDisplacedNamespaceClaimHoldsReply]  # type: ignore[assignment]
+    """Every booking currently charged to no node, cluster wide, for the
+    resources summary to publish. Standing state rather than a pass's
+    outcome, so it is asked of the table rather than read out of a
+    reconcile reply: a displaced booking stays displaced until its
+    holder books again.
     """
     ReleaseNamespaceClaimHolds: _aio.UnaryUnaryMultiCallable[_database_pb2.ReleaseNamespaceClaimHoldsRequest, _database_pb2.ReleaseNamespaceClaimHoldsReply]  # type: ignore[assignment]
 
@@ -2824,6 +2838,19 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         """Which of a namespace's bookings a create could draw on, asked by
         the create before it chooses a node. A read rather than part of
         the admission, because the admission is told which node to charge.
+        """
+
+    @_abc_1.abstractmethod
+    def GetDisplacedNamespaceClaimHolds(
+        self,
+        request: _database_pb2.GetDisplacedNamespaceClaimHoldsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.GetDisplacedNamespaceClaimHoldsReply, _abc.Awaitable[_database_pb2.GetDisplacedNamespaceClaimHoldsReply]]:
+        """Every booking currently charged to no node, cluster wide, for the
+        resources summary to publish. Standing state rather than a pass's
+        outcome, so it is asked of the table rather than read out of a
+        reconcile reply: a displaced booking stays displaced until its
+        holder books again.
         """
 
     @_abc_1.abstractmethod
