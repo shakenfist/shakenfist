@@ -14,8 +14,11 @@ from uuid import UUID
 
 from sqlalchemy.exc import OperationalError
 
+import grpc
+
 from shakenfist import exceptions
 from shakenfist import mariadb
+from shakenfist.protos import database_pb2
 from shakenfist.config import BaseSettings
 from shakenfist.tests import base
 
@@ -28,6 +31,14 @@ class FakeConfig(BaseSettings):
 
 
 fake_config = FakeConfig()
+
+
+class FakeRpcError(grpc.RpcError):
+    def __init__(self, code):
+        self._code = code
+
+    def code(self):
+        return self._code
 
 
 def _make_mock_engine():
@@ -850,3 +861,134 @@ class ClaimCoalescibleSiblingsTestCase(base.ShakenFistTestCase):
             '99999999-9999-4999-8999-999999999999')
 
         self.assertEqual([], result)
+
+
+class WorkQueueListUnclaimedTestCase(base.ShakenFistTestCase):
+    """Tests for _direct_work_queue_list_unclaimed().
+
+    The query behind the report of a queue nothing is draining
+    (#3493). What matters about it is that it selects on the absence
+    of a claim rather than on a stale one, that it is bounded, and
+    that it can say there were more rows than it returned without
+    counting the table.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.config = mock.patch('shakenfist.mariadb.config', fake_config)
+        self.config.start()
+        self.addCleanup(self.config.stop)
+
+    def _rows(self, count, start=1):
+        out = []
+        for i in range(count):
+            row = mock.Mock()
+            row.id = start + i
+            row.queue_name = 'a-queue'
+            row.scheduled_at = 1000.0 + i
+            row.payload = {'task': f'task-{i}'}
+            row.age_seconds = 900.0 - i
+            out.append(row)
+        return out
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def _call(self, rows, mock_get_engine, limit=20):
+        mock_engine, mock_conn = _make_mock_engine()
+        mock_conn.execute.return_value.fetchall.return_value = rows
+        mock_get_engine.return_value = mock_engine
+        result = mariadb._direct_work_queue_list_unclaimed(300.0, limit)
+        return result, mock_conn
+
+    def test_a_short_page_reports_no_more(self):
+        (rows, more), _ = self._call(self._rows(2))
+
+        self.assertEqual(
+            [{'id': 1, 'queue_name': 'a-queue', 'scheduled_at': 1000.0,
+              'age_seconds': 900.0, 'payload': {'task': 'task-0'}},
+             {'id': 2, 'queue_name': 'a-queue', 'scheduled_at': 1001.0,
+              'age_seconds': 899.0, 'payload': {'task': 'task-1'}}],
+            rows)
+        self.assertFalse(more)
+
+    def test_a_full_page_reports_more_and_is_truncated(self):
+        # The query asks for one row past the page, which is how the
+        # reply says there are more without a COUNT(*) over the table.
+        (rows, more), _ = self._call(self._rows(4), limit=3)
+
+        self.assertEqual(3, len(rows))
+        self.assertTrue(more)
+
+    def test_a_zero_limit_asks_the_database_nothing(self):
+        self.assertEqual(
+            ([], False),
+            mariadb._direct_work_queue_list_unclaimed(300.0, 0))
+
+    def test_the_query_asks_for_one_row_past_the_page(self):
+        # Which is how the reply says there are more rows without a
+        # COUNT(*) over the table: an unbounded count in a periodic
+        # loop is what stalled the database tier's own watchdog.
+        _, mock_conn = self._call([])
+
+        compiled = str(mock_conn.execute.call_args[0][0].compile(
+            compile_kwargs={'literal_binds': True}))
+        self.assertIn('LIMIT 21', compiled)
+
+    def test_the_query_selects_rows_with_no_claim_at_all(self):
+        _, mock_conn = self._call([])
+
+        compiled = str(mock_conn.execute.call_args[0][0].compile(
+            compile_kwargs={'literal_binds': True}))
+        # The absence of a claim, not a stale one: the stuck-row
+        # reaper's query is the one which tests claimed_at IS NOT NULL.
+        self.assertIn('claimed_at IS NULL', compiled)
+        self.assertIn('ORDER BY work_queue.scheduled_at ASC', compiled)
+        # One past the page.
+        self.assertIn('LIMIT 21', compiled)
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_a_database_error_reports_nothing(self, mock_get_engine):
+        mock_engine, mock_conn = _make_mock_engine()
+        mock_conn.execute.side_effect = OperationalError(
+            'SELECT 1', {}, Exception('boom'))
+        mock_get_engine.return_value = mock_engine
+
+        # A reporting pass which runs again a minute later has no
+        # business raising into the cluster daemon's task loop.
+        self.assertEqual(
+            ([], False),
+            mariadb._direct_work_queue_list_unclaimed(300.0, 20))
+
+
+class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
+    def test_the_page_and_the_more_flag_cross_the_wire(self):
+        reply = database_pb2.ListUnclaimedWorkQueueRowsReply(
+            rows=[database_pb2.UnclaimedWorkQueueRow(
+                id=42, queue_name='a-queue', scheduled_at=1000.0,
+                age_seconds=900.0,
+                payload_json='{"operation_type": "artifact_op"}')],
+            more_available=True)
+
+        with mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           return_value=reply):
+            rows, more = mariadb._grpc_work_queue_list_unclaimed(300.0, 20)
+
+        self.assertEqual(
+            [{'id': 42, 'queue_name': 'a-queue', 'scheduled_at': 1000.0,
+              'age_seconds': 900.0,
+              'payload': {'operation_type': 'artifact_op'}}],
+            rows)
+        self.assertTrue(more)
+
+    def test_an_sf_database_which_cannot_answer_reports_nothing(self):
+        # Including one too old to implement the call, which answers
+        # UNIMPLEMENTED. Saying nothing is the right answer for a
+        # reporting pass mid-upgrade; raising would stop the cluster
+        # daemon's task loop.
+        with mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           side_effect=FakeRpcError(
+                               grpc.StatusCode.UNIMPLEMENTED)):
+            self.assertEqual(
+                ([], False),
+                mariadb._grpc_work_queue_list_unclaimed(300.0, 20))

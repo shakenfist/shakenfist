@@ -13,6 +13,7 @@ service DatabaseService {
   rpc RestartQueue (RestartQueueRequest) returns (StatusReply) {}
   rpc RestartQueueClaimsBy (RestartQueueClaimsByRequest) returns (StatusReply) {}
   rpc ListStuckWorkQueueRows (ListStuckWorkQueueRowsRequest) returns (ListStuckWorkQueueRowsReply) {}
+  rpc ListUnclaimedWorkQueueRows (ListUnclaimedWorkQueueRowsRequest) returns (ListUnclaimedWorkQueueRowsReply) {}
   rpc ClearWorkQueueClaim (ClearWorkQueueClaimRequest) returns (StatusReply) {}
   rpc DeleteWorkQueueRow (DeleteWorkQueueRowRequest) returns (StatusReply) {}
   rpc ListOrphanedClusterOperations (ListOrphanedClusterOperationsRequest) returns (ListOrphanedClusterOperationsReply) {}
@@ -575,6 +576,33 @@ message StuckWorkQueueRow {
 
 message ListStuckWorkQueueRowsReply {
   repeated StuckWorkQueueRow rows = 1;
+}
+
+message ListUnclaimedWorkQueueRowsRequest {
+  // Seconds a row may be eligible and unclaimed before it is reported.
+  double threshold_seconds = 1;
+  // Maximum rows to return. The reply is a page rather than everything
+  // over the threshold, because a backlog is exactly when this call is
+  // made and an unbounded reply is how DatabaseService replies have
+  // crossed the gRPC message limit before (issue 3638).
+  int32 limit = 2;
+}
+
+message UnclaimedWorkQueueRow {
+  int64 id = 1;
+  string queue_name = 2;
+  // When the row became eligible, and how long ago that was. The age
+  // is computed by the server so that it is one clock's arithmetic:
+  // the caller is another node, and the two need not agree.
+  double scheduled_at = 3;
+  double age_seconds = 4;
+  string payload_json = 5;
+}
+
+message ListUnclaimedWorkQueueRowsReply {
+  repeated UnclaimedWorkQueueRow rows = 1;
+  // True when the threshold matched more rows than the page holds.
+  bool more_available = 2;
 }
 
 message ClearWorkQueueClaimRequest {

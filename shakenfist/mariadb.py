@@ -25046,6 +25046,38 @@ def _grpc_work_queue_list_stuck(
         return []
 
 
+def _grpc_work_queue_list_unclaimed(
+        threshold_seconds: float,
+        limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """List unclaimed work_queue rows via the database microservice."""
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.ListUnclaimedWorkQueueRowsRequest(
+            threshold_seconds=threshold_seconds, limit=limit)
+        reply = _grpc_call(stub.ListUnclaimedWorkQueueRows, request)
+        return [
+            {
+                'id': int(row.id),
+                'queue_name': row.queue_name,
+                'scheduled_at': float(row.scheduled_at),
+                'age_seconds': float(row.age_seconds),
+                'payload': (
+                    json.loads(row.payload_json)
+                    if row.payload_json else {}),
+            }
+            for row in reply.rows
+        ], bool(reply.more_available)
+    except grpc.RpcError as e:
+        # An sf-database too old to implement this answers UNIMPLEMENTED,
+        # which reads here as "nothing to report". That is the right
+        # answer for a reporting pass during a rolling upgrade: it runs
+        # again a minute later, and saying nothing is better than
+        # stopping the cluster daemon's task loop.
+        LOG.warning(
+            f'gRPC ListUnclaimedWorkQueueRows failed: {e}')
+        return [], False
+
+
 def _grpc_work_queue_clear_claim(row_id: int) -> bool:
     """Clear a stuck claim via the database microservice."""
     try:
@@ -25900,6 +25932,73 @@ def _direct_work_queue_list_stuck(
         LOG.warning(
             f'MariaDB list_stuck query failed for work_queue: {e}')
         return []
+
+
+def _direct_work_queue_list_unclaimed(
+        threshold_seconds: float,
+        limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Rows which have been eligible and unclaimed for too long.
+
+    The companion to ``_direct_work_queue_list_stuck``, which sees
+    only rows whose *claim* has gone stale. A row nobody has claimed
+    at all has no claim to go stale, so nothing looked at it: an
+    enqueued task which is never picked up produced no event, no
+    metric and no log line, and presented to the caller as a
+    client-side timeout with the operation's last event being its own
+    creation (issue 3493).
+
+    Returns ``(rows, more_available)``. Each dict carries id,
+    queue_name, scheduled_at, age_seconds and payload, oldest first.
+    The age is computed in SQL so that it is one clock's arithmetic.
+
+    The page is bounded because a backlog is exactly when this is
+    called: an unbounded reply is how two DatabaseService replies have
+    already crossed the gRPC message limit in production (#3638), and
+    the caller only reports what it reads.
+    """
+    if limit <= 0:
+        return [], False
+
+    engine = _get_engine()
+    table = _get_work_queue_table()
+
+    try:
+        with engine.connect() as conn:
+            now_expr = sa.func.unix_timestamp(sa.func.now(6))
+            age = (now_expr - table.c.scheduled_at).label('age_seconds')
+            stmt = (
+                sa.select(
+                    table.c.id,
+                    table.c.queue_name,
+                    table.c.scheduled_at,
+                    table.c.payload,
+                    age,
+                )
+                .where(table.c.claimed_at.is_(None))
+                .where(table.c.scheduled_at <= now_expr - threshold_seconds)
+                .order_by(table.c.scheduled_at.asc())
+                # One row past the page, which is how the reply says
+                # there are more without a COUNT(*) over the table --
+                # an unbounded count in a periodic loop is what put the
+                # database tier's own watchdog into a stall.
+                .limit(limit + 1)
+            )
+            rows = conn.execute(stmt).fetchall()
+            more_available = len(rows) > limit
+            return [
+                {
+                    'id': int(r.id),
+                    'queue_name': r.queue_name,
+                    'scheduled_at': float(r.scheduled_at),
+                    'age_seconds': float(r.age_seconds),
+                    'payload': dict(r.payload or {}),
+                }
+                for r in rows[:limit]
+            ], more_available
+    except OperationalError as e:
+        LOG.warning(
+            f'MariaDB list_unclaimed query failed for work_queue: {e}')
+        return [], False
 
 
 def _direct_work_queue_clear_claim(row_id: int) -> bool:
@@ -27558,6 +27657,21 @@ def list_stuck_work_queue_rows(
     if _use_database_service():
         return _grpc_work_queue_list_stuck(threshold_seconds, strict=strict)
     return _direct_work_queue_list_stuck(threshold_seconds)
+
+
+def list_unclaimed_work_queue_rows(
+        threshold_seconds: float,
+        limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Return rows eligible and unclaimed for longer than the threshold.
+
+    Returns ``(rows, more_available)``, oldest first, at most ``limit``
+    rows. Used by the cluster daemon to report a queue nothing is
+    draining. A failed call reports no rows, which suits that caller:
+    it runs again a minute later.
+    """
+    if _use_database_service():
+        return _grpc_work_queue_list_unclaimed(threshold_seconds, limit)
+    return _direct_work_queue_list_unclaimed(threshold_seconds, limit)
 
 
 def clear_work_queue_claim(row_id: int) -> bool:

@@ -39,6 +39,7 @@ class DatabaseServiceStub:
     RestartQueue: _grpc.UnaryUnaryMultiCallable[_database_pb2.RestartQueueRequest, _database_pb2.StatusReply]
     RestartQueueClaimsBy: _grpc.UnaryUnaryMultiCallable[_database_pb2.RestartQueueClaimsByRequest, _database_pb2.StatusReply]
     ListStuckWorkQueueRows: _grpc.UnaryUnaryMultiCallable[_database_pb2.ListStuckWorkQueueRowsRequest, _database_pb2.ListStuckWorkQueueRowsReply]
+    ListUnclaimedWorkQueueRows: _grpc.UnaryUnaryMultiCallable[_database_pb2.ListUnclaimedWorkQueueRowsRequest, _database_pb2.ListUnclaimedWorkQueueRowsReply]
     ClearWorkQueueClaim: _grpc.UnaryUnaryMultiCallable[_database_pb2.ClearWorkQueueClaimRequest, _database_pb2.StatusReply]
     DeleteWorkQueueRow: _grpc.UnaryUnaryMultiCallable[_database_pb2.DeleteWorkQueueRowRequest, _database_pb2.StatusReply]
     ListOrphanedClusterOperations: _grpc.UnaryUnaryMultiCallable[_database_pb2.ListOrphanedClusterOperationsRequest, _database_pb2.ListOrphanedClusterOperationsReply]
@@ -496,6 +497,7 @@ class DatabaseServiceAsyncStub(DatabaseServiceStub):
     RestartQueue: _aio.UnaryUnaryMultiCallable[_database_pb2.RestartQueueRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     RestartQueueClaimsBy: _aio.UnaryUnaryMultiCallable[_database_pb2.RestartQueueClaimsByRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     ListStuckWorkQueueRows: _aio.UnaryUnaryMultiCallable[_database_pb2.ListStuckWorkQueueRowsRequest, _database_pb2.ListStuckWorkQueueRowsReply]  # type: ignore[assignment]
+    ListUnclaimedWorkQueueRows: _aio.UnaryUnaryMultiCallable[_database_pb2.ListUnclaimedWorkQueueRowsRequest, _database_pb2.ListUnclaimedWorkQueueRowsReply]  # type: ignore[assignment]
     ClearWorkQueueClaim: _aio.UnaryUnaryMultiCallable[_database_pb2.ClearWorkQueueClaimRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     DeleteWorkQueueRow: _aio.UnaryUnaryMultiCallable[_database_pb2.DeleteWorkQueueRowRequest, _database_pb2.StatusReply]  # type: ignore[assignment]
     ListOrphanedClusterOperations: _aio.UnaryUnaryMultiCallable[_database_pb2.ListOrphanedClusterOperationsRequest, _database_pb2.ListOrphanedClusterOperationsReply]  # type: ignore[assignment]
@@ -992,6 +994,13 @@ class DatabaseServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _database_pb2.ListStuckWorkQueueRowsRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_database_pb2.ListStuckWorkQueueRowsReply, _abc.Awaitable[_database_pb2.ListStuckWorkQueueRowsReply]]: ...
+
+    @_abc_1.abstractmethod
+    def ListUnclaimedWorkQueueRows(
+        self,
+        request: _database_pb2.ListUnclaimedWorkQueueRowsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_database_pb2.ListUnclaimedWorkQueueRowsReply, _abc.Awaitable[_database_pb2.ListUnclaimedWorkQueueRowsReply]]: ...
 
     @_abc_1.abstractmethod
     def ClearWorkQueueClaim(

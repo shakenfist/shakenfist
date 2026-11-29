@@ -1300,6 +1300,12 @@ class Monitor(daemon.Daemon):
             scheduled_tasks.log_cluster_queue_lengths)
         schedule.every(1).minutes.do(
             scheduled_tasks.reap_stuck_cluster_operation_jobs)
+        # Its own period is what the pass uses to decide which rows
+        # crossed the threshold since the last one, so it is read from
+        # there rather than written twice.
+        schedule.every(
+            scheduled_tasks.UNCLAIMED_REPORT_INTERVAL).seconds.do(
+                scheduled_tasks.report_unclaimed_cluster_operation_jobs)
         schedule.every(5).minutes.do(
             scheduled_tasks.per_blob_checks)
         schedule.every(5).minutes.do(

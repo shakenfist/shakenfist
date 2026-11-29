@@ -199,6 +199,26 @@ REAPER_ORPHANED = Counter(
     'cluster_op_reaper_orphaned_total',
     'Cluster operations errored because no work_queue row '
     'referenced them.')
+UNCLAIMED_SEEN = Counter(
+    'cluster_op_unclaimed_total',
+    'Cluster operation work items first seen eligible and unclaimed '
+    'for longer than CLUSTER_OP_UNCLAIMED_THRESHOLD.')
+UNCLAIMED_OLDEST = Gauge(
+    'cluster_op_unclaimed_oldest_age_seconds',
+    'How long the oldest eligible, unclaimed cluster operation work '
+    'item has been waiting, or zero when none is past the threshold.')
+
+# How often report_unclaimed_cluster_operation_jobs() runs. The
+# registration in daemons/cluster/main.py reads this rather than
+# repeating the number, because the pass uses its own period to decide
+# which rows crossed the threshold since the last one.
+UNCLAIMED_REPORT_INTERVAL = 60
+
+# At most this many rows are read, and so at most this many events are
+# written, per pass. A queue which nothing is draining is exactly where
+# an unbounded read and a per-row event would hurt, and the aggregate
+# is in the log line and the gauge whatever the page holds.
+UNCLAIMED_REPORT_LIMIT = 20
 
 # Every sweep in this module shares a failure mode: silence. A pass
 # that cannot read its work list does nothing, and nothing else ever
@@ -809,6 +829,101 @@ def log_cluster_queue_lengths():
 
     for queuename in get_general_background_node_queues():
         _log_and_update_metrics_for_queue(queuename, 'Cluster background')
+
+
+@util_general.recorded_method
+def report_unclaimed_cluster_operation_jobs():
+    """Say so when nothing is draining a queue.
+
+    The reaper next door walks rows whose *claim* has gone stale. A row
+    nobody has claimed has no claim to go stale, so until this pass
+    existed nothing looked at it: an enqueued task which was never
+    picked up emitted no event, no metric and no log line. It presented
+    to the client as a timeout, and to anyone reading the object's
+    history as an operation whose last event was its own creation --
+    which is how issue 3493 was reported, an image_fetch which never
+    executed and an artifact stuck in ``initial`` with no events.
+
+    This reports; it does not repair. What to do about a queue nothing
+    is draining depends on why, and clearing a claim is not available
+    here because there is no claim.
+
+    An event is written for each row which crossed the threshold since
+    the previous pass -- an age between the threshold and the threshold
+    plus this pass's own period -- so a row is evented about once
+    rather than on every pass for as long as it sits there, which is
+    how a 15 minute loop over 4,151 rows became two thirds of a
+    cluster's events once before. The imprecision that buys is worth
+    naming: a pass which does not run on time, or a cluster daemon
+    which was re-elected elsewhere, can leave a row unevented, and the
+    oldest-first page can crowd out a newly crossed row during a
+    backlog. The gauge and the log line are the complete statement;
+    the events are the convenience.
+    """
+    threshold = config.CLUSTER_OP_UNCLAIMED_THRESHOLD
+    if threshold <= 0:
+        return
+
+    rows, more_available = mariadb.list_unclaimed_work_queue_rows(
+        threshold, UNCLAIMED_REPORT_LIMIT)
+    if not rows:
+        UNCLAIMED_OLDEST.set(0)
+        return
+
+    # Oldest first, so the head of the page is the true oldest.
+    UNCLAIMED_OLDEST.set(rows[0]['age_seconds'])
+    LOG.with_fields({
+        'rows': len(rows),
+        'more_available': more_available,
+        'threshold': threshold,
+        'oldest_age': rows[0]['age_seconds'],
+        'queues': sorted({row['queue_name'] for row in rows}),
+    }).warning('Work items are eligible but unclaimed: nothing is '
+               'draining these queues')
+
+    for row in rows:
+        age = row['age_seconds']
+        if age >= threshold + UNCLAIMED_REPORT_INTERVAL:
+            # Reported on the pass which first saw it cross.
+            continue
+
+        UNCLAIMED_SEEN.inc()
+        payload = row.get('payload') or {}
+        op_type = payload.get('operation_type')
+        op_uuid = payload.get('operation_uuid')
+        fields = {
+            'row_id': row['id'],
+            'queue_name': row['queue_name'],
+            'age_seconds': age,
+            'threshold': threshold,
+            'operation_type': op_type,
+            'operation_uuid': op_uuid,
+        }
+        LOG.with_fields(fields).warning(
+            'Work item has not been claimed by any worker')
+
+        if not op_type or not op_uuid:
+            continue
+        try:
+            cls = get_object_class(op_type)
+        except KeyError:
+            continue
+        op = cls.from_db(op_uuid, suppress_failure_audit=True)
+        if op is None:
+            continue
+
+        # Against the operation and everything it targets: the
+        # operation is swept once it goes terminal, and the artifact or
+        # instance a client is awaiting is where this will be looked
+        # for.
+        eventlog.add_event_multi(
+            EVENT_TYPE_AUDIT, op.event_references(),
+            'work item has not been claimed by any worker',
+            extra={
+                'queue_name': row['queue_name'],
+                'age_seconds': age,
+                'threshold': threshold,
+            })
 
 
 @util_general.recorded_method

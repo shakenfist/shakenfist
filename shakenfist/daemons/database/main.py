@@ -248,6 +248,35 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 'database RestartQueueClaimsBy failed', e)
             return database_pb2.StatusReply(success=False, error=_rpc_error('RestartQueueClaimsBy'))
 
+    def ListUnclaimedWorkQueueRows(
+        self,
+        request: database_pb2.ListUnclaimedWorkQueueRowsRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.ListUnclaimedWorkQueueRowsReply:
+        """List work_queue rows eligible and unclaimed for too long."""
+        try:
+            self.monitor.counters['list_unclaimed_work_queue_rows'].inc()
+            rows, more_available = (
+                mariadb._direct_work_queue_list_unclaimed(
+                    request.threshold_seconds, request.limit))
+            return database_pb2.ListUnclaimedWorkQueueRowsReply(
+                rows=[
+                    database_pb2.UnclaimedWorkQueueRow(
+                        id=row['id'],
+                        queue_name=row['queue_name'],
+                        scheduled_at=row['scheduled_at'],
+                        age_seconds=row['age_seconds'],
+                        payload_json=util_json.json_dump(row['payload']),
+                    )
+                    for row in rows
+                ],
+                more_available=more_available,
+            )
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database ListUnclaimedWorkQueueRows failed', e)
+            return database_pb2.ListUnclaimedWorkQueueRowsReply(rows=[])
+
     def ListStuckWorkQueueRows(
         self,
         request: database_pb2.ListStuckWorkQueueRowsRequest,
@@ -7083,6 +7112,7 @@ class Monitor(daemon.WorkerPoolDaemon):
             'enqueue', 'dequeue', 'resolve', 'get_queue_length',
             'restart_queue', 'restart_queue_claims_by',
             'list_stuck_work_queue_rows',
+            'list_unclaimed_work_queue_rows',
             'clear_work_queue_claim', 'delete_work_queue_row',
             'list_orphaned_cluster_operations',
             'claim_coalescible_siblings_v2',

@@ -1150,6 +1150,17 @@ class SFConfig(BaseSettings):
             'have exceeded CLUSTER_OP_MAX_ATTEMPTS claims.'
         )
     )
+    CLUSTER_OP_UNCLAIMED_THRESHOLD: int = Field(
+        300,
+        description=(
+            'Seconds a cluster operation work queue row may sit '
+            'eligible and unclaimed before the cluster daemon reports '
+            'it. A row nobody claims is not stuck in the sense '
+            'CLUSTER_OP_STUCK_THRESHOLD means -- it has no claim to go '
+            'stale -- so nothing else notices it. Reporting only: the '
+            'row is not touched. Set to 0 to disable.'
+        )
+    )
     CLUSTER_OP_MAX_ATTEMPTS: int = Field(
         5,
         description=(

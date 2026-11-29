@@ -16,6 +16,7 @@ either ran the operation concurrently or resolved its row and stranded
 it until the reaper's orphan pass 30 minutes later.
 """
 
+import json
 from unittest import mock
 
 from shakenfist.daemons.database import main as daemons_database_main
@@ -60,6 +61,49 @@ class DequeueWorkerAttributionTestCase(base.ShakenFistTestCase):
 
         mock_dequeue.assert_called_once_with(
             ['any-clusteroperation-user_facing'], 'sf-database-1', 1)
+
+
+class ListUnclaimedWorkQueueRowsTestCase(base.ShakenFistTestCase):
+    """The reply which says a queue is not being drained (#3493)."""
+
+    def setUp(self):
+        super().setUp()
+        self.servicer = daemons_database_main.DatabaseService(
+            mock.MagicMock())
+
+    @mock.patch('shakenfist.mariadb._direct_work_queue_list_unclaimed')
+    def test_the_page_and_the_more_flag_are_answered(self, mock_list):
+        mock_list.return_value = ([
+            {'id': 42, 'queue_name': 'a-queue', 'scheduled_at': 1000.0,
+             'age_seconds': 900.0,
+             'payload': {'operation_type': 'artifact_op'}},
+        ], True)
+
+        reply = self.servicer.ListUnclaimedWorkQueueRows(
+            database_pb2.ListUnclaimedWorkQueueRowsRequest(
+                threshold_seconds=300.0, limit=20),
+            mock.MagicMock())
+
+        mock_list.assert_called_once_with(300.0, 20)
+        self.assertTrue(reply.more_available)
+        self.assertEqual(1, len(reply.rows))
+        row = reply.rows[0]
+        self.assertEqual(42, row.id)
+        self.assertEqual(900.0, row.age_seconds)
+        self.assertEqual({'operation_type': 'artifact_op'},
+                         json.loads(row.payload_json))
+
+    @mock.patch('shakenfist.mariadb._direct_work_queue_list_unclaimed')
+    def test_a_failure_answers_an_empty_page(self, mock_list):
+        mock_list.side_effect = Exception('boom')
+
+        reply = self.servicer.ListUnclaimedWorkQueueRows(
+            database_pb2.ListUnclaimedWorkQueueRowsRequest(
+                threshold_seconds=300.0, limit=20),
+            mock.MagicMock())
+
+        self.assertEqual([], list(reply.rows))
+        self.assertFalse(reply.more_available)
 
 
 class RestartQueueScopeTestCase(base.ShakenFistTestCase):

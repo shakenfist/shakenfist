@@ -359,3 +359,169 @@ class StuckJobReaperTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             BaseClusterOperation.STATE_ERROR,
             mock_op.enter_error_state.call_args[0][0])
+
+
+class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
+    """The pass which says when nothing is draining a queue.
+
+    The reaper above sees rows whose claim has gone stale. A row nobody
+    has claimed has no claim to go stale, so until this pass existed an
+    enqueued task which was never picked up produced no event, no
+    metric and no log line -- the shape issue 3493 reported.
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        self.mock_mariadb = MockMariaDB(self, node_count=1)
+        self.mock_mariadb.setup()
+
+        for p in [mock.patch.object(
+                config, 'CLUSTER_OP_UNCLAIMED_THRESHOLD', 300)]:
+            p.start()
+            self.addCleanup(p.stop)
+
+        self.seen_start = _counter_value('cluster_op_unclaimed_total')
+
+        self.events = mock.patch.object(
+            scheduled_tasks.eventlog, 'add_event_multi')
+        self.mock_events = self.events.start()
+        self.addCleanup(self.events.stop)
+
+    def _seen_delta(self):
+        return _counter_value('cluster_op_unclaimed_total') - self.seen_start
+
+    def _gauge(self):
+        return REGISTRY.get_sample_value(
+            'cluster_op_unclaimed_oldest_age_seconds') or 0.0
+
+    def _add_row(self, row_id, age, payload=None, claimed=False):
+        now = time.time()
+        self.mock_mariadb.work_queue_store.append({
+            'id': row_id,
+            'queue_name': 'a-queue',
+            'scheduled_at': now - age,
+            'claimed_at': now - 1.0 if claimed else None,
+            'claimed_by': 'worker-a' if claimed else None,
+            'attempts': 1 if claimed else 0,
+            'payload': payload or {},
+            'created_at': now - age,
+        })
+
+    def _run(self):
+        with mock.patch.object(scheduled_tasks, 'LOG') as mock_log:
+            scheduled_tasks.report_unclaimed_cluster_operation_jobs()
+        return mock_log
+
+    def test_nothing_unclaimed_is_a_noop(self):
+        self._add_row(1, age=9999.0, claimed=True)
+
+        self._run()
+
+        self.assertEqual(0, self._seen_delta())
+        self.assertEqual(0, self._gauge())
+        self.mock_events.assert_not_called()
+
+    def test_a_row_within_the_threshold_is_left_alone(self):
+        self._add_row(1, age=10.0)
+
+        self._run()
+
+        self.assertEqual(0, self._seen_delta())
+        self.assertEqual(0, self._gauge())
+        self.mock_events.assert_not_called()
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_a_row_which_just_crossed_is_evented(self, mock_get_class):
+        op = mock.MagicMock()
+        op.event_references.return_value = [
+            ('artifact_op', 'op-uuid'), ('artifact', 'artifact-uuid')]
+        mock_get_class.return_value.from_db.return_value = op
+        self._add_row(1, age=301.0, payload={
+            'operation_type': 'artifact_op',
+            'operation_uuid': 'op-uuid',
+        })
+
+        self._run()
+
+        self.assertEqual(1, self._seen_delta())
+        self.assertGreater(self._gauge(), 300)
+        # Against the operation and the artifact a client is waiting
+        # on, which is where issue 3493's reporter went looking and
+        # found nothing.
+        references = self.mock_events.call_args[0][1]
+        self.assertEqual(
+            [('artifact_op', 'op-uuid'), ('artifact', 'artifact-uuid')],
+            references)
+        self.assertIn('not been claimed', self.mock_events.call_args[0][2])
+        extra = self.mock_events.call_args[1]['extra']
+        self.assertEqual('a-queue', extra['queue_name'])
+        self.assertEqual(300, extra['threshold'])
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_a_row_past_the_window_is_not_evented_again(self, mock_get_class):
+        # One event per row, not one per pass: a periodic re-event of
+        # every row in a backlog is how a 15 minute loop over 4,151
+        # rows became two thirds of a cluster's events.
+        mock_get_class.return_value.from_db.return_value = mock.MagicMock()
+        self._add_row(1, age=5000.0, payload={
+            'operation_type': 'artifact_op',
+            'operation_uuid': 'op-uuid',
+        })
+
+        self._run()
+
+        self.assertEqual(0, self._seen_delta())
+        self.mock_events.assert_not_called()
+        # But the queue's state is still reported.
+        self.assertGreater(self._gauge(), 4999)
+
+    def test_the_gauge_returns_to_zero_once_the_queue_drains(self):
+        # A gauge which is only ever set upwards alarms forever after
+        # one backlog, so the pass has to write the zero as well as the
+        # number.
+        self._add_row(1, age=5000.0)
+        self._run()
+        self.assertGreater(self._gauge(), 4999)
+
+        self.mock_mariadb.work_queue_store.clear()
+        self._run()
+
+        self.assertEqual(0, self._gauge())
+
+    def test_the_gauge_reads_the_oldest_row(self):
+        self._add_row(1, age=400.0)
+        self._add_row(2, age=5000.0)
+        self._add_row(3, age=1000.0)
+
+        self._run()
+
+        self.assertGreater(self._gauge(), 4999)
+
+    def test_a_zero_threshold_disables_the_pass(self):
+        # And disabled means no database call, not a call whose rows
+        # are then ignored.
+        self._add_row(1, age=5000.0)
+
+        with mock.patch.object(config, 'CLUSTER_OP_UNCLAIMED_THRESHOLD', 0), \
+                mock.patch.object(
+                    scheduled_tasks.mariadb,
+                    'list_unclaimed_work_queue_rows') as mock_list:
+            self._run()
+
+        mock_list.assert_not_called()
+        self.assertEqual(0, self._seen_delta())
+
+    def test_the_log_line_says_what_it_saw(self):
+        # The aggregate is the complete statement, since the page is
+        # bounded and the per-row events are not exhaustive.
+        self._add_row(1, age=400.0)
+
+        mock_log = self._run()
+
+        fields = mock_log.with_fields.call_args[0][0]
+        self.assertEqual(1, fields['rows'])
+        self.assertFalse(fields['more_available'])
+        self.assertEqual(['a-queue'], fields['queues'])
