@@ -457,16 +457,6 @@ class IPAM(dbo):
             for res in mariadb.get_reservations_for_ipam(self.uuid)
         }
 
-    def get_allocation_age(self, address: Optional[str]) -> Optional[float]:
-        if not address:
-            raise exceptions.InvalidIPAMAddress(
-                f'{address} is not a valid address')
-
-        r = self.get_reservation(address)
-        if not r:
-            return None
-        return r.reserved_at
-
     def hard_delete(self) -> None:
         # An in-memory IPAM has no rows to delete.
         if self._in_memory_only:
