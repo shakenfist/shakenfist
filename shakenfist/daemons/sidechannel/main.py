@@ -1180,9 +1180,56 @@ class SideChannelExecutorJob(SideChannelJob):
             self._blob_partial_file.write(d)
             self.log.debug(f'... wrote {len(d)} bytes to partial blob')
         else:
+            # The agent fstat()s the file it opened and sends that stat
+            # before the first chunk, so a complete transfer delivers
+            # exactly stat_result['size'] bytes. Nothing downstream can
+            # tell whether it did: the terminating chunk is empty
+            # whether the agent sent the whole file, part of it, or
+            # none of it. Without this comparison a short transfer
+            # registers a blob whose own recorded stat_result claims
+            # the size the file had, and a transfer which delivered
+            # nothing at all answers with a stat_result and no
+            # content_blob -- a success for a file we never fetched,
+            # which is how issue #2240 presented.
+            #
+            # The count compared is the one we wrote to the partial
+            # file rather than the offset the agent claims, because the
+            # bytes on disk are what a blob would be registered over.
+            # Raising leaves the partial file open and unregistered:
+            # the GetException arm fails the operation and
+            # _abort_commands_if_terminal() reaches
+            # _abandon_get_file_transfer(), which closes and unlinks
+            # it. A caller then sees a failed operation it can retry,
+            # rather than content we already know is not the file it
+            # asked for.
+            transferred = self._blob_partial_file.tell()
+            expected = (self._stat_result or {}).get('size')
+
+            if expected is None:
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer carried no stat')
+                raise GetException(
+                    f'agent sent no stat for {self._agent_path_for_get}, '
+                    f'so the transfer cannot be verified')
+
+            if transferred != expected:
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'expected': expected,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer is incomplete')
+                raise GetException(
+                    f'agent delivered {transferred} of {expected} bytes '
+                    f'for {self._agent_path_for_get}')
+
             self._blob_partial_file.close()
 
-            if chunk.offset == 0:
+            if transferred == 0:
+                # A genuinely empty file, agreed on by both ends. There
+                # is nothing to register, and the transfer code refuses
+                # an empty blob anyway.
                 os.unlink(blob.Blob.filepath(self._blob_uuid) + '.partial')
                 result = {
                     'stat_result': self._stat_result
@@ -1196,7 +1243,7 @@ class SideChannelExecutorJob(SideChannelJob):
                     EVENT_TYPE_STATUS, ao, 'fetched content from instance',
                     extra={
                         'remote_stat_result': self._stat_result,
-                        'transferred': chunk.offset,
+                        'transferred': transferred,
                         'content_blob': b.uuid,
                         'instance_uuid': self.instance.uuid
                     })
@@ -1214,7 +1261,7 @@ class SideChannelExecutorJob(SideChannelJob):
             # INFO so the successful completion of this known-flaky path is
             # visible in the journal at the default log level (issue #3516).
             self.log.with_fields({
-                'transferred': chunk.offset,
+                'transferred': transferred,
                 'content_blob': result.get('content_blob')
             }).info('Completed file transfer from agent')
 

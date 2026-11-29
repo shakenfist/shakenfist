@@ -15,6 +15,7 @@ from shakenfist.config import SFConfig
 from shakenfist.daemons.sidechannel import main as sidechannel
 from shakenfist.operations import node_aop_op
 from shakenfist.operations.agentoperation import AgentOperation
+from shakenfist.protos import agent_pb2
 from shakenfist.tests import base
 from shakenfist.tests.fakeclock import FakeClock
 from shakenfist.tests.mock_mariadb import MockMariaDB
@@ -2259,3 +2260,161 @@ class ExecutorReaperTestCase(base.ShakenFistTestCase):
         _, abort = self._reap(mon, None)
 
         abort.assert_not_called()
+
+
+class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
+    """A get-file must deliver the bytes the agent said it would.
+
+    The agent fstat()s the file it opened and sends that stat before
+    the first chunk, then terminates the transfer with an empty chunk
+    whether it sent the whole file, part of it, or none of it. So the
+    stat is the only thing which says what a complete transfer looks
+    like, and without comparing against it a short transfer registers
+    a blob whose recorded stat_result claims the size the file had,
+    and a transfer which delivered nothing answers with a stat_result
+    and no content_blob -- a success for a file we never fetched,
+    which is how issue #2240 presented.
+
+    The job is hand-built here rather than constructed, because what
+    is under test is _handle_file_chunk()'s arithmetic rather than
+    __init__()'s attributes -- which
+    ExecutorGetFileGuardTestCase.test_init_initialises_get_file_
+    transfer_state covers against the real constructor.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.blob_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.blob_dir)
+        self.blob_uuid = str(uuid4())
+        self.partial = os.path.join(self.blob_dir, self.blob_uuid) + '.partial'
+
+    def _make_executor(self, written, stat_size):
+        """An executor part way through a get-file transfer.
+
+        ``written`` bytes are already in the partial file, and the
+        agent's stat claimed ``stat_size`` -- None for a transfer
+        which never carried a stat at all.
+        """
+        job = sidechannel.SideChannelExecutorJob.__new__(
+            sidechannel.SideChannelExecutorJob)
+        job.agentop = mock.MagicMock()
+        job.log = mock.MagicMock()
+        job.outstanding_message_count = 0
+        job.command_count = 0
+        job.num_results = 0
+        job.ready = False
+        job.affected_objects = []
+        job.instance = _FakeInstance()
+        job._last_progress = 0.0
+        job._last_progress_persisted = 0.0
+
+        job._blob_uuid = self.blob_uuid
+        job._agent_path_for_get = '/home/debian/.ssh/authorized_keys'
+        job._blob_partial_file = open(self.partial, 'wb')
+        self.addCleanup(job._blob_partial_file.close)
+        if written:
+            job._blob_partial_file.write(b'x' * written)
+        job._stat_result = (
+            None if stat_size is None else {'mode': 33152, 'size': stat_size})
+
+        job._send_replies_single_envelope = mock.MagicMock()
+        return job
+
+    @staticmethod
+    def _termination(offset):
+        """The empty chunk the agent ends a transfer with."""
+        return agent_pb2.AgentToHypervisorCommand(
+            command_id='a-command',
+            file_chunk=agent_pb2.FileChunk(
+                offset=offset,
+                encoding=agent_pb2.FileChunk.BASE64,
+                payload=None))
+
+    def test_a_short_transfer_fails_the_operation(self):
+        job = self._make_executor(written=100, stat_size=567)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+
+        # The counts are in the message because they are what tells an
+        # operator a transfer was short rather than refused.
+        self.assertIn('100 of 567 bytes', str(e))
+        self.assertIn('/home/debian/.ssh/authorized_keys', str(e))
+
+    def test_a_transfer_which_delivered_nothing_fails_the_operation(self):
+        """Issue #2240 exactly: the agent sent no payload at all for a
+        file it had just stat'd at 567 bytes."""
+        job = self._make_executor(written=0, stat_size=567)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(0))
+        self.assertIn('0 of 567 bytes', str(e))
+
+    def test_a_transfer_longer_than_its_stat_fails_the_operation(self):
+        """The other direction counts too: a file appended to while the
+        agent read it delivers more than the stat we would record."""
+        job = self._make_executor(written=900, stat_size=567)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(900))
+        self.assertIn('900 of 567 bytes', str(e))
+
+    def test_the_agents_own_offset_is_not_what_is_compared(self):
+        """The agent's bookkeeping is not evidence. In #2240's log the
+        agent's own accounting said one thing and the bytes which
+        arrived said another, so the count compared is the one we
+        wrote to the partial file."""
+        job = self._make_executor(written=100, stat_size=567)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(567))
+        self.assertIn('100 of 567 bytes', str(e))
+
+    def test_a_transfer_with_no_stat_fails_the_operation(self):
+        """Nothing to compare against is not a pass. The agent always
+        sends a stat before the first chunk, so chunks without one are
+        a transfer we cannot say is complete."""
+        job = self._make_executor(written=100, stat_size=None)
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+        self.assertIn('no stat', str(e))
+
+    def test_a_complete_transfer_registers_its_blob(self):
+        """The control which keeps the check from being a refusal: the
+        bytes match the stat, so the blob is registered and the result
+        carries it."""
+        job = self._make_executor(written=567, stat_size=567)
+        registered = mock.MagicMock()
+        registered.uuid = 'a-fetched-blob'
+
+        with mock.patch.object(sidechannel.blob.Blob, 'new',
+                               return_value=registered) as blob_new, \
+                mock.patch.object(sidechannel, 'add_event_multi'):
+            job._handle_file_chunk(mock.MagicMock(), self._termination(567))
+
+        blob_new.assert_called_once()
+        registered.register.assert_called_once()
+        result = job.agentop.add_result.call_args[0][1]
+        self.assertEqual('a-fetched-blob', result['content_blob'])
+        self.assertEqual(567, result['stat_result']['size'])
+        self.assertTrue(job.ready)
+
+    def test_a_genuinely_empty_file_registers_no_blob(self):
+        """Both ends agree the file is empty, which is not a failure --
+        there is simply nothing to register, and the transfer code
+        refuses an empty blob anyway."""
+        job = self._make_executor(written=0, stat_size=0)
+
+        with mock.patch.object(
+                sidechannel.blob.Blob, 'filepath',
+                return_value=os.path.join(self.blob_dir, self.blob_uuid)), \
+                mock.patch.object(sidechannel.blob.Blob, 'new') as blob_new:
+            job._handle_file_chunk(mock.MagicMock(), self._termination(0))
+
+        blob_new.assert_not_called()
+        result = job.agentop.add_result.call_args[0][1]
+        self.assertNotIn('content_blob', result)
+        self.assertEqual(0, result['stat_result']['size'])
+        self.assertFalse(os.path.exists(self.partial))
