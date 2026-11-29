@@ -15311,7 +15311,8 @@ candidate node — so every event in <code>F6</code> keeps its subject, name,
 order and payload. Phase 2's dry run will pass no targets and
 write nothing, which is also what keeps a speculative query out of
 the event log and off the database-load budget that
-<code>PLAN-database-load-reduction</code> spent eight phases recovering.</p>
+<a href="https://github.com/shakenfist/shakenfist/blob/2705aaf97610de69f2a1cb7508c5ab7bb876ba36/docs/plans/PLAN-database-load-reduction.md">database load reduction</a> (retired) spent eight phases
+recovering.</p>
 <p><strong><code>D6</code>. Affinity does not see tentative set-mates in this
 phase.</strong> Capacity is charged across the set; affinity is not,
 because the hard filter (<code>:623</code>) and the scorer both read placed

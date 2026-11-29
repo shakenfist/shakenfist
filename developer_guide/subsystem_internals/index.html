@@ -15761,6 +15761,32 @@ serves from a per-worker in-memory flag and the watchdog writes to
 systemd; neither writes health into a table. The readiness flag is
 refreshed out of band by a background checker that asks sf-database,
 not by anything on the request path.</p>
+<p>A daemon reads that row on a timer, not on every pass.
+<code>check_daemon_state()</code> runs on each 0.2s <code>idle()</code> tick but issues its
+database read at most every <code>DAEMON_STATE_POLL_INTERVAL</code> (2s), and backs
+that off geometrically to <code>DAEMON_STATE_POLL_MAX_INTERVAL</code> (60s) while
+the database cannot answer it, snapping back on the first success. So
+the worst-case delay between a <code>STOPPING</code> write and the daemon acting on
+it is two seconds on a healthy cluster and a minute on a struggling one.
+That is only the <em>externally written</em> stop path: a local SIGTERM never
+touches the database at all, because <code>exit_gracefully()</code> writes the
+abort file and <code>idle()</code> checks for it on every tick, so an ordinary
+systemd stop is still noticed within 0.2s. The interval is safe to be
+this long because nothing writes <code>STOPPING</code> across nodes — the cluster
+and cleaner daemons only read their own rows, and the queues health
+monitor writes <code>RUNNING</code>/<code>STOPPED</code> verdicts to rows whose daemons do not
+poll — which leaves a manual <code>sf-ctl stop &lt;daemon&gt;</code> outside systemd as
+the only actor depending on the poll, and it returns without waiting for
+the daemon.</p>
+<p>That interval is also what sets this read's floor in the database load
+model: one read per daemon process per interval, which is the largest
+single per-node term in
+<a href="https://github.com/shakenfist/shakenfist/blob/develop/shakenfist/data/database_load_budget.yaml"><code>database_load_budget.yaml</code></a>.
+Lengthening it is the obvious lever if that term ever needs cutting, and
+the cost is the stop latency above. The elected <code>sf-cluster</code> daemon is
+the exception to the arithmetic: it polls from
+<code>lock.lost_event.wait(ELECTED_LOOP_POLL_SECONDS)</code> rather than from
+<code>idle()</code>, so it reads once per five seconds rather than once per two.</p>
 <p><code>Daemon.pet_watchdog()</code> in <code>shakenfist/daemons/daemon.py</code> is the
 liveness seam for every non-trivial daemon. It writes
 <code>sd_notify(WATCHDOG=1)</code> at most every ~10s, and <code>Daemon.idle()</code> (the
