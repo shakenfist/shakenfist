@@ -289,6 +289,39 @@ class AgentOperationDependencyCascadeTestCase(base.ShakenFistTestCase):
         self.assertIsNone(op.dependency_failure)
         self.assertIsNone(self._view(op)['dependency_failure'])
 
+    def test_a_second_cascade_keeps_the_first_cascades_reason(self):
+        # The interleaving an automated review proposed for the except
+        # arm above: two cascades of one operation, the loser's
+        # unconditional clear erasing the winner's reason and leaving an
+        # operation in abort with dependency_failure NULL -- which the
+        # published contract reads as "not aborted by a depends_on
+        # edge", the misreading the field exists to prevent, in the
+        # other direction. It cannot happen, and this test is why rather
+        # than an argument that it is unlikely.
+        #
+        # abort is in TERMINAL_STATES, so the terminal guard refuses the
+        # second cascade before it writes anything. The state machine is
+        # the backstop if that guard is itself raced, and it refuses by
+        # returning rather than raising when the state it is handed is
+        # the state already stored, so the except arm is unreachable
+        # from this interleaving by two independent mechanisms.
+        first = self._edge()
+        second = self._edge()
+        op = self._make_agentop(
+            state=[AgentOperation.STATE_QUEUED],
+            depends_on=[first, second])
+
+        self.assertTrue(op.cascade_abort_for_dependency(first, 'missing'))
+        self.assertEqual(AgentOperation.STATE_ABORT, op.state.value)
+        self.assertEqual(first['op_uuid'], op.dependency_failure['op_uuid'])
+
+        # Refused, and the first cascade's reason is still there.
+        self.assertFalse(op.cascade_abort_for_dependency(second, 'missing'))
+        self.assertEqual(AgentOperation.STATE_ABORT, op.state.value)
+        self.assertIsNotNone(op.dependency_failure)
+        self.assertEqual(first['op_uuid'], op.dependency_failure['op_uuid'])
+        self.assertIsNotNone(self._view(op)['dependency_failure'])
+
     def test_an_aborted_operation_may_be_deleted_but_not_errored(self):
         dep = self._edge()
         op = self._make_agentop(

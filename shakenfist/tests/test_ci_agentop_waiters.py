@@ -28,6 +28,7 @@ the unit test environment, so they are loaded behind the same stubs
 ``test_ci_agentops_shared.py`` uses.
 """
 
+import ast
 import logging
 import os
 import sys
@@ -188,6 +189,13 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
         # from the tree and compares them. Without it the name of this
         # file over-reaches: it covered two of the four suites which
         # call a waiter, and nothing said so.
+        #
+        # An attribute access rather than a text match, which is the
+        # precedent the other derived test in this suite follows. A
+        # module which only mentions a waiter -- in a comment, a
+        # docstring or a "see also" -- would join a text-matched set and
+        # fail this test, and clearing that failure would mean three
+        # coordinated edits for a module which never calls one.
         waiting = set()
         for (root, _, names) in os.walk(CI_SUITE):
             for name in names:
@@ -198,8 +206,10 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
                         path, os.path.join(CI_SUITE, 'base.py')):
                     continue
                 with open(path) as f:
-                    text = f.read()
-                if not any(waiter in text for waiter in WAITERS):
+                    tree = ast.parse(f.read(), filename=path)
+                if not any(isinstance(node, ast.Attribute)
+                           and node.attr in WAITERS
+                           for node in ast.walk(tree)):
                     continue
                 relative = os.path.relpath(path, os.path.dirname(CI_SUITE))
                 waiting.add(

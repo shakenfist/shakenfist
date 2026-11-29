@@ -465,6 +465,18 @@ MUTANTS = [
      "            pass",
      r'test_agent_operation_dependency_cascade',
      'test_a_cascade_which_lost_its_race_clears_the_reason'),
+    # abort is in TERMINAL_STATES, and that is what refuses a second
+    # cascade of one operation before it writes anything -- the
+    # mechanism which makes the unconditional clear above safe. Without
+    # it the loser rewrites the winner's reason, which is the quieter
+    # cousin of the NULL a review round proposed for that arm.
+    ('second cascade of one operation not refused', AGENTOP,
+     "        if self.state.value in self.TERMINAL_STATES:\n"
+     "            add_event_multi(",
+     "        if self.state.value == dbo.STATE_DELETED:\n"
+     "            add_event_multi(",
+     r'test_agent_operation_dependency_cascade',
+     'test_a_second_cascade_keeps_the_first_cascades_reason'),
 ]
 
 
@@ -524,10 +536,19 @@ def main():
             out = result.stdout + result.stderr
             killed = result.returncode != 0
             timed_out = result.returncode == TIMEOUT_EXIT
-            named = (phrase in out) or timed_out
+
+            # A timed-out mutant counts as killed by project
+            # convention, but its selector never got to print anything,
+            # so the phrase assertion was waived rather than satisfied.
+            # The column says so: crediting the named test with a
+            # failure it never reported would make the verdict line
+            # claim more than the run established.
+            phrase_seen = phrase in out
+            named = phrase_seen or timed_out
             print('%-5s %-20s rc=%-3s names-%s=%s%s'
                   % ('KILL' if killed and named else 'LIVE',
-                     label, result.returncode, phrase[:34], named,
+                     label, result.returncode, phrase[:34],
+                     'waived' if timed_out else phrase_seen,
                      ' (timed out)' if timed_out else ''), flush=True)
             if not (killed and named):
                 failures.append(label)

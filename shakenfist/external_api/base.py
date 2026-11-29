@@ -955,7 +955,10 @@ def agent_operation_dependencies(depends_on, runs_after, caller_namespace):
             # read. That is deliberate -- an operator building a chain
             # across tenants has to be able to -- but it is a disclosure
             # a system caller makes on purpose rather than one this
-            # check overlooks.
+            # check overlooks. The published surface says so too, in
+            # the agentdependency section of
+            # docs/developer_guide/api_reference/instances.md, because
+            # a tenant who can read the field cannot read this comment.
             #
             # The object type test cannot fire today, because from_db() on
             # this class reads the agent operation table and so builds

@@ -874,8 +874,10 @@ pull request changes code or documentation outside `docs/plans/`.
 
 **The follow-up has landed, and the `Outcome` column is its record.**
 Three blocking and eleven advisory findings were fixed, four were
-declined in writing and are in the master plan's Future work, and the
-four client-repository issues stay filed there. Two dispositions were
+declined in writing -- three of them with an entry in the master
+plan's Future work, and finding 19 in this table alone, per the
+escape clause in the table it was raised against -- and the four
+client-repository issues stay filed there. Two dispositions were
 reversed on the evidence, which is the part of this table worth
 reading twice: finding 6 was fixed in the published wording rather
 than in the guard, and finding 9's third item turned out to be
