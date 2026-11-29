@@ -1614,6 +1614,121 @@ including the documentation link-and-anchor check.
 because nothing in the phase touched the files it points at. Worth one
 sentence as a real result.
 
+**`4j` ran at opus/high, not the row's sonnet/medium**, and the
+departure is the management session's. A row's model is a judgement
+about the work's difficulty, and the management session had changed
+the work after the row was written: twelve unit-level mutations became
+sixteen, one of them (`16`) observable only against a live server. The
+decisive reason is what the step is for. `4j` is the step that
+certifies the other ten, so a sweep which reports "all sixteen caught"
+without having checked is not a neutral failure -- it is false
+assurance about the whole phase, and it is close to undetectable from
+the report alone. The brief therefore also told the agent that a
+mutation no test catches is a finding to report rather than to fix,
+that the test for such a finding is the management session's to write,
+and that mutation `3` had described correct behaviour until shortly
+before dispatch. That last warning earned its place: see mutation `5`
+below.
+
+**The management session reproduced two of the sixteen itself** rather
+than reading the table. Mutation `13`, because it is the one that
+certifies `4e2`'s fix of the only real defect this phase found:
+applied by hand, `test_a_consumed_bookings_credit_is_its_residue`
+fails `[6, 6144, 60] != [8, 8192, 80]`, which is the residue-versus-size
+confusion in its own numbers. Mutation `5`, because a "this mutation
+is a no-op" verdict is exactly the shape a sweep uses to excuse a
+survivor, and it needed checking at the source rather than in prose.
+It is a genuine no-op, and `{}` being the only empty value a caller
+passes is what makes it one -- `hold_ordered_candidates()`'s two
+callers at `instance.py:1852` and `:1854` both produce a dict, so the
+early return's removal cannot reach a `candidate in None`. Both files
+were restored from the pristine copies and compared byte for byte.
+
 ## Results
 
-To be filled in by the management session as the phase executes.
+### `4j`: the mutation sweep
+
+Sixteen mutations, each applied by replacement from a pristine copy
+held outside the worktree, one at a time, never beside a `pre-commit`
+run, each under `timeout 900`, with the suite run under
+`PYTHONDONTWRITEBYTECODE=1` so a same-size mutant could not be served
+from stale bytecode. Every mutant ran the **whole** unit suite, so a
+collateral kill is visible rather than hidden by a narrow selector.
+Baselines: unit 9337 ran / 9013 passed / 324 skipped / 0 failed; live
+322 passed / 0 failed on each of 11.8.9 and 10.11.19.
+
+**Fifteen of sixteen killed; the sixteenth is not a mutation.** No
+coverage gap, and so no test was owed -- but one was written anyway,
+for the reason under mutation `8`.
+
+| # | File | Outcome | Killed by |
+|---|------|---------|-----------|
+| 1 | `mariadb.py` | killed | `test_the_consuming_guard_drops_the_requests_own_term` |
+| 2 | `mariadb.py` | killed | `test_the_amounts_moved_are_the_requests_and_not_the_holds`; live, 17 tests |
+| 3 | `mariadb.py` | killed | `test_the_credit_is_the_request_and_not_the_booking` (sole unit killer) |
+| 4 | `mariadb.py` | killed | `test_the_take_names_the_hold_the_claim_the_node_and_the_sizes` |
+| 5 | `instance.py` | **no-op** | nothing, and correctly so -- see below |
+| 6 | `mariadb.py` | killed | `test_the_order_is_best_fit_then_oldest_then_uuid` |
+| 7 | `mariadb.py` | killed | `test_the_order_is_best_fit_then_oldest_then_uuid` |
+| 8 | `external_api/instance.py` | killed | an end-to-end test, not the named one -- see below |
+| 9 | `constants.py` | killed | `test_the_held_stage_is_classified_as_neither_kind`, +3 |
+| 10a | `mariadb.py` | killed (unit) | `test_the_read_asks_only_for_unconsumed_bookings`, +12 |
+| 10b | `mariadb.py` | killed (unit) | `test_the_move_is_guarded_on_the_node_and_on_being_unconsumed` |
+| 11 | `mariadb.py` | killed | `test_the_free_figures_advance_as_each_booking_lands`; live |
+| 12 | `scheduler.py` | killed | `test_summarize_resources_does_not_net_held_out_of_disk` |
+| 13 | `mariadb.py` | killed | `test_a_consumed_bookings_credit_is_its_residue`, +5; live ×6 |
+| 14 | `mariadb.py` | killed | `test_a_re_placement_clears_the_node_it_had_left` |
+| 15 | `mariadb.py` | killed | `test_a_node_exactly_at_its_limit_is_not_overbooked`, +1 |
+| 16 | `mariadb.py` | killed live only | `test_a_migrated_table_matches_a_fresh_one`, on **both** versions |
+
+**Mutation `5` describes correct behaviour**, which makes it the
+second row of the sixteen to do so -- mutation `3` was the first, and
+it was corrected before dispatch. Deleting
+`hold_ordered_candidates()`'s `if not holds: return list(candidates)`
+changes nothing: with `holds == {}` the two-group comprehension is
+`[] + [every candidate]`, the identical order. The early return is
+readability and an explicit statement of the no-booking contract, not
+behaviour. A variant that *does* reorder the no-hold path is killed by
+`test_the_reorder_preserves_the_list_when_nothing_is_booked` and nine
+others, so the contract itself is guarded. Two non-mutations in
+sixteen is worth carrying forward: writing a mutation list is as
+error-prone as writing the code, and a mutation that cannot fail is
+indistinguishable in a report from a test that cannot fail.
+
+**Mutation `8` was killed by a test that was not aiming at it**, and
+that is a test-quality finding even though the mutation died. Turning
+`_held_only_denial()`'s `all` into `any` accepts a mixed walk as
+booked-only, publishing a 507 that tells a client not to retry
+something a delete elsewhere would clear -- the exact error direction
+`D4`'s "every candidate, or none" exists to prevent. Every direct unit
+test in `HeldOnlyDenialTestCase` that reaches the mutated line passes
+a **one**-candidate walk, where `all` and `any` are the same function;
+the two multi-entry tests (`test_a_lost_booking_entry_is_not_held_only`,
+`test_a_cluster_entry_is_not_held_only`) return at the *earlier*
+`failing_stage` test and never reach it. So the class whose docstring
+promises "the shapes the guard cannot produce" was missing the one
+mixture that distinguishes the quantifier, and the mutation died only
+to an end-to-end test named for stage classification. The management
+session added `test_a_booked_node_beside_a_short_one_is_not_held_only`
+-- two node-stage denials, one booked-only and one genuinely short --
+and verified it passes clean and is the sole failure under the
+mutation.
+
+**Mutation `10` is defended twice over.** Each of the read filter and
+the write guard is caught at statement level by its own unit test, yet
+each survives the live suite alone, because either one alone makes the
+other unobservable. That is defence in depth rather than weak testing,
+and it is the answer to a reviewer who asks why both exist.
+
+**Mutation `13`'s masking was demonstrated, not asserted.** It dies to
+the two-claim cases, and **survives** a live run of the pre-`4e2`
+single-booking classes (`HoldReleaseLiveTestCase`,
+`HoldLifecycleLiveTestCase`). That is the masking which let the
+over-decrement live from `4b` to `4e` in plain sight: the old tests
+booked one hold per node, and one hold's residue and its size differ
+only when a second hold shares the fold.
+
+Driver and logs:
+`<scratchpad>/p04/step-4j/` (`run-mutants.sh`, `gen_mutants.py`,
+`unit-cmd.sh`, `live-cmd.sh`, `verify-restore.sh`, `unit-run.log`,
+`live-*.log`).
