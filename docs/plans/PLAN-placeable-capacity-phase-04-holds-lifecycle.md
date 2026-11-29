@@ -76,6 +76,11 @@ In:
   (`D8`).
 - Ground-truth overbooking: reported by the reconciler, not
   prevented (`D9`).
+- One schema change, added mid-phase: `namespace_claim_holds`
+  gains `displaced_from` and the table reaches version 2. Step 4h
+  found that `D8` asked for a field nothing recorded; see
+  *Execution notes* for why it is a column rather than a dropped
+  field, and why now was the last moment it was cheap.
 - One new refusal stage for a node refusal that held room alone
   caused, classified as neither transient nor permanent (`D4`).
   This is the master plan's open phase-4-or-phase-5 question, and
@@ -644,7 +649,11 @@ aggregate. It appears in:
   (`shakenfist/mariadb.py:32554-32573`);
 - `GET /admin/resources`, as a cluster-level count and list of
   displaced holds with the node each left — not per node, because a
-  displaced hold is on no node;
+  displaced hold is on no node. **That node had to be given a
+  column.** Displacement is the clearing of `node_uuid`, and no
+  other column held it, so this bullet asked for something only the
+  displacing pass knew; `displaced_from` is what makes it readable
+  afterwards, and step 4h added it;
 - the claim's event history, from `D7`.
 
 `_summarize_resources()`'s per-node fields are unchanged from phase
@@ -720,7 +729,7 @@ is what makes everything before it reachable.
 | 4f | high | opus | none | **The held-only refusal stage, and the classification that makes it honest.** Read `D4` in full, `F2`, `F7`, and `shakenfist/constants.py:309-410` end to end — that passage is the design this step extends and its comments are the specification. Add `CAPACITY_HELD_STAGE = 'capacity_held'` beside `CAPACITY_CLAIM_STAGE` (`:335`), with a comment in the same register saying what it means, that it is a published API token, that it is a `507` rather than a `403`, and that it is classified in **neither** set on purpose so `capacity_refusal_is_transient()` answers `False` by absence — the existing `CAPACITY_CLAIM_STAGE` comment is the model, down to the "the absence is the classification rather than an omission" sentence. Re-export it from `shakenfist/external_api/base.py` beside `:230-231`. Then add `_held_only_denial(denials)` to `shakenfist/external_api/instance.py` beside `_claim_only_denial()` (`:727`), which it mirrors in shape and in reasoning: it returns a denial only when every candidate's denial is `failing_stage == 'node'` and every such denial has at least one dimension for which `used - held + requested <= limit < used + requested` and no dimension exceeded without a held term — `D4`'s test, written out of `F7`'s identity. Publish it in the exhaustion branch (`:1740-1767` on this branch, which 4c and 4d moved from where the row first cited it) **after** `_claim_only_denial()` and before the `capacity_guard` fallback, with the same shape: `enqueue_delete_due_error(..., stage=...)` so the refusal the instance carries and the refusal the client reads are the same fact (issue 4568), then `capacity_error()` (`shakenfist/external_api/base.py:236`), which already reads `transient` off the stage so no new argument is needed. The preflight abort in `shakenfist/operations/node_inst_netdesc_op.py:297-308` records the same classification — check whether it can and say so either way. **`denials` may contain a `hold` entry, and `_held_only_denial()` must tolerate it rather than assume every entry is a capacity stage.** The implicit consumption 4c built never records one; the pinned reference 4d added does, at the database tier's own `hold` stage, because the handler reads it there to re-resolve the reference. That is safe today only because 4d's interception runs before the stage-publishing logic and returns in every branch -- so this step must not depend on that ordering for its own correctness. Decide deliberately whether a `hold` entry makes a walk not held-only, and say why in a comment. Rename and repurpose nothing: `grep` the diff for every existing stage string and confirm each is untouched, and confirm `TRANSIENT_CAPACITY_STAGES` and `PERMANENT_CAPACITY_STAGES` gained no member. Tests in `test_external_api.py`, `test_instance.py` and wherever `capacity_refusal_is_transient()` is tested: `capacity_refusal_is_transient('capacity_held')` is `False`; the stage is in neither frozenset; a walk whose every candidate was refused by held room alone publishes `capacity_held` with `transient: false` and no `Retry-After`; a walk mixing a held refusal with a genuine shortage publishes `capacity_guard` and is transient; a walk mixing held and claim denials publishes `capacity_guard`, not `capacity_claim` (the claim branch requires *every* denial, which this must not weaken); and the instance's recorded `error_stage` matches what the client was told. Checks as 4a. Commit subject: `Publish a stage for a refusal held room caused.` |
 | 4g | xhigh | opus | none | **Re-place or displace when a node loses its capacity row.** Read `D7`, `F8`, phase 0's `D9` in full, and the reconciler pass from `shakenfist/mariadb.py:28698` onwards, in particular the `removals` list (`:28930-28935`), the held fold `_reconcile_fetch_held()` (`:28574`) and the comment at `:28948-28955` that says a hold left booked on a departed node contributes to nothing, which is the deferral this step closes. Inside that same transaction and after `removals` is known but before the capacity rows are deleted (`:29051-29054`): read the unconsumed holds whose `node_uuid` is in `removals` and try them **largest first, with `created_at` ascending among equals** -- size descending over the three dimensions in the order `disk_gb`, `memory_mb`, `cpus`, which is the scarcest first on these nodes. For each, re-book it onto the node with the most free `limit_* - used_* - held_*` that fits it on all three dimensions, updating `node_uuid`, `updated_at = NOW(6)` and the destination's `held_*`; otherwise set `node_uuid = NULL`. Only unconsumed holds — a consumed hold is never touched here (`D7`, and `DoD` item 9 asserts it). Re-placement is a ledger fit only: no live check, no affinity, no ranking, and no call out of sf-database, which cannot reach the scheduler; say that in the code comment, because the next reader will ask. A hold re-booked onto a node changes what the next hold sees, so the free figures must advance with it: **read each candidate node's counters once inside the transaction and carry a running tally in Python**, decrementing as each booking lands, rather than re-reading the rows between bookings or deciding every booking from one initial snapshot. The transaction holds those rows' locks and the only writer is itself, so the tally cannot go stale; a re-read could only return what the tally already knows, at a round trip per booking inside a transaction holding capacity-row locks across the cluster. Deciding from one snapshot is the defect mutation 11 in step `4j` exists to catch, so it must fail a named test. Return the two outcomes in the reconcile reply, **per hold carrying its uuid, claim uuid, namespace, its three dimensions, the node it left and the node it landed on -- the last being empty for a displaced booking**, which is deliberately the shape step `4h`'s displaced-holds report needs so the two agree without a translation in between. Do not add a per-dimension shortfall for a booking that fitted nowhere: the closest candidate's figure is near-meaningless when no node fits at all and an operator would read it as authoritative. The caller events them on the claim with `_event_released_holds()`'s vocabulary (`shakenfist/namespace_claim.py:370`); emit no event from sf-database. Add a Prometheus counter for each outcome beside the reconciler's existing ones. Tests in `test_mariadb_capacity_reconcile.py` and its live counterpart: a node going inactive re-places its holds onto a node that fits them and the destination's counters rise by exactly their sizes; a node going inactive with nowhere to fit displaces them and `node_uuid` is NULL with the claim's `claimed_*` unchanged; after any pass, no hold row names a node with no capacity row (assert it as a set difference over the two tables — that is the invariant this step exists to create); a consumed hold on a removed node is untouched; the largest hold is re-placed first and two of equal size go oldest first (assert the order, not just the outcome); a node that merely has stale metrics for one pass and returns is not treated as having left (`RECONCILE_METRICS_MAX_AGE_SECONDS`, `:867`); and the pass is idempotent. Checks as 4a. Commit subject: `Re-place or displace holds when a node leaves.` |
 | 4h | high | opus | none | **Report displaced holds and overbooked nodes.** Read `D8`, `D9`, `F9`, and phase 3's `D4` — which this step must not undo. In `shakenfist/scheduler.py`'s `_summarize_resources()` (`:676`) add a cluster-level `displaced_holds` (a count and a list of `{hold, claim, namespace, cpus, memory_mb, disk_gb, left_node}`) and an `overbooked_nodes` list naming each node with `used_* + held_* > limit_*` and which dimensions. Cluster-level, not per node: a displaced hold is on no node. Do **not** change any per-node field phase 3 added, and in particular do not net held room out of `disk_available` (`:894-900` records why) — `DoD` item 11 is a regression guard for exactly that. The reads go through the same accessors the summary already uses; add a `_direct_*` read with its gRPC and public wrappers for the displaced set if one does not exist, mirroring `get_namespace_claim_holds()` (`shakenfist/mariadb.py:35237`). Then the reconciler's overbooking detection: after the capacity-row upsert recomputes a node's counters (the loop ending at `:29280`, where step `4g` built its free-room tally beside the same figures), flag a node whose `used + held` exceeds a limit, return it in the reply, and have the caller event it and bump a counter — one event per node per pass, not per dimension. No hold is displaced for an overbooking (`D9`). Update `shakenfist/external_api/admin.py`'s example payload (`:124-139` is where the held fields went) and every test that asserts over the summary payload's keys — find them with `grep -rn "cpu_held" shakenfist/tests/` and extend rather than replace. Tests: the displaced list appears and is empty when nothing is displaced; an overbooked node is named with its dimensions; a node exactly at its limit is not overbooked; `disk_available` is unchanged by held disk (assert the negative case explicitly); and the cluster totals do not go negative. Checks as 4a. Commit subject: `Report displaced holds and overbooked nodes.` |
-| 4i | medium | sonnet | none | **Advertise `A`, and document all of it.** Read `D10`, `D4`, `D5` and `F2`. Add `'claim-shape-holds'` to `API_CAPABILITIES`' `auth` family in `shakenfist/external_api/app.py`, beside `'namespace-claims'` (`:509-516`), with a comment in that block's register saying what it covers — the holds sub-resource, the create's `hold` parameter, and the `capacity_held` stage — and that a client without it degrades to today's aggregate-claim behaviour. Change no other token and do not touch `placement-query` (`:605-615`). Then the documentation. `docs/operator_guide/scheduler.md`: replace `:494-498`'s "There is currently no operator-facing way to create a hold" paragraph with how a holder books, lists and releases one, what a hold promises and what it does not (the master plan's *What a hold promises* section is the source, but write it in operator voice), best fit and its tie-breaks, and what displacement means for a holder — including that the server never re-books a displaced hold. `docs/operator_guide/capacity_refusals.md`: add `capacity_held` to the `stage` field list (`:123-147`), to the transient discussion (`:10-63`) and to the response-body section, following how `capacity_claim` is treated in each — it is the closest model and it is three weeks old. `docs/developer_guide/subsystem_internals.md`: extend the "Shape holds and the held counters" section (`:442`) with `D6`'s invariant stated as an invariant, the consumption statement, the delete-return, and the re-place-or-displace rule; correct the sentence at `:466` that says "Nothing sets the column yet". `docs/operator_guide/database.md` if it describes the holds table's columns. Both `docs/developer_guide/database_internals.md:957` and `docs/operator_guide/database.md:913` enumerate what one reconcile pass does and now omit the re-place-or-displace stage step `4g` added; both lists need it, in each page's own voice. Do not name a plan or a phase number anywhere outside `docs/plans/` — the `Check documentation cites no plan phase numbers` hook enforces it. Also extend the create handler's own published `507` description in `shakenfist/external_api/instance.py` so it names `capacity_claim` and `capacity_held` beside `capacity_guard`: it lists only the guard stage today, which was already incomplete before this phase, and adding one of the two without the other would invent a precedent. Leave `AGENTS.md` and `ARCHITECTURE.md` alone: no convention changed and no component was added. Tests: the capability test that enumerates advertised tokens. Checks: `pre-commit run --all-files`, with `Check documentation links and anchors resolve` passing. Commit subject: `Advertise and document shape holds.` |
+| 4i | medium | sonnet | none | **Advertise `A`, and document all of it.** Read `D10`, `D4`, `D5` and `F2`. Add `'claim-shape-holds'` to `API_CAPABILITIES`' `auth` family in `shakenfist/external_api/app.py`, beside `'namespace-claims'` (`:509-516`), with a comment in that block's register saying what it covers — the holds sub-resource, the create's `hold` parameter, and the `capacity_held` stage — and that a client without it degrades to today's aggregate-claim behaviour. Change no other token and do not touch `placement-query` (`:605-615`). Then the documentation. `docs/operator_guide/scheduler.md`: replace `:494-498`'s "There is currently no operator-facing way to create a hold" paragraph with how a holder books, lists and releases one, what a hold promises and what it does not (the master plan's *What a hold promises* section is the source, but write it in operator voice), best fit and its tie-breaks, and what displacement means for a holder — including that the server never re-books a displaced hold. `docs/operator_guide/capacity_refusals.md`: add `capacity_held` to the `stage` field list (`:123-147`), to the transient discussion (`:10-63`) and to the response-body section, following how `capacity_claim` is treated in each — it is the closest model and it is three weeks old. `docs/developer_guide/subsystem_internals.md`: extend the "Shape holds and the held counters" section (`:442`) with `D6`'s invariant stated as an invariant, the consumption statement, the delete-return, and the re-place-or-displace rule; correct the sentence at `:466` that says "Nothing sets the column yet". `docs/operator_guide/database.md` if it describes the holds table's columns. Both `docs/developer_guide/database_internals.md:957` and `docs/operator_guide/database.md:913` enumerate what one reconcile pass does and now omit the re-place-or-displace stage step `4g` added; both lists need it, in each page's own voice. Step `4h` added three more things no page yet describes: the `displaced_from` column and the holds table's version 2, and the two new cluster-level fields in `GET /admin/resources`, `displaced_holds` (with its `degraded` flag) and `overbooked_nodes`. `docs/developer_guide/subsystem_internals.md:544` is the natural home for the last two; say for `overbooked_nodes` that the condition is recorded and never corrected, and that a node exactly at its limit is not overbooked. Do not name a plan or a phase number anywhere outside `docs/plans/` — the `Check documentation cites no plan phase numbers` hook enforces it. Also extend the create handler's own published `507` description in `shakenfist/external_api/instance.py` so it names `capacity_claim` and `capacity_held` beside `capacity_guard`: it lists only the guard stage today, which was already incomplete before this phase, and adding one of the two without the other would invent a precedent. Leave `AGENTS.md` and `ARCHITECTURE.md` alone: no convention changed and no component was added. Tests: the capability test that enumerates advertised tokens. Checks: `pre-commit run --all-files`, with `Check documentation links and anchors resolve` passing. Commit subject: `Advertise and document shape holds.` |
 | 4j | medium | sonnet | none | **Prove the new assertions bite.** Use the `mutation-check` skill's method over steps 4a-4h only. Each mutation is applied by replacement from a pristine copy held **outside** the worktree and restored in a `finally` — never with `git checkout` on a directory, which has discarded uncommitted work in this repository before — and each runs under `timeout 900`, one at a time, never beside a `pre-commit` run. Run the tests with `python -B` so a same-size mutant restored within a second cannot leave live bytecode behind. At least these twelve. (1) The consuming guard keeps its `+ request` term, so a consuming create is refused on a full node. (2) The consumption moves the hold's full size out of `held_*` instead of the request, so `used + held` falls. (3) The delete restores the instance's size to `held_*` instead of the hold's, so a partially-drawn hold shrinks every cycle. (4) The hold take drops `instance_uuid IS NULL` from its `WHERE`, so two creates take one hold. (5) The candidate reorder runs for a namespace with no holds. (6) The best-fit comparator orders by memory *descending*, so the largest hold is consumed. (7) The comparator's tie-break takes the newest hold, which should fail a named test. (8) `_held_only_denial()` returns a denial when any candidate was refused on real use, so a full cluster reports as merely booked. (9) `capacity_held` is added to `TRANSIENT_CAPACITY_STAGES`. (10) Re-placement considers consumed holds too. (11) Re-placement computes free room from one snapshot instead of recomputing, so two holds re-book onto room for one. (12) `_summarize_resources()` nets held room out of `disk_available`, which must fail phase 3's own negative test. Record which test failed and on which assertion for each, and compare the tree byte-for-byte against the pristine copy afterwards. Prefer the per-dimension variant of a guard mutation over the all-three variant, which phase 3's Results found cannot tell a per-dimension assertion from a whole-statement one. A mutation no test catches is a finding: report it with the test that should have caught it and do not write the test yourself. Change no file under `shakenfist/`. Commit subject: none — the management session records this in this plan's Results. |
 
 ## Risks and mitigations
@@ -888,6 +897,15 @@ checks the master plan says so.
     literal. Each such test carries a second claim's booking on the
     same node, because flooring at zero masks the error in the
     single-claim case.
+
+21. **The schema change is proved against a real server.** A
+    version 1 `namespace_claim_holds` with rows in it migrates to
+    version 2 with those rows intact and `displaced_from` NULL; a
+    fresh create lands at version 2 directly; running the migration
+    twice is a no-op; and a migrated table matches a freshly created
+    one column for column. Asserted live on both MariaDB versions,
+    because phase 3 found that a column change can be a silent
+    no-op that only a real server reveals.
 
 ## Back brief
 
@@ -1474,6 +1492,81 @@ whose stated reason has become false is worse than one with no reason.
 row: `docs/developer_guide/database_internals.md:957` and
 `docs/operator_guide/database.md:913` both enumerate the reconcile
 pass's stages and now omit this one.
+
+
+**Step 4h found that `D8` specified a field the schema cannot
+supply**, which is the first wrong premise this phase has found in a
+*decision* rather than in a brief. `D8`'s second bullet asks for each
+displaced booking to be reported "with the node each left". Clearing
+`node_uuid` is exactly what displaces a booking, and no other column
+ever held that node, so a read of `namespace_claim_holds` could name
+nothing: only the pass that did the displacing knew. The step published
+the key empty, said why in the docstrings and the proto comment, and
+named the two options rather than inventing a source for it -- a join,
+a guess or a quiet drop would all have looked like compliance.
+
+*Resolved at a gate, 2026-11-30 (AEDT): add the column.* The decisive
+fact is one the management session had established a few hours earlier
+for an unrelated reason -- nothing on the default branch calls
+`NamespaceClaim.book_holds()` outside tests -- so the table has shipped
+and is **provably empty in production**, and the migration is an
+`ALTER` on no rows. Once this phase merges and the `G2` holders adopt
+bookings, that stops being true, so this was the last moment it was
+free. The alternative, dropping the field, was rejected because the
+holder is the party that has to re-book a displaced hold and
+`/admin/resources` is admin-scoped: without the column a holder reading
+its own claim sees a booking it is owed, unplaced, and nothing saying
+what unplaced it. Shipping it permanently empty was rejected outright:
+a published field that is always empty cannot be told from one that is
+merely unset, and a client eventually depends on it.
+
+**What the step did with that, and what it decided for itself.** The
+column is written by the same statement that clears `node_uuid`, and
+cleared again when a later pass re-books the row, so a booking
+displaced, re-placed onto a returning node and displaced again never
+carries a stale origin. It chose to carry the field in the claim's
+holds listing as well, reasoning from who needs the fact rather than
+from symmetry, which is the argument recorded above. The migration
+takes its column type from the table definition so the DDL cannot
+drift, and adds the column `AFTER node_uuid` so a migrated table
+matches a fresh one column for column -- asserted by a test against a
+real server, because phase 3 found that a column change can be a
+silent no-op that only a live check reveals.
+
+**Two extras kept deliberately.** The `degraded` flag on the displaced
+report: a failed read would otherwise either raise from an endpoint
+that already tolerates a degraded capacity read, or publish a zero
+count that cannot be told from "nothing is displaced". It matches this
+module's existing convention -- `capacity_degraded` and the per-node
+`degraded` both predate the step -- rather than inventing one. And the
+widened `_relocated_hold_reply()`, which takes the node from the mover
+while the pass is moving and from the row's own column when a caller is
+reading, so the standing report names the node the pass named at the
+time without a second shape or a translation between them. That
+sharing was the row's own instruction and the step met it in the one
+way that does not duplicate the shape.
+
+**What the management session verified rather than accepted.** That
+`overbooked_dimensions()` tests strictly on a negative free figure, so
+a node exactly at its limit is not overbooked -- correct, because the
+node guard admits `used + held + request <= limit` -- and that the one
+definition is shared by the pass that records the condition and the
+summary that publishes it. That phase 3's `D4` is intact: no per-node
+field moved and its own negative test over `disk_available` still
+passes unmodified. And that a booking on no node cannot be consumed, so
+the displaced read needs no consumption filter: the take's `WHERE`
+names `node_uuid`, which a NULL never matches. Unit 9336 ran / 9012
+passed / 324 skipped / 0 failed; live 322 of 322 on both 11.8.9 with
+`innodb_snapshot_isolation` ON and 10.11.19 with it off, each re-run
+here.
+
+**The test MariaDB containers were removed mid-phase by something
+outside this session**, and the step built its own, `sf-p04-11.8` on
+13318 and `sf-p04-10.11` on 13311, bound to localhost rather than to
+every interface as the earlier pair were. They are deliberately left
+running for step `4j` and are dropped in the close-out. Two
+`sf-live-*` containers from another session, exited for a week, were
+correctly left alone.
 
 ## Results
 
