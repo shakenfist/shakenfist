@@ -35,6 +35,7 @@ from shakenfist_utilities import api as sf_api
 from shakenfist import constants
 from shakenfist.constants import CAPACITY_CLAIM_STAGE
 from shakenfist.constants import CAPACITY_GUARD_STAGE
+from shakenfist.constants import CAPACITY_HELD_STAGE
 from shakenfist.external_api import base as api_base
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.tests import base
@@ -216,6 +217,54 @@ class CapacityErrorTestCase(base.ShakenFistTestCase):
         self.assertNotIn(
             CAPACITY_CLAIM_STAGE, constants.PERMANENT_CAPACITY_STAGES)
 
+    def test_the_held_stage_is_classified_as_neither_kind(self):
+        # A refusal caused by room another capacity claim has booked is
+        # a fourth kind, and it is in neither set for the same shape of
+        # reason as the claim stage: not transient, because a booking is
+        # room nothing is using, so no teardown returns it and no wait
+        # shortens it, and not permanent either, because the holder
+        # spending or releasing it clears it. False is the answer the
+        # absence produces, and the answer it wants.
+        self.assertFalse(
+            constants.capacity_refusal_is_transient(CAPACITY_HELD_STAGE))
+        self.assertNotIn(
+            CAPACITY_HELD_STAGE, constants.TRANSIENT_CAPACITY_STAGES)
+        self.assertNotIn(
+            CAPACITY_HELD_STAGE, constants.PERMANENT_CAPACITY_STAGES)
+
+    def test_the_held_stage_is_published_as_a_non_transient_507(self):
+        # The stage decides the status, the transient flag and the
+        # header all three, so the published shape is asserted here as
+        # well as the classification above: a 507, because there is
+        # nowhere to put the instance, and no Retry-After, because
+        # waiting is not what clears it.
+        resp = api_base.capacity_error(
+            'no node had capacity for this instance, 2 candidates refused '
+            'it because the room they have left is booked by a capacity '
+            'claim', CAPACITY_HELD_STAGE)
+
+        self.assertEqual(507, resp.status_code)
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertEqual(
+            {
+                'error':
+                    'no node had capacity for this instance, 2 candidates '
+                    'refused it because the room they have left is booked '
+                    'by a capacity claim',
+                'status': 507,
+                'stage': 'capacity_held',
+                'transient': False,
+            },
+            json.loads(resp.get_data(as_text=True)))
+
+    def test_the_held_stage_is_re_exported_from_the_api_layer(self):
+        # Handlers reach the vocabulary as api_base.<name>; the
+        # definition is in constants so the instance's own refusal
+        # record cannot disagree with the API's.
+        self.assertIs(constants.CAPACITY_HELD_STAGE,
+                      api_base.CAPACITY_HELD_STAGE)
+        self.assertEqual('capacity_held', api_base.CAPACITY_HELD_STAGE)
+
     def test_retry_after_constant(self):
         # D31: 15 seconds, fixed.
         self.assertEqual(15, api_base.TRANSIENT_RETRY_AFTER_SECONDS)
@@ -331,11 +380,11 @@ class CapacityErrorTestCase(base.ShakenFistTestCase):
 
         # The guard stage is not a scheduler stage, so it is the only
         # classified name that may be absent from the source walk. The
-        # claim stage is not a scheduler stage either, but it is not
-        # classified -- it is in neither set, which is what says "no
-        # wait clears this" -- so it is correctly absent from both
-        # sides of this comparison rather than being an exception to
-        # it.
+        # claim and held stages are not scheduler stages either, but
+        # neither of them is classified -- both are in neither set,
+        # which is what says "no wait clears this" -- so they are
+        # correctly absent from both sides of this comparison rather
+        # than being exceptions to it.
         self.assertEqual(
             {CAPACITY_GUARD_STAGE}, classified - stages,
             'A classified stage name no longer matches any raise site in '

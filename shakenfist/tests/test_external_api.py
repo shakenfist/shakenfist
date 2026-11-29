@@ -16,6 +16,8 @@ from shakenfist import exceptions
 from shakenfist.config import BaseSettings
 from shakenfist.config import SFConfig
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import instance as api_instance
+from shakenfist import instance
 from shakenfist import mariadb
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
@@ -1507,6 +1509,247 @@ class ExternalApiClaimCeilingTestCase(ExternalApiCreateAdmissionWalkTestCase):
         self.assertEqual(200, resp.status_code, resp.get_json())
         self.assertEqual(self.NODE_A, resp.get_json()['node'])
         self.assertEqual(4, claim['used_cpus'])
+
+
+class ExternalApiBookedRoomRefusalTestCase(
+        ExternalApiCreateAdmissionWalkTestCase):
+    """``POST /instances`` says when booked room is what refused it.
+
+    The node guard charges room a capacity claim has booked on a node
+    alongside room its instances are using, so a node can refuse a
+    create while standing well inside its real usage. That refusal is a
+    507 like any other -- there is nowhere to put the instance -- but it
+    is not one a wait clears: nothing is using the room, so no teardown
+    returns it, and a booking stands until its holder spends or releases
+    it. Its own stage is the only way to say so, because ``transient``
+    is derived from the stage alone.
+
+    The discriminator is the whole walk, exactly as the claim branch's
+    is, and the mixtures below are what pin it rather than the positive
+    case alone. Reporting a genuinely full cluster as merely booked
+    tells a client not to retry something an instance teardown would
+    clear in seconds, and sends an operator hunting for a holder who is
+    not the problem.
+    """
+
+    CLAIM = 'd2c4e5a6-0f1b-4c3d-9e8f-7a6b5c4d3e2f'
+
+    def _booked(self, node):
+        # Four vCPUs of room, all of it booked by somebody's claim and
+        # none of it in use. A one-vCPU create is refused -- used + held
+        # + 1 is 5 against a limit of 4 -- and would have been admitted
+        # with the booking taken out, which is the whole of the test the
+        # published stage rests on. Memory and disk are roomy and
+        # unbooked, so only the vCPU dimension carries the refusal.
+        return self.mock_mariadb.set_node_capacity(
+            node, limit_cpus=4, limit_memory_mb=65536, limit_disk_gb=500,
+            held_cpus=4)
+
+    def _booked_denial(self):
+        # The denial a booked-only node reports: over the limit with the
+        # booked part counted, inside it without. Raised directly where
+        # a test needs a mixture the guard cannot produce by itself.
+        return exceptions.CapacityAdmissionDenied(
+            'node',
+            [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+              'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+              'held': 4.0}])
+
+    def test_a_booked_refusal_on_every_candidate_is_a_held_507(self):
+        self._booked(self.NODE_A)
+        self._booked(self.NODE_B)
+
+        with self._candidates(self.NODE_A, self.NODE_B):
+            resp = self._post('all-booked')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        # No wait returns room that nothing is using.
+        self.assertNotIn('Retry-After', resp.headers)
+        body = resp.get_json()
+        self.assertEqual('capacity_held', body['stage'])
+        self.assertIs(False, body['transient'])
+        self.assertIn('2 candidates', body['error'])
+        # Nothing was charged on the way to the refusal.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_A]['used_cpus'])
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+
+    def test_the_instance_records_the_stage_the_client_was_told(self):
+        # The refusal a client reads and the refusal left on the
+        # instance have to be the same fact (issue 4568), so the stage
+        # recorded before the error-delete is asserted beside the one in
+        # the body rather than on its own.
+        self._booked(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A):
+                resp = self._post('records-the-held-stage')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        self.assertEqual('capacity_held', resp.get_json()['stage'])
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_held')
+
+    def test_a_booked_node_beside_a_full_one_is_still_the_guard_stage(self):
+        # One candidate refused because its room is booked, the next
+        # because it has none at all. The walk as a whole is a cluster
+        # with no room for this instance, which a delete elsewhere can
+        # clear -- so it stays transient, and the presence of a booked
+        # refusal is not what decides the stage.
+        self._booked(self.NODE_A)
+        self._full(self.NODE_B)
+
+        with self._candidates(self.NODE_A, self.NODE_B):
+            resp = self._post('booked-and-full')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertIn('Retry-After', resp.headers)
+
+    def test_a_booked_node_beside_a_claim_refusal_is_the_guard_stage(self):
+        # Neither branch may claim a mixture. The claim branch requires
+        # *every* denial to be a claim denial and this must not weaken
+        # it, and the held branch requires every denial to be a booked
+        # node denial -- so a walk carrying one of each is answered by
+        # neither and falls through to the guard stage. Raised directly
+        # because the admission primitive cannot produce this mixture:
+        # the claim guard is namespace-denominated and gives the same
+        # answer at every candidate.
+        with mock.patch(
+                'shakenfist.instance.Instance.place_instance',
+                side_effect=[self._booked_denial(),
+                             exceptions.CapacityAdmissionDenied(
+                                 'claim',
+                                 [{'dimension': 'cpus', 'limit': 2.0,
+                                   'used': 2.0, 'requested': 1.0,
+                                   'exceeded': True, 'shortfall': 1.0}],
+                                 self.CLAIM)]):
+            with self._candidates(self.NODE_A, self.NODE_B):
+                resp = self._post('booked-and-over-claim')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertNotIn('claim', body)
+
+    def test_a_booked_node_is_not_the_held_stage_when_it_admits(self):
+        # The other half: a booking does not make a node refuse. One
+        # vCPU of the four is booked, so a one-vCPU create fits and is
+        # placed, and a guard which refused every booked node would pass
+        # the tests above.
+        self.mock_mariadb.set_node_capacity(
+            self.NODE_A, limit_cpus=4, limit_memory_mb=65536,
+            limit_disk_gb=500, held_cpus=1)
+
+        with self._candidates(self.NODE_A):
+            resp = self._post('room-to-spare')
+
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(self.NODE_A, resp.get_json()['node'])
+
+
+class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
+    """``_held_only_denial()`` on the denial shapes a walk can produce.
+
+    The end-to-end tests above go through the guard, which can only
+    produce the mixtures the guard itself produces. These are the
+    shapes it cannot: a dimension-less denial from a lost booking, a
+    denial whose detail read-back failed, and a demand refusal on a
+    booked node.
+    """
+
+    def _node(self, dimensions):
+        return {'failing_stage': 'node', 'dimensions': dimensions,
+                'claim': '', 'demand_only': False}
+
+    def _booked_cpus(self):
+        # Over the limit with the booking counted, inside it without.
+        return {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+                'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+                'held': 4.0}
+
+    def test_an_empty_walk_is_not_held_only(self):
+        self.assertIsNone(api_instance._held_only_denial({}))
+
+    def test_a_booked_walk_returns_its_denial(self):
+        denial = self._node([self._booked_cpus()])
+
+        self.assertIs(denial, api_instance._held_only_denial({'a': denial}))
+
+    def test_a_lost_booking_entry_is_not_held_only(self):
+        # A create which named a booking that had gone by the time the
+        # admission ran is denied at the database tier's own 'hold'
+        # stage: nothing was measured and the next thing to try is the
+        # same node without the booking, so a retry can clear it. It
+        # carries no dimensions either, so this also asserts that the
+        # function tolerates an entry which is not a capacity denial
+        # rather than reaching into dimensions it does not have.
+        lost = {'failing_stage': instance.HOLD_DENIAL_STAGE,
+                'dimensions': [], 'claim': '', 'demand_only': False}
+
+        self.assertIsNone(api_instance._held_only_denial(
+            {'a': self._node([self._booked_cpus()]), 'b': lost}))
+        self.assertIsNone(api_instance._held_only_denial({'b': lost}))
+
+    def test_a_cluster_entry_is_not_held_only(self):
+        self.assertIsNone(api_instance._held_only_denial({
+            'a': self._node([self._booked_cpus()]),
+            'b': {'failing_stage': 'cluster', 'dimensions': [],
+                  'claim': '', 'demand_only': False}}))
+
+    def test_a_denial_with_no_dimensions_is_not_held_only(self):
+        # The detail is read back after the guard's transaction rolled
+        # back and that read is allowed to fail, because the denial is
+        # already decided. An empty list therefore means the numbers are
+        # unknown, which is not evidence that a booking refused
+        # anything.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([])}))
+
+    def test_a_real_shortage_under_the_booking_is_not_held_only(self):
+        # Three of the four vCPUs are in use and the fourth is booked.
+        # Taking the booking out still leaves the node one short, so the
+        # refusal is a genuine shortage and a delete elsewhere can clear
+        # it.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+             'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+             'held': 1.0}])}))
+
+    def test_a_shortage_on_another_dimension_is_not_held_only(self):
+        # One dimension booked-only, another genuinely short. The node
+        # would have refused this create with every booking on it
+        # released, so the booking is not what refused.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            self._booked_cpus(),
+            {'dimension': 'memory_mb', 'limit': 2048.0, 'used': 2048.0,
+             'requested': 1024.0, 'exceeded': True, 'shortfall': 1024.0,
+             'held': 0.0}])}))
+
+    def test_a_demand_refusal_on_a_booked_node_is_not_held_only(self):
+        # The demand clause compares measured load and a feedforward
+        # estimate, and carries no held figure because a booking has
+        # nothing to do with either. Its exceeding is a refusal booked
+        # room cannot explain, and it is one the walk's own waiver
+        # re-pass exists for, so it must not be published as a booking's
+        # doing.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            self._booked_cpus(),
+            {'dimension': 'demand', 'limit': 6.0, 'used': 9.2,
+             'requested': 1.0, 'exceeded': True, 'shortfall': 3.2,
+             'cpu_load_1': 0.2, 'expected_demand': 9.0}])}))
+
+    def test_an_unreported_held_figure_is_not_read_as_zero(self):
+        # A reply from an sf-database predating the held wire field
+        # carries no held key at all, and absent means "not reported"
+        # rather than "nothing booked". Read as zero, every ordinary
+        # full node would be published as a booked one.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+             'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}])}))
 
 
 class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase):

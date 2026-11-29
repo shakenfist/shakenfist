@@ -334,6 +334,26 @@ CAPACITY_GUARD_STAGE = 'capacity_guard'
 # classification rather than an omission.
 CAPACITY_CLAIM_STAGE = 'capacity_claim'
 
+# The refusal stage published when every candidate was refused by a node
+# guard, and room some claim has booked on that node -- rather than room
+# an instance is occupying -- is what made the difference on each of
+# them. Also a published API token, and it appears in the "stage" field
+# of a 507 rather than a 403: unlike a claim refusal this one is not the
+# caller's own ceiling, the room is genuinely unavailable to this
+# request, and the cluster is the only place it can come from.
+#
+# Deliberately classified in neither set below, for the same shape of
+# reason as the claim stage above. Not transient: a booking is room
+# nothing is using, so no instance teardown anywhere returns it and the
+# horizon TRANSIENT_CAPACITY_STAGES is written against does not apply.
+# Not permanent in the sense PERMANENT_CAPACITY_STAGES documents either,
+# because the holder spending, releasing or outliving its booking clears
+# it, as does this namespace booking room of its own.
+# capacity_refusal_is_transient() answers False for an unclassified
+# stage, which is the answer this stage wants, so the absence is the
+# classification rather than an omission.
+CAPACITY_HELD_STAGE = 'capacity_held'
+
 
 # Which refusal stages a retry can actually clear, and which it cannot.
 #
@@ -365,11 +385,13 @@ TRANSIENT_CAPACITY_STAGES = frozenset([
     # horizon. This stage now means cluster or node capacity, or a
     # mixture of stages which included one of them: a refusal in which
     # *every* candidate was refused by the namespace's own claim is
-    # published as CAPACITY_CLAIM_STAGE instead, and is unclassified,
-    # because namespace quota exhaustion is not something a wait
-    # clears. Keeping the two apart is what keeps this entry honest: a
-    # claim refusal which inherited it would promise a retry that can
-    # never succeed.
+    # published as CAPACITY_CLAIM_STAGE instead, and one in which every
+    # candidate was refused by room a claim has booked is published as
+    # CAPACITY_HELD_STAGE. Both of those are unclassified, because
+    # neither namespace quota exhaustion nor a booking somebody is
+    # holding is something a wait clears. Keeping the three apart keeps
+    # this entry honest: either of the others, inheriting it, would
+    # promise a retry that can never succeed.
     CAPACITY_GUARD_STAGE,
 ])
 
@@ -399,8 +421,8 @@ def capacity_refusal_is_transient(stage: str) -> bool:
     no stage at all, is not transient: refusing to promise
     retry-worthiness is the safe direction to be wrong in.
 
-    CAPACITY_CLAIM_STAGE is unclassified on purpose rather than by
-    omission, and False is the answer it wants: see its own comment
-    above.
+    CAPACITY_CLAIM_STAGE and CAPACITY_HELD_STAGE are unclassified on
+    purpose rather than by omission, and False is the answer both of
+    them want: see their own comments above.
     """
     return stage in TRANSIENT_CAPACITY_STAGES
