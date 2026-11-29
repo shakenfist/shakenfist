@@ -770,6 +770,50 @@ class AdmitDenialTestCase(_PlacementMixin, base.ShakenFistTestCase):
         # 507 name the binding one rather than all three.
         self.assertFalse(detail['memory_mb']['exceeded'])
 
+    def test_the_cluster_stage_reports_the_shared_cluster_triple(self):
+        # An admission refused at the cluster stage and a claim refused
+        # by the mirror guard read the same row against the same
+        # effective limit, so one function computes the detail for both.
+        # What is worth pinning is that they agree: a second copy of the
+        # arithmetic passes every test which only checks that one of
+        # them is right, which is how two of them came to exist (issue
+        # 5115).
+        router = _PlacementRouter(
+            claim=None, rowcounts={'cluster_update': 0},
+            cluster_row=_cluster_row(
+                total_cpus=20, claimed_cpus=0, unclaimed_used_cpus=18))
+        result = self._run(router)
+
+        engine = mock.MagicMock()
+        autocommit = mock.MagicMock()
+        autocommit.execute.side_effect = router.on('autocommit')
+        engine.connect.return_value.__enter__.return_value = autocommit
+        with mock.patch('shakenfist.mariadb._get_engine',
+                        return_value=engine):
+            shared = mariadb._cluster_capacity_dimensions(
+                {'cpus': 4, 'memory_mb': 4096, 'disk_gb': 20})
+
+        self.assertEqual(shared, result['dimensions'])
+
+    def test_the_cluster_stage_migrates_nothing(self):
+        # The one argument the two callers differ on. A claim create
+        # moves a namespace's drawdown out of the unclaimed sums and so
+        # reports the state after that move; an admission moves nothing
+        # between the sums, so it passes no migration figure and the
+        # detail describes the row as it stands. Passing one here would
+        # credit the refusal with room it never had.
+        router = _PlacementRouter(
+            claim=None, rowcounts={'cluster_update': 0},
+            cluster_row=_cluster_row(
+                total_cpus=20, claimed_cpus=0, unclaimed_used_cpus=18))
+        with mock.patch('shakenfist.mariadb._cluster_capacity_dimensions',
+                        return_value=[]) as mock_dimensions:
+            result = self._run(router)
+
+        self.assertEqual('cluster', result['failing_stage'])
+        mock_dimensions.assert_called_once_with(
+            {'cpus': 4, 'memory_mb': 4096, 'disk_gb': 20})
+
     def test_claim_denial_reports_the_claim_limits(self):
         # A rowcount of zero on the claim increment is the ceiling
         # refusing, and the denial has to say which dimension was over

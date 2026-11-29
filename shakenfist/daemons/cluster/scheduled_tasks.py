@@ -478,9 +478,11 @@ def clear_deleted_object_metrics() -> None:
 
 
 # Scheduler capacity reconciler metrics. Per-node gauges are labelled by node
-# uuid and resource dimension; the resource label values are 'cpus',
-# 'memory_mb' and 'disk_gb'.
-CAPACITY_RESOURCES = ('cpus', 'memory_mb', 'disk_gb')
+# uuid and resource dimension; the resource label values are
+# mariadb.CAPACITY_DIMENSIONS, which is the allocation dimensions as the
+# guards and the denial detail name them. This exporter labels by that
+# tuple rather than restating it, so a dimension added there is published
+# here without a second edit.
 SCHEDULER_CAPACITY_NODE_LIMIT = Gauge(
     'scheduler_capacity_node_limit',
     'Per-node scheduler capacity limit, by resource dimension.',
@@ -2015,7 +2017,7 @@ def clear_scheduler_capacity_metrics() -> None:
     for node_uuid in _CAPACITY_EXPORTED_NODES:
         for gauge in (SCHEDULER_CAPACITY_NODE_LIMIT,
                       SCHEDULER_CAPACITY_NODE_USED):
-            for resource in CAPACITY_RESOURCES:
+            for resource in mariadb.CAPACITY_DIMENSIONS:
                 try:
                     gauge.remove(node_uuid, resource)
                 except KeyError:
@@ -2029,7 +2031,7 @@ def clear_scheduler_capacity_metrics() -> None:
     for gauge in (SCHEDULER_CAPACITY_CLUSTER_TOTAL,
                   SCHEDULER_CAPACITY_CLUSTER_CLAIMED,
                   SCHEDULER_CAPACITY_CLUSTER_UNCLAIMED_USED):
-        for resource in CAPACITY_RESOURCES:
+        for resource in mariadb.CAPACITY_DIMENSIONS:
             try:
                 gauge.remove(resource)
             except KeyError:
@@ -2083,14 +2085,14 @@ def reconcile_scheduler_capacity() -> None:
     # is exactly what a soak of a change to the admit/release path needs
     # to check.
     drifted_nodes = 0
-    drift_magnitude = {resource: 0 for resource in CAPACITY_RESOURCES}
+    drift_magnitude = {resource: 0 for resource in mariadb.CAPACITY_DIMENSIONS}
 
     seen_nodes = set()
     for node in reply['nodes']:
         node_uuid = node['node_uuid']
         seen_nodes.add(node_uuid)
         deltas = {resource: node.get('delta_used_%s' % resource, 0)
-                  for resource in CAPACITY_RESOURCES}
+                  for resource in mariadb.CAPACITY_DIMENSIONS}
         if any(deltas.values()):
             drifted_nodes += 1
             for resource, delta in deltas.items():
@@ -2099,7 +2101,7 @@ def reconcile_scheduler_capacity() -> None:
                 'node': node_uuid,
                 **{'delta_used_%s' % r: d for r, d in deltas.items()}
             }).warning('Scheduler capacity counters drifted, corrected')
-        for resource in CAPACITY_RESOURCES:
+        for resource in mariadb.CAPACITY_DIMENSIONS:
             SCHEDULER_CAPACITY_NODE_LIMIT.labels(
                 node=node_uuid, resource=resource).set(node[f'limit_{resource}'])
             SCHEDULER_CAPACITY_NODE_USED.labels(
@@ -2113,7 +2115,7 @@ def reconcile_scheduler_capacity() -> None:
     for node_uuid in _CAPACITY_EXPORTED_NODES - seen_nodes:
         for gauge in (SCHEDULER_CAPACITY_NODE_LIMIT,
                       SCHEDULER_CAPACITY_NODE_USED):
-            for resource in CAPACITY_RESOURCES:
+            for resource in mariadb.CAPACITY_DIMENSIONS:
                 try:
                     gauge.remove(node_uuid, resource)
                 except KeyError:
@@ -2126,7 +2128,7 @@ def reconcile_scheduler_capacity() -> None:
     _CAPACITY_EXPORTED_NODES.update(seen_nodes)
 
     cluster = reply['cluster']
-    for resource in CAPACITY_RESOURCES:
+    for resource in mariadb.CAPACITY_DIMENSIONS:
         SCHEDULER_CAPACITY_CLUSTER_TOTAL.labels(
             resource=resource).set(cluster[f'total_{resource}'])
         SCHEDULER_CAPACITY_CLUSTER_CLAIMED.labels(

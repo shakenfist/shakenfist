@@ -3634,6 +3634,44 @@ class ReconcileSchedulerCapacityTaskTestCase(base.ShakenFistTestCase):
     @mock.patch(
         'shakenfist.daemons.cluster.scheduled_tasks.'
         'mariadb.reconcile_scheduler_capacity')
+    def test_a_new_dimension_needs_no_edit_here(self, mock_reconcile):
+        # The exporter labels by mariadb.CAPACITY_DIMENSIONS, which is
+        # the allocation dimensions the guards and the denial detail are
+        # written against, rather than by a second copy of the same
+        # three strings. A copy is not a test failure while it agrees --
+        # which is exactly why one sat here undetected -- so what pins
+        # it is that a dimension added to the canonical tuple is
+        # published, per node and cluster-wide, with nothing edited in
+        # this module (issue 5115).
+        node = _capacity_node(NODE_UUID_1)
+        node.update({'limit_gpus': 4, 'used_gpus': 1, 'delta_used_gpus': 0})
+        reply = _capacity_reply([node])
+        reply['cluster'].update(
+            {'total_gpus': 4, 'claimed_gpus': 0, 'unclaimed_used_gpus': 1})
+        mock_reconcile.return_value = reply
+
+        with mock.patch.object(mariadb, 'CAPACITY_DIMENSIONS',
+                               mariadb.CAPACITY_DIMENSIONS + ('gpus',)):
+            st.reconcile_scheduler_capacity()
+
+            self.assertEqual(
+                4.0, _sample('scheduler_capacity_node_limit',
+                             {'node': NODE_UUID_1, 'resource': 'gpus'}))
+            self.assertEqual(
+                1.0, _sample('scheduler_capacity_node_used',
+                             {'node': NODE_UUID_1, 'resource': 'gpus'}))
+            self.assertEqual(
+                1.0, _sample('scheduler_capacity_cluster_unclaimed_used',
+                             {'resource': 'gpus'}))
+
+            # Inside the patch, so the removal covers the extra
+            # dimension too: these gauges are module level and a label
+            # set this test invented must not outlive it.
+            st.clear_scheduler_capacity_metrics()
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.'
+        'mariadb.reconcile_scheduler_capacity')
     def test_departed_node_label_sets_are_removed(self, mock_reconcile):
         mock_reconcile.side_effect = [
             _capacity_reply(
@@ -3647,7 +3685,7 @@ class ReconcileSchedulerCapacityTaskTestCase(base.ShakenFistTestCase):
                     {'node': NODE_UUID_2, 'resource': 'cpus'}))
 
         st.reconcile_scheduler_capacity()
-        for resource in st.CAPACITY_RESOURCES:
+        for resource in mariadb.CAPACITY_DIMENSIONS:
             self.assertIsNone(
                 _sample('scheduler_capacity_node_limit',
                         {'node': NODE_UUID_2, 'resource': resource}))
@@ -3746,7 +3784,7 @@ class ReconcileSchedulerCapacityTaskTestCase(base.ShakenFistTestCase):
 
         st.clear_scheduler_capacity_metrics()
 
-        for resource in st.CAPACITY_RESOURCES:
+        for resource in mariadb.CAPACITY_DIMENSIONS:
             self.assertIsNone(
                 _sample('scheduler_capacity_cluster_total',
                         {'resource': resource}))
