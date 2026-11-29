@@ -252,9 +252,9 @@ class AgentOperation(BaseOperation):
         only name an operation which already exists, so an operation
         can point at nothing but its own past and the graph of edges is
         acyclic by construction. None and an empty list mean the same
-        thing. Nothing evaluates either list yet -- an operation
-        created with edges is dispatched exactly as one created without
-        them.
+        thing. Both lists are evaluated by the sidechannel dispatcher
+        when the operation reaches its instance's queue head, which is
+        where the cascade to abort and the wait budget live.
         """
         AgentOperation._db_create(operation_uuid, {
             'uuid': operation_uuid,
