@@ -4185,7 +4185,7 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, len(denied))
         self.assertEqual(
             {'node': self.node2, 'failing_stage': 'node', 'claim': '',
-             'enforce': True},
+             'claim_dimensions': [], 'enforce': True},
             denied[0].kwargs['extra'])
         # The tenant's copy keeps itself off the log stream, because the
         # node's copy below is the echo and it is the one carrying the
@@ -4219,6 +4219,93 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             'the node refused, so its copy has to name a dimension '
             'which was over: %s' % extra['dimensions'])
 
+    def test_a_claim_denials_figures_stay_with_the_namespace(self):
+        # The third stage, and the one the split does not apply to. A
+        # claim denial's dimensions are built from the namespace's own
+        # active claim -- its limit, its usage, the request and the
+        # shortfall -- and claim_capacity_error() already returns
+        # exactly those figures to the caller in the 403 body. So
+        # withholding them from the instance's own record would leave
+        # the record and the refusal disagreeing about one fact (issue
+        # 4568) while hiding nothing from anybody, and would cost a
+        # tenant the only figures it can act on. They travel under
+        # claim_dimensions, the key _event_claim_over_limit() already
+        # uses for namespace-denominated figures on a tenant-readable
+        # event.
+        claim = self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=1, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            with mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+                exc = self.assertRaises(
+                    exceptions.CapacityAdmissionDenied,
+                    self.inst.place_instance, self.node2)
+
+        self.assertEqual('claim', exc.failing_stage)
+
+        denied = [c for c in add_event.call_args_list
+                  if c.args[1] == 'instance placement denied']
+        self.assertEqual(1, len(denied))
+        extra = denied[0].kwargs['extra']
+        self.assertEqual(claim['uuid'], extra['claim'])
+        # The same figures the 403 is built from, so the two cannot
+        # come to disagree about what was over.
+        self.assertEqual(exc.dimensions, extra['claim_dimensions'])
+        self.assertTrue(
+            [d for d in extra['claim_dimensions'] if d['exceeded']],
+            'the claim refused, so the tenant\'s copy has to name a '
+            'dimension which was over: %s' % extra['claim_dimensions'])
+        # And still not under the key the node/cluster figures use, so
+        # a reader -- or a leak scan -- can tell the two apart by name.
+        self.assertNotIn('dimensions', extra)
+
+        # The admin copy carries them too, unfiltered and under
+        # ``dimensions`` like every other stage. Not a leak -- node
+        # events are admin-only -- and deliberate:
+        # tools/ci_headroom_report.py reads ``dimensions`` out of this
+        # event for every stage and counts an event missing the key as
+        # malformed rather than as a denial with nothing exceeded, so a
+        # stage-dependent key here would report every claim refusal in
+        # a CI run as an event shape the tool cannot read.
+        figures = [c for c in node_event.call_args_list
+                   if c.args[3] == 'instance placement denied']
+        self.assertEqual(1, len(figures))
+        self.assertEqual(
+            exc.dimensions, figures[0].kwargs['extra']['dimensions'])
+        self.assertEqual(
+            'claim', figures[0].kwargs['extra']['failing_stage'])
+
+    def test_the_figures_cannot_be_overwritten_by_a_callers_extra(self):
+        # _event_denial_figures() exists to be the only half carrying
+        # the guard's working, so a caller which happens to pass one of
+        # its three field names must not silently replace the value.
+        # No current caller does; the contract is worth being
+        # structural rather than conventional.
+        self.mock_mariadb.set_node_capacity(self.node2)
+        result = {'failing_stage': 'node',
+                  'dimensions': [{'dimension': 'cpus', 'exceeded': True}]}
+
+        with mock.patch(
+                'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._event_denial_figures(
+                'instance placement denied', self.node2, result,
+                extra={'instance': 'not-this-one',
+                       'failing_stage': 'not-this-stage',
+                       'dimensions': [],
+                       'enforce': True})
+
+        extra = node_event.call_args.kwargs['extra']
+        self.assertEqual(str(self.inst.uuid), extra['instance'])
+        self.assertEqual('node', extra['failing_stage'])
+        self.assertEqual(result['dimensions'], extra['dimensions'])
+        # And a key which is not one of the three still arrives.
+        self.assertTrue(extra['enforce'])
+
     def test_a_forced_writes_figures_go_to_the_node_not_the_instance(self):
         # The other event on this path which carries the guard's
         # working, and the same split for the same reason. Nothing
@@ -4239,7 +4326,8 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
                   if c.args[1] == self.NODE_EVENT]
         self.assertEqual(1, len(forced))
         self.assertEqual(
-            {'node': self.node2, 'failing_stage': 'node'},
+            {'node': self.node2, 'failing_stage': 'node',
+             'claim_dimensions': []},
             forced[0].kwargs['extra'])
         self.assertTrue(forced[0].kwargs['suppress_event_logging'])
 
@@ -4922,13 +5010,19 @@ class CapacityDenialDisclosureTestCase(base.ShakenFistTestCase):
 
         self.assertEqual(
             {'candidates_refused': 2,
-             'failing_stages': ['cluster', 'node']},
+             'failing_stages': ['cluster', 'node'],
+             'claims': [],
+             'claim_dimensions': []},
             extra)
-        # Nothing which could carry a figure, and no node names.
+        # Nothing which could carry a figure, and no node names. The
+        # two limits above are the node's own and the cluster's own, so
+        # neither value may appear anywhere in the summary.
         self.assertNotIn('dimensions', extra)
         self.assertNotIn('denials', extra)
         self.assertNotIn('candidates', extra)
         self.assertNotIn('node-a', json.dumps(extra))
+        self.assertNotIn('16.0', json.dumps(extra))
+        self.assertNotIn('65536.0', json.dumps(extra))
 
     def test_a_tenant_summary_names_the_namespaces_own_claim(self):
         # The claim is the namespace's own ceiling, and the 403 body
@@ -4953,15 +5047,59 @@ class CapacityDenialDisclosureTestCase(base.ShakenFistTestCase):
 
         extra = instance.tenant_denial_extra(denials)
 
+        # And the claim's own figures, because every candidate was
+        # refused by that claim: claim_capacity_error() publishes the
+        # same limit and shortfall to the client in the 403 body, so
+        # withholding them from the instance's own record would leave
+        # the record and the refusal disagreeing about one fact while
+        # hiding nothing from anybody (issue 4568). The selection is
+        # claim_only_denial()'s, which is the 403's own.
         self.assertEqual(
             {'candidates_refused': 2,
              'failing_stages': ['claim'],
-             'claims': [claim]},
+             'claims': [claim],
+             'claim_dimensions': [{'dimension': 'cpus', 'limit': 4.0,
+                                   'used': 4.0, 'exceeded': True}]},
+            extra)
+
+    def test_a_mixed_walk_publishes_no_claim_figures(self):
+        # A walk in which only some candidates were refused by the
+        # claim is answered 507 with no figures at all, so the event
+        # must not carry claim figures the response withheld -- the
+        # same discriminator claim_only_denial() applies to the status
+        # code. The claim uuid still rides along: "which claim was in
+        # play" is not a figure.
+        claim = '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21'
+        extra = instance.tenant_denial_extra({
+            'node-a': {
+                'failing_stage': 'claim',
+                'dimensions': [{'dimension': 'cpus', 'limit': 4.0,
+                                'used': 4.0, 'exceeded': True}],
+                'claim': claim,
+                'demand_only': False,
+            },
+            'node-b': {
+                'failing_stage': 'node',
+                'dimensions': [{'dimension': 'cpus', 'limit': 16.0,
+                                'used': 16.0, 'exceeded': True}],
+                'claim': '',
+                'demand_only': False,
+            },
+        })
+
+        self.assertEqual(
+            {'candidates_refused': 2,
+             'failing_stages': ['claim', 'node'],
+             'claims': [claim],
+             'claim_dimensions': []},
             extra)
 
     def test_an_empty_denials_dict_summarises_to_nothing_refused(self):
+        # Every key present even with nothing to say, so a reader has
+        # one convention to handle rather than two.
         self.assertEqual(
-            {'candidates_refused': 0, 'failing_stages': []},
+            {'candidates_refused': 0, 'failing_stages': [],
+             'claims': [], 'claim_dimensions': []},
             instance.tenant_denial_extra({}))
 
     def test_a_denial_carrying_no_stage_does_not_publish_a_null_stage(self):
@@ -4972,7 +5110,8 @@ class CapacityDenialDisclosureTestCase(base.ShakenFistTestCase):
                        'claim': None, 'demand_only': False}})
 
         self.assertEqual(
-            {'candidates_refused': 1, 'failing_stages': []}, extra)
+            {'candidates_refused': 1, 'failing_stages': [],
+             'claims': [], 'claim_dimensions': []}, extra)
 
 
 class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
@@ -5030,14 +5169,26 @@ class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, len(tenant))
         self.assertEqual(
             {'node': self.node2, 'failing_stage': 'node',
-             'enforce_demand': True},
+             'claim_dimensions': [], 'enforce_demand': True},
             tenant[0].kwargs['extra'])
+        # And it is the half which stays off the log stream. Not a
+        # tidiness point: tools/ci_headroom_report.py censuses this
+        # message out of Loki by message alone and tallies each
+        # occurrence's dimensions, so a second echo here would double
+        # every count and report half the denials as having had no
+        # dimensions recorded. The echo belongs on the copy with the
+        # figures on it, which is the node's below.
+        self.assertTrue(tenant[0].kwargs['suppress_event_logging'])
 
         # But the figures are still recorded -- against the node, whose
         # event log is admin-only.
         admin = [c for c in events.call_args_list
                  if c.args[1] == [(ObjectType.NODE, self.node2)]]
         self.assertEqual(1, len(admin))
+        self.assertFalse(
+            admin[0].kwargs.get('suppress_event_logging', False),
+            'the node\'s copy is the one which keeps the Loki echo, '
+            'because it is the one carrying the dimensions')
         self.assertEqual(
             str(self.inst.uuid), admin[0].kwargs['extra']['instance'])
         self.assertEqual(
@@ -5069,7 +5220,8 @@ class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
             if c.args[2].startswith('no candidate admitted and some refused')]
         self.assertEqual(1, len(waivers))
         self.assertEqual(
-            {'candidates_refused': 1, 'failing_stages': ['node']},
+            {'candidates_refused': 1, 'failing_stages': ['node'],
+             'claims': [], 'claim_dimensions': []},
             waivers[0].kwargs['extra'])
 
 

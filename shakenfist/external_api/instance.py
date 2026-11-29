@@ -722,39 +722,6 @@ instances_get_example = """[
 VALID_SIDE_CHANNELS = ['sf-agent', 'sf-agent2']
 
 
-def _claim_only_denial(denials):
-    """The one denial to publish when a claim refused the whole walk.
-
-    ``place_on_candidates()`` returns a refusal per candidate, and a
-    walk can mix stages: one node full, another refused by the cluster's
-    unclaimed room. Those are capacity shortages and stay a 507. A walk
-    in which *every* candidate was refused at the claim stage is a
-    different fact -- the namespace has spent the capacity it declared,
-    and no node in the cluster could have taken the instance -- and is
-    answered 403. Returns that denial, or None if the walk was anything
-    else.
-
-    "Every candidate, or none" is not a coincidence: the claim guard is
-    namespace-denominated and node-independent, so it gives the same
-    answer at every candidate, and a mixed dict therefore means some
-    candidate was refused for a reason a client should treat
-    differently. Deciding on the mixture rather than on the presence of
-    a claim denial is what keeps a cluster that is genuinely full from
-    being reported as a namespace which is over its quota.
-
-    One denial is returned rather than a merged summary because each
-    denial's claim uuid and per-dimension figures are read either side
-    of its own rollback, so only the pair from a single candidate is
-    known to describe a single claim.
-    """
-    if not denials:
-        return None
-    walk = list(denials.values())
-    if any(denial['failing_stage'] != 'claim' for denial in walk):
-        return None
-    return walk[0]
-
-
 class InstancesEndpoint(api_base.Resource):
     @swag_from(api_base.swagger_helper(
         'instances', 'Get all instances visible to the currently '
@@ -1522,7 +1489,7 @@ class InstancesEndpoint(api_base.Resource):
             # answered 403 and recorded under its own stage -- the
             # refusal the instance carries and the refusal the client
             # reads have to be the same fact (issue 4568).
-            claim_denial = _claim_only_denial(denials)
+            claim_denial = instance.claim_only_denial(denials)
             if claim_denial is not None:
                 inst.enqueue_delete_due_error(
                     'scheduling failed',

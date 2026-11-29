@@ -14,6 +14,7 @@ the redirect must go via ``schema.create_and_enqueue``, and the error
 handler must tolerate operations already in a terminal state.
 """
 
+import json
 from unittest import mock
 from uuid import uuid4
 
@@ -146,7 +147,7 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
                     'create_and_enqueue') as mock_enqueue:
                 with mock.patch(
                         'shakenfist.operations.node_inst_netdesc_op.'
-                        'add_event_multi'):
+                        'add_event_multi') as op_events:
                     # The candidate-walk events now come from the shared
                     # Instance helper, so silence them at their new home
                     # too (the FakeInstance is not a real evented object).
@@ -160,6 +161,7 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
                         except AbortInstanceStart as e:
                             raised = e
         self.last_instance_events = events
+        self.last_op_events = op_events
         return op, mock_enqueue, raised
 
     def test_redirect_uses_schema_create_and_enqueue(self):
@@ -245,8 +247,45 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             [(ObjectType.NODE, first)], refusals[1].args[1])
         # And the guard's working goes only to the node (issue 5111).
+        # The tenant's copy carries claim_dimensions, which is empty
+        # here because a node refused: only a claim denial's figures
+        # are the namespace's own data (tenant_claim_dimensions()).
         self.assertNotIn('dimensions', refusals[0].kwargs['extra'])
+        self.assertEqual([], refusals[0].kwargs['extra']['claim_dimensions'])
         self.assertIn('dimensions', refusals[1].kwargs['extra'])
+
+    def test_redirect_exhaustion_events_the_summary_not_the_walk(self):
+        # The set level event this call site writes when every
+        # candidate refused. It reaches the instance, whose event log
+        # its namespace reads, so it publishes tenant_denial_extra()'s
+        # verdict rather than the denials dict -- which holds each
+        # candidate's own capacity figures -- or the candidate list,
+        # which is which nodes exist (issue 5111). The helper is tested
+        # directly in test_instance.py; this pins the call site, which
+        # is the half that regressed.
+        first = str(uuid4())
+        second = str(uuid4())
+        inst = FakeInstance('created', deny=[first, second])
+
+        op, _, raised = self._redirect(inst, [first, second])
+
+        self.assertIsInstance(raised, AbortInstanceStart)
+
+        exhausted = [
+            c for c in self.last_op_events.call_args_list
+            if c.args[2] == ('reschedule failed, every candidate refused '
+                             'by capacity guard')]
+        self.assertEqual(1, len(exhausted))
+        self.assertEqual([op, inst], exhausted[0].args[1])
+        extra = exhausted[0].kwargs['extra']
+        self.assertEqual(
+            {'candidates_refused': 2, 'failing_stages': ['node'],
+             'claims': [], 'claim_dimensions': []},
+            extra)
+        self.assertNotIn('denials', extra)
+        self.assertNotIn('candidates', extra)
+        self.assertNotIn(first, json.dumps(extra))
+        self.assertNotIn(second, json.dumps(extra))
 
     def test_demand_only_refusals_are_waived_on_a_second_pass(self):
         # The D13 demand feedforward spreads bursts across nodes; when

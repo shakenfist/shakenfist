@@ -516,13 +516,43 @@ compared -- the dimension(s) (`cpus`, `memory_mb`, `disk_gb`, or the
 `demand` feedforward term described below) with their limits, usage
 and held room, or the cluster's own totals for a cluster-stage
 refusal -- are attached to **the refusing node's** events instead, so
-read `sf-client node events <node>` for those. That split is
+read `sf-client node events <node>` for those. A node's event log is
+busy (the resources daemon writes to it continuously), so narrow the
+read rather than paging back through it:
+`sf-client node events <node> --type audit --limit 500`. That split is
 deliberate: those are the same per-node and cluster-wide capacity
 figures `POST /placement` gates on administrator rights, and an
 instance's events are gated on ownership alone (issue 5111). It is
 the same audit detail the scheduler has always published, sourced
 from the guard that actually admitted or refused the placement rather
 than a snapshot of it.
+
+One exception to the split, in the other direction: where the stage is
+`claim`, the figures are the namespace's own claim limits, usage and
+shortfall rather than anything about the cluster, and the 403 the
+client receives already names them. Those stay on the instance, as
+`claim_dimensions`, so the record and the refusal say the same thing.
+The set level summary carries them too, but only where the claim
+refused *every* candidate -- which is the same test that makes the
+response a 403 rather than a 507, so the event never publishes a
+figure the response withheld.
+
+On the log stream (Loki) these refusal lines are now labelled with the
+**node**, not the instance: the node's copy is the one that keeps the
+echo, and the instance uuid travels inside `extra`. That applies to
+`schedule candidate refused by capacity guard`, `instance placement
+denied` and `placement recorded despite exceeding capacity guard`, so
+a query or dashboard keyed on the `instance` field must read
+`extra.instance` for these three.
+
+Be aware that an instance's event log is not yet free of per-node
+capacity figures outside this path: `instance placed` carries the
+chosen node's ledger usage and demand estimate, the pre-filter stage
+events below carry each candidate's `dropped` reasons, `schedule final
+candidates` carries per-node `weights`, and `capacity counter clamped
+at zero` carries per-dimension `clamps`. Those are tracked as known
+exemptions in [issue
+5128](https://github.com/shakenfist/shakenfist/issues/5128).
 
 The filter pipeline in front of that walk is evaluated for a requested
 shape -- vCPUs, memory, disk, affinity and namespace -- rather than for
@@ -669,7 +699,9 @@ the instance's copy names the node and the stage it was recorded past,
 and the refusing node's copy carries the `dimensions` -- because the
 limits a forced write exceeded are the node's own figures. This one is
 not: a claim's limits are the namespace's own data, so
-`claim_dimensions` stays on both copies.
+`claim_dimensions` stays on both copies. That is the same distinction
+the refusals draw by stage, and it is made in one place for both:
+`instance.tenant_claim_dimensions()`.
 
 Both trails are admin-gated like the claim verbs themselves.
 `sf-client namespace claim events <namespace> <claim-uuid>` reads the
@@ -1097,20 +1129,23 @@ tells the whole story:
   distinct from, and later than, the pre-filters' `dropped` reasons
   above. The same message is recorded against the refusing node
   carrying the `dimensions` the guard compared, which is where to
-  read the figures; the instance's copy names the node and the stage
-  only, because the dimensions are per-node and cluster-wide capacity
-  detail and an instance's events are readable by its namespace
-  (issue 5111). `schedule failed, every candidate refused by capacity
-  guard` follows if every candidate is refused, summarising the walk
-  as `candidates_refused`, `failing_stages` and -- where a claim
-  refused -- `claims`.
+  read the figures; the instance's copy names the node and the stage,
+  plus `claim_dimensions` where the stage was `claim`, because the
+  node and cluster dimensions are capacity detail an instance's
+  namespace may not read and a claim's are its own (issue 5111).
+  `schedule failed, every candidate refused by capacity guard` follows
+  if every candidate is refused, summarising the walk as
+  `candidates_refused`, `failing_stages`, `claims` and
+  `claim_dimensions` -- every key always present, empty where there is
+  nothing to say.
 - Underneath the walk, the admission itself records `instance
   placement denied` for each refusal, split across the same two
   objects for the same reason: the instance's copy names the node,
-  the stage, the claim which refused (empty where none did) and
-  whether the guard was enforced, and the refusing node's copy carries
-  the `dimensions`. Every denial passes through this event, including
-  those of a caller which does not walk a candidate list at all.
+  the stage, the claim which refused (empty where none did), that
+  claim's own `claim_dimensions` and whether the guard was enforced,
+  and the refusing node's copy carries the `dimensions`. Every denial
+  passes through this event, including those of a caller which does
+  not walk a candidate list at all.
 - `placement admitted over namespace capacity claim` records that the
   admission succeeded but drew the namespace past the claim it holds,
   with the exceeded dimensions in `claim_dimensions`. See [Namespace

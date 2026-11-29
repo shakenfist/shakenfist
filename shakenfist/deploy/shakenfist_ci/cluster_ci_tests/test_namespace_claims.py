@@ -445,20 +445,30 @@ class ClaimAPIMixin:
     def _refused_instance_uuid(self, name):
         """The uuid of the instance a refused create left behind.
 
-        A refused create errors the instance and enqueues its delete, so
-        the row leaves the active listing once that delete completes --
-        and both the listing and a name lookup are restricted to active
-        states. One read, taken immediately, rather than a poll:
-        polling cannot bring back a row which has already gone, and the
-        row is there at the instant the refusal is answered. The uuid is
-        all this needs, because the events endpoint keeps answering for
-        a deleted instance until the cleaner hard deletes it an hour
-        later.
+        A refused create errors the instance and enqueues its delete,
+        so by the time anything reads for it the row may well be gone
+        from the *active* listing -- which is what ``get_instances()``
+        answers, and what a name lookup is restricted to. Listed with
+        ``all=True`` instead, which includes deleted instances
+        (``InstancesEndpoint.get()`` drops the 'active' prefilter), so
+        this is not a race against the delete queue: the row is there
+        until the cleaner hard deletes it an hour later, which is also
+        how long the events endpoint keeps answering for it.
+
+        Asserts a single match rather than taking the first, because
+        reading a stranger's events would make the assertions below
+        pass or fail for the wrong instance. The namespace is this
+        test's own, so one match is what there is.
         """
-        for inst in self.test_client.get_instances():
-            if inst.get('name') == name:
-                return inst['uuid']
-        return None
+        matched = [inst['uuid'] for inst in self.test_client.get_instances(
+            all=True) if inst.get('name') == name]
+        self.assertEqual(
+            1, len(matched),
+            'Expected exactly one instance named %s in this namespace, '
+            'found %s. The assertions which follow read one instance\'s '
+            'events, so more than one would read the wrong instance.'
+            % (name, matched))
+        return matched[0]
 
     def _tenant_visible_events(self, instance_uuid):
         """Every event the owning namespace can read for an instance.
@@ -931,25 +941,24 @@ class TestNamespaceClaimAccounting(ClaimAPIMixin,
         # figures must not be in it (issue 5111). POST /placement draws
         # the same line for the same data at read time.
         refused_uuid = self._refused_instance_uuid('claim-exceeds')
-        if refused_uuid is None:
-            # The refused instance's own delete had already finished, so
-            # its name no longer resolves. Nothing is wrong with the
-            # cluster; there is simply nothing left to read.
-            self.skipTest(
-                'The instance refused by the claim had already been '
-                'deleted out of the active listing, so its events could '
-                'not be read. The disclosure boundary is pinned by '
-                'shakenfist/tests/test_instance.py as well.')
 
         leaked = []
         summaries = []
+        claim_figures = []
         for event in self._tenant_visible_events(refused_uuid):
             extra = event.get('extra')
             if not isinstance(extra, dict):
                 continue
+            # 'dimensions' and 'denials' are the two keys the guard's
+            # own working travels under. 'claim_dimensions' is
+            # deliberately not one of them: a claim's limits are the
+            # namespace's own data, which is why it is a separate key
+            # (tenant_claim_dimensions()).
             for field in ('dimensions', 'denials'):
                 if field in extra:
                     leaked.append((event.get('message'), field, extra[field]))
+            if extra.get('claim_dimensions'):
+                claim_figures.append(extra['claim_dimensions'])
             if str(event.get('message', '')) == (
                     'schedule failed, every candidate refused by capacity '
                     'guard'):
@@ -985,6 +994,34 @@ class TestNamespaceClaimAccounting(ClaimAPIMixin,
                 'The summary does not name the claim which refused, '
                 'which is the one thing an operator has to grow: %s'
                 % json.dumps(summary, sort_keys=True, default=str))
+
+        # And the other half of the boundary, which the absence check
+        # above must not be read as denying: the claim's own figures
+        # *are* the namespace's own data, the 403 this create received
+        # published them, so the instance's own record publishes them
+        # too (issue 4568). Over-redaction here would cost a tenant the
+        # only figures it can act on while hiding nothing, because it
+        # already read them in the refusal body.
+        self.assertNotEqual(
+            [], claim_figures,
+            'Instance %s was refused by this namespace\'s own claim at '
+            'every candidate, and the 403 it received named the limit '
+            'and the shortfall, but nothing in its own event log does. '
+            'Its events are attached to this test.' % refused_uuid)
+        for figures in claim_figures:
+            exceeded = [d for d in figures
+                        if isinstance(d, dict) and d.get('exceeded')]
+            self.assertNotEqual(
+                [], exceeded,
+                'The claim refused, so its figures have to name a '
+                'dimension which was over: %s'
+                % json.dumps(figures, sort_keys=True, default=str))
+            for dimension in exceeded:
+                # 'limit' is always built; 'shortfall' is optional in
+                # the proto so an older sf-database reads as "not
+                # reported" rather than as zero, which is why
+                # claim_capacity_error() treats it as optional too.
+                self.assertIn('limit', dimension)
 
         # The guard refused the create, so no placement was admitted
         # over this claim and there is no over-limit event anywhere --

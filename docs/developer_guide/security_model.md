@@ -120,6 +120,26 @@ draws the same line at read time for the same figures, and
 [the coding rule](coding_rules.md#an-event-on-a-tenants-object-is-published-to-the-tenant)
 records what happened when the two surfaces disagreed.
 
+A *claim* denial is the exception, and deliberately so. Its figures are the
+namespace's own `limit_*`/`used_*` with the request and the shortfall, which is
+the namespace's own data rather than the cluster's shape, and
+`claim_capacity_error()` already returns them to the caller in the 403 body. So
+those travel as `claim_dimensions` on the tenant's copy as well: withholding
+them would leave the record and the refusal disagreeing about one fact while
+hiding nothing from anybody. `instance.tenant_claim_dimensions()` is the one
+place that decides which of the three stages qualifies.
+
+**An instance's event log is not yet free of per-node capacity figures.**
+The denial path holds this boundary; four older writers on the same path do
+not, and are tracked as known exemptions in
+[issue 5128](https://github.com/shakenfist/shakenfist/issues/5128): `instance
+placed`'s `node_used_*` and `node_expected_demand`, the scheduler pre-filters'
+per-candidate `dropped` reasons, `schedule final candidates`' per-node
+`weights`, and `capacity counter clamped at zero`'s `clamps`. Read this
+section as the rule and the direction, not as a description of a boundary the
+whole tree already holds. The coding rule carries the same list and says why
+each one is harder than the denial split.
+
 ### Resolving a name
 
 Guarding a lookup is a separate problem from performing one, and for a name

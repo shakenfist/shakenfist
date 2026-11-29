@@ -841,6 +841,61 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
                 'namespace': 'system',
             }))
 
+    def _exhaustion_events(self, events, message):
+        """The extras of every set level exhaustion event recorded.
+
+        Captured at ``eventlog.add_event``, which is what
+        ``baseobject.add_event()`` calls, so this sees the event with
+        the object it was addressed to rather than trusting the caller
+        to have used the instance.
+        """
+        found = []
+        for call in events.call_args_list:
+            # Length-checked rather than indexed blind: this mock sees
+            # every event the request wrote, and a caller which passes
+            # the message as a keyword would otherwise raise IndexError
+            # and report itself as "no exhaustion event".
+            if len(call.args) < 4 or call.args[3] != message:
+                continue
+            found.append((call.args[1], call.args[2],
+                          call.kwargs.get('extra')))
+        return found
+
+    def test_the_exhaustion_event_publishes_the_summary_not_the_walk(self):
+        # The set level event this endpoint writes when every candidate
+        # refused. It lands on the instance, whose event log its
+        # namespace reads through GET /instance/<ref>/events -- gated
+        # on ownership and filtering nothing further -- so it must
+        # carry the verdict and not the denials dict, which holds each
+        # candidate's own capacity figures and the cluster's totals, or
+        # the candidate list, which is which nodes exist (issue 5111).
+        # The behaviour is tenant_denial_extra()'s, which is tested
+        # directly; this pins the call site, which is the thing that
+        # regressed.
+        self._full(self.NODE_A)
+        self._full(self.NODE_B)
+
+        with mock.patch('shakenfist.eventlog.add_event') as events:
+            with self._candidates(self.NODE_A, self.NODE_B):
+                resp = self._post('nowhere-to-go')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+
+        recorded = self._exhaustion_events(
+            events,
+            'schedule failed, every candidate refused by capacity guard')
+        self.assertEqual(1, len(recorded))
+        object_type, object_uuid, extra = recorded[0]
+        self.assertEqual(ObjectType.INSTANCE, object_type)
+        self.assertEqual(
+            {'candidates_refused': 2, 'failing_stages': ['node'],
+             'claims': [], 'claim_dimensions': []},
+            extra)
+        # Belt and braces against the shape coming back under another
+        # name: neither node uuid may appear anywhere in it.
+        self.assertNotIn(self.NODE_A, json.dumps(extra))
+        self.assertNotIn(self.NODE_B, json.dumps(extra))
+
     def test_a_denied_candidate_is_skipped_for_the_next(self):
         self._full(self.NODE_A)
         self._roomy(self.NODE_B)
@@ -1290,6 +1345,77 @@ class ExternalApiClaimCeilingTestCase(ExternalApiCreateAdmissionWalkTestCase):
         self.assertEqual(0, claim['used_cpus'])
         self.assertEqual(
             0, self.mock_mariadb.node_capacity[self.NODE_A]['used_cpus'])
+
+    def test_the_exhaustion_event_and_the_403_are_one_fact(self):
+        # A namespace's own claim figures are the namespace's own data,
+        # and this response publishes them. So the instance's own
+        # record has to publish the same ones: the record the instance
+        # carries and the refusal the client reads cannot disagree
+        # about what was over (issue 4568), and a tenant told it is
+        # three vCPUs short in the body but nothing in its event log
+        # has lost the only figures it can act on.
+        claim = self._claim(
+            limit_cpus=2, limit_memory_mb=65536, limit_disk_gb=500)
+        self._roomy(self.NODE_A)
+        self._roomy(self.NODE_B)
+
+        with mock.patch('shakenfist.eventlog.add_event') as events:
+            with self._candidates(self.NODE_A, self.NODE_B):
+                resp = self._post('over-its-claim', cpus=4)
+
+        self.assertEqual(403, resp.status_code, resp.get_json())
+        body = resp.get_json()
+
+        recorded = self._exhaustion_events(
+            events,
+            'schedule failed, every candidate refused by capacity guard')
+        self.assertEqual(1, len(recorded))
+        _, _, extra = recorded[0]
+
+        self.assertEqual([claim['uuid']], extra['claims'])
+        self.assertEqual(2, extra['candidates_refused'])
+        self.assertEqual(['claim'], extra['failing_stages'])
+
+        # The response filters to the three fields an operator acts on;
+        # the event carries the denial's own dicts, which are a
+        # superset. What has to match is the fact: the same dimensions
+        # named, with the same limit and the same shortfall.
+        self.assertEqual(
+            [(d['dimension'], d['limit'], d['shortfall'])
+             for d in body['dimensions']],
+            [(d['dimension'], d['limit'], d['shortfall'])
+             for d in extra['claim_dimensions'] if d['exceeded']])
+
+        # And still no node or cluster figure: a claim refusal says
+        # nothing about either, and both nodes here had ample room.
+        self.assertNotIn('dimensions', extra)
+        self.assertNotIn(self.NODE_A, json.dumps(extra))
+
+    def test_a_mixed_507s_event_publishes_no_claim_figures(self):
+        # The other side of the discriminator. A mixed walk is answered
+        # 507 with no figures at all, so the event must not publish a
+        # claim figure the response withheld -- claim_only_denial()
+        # makes that choice once, for both.
+        with mock.patch(
+                'shakenfist.instance.Instance.place_instance',
+                side_effect=[self._denial('claim', self.CLAIM),
+                             self._denial('node')]):
+            with mock.patch('shakenfist.eventlog.add_event') as events:
+                with self._candidates(self.NODE_A, self.NODE_B):
+                    resp = self._post('mixed-refusal')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        self.assertNotIn('dimensions', resp.get_json())
+
+        recorded = self._exhaustion_events(
+            events,
+            'schedule failed, every candidate refused by capacity guard')
+        self.assertEqual(1, len(recorded))
+        _, _, extra = recorded[0]
+        self.assertEqual(
+            {'candidates_refused': 2, 'failing_stages': ['claim', 'node'],
+             'claims': [self.CLAIM], 'claim_dimensions': []},
+            extra)
 
     def test_a_mixed_claim_and_node_refusal_is_still_a_507(self):
         # One candidate refused by the claim, the next by its own

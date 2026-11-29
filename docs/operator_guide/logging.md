@@ -470,6 +470,21 @@ the journal and not Loki — the per-request API lifecycle events are
 the ones you are most likely to look for, and
 [What one API request logs](#what-one-api-request-logs) says what
 replaced them.
+
+The echo carries one log field per object the event was recorded
+against, named for the object type, so the usual way to find an
+instance's lines is a query on `instance`. One fact is sometimes
+recorded as two events against different objects, with the echo kept
+on only one of them so the line is not duplicated — and then the
+field names *that* object, with the other's uuid inside `extra`. The
+capacity guard's three refusal messages are the ones to know about:
+`schedule candidate refused by capacity guard`, `instance placement
+denied` and `placement recorded despite exceeding capacity guard` all
+echo from the node's copy, because that is the copy carrying the
+figures, so they appear as `node=<uuid>` with the instance in
+`extra.instance`. See the scheduler guide's
+[Admission is a guarded capacity claim](scheduler.md#admission-is-a-guarded-capacity-claim)
+for why the split is there.
 Event **storage** always stays in MariaDB — it is never moved to
 Loki. Consolidating the two by pointing the event REST APIs at Loki's
 `query_range` is a recurring temptation and the answer is no, on four

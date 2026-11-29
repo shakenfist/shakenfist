@@ -1178,6 +1178,21 @@ the caller's own claim's dimension, limit, used and shortfall. So the leak was
 the event and not the response, which is exactly the shape this rule is for
 (issue 5111).
 
+The question is who may read the object, which is not the same question as
+whether the figure looks like capacity data. The `claim` stage is the third
+case and goes the other way: its dimensions are built from the namespace's own
+active claim, so they are the tenant's own data, and the 403 body already
+returns them. Redacting those would have left the instance's record and the
+refusal the client read disagreeing about one fact (issue 4568) while hiding
+nothing -- over-redaction is a defect of the same rule, not a safe default. So
+a claim denial's figures ride the tenant's copy as `claim_dimensions`, the key
+`_event_claim_over_limit()` already uses for namespace-denominated figures on a
+tenant-readable event, and `instance.tenant_claim_dimensions()` is the one
+place that decides which stage is which. They stay on the admin copy under
+`dimensions` as well, because `tools/ci_headroom_report.py` reads that key for
+every stage and counts an event missing it as *malformed* rather than as a
+denial with nothing exceeded.
+
 The line was already drawn for the same data, one module away.
 `POST /placement` publishes its per-node answer only to
 `caller_has_admin_rights()`, because "a tenant learning which node UUIDs
@@ -1215,4 +1230,37 @@ figures on it. That matters beyond log budget: `tools/ci_headroom_report.py`
 censuses its three guard messages out of that stream by message alone and
 tallies each occurrence's `dimensions`, so a pair of echoes under one message
 would double every count and report half the denials as having had no
-dimensions recorded.
+dimensions recorded. It also moves which object labels the line: the echo now
+carries `node=<uuid>` with the instance uuid inside `extra`, so a stream query
+keyed on the instance field must read `extra.instance` instead.
+
+### Where this rule is not yet held
+
+The denial path holds it. Four older writers on the same path do not, and are
+tracked as known, named exemptions in
+[issue 5128](https://github.com/shakenfist/shakenfist/issues/5128) rather than
+being left for someone to rediscover:
+
+- `instance placed` publishes `node_used_cpus`, `node_used_memory_mb`,
+  `node_used_disk_gb` and `node_expected_demand` for the node it landed on.
+- The scheduler pre-filters' `schedule at stage <s>` events publish each
+  candidate's `dropped` reason dict -- `limit_cpus`, `hard_max_cpus`,
+  `committed_cpus`, `held_cpus`, `cpu_schedulable`, `available_mb`,
+  `held_memory_mb` and disk busy time. For *every* candidate, which is a wider
+  disclosure than the `dimensions` issue 5111 moved.
+- `schedule final candidates` publishes per-node selection `weights`.
+- `capacity counter clamped at zero` publishes `clamps`, per-dimension counter
+  drift for a named node.
+
+They were not fixed alongside the denials because the filter-stage events are
+a genuinely different problem rather than more of the same one: a pre-filter
+drops a candidate before any node is chosen, so there is no refusing node to
+address the figures to, and the "Diagnosing a placement decision" procedure in
+`docs/operator_guide/scheduler.md` reads those `dropped` reasons off the
+instance's own events. Moving them would scatter one decision across N
+objects, which is a better boundary and a worse diagnostic, and that trade is
+a decision rather than a mechanical split.
+
+The point of writing them down is the rule's own position restated: the
+stricter surface is the project's position and the looser one is the defect.
+An exemption is a defect with an issue number, not a second judgement.
