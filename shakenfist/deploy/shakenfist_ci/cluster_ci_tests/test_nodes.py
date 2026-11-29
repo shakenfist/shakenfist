@@ -68,10 +68,19 @@ LIBVIRT_RECONCILIATION_POLL = 5
 # rest of the suite is doing.
 ACCOUNTING_INSTANCE_MEMORY_MB = 128
 
+# The nine stored counters of the cluster_capacity ledger published by
+# GET /admin/resources, from shakenfist.mariadb.CLUSTER_CAPACITY_COUNTERS.
+# Repeated here rather than imported for the reason NODE_ACTIVE_STATES
+# gives above; written out rather than built from a comprehension so a
+# unit test can read the list this suite actually asserts against and
+# compare it with the server's own
+# (shakenfist/tests/test_scheduler.py, ClusterCapacityFiguresTestCase).
 CLUSTER_CAPACITY_COUNTERS = [
-    '%s_%s' % (kind, dim)
-    for kind in ('total', 'claimed', 'unclaimed_used')
-    for dim in ('cpus', 'memory_mb', 'disk_gb')]
+    'total_cpus', 'total_memory_mb', 'total_disk_gb',
+    'claimed_cpus', 'claimed_memory_mb', 'claimed_disk_gb',
+    'unclaimed_used_cpus', 'unclaimed_used_memory_mb',
+    'unclaimed_used_disk_gb',
+]
 
 
 class TestNodes(base.BaseNamespacedTestCase):

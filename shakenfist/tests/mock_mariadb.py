@@ -3249,7 +3249,11 @@ class MockMariaDB():
         dimensions report ``exceeded``, so a mock that charged the
         placement would refuse where production admits and send the
         demand waiver tests down a second walk the real code never
-        takes.
+        takes. That is now checked rather than asked for:
+        test_mariadb_capacity_admission_parity.py puts a grid of
+        scenarios to both this double and the real node-stage UPDATE,
+        executed as compiled against a sqlite copy of the tables, and
+        fails when the two disagree about the verdict or the charge.
 
         The claim stage applies to namespaces seeded with
         set_namespace_claim(), and matches the real implementation's
