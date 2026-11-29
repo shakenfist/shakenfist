@@ -565,14 +565,24 @@ Every decrement is floored with the form `_floored_node_decrement()`
 uses (`:30037`), for the same reason it is: a counter the
 reconciler has not yet corrected must not go negative.
 
-*Note the asymmetry a reader will trip over.* A delete raises
-`used + held` by nothing, but it raises `held_*` by the hold's
-*full* size while `used_*` falls by the *instance's* size, and
-those differ whenever best fit matched a create to a hold larger
-than itself. The node's total charge is unchanged because the
-residue was already in `held_*`. `DoD` item 1 asserts the identity
-at both transitions with a hold strictly larger than its instance,
-which is the case the arithmetic is easy to get wrong in.
+*Note what moves, because an earlier draft of this paragraph got it
+wrong and the wrong version is the plausible one.* Both counters
+move by the **request**, never by the hold's size. Consumption
+takes the request out of `held_*` and puts it into `used_*`; a
+delete puts the same amount back. The hold's size appears nowhere
+in either statement -- what is left in `held_*` while the hold is
+consumed is its residue, which phase 3's fold already computes as
+`size - consumed_request` and which no statement here has to
+restate. Worked, with step 4b's own live figures: a hold of
+8/8192/80 consumed by a 2/2048/20 instance leaves `held_*` at
+6/6144/60 and `used_*` at 2/2048/20, and the delete restores
+`held_*` to 8/8192/80 by adding back the 2/2048/20 it lent. The
+draft said the delete raises `held_*` by the hold's *full* size,
+which would add the residue to the node's charge a second time on
+every delete and break the identity this decision exists to state.
+`DoD` item 1 asserts that identity at both transitions with a hold
+strictly larger than its instance, which is the case the arithmetic
+is easy to get wrong in -- as this paragraph demonstrates.
 
 ### `D7`. Re-place inside the ledger, displace otherwise, and never retry
 
