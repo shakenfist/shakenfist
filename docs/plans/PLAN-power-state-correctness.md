@@ -323,7 +323,8 @@ mostly the guards that the dead code never needed:
 
 Note the new database load: every pass now runs `place_instance()` for
 every powered off instance, and the phase plan should estimate it
-against the load model in `PLAN-database-load-reduction.md`. The
+against the load model in
+`shakenfist/data/database_load_budget.yaml`. The
 functional test is the one `_await_power_off()` was written for: a
 guest powers itself off, and the suite asserts `power_state == 'off'`,
 the agent state, and the event; then powers it on and asserts `on` and

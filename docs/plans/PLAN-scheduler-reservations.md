@@ -834,7 +834,8 @@ where admission pays for it only on a node it would otherwise
 reject -- the counters remove both rather than optimise them.
 
 That conditional shape is the concession this stopgap makes
-to `PLAN-database-load-reduction`, whose phase 2 cache
+to [database load reduction](https://github.com/shakenfist/shakenfist/blob/2705aaf97610de69f2a1cb7508c5ab7bb876ba36/docs/plans/PLAN-database-load-reduction.md)
+(retired), whose phase 2 cache
 deliberately excludes the states and attributes the
 exclusions read. It is a workaround for not having the
 counters, not a pattern to carry forward: phase 3 reads one

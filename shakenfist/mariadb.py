@@ -245,7 +245,10 @@ MIGRATION_UNKNOWN_NODE = '__migrated_unknown_node__'
 # enforces OBJECT_CACHE_MAX_ENTRIES, which bounds how much is resident, and
 # the periodic reap below bounds how long. The cache first shipped with
 # neither, on the mistaken belief that TTL expiry supplied both.
-# See PLAN-database-load-reduction-phase-02-static-cache.md.
+# See "Static object value cache" in
+# docs/developer_guide/database_internals.md for the reap call sites, which
+# are what actually bound residency, and for why the trim orders on remaining
+# fraction of TTL rather than on absolute expiry.
 # ---------------------------------------------------------------------------
 _OBJECT_CACHE: dict[tuple[str, str], tuple[float, int, Any]] = {}
 _OBJECT_CACHE_LOCK = threading.Lock()

@@ -31,8 +31,8 @@ questions -- and adds one question the template does not have a heading
 for. Decision 4 is that question.
 
 The direct precedents are
-[PLAN-database-load-reduction-phase-08-push-audit.md](PLAN-database-load-reduction-phase-08-push-audit.md)
-(PR #3928) and
+[`PLAN-database-load-reduction-phase-08-push-audit.md`](https://github.com/shakenfist/shakenfist/blob/53856648845115e1e31aaf44e3bc0d7af9c62819/docs/plans/PLAN-database-load-reduction-phase-08-push-audit.md)
+(PR #3928, since retired) and
 [PLAN-queue-performance-phase-08-push-audit.md](PLAN-queue-performance-phase-08-push-audit.md)
 (PR #3880). Both are single-repository audits; this plan borrows their
 structure and their retrospectives' lesson -- an audit finds what its

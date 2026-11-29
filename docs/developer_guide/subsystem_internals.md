@@ -685,6 +685,34 @@ systemd; neither writes health into a table. The readiness flag is
 refreshed out of band by a background checker that asks sf-database,
 not by anything on the request path.
 
+A daemon reads that row on a timer, not on every pass.
+`check_daemon_state()` runs on each 0.2s `idle()` tick but issues its
+database read at most every `DAEMON_STATE_POLL_INTERVAL` (2s), and backs
+that off geometrically to `DAEMON_STATE_POLL_MAX_INTERVAL` (60s) while
+the database cannot answer it, snapping back on the first success. So
+the worst-case delay between a `STOPPING` write and the daemon acting on
+it is two seconds on a healthy cluster and a minute on a struggling one.
+That is only the *externally written* stop path: a local SIGTERM never
+touches the database at all, because `exit_gracefully()` writes the
+abort file and `idle()` checks for it on every tick, so an ordinary
+systemd stop is still noticed within 0.2s. The interval is safe to be
+this long because nothing writes `STOPPING` across nodes — the cluster
+and cleaner daemons only read their own rows, and the queues health
+monitor writes `RUNNING`/`STOPPED` verdicts to rows whose daemons do not
+poll — which leaves a manual `sf-ctl stop <daemon>` outside systemd as
+the only actor depending on the poll, and it returns without waiting for
+the daemon.
+
+That interval is also what sets this read's floor in the database load
+model: one read per daemon process per interval, which is the largest
+single per-node term in
+[`database_load_budget.yaml`](https://github.com/shakenfist/shakenfist/blob/develop/shakenfist/data/database_load_budget.yaml).
+Lengthening it is the obvious lever if that term ever needs cutting, and
+the cost is the stop latency above. The elected `sf-cluster` daemon is
+the exception to the arithmetic: it polls from
+`lock.lost_event.wait(ELECTED_LOOP_POLL_SECONDS)` rather than from
+`idle()`, so it reads once per five seconds rather than once per two.
+
 `Daemon.pet_watchdog()` in `shakenfist/daemons/daemon.py` is the
 liveness seam for every non-trivial daemon. It writes
 `sd_notify(WATCHDOG=1)` at most every ~10s, and `Daemon.idle()` (the
