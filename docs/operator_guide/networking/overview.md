@@ -695,6 +695,170 @@ namespace loopback interface up` when it does. If the loopback cannot
 be brought up, that is reported like any other probe which could not
 run.
 
+## What a maintenance pass costs
+
+The maintenance pass runs every 30 seconds, and the work it does grows
+with the number of networks the node is on. On a hypervisor that is the
+networks it has instances for; on the network node it is every active
+network in the cluster, whether or not anything is using it.
+
+Most of that cost is the per-network health checks, and on the network
+node the most expensive of those is the DHCP readiness probe described
+above: it starts an interpreter through `sf-privexec` inside the
+network's namespace and waits for an answer, with `DHCP_PROBE_TIMEOUT`
+(2 seconds by default) as its worst case. A healthy network answers in
+well under that. A wedged `dnsmasq`, or a namespace the probe cannot
+reach, costs the full timeout. The probes run one network at a time.
+
+So the pass has two cost regimes, and the difference between them is
+large: a node whose networks are all healthy pays tens of milliseconds
+each -- four execs, one of them the probe's interpreter start, plus a
+few database reads, more on a network with many guests because the
+vxlan mesh audit looks up where each of them is -- while a node in the
+middle of an incident affecting many `dnsmasq` processes at once pays
+the timeout for each affected network. A few hundred networks in the second state is more
+than the 30 second cadence allows for.
+
+Every pass which runs therefore logs what it cost:
+
+```
+Maintenance pass complete; health_check_seconds=5.84; networks=112; networks_deferred=0; networks_with_guests=40; pass_seconds=6.31
+```
+
+* `networks` is how many networks the pass health checked.
+  `health_check_seconds` divided by it is what one health check costs
+  on this node, which is the figure to size the budget below against.
+  `networks` and `networks_deferred` together cover only the networks
+  the pass reached the health check for: a network in `delete_wait`, or
+  one whose state changed in the last minute, is in neither, so the two
+  can sum to less than the number of networks the node is on.
+* `health_check_seconds` is the wall time inside those checks, summed.
+  This is the term which grows with network count.
+* `networks_deferred` is how many networks the pass did not reach
+  because it spent its health check budget (see below).
+* `networks_with_guests` is how many networks had an interface attached
+  when the pass started, which is what puts a network first in the
+  health check order. It is read from the database once per pass, and a
+  failed read leaves it at zero: a zero against a node with guests
+  means that pass fell back to longest-waiting order. It is absent on a
+  hypervisor, whose networks all have its own guests on them, and when
+  the budget is disabled, because in either case the order decides
+  nothing and the read is not made.
+* `pass_seconds` is the whole pass, through to the stray vxlan
+  handling at its end. The difference between it and
+  `health_check_seconds` is everything the bound does not cover: the
+  pass's fixed cost, the per-network work listed under *Bounding the
+  health checks* below, any reconciliations it enqueued and the stray
+  vxlan handling.
+
+A pass skipped because the network queues are already backed up (see
+`MAINTAIN_QUEUE_DEPTH_THRESHOLD`) does no work and logs no cost line;
+it records a `maintain pass skipped` event against the node instead, so
+a gap in the log stream has its explanation in the node's events.
+
+These are log lines rather than events deliberately: a pass runs twice
+a minute for the life of the node, and an event row at that rate would
+say nothing the first one said. Reconstruct pass duration against
+network count from the log stream.
+
+The one case which *is* an event is a pass slower than its own
+interval, recorded against the node:
+
+```
+maintain pass took 47.2 seconds, longer than its 30 second interval
+```
+
+That is worth acting on, because the pass's own sleep cannot claw the
+time back: every repair the next pass would have made is late by the
+overrun. If you see it, the log line's `health_check_seconds` says
+whether the cost is in the health checks (and so in the probes, and so
+most likely in how many networks are unwell) or elsewhere.
+
+### Bounding the health checks
+
+`MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS` (10 seconds by default, a third
+of the interval) is how long one pass spends health checking before it
+stops starting new checks and defers the rest to a later pass. The
+budget is tested before each check, so a pass can overshoot it by the
+one check it started last -- at worst a DHCP probe timeout and a mesh
+audit. That is the right way round: testing afterwards would starve the
+last network. Setting the budget to zero disables the bound.
+
+At tens of milliseconds per healthy network, the default reaches
+somewhere between one and a few hundred networks per pass, depending
+on the node and on how many guests the networks have. A network node
+on fewer networks than that never reaches the bound while it is well.
+One on more defers some of them every pass even when nothing is wrong,
+and reaches each of them over several passes -- the networks with
+guests on every pass, the empty ones in rotation. That is the bound
+keeping the pass inside its cadence, which is its job; if you would
+rather every network were checked every pass and `pass_seconds` leaves
+the room, raise the budget towards the interval. What the bound is
+chiefly for is the degraded case, where enough unreachable `dnsmasq`
+processes to spend 2 seconds each would otherwise take the pass past
+its own cadence.
+
+The bound covers the health checks and nothing else, so it caps the
+probes rather than the pass. Per-network work outside it, which grows
+with network count and is in `pass_seconds` but not
+`health_check_seconds`:
+
+* every network, deferred or not, is loaded from the database before
+  the pass decides whether to defer it;
+* a `delete_wait` network is checked for a pending operation before a
+  delete is enqueued for it;
+* a checked network which shows drift, or which has routed addresses,
+  is checked for a pending operation; and a healthy network with routed
+  addresses has its routes read from the host, two commands per network
+  per pass, to find a missing one.
+
+On a badly degraded node with many drifted networks those can still
+take the pass past its interval while the budget is doing its job, so
+the overrun event below remains possible with the bound enabled.
+
+Networks with an interface attached are checked first, then the
+longest-waiting, so within each of those two groups the bound defers
+work rather than starving it: the networks a pass did not reach are the
+ones the next pass starts with. If the networks with interfaces alone
+exhaust the budget, empty networks go unchecked for as long as that
+lasts -- the trade described below. A network deferred this way is
+still counted as one this node is on, so it is not mistaken for a stray
+and reaped while it waits.
+
+Deferring a network defers all of its reconciliation, not just its
+health check. Without a check there is nothing to say a repair is
+needed, so a deferred network has no network rebuild, no vxlan mesh
+repair and no routed address route restored this pass; all of that
+waits for the pass which reaches it.
+
+Preferring networks which have guests on them is what makes a large
+number of unused networks close to free for the network node. It only
+decides anything when the budget is scarce -- on a node the budget
+reaches every network of, every network is checked every pass -- and
+when it is scarce, an empty network has nothing which can fail to get
+a DHCP lease, so it is the right thing to go without. Which networks have
+interfaces is one read of the table per pass, not one per network.
+
+When a pass starts deferring, it says so against the node:
+
+```
+maintain pass spent its 10.0 second health check budget and deferred 37 networks to a later pass; further passes which defer are logged but not reported again until one reaches every network
+```
+
+A degraded node usually defers for many passes in a row, so this is
+reported once on the way in, and once more on the way out (`maintain
+pass reached every network inside its health check budget again`).
+The passes in between are in the log stream with their
+`networks_deferred` count.
+
+Unlike the overrun event this is not in itself a fault -- the bound
+working is the pass declining to overrun. It does mean some networks
+went unchecked, so drift on them is repaired a pass or more later than
+it otherwise would be, as described above. Seeing it on a healthy
+cluster means the node is on more networks than the budget reaches,
+which is a choice between rotating through them and raising the budget;
+seeing it during an incident is the bound doing its job.
+
 ## Stray vxlan reaping
 
 Which networks a node should be carrying is a closed question: a network
@@ -798,12 +962,16 @@ events emitted by the operation itself). The enqueue-side dedup event
 is emitted by the enqueuing process, not by the dispatcher:
 
 * **`execution duration`** (`EVENT_TYPE_USAGE`). Emitted when the
-  dispatcher finishes running an op. Carries four fields in `extra`:
+  dispatcher finishes running an op. Carries these fields in `extra`:
     * `seconds` — wall-clock time spent inside `op.execute()`
       (state writes, coalescing fold, the `_apply_*` work, the
       terminal state write).
     * `wait_seconds` — time between when the op was first inserted
-      into `cluster_operations` and when the dispatcher claimed it.
+      into `cluster_operations` and when the dispatcher began
+      executing it. Note that this runs to the start of execution,
+      not to the claim: the two differ by however long the daemon
+      held the item after claiming it, which is what
+      `dispatch_seconds` below separates out.
       This is not queueing alone: it also counts deliberate
       deferral while an op waits on a dependency, and the seconds a
       `*_high_io` background op spends gated off while the local
@@ -823,6 +991,46 @@ is emitted by the enqueuing process, not by the dispatcher:
     * `queue_name` — the queue the op was claimed from. Useful for
       attributing wait time to a specific priority lane (e.g.
       `networknode-clusteroperation-user_facing_high_io`).
+    * `dequeued_at`, `queue_seconds` and `dispatch_seconds` — when
+      the dispatcher's claim returned this item, and the two halves
+      `wait_seconds` divides into: `queue_seconds` is time the row
+      sat in the database queue unclaimed, and `dispatch_seconds` is
+      time this daemon held it after claiming it. They sum to
+      `wait_seconds`. `dispatch_seconds` is read from one node's clock
+      at both ends; `queue_seconds` is measured from the operation's
+      creation time, which may have been taken on another node, so it
+      carries any clock skew between the two. A negative
+      `queue_seconds` is that skew rather than a measurement to act
+      on.
+
+      This is the distinction that matters when a wait is long and
+      `defer_count` is zero, which is most of them: over nine in ten
+      of the waits of fifteen seconds or more never deferred once,
+      and an operation which never defers emits no intermediate
+      events, so its whole wait used to be a single bracket with
+      nothing inside it. With `defer_count` zero, a large
+      `queue_seconds` means nobody asked for that queue -- it sits
+      low in the dispatcher's priority order and higher lanes filled
+      every batch. Where `defer_count` is non-zero, the deferral
+      sleep is counted in `queue_seconds` too, because the wait is
+      measured from the operation's creation. A large
+      `dispatch_seconds` means the daemon had the item and sat on
+      it, which on `sf-net` usually means one slow operation ahead
+      of it on the same partitioned worker, since ops for one target
+      are routed to one worker thread and run serially.
+
+      Absent on events from a build before this existed, and from a
+      dispatcher talking to an `sf-database` which does not report
+      the claim.
+    * `deliveries` — how many times this work item has been handed
+      to a worker, this delivery included, so a first delivery is
+      `1`. Anything higher means an earlier delivery did not resolve
+      the item: a worker which crashed or was lost holding it, which
+      the cluster's stuck-row reaper later gave back. `defer_count`
+      counts deliberate deferrals only, so without this a redelivery
+      reads exactly like a first attempt. Absent when the
+      `sf-database` answering the claim is too old to report it,
+      rather than reported as `1`.
 
   The combined event replaces an earlier split into separate
   `'started executing'` and `'execution duration'` events. The

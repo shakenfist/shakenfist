@@ -915,6 +915,43 @@ class SFConfig(BaseSettings):
             'broken, which rebuilds the network.'
         )
     )
+    MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS: float = Field(
+        10.0,
+        description=(
+            'How long one maintain pass spends health checking networks '
+            'before it stops starting new checks and defers the rest to '
+            'later passes; the budget is tested before each check, so a '
+            'pass can overshoot it by the check in flight. Zero disables '
+            'the bound. On the network node a healthy network costs tens of '
+            'milliseconds to check -- four execs, one of them the DHCP '
+            'probe\'s interpreter start, plus database reads -- so the '
+            'default reaches somewhere between one and a few hundred '
+            'healthy networks per pass. A network node with more networks '
+            'than that defers some of them even when every one is well, and '
+            'reaches them over several passes. What the bound is for is the '
+            'degraded case, where each unreachable dnsmasq costs a full '
+            'DHCP_PROBE_TIMEOUT and a node with many networks can take '
+            'longer to check them than the thirty second interval the pass '
+            'runs at. The default is a third of that interval, which leaves '
+            'the rest of the pass -- the reconciliations it enqueues and the '
+            'stray vxlan check -- room to finish inside the cadence. It '
+            'bounds only the health checks, not the pass: every network, '
+            'deferred or not, is still loaded from the database each pass, '
+            'and the pending-operation reads and routed address route '
+            'reads for drifted and routed networks are outside the bound '
+            'too, so a badly degraded node can still overrun. The '
+            'Maintenance pass complete log line\'s '
+            'health_check_seconds divided by its networks is what one check '
+            'costs on a given node. Networks with an interface '
+            'attached are checked first, then the longest-waiting, so a '
+            'pass which runs out of budget defers networks to a later pass '
+            'rather than starving them within each of those tiers. If the '
+            'networks with interfaces alone exhaust the budget, empty '
+            'networks go unchecked until it is no longer scarce, which is '
+            'the intended trade: an empty network has no guest which can '
+            'fail to get a lease.'
+        )
+    )
     MAINTAIN_RECONCILE_COOLDOWN_SECONDS: int = Field(
         60,
         description=(

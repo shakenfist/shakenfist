@@ -54,6 +54,7 @@ NETWORK_UUID = '22222222-2222-4222-8222-222222222222'
 NODE_UUID = '55555555-5555-4555-8555-555555555555'
 QUEUE = f'{NODE_UUID}-network-user_facing'
 CREATED_AT = 100.0
+DEQUEUED_AT = 150.0
 STARTED_AT = 160.0
 ENDED_AT = 160.5
 
@@ -114,10 +115,12 @@ class EmitterRoundTripTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, len(self.handler.lines), self.handler.lines)
         return self.handler.lines[0]
 
-    def _emit_execution(self, op):
+    def _emit_execution(self, op, dequeued_at=None, deliveries=0):
         with mock.patch('shakenfist.operations.baseoperation.time.time',
                         return_value=ENDED_AT):
-            extra = op.execution_duration_extra(STARTED_AT, op.queue_name)
+            extra = op.execution_duration_extra(
+                STARTED_AT, op.queue_name, dequeued_at=dequeued_at,
+                deliveries=deliveries)
         op.add_event(EVENT_TYPE_USAGE, 'execution duration', extra=extra)
         return extra, self._only_line()
 
@@ -170,7 +173,8 @@ class EmitterRoundTripTestCase(base.ShakenFistTestCase):
         op.coalesce_outcome = 'ran'
         op.coalesce_seconds = 0.25
         op.coalesce_folded = 0
-        extra, line = self._emit_execution(op)
+        extra, line = self._emit_execution(
+            op, dequeued_at=DEQUEUED_AT, deliveries=2)
 
         operation, reason = timeline.parse_execution_line(line)
         self.assertIsNone(reason)
@@ -201,6 +205,19 @@ class EmitterRoundTripTestCase(base.ShakenFistTestCase):
         # And nothing the emitter wrote was lost on the way: every key
         # of the payload survived the echo verbatim.
         self.assertEqual(extra, json.loads(line)['extra'])
+
+        # The split of the wait and the delivery count are read off the
+        # echo by name, by operators if not yet by either tool, so the
+        # names are pinned here: renaming one must fail this rather than
+        # quietly empty a query.
+        echoed = json.loads(line)['extra']
+        self.assertEqual(DEQUEUED_AT, echoed['dequeued_at'])
+        self.assertEqual(DEQUEUED_AT - CREATED_AT, echoed['queue_seconds'])
+        self.assertEqual(STARTED_AT - DEQUEUED_AT, echoed['dispatch_seconds'])
+        self.assertEqual(2, echoed['deliveries'])
+        self.assertEqual(
+            echoed['wait_seconds'],
+            echoed['queue_seconds'] + echoed['dispatch_seconds'])
 
     def test_a_defer_event_round_trips_through_the_timeline_tool(self):
         op = _make_net_op()
