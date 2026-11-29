@@ -44,7 +44,7 @@ already drifted (for example `_claim_capacity_guard()` moved from
 `shakenfist/mariadb.py:28044` to `:29563`, and by phase 0's survey at
 `32de6cec7f` it was `:29927`). The structural facts hold —
 `API_CAPABILITIES`/`advertised_capabilities()`,
-`CLAIM_ENFORCEMENT_HARD = False`, `admit_instance_placement()`,
+`CLAIM_ENFORCEMENT_HARD`, `admit_instance_placement()`,
 `find_candidates()` and the resources summary are all present — but
 **every phase plan must re-survey its own citations against current
 `develop`** rather than trusting the line numbers copied here from
@@ -681,10 +681,16 @@ closed on 2026-10-29 having fixed only the instance side, so the
 requirement is live and untracked (`S1`). A held
 create refused on a live check gets that check's stage, `transient:
 true`, `Retry-After: 15`, and fields naming the hold and saying it
-was retained (`G7`). No new stage names (`G5`). State the split of
-claim denials out of the transient stages that flipping
-`CLAIM_ENFORCEMENT_HARD` would require (scheduler-reservations phase
-5's territory), so the two switches do not get conflated.
+was retained (`G7`). No stage renamed or repurposed, and a new stage
+only where the transient classification requires one (`G5`, as
+restated). The third task this section used to carry -- stating the
+split of claim denials out of the transient stages that flipping
+`CLAIM_ENFORCEMENT_HARD` would require -- is **done, outside this
+plan**: scheduler-reservations phase 5b shipped it as
+`CAPACITY_CLAIM_STAGE` and the create path's 403, and phase 4
+followed that precedent for `capacity_held`. `G6`'s node-guard
+switch still stays apart from `CLAIM_ENFORCEMENT_HARD`, which is now
+a statement about two switches that are both on.
 
 ### Phase 6: client, modules and documentation
 
@@ -807,8 +813,14 @@ stale (see the Prompt).
 - A hold binds other namespaces through the node guard, independent
   of `CLAIM_ENFORCEMENT_HARD`.
 - Holds and displaced holds are inspectable per node in the claim's
-  view and `GET /admin/resources`, and `summarize_resources()` nets
-  them out.
+  view and `GET /admin/resources`. `summarize_resources()` nets held
+  room out of `cpu_available` and `ram_available`, and deliberately
+  **not** out of `disk_available`, which is a filesystem measurement
+  with no ledger term in it (phase 3's `D4`, which declined phase 0's
+  instruction to net it, and phase 4's definition of done, which
+  asserts the negative). `cpu_held`, `ram_held_mb` and `disk_held_gb`
+  are published per node so the booked room is visible on every
+  dimension.
 - The primitive is documented in the operator and user guides, with
   at least one non-conductor `G2` caller using it or recorded as
   checked against it.

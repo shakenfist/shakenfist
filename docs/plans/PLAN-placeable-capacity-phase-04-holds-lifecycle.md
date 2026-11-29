@@ -894,9 +894,14 @@ checks the master plan says so.
     decrement a node's `held_*` takes equals what
     `_reconcile_fetch_held()` recomputes for the surviving rows, and
     the test asserts it against that fold rather than against a
-    literal. Each such test carries a second claim's booking on the
-    same node, because flooring at zero masks the error in the
-    single-claim case.
+    literal. Each such test leaves a **surviving booking on the
+    node**, because with nothing left there an over-credit floors at
+    zero and the error is invisible. For claim delete, the expiry
+    sweep and a named release that survivor has to belong to a
+    *second* claim, since those paths end every hold of the claim
+    they act on; for a shrink it does not, because a shrink releases
+    only what no longer fits and an older booking of the same claim
+    survives it.
 
 21. **The schema change is proved against a real server.** A
     version 1 `namespace_claim_holds` with rows in it migrates to
@@ -1643,6 +1648,47 @@ passes is what makes it one -- `hold_ordered_candidates()`'s two
 callers at `instance.py:1852` and `:1854` both produce a dict, so the
 early return's removal cannot reach a `candidate in None`. Both files
 were restored from the pristine copies and compared byte for byte.
+
+**Running the definition of done found four more stale facts**, three
+of them in the master plan and all three the same failure as the
+ordering sweep earlier in this phase: a correction landed in one place
+and not in its sibling prose. `G5`'s restatement and the phase 5
+bullet's narrowing both went into the Execution-table bullets, while
+the **detailed phase 5 section** three hundred lines further down kept
+"No new stage names (`G5`)" and kept instructing phase 5 to state a
+split that scheduler-reservations 5b had already shipped -- and that
+section, not the bullet, is what a phase 5 implementer reads as its
+brief. The brief-citation paragraph still asserted
+`CLAIM_ENFORCEMENT_HARD = False` as a structural fact that holds,
+which `F1` corrected everywhere except there; the value is dropped,
+since that sentence is about the identifiers being present. And one
+success criterion claimed `summarize_resources()` "nets them out",
+which is true of `cpu_available` and `ram_available` and deliberately
+false of `disk_available` -- phase 3's `D4` declined exactly that
+netting and this phase's own definition of done asserts the negative,
+so the plan's criterion contradicted two of its own phases. The
+fourth is in this file: item 20 required "a second claim's booking on
+the same node" for all four release paths, which is right for the
+three that end every hold of a claim and wrong for a shrink, where an
+older booking of the same claim survives. What all four have in
+common is that nothing would have caught them except reading the
+item and checking it, which is the argument for running a definition
+of done rather than ticking it.
+
+**Item 4 is recorded as partially met rather than ticked.** Its three
+classification tests all exist and assert the published stage,
+`transient` and the `Retry-After` header, and a fourth test proves a
+booking does not by itself make a node refuse. But the item also asks
+that the instance's recorded `error_stage` match the client's "in
+each", and only the `capacity_held` case asserts that
+(`test_the_instance_records_the_stage_the_client_was_told`); the two
+guard-stage mixtures assert the body and not the recorded stage. The
+publish branch sets the stage once and hands it to both, and the
+guard-stage recording is pre-existing behaviour this phase did not
+touch, so the risk is low -- but it is not what the item says, and
+the item is not ticked. Left for Mikal to decide whether to extend
+the tests or the item, deliberately not resolved by quietly editing
+the wording of a check this phase failed.
 
 ## Results
 
