@@ -114,11 +114,14 @@ class _PlacementRouter:
 
     def __init__(self, claim=None, node_row=_capacity_row(),
                  cluster_row=_cluster_row(), rowcounts=None,
-                 reference_nodes=None):
+                 reference_nodes=None, holds=None):
         self.claim = claim
         self.node_row = node_row
         self.cluster_row = cluster_row
         self.reference_nodes = reference_nodes or []
+        # The hold rows the probe read: what this instance has already
+        # consumed, which only a release and a move look for.
+        self.holds = holds or []
         self.context = 'autocommit'
         self.transactional = []
         self.autocommit = []
@@ -136,6 +139,13 @@ class _PlacementRouter:
             # on. Zero is the lost race: another create got there first,
             # or the row moved, shrank or went.
             'hold_take': 1,
+            # The two statements that end a consumption: a release
+            # returning the hold to unconsumed, and a move carrying it
+            # to the node its instance is arriving on. Zero means the
+            # booking ended under us between the probe and the
+            # transaction, which credits no counter.
+            'hold_clear': 1,
+            'hold_carry': 1,
         }
         self.rowcounts.update(rowcounts or {})
         self.executed = []
@@ -163,6 +173,8 @@ class _PlacementRouter:
             self.autocommit.append(text)
 
         if text.startswith('SELECT'):
+            if 'FROM namespace_claim_holds' in text:
+                return self._result(rows=self.holds)
             if 'FROM namespace_claims' in text:
                 return self._result(
                     rows=[self.claim] if self.claim else [])
@@ -215,7 +227,19 @@ class _PlacementRouter:
                 return self._result(rowcount=self.rowcounts['node_clamp'])
             return self._result(rowcount=self.rowcounts['node_decrement'])
         if 'UPDATE namespace_claim_holds' in text:
-            return self._result(rowcount=self.rowcounts['hold_take'])
+            # Three writers compile against this table and the SET
+            # clause is what tells them apart: a take names the
+            # consuming instance, a release nulls it, and a move's carry
+            # writes the node instead. The WHERE renders its
+            # comparisons with spaces, so a SET-clause test cannot
+            # match one of those by accident.
+            if 'instance_uuid=NULL' in text:
+                key = 'hold_clear'
+            elif 'node_uuid=%s' in text:
+                key = 'hold_carry'
+            else:
+                key = 'hold_take'
+            return self._result(rowcount=self.rowcounts[key])
         if 'UPDATE instance_attributes' in text:
             return self._result(rowcount=self.rowcounts['attributes'])
         if 'object_references' in text:
@@ -2450,6 +2474,17 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'claim_uuid': '',
         # Guarded, so there is no fail-open to give a reason for.
         'unguarded_reason': '',
+        # The same move carrying a booking it had consumed on the node
+        # it left: the row comes back naming the node it now stands on,
+        # and still naming the instance consuming it, because a move
+        # does not end a consumption.
+        'carried_holds': [
+            {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+             'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+             'disk_gb': 80, 'node_uuid': str(NODE1),
+             'instance_uuid': str(INST1), 'created_at': 1799000000.5,
+             'updated_at': 1799000001.25},
+        ],
     }
     DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2476,6 +2511,8 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # to name. See CLAIM_DENIED for the stage that does name one.
         'claim_uuid': '',
         'unguarded_reason': '',
+        # A create, so there is no booking to carry.
+        'carried_holds': [],
     }
     CLAIM_DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2492,6 +2529,8 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'claim_over_limit': False, 'claim_dimensions': [],
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
+        # A create, so there is no booking to carry.
+        'carried_holds': [],
     }
     OVER_CLAIM = {
         'success': True, 'error': '', 'admitted': True, 'unguarded': False,
@@ -2508,6 +2547,8 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # name it after the claim itself has been deleted and recreated.
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
+        # A create, so there is no booking to carry.
+        'carried_holds': [],
     }
 
     def _servicer(self):
@@ -2690,7 +2731,12 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
                     ],
                     'counters_node_uuid': str(NODE1),
                     'node_used_cpus': 6, 'node_used_memory_mb': 8192,
-                    'node_used_disk_gb': 40, 'node_expected_demand': 1.5}
+                    'node_used_disk_gb': 40, 'node_expected_demand': 1.5,
+                    # The counter that clamped is the cluster's
+                    # unclaimed sums, so this is an unclaimed namespace
+                    # and it can hold no booking at all. The held
+                    # release is its own round trip below.
+                    'unconsumed_holds': []}
         request = database_pb2.ReleaseInstancePlacementRequest(
             instance_uuid=str(INST1), namespace='ci-1', cpus=4,
             memory_mb=4096, disk_gb=20)
@@ -2708,6 +2754,43 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
             unpacked = mariadb._grpc_release_instance_placement(
                 str(INST1), 'ci-1', '', 4, 4096, 20)
         self.assertEqual(released, unpacked)
+
+    def test_a_freed_booking_round_trip_keeps_its_node_and_size(self):
+        # The release of a held instance. The booking is the thing a
+        # caller events, and it is the whole row rather than a uuid
+        # because an event naming only a uuid cannot say what came back
+        # or where. An empty instance_uuid is what says it is available
+        # again, and the node and the three dimensions are unchanged by
+        # the delete -- the row is not released, only unconsumed.
+        freed = {'success': True, 'error': '', 'released': True,
+                 'clamped': False, 'clamps': [],
+                 'counters_node_uuid': str(NODE1),
+                 'node_used_cpus': 6, 'node_used_memory_mb': 8192,
+                 'node_used_disk_gb': 40, 'node_expected_demand': 1.5,
+                 'unconsumed_holds': [
+                     {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+                      'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+                      'disk_gb': 80, 'node_uuid': str(NODE1),
+                      'instance_uuid': '', 'created_at': 1799000000.5,
+                      'updated_at': 1799000002.75},
+                 ]}
+        request = database_pb2.ReleaseInstancePlacementRequest(
+            instance_uuid=str(INST1), namespace='ci-1', cpus=2,
+            memory_mb=2048, disk_gb=20)
+        with mock.patch(
+                'shakenfist.mariadb._direct_release_instance_placement',
+                return_value=freed):
+            reply = self._servicer().ReleaseInstancePlacement(
+                request, mock.MagicMock())
+
+        stub = mock.MagicMock()
+        with mock.patch('shakenfist.mariadb._get_database_stub',
+                        return_value=stub), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           return_value=reply):
+            unpacked = mariadb._grpc_release_instance_placement(
+                str(INST1), 'ci-1', '', 2, 2048, 20)
+        self.assertEqual(freed, unpacked)
 
     def test_a_reply_without_clamp_detail_reads_as_not_reported(self):
         # Mixed-version window: an sf-database predating the clamps

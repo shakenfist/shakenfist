@@ -3230,6 +3230,28 @@ class MockMariaDB():
             'updated_at': row['updated_at'],
         }
 
+    def _holds_consumed_by(self, instance_uuid, nodes, namespace):
+        """The stored hold rows this instance consumed on these nodes.
+
+        The node filter is the real read's, and for its reason: the
+        held_* counter a booking's room moves on is a counter the
+        caller is already moving for that node, so a booking standing
+        somewhere else is left to the release or move of the placement
+        which is actually there. The namespace gate is the real read's
+        too: a booking can only be consumed under an active claim, so
+        there is nothing to look for without one, and a lapsed claim's
+        bookings are the expiry sweep's to collect.
+
+        These are the mutable stored rows rather than reply copies,
+        because both callers go on to change them.
+        """
+        if self._claim_for_namespace(namespace) is None:
+            return []
+        wanted = {str(node) for node in nodes}
+        return [row for row in self.namespace_claim_holds.values()
+                if row['instance_uuid'] == str(instance_uuid)
+                and row['node_uuid'] in wanted]
+
     def _hold_rows_for_claim(self, claim_uuid, hold_uuids=None):
         """A claim's hold rows, oldest first, optionally named.
 
@@ -3600,7 +3622,7 @@ class MockMariaDB():
             'node_used_memory_mb': 0, 'node_used_disk_gb': 0,
             'node_expected_demand': 0.0, 'claim_over_limit': False,
             'claim_dimensions': [], 'claim_uuid': '',
-            'unguarded_reason': ''}
+            'unguarded_reason': '', 'carried_holds': []}
 
         attrs = self.instance_attributes.get(str(instance_uuid))
         if attrs is None:
@@ -3793,6 +3815,33 @@ class MockMariaDB():
                 result['clamped'] = True
                 result['clamps'].append(clamp_detail)
 
+            # A booking the instance consumed travels with it: the row's
+            # node follows the placement, and what the booking still
+            # holds beyond the instance's own request -- the only part of
+            # it in held_* -- moves between the two nodes' counters, so
+            # neither is left charged for a shape it is not hosting. As
+            # in the real transaction, the booking is not ended by a
+            # move, so the consuming instance is unchanged.
+            for carried in self._holds_consumed_by(
+                    instance_uuid, [old_node_uuid], namespace):
+                residue = {
+                    dimension: max(0, carried[dimension] - requested)
+                    for dimension, requested in (('cpus', cpus),
+                                                 ('memory_mb', memory_mb),
+                                                 ('disk_gb', disk_gb))}
+                old_capacity = self.node_capacity.get(str(old_node_uuid))
+                if old_capacity is not None:
+                    for dimension, booked in residue.items():
+                        field = 'held_' + dimension
+                        old_capacity[field] = max(
+                            0, old_capacity[field] - booked)
+                if row is not None:
+                    for dimension, booked in residue.items():
+                        row['held_' + dimension] += booked
+                carried['node_uuid'] = str(node_uuid)
+                carried['updated_at'] = time.time()
+                result['carried_holds'].append(self._hold_row(carried))
+
         attrs.placement = json.loads(placement_json)
 
         self._delete_instance_location_rows(instance_uuid)
@@ -3832,7 +3881,7 @@ class MockMariaDB():
             'success': True, 'error': '', 'released': False, 'clamped': False,
             'clamps': [], 'counters_node_uuid': '', 'node_used_cpus': 0,
             'node_used_memory_mb': 0, 'node_used_disk_gb': 0,
-            'node_expected_demand': 0.0}
+            'node_expected_demand': 0.0, 'unconsumed_holds': []}
 
         nodes = [
             r.source_uuid for r in self.object_references.values()
@@ -3866,6 +3915,26 @@ class MockMariaDB():
                 result['clamps'].append(clamp_detail)
             if self.node_capacity.get(str(node)) is not None:
                 decremented.append(node)
+
+        # A booking this instance consumed goes back to unconsumed where
+        # it stands: the row keeps its claim, its size and its node, and
+        # the instance's own request goes back into that node's held_*
+        # counters as it comes out of used_*, so the node's used + held
+        # does not move. The row is deliberately not deleted -- that is
+        # what lets a delete-and-recreate under one claim take the same
+        # booking back -- and the booking's residue is not credited
+        # again, because it never left held_*.
+        for freed in self._holds_consumed_by(
+                instance_uuid, nodes, namespace):
+            capacity = self.node_capacity.get(freed['node_uuid'])
+            if capacity is not None:
+                for dimension, requested in (('cpus', cpus),
+                                             ('memory_mb', memory_mb),
+                                             ('disk_gb', disk_gb)):
+                    capacity['held_' + dimension] += requested
+            freed['instance_uuid'] = ''
+            freed['updated_at'] = time.time()
+            result['unconsumed_holds'].append(self._hold_row(freed))
 
         # The post-release counters, reported only when exactly one node
         # was decremented -- the real implementation says why, and a

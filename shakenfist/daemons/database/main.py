@@ -3027,6 +3027,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 reply.claim_dimensions.add(**dimension)
             for clamp in result['clamps']:
                 reply.clamps.add(**clamp)
+            # Which bookings a move carried to the target node, for the
+            # caller to event: this tier emits no events of its own.
+            for hold in result['carried_holds']:
+                reply.carried_holds.append(self._hold_message(hold))
             return reply
         except Exception as e:
             util_exceptions.ignore_exception(
@@ -3057,6 +3061,10 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 node_expected_demand=result['node_expected_demand'])
             for clamp in result['clamps']:
                 reply.clamps.add(**clamp)
+            # Which bookings this release returned to unconsumed, for
+            # the caller to event: this tier emits no events of its own.
+            for hold in result['unconsumed_holds']:
+                reply.unconsumed_holds.append(self._hold_message(hold))
             return reply
         except Exception as e:
             util_exceptions.ignore_exception(

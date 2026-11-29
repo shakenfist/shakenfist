@@ -2983,7 +2983,9 @@ message AdmitInstancePlacementRequest {
   string node_uuid = 3;       // Dashed uuid form, the node being claimed
   // Dashed uuid form of the node the instance is moving off, empty for a
   // first placement. A move never changes namespace, so the cluster and
-  // claim rows are untouched by the old node's decrement.
+  // claim rows are untouched by the old node's decrement. A booking the
+  // instance consumed on that node travels with it: see carried_holds
+  // on the reply.
   string old_node_uuid = 4;
   int64 cpus = 5;
   int64 memory_mb = 6;
@@ -3166,9 +3168,22 @@ message AdmitInstancePlacementReply {
   // this field reads as "not reported" rather than as a condition.
   string unguarded_reason = 15;
   // Which counter(s) clamped behind the clamped flag above, and by how
-  // much (issue 4050). On this reply the only possible clamp site is
-  // the old node's decrement during a move.
+  // much (issue 4050). On this reply the only clamp sites are a move's
+  // decrements of the node it is leaving: the placement's own used_*,
+  // and the held_* residue of any booking it is carrying off that node.
   repeated CapacityClampDetail clamps = 16;
+  // The bookings this move carried to the target node, as they stand
+  // after it: the node is the new one, and the consuming instance is
+  // unchanged, because a move does not end a consumption. The booking's
+  // node follows its instance so that neither node is left charged for
+  // a shape it is not hosting; the room beyond the instance's own
+  // request travels with it, between the two nodes' held_* counters, in
+  // the same transaction.
+  //
+  // Empty for every create, held or not, and for a move of an instance
+  // which had consumed nothing -- which is also what a reply from an
+  // sf-database predating this field reads as.
+  repeated NamespaceClaimHold carried_holds = 17;
 }
 
 message ReleaseInstancePlacementRequest {
@@ -3217,6 +3232,22 @@ message ReleaseInstancePlacementReply {
   // namespace side and every node this release touched, which is why
   // the audit event it fed could not say what actually drifted.
   repeated CapacityClampDetail clamps = 10;
+  // The bookings this release returned to unconsumed, as they stand
+  // after it: still booked on the node the instance was on, still the
+  // claim's, and with no consuming instance. A delete does not release
+  // a booking -- that is what makes a delete-and-recreate under one
+  // claim take the same booking back rather than race for it -- so
+  // these say which bookings are available again, not which room went
+  // back to the cluster. The instance's own request moved from used_*
+  // to held_* on that node, so its used + held did not change, and the
+  // booking's residue never left held_* and is not credited twice.
+  //
+  // Empty for an unheld instance, for a release which released nothing,
+  // and for one in a namespace whose claim is no longer active (whose
+  // bookings the expiry sweep collects instead). That is also what a
+  // reply from an sf-database predating this field reads as, which is
+  // the same "not reported" every other additive field here has.
+  repeated NamespaceClaimHold unconsumed_holds = 11;
 }
 
 message GetSchedulerNodeCapacityRequest {}

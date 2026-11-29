@@ -33,7 +33,14 @@ likely to break:
   default from MariaDB 11.6.2). The concurrency case reports the regime
   it ran under,
 * the real CREATE TABLE for namespace_claim_holds, which the unit suite
-  can only assert as rendered DDL.
+  can only assert as rendered DDL,
+* the arithmetic of a consumption ending. A node's ``used_* + held_*``
+  not moving when a held instance is deleted, and neither node being
+  charged twice when one is moved, are facts about columns the unit
+  suite never arrives at -- it can only say which statement was issued
+  with which amount. The delete-then-recreate cycle is here for the
+  same reason: it is three transactions and a read agreeing about one
+  booking.
 
 DESTRUCTIVE: tables in the target database are dropped during cleanup.
 Never point SF_MARIADB_TEST_DSN at a real deployment. The
@@ -332,12 +339,36 @@ class _LiveHoldFixture(base.ShakenFistTestCase):
         return instance
 
     def _admit(self, node, instance, hold='', namespace='ci-1', cpus=2,
-               memory_mb=2048, disk_gb=20, target_load=2.5, enforce=True):
+               memory_mb=2048, disk_gb=20, target_load=2.5, enforce=True,
+               old_node=''):
         return mariadb._direct_admit_instance_placement(
-            str(instance), namespace, str(node), '', cpus, memory_mb,
+            str(instance), namespace, str(node),
+            str(old_node) if old_node else '', cpus, memory_mb,
             disk_gb, cpus * 0.5, target_load, enforce,
             json.dumps({'node': str(node), 'placement_attempts': 1}),
             str(hold) if hold else '')
+
+    def _release_placement(self, instance, node='', namespace='ci-1', cpus=2,
+                           memory_mb=2048, disk_gb=20):
+        """Give a placement's capacity back, as a delete does."""
+        return mariadb._direct_release_instance_placement(
+            str(instance), namespace, str(node) if node else '', cpus,
+            memory_mb, disk_gb)
+
+    def _consumable(self, nodes, namespace='ci-1', cpus=2, memory_mb=2048,
+                    disk_gb=20):
+        """What a create of this shape on these nodes could consume."""
+        return mariadb._direct_get_consumable_claim_holds(
+            namespace, [str(node) for node in nodes], cpus, memory_mb,
+            disk_gb)
+
+    def _counters(self, node):
+        """``(used, held)`` per dimension, as two triples."""
+        row = self._node_row(node)
+        return ((int(row.used_cpus), int(row.used_memory_mb),
+                 int(row.used_disk_gb)),
+                (int(row.held_cpus), int(row.held_memory_mb),
+                 int(row.held_disk_gb)))
 
     def _charge(self, node):
         """``(used + held)`` per dimension on a node, which must not move."""
@@ -1090,6 +1121,305 @@ class HoldConsumptionLiveTestCase(_LiveHoldFixture):
             [hold],
             [h['uuid'] for h in mariadb._direct_get_consumable_claim_holds(
                 'ci-2', [str(node)], 2, 2048, 20)])
+
+
+@unittest.skipUnless(
+    os.environ.get(DSN_ENV),
+    f'{DSN_ENV} not set; requires a disposable MariaDB database')
+class HoldLifecycleLiveTestCase(_LiveHoldFixture):
+    """A consumption ending: the instance deleted, or moved to another node.
+
+    The identity is the same one consumption keeps -- a node's used_* +
+    held_* does not move -- read in the other direction, and it is only
+    visible against real columns. Every case here books a shape strictly
+    larger than the instance that consumes it, because the amount which
+    moves is the instance's request and the booking's size is the
+    plausible wrong answer.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._prepare_database()
+        self._set_cluster()
+
+    def _book_one(self, claim, node, cpus=8, memory_mb=8192, disk_gb=80):
+        result = self._book(claim, [
+            self._shape(node, cpus=cpus, memory_mb=memory_mb,
+                        disk_gb=disk_gb)])
+        self.assertTrue(result['booked'],
+                        f'{result["error"]} {result["refused_reason"]}')
+        return result['holds'][0]['uuid']
+
+    def _consumed(self, node, claim=None):
+        """A node carrying one booking of 8/8192/80, consumed by 2/2048/20."""
+        claim = claim or self._create_claim()
+        hold = self._book_one(claim=claim, node=node)
+        instance = self._add_instance()
+        result = self._admit(node, instance, hold=hold)
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        return claim, hold, instance
+
+    # ------------------------------------------------------------------
+    # The delete
+    # ------------------------------------------------------------------
+
+    def test_used_plus_held_is_unchanged_by_a_delete(self):
+        # The identity in the other direction, and the counters
+        # individually as well as their sum: an identity that held
+        # because nothing moved would be no test at all.
+        node = self._add_node()
+        _, hold, instance = self._consumed(node)
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node))
+        before = self._charge(node)
+
+        result = self._release_placement(instance, node=node)
+
+        self.assertTrue(result['released'], result['error'])
+        self.assertEqual(before, self._charge(node))
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+
+        # And the booking is unconsumed, still itself, and still here.
+        row = self._hold_row(hold)
+        self.assertIsNone(row.instance_uuid)
+        self.assertEqual(str(node), str(row.node_uuid))
+        self.assertEqual((8, 8192, 80), (int(row.cpus), int(row.memory_mb),
+                                         int(row.disk_gb)))
+
+    def test_the_delete_names_the_booking_it_freed(self):
+        node = self._add_node()
+        claim, hold, instance = self._consumed(node)
+
+        result = self._release_placement(instance, node=node)
+
+        self.assertEqual(1, len(result['unconsumed_holds']))
+        freed = result['unconsumed_holds'][0]
+        self.assertEqual(hold, freed['uuid'])
+        self.assertEqual(claim, freed['claim_uuid'])
+        self.assertEqual(str(node), freed['node_uuid'])
+        self.assertEqual('', freed['instance_uuid'])
+        self.assertEqual((8, 8192, 80), (freed['cpus'], freed['memory_mb'],
+                                         freed['disk_gb']))
+
+    def test_a_second_release_moves_no_counter_and_credits_nothing(self):
+        # The instance_location rows are the record of what is charged,
+        # so a repeat delete has nothing to give back -- and must not
+        # book the booking's room a second time, which no floor could
+        # catch because an increment has none.
+        node = self._add_node()
+        _, hold, instance = self._consumed(node)
+        self.assertTrue(self._release_placement(instance, node=node)[
+            'released'])
+        after_first = self._counters(node)
+
+        result = self._release_placement(instance, node=node)
+
+        self.assertFalse(result['released'])
+        self.assertEqual([], result['unconsumed_holds'])
+        self.assertEqual(after_first, self._counters(node))
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+
+    def test_an_unnamed_release_frees_the_booking_too(self):
+        # The delete path's other call form: it knows the instance and
+        # follows its reference rows to the node.
+        node = self._add_node()
+        _, hold, instance = self._consumed(node)
+
+        result = self._release_placement(instance)
+
+        self.assertTrue(result['released'], result['error'])
+        self.assertEqual(1, len(result['unconsumed_holds']))
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+
+    def test_an_unheld_instances_delete_credits_no_booking(self):
+        # The same node, the same claim, a booking standing on it, and
+        # an instance which did not consume it: the delete gives back
+        # only what it took, and the booking is untouched.
+        node = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(claim=claim, node=node)
+        instance = self._add_instance()
+        self.assertTrue(self._admit(node, instance)['admitted'])
+        self.assertEqual(((2, 2048, 20), (8, 8192, 80)),
+                         self._counters(node))
+
+        result = self._release_placement(instance, node=node)
+
+        self.assertTrue(result['released'], result['error'])
+        self.assertEqual([], result['unconsumed_holds'])
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+
+    def test_a_reconcile_pass_agrees_with_the_counters_after_a_delete(self):
+        # The counters this transaction moved have to be the ones the
+        # reconciler recomputes from the hold rows, or the credit and
+        # the fold are two ledgers which only agree until the next pass.
+        node = self._add_node()
+        self._make_schedulable(node)
+        _, _, instance = self._consumed(node)
+        self.assertTrue(self._release_placement(instance, node=node)[
+            'released'])
+        after_delete = self._counters(node)
+
+        self.assertIsNotNone(self._reconcile())
+
+        self.assertEqual(after_delete, self._counters(node))
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node))
+
+    def test_delete_then_recreate_takes_the_same_booking_back(self):
+        # The cycle the callers this work serves depend on, end to end:
+        # resolve, consume, delete, resolve again, consume again. If the
+        # delete released the booking instead of unconsuming it, the
+        # second resolve would find nothing and the recreate would be
+        # racing every other namespace for the room.
+        node = self._add_node(limit_cpus=8, limit_memory_mb=8192,
+                              limit_disk_gb=80)
+        self._make_schedulable(node)
+        claim = self._create_claim(limit_cpus=8, limit_memory_mb=8192,
+                                   limit_disk_gb=80)
+        _, hold, instance = self._consumed(node, claim=claim)
+        after_first = self._counters(node)
+
+        self.assertTrue(self._release_placement(instance, node=node)[
+            'released'])
+
+        # The booking is on offer again, to this namespace and for this
+        # shape, which is what a create resolves before it picks a node.
+        self.assertEqual(
+            [hold], [h['uuid'] for h in self._consumable([node])])
+
+        replacement = self._add_instance()
+        result = self._admit(node, replacement, hold=hold)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        self.assertEqual(after_first, self._counters(node))
+        self.assertEqual(str(replacement),
+                         str(self._hold_row(hold).instance_uuid))
+        # The node is exactly full on every dimension, so nothing but
+        # this booking could have admitted that second create.
+        self.assertEqual([], self._consumable([node]))
+
+        # And the whole cycle agrees with the fold the reconciler
+        # computes from the rows, which is the check that catches a
+        # credit this transaction got right and the pass does not.
+        self.assertIsNotNone(self._reconcile())
+        self.assertEqual(after_first, self._counters(node))
+
+    # ------------------------------------------------------------------
+    # The move
+    # ------------------------------------------------------------------
+
+    def test_a_move_carries_the_booking_and_charges_neither_node_twice(self):
+        node_a = self._add_node()
+        node_b = self._add_node()
+        _, hold, instance = self._consumed(node_a)
+
+        result = self._admit(node_b, instance, old_node=node_a)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        # The whole booking and the whole placement are on the new node
+        # and the old one carries nothing at all.
+        self.assertEqual(((0, 0, 0), (0, 0, 0)), self._counters(node_a))
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node_b))
+        row = self._hold_row(hold)
+        self.assertEqual(str(node_b), str(row.node_uuid))
+        # A move does not end a consumption.
+        self.assertEqual(str(instance), str(row.instance_uuid))
+        self.assertEqual((8, 8192, 80), (int(row.cpus), int(row.memory_mb),
+                                         int(row.disk_gb)))
+
+    def test_the_move_names_the_booking_it_carried(self):
+        node_a = self._add_node()
+        node_b = self._add_node()
+        _, hold, instance = self._consumed(node_a)
+
+        result = self._admit(node_b, instance, old_node=node_a)
+
+        self.assertEqual(1, len(result['carried_holds']))
+        carried = result['carried_holds'][0]
+        self.assertEqual(hold, carried['uuid'])
+        self.assertEqual(str(node_b), carried['node_uuid'])
+        self.assertEqual(str(instance), carried['instance_uuid'])
+
+    def test_a_move_back_carries_it_back(self):
+        # Two moves in opposite directions over one pair of nodes, which
+        # is the shape the uuid ordering exists for, and the arithmetic
+        # has to be reversible: the second move must leave the pair
+        # exactly where the first found it.
+        node_a = self._add_node()
+        node_b = self._add_node()
+        _, hold, instance = self._consumed(node_a)
+        before = (self._counters(node_a), self._counters(node_b))
+
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a)['admitted'])
+        self.assertTrue(self._admit(
+            node_a, instance, old_node=node_b)['admitted'])
+
+        self.assertEqual(
+            before, (self._counters(node_a), self._counters(node_b)))
+        self.assertEqual(str(node_a), str(self._hold_row(hold).node_uuid))
+
+    def test_a_move_of_an_unheld_instance_moves_no_booking(self):
+        # A booking standing on the node an unheld instance is leaving
+        # must not travel with it: the room is still owed on that node.
+        node_a = self._add_node()
+        node_b = self._add_node()
+        claim = self._create_claim()
+        hold = self._book_one(claim=claim, node=node_a)
+        instance = self._add_instance()
+        self.assertTrue(self._admit(node_a, instance)['admitted'])
+
+        result = self._admit(node_b, instance, old_node=node_a)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        self.assertEqual([], result['carried_holds'])
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node_a))
+        self.assertEqual(((2, 2048, 20), (0, 0, 0)), self._counters(node_b))
+        self.assertEqual(str(node_a), str(self._hold_row(hold).node_uuid))
+
+    def test_a_reconcile_pass_agrees_with_the_counters_after_a_move(self):
+        node_a = self._add_node()
+        node_b = self._add_node()
+        self._make_schedulable(node_a)
+        self._make_schedulable(node_b)
+        _, _, instance = self._consumed(node_a)
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a)['admitted'])
+        after_move = (self._counters(node_a), self._counters(node_b))
+
+        self.assertIsNotNone(self._reconcile())
+
+        self.assertEqual(
+            after_move, (self._counters(node_a), self._counters(node_b)))
+        self.assertEqual(((0, 0, 0), (0, 0, 0)), self._counters(node_a))
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node_b))
+
+    def test_a_delete_after_a_move_frees_the_booking_on_the_new_node(self):
+        # The two transactions composed, which is where a disagreement
+        # about which node a carried booking stands on would show: the
+        # delete credits the node the booking is on now.
+        node_a = self._add_node()
+        node_b = self._add_node()
+        _, hold, instance = self._consumed(node_a)
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a)['admitted'])
+
+        result = self._release_placement(instance, node=node_b)
+
+        self.assertTrue(result['released'], result['error'])
+        self.assertEqual(((0, 0, 0), (0, 0, 0)), self._counters(node_a))
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node_b))
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+        self.assertEqual(str(node_b), str(self._hold_row(hold).node_uuid))
 
 
 @unittest.skipUnless(
