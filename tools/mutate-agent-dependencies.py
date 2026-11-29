@@ -405,27 +405,83 @@ MUTANTS = [
      r'test_daemon_sidechannel_dependencies',
      'test_a_result_with_no_return_code_satisfies_require_success'),
     ('unread results read as a failure', SIDECHANNEL,
-     "        attrs = mariadb.get_agent_operation_attributes(UUID(op_uuid))\n"
-     "        if attrs is None:\n"
-     "            return False, None",
-     "        attrs = mariadb.get_agent_operation_attributes(UUID(op_uuid))\n"
-     "        if attrs is None:\n"
-     "            return True, False",
+     "        if not readable:\n"
+     "            return OUTCOME_UNREADABLE",
+     "        if not readable:\n"
+     "            return OUTCOME_NONZERO",
      r'test_daemon_sidechannel_dependencies',
      'test_an_unreadable_result_blocks_rather_than_cascading'),
+    # The push audit's blocking finding. An absent attribute row and a
+    # read which failed both arrive from the unchecked reader as None,
+    # and reading them as one held a deleted dependency's dependent for
+    # the whole wait budget and then named the node's database
+    # connectivity as the reason.
+    ('absent row reads as unreadable', SIDECHANNEL,
+     "        if attrs is None:\n"
+     "            return OUTCOME_MISSING",
+     "        if attrs is None:\n"
+     "            return OUTCOME_UNREADABLE",
+     r'test_daemon_sidechannel_dependencies',
+     'test_an_absent_result_row_cascades_as_missing'),
+    # The outcome cache's two guards. The cap is the unbounded growth
+    # class this daemon has been bitten by before; the terminal test is
+    # the invariant the docstring asserts of its caller, which used to
+    # be asserted and not checked.
+    ('outcome cache is unbounded', SIDECHANNEL,
+     "        if op_uuid in self.terminal_dependency_cache:\n"
+     "            self._remember_capped(\n"
+     "                self.dependency_success_cache, op_uuid, outcome,\n"
+     "                TERMINAL_DEPENDENCY_CACHE_SIZE)",
+     "        self.dependency_success_cache[op_uuid] = outcome",
+     r'test_daemon_sidechannel_dependencies',
+     'test_the_success_cache_evicts_its_oldest_entry'),
+    ('non-dict result breaks the dispatch loop', SIDECHANNEL,
+     "            for result in attrs.results.values()\n"
+     "            if isinstance(result, dict))",
+     "            for result in attrs.results.values())",
+     r'test_daemon_sidechannel_dependencies',
+     'test_a_non_dict_result_does_not_break_the_dispatch_loop'),
+    # A non-zero exit is not a failed dependency: the dependency
+    # completed. An operator keying alerts off the event text must not
+    # be told the two are the same thing.
+    ('nonzero exit audited as a failure', SIDECHANNEL,
+     "                        agentop, dep, DEPENDENCY_NONZERO_EXIT,\n"
+     "                        event=CASCADE_EVENT_NONZERO_EXIT)",
+     "                        agentop, dep, DEPENDENCY_NONZERO_EXIT)",
+     r'test_daemon_sidechannel_dependencies',
+     'test_a_nonzero_exit_audits_its_own_event'),
     ('require_success accepted on an ordering edge', BASE,
      "            if name == 'runs_after' and dependency.require_success:",
      "            if False:",
      r'external_api\.test_agent_operation_parameters',
      'test_require_success_is_refused_on_a_runs_after_edge'),
+    # The cascade which lost its race must take its reason back, or an
+    # operation reading expired is published carrying a
+    # dependency_failure claiming a dependency aborted it.
+    ('lost cascade keeps its reason', AGENTOP,
+     "            attrs.dependency_failure = None\n"
+     "            mariadb.update_agent_operation_attributes(\n"
+     "                attrs, fields=['dependency_failure'])",
+     "            pass",
+     r'test_agent_operation_dependency_cascade',
+     'test_a_cascade_which_lost_its_race_clears_the_reason'),
 ]
+
+
+# timeout(1)'s own exit status when it kills the command. A mutant
+# which hangs -- which is what removing a loop guard does by design --
+# produces no output, so the expected phrase cannot be in it, and
+# pairing the phrase with the return code reported such a mutant as
+# having survived. This project counts a timed-out mutant as killed.
+TIMEOUT_EXIT = 124
+RUN_TIMEOUT = '600'
 
 
 def run(selector):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     return subprocess.run(
-        ['timeout', '600', '.tox/shared/bin/python', '-m', 'stestr', 'run',
-         '--no-subunit-trace', selector],
+        ['timeout', RUN_TIMEOUT, '.tox/shared/bin/python', '-m', 'stestr',
+         'run', '--no-subunit-trace', selector],
         cwd=WT, env=env, capture_output=True, text=True)
 
 
@@ -459,7 +515,7 @@ def main():
         text = open(full).read()
         if text.count(old) != 1:
             print('SKIP  %-20s anchor matched %d times'
-                  % (label, text.count(old)))
+                  % (label, text.count(old)), flush=True)
             failures.append(label)
             continue
         open(full, 'w').write(text.replace(old, new))
@@ -467,10 +523,12 @@ def main():
             result = run(selector)
             out = result.stdout + result.stderr
             killed = result.returncode != 0
-            named = phrase in out
-            print('%-5s %-20s rc=%-3s names-%s=%s'
+            timed_out = result.returncode == TIMEOUT_EXIT
+            named = (phrase in out) or timed_out
+            print('%-5s %-20s rc=%-3s names-%s=%s%s'
                   % ('KILL' if killed and named else 'LIVE',
-                     label, result.returncode, phrase[:34], named))
+                     label, result.returncode, phrase[:34], named,
+                     ' (timed out)' if timed_out else ''), flush=True)
             if not (killed and named):
                 failures.append(label)
         finally:
