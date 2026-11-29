@@ -2170,6 +2170,108 @@ that reading promoted rather than confirmed.
 full claim-value validator set as logic; prose consistency, left to 10h;
 and timing side channels, judged not worth a finding and not measured.
 
+### 10k -- the cross-phase lens
+
+The step the phase exists for, and the one no per-phase audit could have
+run. Eleven findings, all advisory, plus two supersessions that correct
+this plan's own claims.
+
+**Provenance caveat, recorded because it changes how much weight this
+carries.** The step derived question 1 itself and delegated questions 2
+and 3 to sub-agents of its own, spot-checking four of their claims. The
+plan authorised sub-agents, so this is within its licence, but it means
+question 2's enumeration is second-hand. The managing session checked
+the two claims that correct this plan (below) and left the remainder at
+the step's own confidence. 10l should treat question 2's inventory as
+indicative rather than exhaustive.
+
+**Question 1 -- the audience contract. The product is right; the
+reference material written when every token was a workload token is
+what phase 4 never swept.** Five verdicts: the code agrees with itself
+and documents why; the developer guide agrees completely; the metadata
+view's docstring agrees, with phase 6's correction in place and the
+`system` split decided in one place; phase 9's reworded criterion
+agrees with the product -- but the test that asserts the current
+contract *has never executed*, so the agreement is plan-to-code rather
+than proven against a provider. The operator guide is **split**, and
+that is finding 10k-1.
+
+**10k-1 to 10k-5, advisory, live, all phases 1 and 3 stating against
+phase 4 changing.** The mandatory-field table at
+`docs/operator_guide/authentication.md:254` still says of `audience`
+only *"Tokens must be minted for this. Usually your cluster's API
+URL"*, unqualified and unlinked, 274 lines above the warning box that
+contradicts what that implies for a login -- and the table is where an
+operator configuring an issuer actually looks. This is the exact line
+phase 4's survey named. The schema's own docstring
+(`shakenfist/schema/trusted_issuer_attributes.py:38-40`) says `audience`
+is *"The value an identity token's `aud` claim must contain"*, where the
+glossary defines identity token to cover a person's token too -- and the
+schema is what a developer reads as authority. The swagger help at
+`auth.py:1458` and `:1577` says the same and renders into the API
+reference. The glossary's `identity token` entry was never revisited
+when phase 4 added `credential set` beside it. And a comment at
+`auth.py:1114` says an issuer missing its audience *"would accept tokens
+minted for someone else"*, which is true of the workload path only.
+
+**10k-6 -- the length limit, found independently.** Advisory, live. The
+same defect as 10h-2, reached by a different route, with the extra
+detail that neither derived documentation test pins these limits: the
+two that exist pin error shapes only, and one of them exists *because*
+another push audit found this class of defect. Independent
+corroboration from two steps is the strongest evidence this phase
+produced for any finding.
+
+**Question 2 -- the known defect shape is present, once.** `issuer-
+discovery` is advertised as a capability and **no client reads it**. Its
+own comment says a client that cannot see it *"has to keep demanding a
+jwks_uri from whoever is configuring an issuer"* -- and that client does
+not exist: the client at `develop` has no issuer verb and checks six
+capability tokens, none of them this one. The whole administrative
+surface likewise has no client consumer, but the documentation says so
+deliberately; this is the one advertisement that claims a reader. Three
+smaller mismatches: the server offers an issuer for login on either of
+two endpoints while both client flows also require a token endpoint,
+with tests on each side asserting opposite things and nothing testing
+the pair; the server's 413 and 429 refusals are absent from the client's
+status map, so they arrive as a bare exception everywhere except the two
+login routes that compensate by status code; and two fields in every key
+detail entry are read by nothing.
+
+**Question 3 -- the named blocker is not live, and that is the result.**
+Phase 8's group-claim finding is **superseded inside phase 8's own
+range**: `shakenfist/federation.py:433-439` matches a list claim by
+membership, and the fix is `3a36d68549` (*Let a group claim grant a
+namespace*, 2026-11-22), which the managing session confirmed is an
+ancestor of `25c09b60ae`. Walking both operator walkthroughs step by
+step against `$TIP` -- issuer create without `jwks_uri`, discovery, the
+group-bound rule, scopes, `sf-client login`, the capability gate -- **no
+step fails**. The end-to-end workflow this phase expected to find broken
+works.
+
+**10k-7 to 10k-11, advisory, live.** The Keycloak administrative
+configuration exists **twice**, in phase 8's lab script and phase 9's CI
+script, down to an identical mapper and its comment, with phase 9
+citing phase 8 rather than sourcing it -- so the provider-side truth
+that both the documentation and the gating CI rest on now lives in two
+files. Discovery-URL construction exists three times, in three
+spellings, one of which claims in a comment to do what the cluster does
+and does not. `_as_uuid` is copied identically four times, two of them
+added by these phases. Two phase 4 branches are untested in either
+repository, including the login's own-misconfiguration 503, which
+matters because its fallback is a 401 -- blaming the person for the
+cluster's unreadable trust anchor. And **no release note announces human
+login**: phases 3, 4, 8 and 9 never touched that file, so discovery,
+both login routes, the credential set and the client command are absent
+from the index of what is new, while each phase documented its own half
+in the guides.
+
+**Two corrections to this plan's own claims follow from this step**, and
+both are made at source: the group-claim premise, which this plan and
+`docs/plans/index.md` both stated as still true, and which is fixed; and
+the audience premise, which 10h independently found superseded in the
+guide.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
