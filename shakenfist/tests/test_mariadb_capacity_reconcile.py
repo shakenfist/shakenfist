@@ -21,6 +21,7 @@ from unittest import mock
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.exc import OperationalError
 
 from shakenfist.constants import GiB
@@ -40,6 +41,11 @@ def _compiled(stmt):
     """Compile an executed statement for shape assertions."""
     compiled = stmt.compile(dialect=MYSQL_DIALECT)
     return str(compiled), compiled.params
+
+
+def _operational_error(errno):
+    """A SQLAlchemy OperationalError carrying a MariaDB errno."""
+    return OperationalError('stmt', {}, Exception(errno, 'boom'))
 
 
 class LimitDerivationTestCase(base.ShakenFistTestCase):
@@ -359,7 +365,7 @@ class ClaimUsageStatementTestCase(base.ShakenFistTestCase):
         # its instances before anybody asks what it used.
         for dimension in ('cpus', 'memory_mb', 'disk_gb'):
             self.assertIn(
-                f'c.peak_used_{dimension} = GREATEST(\n'
+                'GREATEST(\n'
                 f'               c.peak_used_{dimension}, '
                 f'COALESCE(u.used_{dimension}, 0))', text)
         # And it is raised towards the recomputed ground truth, not
@@ -369,9 +375,32 @@ class ClaimUsageStatementTestCase(base.ShakenFistTestCase):
         self.assertNotIn('GREATEST(\n               c.peak_used_cpus, '
                          'c.used_cpus)', text)
 
-    def test_only_active_claims_are_touched(self):
-        self.assertIn("WHERE c.state = 'active'",
-                      str(mariadb._RECONCILE_CLAIM_USAGE_SQL))
+    def test_every_coverage_state_has_its_usage_recomputed(self):
+        text = str(mariadb._RECONCILE_CLAIM_USAGE_SQL)
+        # used_* is published as what the claim's namespace holds right
+        # now, so an expired claim left out of this statement keeps
+        # whatever it last held while active -- a number an operator
+        # reads on claim show, and one which is not even the figure at
+        # the moment the claim lapsed, because the expiry sweep runs in
+        # step (1) of the very pass which then skipped it.
+        self.assertIn("WHERE c.state IN ('active', 'expired')", text)
+        for state in mariadb.CLAIM_COVERAGE_STATES:
+            self.assertIn(f"'{state}'", text.split('WHERE c.state IN')[1],
+                          f'coverage state {state} is not recomputed')
+
+    def test_the_peak_only_rises_while_the_claim_is_active(self):
+        text = str(mariadb._RECONCILE_CLAIM_USAGE_SQL)
+        # The counterpart to recomputing an expired claim's used_*: a
+        # lapsed claim's namespace draws on the cluster's unclaimed
+        # side, so raising the mark towards that usage would credit the
+        # claim with room it never covered -- and the mark is what the
+        # claim's replacement is sized from.
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(
+                f"c.peak_used_{dimension} = IF(c.state = 'active', "
+                f'GREATEST(\n               c.peak_used_{dimension}, '
+                f'COALESCE(u.used_{dimension}, 0)),\n'
+                f'               c.peak_used_{dimension})', text)
 
     def test_same_ground_truth_conventions_as_the_node_query(self):
         text = str(mariadb._RECONCILE_CLAIM_USAGE_SQL)
@@ -661,6 +690,83 @@ class ReconcileEmptyClusterTestCase(base.ShakenFistTestCase):
                         return_value=mock_engine):
             self.assertIsNone(
                 mariadb._direct_reconcile_scheduler_capacity(2.5, 600, 1.0))
+
+    def test_integrity_error_returns_none(self):
+        mock_engine = mock.MagicMock()
+        conn = mock_engine.connect.return_value.__enter__.return_value
+        conn.execute.side_effect = IntegrityError('stmt', {}, Exception('x'))
+        with mock.patch('shakenfist.mariadb._get_engine',
+                        return_value=mock_engine):
+            self.assertIsNone(
+                mariadb._direct_reconcile_scheduler_capacity(2.5, 600, 1.0))
+
+
+class ReconcileTransientRetryTestCase(base.ShakenFistTestCase):
+    """The pass is retried whole, like every sibling transaction.
+
+    The pass opens its read view at the expiry UPDATE and then rewrites
+    capacity rows a concurrent admission may have moved, which is the
+    shape that aborts with ER_CHECKREAD (1020) under
+    innodb_snapshot_isolation rather than blocking. Nothing partial is
+    left behind by the rollback, so re-running it is cheap and correct.
+    """
+
+    def _run_with_errors(self, errors):
+        """Run the pass, failing attempt N with errors[N].
+
+        A fresh connection per attempt, because that is what the pass
+        takes: the retry wrapper re-runs the whole function, engine
+        connect included.
+        """
+        attempts = []
+        mock_engine = mock.MagicMock()
+
+        def _connect():
+            attempt = len(attempts)
+            attempts.append(attempt)
+            conn = mock.MagicMock()
+            conn.execute.return_value.fetchall.return_value = []
+            conn.execute.return_value.rowcount = 0
+            if attempt < len(errors):
+                conn.execute.side_effect = errors[attempt]
+            ctx = mock.MagicMock()
+            ctx.__enter__.return_value = conn
+            return ctx
+
+        mock_engine.connect.side_effect = _connect
+        with mock.patch('shakenfist.mariadb._get_engine',
+                        return_value=mock_engine):
+            with mock.patch('shakenfist.mariadb.time.sleep'):
+                result = mariadb._direct_reconcile_scheduler_capacity(
+                    2.5, 600, 1.0)
+        return result, len(attempts)
+
+    def test_a_transient_abort_is_retried_and_the_pass_completes(self):
+        result, attempts = self._run_with_errors([_operational_error(1020)])
+        self.assertIsNotNone(result)
+        self.assertTrue(result['success'])
+        self.assertEqual(2, attempts)
+
+    def test_every_transient_errno_is_retried(self):
+        for errno in (1213, 1205, 1020):
+            result, attempts = self._run_with_errors(
+                [_operational_error(errno)])
+            self.assertIsNotNone(
+                result, f'{errno} should have been retried')
+            self.assertEqual(2, attempts)
+
+    def test_retries_are_bounded_and_then_the_pass_is_skipped(self):
+        result, attempts = self._run_with_errors(
+            [_operational_error(1213)] * 10)
+        # A skipped pass, not an exception: the next pass recomputes
+        # every counter from ground truth.
+        self.assertIsNone(result)
+        self.assertEqual(mariadb._TRANSACTION_MAX_ATTEMPTS, attempts)
+
+    def test_a_real_error_is_not_retried(self):
+        result, attempts = self._run_with_errors([_operational_error(1146)])
+        self.assertIsNone(result)
+        self.assertEqual(1, attempts)
 
 
 NODE1 = UUID('11111111-1111-1111-1111-111111111111')

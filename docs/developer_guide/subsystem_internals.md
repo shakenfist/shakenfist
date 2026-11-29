@@ -406,6 +406,11 @@ touch it:
 - **The reconciler**, inside `_RECONCILE_CLAIM_USAGE_SQL`, raises the
   mark to `GREATEST(peak_used_*, COALESCE(<recomputed used_*>, 0))`
   every five minutes, alongside rewriting `used_*` from ground truth.
+  It rewrites `used_*` for an expired claim too, so the figure an
+  operator reads is never frozen, but raises the mark only while the
+  claim is active: a lapsed claim's namespace draws on the unclaimed
+  side, and a mark raised towards that would credit the claim with
+  room it never covered.
 - **Claim creation**, inside `_direct_create_namespace_claim()`, seeds
   the mark from the same migrated drawdown that seeds `used_*` -- a
   namespace that already holds instances when its claim is created has

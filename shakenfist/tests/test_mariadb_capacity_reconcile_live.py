@@ -394,7 +394,7 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
         return {r.namespace: r for r in self._claim_rows()}
 
     def _add_claim(self, namespace, state='active', used=(0, 0, 0),
-                   expires='NOW() + INTERVAL 4 HOUR'):
+                   peak=(0, 0, 0), expires='NOW() + INTERVAL 4 HOUR'):
         """Add a claim beyond the two the fixture seeds.
 
         The expiry is written server-relative for the reason recorded in
@@ -407,6 +407,8 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
                          limit_cpus=32, limit_memory_mb=32768,
                          limit_disk_gb=200, used_cpus=used[0],
                          used_memory_mb=used[1], used_disk_gb=used[2],
+                         peak_used_cpus=peak[0], peak_used_memory_mb=peak[1],
+                         peak_used_disk_gb=peak[2],
                          state=state, expires_at=sa.text(expires),
                          updated_at=sa.func.now())
             conn.commit()
@@ -628,23 +630,62 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
                           rows['empty-ns'].used_memory_mb,
                           rows['empty-ns'].used_disk_gb))
 
-    def test_expired_claim_is_not_recomputed(self):
-        # An expired claim covers nothing, so the recompute must leave
-        # it alone -- both because rewriting it is work for no reader
-        # and because its last counters are the record of what it held
-        # when it lapsed. This claim names a namespace that does hold
-        # instances, so a recompute that ignored the state predicate
-        # would visibly overwrite the sentinel.
+    def _expired_ci1_claim(self):
+        expired = [r for r in self._claim_rows()
+                   if r.state == 'expired' and r.namespace == 'ci-1']
+        self.assertEqual(1, len(expired))
+        return expired[0]
+
+    def test_expired_claim_usage_is_recomputed_too(self):
+        # used_* is published as what the claim's namespace holds right
+        # now, for an expired claim as much as an active one, so a
+        # stale figure here is what an operator reads on claim show.
+        # This claim names a namespace which does hold instances, so a
+        # recompute that skipped it would leave the sentinel in place.
         self._add_claim('ci-1', state='expired', used=(99, 9999, 999),
                         expires='NOW() - INTERVAL 1 HOUR')
 
         self._reconcile()
-        expired = [r for r in self._claim_rows()
-                   if r.state == 'expired' and r.namespace == 'ci-1']
-        self.assertEqual(1, len(expired))
-        self.assertEqual(99, expired[0].used_cpus)
-        self.assertEqual(9999, expired[0].used_memory_mb)
-        self.assertEqual(999, expired[0].used_disk_gb)
+        expired = self._expired_ci1_claim()
+        # ci-1 holds i1 (4, 4096, 28) and i2 (2, 2048, 5).
+        self.assertEqual((6, 6144, 33),
+                         (expired.used_cpus, expired.used_memory_mb,
+                          expired.used_disk_gb))
+
+    def test_an_expired_claims_peak_stops_where_expiry_left_it(self):
+        # The other half of recomputing an expired claim: its
+        # namespace's usage is charged to the cluster's unclaimed side
+        # once the claim has lapsed, so raising the mark towards it
+        # would credit the claim with room it never covered -- and the
+        # mark is what the claim's replacement is sized from. The mark
+        # starts below the namespace's real usage, which is exactly the
+        # state a GREATEST with no state test would raise.
+        self._add_claim('ci-1', state='expired', used=(99, 9999, 999),
+                        peak=(1, 1024, 1),
+                        expires='NOW() - INTERVAL 1 HOUR')
+
+        self._reconcile()
+        expired = self._expired_ci1_claim()
+        self.assertEqual((1, 1024, 1),
+                         (expired.peak_used_cpus,
+                          expired.peak_used_memory_mb,
+                          expired.peak_used_disk_gb))
+
+    def test_a_claim_expiring_in_this_pass_lands_on_its_real_usage(self):
+        # The pass expires the claim in step (1) and recomputes usage in
+        # step (4), so the figure a lapsed claim is left holding is the
+        # one computed in the pass that lapsed it -- not whatever it
+        # held up to one whole interval earlier.
+        self._add_claim('ci-1', used=(99, 9999, 999),
+                        expires='NOW() - INTERVAL 1 MINUTE')
+
+        result = self._reconcile()
+        # This one and the fixture's stale-ns claim.
+        self.assertEqual(2, result['claims_expired'])
+        expired = self._expired_ci1_claim()
+        self.assertEqual((6, 6144, 33),
+                         (expired.used_cpus, expired.used_memory_mb,
+                          expired.used_disk_gb))
 
     def test_rows_are_written_and_upserted(self):
         self._reconcile()

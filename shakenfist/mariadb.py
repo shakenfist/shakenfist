@@ -28275,11 +28275,11 @@ _RECONCILE_USAGE_SQL = sa.text('''
 
 
 # The per-claim usage recompute: one set-based statement that rewrites
-# used_* on every active claim from the same ground truth
-# _RECONCILE_USAGE_SQL reads. It replaces a loop of one UPDATE per
-# active claim over a Python fold of that query's rows, which would
-# have cost N round trips holding write locks inside the pass's
-# transaction once claims became real.
+# used_* on every claim in either coverage state, from the same ground
+# truth _RECONCILE_USAGE_SQL reads. It replaces a loop of one UPDATE
+# per claim over a Python fold of that query's rows, which would have
+# cost N round trips holding write locks inside the pass's transaction
+# once claims became real.
 #
 # Every convention documented above _RECONCILE_USAGE_SQL applies here
 # unchanged, and for the same reasons: the two uuid storage conventions
@@ -28367,10 +28367,33 @@ _NAMESPACE_USAGE_AGGREGATION = '''
 # is not a mark.
 #
 # Unlike the admission drawdown, the SET order here is not load
-# bearing: the peak assignment reads ``c.peak_used_cpus``, which this
-# statement does not otherwise write, and ``u.used_cpus``, which
-# belongs to the derived table. MariaDB's left-to-right assignment
-# evaluation therefore cannot change the result.
+# bearing: the peak assignment reads ``c.peak_used_cpus`` and
+# ``c.state``, neither of which this statement writes, and
+# ``u.used_cpus``, which belongs to the derived table. MariaDB's
+# left-to-right assignment evaluation therefore cannot change the
+# result.
+#
+# Both coverage states are rewritten, and that is what the ``IF`` on
+# each peak is for. ``used_*`` is documented as what the claim's
+# namespace holds right now, so an expired claim left out of this
+# statement publishes whatever it last held while active -- which is
+# not even the figure at the moment it lapsed, because the expiry
+# sweep runs in step (1) of the pass that excluded it, so the stale
+# number is up to one whole interval older than the lapse. Nothing
+# guards on it (_active_claim_for_namespace() tests state and
+# expires_at, and claimed_* sums active claims only), so this is a
+# number an operator reads on ``claim show`` rather than a term in the
+# ledger -- and a frozen one invites exactly the wrong conclusion
+# about what the namespace was using when its claim stopped covering
+# it.
+#
+# The high-water marks are the opposite case and must *not* keep
+# rising after expiry: the mark answers "what did this claim ever
+# hold", and a namespace's usage once its claim has lapsed is charged
+# to the cluster's unclaimed side, so folding it into the mark would
+# attribute to the claim room the claim never covered. The ``IF``
+# leaves each mark exactly where expiry left it, which is also what
+# keeps the mark usable for sizing the claim's replacement.
 _RECONCILE_CLAIM_USAGE_SQL = sa.text(f'''
     UPDATE namespace_claims c
       LEFT JOIN ({_NAMESPACE_USAGE_AGGREGATION}) u
@@ -28378,14 +28401,17 @@ _RECONCILE_CLAIM_USAGE_SQL = sa.text(f'''
        SET c.used_cpus = COALESCE(u.used_cpus, 0),
            c.used_memory_mb = COALESCE(u.used_memory_mb, 0),
            c.used_disk_gb = COALESCE(u.used_disk_gb, 0),
-           c.peak_used_cpus = GREATEST(
+           c.peak_used_cpus = IF(c.state = 'active', GREATEST(
                c.peak_used_cpus, COALESCE(u.used_cpus, 0)),
-           c.peak_used_memory_mb = GREATEST(
+               c.peak_used_cpus),
+           c.peak_used_memory_mb = IF(c.state = 'active', GREATEST(
                c.peak_used_memory_mb, COALESCE(u.used_memory_mb, 0)),
-           c.peak_used_disk_gb = GREATEST(
+               c.peak_used_memory_mb),
+           c.peak_used_disk_gb = IF(c.state = 'active', GREATEST(
                c.peak_used_disk_gb, COALESCE(u.used_disk_gb, 0)),
+               c.peak_used_disk_gb),
            c.updated_at = NOW()
-     WHERE c.state = 'active'
+     WHERE c.state IN ('active', 'expired')
 ''')
 
 
@@ -28699,6 +28725,37 @@ def _direct_reconcile_scheduler_capacity(
         demand_per_vcpu: float,
         demand_decay_seconds: int,
         disk_overcommit: float) -> Optional[dict[str, Any]]:
+    """Run one capacity reconcile pass, retrying transient contention.
+
+    The pass is one transaction whose read view is opened by the expiry
+    UPDATE, and which then rewrites scheduler_node_capacity and
+    cluster_capacity rows a concurrent admission may have moved. That is
+    the shape which aborts with ER_CHECKREAD under
+    innodb_snapshot_isolation (default ON from MariaDB 11.6.2) rather
+    than blocking and re-evaluating, so the pass gets the same
+    whole-transaction retry the admission and release transactions have:
+    the rollback leaves nothing partial behind, which is exactly what
+    makes re-running it cheap and correct.
+
+    Anything _retry_transaction() will not retry, and a transient error
+    still failing on its last attempt, is logged and reported as None.
+    The next pass recomputes every counter from ground truth, so that
+    costs five minutes of gauge freshness rather than correctness.
+    """
+    try:
+        return _retry_transaction(
+            lambda: _reconcile_scheduler_capacity_pass(
+                demand_per_vcpu, demand_decay_seconds, disk_overcommit),
+            'reconcile_scheduler_capacity')
+    except OperationalError as e:
+        LOG.warning(f'MariaDB reconcile_scheduler_capacity failed: {e}')
+        return None
+
+
+def _reconcile_scheduler_capacity_pass(
+        demand_per_vcpu: float,
+        demand_decay_seconds: int,
+        disk_overcommit: float) -> Optional[dict[str, Any]]:
     """Run one full capacity reconcile pass directly against MariaDB.
 
     One pass, in order: expire stale namespace claims; refresh node
@@ -28728,7 +28785,8 @@ def _direct_reconcile_scheduler_capacity(
 
     Returns the summary dict the reply is built from (counts, per-node
     rows with previous-vs-new used deltas, the cluster row), or None on
-    error.
+    error. Transient contention is retried by the caller rather than
+    here, so a single attempt is all this function makes.
     """
     engine = _get_engine()
     capacity = _get_scheduler_node_capacity_table()
@@ -29058,14 +29116,17 @@ def _direct_reconcile_scheduler_capacity(
                 claimed_namespaces.add(row.namespace)
 
             # Per-claim usage recompute: one statement rewrites used_*
-            # on every active claim, including zeroing a claim whose
-            # namespace no longer holds an instance. It aggregates a
-            # placement set de-duplicated by instance uuid, so a stale
-            # duplicate placement row can not charge one instance to a
-            # namespace quota twice -- see the comment block above
-            # _RECONCILE_CLAIM_USAGE_SQL, which is also where the two
-            # uuid and two enum storage conventions the bound parameters
-            # have to satisfy are recorded.
+            # on every claim in either coverage state -- including the
+            # claim this pass has just expired, whose figure would
+            # otherwise freeze a whole interval behind the lapse -- and
+            # including zeroing a claim whose namespace no longer holds
+            # an instance. Only an active claim's peak is raised. It
+            # aggregates a placement set de-duplicated by instance
+            # uuid, so a stale duplicate placement row can not charge
+            # one instance to a namespace quota twice -- see the
+            # comment block above _RECONCILE_CLAIM_USAGE_SQL, which is
+            # also where the two uuid and two enum storage conventions
+            # the bound parameters have to satisfy are recorded.
             conn.execute(_RECONCILE_CLAIM_USAGE_SQL,
                          _reconcile_reference_params())
 
@@ -29123,7 +29184,12 @@ def _direct_reconcile_scheduler_capacity(
                 'nodes': reply_nodes,
                 'cluster': cluster_values,
             }
-    except (OperationalError, IntegrityError) as e:
+    # OperationalError is deliberately not caught here. The whole pass
+    # runs under _retry_transaction() in
+    # _direct_reconcile_scheduler_capacity(), which re-runs it for a
+    # transient errno and logs and reports None for everything else;
+    # swallowing it here would turn a deadlock into a skipped pass.
+    except IntegrityError as e:
         LOG.warning(f'MariaDB reconcile_scheduler_capacity failed: {e}')
         return None
 
