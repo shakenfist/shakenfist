@@ -345,6 +345,10 @@
          <lastmod>2026-11-29</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/audits/rust-function-length-lint/</loc>
+         <lastmod>2026-11-29</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/audits/rust-unwrap-lint/</loc>
          <lastmod>2026-11-29</lastmod>
     </url>
@@ -366,6 +370,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/audits/sfui-vendor/</loc>
+         <lastmod>2026-11-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/audits/source-size-ratchet/</loc>
          <lastmod>2026-11-29</lastmod>
     </url>
     <url>
@@ -1202,6 +1210,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-03-backing/</loc>
+         <lastmod>2026-11-29</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-04-confinement/</loc>
          <lastmod>2026-11-29</lastmod>
     </url>
     <url>

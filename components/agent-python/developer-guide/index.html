@@ -1033,6 +1033,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Adding a New Command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3179,6 +3196,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/audits/rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/audits/rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3271,6 +3316,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -15149,6 +15222,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Adding a New Command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15350,6 +15440,20 @@ setup, and how to verify a release, are in <code>RELEASE-SETUP.md</code>.</p>
    and verify the mocked <code>_send_responses()</code> calls.</p>
 </li>
 </ol>
+<h3 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h3>
+<p>Renovate does not run from a workflow in this repository. It runs
+centrally, from <code>shakenfist/development</code>'s fleet runner, over every
+repository in the organisation, and <code>renovate.json</code> extends that
+repository's <code>renovate-fleet</code> preset, which holds the shared policy: the
+schedule, the 3-day <code>minimumReleaseAge</code>, automerge off, the pre-commit
+manager and SHA pins for third-party actions. <a href="https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md">The Renovate
+audit</a>
+describes the runner, its cadence and the preset. What stays in this
+repository's <code>renovate.json</code> is specific to it: the Python version
+constraint, and a group which moves the gRPC packages together with a
+widened version range. Do not add a per-repository Renovate workflow
+back: two Renovate instances over one repository race on branch
+creation.</p>
 <h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Permanent link">&para;</a></h2>
 <p>The agent runs inside guest VMs with minimal environments, so
 the dependency list is kept deliberately small:</p>

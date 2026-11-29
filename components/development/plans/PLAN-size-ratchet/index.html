@@ -3027,6 +3027,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3119,6 +3147,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../audits/source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -3755,13 +3811,58 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="4. Criteria and enforcement">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-push-audit" class="md-nav__link">
+  <a href="#decisions_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Push audit
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-plan_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#risks-and-mitigations_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks and mitigations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#definition-of-done_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Definition of done
       
     </span>
   </a>
@@ -3770,145 +3871,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#agent-guidance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Agent guidance
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Agent guidance">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#execution-model" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Execution model
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#planning-effort" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Planning effort
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-level-guidance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step-level guidance
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#model-choice" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Model choice
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#management-session-review-checklist" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Management session review checklist
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#administration-and-logistics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Administration and logistics
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Administration and logistics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#success-criteria" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Success criteria
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#documentation-index-maintenance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation index maintenance
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#back-brief_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Back brief
-      
-    </span>
-  </a>
   
 </li>
         
@@ -15500,13 +15462,58 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="4. Criteria and enforcement">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-push-audit" class="md-nav__link">
+  <a href="#decisions_1" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Push audit
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-plan_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#risks-and-mitigations_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks and mitigations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#definition-of-done_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Definition of done
       
     </span>
   </a>
@@ -15515,145 +15522,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#agent-guidance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Agent guidance
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Agent guidance">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#execution-model" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Execution model
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#planning-effort" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Planning effort
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-level-guidance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step-level guidance
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#model-choice" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Model choice
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#management-session-review-checklist" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Management session review checklist
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#administration-and-logistics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Administration and logistics
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Administration and logistics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#success-criteria" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Success criteria
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#documentation-index-maintenance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation index maintenance
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#back-brief_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Back brief
-      
-    </span>
-  </a>
   
 </li>
         
@@ -16160,17 +16028,17 @@ plan, the close-out of phases 1 and 2, and the pilot's report.</p>
 </tr>
 <tr>
 <td>3. ryll pilot</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>ryll debf8b1 (#746), 252dd43 (#458)</td>
 </tr>
 <tr>
 <td>4. Criteria and enforcement</td>
-<td>Not started</td>
-<td></td>
+<td>Complete</td>
+<td>3743700 (#468)</td>
 </tr>
 <tr>
 <td>5. Push audit</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 </tbody>
@@ -16215,7 +16083,7 @@ completed, abandoned or superseded. The <code>plan-index</code> criterion
 reads that table, and this repository is inside its own audit
 matrix, so a status that drifts out of the vocabulary fails our
 own tooling before it fails anybody else's.</p>
-<!-- shared-block: plan-push-audit-phase v3 -->
+<!-- shared-block: plan-push-audit-phase v4 -->
 <p>Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-push-audit-phase.md</code>):</p>
@@ -16280,7 +16148,32 @@ copy lives in shakenfist/development at
 <li>A repository with no <code>PUSH-AUDIT.md</code> still carries the phase, and
   the phase says that the runbook does not exist yet and what was
   done instead. Silently omitting it is what let the audit go
-  untriggered for as long as it did.</li>
+  untriggered for as long as it did. What is done instead is at
+  least the checklist below, applied to the recorded ranges: it is
+  a floor, not a substitute for a runbook, and a plan adds the
+  questions its own repository's blast radius raises. Each item
+  gets a verdict, or a sentence saying why it does not apply.
+  Do not borrow another repository's runbook instead: a runbook is
+  written for one repository's blast radius.</li>
+<li>Every recorded landing takes one of the forms above: a merge
+     commit with two parents, whose diff is read against its first
+     parent; every commit of a direct landing, or its <code>first..last</code>
+     range; a landing in another repository, whose own audit is
+     cited; or a statement that no range is recoverable, naming the
+     paths the audit read.</li>
+<li>Anything the diff added that runs unattended -- cron, a timer,
+     a scheduled workflow, a self-update -- reports its own failure
+     somewhere a human sees, or is named as not doing so.</li>
+<li>No secret or token entered any repository, and no private
+     hostname or IP address entered a repository more public than
+     the one it came from.</li>
+<li>Anything the diff removed or renamed has no consumer left,
+     checked by grep across every repository that could consume it
+     rather than by assumption, with the greps stated.</li>
+<li>Where the repository publishes something -- an image, a
+     release, a package -- a broken change fails closed: one that
+     publishes nothing is recoverable, one that publishes something
+     wrong is not.</li>
 </ul>
 <!-- shared-block-end -->
 
@@ -16661,13 +16554,14 @@ shifts are recorded here.</p>
    5 is unplanned. Deferring to it would block this plan's phase 4
    on another repository's unplanned refactor and would land
    <code>rust-function-length-lint</code> with no compliant adopter at all --
-   the phase 4 section predicts 3 of 4 Rust repositories failing,
-   which is only true if ryll passes. Against that, the ordering
-   phase 6 wanted is not load-bearing: <code>#[expect]</code> is precisely
-   the mechanism that makes a stale exemption a build failure, so
-   if phase 5 later shortens <code>app/mod.rs::new</code> or
-   <code>app/connection.rs::reconnect</code>, the annotation fails and is
-   removed rather than quietly surviving. Taking the phase is
+   the phase 4 section then predicted 3 of 4 Rust repositories
+   failing, which is only true if ryll passes. Phase 4's own survey
+   has since corrected those figures to 6 and 5. Against that, the
+   ordering phase 6 wanted is not load-bearing: <code>#[expect]</code> is
+   precisely the mechanism that makes a stale exemption a build
+   failure, so if phase 5 later shortens <code>app/mod.rs::new</code> or
+   <code>app/connection.rs::reconnect</code>, the annotation fails and is removed
+   rather than quietly surviving. Taking the phase is
    therefore cheaper than waiting for it, and the two functions
    phase 5 would touch are the two the mechanism protects. At the
    threshold step 3b settled on, 200, that last clause is only
@@ -17183,73 +17077,2297 @@ is 20 entries on either base, so finding 2's count is unaffected.</p>
   this.</p>
 <h3 id="4-criteria-and-enforcement">4. Criteria and enforcement<a class="headerlink" href="#4-criteria-and-enforcement" title="Permanent link">&para;</a></h3>
 <p>Two new criteria, each with all five of its files in step (see
-Success criteria):</p>
+Success criteria), both in one new family module,
+<code>scripts/audit/checks/source_size.py</code>, for the reason decision 1
+below gives.</p>
 <ul>
 <li><strong><code>source-size-ratchet</code></strong> (<code>docs/audits/source-size-ratchet.md</code>):
   applicable to every in-scope repository with tracked source.
-  Requires <code>tools/source-size-ratchet.py</code> to match the template,
-  <code>tools/source-size-baseline</code> to exist, and
-  <code>.pre-commit-config.yaml</code> to invoke the script. Does <strong>not</strong>
-  re-run the ratchet: whether the baseline is honoured is the
-  hook's job on every pull request, and an audit that re-judged it
-  would only disagree with CI.</li>
+  Requires <code>tools/source-size-ratchet.py</code> to be byte-identical to
+  the template, the hook to be invoked from
+  <code>.pre-commit-config.yaml</code>, and CI to reach that hook. Does
+  <strong>not</strong> re-run the ratchet: whether the baseline is honoured is
+  the hook's job on every pull request, and an audit that
+  re-judged it would only disagree with CI. It does not require
+  <code>tools/source-size-baseline</code> or <code>tools/source-size-exclude</code> to
+  exist, for the reason the survey gives.</li>
 </ul>
-<p>The pilot found the hole in that sketch, and phase 4 has to
-  settle it: the hook being in <code>.pre-commit-config.yaml</code> does not
-  mean it gates anything. ryll runs each hook as its own CI job
-  rather than <code>pre-commit run --all-files</code>, so until phase 3's
-  pilot added a <code>source-size-ratchet</code> job the hook gated only
-  commits by people with hooks installed -- not merges, and not a
-  branch pushed with <code>--no-verify</code>. A criterion that reads only
-  the pre-commit config passes such a repository. Phase 4 decides
-  whether it must also require a CI invocation, or state why
-  hook-presence is enough; the second is defensible only if
-  something else establishes that hooks run in CI.
+<p>The pilot found the hole in that sketch, and this phase settles
+  it: the hook being in <code>.pre-commit-config.yaml</code> does not mean it
+  gates anything. ryll runs each hook as its own CI job rather
+  than <code>pre-commit run --all-files</code>, so until phase 3's pilot
+  added a <code>source-size-ratchet</code> job the hook gated only commits by
+  people with hooks installed -- not merges, and not a branch
+  pushed with <code>--no-verify</code>. A criterion that reads only the
+  pre-commit config passes such a repository. Decision 2 requires
+  a CI invocation, and the survey found the precedent for reading
+  one.
 * <strong><code>rust-function-length-lint</code></strong>
   (<code>docs/audits/rust-function-length-lint.md</code>): modelled on
-  <code>rust-unwrap-lint</code> and living beside it in
-  <code>scripts/audit/checks/packaging.py</code>. Requires <code>too_many_lines</code>
-  at <code>warn</code> or <code>deny</code> in the root <code>Cargo.toml</code>, inherited by every
-  first-party crate except those that cannot: the pilot found two
-  non-inheriting crates in ryll, <code>shakenfist-spice-protocol/fuzz</code>
-  and <code>tools/gen-swatches-jpeg</code>, neither of which has <code>[lints]
-  workspace = true</code>, so the criterion must allow for more than one
-  exemption or it fails ryll, the one repository the pilot made
-  compliant. It also requires a <code>too-many-lines-threshold</code> in
-  <code>clippy.toml</code>. It does not judge the number (open question 4).
-  Per decision 4 it accepts an <code>#[allow(clippy::too_many_lines)]</code>
-  that carries a stated reason and flags only a bare one: ryll needs
-  no <code>#[allow]</code> and the hazard has no instance in a tree clippy
-  measures this way, but a macro- or build-script-generated body
-  elsewhere may need the escape, and a criterion that refuses one
-  outright turns that into an argument about the criterion.</p>
-<p><strong>What switching them on does</strong>, to be re-derived from the dry run
-before merging: <code>rust-function-length-lint</code> applies to 4
-repositories and, after the pilot, fails 3 (<code>instar</code>,
-<code>uncalibrated-sextant</code>, <code>visual-digest-rust</code>).
-<code>source-size-ratchet</code> fails every one of the 22 in-scope
-repositories that has tracked source, except <code>development</code> and
-<code>ryll</code>; the dry run gives the exact number. As in <code>PLAN-review-unit-size.md</code> D2, the
-daily audit drives the fixes; this plan opens no pull requests in
-those repositories, and <code>docs/audits/compliance.md</code> showing both
-criteria mostly red for a while is the intended state of a newly
-enforced rule.</p>
+  <code>rust-unwrap-lint</code>, which lives in
+  <code>scripts/audit/checks/packaging.py</code>, but not beside it, for the
+  reason decision 1 below gives. Requires <code>too_many_lines</code> at <code>warn</code>
+  or <code>deny</code> in the root <code>Cargo.toml</code>, inherited by every first-party
+  crate that the root workspace covers, and a
+  <code>too-many-lines-threshold</code> in <code>clippy.toml</code>. It does not judge the
+  number (open question 4). Per phase 3's decision 4 it accepts an
+  <code>#[allow(clippy::too_many_lines)]</code> that carries a stated reason and
+  flags only a bare one: ryll needs no <code>#[allow]</code> and the hazard has
+  no instance in a tree clippy measures this way, but a macro- or
+  build-script-generated body elsewhere may need the escape, and a
+  criterion that refuses one outright turns that into an argument
+  about the criterion.</p>
+<p><strong>What switching them on does</strong>, measured by step 4d rather than
+predicted: <code>rust-function-length-lint</code> applies to 6 repositories
+and fails 5 (<code>andris</code>, <code>instar</code>, <code>teneral</code>,
+<code>uncalibrated-sextant</code>, <code>visual-digest-rust</code>), with ryll passing.
+<code>source-size-ratchet</code> applies to all 23 in-scope repositories --
+every one has tracked source -- and fails 20, because three pass:
+<code>development</code>, <code>ryll</code> and <code>instar</code>. As in
+<code>PLAN-review-unit-size.md</code> D2, the daily audit drives the fixes;
+this plan opens no pull requests in those repositories, and
+<code>docs/audits/compliance.md</code> showing both criteria mostly red for a
+while is the intended state of a newly enforced rule.</p>
 <p>Verify with <code>audit-check.py</code> against local clones of ryll, instar
 and kerbside and <code>audit-manage-issues.py --dry-run</code>, per the
 procedure in <code>PLAN-review-unit-size.md</code> phase 2. Never regenerate
 <code>docs/audits/compliance.md</code> in place.</p>
+<h4 id="what-the-survey-found_1">What the survey found<a class="headerlink" href="#what-the-survey-found_1" title="Permanent link">&para;</a></h4>
+<p>Surveyed on 2026-11-28, against <code>main</code> at <code>c605ae1</code> and ryll at
+<code>origin/develop</code>. Seven of this section's factual claims were
+checked and five had gone stale; the two that held are named at
+the end, because a survey that reports only what it broke reads as
+if nothing was verified.</p>
+<ol>
+<li><strong><code>packaging.py</code> cannot take the criterion, and its tests
+   cannot take the tests.</strong> Every entry in
+   <code>tools/source-size-baseline</code> is currently equal to its file's
+   length -- that is what <code>--update</code> leaves behind -- so
+   <code>scripts/audit/checks/packaging.py</code> (2,391) and
+   <code>scripts/tests/test_packaging.py</code> (2,922) are both at their
+   baselines, as are <code>ci_workflows.py</code> (2,605) and its suite
+   (3,793). Adding a criterion to either family means raising an
+   entry by hand, which is exactly the question this plan built
+   the ratchet to ask. <code>PLAN-workflow-ref-trust.md</code> phase 4 hit
+   the same wall on 2026-11-22 and answered it with a new
+   <code>action_pinning</code> family module; decision 1 follows it.</li>
+<li><strong>"Applies to 4 repositories" is now 6.</strong> <code>andris</code> joined the
+   audit matrix on 2026-10-08 (<code>066d639</code>) and <code>teneral</code> on
+   2026-11-28 (<code>60db82b</code>), and both are Rust. None of the five
+   non-ryll Rust repositories sets <code>too_many_lines</code> anywhere in
+   its root manifest, so the criterion fails all five on the day
+   it lands, not three.</li>
+<li><strong>"22 in-scope repositories" is now 23.</strong> The in-scope list in
+   <code>docs/audits/README.md</code> holds 23 names; <code>client-python-ova</code>
+   (2026-10-15) and <code>teneral</code> joined after this section was
+   written. How many of the 23 have tracked source is still the
+   dry run's to report.</li>
+<li><strong>The two non-inheriting crates are not two exemptions.</strong> This
+   section said the criterion "must allow for more than one
+   exemption or it fails ryll". Measured against
+   <code>rust-unwrap-lint</code>'s own rules, neither crate needs a new
+   exemption mechanism. <code>shakenfist-spice-protocol/fuzz</code> is
+   already skipped, by the <code>'fuzz' in manifest.split('/')</code> test at
+   <code>scripts/audit/checks/packaging.py:2323</code>. And
+   <code>tools/gen-swatches-jpeg/Cargo.toml</code> is not a workspace member
+   that fails to inherit: it declares its own <code>[workspace]</code>, so
+   cargo excludes it from the root workspace entirely, and it
+   defines <code>[lints.clippy] unwrap_used = "warn"</code> for itself. It
+   passes <code>rust-unwrap-lint</code> today through the "defines it itself"
+   branch, not through an exemption. Decision 5 settles what the
+   new criterion does with it.</li>
+<li><strong>The baseline file is not evidence of adoption.</strong> This section
+   said the criterion requires <code>tools/source-size-baseline</code> to
+   exist. The tool's own docstring says "a missing baseline is an
+   empty one", so a repository with nothing over 1,500 lines is
+   compliant without the file, and this repository carries no
+   <code>tools/source-size-exclude</code> at all. Requiring either would fail
+   a correctly adopted repository for the absence of a file it
+   does not need. Decision 3.</li>
+<li><strong>The claim phase 3 retired from the README survives in the
+   stanza adopters paste.</strong> Step 3e replaced the README's
+   assertion that "the fleet's CI already runs <code>pre-commit run
+   --all-files</code>, so the hook gates merges too". The same claim is
+   still in <code>templates/source-size-ratchet/pre-commit-hook.yaml</code>,
+   in the comment above <code>- repo: local</code>: "every repository in the
+   fleet already runs <code>pre-commit run --all-files</code> in CI, so this
+   one hook gates merges as well as commits". That is the text an
+   adopter copies into its own <code>.pre-commit-config.yaml</code>, so the
+   false claim propagates into each adopter's tree rather than
+   staying in a README nobody re-reads. Step 4a fixes it.</li>
+<li><strong>The CI-reach question already has a worked answer in the
+   tree.</strong> <code>llm-context-lint-ci</code>
+   (<code>scripts/audit/checks/llm_docs.py:496</code>) requires skillsaw in
+   <code>.pre-commit-config.yaml</code> <em>and</em> in CI, and accepts three
+   routes: a workflow that names the tool, a workflow that runs
+   <code>pre-commit</code> (<code>PRE_COMMIT_RUN_RE</code>, line 151), or a workflow
+   that invokes the command directly. The regex is
+   <code>pre[-_]commit['"]?\s+run\b</code>, whose optional closing quote is
+   what makes it match this repository's own invocation,
+   <code>"${RUNNER_TEMP}/venv-lint/bin/pre-commit" run --all-files</code> at
+   <code>.github/workflows/ci.yml:151</code>. Decision 2 reuses that shape
+   rather than inventing one.</li>
+</ol>
+<p>What held: the <code>rust-unwrap-lint</code> model is the right one, and its
+manifest-walking code is reusable as written; the
+<code>ReviewTrackingTemplates</code> byte-comparison
+(<code>scripts/audit/checks/review.py:360</code>) is the right mechanism for
+the template-identity half, including its <code>read_within</code> of this
+repository's own checkout and its <code>repo.read_blob</code> of the
+adopter's; the reasoning for not re-running the ratchet stands;
+and both repositories this phase must not break do pass today --
+this repository's <code>tools/source-size-ratchet.py</code> is byte-identical
+to the template it ships, and ryll's is too.</p>
+<p>The false claims in this section's own text, and the figures in
+the <code>docs/plans/index.md</code> row, were corrected in the commit that
+registered this phase, so a later step does not need to redo them.</p>
+<h4 id="decisions_1">Decisions<a class="headerlink" href="#decisions_1" title="Permanent link">&para;</a></h4>
+<ol>
+<li><strong>Both criteria go in one new family module,
+   <code>scripts/audit/checks/source_size.py</code>, with their tests in
+   <code>scripts/tests/test_source_size_checks.py</code>.</strong> Finding 1: the
+   homes this section named -- <code>packaging.py</code> for the Rust lint,
+   and <code>ci_workflows.py</code> where the pre-commit criteria live -- are
+   both exactly at their <code>tools/source-size-baseline</code> entries, as
+   are both suites. Landing a criterion there means raising an
+   entry by hand, and a plan whose whole subject is that raising
+   an entry should be a question asked in review cannot answer it
+   with "to land the criterion". The new suite is named
+   <code>test_source_size_checks.py</code> rather than mirroring the module
+   as <code>test_source_size.py</code>, because
+   <code>scripts/tests/test_source_size_ratchet.py</code> already exists and
+   tests the shipped tool; two suites a letter apart, one testing
+   the tool and one the criteria, is a trap for the next reader.
+   <code>unittest discover</code> picks the new file up with no hook change
+   (<code>.pre-commit-config.yaml</code>, <code>audit-package-tests</code>).</li>
+</ol>
+<p>The counter-argument is real: <code>rust-function-length-lint</code> is a
+   Rust manifest criterion and belongs with <code>rust-unwrap-lint</code>, and
+   splitting them makes the home of the next Rust criterion
+   ambiguous. Against it: the family this module names is source
+   size, which both criteria measure -- one per file, one per
+   function -- and <code>PLAN-workflow-ref-trust.md</code> phase 4 made the
+   same call for the same reason five days earlier, so a reader
+   who finds one finds the pattern. The module docstring says what
+   the family covers and why it is not in <code>packaging.py</code>.</p>
+<ol>
+<li><strong><code>source-size-ratchet</code> requires CI to reach the hook</strong>, read
+   the way <code>llm-context-lint-ci</code> reads the same question (finding
+   7). The hook must be invoked from <code>.pre-commit-config.yaml</code>,
+   and at least one workflow must either run <code>pre-commit</code>
+   (<code>PRE_COMMIT_RUN_RE</code>) or invoke <code>tools/source-size-ratchet.py</code>
+   directly. That accepts both shapes in the fleet today: this
+   repository's single <code>pre-commit run --all-files</code> lane, and
+   ryll's job per hook.</li>
+</ol>
+<p>The alternative this section offered -- hook presence is
+   enough, if something else establishes that hooks run in CI --
+   has nothing to rest on. The criterion that would have to
+   establish it, <code>pre-commit-config</code>, checks only that
+   <code>.pre-commit-config.yaml</code> exists.</p>
+<ol>
+<li>
+<p><strong>Neither <code>tools/source-size-baseline</code> nor
+   <code>tools/source-size-exclude</code> is required to exist.</strong> Finding 5.
+   A repository with nothing over 1,500 lines is compliant with no
+   baseline -- the tool reads a missing one as empty -- and this
+   repository carries no exclude file at all. The criterion
+   therefore measures adoption (the script, the hook, the CI
+   reach) and leaves the contents to the hook.</p>
+</li>
+<li>
+<p><strong>The fuzz crate needs no exemption, and a crate declaring its
+   own <code>[workspace]</code> is skipped.</strong> Finding 4. The first is already
+   true of <code>rust-unwrap-lint</code>'s manifest walk, which the new
+   criterion reuses. The second is the decision: cargo excludes a
+   nested workspace root from the parent workspace, so
+   <code>[workspace.lints]</code> cannot reach it and "inherit the workspace
+   lints" is not a thing it can do. Requiring it to define the
+   lint itself would fail ryll on the day the criterion lands --
+   <code>tools/gen-swatches-jpeg</code> defines <code>unwrap_used</code> and not
+   <code>too_many_lines</code> -- and ryll is the adopter whose passing is
+   what makes the criterion credible. The honest cost is recorded
+   in the spec's residual and in Future work: a nested workspace
+   is unmeasured, and ryll has one.</p>
+</li>
+<li>
+<p><strong>The template gains a CI job snippet, and #460 is closed by
+   this phase.</strong> Decision 2 makes the job the criterion's
+   requirement, so the template cannot keep asking an adopter to
+   write one from a prose description: the fork guard is the part
+   most likely to be dropped, and dropping it on this fleet's
+   self-hosted runners is arbitrary code execution on our own
+   infrastructure. #460 was declined in phase 3 as template
+   surface a pilot report should not carry, and named this phase
+   as where it belongs if the criterion required the job. It does.</p>
+</li>
+<li>
+<p><strong><code>templates/source-size-ratchet/source-size-ratchet.py</code> is not
+   touched in this phase.</strong> The criterion compares the adopter's
+   copy to the template byte for byte, so any edit to the script
+   makes every adopter non-compliant until it re-copies. #436 (a
+   file vanishing between <code>lstat</code> and <code>open</code> exits 2) is a real
+   one-line fix and is deliberately left for a change that also
+   re-syncs ryll, through the <code>template-resync</code> skill, rather than
+   landing here and failing the criterion's own pilot repository.
+   The comment fix in step 4a is not a counter-example: it is in
+   <code>pre-commit-hook.yaml</code>, which nothing compares byte for byte.</p>
+</li>
+<li>
+<p><strong><code>audit-manage-issues.py</code> runs <code>--dry-run</code> only.</strong> Turning two
+   criteria on fails most of the fleet at once, and the daily audit
+   is what files the issues, on its own schedule, the morning
+   after this merges. <code>PLAN-review-unit-size.md</code> D2 is the
+   precedent.</p>
+</li>
+</ol>
+<h4 id="step-plan_1">Step plan<a class="headerlink" href="#step-plan_1" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Effort</th>
+<th>Model</th>
+<th>Isolation</th>
+<th>Brief for sub-agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4a</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>worktree</td>
+<td>Ship the CI job snippet the criterion will require, and retire the last copy of the claim phase 3 corrected. Add <code>templates/source-size-ratchet/ci-job.yaml</code>: a single job stanza indented to paste into an adopter's <code>jobs:</code> map, shaped like the sibling <code>pre-commit-hook.yaml</code> (a comment per setting, no <code>{{PLACEHOLDER}}</code>), modelled on the job phase 3 added to ryll, which is <code>source-size-ratchet:</code> in ryll's <code>.github/workflows/ci.yml</code> at <code>origin/develop</code> lines 521-542: <code>name</code>, a <code>runs-on</code> the adopter edits, <code>timeout-minutes: 15</code>, the fork guard (<code>github.event_name != 'merge_group' &amp;&amp; (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)</code>) with the comment saying what it is for, a <code>concurrency</code> group, <code>actions/checkout</code>, and <code>python3 -I tools/source-size-ratchet.py</code> with the comment on <code>-I</code> that the hook stanza already carries. Pin <code>actions/checkout</code> to the sha this repository's own <code>.github/workflows/ci.yml</code> uses, with the <code># v7</code> comment, and say in a comment that this file is not a workflow so neither Renovate's workflow manager nor <code>third-party-action-pinning</code> reaches it, and the adopter should re-pin to whatever its repository pins. State in a comment that the guard means a fork pull request reports no verdict, and that this is deliberate. Add it to the README's Files table marked optional, for repositories whose CI runs hooks individually, and rewrite step 2 of "Adopting it" to point at the snippet instead of describing ryll's job in prose, keeping the fork-guard consequence and the self-hosted-runner reason that step 3e wrote. Then fix the comment above <code>- repo: local</code> in <code>pre-commit-hook.yaml</code>, which still says every repository in the fleet runs <code>pre-commit run --all-files</code> in CI so the hook gates merges: that is the claim step 3e retired from the README, and this is the copy an adopter pastes into its own config. Finally extend the <code>files:</code> negative lookahead on the <code>actionlint-templates</code> hook in <code>.pre-commit-config.yaml</code> to exclude <code>ci-job.yaml</code> as well, since actionlint can only reject a bare job stanza, and keep the explanatory comment above it accurate for two files. Do <strong>not</strong> add it to that hook's <code>exclude:</code> list: <code>ConvergedTemplatesTest.test_only_excluded_templates_carry_placeholders</code> in <code>scripts/tests/test_registry.py</code> holds that list to exactly the templates carrying placeholders, and this file carries none -- #460 predicted an exclude-list change, and it is the lookahead that needs one. No test pins the lookahead's text (<code>scripts/tests/test_hooks.py</code> builds its own config), so the only check is that <code>pre-commit run --all-files</code> still passes. Commit subject: <code>Ship the ratchet's CI job as a snippet.</code></td>
+</tr>
+<tr>
+<td>4b</td>
+<td>high</td>
+<td>opus</td>
+<td>worktree</td>
+<td>Add the <code>source-size-ratchet</code> criterion in a new family module, <code>scripts/audit/checks/source_size.py</code>, whose docstring says the family is source size -- a file-level ratchet and a function-level lint -- and why it is not in <code>packaging.py</code> or <code>ci_workflows.py</code> (decision 1: both are at their <code>tools/source-size-baseline</code> entries). Class <code>SourceSizeRatchet</code>, <code>id = 'source-size-ratchet'</code>, <code>spec = 'docs/audits/source-size-ratchet.md'</code>, <code>template = 'templates/source-size-ratchet/'</code>, <code>issue_title = 'Source size ratchet'</code>. <code>applies()</code> returns a reason unless the repository has tracked source the tool would measure: read <code>SOURCE_EXTENSIONS</code> from the template rather than restating the list, or state in a comment why a copy was unavoidable. <code>run()</code> checks three things. One, <code>tools/source-size-ratchet.py</code> is byte-identical to <code>templates/source-size-ratchet/source-size-ratchet.py</code>, using the mechanism <code>ReviewTrackingTemplates</code> uses (<code>scripts/audit/checks/review.py:360</code>): <code>read_within(DEVELOPMENT_ROOT, ..., binary=True)</code> for this repository's template, raising <code>ToolFailure</code> if the audit cannot read its own checkout, and <code>repo.read_blob()</code> for the adopter's copy, with the same distinction between missing and "not a regular file the audit will read" that check draws, and the same <code>os.path.lexists</code> test behind it. Two, <code>.pre-commit-config.yaml</code> invokes the hook -- match the entry (<code>tools/source-size-ratchet.py</code>) rather than the hook id, so a renamed id still counts and a comment mentioning the tool does not; <code>file_mentions</code> is in <code>scripts/audit/files.py</code> and <code>file_matches</code> and <code>PRE_COMMIT_RUN_RE</code> are in <code>scripts/audit/checks/llm_docs.py</code>; move the latter two into <code>audit.files</code> beside the former and have <code>llm_docs.py</code> import them from there, rather than importing across two criteria's modules. Nothing else in <code>scripts/</code> references either name and <code>files.py</code> is not baselined, so the move costs one file and no test changes. Three, CI reaches it (decision 2): at least one workflow matches <code>PRE_COMMIT_RUN_RE</code> (<code>llm_docs.py:151</code>) or invokes the script directly; import both rather than re-spelling them. Report each failure separately, in the terms the compliance page needs, and name the fix. Do <strong>not</strong> run the ratchet, and do <strong>not</strong> require <code>tools/source-size-baseline</code> or <code>tools/source-size-exclude</code> (decision 3). Write <code>docs/audits/source-size-ratchet.md</code> following <code>docs/audits/README.md</code>'s shape, with a <code>## Projects</code> section linking <code>compliance.md#source-size-ratchet</code>, a Why that states the 1,500-line threshold and that the baseline is the list of files owing a stated reason, and a residual section recording that a fork-guarded job satisfies the CI-reach test while reporting no verdict on a fork pull request, which is the trade ryll's job makes deliberately. The spec cites no plan phase, step or decision number -- <code>plan-phase-references</code> greps <code>docs/</code> for <code>phase &lt;n&gt;</code> and skips only <code>plans/</code> -- and links this plan for the history instead. Register it: add <code>source_size</code> to the <code>from audit.checks import (...)</code> list in <code>scripts/audit/registry.py</code> and append the instance at the end of <code>CHECKS</code> (the docstring says families are appended, because the results JSON's order is part of its bytes), add the row to <code>docs/audits/README.md</code>, and add its lines to <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> in <code>scripts/tests/test_metadata.py</code>. It reaches no network, so <code>NETWORK_CHECKS</code> in <code>scripts/audit_snapshot.py</code> is not edited. Add <code>SourceSizeRatchetTest(CheckTestCase)</code> in a new <code>scripts/tests/test_source_size_checks.py</code> covering: no tracked source (<code>not_applicable</code>); the copy missing; the copy differing by one byte; the copy present as a dangling symlink; the hook absent from the config; the hook named only in a comment; the hook present with no workflow at all; present with a workflow running <code>pre-commit run --all-files</code> through a quoted venv path (pass, the shape this repository uses); present with a workflow invoking <code>python3 -I tools/source-size-ratchet.py</code> directly (pass, the shape ryll uses); present with a workflow that merely installs pre-commit (fail); and a fully compliant repository (pass). Commit subject: <code>Add the source-size-ratchet criterion.</code></td>
+</tr>
+<tr>
+<td>4c</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>worktree</td>
+<td>Add the <code>rust-function-length-lint</code> criterion to the module 4b created. Class <code>RustFunctionLengthLint</code>, <code>id = 'rust-function-length-lint'</code>, <code>spec = 'docs/audits/rust-function-length-lint.md'</code>, <code>template = None</code>, <code>issue_title = 'Rust function length lint'</code>. Model it on <code>RustUnwrapLint</code> (<code>scripts/audit/checks/packaging.py:2255</code>), reusing its structure rather than paraphrasing it: skip unless <code>repo.props['has_cargo_toml']</code>; root manifest <code>Cargo.toml</code> or <code>src/Cargo.toml</code>; require <code>too_many_lines</code> at <code>warn</code> or <code>deny</code> under <code>[workspace.lints.clippy]</code> or <code>[lints.clippy]</code> with the same level-matching pattern (which exists so that <code>too_many_lines = "allow"  # was "deny"</code> is not read as enabled); require a <code>too-many-lines-threshold</code> in the <code>clippy.toml</code> beside the root manifest, without judging the number (open question 4); and walk every other tracked <code>*Cargo.toml</code> requiring it to inherit or define the lint. Keep <code>RustUnwrapLint</code>'s <code>'fuzz' in manifest.split('/')</code> skip, and add the decision 4 skip: a manifest declaring its own <code>[workspace]</code> is a nested workspace root, which cargo excludes from the parent, so the parent's <code>[workspace.lints]</code> cannot reach it. Import the shared helpers (<code>toml_section_has_key</code>, <code>check_file_contains</code>, <code>require_tracked_paths</code>) from <code>audit.checks.packaging</code> rather than copying them, and say in a comment why the class is not there. Per phase 3's decision 4, an <code>#[allow(clippy::too_many_lines)]</code> carrying a stated reason is accepted and only a bare one is flagged; scan tracked <code>*.rs</code> for <code>allow(clippy::too_many_lines</code> and require a <code>reason =</code> in the same attribute or a comment on the line above, remembering that these annotations span lines -- the pilot report records that <code>git grep -c 'expect(clippy::too_many_lines'</code> finds none for exactly this reason. Write <code>docs/audits/rust-function-length-lint.md</code> with a <code>## Projects</code> section linking <code>compliance.md#rust-function-length-lint</code>, a Why citing the measured ryll distribution (about 4,145 functions, 40 over 100 lines, 21 over 150, 13 over 200, threshold 200) as the worked example of choosing a number, the <code>#[expect]</code>-not-<code>#[allow]</code> reasoning, and a residual recording that a nested workspace is unmeasured and ryll has one. No plan phase, step or decision numbers in the spec. Register it in <code>registry.py</code>, <code>docs/audits/README.md</code>, <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>, after the <code>source-size-ratchet</code> entry. Add <code>RustFunctionLengthLintTest(CheckTestCase)</code> to <code>scripts/tests/test_source_size_checks.py</code> covering: no <code>Cargo.toml</code> (<code>not_applicable</code>); the lint missing; <code>too_many_lines = "allow"</code> with a trailing comment naming <code>deny</code>; the table form <code>{ level = "warn", priority = -1 }</code>; a missing <code>clippy.toml</code>; a <code>clippy.toml</code> without the threshold; a member crate that neither inherits nor defines; a <code>fuzz</code> crate that does neither (pass); a nested-workspace crate that does neither (pass, decision 4); a bare <code>#[allow(clippy::too_many_lines)]</code> (fail); one with <code>reason = "..."</code> (pass); one with a comment above it (pass); and ryll's own shape (pass). Commit subject: <code>Add the rust-function-length-lint criterion.</code></td>
+</tr>
+<tr>
+<td>4d</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Measure what the two criteria do to the fleet, and record it. Follow the before-and-after procedure in <code>docs/consistency-audits.md</code>: <code>tools/audit-snapshot.sh</code> before the change and <code>--diff</code> after, against fresh clones of the matrix in <code>.github/workflows/consistency-audit.yml</code>, with <code>audit-manage-issues.py --dry-run</code> only (decision 7). Report, as a table in this section's Execution notes: how many of the 23 in-scope repositories each criterion applies to, how many newly fail, and the names, including this repository, which must pass both. Check the two predictions this section makes -- 6 applicable and 5 failing for <code>rust-function-length-lint</code>, and every repository with tracked source except <code>development</code> and <code>ryll</code> failing <code>source-size-ratchet</code> -- and correct the section where the measurement disagrees rather than leaving the prediction standing. Confirm no baseline entry moved: <code>python3 -I tools/source-size-ratchet.py</code> exits 0 and <code>git diff --quiet tools/source-size-baseline</code>. Do not regenerate <code>docs/audits/compliance.md</code> in place; the daily audit owns it. Commit subject: <code>Record what the new criteria fail.</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="risks-and-mitigations_1">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>The byte-identity clause turns any template edit into a fleet
+  sweep.</strong> Decision 6 keeps the script untouched here, which
+  leaves #436 open. Mitigation: #436's fix and a <code>template-resync</code>
+  run land together, and the spec says plainly that the tool's
+  copies are compared as bytes, so the next reader does not edit
+  the template expecting the criterion to tolerate it. Checked by
+  whoever takes #436, not by this phase.</li>
+<li><strong>A fork-guarded job satisfies the CI-reach test while
+  reporting no verdict.</strong> This is ryll's deliberate trade, and the
+  criterion cannot see a guard without parsing conditions it has
+  no business parsing. Mitigation: recorded in the spec's residual
+  and in the template's step 2, where an adopter reads it. Not
+  mitigated in code.</li>
+<li><strong>Two criteria turning red across 21-odd repositories at once
+  reads as a broken audit.</strong> Mitigation: decision 7 and the D2
+  precedent -- the daily audit files the issues and
+  <code>docs/audits/compliance.md</code> is left to it -- plus step 4d
+  recording the expected count in the plan, so the morning after
+  is predicted rather than discovered.</li>
+<li><strong>The new family module is the second this month.</strong> A reader
+  looking for a Rust criterion will look in <code>packaging.py</code> and not
+  find this one. Mitigation: both module docstrings say where the
+  other is and why, and the registry keeps the append-only order
+  the results JSON depends on. Checked in the management review of
+  4b.</li>
+</ul>
+<h4 id="definition-of-done_1">Definition of done<a class="headerlink" href="#definition-of-done_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><code>python3 scripts/audit-check.py --repo-path . --repo-name
+  development</code> reports <code>pass</code> for both <code>source-size-ratchet</code> and
+  <code>rust-function-length-lint</code>, and reports for every other
+  criterion what it reported before this phase.</li>
+<li><code>python3 -I tools/source-size-ratchet.py</code> exits 0 and <code>git diff
+  --quiet tools/source-size-baseline</code> -- no entry was raised to
+  make room for this phase's own code.</li>
+<li><code>docs/audits/source-size-ratchet.md</code> and
+  <code>docs/audits/rust-function-length-lint.md</code> exist, each is linked
+  from the table in <code>docs/audits/README.md</code>, each carries a
+  <code>## Projects</code> section linking its <code>compliance.md</code> anchor, and
+  <code>grep -niE 'phase [0-9]' docs/audits/source-size-ratchet.md
+  docs/audits/rust-function-length-lint.md</code> prints nothing.</li>
+<li>Both ids appear in <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>
+  in <code>scripts/tests/test_metadata.py</code>, and <code>python3 -m unittest
+  discover -s scripts/tests -t scripts</code> passes.</li>
+<li>Run against a clone of ryll at <code>debf8b1</code> or later, both criteria
+  report <code>pass</code>; run against a clone of <code>instar</code>,
+  <code>rust-function-length-lint</code> reports <code>fail</code>.</li>
+<li><code>templates/source-size-ratchet/ci-job.yaml</code> exists, carries no
+  <code>{{PLACEHOLDER}}</code>, is named in the README's Files table, and
+  <code>pre-commit run --all-files</code> passes with it in the tree.</li>
+<li>No copy of the claim that the fleet's CI runs <code>pre-commit run
+  --all-files</code> survives in <code>templates/source-size-ratchet/</code>:
+  <code>grep -rn 'pre-commit run --all-files'
+  templates/source-size-ratchet/</code> prints only lines that say which
+  repositories do and which do not.</li>
+<li>This section's Execution notes carry step 4d's measured table,
+  and any prediction the measurement contradicted has been
+  corrected in place rather than annotated.</li>
+<li>
+<h1 id="460-is-closed-by-the-pull-request-that-lands-this-phase">460 is closed by the pull request that lands this phase.<a class="headerlink" href="#460-is-closed-by-the-pull-request-that-lands-this-phase" title="Permanent link">&para;</a></h1>
+</li>
+</ul>
+<h4 id="execution-notes_1">Execution notes<a class="headerlink" href="#execution-notes_1" title="Permanent link">&para;</a></h4>
+<p>2026-11-28 (AEDT). Both back brief gates were answered before any
+step ran, and both confirmed the plan as written: decision 2's
+CI-reach rule, and decision 4's skip for a crate declaring its own
+<code>[workspace]</code>. This session was also given permission to push the
+branch and open the pull request, which phase 3's did not have.</p>
+<p>Two departures from the step table, both found by checking the
+briefs' own premises before sending them.</p>
+<p>The 4b row said <code>file_matches</code> and <code>file_mentions</code> were both in
+<code>scripts/audit/checks/llm_docs.py</code> and importable. <code>file_mentions</code>
+is in <code>scripts/audit/files.py</code>; the other two names the row needed,
+<code>file_matches</code> and <code>PRE_COMMIT_RUN_RE</code>, are in the check module, so
+importing them would have pointed a new family module's dependency
+into another criterion's module. They were moved to <code>audit.files</code>
+instead, which is the seam that module's docstring exists to
+describe, and the row above is corrected.</p>
+<p>The 4b row also said to read <code>SOURCE_EXTENSIONS</code> from the template
+rather than restating it, which is right but not possible the
+obvious way: the template's filename is hyphenated, so it cannot be
+imported. It is read out of the file's text with <code>ast</code>, without
+executing it.</p>
+<p>Step 4a's review changed two claims the step asserted rather than
+verified. Its snippet justified a <code>merge_group</code> exclusion as
+skipping a queue run "where the pull request has already been
+checked", which is neither ryll's reason -- ryll sorts jobs into a
+pull request tier and a smaller merge tier, in its <code>docs/ci.md</code> --
+nor true in general, since a queue run exists to test the merged
+result. The exclusion was dropped, so the snippet measures the tree
+about to land. Its pinning comment also cited the
+<code>third-party-action-pinning</code> criterion, which does not exist yet.</p>
+<p>Step 4d measured what the two criteria do to the fleet, from two
+hermetic <code>git archive</code> copies of <code>main</code> and of this branch, against
+25 fresh <code>--filter=blob:none</code> clones of the audit matrix. The matrix
+holds 25 names and the in-scope list 23: <code>images</code> and <code>private-ci</code>
+are scoped to a named subset of criteria, so both new criteria are
+not applicable to them. Every one of the 23 has tracked source, so
+the ratchet applies to all of them.</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>Applies</th>
+<th>Pass</th>
+<th>Fail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source-size-ratchet</code></td>
+<td>23</td>
+<td>3</td>
+<td>20</td>
+</tr>
+<tr>
+<td><code>rust-function-length-lint</code></td>
+<td>6</td>
+<td>1</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<p>Every ratchet failure reads the same way -- the script is missing
+and the hook is not in <code>.pre-commit-config.yaml</code> -- so the fix is
+adoption rather than repair. <code>audit-manage-issues.py --dry-run</code>
+would file 20 <code>Consistency: Source size ratchet</code> issues and 5
+<code>Consistency: Rust function length lint</code> issues, and the snapshot
+diff moved nothing else: all 50 differences are these two criteria
+appearing across the 25 repositories, and no network check
+differed.</p>
+<p>One prediction did not survive the measurement. The section said
+the ratchet would fail every in-scope repository except
+<code>development</code> and <code>ryll</code>, which is 21. It fails 20, because
+<code>instar</code> passes: it adopted the template on 2026-11-25 in its own
+<code>fba04bc</code>, three days before this phase and with no criterion
+asking it to, and it is wired the way ryll is -- byte-identical
+script, hook in the pre-commit config, and a CI job of its own
+whose comment records that <code>pre-commit run --all-files</code> is not how
+that repository runs hooks.</p>
+<p>That is worth more than the arithmetic. It is a repository adopting
+the template from its README alone, which is the case the template
+exists for, and a second independent confirmation that decision 2's
+lane test is drawn in the right place: <code>instar</code> also runs
+<code>pre-commit run skillsaw --all-files</code>, so the loose reading would
+have passed it on that job, and the narrow one passes it on the
+ratchet job it actually has. <code>instar</code> now passes one new criterion
+and fails the other.</p>
+<p>Review round 1 on #468: 3 fix, 1 document, 7 consider, 2 none; the
+three fixes and six of the considers taken. The fix that mattered was
+in the criterion's output rather than its logic. The lane test was
+gated on the hook being declared, so a repository with no hook was
+also told "no workflow runs every pre-commit hook", which is false
+for any repository that does run one -- <code>shakenfist</code> runs
+<code>pre-commit run --all-files</code> in two workflows and was told otherwise.
+The two halves are judged independently now, and the table above was
+written from a step report that had truncated that third clause away.
+Also taken: both halves required a mention of the script rather than
+an invocation of it, so an <code>on.paths</code> filter naming the script
+counted as CI running it; the nested-workspace skip fired on any
+<code>[workspace.*]</code> header, which made the exemption self-service; and a
+<code>cfg_attr</code> carrying both an <code>expect</code> for length and an <code>allow</code> of
+something else was flagged as a bare allow.</p>
+<p>One of them was a repeat of a known defect rather than a new one. The
+new suite's <code>unittest.main()</code> sat between its two test classes, so
+running the file directly reported 17 tests and silently skipped 31 --
+which is #413, still open against <code>test_ci_workflows.py</code>. Both files
+are fixed and a test now asserts that no suite defines a class after
+its <code>main</code> block, so the third instance fails at the hook instead of
+being found by a reviewer.</p>
+<p>Review round 2: 2 fix, 6 consider, 3 none; both fixes and four of
+the considers taken. Both fixes were about code round 1 added, which
+is the convergence signal worth watching, and both were wrong
+verdicts rather than wrong prose, so both were worth taking.</p>
+<p>Round 1's narrowing of the lane test closed a false pass and opened a
+false fail: <code>pre-commit run source-size-ratchet --all-files</code>, which is
+the natural way to run this one hook as its own job, matched neither
+accepted shape. The lane now also accepts a run of the hook by the id
+the config gives it, read from the config rather than fixed, so a
+repository that renamed the hook is measured on its own name.</p>
+<p>The <code>entry:</code> scanner round 1 hand-rolled captured the indent before
+the <code>-</code> of a list item, so for a hook whose first key was <code>entry:</code>
+every sibling key read as a continuation of the value -- a <code>files:</code>
+pattern naming the script counted as invoking it, which is a false
+pass. The scanner is deleted rather than repaired:
+<code>audit/text/pre_commit.py</code> already parses a config into hooks and
+their keys, two other check modules use it, and the same parse is
+what supplies the hook id above.</p>
+<p>Also taken: an unterminated <code>#[</code> masked to end of file, so a later
+genuine bare allow was reported at the wrong line; and the <code>reason =</code>
+search ran over the whole attribute while round 1 had scoped the lint
+name to its own <code>allow(...)</code> group, so a reason explaining a sibling
+<code>expect</code> excused the allow -- the other half of round 1's fix.</p>
+<p>Declined: the dotted TOML spellings of the lint, because no Rust
+repository in the fleet uses them, the spec states the forms that
+count, and <code>rust-unwrap-lint</code> has the same limit, so fixing one
+criterion alone would leave the two disagreeing about what TOML
+means. Also declined: the memory cost of reading every tracked <code>.rs</code>
+into the read cache.</p>
+<p>The spec gained the twenty counted extensions as prose in this round
+and lost them again in review. The criterion reads that list out of
+the template with <code>ast</code> precisely so it cannot disagree with the
+tool, and a copy in prose is the thing that drifts: the note about
+which criteria reach the network fell two checks behind that way,
+which is why <code>docs/consistency-audits.md</code> says to read such a list at
+its source. The spec now points at the template instead.</p>
+<p>Review round 3 ended the loop: 1 fix, 1 document, 6 consider, 2
+none. The fix was prose wrap -- three lines the earlier rounds'
+mid-sentence inserts left past the column the surrounding text uses,
+in <code>docs/audits/rust-function-length-lint.md</code>. It is not a false
+verdict, which is the test the previous round set for carrying on,
+so this round took it, took the document item (the spec's summary
+table listed two of the three accepted lane shapes), and stopped.</p>
+<p>Three substantive items were filed rather than taken, each verified
+latent before deferring it. #470: <code>too_many_lines</code> is in clippy's
+<code>pedantic</code> group and a level set in source beats the one <code>[lints]</code>
+passes, so <code>#![allow(clippy::pedantic)]</code> would switch the lint off
+while every check the criterion makes still passes -- no in-scope
+Rust repository allows that group or <code>warnings</code>, checked across all
+six. #471: the lane regex rejects spellings that do run the script,
+such as a quoted path or a second interpreter flag -- both
+repositories with a direct lane use the template's own spelling.</p>
+<h1 id="472-an-unreadable-cargotoml-is-reported-as-not-a-rust">472: an unreadable <code>Cargo.toml</code> is reported as "not a Rust<a class="headerlink" href="#472-an-unreadable-cargotoml-is-reported-as-not-a-rust" title="Permanent link">&para;</a></h1>
+<p>project", which states the opposite of what is true and closes any
+open issue, where the policy for a tool that did not answer is
+<code>error</code>; the wording is inherited from <code>rust-unwrap-lint</code>, so a fix
+covers both and must contend with <code>packaging.py</code> being at its
+baseline.</p>
+<p>Trajectory across the three rounds: 3 fix, then 2, then 1, with the
+considers 7, 6, 6. The two middle fixes were about code round 1
+added, which was the signal to watch, and both were wrong verdicts;
+by round 3 nothing left was, so the exit rule was met rather than
+the reviewer running out of things to say.</p>
+<h4 id="back-brief_1">Back brief<a class="headerlink" href="#back-brief_1" title="Permanent link">&para;</a></h4>
+<p>Two gates, both because the work after them is cheap to propose
+and expensive to redo:</p>
+<ul>
+<li><strong>Before 4b writes the criterion.</strong> Confirm the CI-reach rule of
+  decision 2 -- hook in the config, plus <code>pre-commit run</code> or a
+  direct invocation in a workflow -- and that it passes this
+  repository through <code>PRE_COMMIT_RUN_RE</code>'s optional closing quote
+  rather than by accident. A criterion that fails the repository
+  that owns the audit is the expensive mistake available here.</li>
+<li><strong>Before 4c decides what to do with a nested workspace.</strong>
+  Confirm decision 4's skip rather than requiring
+  <code>tools/gen-swatches-jpeg</code> to define the lint itself. The
+  alternative needs a pull request in ryll, which this phase does
+  not open.</li>
+</ul>
 <h3 id="5-push-audit">5. Push audit<a class="headerlink" href="#5-push-audit" title="Permanent link">&para;</a></h3>
-<p>Run <code>PUSH-AUDIT.md</code> over the accumulated diff of phases 1, 2,
-phase 3's development-side landing and 4 here; cite the ryll
-pilot's own push audit for the ryll commits of phase 3 rather than
-re-running those. Phase 3 landed in two repositories, and the
-development-side half includes the change to
-<code>templates/source-size-ratchet/README.md</code> -- adoption guidance
-shipped to the whole fleet, which ryll's audit cannot cover
-because it is not in ryll. Audit it here.</p>
-<p>In addition to the standard waves: run the ratchet against every
-local clone with <code>--init</code> into a scratch directory and confirm the
-exclusion list leaves no generated file in any baseline.</p>
+<p><strong>Planning effort:</strong> medium, as the master plan's own guidance sets
+it for a phase that follows an established pattern. The phase runs a
+runbook that already exists over ranges that are already recorded,
+and changes no code. The judgement went into the survey below.</p>
+<p><strong>Review effort:</strong> high, rather than the medium the precedent used.
+Three things raise it. The range is three merge commits rather than
+one, so the silent failure <code>PUSH-AUDIT.md:50-64</code> warns about has
+three chances to happen and a reader that drops one range still
+reports a clean result over the other two. One phase landed in a
+second repository whose audit this section expected to cite and
+which does not exist. And the extra wave runs the tool this plan
+shipped, in twenty-three repositories, in a mode the plan's own
+Future work records as able to erase a failure in one command.</p>
+<p>Planned on 2026-11-29 (AEDT) against <code>5fd3d69</code>, on the branch
+<code>size-ratchet-phase-05-push-audit</code>. This section replaces the sketch
+the master plan carried. Of its three instructions, one holds, one
+names an audit that does not exist, and one is not executable as
+written.</p>
+<h4 id="scope">Scope<a class="headerlink" href="#scope" title="Permanent link">&para;</a></h4>
+<p>In: running <code>PUSH-AUDIT.md</code>'s wave 1 and wave 2 over the three
+merges that landed this plan's development-side work; running
+ryll's own <code>PUSH-AUDIT.md</code> over the merge that landed the pilot
+there, because the audit this section meant to cite has not been
+run; the extra exclusion-list wave the sketch asks for, in the one
+form in which it is executable; the record of all of that; and this
+phase's own close-out.</p>
+<p>Out: fixing anything the audit finds, which lands as its own pull
+request afterwards, per <code>plan-push-audit-phase</code>. The twenty
+repositories the new <code>source-size-ratchet</code> criterion fails and the
+five that fail <code>rust-function-length-lint</code>, which are
+<code>consistency-fix</code>'s work from the issues the weekly run files, not
+findings about this plan. #436, #470, #471 and #472, which are
+filed deferrals recorded in the phase 4 execution notes rather than
+findings. The six other plan files in this repository carrying a
+stale copy of <code>plan-push-audit-phase</code>, and the absence of a
+criterion that would have caught them: survey item 6 files that
+rather than fixing it here. Editing anything in shakenfist/ryll,
+including ryll's own plan: this phase reads that repository and
+writes only here.</p>
+<h4 id="what-the-survey-found_2">What the survey found<a class="headerlink" href="#what-the-survey-found_2" title="Permanent link">&para;</a></h4>
+<p>Read on 2026-11-29 AEDT against <code>5fd3d69</code>, against shakenfist/ryll
+at <code>origin/develop</code>, and against the consistency audit run over
+this repository's own working tree. The sketch made three
+instructions' worth of claims. One holds in full, one rests on an
+audit that does not exist, and one cannot be executed as written.
+Each false claim is corrected at its source in the planning commit
+rather than only here.</p>
+<ol>
+<li><strong>The ryll pilot's own push audit does not exist, is not
+   started, and is gated behind an unrelated phase.</strong> The sketch
+   says to "cite the ryll pilot's own push audit for the ryll
+   commits of phase 3 rather than re-running those". There is
+   nothing to cite. The pilot landed in ryll as <code>debf8b1</code> (#746)
+   and took over phase 6 of shakenfist/ryll's
+   <code>docs/plans/PLAN-app-split.md</code>; that plan's push audit is its
+   phase 7, which reads <code>Not started</code>
+   (<code>PLAN-app-split.md:223</code>), covers phases 1 to 6 together, and
+   cannot run until that plan's phase 5 finishes -- phase 5 reads
+   <code>In progress</code> (<code>:221</code>). So the citation the sketch plans is a
+   citation of a phase of another plan in another repository,
+   blocked on work that has nothing to do with this plan.</li>
+</ol>
+<p>The instruction was not unreasonable when written.
+   <code>plan-push-audit-phase</code> says a phase that landed in another
+   repository "is audited against that repository's default
+   branch, as part of the pull request that lands it; the plan's
+   own push-audit phase cites that audit rather than re-running
+   it". That presumes the audit happened at landing time. ryll #746
+   did not run one, so the form the block describes was never
+   produced. Decision 1 answers what to do instead.</p>
+<ol>
+<li><strong><code>--init</code> cannot write "into a scratch directory", and in a
+   working clone it would rewrite that clone's baseline upwards.</strong>
+   The sketch's extra wave says to "run the ratchet against every
+   local clone with <code>--init</code> into a scratch directory". The tool
+   has no output path: <code>BASELINE</code> is the literal
+   <code>os.path.join('tools', 'source-size-baseline')</code>
+   (<code>templates/source-size-ratchet/source-size-ratchet.py:116</code>),
+   and <code>main()</code> resolves <code>git rev-parse --show-toplevel</code> and
+   <code>os.chdir(top)</code> before running anything (<code>:476-477</code>), so the
+   baseline is always written inside the repository under
+   measurement. There is no flag that redirects it and <code>--init</code>
+   and <code>--update</code> are the only modes (<code>:465-472</code>).</li>
+</ol>
+<p>Two further constraints make the obvious workarounds wrong as
+   well. The plan's own Future work records that <code>--init</code> over an
+   existing baseline "rewrites the baseline upwards and exits 0, so
+   it can erase a failure in one command" -- so running it in a
+   working clone does not merely dirty that clone, it destroys the
+   evidence. And a <code>git archive</code> export is not a git repository, so
+   <code>git rev-parse</code> fails and the tool exits 2: phase 4 measured
+   exactly this, and its execution notes record that scratch copies
+   "failed first because they lacked repo-root files and were not
+   git repositories (3 errors, not failures)". Decision 3 restates
+   the wave in the one form that works.</p>
+<p>The local clones would be the wrong input even if the tool could
+   write elsewhere. Phase 4 found them sitting on other sessions'
+   branches, which is why it measured the fleet from twenty-five
+   fresh <code>--filter=blob:none</code> clones instead.</p>
+<ol>
+<li><strong>The range is three merge commits, and every one of them is
+   clean.</strong> The sketch speaks of "the accumulated diff", which
+   <code>PUSH-AUDIT.md:33-39</code> turns into a concrete rule: "a plan whose
+   phases landed as several merges runs every command once per
+   merge", each as <code>&lt;sha&gt;^1..&lt;sha&gt;</code>. All three landings are merge
+   commits with two parents, so the second-parent history is the
+   whole of each phase and nothing landed outside them:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Phases</th>
+<th>Parents</th>
+<th>Branch commits</th>
+<th>Diff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dbcf540^1..dbcf540</code></td>
+<td>1 and 2 (#405)</td>
+<td><code>d17d887</code>, <code>756c82e</code></td>
+<td>7</td>
+<td>16 files, +3028 -34</td>
+</tr>
+<tr>
+<td><code>252dd43^1..252dd43</code></td>
+<td>3, development side (#458)</td>
+<td><code>a08ed67</code>, <code>953154d</code></td>
+<td>8</td>
+<td>3 files, +744 -45</td>
+</tr>
+<tr>
+<td><code>3743700^1..3743700</code></td>
+<td>4 (#468)</td>
+<td><code>d302dd7</code>, <code>bbb8601</code></td>
+<td>9</td>
+<td>17 files, +2827 -141</td>
+</tr>
+</tbody>
+</table>
+<p>Six thousand five hundred and ninety-nine insertions across
+   thirty distinct paths, which is about four times the single-merge
+   range the most recent push-audit phase in this repository read.
+   Decision 2 is what keeps a reader from quietly covering one
+   range and reporting on three, and decision 4 is what the volume
+   does to the model roster.</p>
+<ol>
+<li>
+<p><strong>The sketch's one wholly correct claim: the development-side
+   half of phase 3 did ship adoption guidance the ryll audit could
+   not cover.</strong> <code>252dd43</code> changed
+   <code>templates/source-size-ratchet/README.md</code> by 42 lines, and that
+   file is not in ryll. Worth adding, because it strengthens the
+   point rather than weakening it: <code>3743700</code> changed the same file
+   again, by 57 lines, so the adoption guidance the fleet copies was
+   rewritten in two of the three ranges and the documentation
+   reader should read it whole rather than as two sets of hunks.</p>
+</li>
+<li>
+<p><strong>This plan's own copy of <code>plan-push-audit-phase</code> is stale, and
+   it is the block this phase executes.</strong> The plan embeds v3
+   (<code>PLAN-size-ratchet.md:352</code>); the canonical copy is v4
+   (<code>templates/shared-blocks/plan-push-audit-phase.md:1</code>). The
+   difference is a twenty-six-line addition: a five-item floor for
+   a repository that has no <code>PUSH-AUDIT.md</code>, and the instruction not
+   to borrow another repository's runbook instead. Re-synced in the
+   planning commit, because a phase reading a stale copy of its own
+   instructions is the kind of defect this plan exists to prevent.</p>
+</li>
+</ol>
+<p>It changes nothing this phase does -- the addition applies only
+   where there is no runbook, and this repository has one -- and
+   decision 5 says so explicitly rather than leaving a reader to
+   wonder whether the re-sync widened the phase.</p>
+<ol>
+<li><strong>Nothing in the audit reads shared blocks inside a plan file,
+   and seven of this repository's thirteen copies of this one are
+   stale.</strong> <code>validate_shared_blocks</code>
+   (<code>scripts/audit/text/shared_blocks.py:123</code>) reports a version
+   mismatch as "shared block ... is stale", and three criteria call
+   it: <code>plan-index</code> for <code>docs/plans/index.md</code>, <code>plan-template</code> for
+   <code>PLAN-TEMPLATE.md</code>, and <code>push-audit</code> for <code>PUSH-AUDIT.md</code>. None
+   reads <code>docs/plans/PLAN-*.md</code>. The consequence, measured by
+   grepping every copy in the tree: <code>PLAN-TEMPLATE.md</code> and five
+   plan files carry v4, while <code>PLAN-bot-bypass-identity.md</code>,
+   <code>PLAN-plan-references-in-code.md</code>, <code>PLAN-renovate-cadence.md</code>,
+   <code>PLAN-review-import.md</code>, <code>PLAN-review-unit-size.md</code>,
+   <code>PLAN-workflow-ref-trust.md</code> and this plan carry v3.</li>
+</ol>
+<p>This phase re-syncs its own copy; the rest is #477, filed while
+   planning. Fixing six other plans' blocks is a sweep, and a
+   criterion that reads plan files is a criterion -- both are a
+   pull request of their own, not a push audit's work.</p>
+<p>The issue has to say more than "add a criterion", because a naive
+   one would fail on every plan in the repository. Running
+   <code>validate_shared_blocks</code> over this plan file reports a second
+   problem: <code>plan-closeout-sections</code> has "drifted from the canonical
+   wording". It has not. That block ships <code>...</code> placeholders under
+   <em>Future work</em> and <em>Bugs fixed during this work</em> which every plan
+   is meant to replace with its own content
+   (<code>templates/shared-blocks/plan-closeout-sections.md</code>), so a plan
+   that has filled them in necessarily differs from the canonical
+   text, and <code>PLAN-TEMPLATE.md</code> passes <code>plan-template</code> only because
+   it is the one file that still carries the placeholders. A
+   criterion for plan files therefore has to compare version markers
+   rather than wording, or hold that block to its markers and not its
+   body.</p>
+<p>Comparing version markers is not sufficient either, because
+   extraction is fence-blind: <code>SHARED_BLOCK_MARKER_RE.finditer</code> runs
+   over raw content with no fence handling
+   (<code>scripts/audit/text/shared_blocks.py:76</code>), so a marker quoted
+   inside a fenced code block is read as an embedded copy. This
+   repository has exactly one such case and the audit's own record
+   walked into it -- <code>PLAN-review-unit-size.md:644</code>, a deliberately
+   fenced v1 draft that finding 1 first mistook for live drift. So
+   the criterion needs a rule for quoted and drafted copies too:
+   skip fenced blocks, or require a marker-adjacent note.</p>
+<p>A second stale class turned up in the same sweep and belongs in
+   the same issue: <code>plan-file-conventions</code> is v2 canonically and
+   three plans carry v1 -- <code>PLAN-review-import.md:43</code>,
+   <code>PLAN-review-unit-size.md:58</code> and
+   <code>PLAN-workflow-ref-trust.md:43</code> -- all embedded, so the sweep is
+   larger than the six <code>plan-push-audit-phase</code> copies alone. That is
+   the design question and the scope, and it is why the gap is filed
+   rather than closed here.</p>
+<ol>
+<li>
+<p><strong><code>PUSH-AUDIT.md</code> is as the phase assumes, including the
+   multi-merge rule.</strong> Wave 1 is <code>pre-commit run --all-files</code> plus
+   grep-level checks that report rather than block (<code>:65-199</code>);
+   wave 2 is four independent readers, 2a code quality, 2b test
+   review and 2c documentation review at sonnet and medium effort,
+   2d security review at opus and high (<code>:204-209</code>, <code>:405-410</code>,
+   <code>:472-477</code>, <code>:609-614</code>). The runbook carries the empty-diff
+   warning decision 2 is built on (<code>:50-64</code>), the explicit
+   multi-merge rule (<code>:33-39</code>), the <code>first..last</code> caret rule that
+   does not arise here because all three landings are merges, and a
+   ten-item management checklist (<code>:695-715</code>). It is referenced from
+   <code>AGENTS.md:93</code>, and the <code>push-audit</code> criterion passes on this
+   repository.</p>
+</li>
+<li>
+<p><strong>ryll has its own runbook, and its range includes a workflow and
+   a runbook change.</strong> <code>PUSH-AUDIT.md</code> exists in ryll with the same
+   two-wave shape and its own section numbering (<code>:173</code> wave 1,
+   <code>:281</code> 2a, <code>:430</code> 2b, <code>:486</code> 2c, <code>:641</code> 2d, <code>:708</code> the
+   checklist), so decision 1 has a runbook written for ryll's blast
+   radius and need not borrow this one -- which v4 of the shared
+   block explicitly forbids. ryll's default branch is <code>develop</code>,
+   not <code>main</code>. The range <code>debf8b1^1..debf8b1</code> is 26 files, +881
+   -29, over 5 branch commits, and it includes
+   <code>.github/workflows/ci.yml</code>, ryll's own <code>PUSH-AUDIT.md</code>,
+   <code>AGENTS.md</code>, <code>clippy.toml</code>, the root <code>Cargo.toml</code>, and the three
+   <code>tools/</code> files. It adds no tests: no <code>#[test]</code>, <code>#[cfg(test)]</code> or
+   <code>mod tests</code> line appears in the diff, which is why decision 1
+   records ryll's test-review section as void rather than running
+   it.</p>
+</li>
+<li>
+<p><strong>This repository fails <code>review-coverage</code> on <code>main</code>, and it is
+   not a finding of this plan.</strong> The full audit over the working
+   tree reports 236 of 258 in-scope files reviewed, 22 needing
+   review against a threshold of 5, and that is the only failing
+   criterion of the 72 (41 pass, 30 not applicable, 0 error).
+   <code>source-size-ratchet</code> passes here, and
+   <code>rust-function-length-lint</code> is correctly not applicable. The
+   coverage number moves whenever a pull request adds or edits an
+   in-scope file, and this plan added several; <code>prune-reviews</code> heals
+   the marks on each push to <code>main</code>, and the runbook's own rule
+   (<code>:710</code>) is that stale marks are named in
+   the pull request body rather than pruned from a branch. Step 5a
+   names them; nothing in this phase prunes or regenerates
+   <code>REVIEWS.md</code>.</p>
+</li>
+<li>
+<p><strong>"No <code>Merged</code> cell for this phase" is conditional, not flat.</strong>
+    <code>plan-phase-landing</code> permits the omission only where the audit
+    finds nothing; where it finds something, the findings pull
+    request is the carrier, records this phase's merge commit, and
+    the plan is not complete until the findings are resolved or
+    declined in writing. Step 5h follows whichever case the audit
+    produces, and decision 7 states both branches so that neither
+    is decided by whoever happens to be holding the keyboard.</p>
+</li>
+</ol>
+<h4 id="decisions_2">Decisions<a class="headerlink" href="#decisions_2" title="Permanent link">&para;</a></h4>
+<ol>
+<li><strong>Audit the ryll commits here, with ryll's own runbook, rather
+   than citing an audit that does not exist.</strong> A citation to a
+   <code>Not started</code> phase of another plan, blocked on that plan's
+   phase 5, is a promise rather than a record -- and silent
+   omission is the failure mode the push-audit phase exists to
+   prevent. So step 5f runs ryll's <code>PUSH-AUDIT.md</code> over
+   <code>debf8b1^1..debf8b1</code> in a read-only ryll worktree on <code>develop</code>:
+   wave 1, then code quality, documentation review and security
+   review. Test review is recorded as void with the reason, because
+   survey item 8 establishes the range adds no tests.</li>
+</ol>
+<p>This is a deliberate departure from <code>plan-push-audit-phase</code>, and
+   it is the decision most open to argument. The block says to cite
+   rather than re-run, and ryll's phase 7 will read these commits
+   again inside its phases 1 to 6, so the work is duplicated. The
+   alternative spends nothing now and leaves this plan's completeness
+   hanging on an unrelated ryll phase, with no carrier left if this
+   audit finds nothing -- which is exactly how the note the most
+   recent push-audit phase in this repository was planned from "came
+   to sit unexecuted for a month". Duplicated reading is the cheaper
+   mistake. This phase does not edit ryll or its plan: what it
+   produces is a record here.</p>
+<ol>
+<li>
+<p><strong>Every wave 2 brief carries all three literal ranges, and every
+   report states three sets of totals.</strong> <code>PUSH-AUDIT.md:50-64</code> is
+   explicit that a brief handed over with
+   <code>${AUDIT_RANGE:-origin/main...HEAD}</code> still in it expands, in the
+   agent's own shell, to a diff against <code>origin/main</code> -- empty for
+   landed work, and an empty diff reads as a clean review. With
+   three ranges the hazard is worse than the runbook contemplates:
+   a reader can cover two and report on three, and the report looks
+   identical. So each brief substitutes <code>dbcf540^1..dbcf540</code>,
+   <code>252dd43^1..252dd43</code> and <code>3743700^1..3743700</code> in full, names
+   each in prose, and must state <code>16 files, +3028 -34</code>, <code>3 files,
+   +744 -45</code> and <code>17 files, +2827 -141</code> separately. A report
+   missing any one of the three is re-run rather than triaged. It
+   is the only check here that does not depend on the agent
+   noticing its own mistake.</p>
+</li>
+<li>
+<p><strong>The exclusion wave runs in fresh clones, never a working clone
+   and never an export.</strong> Survey item 2 rules out the sketch's
+   wording. Step 5g clones each in-scope repository with
+   <code>gh repo clone shakenfist/&lt;repo&gt; &lt;scratch&gt;/&lt;repo&gt; --
+   --filter=blob:none</code>, as the scheduled audit does
+   (<code>.github/workflows/consistency-audit.yml:138</code>), runs
+   <code>python3 -I tools/source-size-ratchet.py --init</code> inside the
+   clone, reads the baseline it produced, and discards the clone.
+   The repository list comes from <code>matrix_repos()</code> in
+   <code>scripts/audit/scope.py</code>, which raises rather than returning a
+   partial list; of its 25 entries, <code>images</code> and <code>private-ci</code> are
+   scoped down by <code>only_checks</code> in <code>REPO_OVERRIDES</code>
+   (<code>scripts/audit/repo.py:49</code>, the two entries at <code>:127</code> and
+   <code>:143</code>) and are recorded as scoped out rather than as swept,
+   leaving the 23 the criterion applies to.</p>
+</li>
+</ol>
+<p>What the wave is looking for is a generated file that reached a
+   baseline, which means <code>BUILTIN_EXCLUDES</code> (<code>*_pb2.py</code>,
+   <code>*_pb2_grpc.py</code>, <code>*.pb.go</code>, <code>*.min.js</code>, <code>*.min.css</code>) plus that
+   repository's own <code>tools/source-size-exclude</code> missed it. A
+   repository that carries an adopted baseline already is measured
+   the same way and its generated clone baseline compared with the
+   committed one, because <code>--init</code> ignores what is there.</p>
+<ol>
+<li>
+<p><strong>Code quality and test review run at opus, not the sonnet the
+   runbook sets; documentation review and security review keep the
+   runbook's models.</strong> The runbook's table is written for a single
+   branch's diff. This range is three merges and 6,599 insertions,
+   including a 675-line new module and a 1,072-line new test file,
+   and the two readers whose work scales with insertion count are
+   the two being raised. Documentation review reads a fixed set of
+   pages and security review is already opus at high effort.
+   Recorded as a decision because a departure from the runbook's
+   own settings should be visible, not buried in a step brief.</p>
+</li>
+<li>
+<p><strong>The stale shared block is re-synced in the planning commit,
+   and changes nothing this phase does.</strong> Survey item 5. The v4
+   addition applies only to a repository with no <code>PUSH-AUDIT.md</code>;
+   this one has one, and under decision 1 the out-of-repository
+   landing is audited with ryll's runbook rather than against the
+   floor. So the five-item floor is not run, and that is said here
+   because a phase that silently skips a checklist and one that
+   correctly does not need it look identical afterwards.</p>
+</li>
+<li>
+<p><strong>Every step is read-only outside this worktree, and this phase
+   dispatches nothing.</strong> No step files, closes, comments on or
+   edits an issue; none runs <code>workflow_dispatch</code> on the consistency
+   audit, which would file and close issues across twenty-five
+   repositories; none pushes to ryll or edits a ryll file; none
+   prunes or regenerates <code>REVIEWS.md</code> or
+   <code>docs/audits/compliance.md</code>. The issue survey item 6 calls for is
+   filed by the management session after Mikal approves it at the
+   back brief, not by a step.</p>
+</li>
+<li>
+<p><strong>The close-out is conditional and both branches are written
+   down.</strong> Where the audit finds nothing: step 5h sets this phase's
+   <code>Status</code> and the plan's <code>docs/plans/index.md</code> row to <code>Complete</code>
+   and records no <code>Merged</code> cell, which <code>plan-phase-landing</code> permits
+   for this row alone. Where it finds something: both stay
+   <code>In progress</code>, the record says the findings pull request is the
+   carrier for both rows and for this phase's merge commit, and the
+   plan is not complete until the findings are resolved or declined
+   in writing.</p>
+</li>
+</ol>
+<h4 id="step-plan_2">Step plan<a class="headerlink" href="#step-plan_2" title="Permanent link">&para;</a></h4>
+<p>Steps 5b to 5g are read-only readers and run in parallel, after 5a
+passes: the runbook's own rule is that wave 2 is only worth spending
+on if wave 1 passes. None of 5a to 5g commits anything, and none of
+them writes outside this worktree -- 5f and 5g read other
+repositories through <code>git -C</code> and through throwaway clones
+respectively. The management session writes the record, and that
+record is the commit, as step 5h.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Effort</th>
+<th>Model</th>
+<th>Isolation</th>
+<th>Brief for sub-agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5a (wave 1)</td>
+<td>medium</td>
+<td>opus</td>
+<td>none</td>
+<td>Management session, inline: wave 1 of <code>PUSH-AUDIT.md</code>, three times. <code>git fetch origin</code> first, then for each of <code>AUDIT_RANGE=dbcf540^1..dbcf540</code>, <code>AUDIT_RANGE=252dd43^1..252dd43</code> and <code>AUDIT_RANGE=3743700^1..3743700</code> run <code>pre-commit run --all-files</code> once on this branch and every grep-level check once per range. Record every result per range, including the empty ones, because an empty grep is a result and a skipped grep is not. Confirm each range before trusting it, by all three of the figures survey item 3 records: <code>git diff --shortstat</code> must read <code>16 files changed, 3028 insertions(+), 34 deletions(-)</code>, <code>3 files changed, 744 insertions(+), 45 deletions(-)</code> and <code>17 files changed, 2827 insertions(+), 141 deletions(-)</code>; <code>git rev-list --parents -n1 &lt;sha&gt;</code> must give the recorded parent pairs (<code>d17d887</code>/<code>756c82e</code>, <code>a08ed67</code>/<code>953154d</code>, <code>d302dd7</code>/<code>bbb8601</code>); and <code>git rev-list --count &lt;sha&gt;^1..&lt;sha&gt;^2</code> must give 7, 8 and 9. Measure the branch commits as <code>^1..^2</code> and not as <code>&lt;sha&gt;^2..&lt;sha&gt;</code>, which also collects the first parent's commits since the merge base and so fails this gate on a correct range. Where the parents and the commit count both hold and only a diffstat differs, the recorded figure is wrong rather than the range: correct it in this plan and carry the corrected total into every wave 2 brief, because halting here reads as a range error and would stop a phase whose range is in fact right. Where either of the other two disagrees for a range, that range is wrong and nothing below is worth running for it. The ranges touch no <code>templates/shared-blocks/</code> file, so the shared-block version-bump question does not arise for the audited work -- say so rather than omitting it, and note separately that this phase's own planning commit does re-sync one such block in this plan file, which is survey item 5 rather than a finding. Name the review marks the ranges staled rather than pruning or regenerating <code>REVIEWS.md</code> (<code>PUSH-AUDIT.md:710</code>): for a merged range that is naming history, since <code>prune-reviews</code> healed them on each push to <code>main</code>, so it is a line of the record rather than work to do. Keep the grep output verbatim per range: step 5b's runbook section opens by taking it as input (<code>PUSH-AUDIT.md:213-217</code>), and a sub-agent inherits nothing, so what is not pasted into that brief does not reach it.</td>
+</tr>
+<tr>
+<td>5b (runbook 2a, code quality)</td>
+<td>medium</td>
+<td>opus</td>
+<td>none</td>
+<td>Section 2a of <code>PUSH-AUDIT.md</code>, code quality, read-only, at opus rather than the sonnet the table sets, per decision 4. Substitute all three literal ranges into every command; do not leave <code>${AUDIT_RANGE:-origin/main...HEAD}</code> anywhere, and state the insertion and deletion totals measured for each of the three separately -- a report that does not state all three is re-run rather than triaged (decision 2). Paste step 5a's wave 1 results into the brief inline, per range: the TODO/FIXME hits, the new suppressions, the new third-party import lines, and the <code>wc -l</code> list of touched files over 800 lines, because the section opens by taking that report as input and triaging each item, and an agent handed no report will either re-derive the greps or skip the triage the section is built around. Read the new module whole rather than as hunks: <code>scripts/audit/checks/source_size.py</code> is 675 lines and arrived in one range, and <code>scripts/audit/files.py</code> gained helpers moved out of <code>llm_docs.py</code> in the same range, so the question of whether the move left a caller behind is a cross-range question that a per-hunk read cannot answer. The two criteria were deliberately put in a new family module rather than in <code>packaging.py</code> or <code>ci_workflows.py</code>, both of which sit at their own baseline entries; judge whether the module's docstring still states a true reason now that the module is 675 lines. #436, #470, #471 and #472 are filed deferrals recorded in the phase 4 execution notes, not findings.</td>
+</tr>
+<tr>
+<td>5c (runbook 2b, test review)</td>
+<td>medium</td>
+<td>opus</td>
+<td>none</td>
+<td>Section 2b of <code>PUSH-AUDIT.md</code>, test review, read-only, at opus rather than sonnet per decision 4, same substitution of all three ranges and the same three-totals requirement. The tests in range are <code>scripts/tests/test_source_size_checks.py</code> (new, 1,072 lines, 81 cases across <code>SourceSizeRatchetTest</code> and <code>RustFunctionLengthLintTest</code>), <code>SuiteLocationTest.test_no_suite_defines_a_class_after_its_main_block</code> in <code>scripts/tests/test_hooks.py</code>, the <code>unittest.main()</code> move in <code>scripts/tests/test_ci_workflows.py</code>, and the frozen-metadata additions in <code>scripts/tests/test_metadata.py</code>. Worth testing against the claims rather than the counts: phase 4 asserts that the criteria's verdicts were confirmed by mutation -- copy the file aside, mutate in place, run, restore, confirm byte-exact -- so say which of the 81 cases would survive deleting each of the three problem branches in <code>SourceSizeRatchet.run</code> (the byte-identity check, the pre-commit invocation check, the CI-reach check), and whether anything pins the narrow <code>PRE_COMMIT_RUN_ALL_RE</code> against the loose <code>PRE_COMMIT_RUN_RE</code> such that reverting to the loose one fails a test. That distinction is the one a review round found and the test suite is supposed to hold. Run each mutant under <code>timeout</code> and count a timeout as killed; restore from a copy, never with <code>git checkout &lt;dir&gt;</code>.</td>
+</tr>
+<tr>
+<td>5d (runbook 2c, documentation review)</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Section 2c of <code>PUSH-AUDIT.md</code>, documentation review, read-only, at the runbook's own model and effort, same substitution of all three ranges and the same three-totals requirement. In scope: <code>docs/audits/source-size-ratchet.md</code>, <code>docs/audits/rust-function-length-lint.md</code>, the row each added to <code>docs/audits/README.md</code>, <code>templates/source-size-ratchet/README.md</code>, <code>templates/source-size-ratchet/pre-commit-hook.yaml</code>, <code>templates/source-size-ratchet/ci-job.yaml</code>, <code>templates/shared-blocks/source-file-size.md</code>, this repository's <code>PUSH-AUDIT.md</code> where phase 2 embedded v2, and this plan file. Read <code>templates/source-size-ratchet/README.md</code> whole rather than as hunks: survey item 4 records that it was rewritten in two of the three ranges, 42 lines in one and 57 in another, so the hunks of either range read as consistent while the page as a whole may not. The specific question is whether each specification and the code say the same thing, compared line by line rather than taken as updated: <code>docs/audits/source-size-ratchet.md</code>'s three-row "What we check" table against <code>SourceSizeRatchet.run</code>, and its extension paragraph, which deliberately points at the template rather than listing the extensions, against <code>source_extensions()</code>. Phase 4's review rounds corrected a truncated error message quoted into this plan and three over-long lines in the Rust spec, so a claim about what an error message contains is the failure mode to look for rather than a settled one. Check also that neither spec cites a plan phase, step or decision number: <code>plan-phase-references</code> greps <code>docs/</code> for <code>phase &lt;n&gt;</code> and skips only <code>plans/</code>.</td>
+</tr>
+<tr>
+<td>5e (runbook 2d, security review)</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td>Section 2d of <code>PUSH-AUDIT.md</code>, security review, read-only, at the runbook's own model and effort, same substitution of all three ranges and the same three-totals requirement. The blast radius is twofold and both halves are in range. First, other people's issue trackers: a criterion that reports wrongly files an issue in up to twenty-five repositories, and a criterion's message is quoted into those issues verbatim, so judge whether any finding text added here can carry content from a repository under audit into an issue body unescaped, and whether it contains anything that acts as a bot trigger when quoted into a GitHub issue, as the <code>ci-review-automation</code> finding text does. Second, and particular to this plan: the range ships executable code the fleet copies and runs in CI. <code>templates/source-size-ratchet/source-size-ratchet.py</code> runs in every adopter's pre-commit and CI, and <code>templates/source-size-ratchet/ci-job.yaml</code> is a job stanza adopters paste into a workflow. Judge the <code>-I</code> isolation claim (that <code>tools/</code> stays off <code>sys.path</code>, so a pull request planting <code>tools/fnmatch.py</code> cannot shadow the standard library inside the check), the fork guard and its stated consequence that a fork pull request reports no verdict, the <code>actions/checkout</code> pin and <code>persist-credentials: false</code>, and the job-level <code>permissions: contents: read</code>. Also judge <code>source_extensions()</code>, which parses the template with <code>ast.parse</code> and <code>literal_eval</code> specifically so that the audit never executes the script it is comparing -- confirm there is no path by which it does. Nothing in range touches a token or a secret; confirm that rather than assuming it.</td>
+</tr>
+<tr>
+<td>5f (ryll pilot audit)</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td>Audit the pilot's ryll landing with ryll's own runbook, per decision 1, entirely read-only against the operator's existing ryll clone (<code>&lt;ryll clone&gt;</code>) through <code>git -C</code>. Do not create a branch, worktree or checkout there, do not fetch, do not edit any file in it, and do not run <code>git checkout</code>, <code>git switch</code> or anything else that writes: the clone is shared with other sessions, and this step reads history that is already present. Read ryll's <code>PUSH-AUDIT.md</code> with <code>git -C &lt;ryll clone&gt; show origin/develop:PUSH-AUDIT.md</code>, and every audited file with <code>git -C &lt;ryll&gt; show debf8b1:&lt;path&gt;</code>. ryll's default branch is <code>develop</code>, not <code>main</code>. The range is <code>debf8b1^1..debf8b1</code>: 26 files, +881 -29, over 5 branch commits, parents <code>afc204e</code> and <code>76b7171</code> -- state those totals in the report. Run ryll's wave 1 grep-level checks over that range and its wave 2 sections 2a (code quality, <code>:281</code>), 2c (documentation review, <code>:486</code>) and 2d (security review, <code>:641</code>). Record ryll's 2b (test review, <code>:430</code>) as void, with the reason: survey item 8 establishes the range adds no tests, with no <code>#[test]</code>, <code>#[cfg(test)]</code> or <code>mod tests</code> line in the diff. Record the suite-running portion of ryll's wave 1 as void too, with its reason: the range is landed and was gated by ryll's own CI, and re-running a Rust toolchain in Docker over a merged commit answers nothing the merge did not. Say which checklist items that leaves void, rather than omitting them. Three specifics beyond the runbook. The thirteen <code>#[expect(clippy::too_many_lines, reason = "...")]</code> attributes: judge whether each reason is a real reason rather than a restatement of the lint, and whether <code>#[expect]</code> rather than <code>#[allow]</code> is used throughout, since an <code>#[expect]</code> that stops being needed fails the build and that is the whole design. <code>tools/source-size-ratchet.py</code> in ryll, which should be byte-identical to this repository's template: confirm with <code>git -C &lt;ryll&gt; show debf8b1:tools/source-size-ratchet.py | git hash-object --stdin</code> against <code>git hash-object templates/source-size-ratchet/source-size-ratchet.py</code> here, and report the two hashes. And <code>.github/workflows/ci.yml</code>, whose added <code>source-size-ratchet</code> job is the shape the template's snippet was modelled on: judge the fork guard, the pin and the permissions as 5e judges the template's. Also note that this range changed ryll's own <code>PUSH-AUDIT.md</code> and <code>AGENTS.md</code>, which is in scope for documentation review. Write nothing to ryll and nothing to this worktree: report to the management session.</td>
+</tr>
+<tr>
+<td>5g (exclusion wave)</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>The extra wave the master plan asks for, in the form decision 3 establishes, because <code>--init</code> has no output path and always writes inside the repository it measures. Work only in <code>&lt;scratch&gt;/ratchet-init/</code>, which must be empty when you start, and keep every script you write in <code>&lt;scratch&gt;/scripts/</code> instead -- never in the directory holding a clone. For each in-scope repository: <code>gh repo clone shakenfist/&lt;repo&gt; &lt;scratch&gt;/ratchet-init/&lt;repo&gt; -- --filter=blob:none</code>, as the scheduled audit does (<code>.github/workflows/consistency-audit.yml:138</code>), then <code>cd</code> into that clone and run <code>python3 -I &lt;this worktree&gt;/templates/source-size-ratchet/source-size-ratchet.py --init</code>, then read the <code>tools/source-size-baseline</code> it wrote. <strong>Never run <code>--init</code> in any working checkout under the operator's source tree</strong>: the plan's own Future work records that <code>--init</code> over an existing baseline rewrites it upwards and exits 0, so it would destroy a real baseline and any failure it was recording. Report, per repository, the absolute path of the clone you used, so that the record shows none was a working checkout. Derive the repository list from <code>matrix_repos()</code> in <code>scripts/audit/scope.py:210</code> rather than by hand, since it raises rather than returning a partial list; of its 25 entries, record <code>images</code> and <code>private-ci</code> as scoped out by <code>only_checks</code> in <code>REPO_OVERRIDES</code> (<code>scripts/audit/repo.py:49</code>, entries at <code>:127</code> and <code>:143</code>) rather than as swept, leaving 23. The question the wave answers: did any generated file reach a baseline, meaning <code>BUILTIN_EXCLUDES</code> (<code>*_pb2.py</code>, <code>*_pb2_grpc.py</code>, <code>*.pb.go</code>, <code>*.min.js</code>, <code>*.min.css</code>) plus that repository's own <code>tools/source-size-exclude</code> missed it. Judge each baseline entry by what the file is, not by its name alone: read enough of any entry that looks machine-written -- long single lines, a generated-by header, a vendored path, a bindings or schema directory -- to say which. For a repository that already carries a committed baseline, diff the generated one against it and report the difference, since <code>--init</code> ignores what is there; a committed baseline missing an entry the generated one has is either growth since adoption or an exclusion, and saying which is the point. Report the 23 by name with a verdict each, the generated paths found with the repository and the exclusion that should have caught each, and <code>none</code> where that is the answer -- it is a result. Clone nothing outside <code>shakenfist/</code>, file nothing, and push nothing.</td>
+</tr>
+<tr>
+<td>5h (record and close-out)</td>
+<td>medium</td>
+<td>opus</td>
+<td>none</td>
+<td>Management session, inline: the record and the close-out. One commit, subject <code>Record the size ratchet push audit.</code> Write what each wave found into the <em>Record</em> section below, including "nothing", which <code>plan-push-audit-phase</code> says is worth a sentence of its own. Head each wave 2 verdict with the runbook's own section name -- code quality, test review, documentation review, security review -- rather than a step letter, because this plan's step letters and the runbook's section letters are offset by one and the record outlives the mapping. Record wave 1 per range, the ryll audit separately with its own four verdicts and its two void sections, and the exclusion wave's 23 verdicts. Record which of the runbook's ten management-session checklist items (<code>PUSH-AUDIT.md:695-715</code>) the audit answered and which are void because the work is already pushed: generated files, criterion specs, shared-block bumps and review marks still apply to a landed range, while "fixed and re-verified before push", "branch up to date" and "ready to push" cannot, and saying so is the same standard decision 5 sets for the five-item floor. Fill <code>Bugs fixed during this work</code>, which is still the template's <code>...</code>, from what this plan's landings actually fixed -- at least #413's second misplaced <code>unittest.main()</code>, found and swept as a class in phase 4, and the loose CI-lane pattern that would have passed a repository whose ratchet job had been deleted -- or say that none were recorded. Set phase 4's <code>Status</code> to <code>Complete</code> with <code>3743700 (#468)</code> in its <code>Merged</code> cell if the close-out commit has not already done so. Then follow decision 7: where the audit found nothing, set this phase's <code>Status</code> and the plan's <code>docs/plans/index.md</code> row to <code>Complete</code> and leave this row's <code>Merged</code> cell empty, which <code>plan-phase-landing</code> permits for this row alone; where it found something, leave both <code>In progress</code> and say in the record that the findings pull request is the carrier for both rows and for this phase's merge commit. Run <code>pre-commit run --all-files</code> before proposing the commit.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="record">Record<a class="headerlink" href="#record" title="Permanent link">&para;</a></h4>
+<p>Run on 2026-11-29 (AEDT) from the branch
+<code>size-ratchet-phase-05-push-audit</code> at <code>9900343</code>, over the three
+merges that landed this plan's development-side work and, separately,
+over the merge that landed the pilot in shakenfist/ryll. Wave 1 ran
+inline; the four wave 2 readers, the ryll audit and the exclusion
+wave ran in parallel as read-only readers once wave 1 passed.</p>
+<p><strong>The audit found things, so this phase does not close the plan.</strong>
+Eight findings against the plan's own work, none critical or high and
+none material -- the one first recorded as material was re-read in
+review and is neither. Seven of the eight need an action; finding 1
+needs none, being already correct in the tree and covered by #477.
+Per <code>plan-push-audit-phase</code> they land as their own pull request after
+this phase merges, and that pull request is
+the carrier for this phase's <code>Merged</code> cell, for this phase's
+<code>Status</code> and for the plan's row in <code>docs/plans/index.md</code> -- all
+three of which stay <code>In progress</code> here. The plan is not complete
+until the findings are resolved or declined in writing.</p>
+<p>Every reader measured all three ranges and stated all three totals,
+so no report had to be re-run. Each range was confirmed on its
+diffstat, its parent pair and its branch-commit count before any
+grep was trusted.</p>
+<h5 id="findings">Findings<a class="headerlink" href="#findings" title="Permanent link">&para;</a></h5>
+<p>Against this plan's own work. Each names the range that introduced
+it.</p>
+<ol>
+<li><strong>An unannotated v1 draft of <code>source-file-size</code>, quoted in a
+   complete plan.</strong> <code>docs/plans/PLAN-review-unit-size.md:644</code> carries
+   a v1 copy whose text reads "Both are advisory. Neither is a gate,
+   there is no hard cap" -- the sentence v2 replaced and the ratchet
+   contradicts. Range 1 bumped the canonical copy and
+   <code>PUSH-AUDIT.md</code>'s and did not touch this one.</li>
+</ol>
+<p><strong>Nothing for the findings pull request to do, on the third
+   reading.</strong> The fix this item first prescribed was to annotate the
+   fence rather than bump the draft -- and the fence is already
+   annotated, two lines above the marker: "Copy this out to the
+   canonical file; it carries its own markers, which is why it is
+   fenced here rather than embedded"
+   (<code>PLAN-review-unit-size.md:639</code>). A human reader is already told
+   exactly what that copy is. What is missing is something a
+   <em>criterion</em> could key on, which is #477's work and is recorded
+   there, so this item is correct-in-the-tree and wholly covered by
+   #477. The findings pull request should not open a <code>Complete</code>
+   plan to add a note it already carries.</p>
+<p>This item was first recorded as a live embedded copy left
+   materially stale, which it is not, and the correction is worth
+   keeping visible because of how the first reading went wrong. The
+   copy sits inside a <code>``markdown fence whose own preamble at</code>:639<code>says "Copy this out to the canonical file; it carries its own
+   markers, which is why it is fenced here rather than embedded". It
+   is that plan's phase 1 deliverable -- the record of the block as
+   drafted and shipped -- in a plan whose status is</code>Complete`.
+   Re-syncing it to v2 would rewrite the record of what that phase
+   delivered, which is the opposite of the fix. The first reading
+   verified the version marker and the contradicted sentence and
+   never read the three lines above them.</p>
+<p>Measured rather than assumed, because the first reading's error
+   was exactly an unmeasured frame: of the 141 shared-block markers
+   in this repository's plans, <code>PLAN-TEMPLATE.md</code> and
+   <code>PUSH-AUDIT.md</code>, this is the <strong>only</strong> fenced one. Every other
+   marker is a live embedded copy, so #477's premise is unaffected
+   and the six stale <code>plan-push-audit-phase</code> copies it names are all
+   genuinely embedded.
+2. <strong>The CI job snippet is tested by nothing.</strong> Three readers
+   reached this independently.
+   <code>templates/source-size-ratchet/ci-job.yaml</code> is excluded from the
+   template linter by the <code>files:</code> lookahead -- deliberately,
+   because actionlint cannot parse a bare job stanza -- so nothing
+   checks that it parses as YAML, and nothing checks that its
+   <code>python3 -I tools/source-size-ratchet.py</code> step still matches
+   <code>RATCHET_INVOCATION_RE</code>. The lane this repository tells the fleet
+   to paste is unchecked against the criterion that judges lanes,
+   while the sibling <code>pre-commit-hook.yaml</code> is pinned by a test.
+   Range 3.</p>
+<p>One test closes it, and the assertion it can make is narrower
+   than "it parses as YAML", which this record said first and no
+   test here can do: <code>AGENTS.md:163</code> holds the audit scripts to the
+   standard library plus the <code>git</code> and <code>gh</code> CLIs, and nothing under
+   <code>scripts/</code> imports a YAML parser. What a test can assert is that
+   the stanza's <code>run:</code> line still matches <code>RATCHET_INVOCATION_RE</code>,
+   read with the repository's own scanners in
+   <code>scripts/audit/text/</code> -- <code>workflows.py</code> and <code>pre_commit.py</code> --
+   which is what pins the sibling stanza. Named here so whoever
+   writes it does not begin by looking for PyYAML.
+3. <strong>The specification does not record the isolation residual.</strong>
+   <code>RATCHET_INVOCATION_RE</code> accepts a lane without <code>-I</code>, so an
+   adopter can pass while running the script with <code>tools/</code> first on
+   the import path -- the condition adoption step 1 of the template
+   README exists to prevent. The lane shapes section does disclose
+   that <code>-I</code> is optional, so this is not hidden behaviour; what is
+   missing is the consequence, stated where the exactly analogous
+   fork-guard residual already is. Range 3.</p>
+<p>Tightening the pattern to demand <code>-I</code> would be the wrong fix and
+   the findings pull request should not do it: one accepted lane is
+   <code>pre-commit run &lt;hook id&gt;</code>, where <code>-I</code> lives in the hook's
+   <code>entry:</code> and never appears in the workflow line at all, so the
+   stricter pattern would fail a repository whose lane is correct.
+4. <strong>A sentence one phase made incomplete and a later phase never
+   revisited.</strong> <code>docs/audits/push-audit.md:122</code> says "adopting the
+   ratchet is not something this audit checks". That is still true
+   of the <code>push-audit</code> criterion, whose page it is, and was
+   unambiguous when range 1 wrote it; since range 3 there is a
+   <code>source-size-ratchet</code> criterion that does check adoption, so a
+   reader who finds both pages has to work out which audit is meant.
+   Ranges 1 and 3 together, which is the defect shape this phase
+   exists to catch.
+5. <strong><code>chmod</code> by name rather than by descriptor.</strong> The baseline is
+   written through <code>mkstemp</code> and then chmod'd by path, so a
+   concurrent writer in <code>tools/</code> could have an arbitrary file made
+   0644. <code>os.fchmod(fd, ...)</code> is the correct spelling. Needs a local
+   foothold on the runner. Range 1, and distinct from #436, whose
+   scope was read and confirmed to be the <code>measure()</code>/<code>count_lines()</code>
+   path on a source file.
+6. <strong>An <code>is_regular()</code>-then-<code>open()</code> window on the baseline and
+   exclude files</strong>, which a concurrent writer in <code>tools/</code> can
+   redirect between the check and the read, with a malformed line
+   then quoted into the log. Same foothold requirement, also range
+   1, also outside #436.
+7. <strong>The template README understates the failure message.</strong> Its
+   description lists the two fixes the message offers but not the
+   third line <code>report_growth</code> prints when the baseline is absent. An
+   omission rather than a false claim -- and a near relative of the
+   truncation a phase 4 review round caught in this plan itself.
+   Range 3, which is the range that last rewrote that section of the
+   README; range 1 created the file and range 2 rewrote it too, so
+   the range is named here rather than left to a reader to infer from
+   a file touched in both.
+8. <strong>Two test nits.</strong> <code>findings()</code> in
+   <code>scripts/tests/test_source_size_checks.py</code> splits a rendered
+   details string on the prose <code>'. Adopt the ratchet'</code>, so a
+   reworded fix sentence would stop every count assertion measuring;
+   the split would fail loudly rather than pass silently, so this is
+   hardening rather than a bug. And of the four shapes the
+   specification names for the unreadable-copy branch, only the
+   dangling link has a case. Range 3.</p>
+<p>Not findings against this plan, recorded so they are not lost:</p>
+<ul>
+<li><strong>shakenfist/ryll's adopted CI job is missing two hardenings the
+  template now ships</strong> -- <code>persist-credentials: false</code> and a
+  job-level <code>permissions:</code>, so it inherits <code>pull-requests: write</code>
+  and <code>issues: write</code> and keeps a token in the checkout's git config
+  while running the script from that checkout. Found independently
+  by the security and ryll readers. Range 3 hardened the template and
+  ryll was never re-synced; because the criterion compares only the
+  script, which is byte-identical, no audit run will ever report it.
+  This is <code>template-resync</code>'s work in ryll, not a change here.</li>
+<li><strong>ryll's job excludes <code>merge_group</code></strong> and a skipped job counts as
+  success in its enqueue gate, so the ratchet runs in neither the
+  merge tier nor a fork pull request. The shipped template carries no
+  such exclusion, with a comment recording that the omission is
+  deliberate -- which is the correction a phase 4 review made on
+  finding the clause's stated rationale was invented.</li>
+<li><strong><code>PUSH-AUDIT.md:154</code> is miswritten</strong>, in this repository, and was
+  found by running it. It reads <code>git diff "$RANGE" --
+  'templates/shared-blocks/*.md' --name-only</code>; everything after <code>--</code>
+  is a pathspec, so <code>--name-only</code> is parsed as a path and the check
+  prints a full diff instead of a list of names. The same runbook has
+  the correct order at <code>:174</code>. The shape arrived in <code>e2585e3</code> and
+  <code>4873e95</code> only replaced the literal range with the variable, and
+  both are ancestors of all three ranges, so it predates this plan
+  and is not fixed here. It is also how this audit nearly recorded
+  "no shared block touched" for the range that bumped one.
+  <strong>The findings pull request carries the fix; no issue is needed.</strong>
+  Settled in review round 3 rather than left awaiting an answer. The
+  deferral was first reasoned from the push-audit rule that a
+  problem predating the plan is an issue rather than a finding, but
+  that rule is about not growing an audit into unrelated repair
+  work, and this is a two-argument reorder in the runbook this very
+  phase executed -- not an outward action, and nothing decision 6
+  forbids. So it rides in the findings pull request with the rest,
+  and the question put to Mikal in the round 1 report is withdrawn:
+  it needed a carrier, not a decision.</li>
+</ul>
+<h5 id="wave-1">Wave 1<a class="headerlink" href="#wave-1" title="Permanent link">&para;</a></h5>
+<p>Run on 2026-11-29 (AEDT) against <code>9900343</code>, the branch tip when
+the audit ran, once per range.
+<code>pre-commit run --all-files</code> is clean on the branch: actionlint over
+the workflows and the shipped templates, shellcheck, flake8,
+skillsaw, both Renovate validators, the audit suites, the ratchet
+itself and the review tracking suite.</p>
+<p>Each range was confirmed on all three of the figures the step plan
+records before any grep was trusted, and all three agreed for all
+three ranges:</p>
+<table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Diffstat</th>
+<th>Parents</th>
+<th>Branch commits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dbcf540^1..dbcf540</code></td>
+<td>16 files, +3028 -34</td>
+<td><code>d17d887</code>, <code>756c82e</code></td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>252dd43^1..252dd43</code></td>
+<td>3 files, +744 -45</td>
+<td><code>a08ed67</code>, <code>953154d</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>3743700^1..3743700</code></td>
+<td>17 files, +2827 -141</td>
+<td><code>d302dd7</code>, <code>bbb8601</code></td>
+<td>9</td>
+</tr>
+</tbody>
+</table>
+<p>The grep-level checks, including the empty ones:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th><code>dbcf540</code></th>
+<th><code>252dd43</code></th>
+<th><code>3743700</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python lines over 120 chars</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Touched source over 800 lines</td>
+<td>none</td>
+<td>none</td>
+<td><code>test_ci_workflows.py</code> 3793, <code>test_source_size_checks.py</code> 1072</td>
+</tr>
+<tr>
+<td>New third-party imports</td>
+<td>none; all stdlib or first-party</td>
+<td>none</td>
+<td>none; all stdlib or first-party</td>
+</tr>
+<tr>
+<td>Hand-edited <code>compliance.md</code></td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Generated block in a criterion spec</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>FROZEN_ISSUE_TITLES</code> renamed or removed</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>issue_title</code> declarations changed</td>
+<td>none</td>
+<td>none</td>
+<td>two added</td>
+</tr>
+<tr>
+<td><code>RETIRED_ISSUE_TITLES</code> changed</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Shared blocks touched</td>
+<td><strong>two</strong></td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>TODO/FIXME/HACK/XXX</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>New suppressions</td>
+<td>one <code># noqa: E402</code></td>
+<td>none</td>
+<td>three <code># noqa: E402</code></td>
+</tr>
+<tr>
+<td>Plan references in code</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Documentation touched</td>
+<td>8 files</td>
+<td>3 files</td>
+<td>6 files</td>
+</tr>
+</tbody>
+</table>
+<p>Three of those need a management verdict rather than a count.</p>
+<p><strong>The two <code>issue_title</code> additions are correct and the frozen list is
+consistent with them.</strong> <code>3743700</code> adds <code>'Source size ratchet'</code> and
+<code>'Rust function length lint'</code>, one per new criterion. The
+<code>FROZEN_ISSUE_TITLES</code> grep reports nothing because it is written to
+catch a rename or a removal -- the two spellings that orphan or
+wrongly close issues fleet-wide -- and an addition is neither. The
+two greps together are what cover the interface: the frozen one
+catches a destructive edit, <code>issue_title</code> catches a new one. Both
+read as expected here.</p>
+<p><strong>The <code># noqa: E402</code> suppressions are the repository's established
+test-module pattern</strong>, not new licence. Each sits on a first-party
+import that follows a <code>sys.path</code> insertion, which is what E402
+exists to flag and what every suite under <code>scripts/tests/</code> already
+does. No suppression was added to non-test code.</p>
+<p><strong><code>source-file-size</code> was bumped v1 to v2 in <code>dbcf540</code>, and that is
+the one shared-block change in the plan.</strong> The step plan's brief for
+this step said the ranges touch no <code>templates/shared-blocks/</code> file.
+That was wrong, and it was wrong about the most consequential thing
+in wave 1: <code>dbcf540</code> changed both
+<code>templates/shared-blocks/source-file-size.md</code>, bumping its marker
+from v1 to v2, and <code>templates/shared-blocks/README.md</code>. Bumping a
+block marks every repository carrying the old version non-compliant
+on the next scheduled run and files issues automatically, which the
+runbook says should be a decision rather than a side effect.</p>
+<p>It was a decision, and this is the audit's best evidence that the
+mechanism works end to end. Phase 2 exists to make that bump; its
+section re-derived the consequence on 2026-11-15 and predicted that
+<code>push-audit</code> applies to 13 repositories, that this one would pass
+and the other 12 would fail with exactly one finding, and that since
+none held an open <code>push-audit</code> issue the next run would file 12 new
+ones, naming all twelve. What happened:</p>
+<ul>
+<li><code>dbcf540</code> merged 2026-11-15T06:52Z.</li>
+<li>The scheduled run that evening filed a <code>Consistency: Pre-push
+  audit file</code> issue in all twelve, at 2026-11-15T22:29Z -- the
+  predicted set exactly, with no thirteenth and none missing.</li>
+<li>The bodies carry the predicted finding: <code>client-python-k3s</code> #175
+  names <code>source-file-size</code> and the v1-embedded-v2-current wording.</li>
+<li>No thirteenth repository was filed against. The other twelve
+  matrix repositories were swept and hold no such issue at all;
+  <code>development</code>'s own open #232 is a hand-written issue from
+  2026-10-08 about three producer repositories having no runbook,
+  carries no <code>consistency</code> label, and is not audit-filed.</li>
+<li>Ten have since been closed by adopters copying v2 verbatim. Two
+  remain open: <code>client-python-k3s</code> #175 and <code>divergulent</code> #157.</li>
+</ul>
+<p>So the version-bump checklist item is answered: the bump was
+deliberate, the fleet consequence was predicted precisely before it
+happened, and it played out as predicted. The two open issues are
+the fleet's own work through <code>consistency-fix</code>, not findings of this
+plan.</p>
+<p><strong>Review marks.</strong> The ranges stale the marks on every file they
+edited, and <code>prune-reviews</code> healed them on each push to <code>main</code>, so
+for a landed range this is naming history rather than work to do.
+<code>review-coverage</code> passes at the branch tip: 255 of 258 in-scope
+files reviewed, 3 needing review against a threshold of 5. An
+earlier reading during this phase recorded 236 of 258 and called it
+the only failing criterion; both halves have since moved, because
+<code>prune-reviews</code> and a mark import landed on <code>main</code> while the audit
+was running. Nothing here prunes, regenerates or re-stamps
+<code>REVIEWS.md</code>.</p>
+<p>The one criterion failing at the branch tip is
+<code>plan-phase-references</code>, on <code>docs/audits/bypass-actor-identity.md</code>
+and <code>docs/audits/moving-ref-source-protection.md</code>. Neither page is
+in any of the three ranges, and the citations arrived on <code>main</code>
+earlier the same day in unrelated work, so this is not a finding of
+this plan -- but the documentation reader's verdict that the
+criterion "passes on this repository" was true when it read and is
+no longer, which is worth correcting rather than leaving. This
+repository is in its own audit matrix, so the weekly run files the
+finding against it like any other, and clearing it is
+<code>consistency-fix</code>'s work -- the same disposition the record gives
+the twenty repositories that fail <code>source-size-ratchet</code>.</p>
+<p><strong>One pre-existing defect in the runbook, found by running it.</strong>
+<code>PUSH-AUDIT.md:154</code> is written
+<code>git diff "$RANGE" -- 'templates/shared-blocks/*.md' --name-only</code>.
+Everything after <code>--</code> is a pathspec, so <code>--name-only</code> is parsed as a
+path rather than an option and the command prints a full diff
+instead of a list of names. The same runbook has the correct order
+at <code>:174</code>, <code>--name-only -- 'docs/*' '*.md'</code>. The effect is mild --
+the check still shows that a shared block changed, just verbosely --
+but it is how this audit nearly recorded "no shared block touched"
+for a range that bumped one. The shape predates this plan: it
+arrived in <code>e2585e3</code> and <code>4873e95</code> only replaced the literal range
+with the variable, and both are ancestors of all three ranges. So it
+is filed rather than fixed here.</p>
+<h5 id="code-quality">Code quality<a class="headerlink" href="#code-quality" title="Permanent link">&para;</a></h5>
+<p>No blocking finding. <code>scripts/audit/checks/source_size.py</code> was read
+whole rather than as hunks: every verdict goes through <code>self.ok()</code>,
+<code>self.fail()</code> or <code>self.skip()</code> with no hand-built result, both
+<code>applies()</code> return reasons, and every read of a repository under
+audit goes through <code>repo.read</code>, <code>read_blob</code> or <code>read_within</code> with
+the <code>os.path.lexists</code> distinction between "missing" and "not a
+regular file the audit will read". The helper move left no caller
+behind: <code>file_matches</code> and <code>PRE_COMMIT_RUN_RE</code> are referenced only
+from <code>audit/files.py</code>, from <code>llm_docs.py</code>, which imports both from
+their new home, and from <code>source_size.py</code>, and the pattern is
+byte-identical across the move, so <code>llm-context-lint-ci</code> has no
+blast radius. The six files a new criterion has to touch are all
+present for both criteria, and neither declares a column or reaches
+the network, so <code>FROZEN_COLUMN_NAMES</code> and <code>NETWORK_CHECKS</code> are
+correctly untouched.</p>
+<p>The module docstring's reason for existing is still true, which
+matters because it is the justification for a new family module
+rather than a new class in an old one. All four of
+<code>ci_workflows.py</code>, <code>packaging.py</code>, <code>test_ci_workflows.py</code> and
+<code>test_packaging.py</code> still sit exactly at their baseline entries, so
+adding to either family would still have required a hand-raised
+baseline.</p>
+<p>One finding, and it is one this plan made: <code>dbcf540</code> bumped
+<code>source-file-size</code> to v2 and updated this repository's
+<code>PUSH-AUDIT.md</code> copy, and did not touch the v1 copy in
+<code>docs/plans/PLAN-review-unit-size.md:644</code>. <strong>Finding 1 carries the
+verdict</strong>, and it is not the one this section first recorded: the
+copy is a fenced draft in a complete plan, not live drift, and the
+fix is to annotate the fence rather than bump the draft. The reason
+nothing noticed is #477's gap, that no criterion reads shared blocks
+inside plan files.</p>
+<p>The verdict is stated once, in the findings list, and cited here
+rather than restated. That is a change this round made for a
+reason: when finding 1's reading was corrected, this paragraph kept
+the retracted conclusion -- "the drift is material", with the
+re-sync it implies -- and a reader reaching the wave verdicts
+without the findings list got the wrong answer and the one action
+finding 1 says would destroy the record of what that phase
+delivered. Each wave section is meant to read standalone, which is
+why the judgement was duplicated in the first place; the lesson is
+that a verdict can be duplicated or it can be corrected once, not
+both.</p>
+<p>One reported finding did not reproduce and is recorded as checked
+rather than quietly dropped. The claim was that a hook declaring
+<code>entry:</code> but no <code>id:</code> would make <code>ratchet_hook_ids()</code> return
+<code>[None]</code>, so the "does not invoke" branch would be skipped and
+<code>runs_hook_re(None)</code> would reach <code>re.escape(None)</code> and raise. Tested
+against the real scanner, <code>scan_pre_commit_yaml(...).hooks()</code> yields
+no hook at all for such an item, so the list is empty, the "does not
+invoke" finding fires as it should, and <code>runs_hook_re</code> is never
+called. The reasoning had stopped at <code>item_value</code> without asking
+whether <code>hooks()</code> would yield the hook.</p>
+<p>Two observations recorded rather than acted on.
+<code>scripts/tests/test_source_size_checks.py</code> is 1,072 lines, over the
+800 at which the shared block says to ask the question and under
+the 1,500 at which a file may not grow without a reviewed baseline
+edit: the answer is to leave it whole, because its only seam is
+per-criterion and <code>docs/consistency-audits.md</code> requires one test
+module per family. And <code>templates/source-size-ratchet/ci-job.yaml</code>
+is a workflow fragment shipped to the fleet that no linter now
+sees, which is deliberate -- actionlint cannot parse a bare job
+stanza, which is why the hook's <code>files:</code> lookahead excludes it --
+and is worth stating because the exclusion is invisible from the
+template itself.</p>
+<h5 id="test-review">Test review<a class="headerlink" href="#test-review" title="Permanent link">&para;</a></h5>
+<p>Nothing survived mutation. <strong>Ten</strong> distinct mutants, each run under
+<code>timeout</code> against the whole suite, and every one killed. Listed one
+per line so the total checks itself, since an earlier reading of
+this record said eleven against a list of eight:</p>
+<ol>
+<li>the byte-identity <code>differs from</code> branch deleted -- killed by 1</li>
+<li>its <code>is missing</code> branch deleted -- killed by 1</li>
+<li>its irregular-file branch deleted -- killed by 1</li>
+<li>the whole byte-identity check neutered -- killed by 3</li>
+<li>the pre-commit invocation branch deleted -- killed by 9</li>
+<li>the CI-reach branch deleted -- killed by 11</li>
+<li>the narrow lane pattern reverted to the loose one -- killed by 6</li>
+<li><code>applies()</code> made never to skip -- killed by 2</li>
+<li><code>applies()</code> moved outside <code>registry.run_check</code>'s guard -- killed
+   by 1, a test that predates all three ranges</li>
+<li><code>test_ci_workflows.py</code>'s <code>unittest.main()</code> block moved back
+    above its last three classes -- killed by 1</li>
+</ol>
+<p>The management session then re-ran mutant 7 independently, which is
+an eleventh run of the ten, not an eleventh mutation. The scripts
+are under the step's scratch directory and the tree was restored
+from copies and confirmed byte-exact.</p>
+<p>The claim that most needed pinning is pinned, and the management
+session reproduced it rather than taking the report for it.
+Reverting <code>PRE_COMMIT_RUN_ALL_RE</code> to the loose <code>PRE_COMMIT_RUN_RE</code>
+fails six cases, headed by
+<code>test_ryll_shaped_ci_without_its_ratchet_job_fails</code>, whose fixture
+is ryll's <code>pre-commit run skillsaw --all-files</code> with the ratchet job
+deleted. The failure reads <code>'pass' != 'fail'</code> against the details
+<code>...and is reached by CI</code>: under the loose pattern a repository whose
+ratchet job had been deleted is reported as reached by CI on the
+strength of a job that lints something else. That is the defect a
+phase 4 review round found, and it is held by a named regression
+test rather than by prose.</p>
+<p>How much of the suite pins each half is low by design rather than
+thin. Deleting the byte-identity check fails 3 of the 81 cases, the
+hook-invocation check 9, and the CI-reach check 11, because the
+suite is built as one case per shape plus <code>assertNotIn</code> on the other
+two halves' sentences -- so each half is pinned by the cases that
+are about it and deliberately not by the rest.</p>
+<p>The suite runs 2,929 tests from the repository root and is clean.
+Run from <code>scripts/</code> the same 2,929 run and exactly four fail, all
+cwd-dependent <code>unmeasured_specs()</code> cases in
+<code>test_audit_update_docs</code> that resolve <code>docs/audits/</code> against the
+working directory; none touches either new criterion. That is the
+same trap phase 4 recorded, and the figure in this phase's own brief
+was stale: 2,929 rather than the 2,864 the brief carried, because
+the branch's planning commit added cases.</p>
+<p><strong>Finding 2 carries the verdict</strong>: <code>ci-job.yaml</code> is tested by
+nothing, and it is the audit's most corroborated finding -- the
+code quality, security and test readers each reached it
+independently. It is excluded from the template linter by the
+<code>files:</code> lookahead, deliberately, because actionlint cannot parse a
+bare job stanza; the consequence is that nothing checks that it
+parses as YAML at all, and nothing checks that its <code>python3 -I
+tools/source-size-ratchet.py</code> step still matches
+<code>RATCHET_INVOCATION_RE</code>. So the lane this repository tells adopters
+to paste is not checked against the criterion that judges lanes, and
+the sibling <code>pre-commit-hook.yaml</code> is pinned by a test while this
+one is not. One test closes it.</p>
+<p>One gap in the <code>ToolFailure</code> boundary is worth recording because
+these are the first criteria that can reach it from <code>applies()</code>.
+<code>run_check</code>'s guard over <code>applies()</code> is held by
+<code>RunCheckBoundaryTest</code> in <code>scripts/tests/test_registry.py</code>, which
+predates all three ranges and which the mutation confirms is live --
+but no case asserts a <code>ToolFailure</code> raised from <em>this</em> criterion's
+<code>applies()</code>, and nothing pins <code>ContractTest.results()</code>'s
+hand-copied guard against <code>run_check</code>'s own. Low risk given the
+generic coverage, and recorded rather than acted on.</p>
+<p>Two nits in the new suite. <code>findings()</code> splits a rendered details
+string on the prose <code>'. Adopt the ratchet'</code>, so a reworded fix
+sentence would make every <code>len(self.findings(...))</code> assertion stop
+measuring -- self-protecting, since the split would fail loudly, but
+cheap to harden. And three of the four shapes the specification
+names for the unreadable-copy branch -- a link out of the checkout,
+a directory, a file over the read cap -- have no case, only the
+dangling link does; the branch itself is killed, so this is coverage
+of the specification rather than a survivor.</p>
+<h5 id="documentation-review">Documentation review<a class="headerlink" href="#documentation-review" title="Permanent link">&para;</a></h5>
+<p>No defect in the documentation these ranges added. Every claim the
+two new specifications make was compared line by line against the
+code rather than taken as updated, including the three-row "What we
+check" table against <code>SourceSizeRatchet.run</code>, the extension
+paragraph that deliberately points at the template against
+<code>source_extensions()</code>, the <code>#[allow]</code> reason forms against
+<code>length_allow_groups</code>, and the attribute scanner's bracket matching.
+All agreed. The <code>--init</code> correction an earlier review round made to
+"How to fix it" has held: <code>--update</code> on a missing baseline reads an
+empty mapping and writes nothing, and the script's own no-baseline
+message names <code>--init</code>.</p>
+<p>The error-message hunt that phase 4's rounds motivated found nothing
+false. Neither specification quotes an audit message, and the one
+gap is an omission rather than a wrong claim -- <strong>finding 7 carries
+the verdict</strong>.</p>
+<p>No specification this plan added cites a phase, step or decision
+number, which is what <code>plan-phase-references</code> asks of them. The
+reader's further verdict that the criterion "passes on this
+repository" was true when it read and is not now; wave 1 above
+carries the current state and the reason, which is two unrelated
+specification pages rather than anything in these ranges. A reading
+of a moving tree belongs with its date, and this is the section that
+proves it: the sentence it replaced was accurate for about four
+hours.</p>
+<p>One cross-range observation, which is the kind this phase exists to
+find, and <strong>finding 4 carries the verdict</strong>.
+<code>docs/audits/push-audit.md:122</code> says "adopting the ratchet is not
+something this audit checks". That is still true of the <code>push-audit</code>
+criterion, whose page it is, and was unambiguous when <code>dbcf540</code> wrote
+it. Since <code>3743700</code> there is a <code>source-size-ratchet</code> criterion that
+does check adoption, so the sentence is now incomplete rather than
+false: a reader who finds both pages has to work out which audit is
+meant. Recorded as a finding against this plan rather than a
+pre-existing one, because this plan wrote the sentence and this plan
+changed the world it describes.</p>
+<p>A premise in this phase's own brief for the documentation reader was
+wrong and the reader was right to push back. The brief asserted that
+prose in <code>docs/</code> wraps at 70 columns. No such rule is written down,
+and the fleet does not follow one: measured across the specification
+pages, <code>bypass-actor-identity.md</code> has 37 lines over 70 and
+<code>secret-handling.md</code> 22, and the two pages this plan added sit at 9
+and 7 with a maximum of 72, mid-pack among their siblings. The
+twenty-one lines at 71 and 72 columns are therefore not a finding,
+and the three genuinely long lines phase 4's round 3 fixed were a
+different thing. Corrected here rather than left to imply a defect.</p>
+<h5 id="security-review">Security review<a class="headerlink" href="#security-review" title="Permanent link">&para;</a></h5>
+<p>No critical or high finding. The claims the template rests on were
+tested rather than read.</p>
+<p>The <code>-I</code> isolation claim holds, and holds on every path that
+reaches the script: the shebang, the hook's <code>entry:</code>, and the CI
+job's <code>run:</code>. Verified empirically rather than by inspection -- with
+<code>-I</code>, a planted <code>tools/fnmatch.py</code> is not imported; without it, it
+is, and shadows the standard library. Every import in the script is
+stdlib at module top, there is no dynamic import and no <code>exec</code>, and
+<code>pass_filenames: false</code> means nothing attacker-named reaches argv.</p>
+<p>The fork guard folds to one well-formed expression and fails closed,
+and the job carries the <code>actions/checkout</code> pin this repository uses
+in all seven of its own workflows, <code>persist-credentials: false</code>, and
+a job-level <code>permissions: contents: read</code> -- which is the only
+<code>permissions:</code> line any of the three ranges adds.</p>
+<p><code>source_extensions()</code> never executes the template it parses: it is
+<code>read_within</code> plus <code>ast.parse</code> plus <code>ast.literal_eval</code> over
+top-level assignments, the module shells out nowhere, and the only
+<code>eval</code> in it is <code>ast.literal_eval</code>. <code>read_within</code> cannot read
+outside the repository under audit -- it requires both <code>isfile</code> and
+a <code>realpath</code> containment test, caps the read at 2 MiB counted from
+the read rather than from a stat, and <code>scripts/audit/repo.py</code> is
+untouched by all three ranges.</p>
+<p>Finding text cannot carry audited content into an issue body
+unescaped. <code>RustFunctionLengthLint</code> does interpolate paths taken
+from <code>git ls-files</code>, but every criterion's <code>details</code> is
+whitespace-collapsed and wrapped in a backtick-widened code span
+before it reaches an issue body, and issue titles are static
+constants so title-keyed closing is unaffected. A search of the new
+module, both specifications, the template script, both YAML stanzas
+and the template README for the fleet's known bot-trigger shapes
+found none.</p>
+<p><strong>Finding 3 carries the verdict</strong>: the criterion accepts a CI lane
+that discards the isolation the template argues for.
+<code>RATCHET_INVOCATION_RE</code> makes <code>-I</code> optional -- confirmed by matching
+all four spellings, including bare <code>python3
+tools/source-size-ratchet.py</code> -- so an adopter whose lane drops it
+passes this criterion while running the script with <code>tools/</code> first on
+the import path, which is the condition adoption step 1 exists to
+prevent. The specification does disclose that <code>-I</code> is optional where
+it lists the lane shapes, so this is not an undocumented behaviour;
+what it does not do is name the consequence in "What this does not
+check", where the exactly analogous fork-guard residual is named.</p>
+<p>Tightening the pattern to require <code>-I</code> would be the wrong fix, and
+that is worth recording with the finding. One accepted lane is
+<code>pre-commit run &lt;hook id&gt;</code>, where the <code>-I</code> lives in the hook's
+<code>entry:</code> in the configuration and never appears in the workflow
+line at all, so a pattern demanding <code>-I</code> in the workflow would fail
+a repository whose lane is correct. The fix is the residual
+paragraph, not the regex.</p>
+<p>Two low findings in the template script -- <strong>findings 5 and 6 carry
+the verdicts</strong> -- both needing a local foothold on the runner and both
+distinct from #436, whose scope was read and confirmed to be the
+<code>measure()</code>/<code>count_lines()</code> path on a source file. The baseline is
+written through <code>mkstemp</code> and then <code>chmod</code>'d by name rather than by
+file descriptor, so a concurrent writer in <code>tools/</code> could have an
+arbitrary file made 0644; <code>os.fchmod(fd, ...)</code> is the correct
+spelling. And the <code>is_regular()</code>-then-<code>open()</code> sequence on the
+baseline and exclude files can be redirected between the check and the
+read, with a malformed line then quoted into the log. Both arrived in
+<code>dbcf540</code>.</p>
+<p><strong>ryll's adopted job is missing two hardenings the template now
+ships</strong>, which the ryll audit found independently: no
+<code>persist-credentials: false</code> and no job-level <code>permissions:</code>, so it
+inherits the workflow's <code>pull-requests: write</code> and <code>issues: write</code>
+and keeps a token in the checkout's git config while running the
+script from that checkout. Range 3 hardened the template and ryll
+was never re-synced. The criterion compares only the script, which
+is byte-identical, so no audit will ever report this -- it is
+<code>template-resync</code>'s work rather than something the fleet check will
+surface.</p>
+<p>One consequence of the actionlint exclusion, recorded because it is
+invisible from the file itself: <code>ci-job.yaml</code> is seen by no linter
+here, is not a workflow so neither Renovate's workflow manager nor
+<code>third-party-action-pinning</code> reaches it, and no test ties its pin to
+this repository's own. Its <code>if:</code> expression and its pin can
+therefore age silently. The file's own comment says so.</p>
+<p>Nothing in any range touches a token, a secret or a workflow
+permission beyond the narrowing above, established per range by
+<code>git diff --name-only</code> showing no <code>.github/**</code> or <code>tools/*.sh</code> file
+in scope and by searching the added lines for credential and token
+shapes. The one apparent hit is a test fixture asserting that the
+tool does not print a value it is given.</p>
+<p>Not checked: <code>actionlint</code> is not installed on this host, so
+<code>ci-job.yaml</code> was validated by YAML parse and expression inspection
+rather than by the linter. The pre-commit hook that lints the
+templates excludes this file by design.</p>
+<h5 id="the-ryll-pilots-landing">The ryll pilot's landing<a class="headerlink" href="#the-ryll-pilots-landing" title="Permanent link">&para;</a></h5>
+<p>Audited with ryll's own <code>PUSH-AUDIT.md</code> read from <code>origin/develop</code>,
+over <code>debf8b1^1..debf8b1</code>: 26 files, +881 -29, 5 branch commits,
+parents <code>afc204e</code> and <code>76b7171</code>. Code quality, documentation review
+and security review all pass. Nothing was written to the ryll
+clone: its <code>HEAD</code> read <code>cc7c7f6</code> before and after, and
+<code>git status --short</code> was empty both times.</p>
+<p>Two sections are void with their reasons rather than omitted. Test
+review, because the range adds no test: no <code>#[test]</code>, <code>#[cfg(test)]</code>
+or <code>mod tests</code> line appears in the diff, and the eleven Rust files
+it touches gain attributes only. And wave 1's suite portion, because
+the range is landed and was gated by ryll's own CI, so re-running a
+Rust toolchain in Docker over a merged commit answers nothing the
+merge did not. Three checklist items are inapplicable for the same
+reason any audit of landed work cannot answer them: findings fixed
+and re-verified before push, branch up to date, ready to push.</p>
+<p>The byte-identity requirement the new criterion enforces holds for
+the pilot: ryll's <code>tools/source-size-ratchet.py</code> at <code>debf8b1</code> and
+this repository's template both hash to
+<code>f07378a356f391be5a6c6d8d949bc1607786c618</code>.</p>
+<p>All thirteen exemptions are <code>#[expect]</code> and none is <code>#[allow]</code>,
+which is the design rather than a detail, because an <code>#[expect]</code>
+that stops being needed fails the build while an <code>#[allow]</code> rots
+silently -- <code>git grep 'allow(.*too_many_lines'</code> at <code>debf8b1</code> finds
+nothing repository-wide. All thirteen reasons name the specific
+structure and what splitting it would cost rather than restating
+the lint.</p>
+<p>Two findings about ryll's CI job, and the notable thing about both
+is that the template this plan shipped is already stricter than the
+pilot it was modelled on. ryll's job declares no job-level
+<code>permissions:</code>, so it inherits the workflow default including
+<code>pull-requests: write</code> and <code>issues: write</code> while needing only
+<code>contents: read</code>; the template carries <code>permissions: contents:
+read</code>. And ryll's job excludes <code>merge_group</code>, so with a skipped job
+counted as success the ratchet runs in neither the merge tier nor a
+fork pull request; the template carries no merge_group exclusion and
+a comment saying the omission is deliberate, which is the correction
+phase 4's review made when it found the clause's stated rationale
+was invented. Both are findings against ryll rather than against
+this plan, and ryll's own push-audit phase covers its CI.</p>
+<p>One reported finding was correct at the commit it was read at and
+is already resolved, which is the phase-landing convention working
+rather than a gap. At <code>debf8b1</code>, phase 6's <code>Merged</code> cell in ryll's
+<code>PLAN-app-split.md</code> read <code>(#746)</code> with no commit; at
+<code>origin/develop</code> it reads <code>debf8b1 (#746)</code>. A phase cannot record
+its own merge commit, so a later commit fills the cell in -- which
+is exactly why this plan's phase 4 close-out was the first commit of
+phase 5.</p>
+<p>One informational result worth keeping, because it is a property of
+adoption rather than of ryll. The pilot wrote its baseline with
+<code>--init</code> at the head of the adopting branch, so the six oversize
+files that branch itself grew were absorbed into the baseline rather
+than ratcheted against it: <code>display.rs</code> was baselined at 6,347
+having been 6,330 at the range's first parent. That is unavoidable
+when adopting -- the baseline has to describe the tree as it is --
+but it means an adopting pull request measures nothing about its own
+growth, and an adopter who wants that measured baselines before
+making changes rather than after.</p>
+<h5 id="exclusion-wave">Exclusion wave<a class="headerlink" href="#exclusion-wave" title="Permanent link">&para;</a></h5>
+<p>No baseline committed anywhere in the fleet contains a generated
+file. Each of the twenty-three was cloned with <code>gh repo clone
+shakenfist/&lt;repo&gt; &lt;scratch&gt;/ratchet-init/&lt;repo&gt; --
+--filter=blob:none</code> and measured by running <code>--init</code> inside that
+throwaway clone, never in a working checkout. That is the clone path
+for all 23: the prefix is this session's scratch directory plus
+<code>ratchet-init/</code>, and each repository's path is that prefix plus its
+name, which is what definition of done item 5 asks for in place of
+twenty-three literal paths naming an operator's home directory.</p>
+<p>Every run exited 0 --
+no exit 1, which would be a growth finding, and no exit 2, which
+would be the tool itself failing. <code>images</code> and <code>private-ci</code> are
+recorded as scoped out by <code>only_checks</code> rather than as swept.</p>
+<p>Definition of done item 5 asks for the names and a verdict each
+rather than a summary, because a repository the sweep missed is
+otherwise invisible inside a negative result:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>Baseline entries</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>actions</code></td>
+<td>1</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>agent-python</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>andris</code></td>
+<td>1</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>client-python</code></td>
+<td>4</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>client-python-k3s</code></td>
+<td>5</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>client-python-ova</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>clingwrap</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>cloudgood</code></td>
+<td>1</td>
+<td>a generated file would enter the baseline</td>
+</tr>
+<tr>
+<td><code>development</code></td>
+<td>12</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>divergulent</code></td>
+<td>2</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>hunkydory</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>instar</code></td>
+<td>40</td>
+<td>clean; carries its own exclude file</td>
+</tr>
+<tr>
+<td><code>kerbside</code></td>
+<td>3</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>kerbside-client</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>kerbside-patches</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>library-utilities</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>occystrap</code></td>
+<td>1</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>ryll</code></td>
+<td>20</td>
+<td>clean; carries its own exclude file</td>
+</tr>
+<tr>
+<td><code>sfui</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>shakenfist</code></td>
+<td>39</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>teneral</code></td>
+<td>4</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>uncalibrated-sextant</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+<tr>
+<td><code>visual-digest-rust</code></td>
+<td>0</td>
+<td>clean</td>
+</tr>
+</tbody>
+</table>
+<p>The table has 23 rows, which is the 25 of the matrix less the two
+scoped out, and ten of them are zeros. Those zeros are real: no file
+in any of those ten is over the threshold, which is not the same as
+the sweep skipping them. The two counts are stated together so they
+check each other -- an earlier reading of this record said eleven
+zeros against a table of ten, which is exactly the discrepancy
+definition of done item 5 asks for the names in order to surface.</p>
+<p>Item 6 asks for evidence rather than an assertion that no working
+checkout was touched, since <code>--init</code> over an existing baseline
+rewrites it upwards and exits 0, so damage would be silent. Every
+clone used was under <code>&lt;scratch&gt;/ratchet-init/</code>, and afterwards every
+checkout under the operator's source tree that carries a
+<code>tools/source-size-baseline</code> -- ten of them, including this worktree,
+the primary clone, <code>ryll</code> and the <code>instar</code> and <code>ryll</code> phase
+worktrees -- reported nothing from <code>git status --short</code> for that
+path. None was mutated.</p>
+<p>Exactly three repositories have adopted, which a sweep of the
+clones for the three files confirms rather than assumes:
+<code>development</code> carries the script and a baseline, <code>instar</code> and <code>ryll</code>
+carry the script, a baseline and an exclude file. No repository
+carries a baseline without the script.</p>
+<p>One prospective case, and it is the one step 3 of the adoption
+guidance exists to catch. <code>cloudgood</code> tracks
+<code>examples/video/mode13h/vga_image.h</code>, 4,019 lines of machine-written
+C whose header reads "Auto-generated VGA Mode 13h image data" and
+which <code>convert_image.py</code> in the same directory produces from a PNG.
+Nothing in <code>BUILTIN_EXCLUDES</code> matches it, and correctly so: a
+per-repository generated artefact belongs in that repository's
+<code>tools/source-size-exclude</code>, and widening the built-in list to
+<code>*.h</code> would exclude hand-written headers fleet-wide. <code>cloudgood</code> has
+adopted nothing, so no committed baseline holds the entry today --
+the file the sweep found sits only in the throwaway clone, written
+by the sweep's own <code>--init</code>. The guidance already orders this
+correctly: step 3 says to write the exclude file <em>first</em>, before
+step 4 runs <code>--init</code>, "so those files never enter the baseline". So
+this is not a defect in what the plan shipped. It is recorded
+because whoever adopts <code>cloudgood</code> needs to know, and because a
+future <code>--init</code> that skipped step 3 would bake a 4,019-line
+generated file into a baseline silently.</p>
+<p>Two committed baselines are looser than their trees: this
+repository's entry for <code>scripts/tests/test_registry.py</code> reads 1,581
+against 1,569 on disk, and ryll's for
+<code>shakenfist-spice-protocol/src/client.rs</code> reads 1,962 against 1,961.
+Neither is a failure and both are the design working: the ratchet
+fails only on growth, and running it here prints <code>note: 1 baseline
+entry is looser than the tree (not a failure)</code> and exits 0.
+Tightening with <code>--update</code> is optional and deliberately not
+automatic. In all three adopters the generated baseline holds no
+entry the committed one lacks, so there is no growth and no hidden
+exclusion anywhere.</p>
+<h5 id="the-runbooks-management-checklist">The runbook's management checklist<a class="headerlink" href="#the-runbooks-management-checklist" title="Permanent link">&para;</a></h5>
+<p>All ten items, with the ones that cannot apply to landed work said
+rather than omitted -- the same standard decision 5 sets for the
+five-item floor.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wave 1 passed</td>
+<td>Yes: <code>pre-commit</code> clean, every grep reviewed per range</td>
+</tr>
+<tr>
+<td>Wave 2 findings reviewed</td>
+<td>Yes, and each verified against the tree by the management session</td>
+</tr>
+<tr>
+<td>Blocking findings fixed and re-verified before push</td>
+<td>Void: the work is landed, and no finding is blocking. Findings land as their own pull request</td>
+</tr>
+<tr>
+<td>Security findings assessed; critical and high fixed before push</td>
+<td>Answered: none critical or high. Two low, both needing a local foothold on the runner</td>
+</tr>
+<tr>
+<td>Shared-block bump deliberate, fleet consequence understood</td>
+<td>Answered at length: <code>source-file-size</code> v1 to v2, predicted before it happened and confirmed afterwards</td>
+</tr>
+<tr>
+<td>Generated files generated, not hand-edited</td>
+<td>Yes: <code>compliance.md</code> untouched in all three ranges, no criterion spec grew a generated block, <code>REVIEWS.md</code> not regenerated here</td>
+</tr>
+<tr>
+<td>Stale review marks named, not pruned</td>
+<td>Yes: named in wave 1 above and in the pull request body; nothing pruned or re-stamped</td>
+</tr>
+<tr>
+<td>Commit history clean</td>
+<td>Yes: two commits, no fixups, no WIP subjects, no accidental files</td>
+</tr>
+<tr>
+<td>Branch up to date with <code>main</code></td>
+<td>Void for the audited ranges, which are fixed merge commits. Checked for this phase's own branch before the push</td>
+</tr>
+<tr>
+<td>Ready to push</td>
+<td>Void for the audited ranges. Applies to this phase's own branch, which carries only this record</td>
+</tr>
+</tbody>
+</table>
+<h4 id="risks-and-mitigations_2">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations_2" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>A wave 2 reader covers one or two of the three ranges and
+  reports on three.</strong> The failure is silent, it looks exactly like
+  success, and three ranges give it three chances where the runbook's
+  warning contemplates one. Decision 2 is the mitigation and the
+  management session enforces it: a report that does not state all
+  three of <code>16 files, +3028 -34</code>, <code>3 files, +744 -45</code> and
+  <code>17 files, +2827 -141</code> is re-run, not triaged.</li>
+<li><strong>Step 5g runs <code>--init</code> in a working clone and destroys a
+  baseline.</strong> This is the one step in the phase that can damage
+  something, and the damage is invisible: <code>--init</code> rewrites a
+  baseline upwards and exits 0, so a real failure disappears without
+  an error. Three mitigations rather than one, because the brief
+  alone is not enough: the brief forbids any path under
+  the operator's source tree, it requires the report to state the
+  absolute clone path used for each repository, and the
+  definition of done checks <code>git status --short</code> in every clone under
+  that tree before the phase is called done.</li>
+<li><strong>The ryll audit borrows this repository's runbook.</strong> v4 of
+  <code>plan-push-audit-phase</code> forbids it in as many words -- a runbook is
+  written for one repository's blast radius -- and ryll's is a Rust
+  workspace audited in Docker where this is Python automation. The
+  brief names ryll's own file and its section line numbers, and the
+  report must cite them.</li>
+<li><strong>Step 5f writes to the shared ryll clone.</strong> Another session may be
+  working in it. The brief restricts the step to <code>git -C</code> with
+  <code>show</code>, <code>diff</code>, <code>log</code> and <code>rev-list</code>, forbids a branch, worktree,
+  checkout or fetch, and the definition of done confirms ryll's
+  <code>HEAD</code> and <code>git status --short</code> are unchanged.</li>
+<li><strong>The audit finds something and the close-out guesses.</strong> Both
+  branches are written down in decision 7 and in step 5h's brief, so
+  the choice is a reading of what the record says rather than a
+  judgement made at commit time.</li>
+<li><strong><code>main</code> moves under the phase.</strong> Several merges landed while this
+  was being planned. The three ranges are fixed merge commits and are
+  immune, which is the point of recording them; what is not immune is
+  <code>pre-commit run --all-files</code> and the branch's mergeability, so the
+  branch is rebased before the push if <code>main</code> has moved, and 5a's
+  <code>pre-commit</code> run is repeated after any rebase.</li>
+</ul>
+<h4 id="definition-of-done_2">Definition of done<a class="headerlink" href="#definition-of-done_2" title="Permanent link">&para;</a></h4>
+<ol>
+<li>The <em>Record</em> section states, for each of the three ranges, the
+   diffstat, the parent pair and the branch-commit count, and each
+   matches what <code>git diff --shortstat</code>, <code>git rev-list --parents -n1</code>
+   and <code>git rev-list --count &lt;sha&gt;^1..&lt;sha&gt;^2</code> print today.</li>
+<li>Every wave 2 report quoted or summarised in the record stated all
+   three ranges' totals. Where one did not, the record says it was
+   re-run rather than triaged.</li>
+<li>Wave 1's results appear per range, with the empty greps present
+   rather than omitted.</li>
+<li>The ryll landing has four recorded verdicts -- code quality,
+   documentation review, security review, and test review as void
+   with its reason -- citing ryll's own <code>PUSH-AUDIT.md</code> sections, and
+   the two <code>git hash-object</code> values -- for ryll's copy of the ratchet
+   script and for this repository's template -- are recorded and
+   equal.</li>
+<li>The exclusion wave records 23 repositories by name with a verdict
+   each, records <code>images</code> and <code>private-ci</code> as scoped out rather than
+   swept, states the scratch clone prefix and the rule by which each
+   repository's path derives from it, and names every generated path
+   that reached a baseline or says none did.</li>
+</ol>
+<p>Amended during review round 2, and the amendment is the point of
+   the item rather than a relaxation of it. As written this asked for
+   "the absolute clone path used for each repository"; round 1
+   replaced the operator's absolute paths throughout this phase with
+   placeholders, because a published plan should not name one
+   account's workstation layout and a brief that does is not
+   re-executable. Twenty-three literal paths would have put four of
+   them back. What the item exists to prove is that no working
+   checkout was used, and the prefix plus the derivation proves it
+   for all 23 at once; item 6 is the independent evidence.
+6. No working checkout was mutated by the exclusion wave: for every
+   checkout under the operator's source tree,
+   <code>git -C &lt;clone&gt; status --short</code> prints nothing that the phase put
+   there, and no <code>tools/source-size-baseline</code> under that tree differs
+   from its committed content.
+7. The shared ryll clone is untouched: <code>git -C &lt;ryll&gt; status --short</code>
+   is empty and its <code>HEAD</code> is the same commit it was before step 5f.
+8. This plan's copy of <code>plan-push-audit-phase</code> is current and
+   matches the canonical wording. Runnable, and narrowed to that one
+   block for the reason survey item 6 gives -- a whole-file check
+   reports <code>plan-closeout-sections</code> on every plan that has filled in
+   its placeholders:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3 -I -c "
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>import sys; sys.path.insert(0, 'scripts')
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>from audit.text.shared_blocks import (
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    extract_shared_blocks, load_canonical_block, normalize_block)
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>name = 'plan-push-audit-phase'
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>d = 'templates/shared-blocks'
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>t = open('docs/plans/PLAN-size-ratchet.md', encoding='utf-8').read()
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>e = [b for b in extract_shared_blocks(t) if b[0] == name]
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>v, c = load_canonical_block(name, blocks_dir=d)
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>assert len(e) == 1, e
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>assert e[0][1] == v, (e[0][1], v)
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>assert normalize_block(e[0][2]) == normalize_block(c)
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>print(f'{name} is current at v{v}')
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>"
+</code></pre></div>
+<p>must print <code>plan-push-audit-phase is current at v4</code>. Run it from
+   the repository root. The one <code>sys.path</code> insertion is deliberate
+   and narrow -- the audit package has to be importable -- which is
+   not what <code>-I</code> is there to prevent: <code>-I</code> keeps the <em>implicit</em>
+   entries out, so a module beside the script or in the working
+   directory cannot shadow the standard library.
+9. #477 carries the six other plan files with a stale copy and the
+   design question a criterion for plan files has to answer. It was
+   filed on 2026-11-29 while planning, so this item is already met;
+   no step closes it, and the record says so rather than implying
+   the audit fixed it.
+10. Phase 4's Execution row reads <code>Complete</code> with <code>3743700 (#468)</code>.
+11. This phase's row and the plan's <code>docs/plans/index.md</code> row follow
+    decision 7, and this row carries no <code>Merged</code> cell unless the
+    audit found something.
+12. <code>Bugs fixed during this work</code> is filled from this plan's landings
+    or states that none were recorded. It no longer reads <code>...</code>.
+13. Each of the runbook's ten management-session checklist items has
+    either a verdict or a stated reason for being void.
+14. <code>pre-commit run --all-files</code> passes on the branch.
+15. No issue was filed, closed, commented on or edited by a step, the
+    consistency audit was not dispatched, <code>docs/audits/compliance.md</code>
+    and <code>REVIEWS.md</code> were not regenerated, and nothing was pushed to
+    shakenfist/ryll.</p>
+<h4 id="execution-notes_2">Execution notes<a class="headerlink" href="#execution-notes_2" title="Permanent link">&para;</a></h4>
+<p>Executed on 2026-11-29 (AEDT) from <code>9900343</code>. Steps ran as the step
+plan set them: wave 1 inline first, then 5b to 5g in parallel as
+read-only readers, then this record. No step wrote outside this
+worktree, none filed, closed or commented on an issue, none
+dispatched the consistency audit, and nothing was pushed to
+shakenfist/ryll -- its clone's <code>HEAD</code> read <code>cc7c7f6</code> before and
+after and its working tree stayed clean, which the ryll reader
+recorded at both ends.</p>
+<p>Three gates were answered rather than assumed. Decision 1 (audit the
+ryll commits here rather than cite an audit that does not exist) and
+the filing of #477 were put to Mikal at planning time on 2026-11-29
+and both confirmed; he also declined a pull request to ryll saying
+the range was already audited, so ryll's phase 7 will read these
+commits again. At execution he confirmed decision 4, raising code
+quality and test review to opus, and the full 23-repository
+exclusion sweep, and authorised the push and the pull request.</p>
+<p><strong>Three factual premises in this phase's own briefs were wrong, and
+each is corrected at its source above rather than left standing.</strong>
+Recorded together because the pattern matters more than any one of
+them: all three were claims the planning session asserted without
+measuring, and each was caught by running the thing rather than
+reading it.</p>
+<ul>
+<li>The brief for wave 1 said the ranges touch no
+  <code>templates/shared-blocks/</code> file, so the version-bump question did
+  not arise. <code>dbcf540</code> changed two of them and bumped
+  <code>source-file-size</code> to v2, which is phase 2's entire purpose and
+  the most consequential single change in the plan. Had the brief
+  been followed as written, the audit would have recorded "no shared
+  block touched" for the range that bumped one -- and the miswritten
+  runbook command at <code>PUSH-AUDIT.md:154</code> would have made that easy
+  to believe.</li>
+<li>The brief for documentation review said prose in <code>docs/</code> wraps at
+  70 columns. No such rule is written down and the fleet does not
+  follow one: <code>bypass-actor-identity.md</code> has 37 lines over 70 and
+  <code>secret-handling.md</code> 22, against 9 and 7 for the two pages this
+  plan added. The reader was right to push back instead of filing
+  twenty-one findings.</li>
+<li>The brief for test review said the branch runs about 2,864 tests.
+  It runs 2,929 from the repository root, the branch's own planning
+  commit having added cases. The four spurious failures when the
+  suite is run from <code>scripts/</code> are as phase 4 recorded them.</li>
+</ul>
+<p>One departure from the step plan's letter: step 5f was briefed to
+read the shared ryll clone through <code>git -C</code> rather than to take a
+worktree of it, which is what "read-only" in that row required in
+practice, since a worktree write to a clone another session is using
+is exactly the risk the row was guarding against.</p>
+<p><strong>Review round 1</strong>, 2026-11-29: one <code>fix</code>, five <code>document</code> and four
+<code>consider</code>, and every item was taken. That is unusual for a round
+and it is the right reading here, because the deliverable of this
+phase <em>is</em> a record: an item saying the record is inaccurate is a
+defect in the deliverable rather than an optional improvement.</p>
+<p>Two of them changed what the record says rather than how it says
+it. The <code>fix</code> was that wave 1 named <code>5fd3d69</code> as its base while the
+whole-tree checks demonstrably ran later, at <code>9900343</code> -- the test
+count proves it, since the branch's own planning commit added the
+cases that take the suite to 2,929. And a <code>consider</code> established
+that finding 1's target is a fenced draft rather than a live
+embedded copy, which retired the record's only "material" finding
+and sent the audit back to measure what it had asserted: 141
+markers in the tree, exactly one of them fenced, which is the one
+the first reading tripped over. The same round found that the
+exclusion wave's record did not meet the phase's own definition of
+done -- it summarised where items 5 and 6 ask for names, clone paths
+and evidence -- so the 23 repositories are now listed individually.</p>
+<p>Two figures in the record went stale while the audit ran, both
+corrected: <code>review-coverage</code> now passes at 255 of 258 rather than
+failing at 236, because <code>prune-reviews</code> and a mark import landed on
+<code>main</code> mid-audit, and <code>plan-phase-references</code> now fails on two
+specification pages that unrelated work added citations to earlier
+the same day. Neither page is in any audited range. A record of a
+moving tree has to say when it was read, which is the same lesson
+the <code>fix</code> taught.</p>
+<p><strong>Review round 2</strong>, 2026-11-29: three <code>fix</code>, one <code>document</code>, five
+<code>consider</code> and two <code>none</code>; all nine actionable items taken. The
+<code>fix</code> count rose from one, and the reason it rose is worth naming,
+because it is not the plan's work going backwards. All three were in
+text round 1 wrote or failed to update, and two were arithmetic this
+record had propagated rather than checked: eleven zeros against a
+table of ten, and eleven mutants against a list of eight. Both are
+now stated beside the count that checks them, and the mutants are
+enumerated one per line -- ten distinct mutations, with the
+management session's own re-run of the lane mutant being an eleventh
+run rather than an eleventh mutation.</p>
+<p>The third was round 1's own correction left half-applied, which is
+the failure mode the review skill calls incomplete generalisation.
+Finding 1's reading was corrected in the findings list and the Code
+quality section kept the retracted conclusion verbatim -- "the drift
+is material" -- so a reader arriving at the wave verdicts first got
+the wrong answer, and the action it implies is the one finding 1 says
+would destroy the record of what that phase delivered. Fixed, and
+then fixed structurally: the numbered findings list is now the single
+source of truth for a verdict and the wave sections cite it. A
+verdict can be duplicated across four sections or it can be corrected
+once; it cannot be both, and this record tried.</p>
+<p>One item resolved a tension round 1 created. Definition of done item
+5 asked for twenty-three absolute clone paths, and round 1 removed
+the operator's absolute paths from this phase on the grounds that a
+published brief should not name one account's layout. Item 5 is
+amended to ask for the prefix and the derivation, which proves the
+same thing -- that no working checkout was used -- for all 23 at
+once, with item 6 as the independent evidence.</p>
+<p><strong>Review round 3</strong>, 2026-11-29: no <code>fix</code>, three <code>document</code>, five
+<code>consider</code> and one <code>none</code>. The loop is closed on the exit rule --
+<code>fix</code> went one, three, none -- and the record lands here. All three
+<code>document</code> items were taken, because in a phase whose deliverable is
+a record an inaccurate record is a defect in the deliverable, and
+two of the five <code>consider</code>s with them.</p>
+<p>The round's best item is the one that says round 2's own fix was
+applied to one place out of four. Round 2 claimed "the numbered
+findings list is now the single source of truth for a verdict and
+the wave sections cite it"; that was true of the code quality
+section, which is the one where the half-applied correction had
+bitten, and three other wave sections went on restating verdicts
+with no finding number. The same shape, one round later, in the fix
+for that shape. All four now cite their findings, and sweeping for
+the class rather than the reported instances turned up a fifth the
+review had not named: the documentation review still carried the
+<code>plan-phase-references</code> verdict that wave 1 had already corrected.</p>
+<p>Two items improved a finding's prescribed fix rather than its
+verdict, which is a distinction worth recording because the verdicts
+survived all three rounds unchanged. Finding 1 asked for the fence to
+be annotated and the fence is already annotated for a human reader,
+two lines above the marker, so the item is correct-in-the-tree and
+wholly #477's work -- the findings pull request should not open a
+<code>Complete</code> plan to add a note it already carries. And finding 2's
+"nothing checks that it parses as YAML" named an assertion no test
+here can make: <code>AGENTS.md:163</code> holds these scripts to the standard
+library plus <code>git</code> and <code>gh</code>, and nothing under <code>scripts/</code> imports a
+YAML parser, so what a test can pin is the <code>run:</code> line against
+<code>RATCHET_INVOCATION_RE</code>, read with the scanners in
+<code>scripts/audit/text/</code>.</p>
+<p>The last two closed the deferrals' limbo. The
+<code>PUSH-AUDIT.md:154</code> pathspec bug is now carried by the findings pull
+request rather than awaiting an answer: the push-audit rule that a
+pre-existing problem is an issue rather than a finding is about not
+growing an audit into unrelated repair work, and a two-argument
+reorder in the runbook this phase executed is not that. It needed a
+carrier, not a decision, so the question put in the round 1 report
+is withdrawn. The ryll re-sync still needs Mikal's yes, because
+filing into another repository is genuinely his -- but it now names
+<code>template-resync</code> as its owner, since that is the only mechanism
+that will ever raise it and it is the audit's one concrete
+token-exposure finding.</p>
+<h4 id="back-brief_2">Back brief<a class="headerlink" href="#back-brief_2" title="Permanent link">&para;</a></h4>
+<p>Two of the three gates below were put to Mikal at planning time, on
+2026-11-29, and answered; they are kept because the reasoning is
+the record of why the phase is shaped this way, and an implementing
+session should not re-ask them. Before executing, back brief him on
+the understanding above and on gate 3, which is still open:</p>
+<ol>
+<li><strong>Decision 1, the ryll commits.</strong> The section says to cite the
+   pilot's own push audit; there is none, and the one that will cover
+   those commits is phase 7 of another plan in another repository,
+   <code>Not started</code> and blocked on that plan's phase 5. The plan's
+   answer is to audit them here with ryll's own runbook, read-only.
+   The alternative is to cite the forthcoming audit and accept that
+   this plan's completeness waits on unrelated ryll work. This is
+   the decision most open to argument and it should be his.
+   <strong>Answered 2026-11-29: audit them here.</strong> He also declined the
+   third option, a pull request to ryll saying the range is already
+   audited, so ryll's phase 7 will read these commits again and
+   nothing in this plan tells it not to.</li>
+<li><strong>Filing the shared-block issue.</strong> Survey item 6 found seven of
+   this repository's thirteen copies of <code>plan-push-audit-phase</code>
+   stale and no criterion that would notice. Filing an issue is an
+   outward action on the tracker, so it waits for his yes; the
+   re-sync of this plan's own copy is in the planning commit either
+   way. <strong>Answered 2026-11-29: file it.</strong> Filed as #477, which also
+   carries the design question a criterion has to answer first.</li>
+<li><strong>Decision 4, raising two readers to opus.</strong> The runbook sets
+   sonnet for code quality and test review. This range is three
+   merges and 6,599 insertions, so the plan raises both, which costs
+   more than the runbook's settings would. Say so plainly rather
+   than spending it quietly.</li>
+</ol>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>
 <!-- shared-block: subagent-execution-model v1 -->
@@ -17546,15 +19664,115 @@ chosen to defer to here, so that we do not forget them.</p>
   The defence is that the baseline diff is reviewed; refusing to
   raise an entry without <code>--force</code> would make it checked rather than
   stated. Deferred as a behaviour change of its own.</li>
+<li><strong>Teach <code>plan-push-audit-phase</code> what to do when the cited audit
+  does not exist.</strong> The block says a phase landing in another
+  repository is audited as part of the pull request that lands it and
+  that the plan then cites that audit. Phase 5 found that presumption
+  false for the ryll pilot and departed from the block, with Mikal's
+  agreement, by auditing the range itself with ryll's own runbook.
+  That is the reusable answer and it is currently written down only
+  here, so the next plan with a cross-repository phase re-derives it.
+  Propose a v5 clause saying so. Bumping the block marks every
+  repository carrying v4 non-compliant on the next scheduled run, so
+  it is a decision rather than a side effect -- and seven of this
+  repository's own copies are still at v3, which #477 covers.</li>
+<li><strong>Fix the <code>PUSH-AUDIT.md:154</code> pathspec bug in the findings pull
+  request.</strong> <code>--name-only</code> sits after <code>--</code>, so git reads it as a path
+  and the shared-block check prints a full diff instead of a list of
+  names; <code>:174</code> has the correct order. It predates this plan, which
+  is why it is not a finding against it, but it is a two-argument
+  reorder in the runbook this phase executed and it is how the phase
+  5 audit nearly recorded "no shared block touched" for the one range
+  that bumped a block. Carried by the findings pull request rather
+  than filed as an issue: it needed a carrier, not a decision.</li>
+<li><strong>Re-sync ryll's ratchet CI job.</strong> ryll's job predates the
+  hardening phase 4 put in the shipped template: it has no
+  <code>persist-credentials: false</code> and no job-level <code>permissions:</code>, so it
+  inherits <code>pull-requests: write</code> and <code>issues: write</code> and keeps a
+  token in the checkout's git config while running the script from
+  that checkout. No audit run will ever report it, because the
+  criterion compares only the script and ryll's is byte-identical,
+  so nothing surfaces this except a deliberate <code>template-resync</code>.
+  The same pass should decide ryll's <code>merge_group</code> exclusion, which
+  with a skipped job counted as success leaves the ratchet running in
+  neither the merge tier nor a fork pull request; the shipped
+  template carries no such exclusion.</li>
 </ul>
+<p><strong>Status: not filed in ryll, and awaiting approval to be. Owner:
+  <code>template-resync</code>.</strong> Filing into another repository is an outward
+  action, decision 6 keeps every step of this phase from taking one,
+  and the management session put it to Mikal in the round 1 report.
+  This is the one item where waiting on an answer is right rather
+  than a limbo, because the action itself needs his approval -- but
+  the owner is named either way, so it is a commitment rather than a
+  note. <code>template-resync</code> is the mechanism that re-syncs a drifted
+  adopter, and it is the only thing that will ever raise this: the
+  criterion compares the script alone, and ryll's is byte-identical,
+  so no scheduled run can surface it. It is also the audit's one
+  concrete token-exposure finding, which is why it is not left to be
+  noticed.</p>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development
 that we fixed. You should also scan the project's issue tracker,
 where one exists, for directly related issues that we should
 either resolve as part of this master plan or at least be aware of
 while planning it.</p>
-<p>...</p>
-<h3 id="back-brief_1">Back brief<a class="headerlink" href="#back-brief_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>A CI-lane test that would have passed a repository with its
+  ratchet job deleted.</strong> The first version of <code>source-size-ratchet</code>
+  answered "does CI reach the ratchet" with the loose
+  <code>PRE_COMMIT_RUN_RE</code>, which matches <code>pre-commit run &lt;any hook&gt;</code>.
+  ryll runs <code>pre-commit run skillsaw --all-files</code>, so ryll would
+  have passed on the strength of a job that lints something else.
+  Found in the first review round of #468 and fixed with the narrow
+  <code>PRE_COMMIT_RUN_ALL_RE</code>, pinned by
+  <code>test_ryll_shaped_ci_without_its_ratchet_job_fails</code>; the push
+  audit reproduced the mutation and the revert fails six cases.</li>
+<li><strong>A misplaced <code>unittest.main()</code> block, swept as a class rather
+  than as an instance.</strong> <code>scripts/tests/test_ci_workflows.py</code>
+  defined three classes after its <code>if __name__ == '__main__'</code>
+  block, so they never ran under direct invocation. This was the
+  second occurrence of #413, so both files were fixed and
+  <code>SuiteLocationTest.test_no_suite_defines_a_class_after_its_main_block</code>
+  added to stop a third.</li>
+<li><strong>A specification that named the wrong flag for adoption.</strong> The
+  <code>source-size-ratchet</code> page told an adopter to write the baseline
+  with <code>--update</code>, which from a missing baseline reads an empty
+  mapping and writes nothing. Corrected to <code>--init</code> in review, and
+  re-confirmed by the push audit against the script's own
+  no-baseline message.</li>
+<li><strong>An invented rationale in the CI job template.</strong> The first draft
+  of <code>ci-job.yaml</code> justified a <code>merge_group</code> exclusion as the tier
+  "where the pull request has already been checked", which is not
+  ryll's reason and is false in general. The clause and its
+  rationale were dropped, which is why the shipped template is
+  stricter than the pilot job it was modelled on.</li>
+<li><strong>A truncated error message quoted into this plan.</strong> Phase 4's
+  measured report described every ratchet failure as reading two
+  clauses; the real message has three, and the third was false for
+  this repository. Corrected in review round 1.</li>
+<li>
+<h1 id="460-the-prediction-that-the-actionlint-exclusion-would-need-an">460, the prediction that the actionlint exclusion would need an<a class="headerlink" href="#460-the-prediction-that-the-actionlint-exclusion-would-need-an" title="Permanent link">&para;</a></h1>
+<code>exclude:</code> entry, was closed by #468 -- the lookahead needed the
+  change, not the exclude list.</li>
+</ul>
+<p>Known and deliberately not fixed: #436, an lstat/open race in the
+template script. Because the criterion now compares the script byte
+for byte, a fix has to re-sync three adopters in the same change.
+The push audit found two further races of the same class in the
+same script, outside #436's scope, which the findings pull request
+carries -- <strong>and they inherit the same constraint</strong>, which is worth
+stating where they are handed over rather than only here. Findings 5
+and 6 are both in
+<code>templates/source-size-ratchet/source-size-ratchet.py</code>, and
+<code>source-size-ratchet</code> fails an adopter whose copy differs by a byte,
+so the findings pull request cannot touch the template without
+re-syncing this repository's own <code>tools/</code> copy, instar and ryll in
+the same change. Otherwise the next scheduled run files an issue
+against three adopters for drift the fix itself introduced. Either
+bundle the three copies or fold the two races into #436's change,
+and decide which rather than discovering it on the next run.</p>
+<h3 id="back-brief_3">Back brief<a class="headerlink" href="#back-brief_3" title="Permanent link">&para;</a></h3>
 <p>Before executing any step of this plan, please back brief the
 operator as to your understanding of the plan and how the work you
 intend to do aligns with that plan.</p>

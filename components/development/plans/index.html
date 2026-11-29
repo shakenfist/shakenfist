@@ -3027,6 +3027,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../audits/rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../audits/rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3119,6 +3147,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audits/source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -15074,7 +15130,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-10</td>
 <td><a href="/components/development/plans/PLAN-size-ratchet/">Source size ratchet</a></td>
-<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md. Phases 1 and 2 complete. The ryll pilot (phase 3) landed as ryll #746 with <code>too-many-lines-threshold = 200</code>, thirteen <code>#[expect]</code>s and no <code>#[allow]</code>s, and took over shakenfist/ryll PLAN-app-split.md phase 6, since the split it waited on had landed; phases 4 and 5 remain</td>
+<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md. Phases 1 to 4 complete; the ratchet applies to 23 repositories and fails 20, the function-length lint to 6 and fails 5. Phase 5, the push audit, ran on 2026-11-29 and raised eight findings, none critical or high. The plan stays In progress until the findings pull request lands, which carries phase 5's Merged cell and closes both rows</td>
 <td>In progress</td>
 </tr>
 <tr>
@@ -15092,7 +15148,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-11-18</td>
 <td><a href="/components/development/plans/PLAN-protect-development-main/">Protect development main</a></td>
-<td>Answer #393: put a pull-request rule and required checks on this repository's <code>main</code>, which eight adopters' <code>prune-reviews</code> jobs execute unpinned, as <code>actions</code>' already has. First make every required check report on review-only pull requests, move the <code>prune-reviews</code> and weekly compliance-page pushes onto the review-marks App, then apply the ruleset by hand and add <code>development</code> to <code>moving-ref-source-protection</code></td>
+<td>Answer #393: put a pull-request rule and required checks on this repository's <code>main</code>, which eight adopters' <code>prune-reviews</code> jobs execute unpinned, as <code>actions</code>' already has. First make every required check report on review-only pull requests, move the <code>prune-reviews</code> and weekly compliance-page pushes onto the review-marks App, then apply the ruleset by hand and add <code>development</code> to <code>moving-ref-source-protection</code>. Phases 1 and 2 (complete) landed together as #424: a path-filter job so every required check reports on a review-only pull request, and both of this repository's writers to <code>main</code> moved onto the review-marks App. Phase 3 (complete) applied ruleset 21132499 in one PUT -- a <code>pull_request</code> rule at zero approvals and a <code>required_status_checks</code> rule naming <code>CI paths</code>, <code>Lint and test</code>, <code>Audit smoke run</code> and <code>gitleaks</code>, with the App as the only bypass actor -- and proved it four ways, including a direct push refused with GH013 and a review-mark push recorded as a bypass; it also found that <code>main</code>'s merge gate now depends on the contended ephemeral runner pool, because <code>gitleaks</code> is the one required context that cannot run on a static runner (#461). Phase 4 (in progress) adds the table entry that makes the audit measure this branch, having measured first that the criterion passes once it is there, and splits the moving-ref tests into their own module because <code>test_github_config.py</code> sits exactly on its size-ratchet baseline; it also withdraws phase 3's claim that the daily configuration export could measure the bypass list, which #469 disproved</td>
 <td>In progress</td>
 </tr>
 <tr>

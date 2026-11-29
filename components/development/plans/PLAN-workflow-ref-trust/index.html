@@ -3027,6 +3027,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../audits/rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../audits/rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3119,6 +3147,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../audits/source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -16223,6 +16279,13 @@ cannot be narrowed to a path.</p>
   specification, phase 5 states it rather than implying the bypass
   is bounded by this phase alone, and narrowing the
   runner-controller App is Future work.</p>
+<p><strong>Closed on 2026-11-29</strong>, after this phase was written. 33fl's
+  <code>PLAN-k3s-ci-runners.md</code> phase 5 made the runner scale set
+  organisation-scoped and the App's <code>administration: write</code> therefore
+  unnecessary, so the chain described above no longer exists. The
+  reasoning is kept as written because it is why 2a was accepted at
+  the time; <code>docs/audits/bypass-actor-identity.md</code> carries the
+  current state and the check that it has not come back.</p>
 <p><strong>Definition of done.</strong></p>
 <ul>
 <li><code>repos/shakenfist/actions/rules/branches/main</code> returns a
@@ -18416,13 +18479,15 @@ intend to do aligns with that plan.</p>
   <code>GITLAB_TESTDATA_TOKEN</code>; in the other two, the run must get past
   its token-using steps. Read the step log when one happens, and
   record it here.</li>
-<li>Narrow <code>shakenfist-k3s-ci-arc</code>'s <code>administration: write</code> on
-  hunkydory to the runner registration it needs. Installing the
-  review-marks App on <code>actions</code> in 2a extended that accepted
-  residual to the fleet's moving-ref source, so the chain now ends
-  in a bypass of <code>actions</code>' own ruleset. The residual is recorded
-  in <code>docs/audits/bypass-actor-identity.md</code> and in phase 2's risk
-  list; narrowing it is the fix, and it is outside this plan.</li>
+<li><strong>Done, 2026-11-29.</strong> Narrow <code>shakenfist-k3s-ci-arc</code>'s
+  <code>administration: write</code> on hunkydory to the runner registration it
+  needs. Installing the review-marks App on <code>actions</code> in 2a extended
+  that accepted residual to the fleet's moving-ref source, so the
+  chain ended in a bypass of <code>actions</code>' own ruleset. 33fl's
+  <code>PLAN-k3s-ci-runners.md</code> phase 5 widened the scale set to the
+  organisation, which made the permission unnecessary, and it was
+  dropped the next day. <code>docs/audits/bypass-actor-identity.md</code> now
+  carries the check that it has not come back.</li>
 <li><code>actions</code> exports no <code>.github/exported-config/</code>, so a ruleset
   change there is captured nowhere in the repository it applies to,
   and <code>merge-queue-config.md</code>'s closing instruction to trigger
@@ -18494,15 +18559,21 @@ intend to do aligns with that plan.</p>
   expected output.</p>
 </li>
 <li>
-<h1 id="393-development-is-a-moving-ref-source-nothing-protects-the">393: <code>development</code> is a moving-ref source nothing protects. The<a class="headerlink" href="#393-development-is-a-moving-ref-source-nothing-protects-the" title="Permanent link">&para;</a></h1>
-<p><code>prune-reviews</code> job of all eight adopters clones this repository
-  unpinned and <code>exec</code>s <code>scripts/review-tracking.py</code> out of that
-  clone, so its default branch runs in eight repositories' jobs,
-  and its <code>main</code> carries only <code>deletion</code> and <code>non_fast_forward</code>.
-  The criterion ships measuring <code>actions</code> alone and declares the
-  gap, because adding <code>development</code> to the table before its ruleset
-  exists would file a failing issue no code change could close.
-  Raised by the automated review of #392.</p>
+<p><strong>Done, 2026-11-29.</strong> #393: <code>development</code> was a moving-ref source
+  nothing protected. The <code>prune-reviews</code> job of all eight adopters
+  clones this repository unpinned and <code>exec</code>s
+  <code>scripts/review-tracking.py</code> out of that clone, so its default
+  branch runs in eight repositories' jobs, and its <code>main</code> carried
+  only <code>deletion</code> and <code>non_fast_forward</code>. The criterion shipped
+  measuring <code>actions</code> alone and declared the gap, because adding
+  <code>development</code> to the table before its ruleset existed would have
+  filed a failing issue no code change could close. Raised by the
+  automated review of #392. <code>PLAN-protect-development-main.md</code>
+  answered it: its phase 3 applied the ruleset, so <code>main</code> now also
+  carries <code>pull_request</code> and <code>required_status_checks</code> rules, and its
+  phase 4 added the table entry, so the criterion measures this
+  repository as well as <code>actions</code>. The issue itself was closed earlier,
+  by the pull request that landed that plan's first two phases.</p>
 </li>
 </ul>
 <p>Related issues, as of writing:</p>

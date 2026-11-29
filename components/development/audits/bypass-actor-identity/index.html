@@ -3126,6 +3126,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3218,6 +3246,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -15153,8 +15209,8 @@ type, a policy list that is not a list, a <code>total_count</code> past the page
 -- is likewise a check error rather than a failure: it says the audit
 could not ask, not that the configuration is wrong.</p>
 <h3 id="required-but-confirmed-by-a-reviewer">Required, but confirmed by a reviewer<a class="headerlink" href="#required-but-confirmed-by-a-reviewer" title="Permanent link">&para;</a></h3>
-<p>Two properties cannot be measured with the audit's read-only token, and
-are confirmed by a reviewer instead.</p>
+<p>Some properties cannot be measured with the audit's read-only token,
+and are confirmed by a reviewer instead.</p>
 <p><strong>Every bypass actor on a default-branch ruleset is an identity only
 reviewed code can use.</strong> The read token cannot see <code>bypass_actors</code>, so a
 reviewer reads each ruleset's bypass list (with a token that can edit
@@ -15242,24 +15298,53 @@ all three levels, and the workflow's mint-when-present guard would run
 just as quietly with a key any branch could read, which would defeat the
 whole arrangement. The read token cannot list secrets, so a reviewer
 confirms the key is held only in the environment.</p>
-<p><strong>One accepted residual, on hunkydory.</strong> The runner-controller App
-<code>shakenfist-k3s-ci-arc</code> holds <code>administration: write</code> on hunkydory,
-which edits rulesets and environments there. Whoever holds that App's
-key could widen hunkydory's <code>review-marks</code> deployment branch policy, read
+<p><strong>The hunkydory residual is closed, and is what a reviewer now checks
+for.</strong> The runner-controller App <code>shakenfist-k3s-ci-arc</code> held
+<code>administration: write</code> on hunkydory from 2026-10-16 until 2026-11-29,
+which edits rulesets and environments there. Whoever held that App's key
+could widen hunkydory's <code>review-marks</code> deployment branch policy, read
 the review-marks key from a branch workflow, and mint push tokens for
-every repository the review-marks App is installed on. The residual
-stands until the runner-controller App's permission is narrowed to the
-runner registration it actually needs; until then a reviewer accepts it
-knowingly rather than the audit reporting it clean.</p>
-<p>Since 2026-11-11 that residual reaches further than the product
-repositories. <code>PLAN-workflow-ref-trust.md</code> step 2a installed the
-review-marks App on <code>shakenfist/actions</code>, which serves the fleet's
-composite actions and reusable workflows at <code>@main</code>, so the same chain
-now ends in a push to the repository whose code runs inside every other
-repository's jobs -- and in a bypass of the pull-request ruleset that
-step created. Nothing about the chain changed; what changed is what sits
-at the end of it. A reviewer accepting the residual should know that is
-the reach.</p>
+every repository the review-marks App is installed on -- and from
+2026-11-11, when <code>PLAN-workflow-ref-trust.md</code> step 2a installed the
+review-marks App on <code>shakenfist/actions</code>, that set included the
+repository whose composite actions and reusable workflows run inside
+every other repository's jobs at <code>@main</code>, so the chain ended in a bypass
+of the pull-request ruleset that step created.</p>
+<p>33fl's <code>PLAN-k3s-ci-runners.md</code> phase 5 removed it. The scale set was
+widened from hunkydory to the whole organisation on 2026-11-28, which
+registers runners through <code>organization_self_hosted_runners: write</code>;
+GitHub requires <code>administration</code> only at repository scope, so the
+permission became unnecessary and was dropped the next day. (Dates
+here are AEDT.) Read back on 2026-11-29 with the operator's
+organisation-owner credential, the organisation has two App
+installations: <code>shakenfist-k3s-ci-arc</code> with <code>{"metadata": "read",
+"organization_self_hosted_runners": "write"}</code> and
+<code>shakenfist-review-marks</code> with <code>{"contents": "write", "metadata":
+"read"}</code>, and nothing else. The closure holds only while that scale set
+stays organisation-scoped: registering runners per repository needs
+<code>administration</code> again, so narrowing the scale set back would reopen
+the chain.</p>
+<p>What a reviewer confirms is therefore no longer an acceptance but a
+check that it has not come back. Like the bypass list above, the read
+needs the operator's organisation-owner credential; the audit's
+read-only token and a repository-admin token are both refused:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>api<span class="w"> </span>--paginate<span class="w"> </span>orgs/shakenfist/installations<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span>--jq<span class="w"> </span><span class="s1">'.installations[] | {app: .app_slug, permissions}'</span>
+</code></pre></div>
+<p><code>administration</code> at any level, <code>read</code> included, held by any App in
+that listing is a finding -- not only by <code>shakenfist-k3s-ci-arc</code>: the
+property that matters is that no automation identity whose key lives
+outside GitHub can edit a repository's rulesets or environments, not
+that this particular App does not. Silence about <code>administration</code>
+means something only when the listing answered and names
+<code>shakenfist-review-marks</code>, which everything on this page assumes is
+installed. An empty result, a 403 or a 404 is a read that did not
+happen, not a pass, in the same way as an unanswered environment
+listing is a check error above.</p>
+<p>The installation listing covers Apps. Automation accounts holding a
+role, and so a personal access token with that role's reach, are the
+other half of the same property, and are the role check in the
+admin-role paragraph above.</p>
 <p>On <code>shakenfist/development</code> the key is read by a second job. The
 <code>push-docs</code> job of <code>consistency-audit.yml</code> mints a token from it to
 land the regenerated <code>docs/audits/compliance.md</code> on <code>main</code>, because a
@@ -15276,21 +15361,21 @@ run of <code>main</code> can read the key.</p>
 <p>No template -- this is a one-time ruleset and environment configuration
 change.</p>
 <p>To inspect the current configuration:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span>--jq<span class="w"> </span><span class="s1">'{deployment_branch_policy}'</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks/deployment-branch-policies<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span>--jq<span class="w"> </span><span class="s1">'.branch_policies[] | {name, type}'</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span>--jq<span class="w"> </span><span class="s1">'.bypass_actors'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span>--jq<span class="w"> </span><span class="s1">'{deployment_branch_policy}'</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks/deployment-branch-policies<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span>--jq<span class="w"> </span><span class="s1">'.branch_policies[] | {name, type}'</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span>--jq<span class="w"> </span><span class="s1">'.bypass_actors'</span>
 </code></pre></div>
 <p>To create or repair the environment from the CLI, with the
 default-branch policy (the default branch is <code>develop</code> everywhere except
 <code>actions</code> and <code>development</code>, where it is <code>main</code>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks<span class="w"> </span>--input<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'EOF'</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="s">{"deployment_branch_policy": {"protected_branches": false,</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="s">                              "custom_branch_policies": true}}</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="s">EOF</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks/deployment-branch-policies<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s1">'&lt;default branch&gt;'</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">type</span><span class="o">=</span>branch
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks<span class="w"> </span>--input<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'EOF'</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="s">{"deployment_branch_policy": {"protected_branches": false,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="s">                              "custom_branch_policies": true}}</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="s">EOF</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/environments/review-marks/deployment-branch-policies<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">name</span><span class="o">=</span><span class="s1">'&lt;default branch&gt;'</span><span class="w"> </span>-f<span class="w"> </span><span class="nv">type</span><span class="o">=</span>branch
 </code></pre></div>
 <p>A <code>PUT</code> replaces the environment's configuration rather than merging
 into it, so anything omitted from the body is cleared: an environment
@@ -15301,24 +15386,24 @@ hold a protection rule must carry it in the body too.</p>
 <p>Read both back afterwards. To add the review-marks App as a bypass
 actor, fetch the ruleset, append the App to <code>bypass_actors</code> preserving
 every other field, and PUT it back:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets<span class="w"> </span>--jq<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="s1">'.[] | select(.target == "branch") | {id, name}'</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># The guard is inside the transform rather than before it. GitHub</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># omits bypass_actors for a credential it does not show it to, so</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># appending to a field that is not there would drop every actor the</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># ruleset has. error() says so on stderr and exits non-zero, which a</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># check pasted in as a separate command would not. The map() drops</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># any existing entry for the App first, so running this twice leaves</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># one entry rather than two.</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="s1">'{name, target, enforcement, conditions, rules,</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="s1">      bypass_actors: (if has("bypass_actors")</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="s1">                      then [.bypass_actors[] | select(.actor_id != 5538020)]</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="s1">                           + [{actor_id: 5538020, actor_type: "Integration",</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="s1">                               bypass_mode: "always"}]</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="s1">                      else error("bypass_actors not visible to this credential: "</span>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="s1">                             + "use one that can edit the ruleset") end)}'</span><span class="w"> </span>&gt;<span class="w"> </span>/tmp/ruleset.json
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span>--input<span class="w"> </span>/tmp/ruleset.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets<span class="w"> </span>--jq<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="s1">'.[] | select(.target == "branch") | {id, name}'</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># The guard is inside the transform rather than before it. GitHub</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># omits bypass_actors for a credential it does not show it to, so</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># appending to a field that is not there would drop every actor the</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># ruleset has. error() says so on stderr and exits non-zero, which a</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># check pasted in as a separate command would not. The map() drops</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="c1"># any existing entry for the App first, so running this twice leaves</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1"># one entry rather than two.</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="s1">'{name, target, enforcement, conditions, rules,</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="s1">      bypass_actors: (if has("bypass_actors")</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="s1">                      then [.bypass_actors[] | select(.actor_id != 5538020)]</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="s1">                           + [{actor_id: 5538020, actor_type: "Integration",</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="s1">                               bypass_mode: "always"}]</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="s1">                      else error("bypass_actors not visible to this credential: "</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="s1">                             + "use one that can edit the ruleset") end)}'</span><span class="w"> </span>&gt;<span class="w"> </span>/tmp/ruleset.json
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/&lt;repo&gt;/rulesets/&lt;id&gt;<span class="w"> </span>--input<span class="w"> </span>/tmp/ruleset.json
 </code></pre></div>
 <p>GitHub refuses an App that is not installed on the repository as a
 bypass actor, so a PUT that is rejected means the installation is

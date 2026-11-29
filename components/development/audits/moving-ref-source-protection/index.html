@@ -2401,17 +2401,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#known-gap" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Known gap
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#required-but-confirmed-by-a-reviewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3137,6 +3126,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3229,6 +3246,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -15028,17 +15073,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#known-gap" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Known gap
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#required-but-confirmed-by-a-reviewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15175,8 +15209,9 @@ empty. That is the shape an operator leaves behind by clearing the
 contexts instead of removing the rule: it satisfies "the rule is
 there" while requiring nothing, and a pull request merges as soon as
 it is opened. The finding names the checks that belong there -- <code>Check
-paths</code>, <code>Lint</code>, <code>Unit tests</code> and <code>gitleaks</code> -- so that the issue says
-what to put back.</p>
+paths</code>, <code>Lint</code>, <code>Unit tests</code> and <code>gitleaks</code> on <code>shakenfist/actions</code>,
+and <code>CI paths</code>, <code>Lint and test</code>, <code>Audit smoke run</code> and <code>gitleaks</code> on
+<code>shakenfist/development</code> -- so that the issue says what to put back.</p>
 <p>It also fails when some of those contexts are missing rather than all
 of them. An operator who deletes two of the four leaves a rule that
 still exists and a branch where every pull request still offers a
@@ -15186,7 +15221,7 @@ tells an operator to restore: holding the expected contexts and
 declining to compare against them would be trusting them exactly as
 far as it is convenient.</p>
 <p>What is <em>not</em> compared is those names against the workflow's job
-names. That needs <code>ci.yml</code> read out of another repository, which this
+names. That needs another repository's workflow files read, which this
 criterion does not do, so a context renamed in both the workflow and
 the ruleset leaves the table stale and this criterion reporting a
 finding until the table is updated. That is why the finding asks an
@@ -15199,34 +15234,32 @@ repository, and asks GitHub nothing. The table of moving-ref sources
 is <code>MOVING_REF_REPOS</code> on the check, keyed <code>org/name</code> -- an <code>actions</code>
 repository in somebody else's organisation is not this one -- and each
 entry carries that repository's own check-run names, so a repository
-joining the table brings its own rather than inheriting these four
-into a finding filed against it.</p>
-<p><code>not_applicable</code> here means "not in the table", which is not the same
-as "not a moving-ref source". The table is a decision about what is
-measured, and the gap below is the part of the definition it does not
-yet cover.</p>
-<h3 id="known-gap">Known gap<a class="headerlink" href="#known-gap" title="Permanent link">&para;</a></h3>
-<p><code>shakenfist/development</code> meets the definition at the top of this page
-and is not in the table. <code>templates/review-tracking/ci-prune-reviews.sh</code>
-clones it with <code>git clone https://github.com/shakenfist/development</code>
-and no ref pin, exports the result as <code>SHAKENFIST_DEVELOPMENT</code>, and
-<code>templates/review-tracking/review-tracking.sh</code> then <code>exec</code>s
+joining the table brings its own rather than inheriting another
+repository's into a finding filed against it.</p>
+<p>The table holds every moving-ref source the fleet has, so
+<code>not_applicable</code> here means "not a moving-ref source" as well as "not
+in the table". Two repositories are: <code>shakenfist/actions</code>, which
+serves the shared reusable workflows and composite actions at <code>@main</code>,
+and <code>shakenfist/development</code>, which
+<code>templates/review-tracking/ci-prune-reviews.sh</code> clones with <code>git clone
+https://github.com/shakenfist/development</code> and no ref pin, exporting
+the result as <code>SHAKENFIST_DEVELOPMENT</code> so that
+<code>templates/review-tracking/review-tracking.sh</code> can <code>exec</code>
 <code>scripts/review-tracking.py</code> out of that clone. That runs in the
 <code>prune-reviews</code> job of every adopted repository -- eight of them,
 listed in <code>templates/review-tracking/README.md</code> -- so whatever
 <code>development</code>'s default branch holds when one of those jobs starts
-executes inside it, which is the same exposure this criterion exists
-to measure on <code>actions</code>.</p>
-<p>It is a gap rather than an omission because closing it is a change to
-a second repository's settings, not to this check: <code>development</code>'s
-<code>main</code> carries only <code>deletion</code> and <code>non_fast_forward</code> rules today, so
-adding it to the table would report a fail and file an issue that no
-code change here could close. Requiring a pull request and status
-checks on <code>development</code> is the fix, and adding it to the table is what
-should follow; that order is
-<a href="https://github.com/shakenfist/development/issues/393">#393</a>. Until
-then the table under-reports, and says so here rather than reading as
-the complete set.</p>
+executes inside it.</p>
+<p>A repository that becomes a moving-ref source has to be added to the
+table, and adding it is part of making the repository shared rather
+than a tidying-up afterwards: from the first caller that reads it at a
+branch, its default branch is a gate for somebody else's jobs, and
+until it is in the table nothing reports whether that gate is shut.
+What that costs is a change to that repository's settings and not to
+this check -- a <code>pull_request</code> rule and a <code>required_status_checks</code>
+rule, as under <em>Template</em> below -- so a repository added to the table
+before its ruleset is configured reports a fail and files an issue
+that no code change here can close.</p>
 <p>Anything the audit could not ask is a check error rather than a
 verdict. That covers the branch-rules read and each ruleset read
 failing or answering something unparseable, a ruleset that reports no
@@ -15272,18 +15305,21 @@ approval count of one cannot be met by the author of the change. What
 the rule buys is that every change is visible as a pull request, with
 CI reported on it, before it lands. The fleet's other pull-request
 rulesets are configured the same way.</p>
-<p><strong>One accepted residual.</strong> The runner-controller App
-<code>shakenfist-k3s-ci-arc</code> holds <code>administration: write</code> on hunkydory,
-where the review-marks App's key is also held, so whoever holds the
-runner-controller App's key can widen hunkydory's <code>review-marks</code>
-deployment branch policy, read the review-marks key from a branch
-workflow, and mint push tokens for every repository that App is
-installed on -- <code>actions</code> among them since 2026-11-11. The chain ends
-in a bypass of the very ruleset this criterion measures. It is accepted
-knowingly rather than treated as a finding here, because narrowing
-another App's permission is its own piece of work;
-<a href="/components/development/audits/bypass-actor-identity/">bypass-actor-identity.md</a> records it as the
-residual it is.</p>
+<p><strong>The residual that bypassed this ruleset is closed.</strong> Until
+2026-11-29 the runner-controller App <code>shakenfist-k3s-ci-arc</code> held
+<code>administration: write</code> on hunkydory, where the review-marks App's key
+is also held, so whoever held the runner-controller App's key could
+widen hunkydory's <code>review-marks</code> deployment branch policy, read the
+review-marks key from a branch workflow, and mint push tokens for every
+repository that App was installed on -- <code>actions</code> among them since
+2026-11-11. The chain ended in a bypass of the very ruleset this
+criterion measures, and was accepted knowingly rather than treated as a
+finding here, because narrowing another App's permission was its own
+piece of work. 33fl's <code>PLAN-k3s-ci-runners.md</code> phase 5 did that work:
+the scale set is organisation-scoped since 2026-11-28 and the
+permission was dropped the next day.
+<a href="/components/development/audits/bypass-actor-identity/">bypass-actor-identity.md</a> carries the check
+that it has not come back, which is what a reviewer reads now.</p>
 <h2 id="template">Template<a class="headerlink" href="#template" title="Permanent link">&para;</a></h2>
 <p>No template -- this is a one-time ruleset configuration change.</p>
 <p>To read what is currently enforced:</p>
@@ -15301,7 +15337,8 @@ from the GET for a credential that cannot edit the ruleset, so a body
 built from such a read silently empties the list. The GET-then-PUT
 shape that guards against that is under <em>Template</em> in
 <a href="/components/development/audits/bypass-actor-identity/">bypass-actor-identity.md</a>; add these two
-entries to its <code>rules</code> array:</p>
+entries to its <code>rules</code> array, naming the contexts of the repository
+being protected:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pull_request"</span><span class="p">,</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w"> </span><span class="nt">"parameters"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required_approving_review_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">}}</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"required_status_checks"</span><span class="p">,</span>
@@ -15311,10 +15348,14 @@ entries to its <code>rules</code> array:</p>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">     </span><span class="p">{</span><span class="nt">"context"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Unit tests"</span><span class="p">,</span><span class="w"> </span><span class="nt">"integration_id"</span><span class="p">:</span><span class="w"> </span><span class="mi">15368</span><span class="p">},</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">     </span><span class="p">{</span><span class="nt">"context"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gitleaks"</span><span class="p">,</span><span class="w"> </span><span class="nt">"integration_id"</span><span class="p">:</span><span class="w"> </span><span class="mi">15368</span><span class="p">}]}}</span>
 </code></pre></div>
-<p><code>integration_id</code> 15368 is GitHub Actions; a context without it matches
-a check run of that name from any app. The contexts are job names from
-the repository's own <code>ci.yml</code>, so a repository joining
-<code>MOVING_REF_REPOS</code> brings its own.</p>
+<p>The contexts above are <code>shakenfist/actions</code>'; on
+<code>shakenfist/development</code> the same rule names <code>CI paths</code>, <code>Lint and
+test</code>, <code>Audit smoke run</code> and <code>gitleaks</code>. <code>integration_id</code> 15368 is
+GitHub Actions; a context without it matches a check run of that name
+from any app. The contexts are job names from the repository's own
+workflows -- <code>development</code>'s <code>gitleaks</code> is in <code>secret-scan.yml</code> rather
+than <code>ci.yml</code> -- so a repository joining <code>MOVING_REF_REPOS</code> brings its
+own.</p>
 <p>Before trusting the rule, open a throwaway pull request and confirm
 every required context resolves to success or skipped and that the
 merge button is offered. A required context that never reports wedges
@@ -15323,10 +15364,16 @@ ruleset. A job that skips satisfies its required check, so a path
 filter that skips a lane is not a problem; a job that never runs at all
 on the pull requests the repository actually sees is.</p>
 <p>A pull request opened by <code>GITHUB_TOKEN</code>, as the shared
-<code>export-repo-config</code> workflow does, starts no workflows: GitHub does
-not run them for events the built-in token causes. Its required checks
-therefore never report, and it cannot merge. Closing it and reopening
-it from a person's account starts CI.</p>
+<code>export-repo-config</code> workflow does, gets a CI run record that GitHub
+parks as <code>action_required</code> without running any job. Its required
+checks therefore report nothing, neither failing nor skipping, and it
+cannot merge. GitHub documents that it does not run workflows for
+events the built-in token causes; what is observed here is the run
+created and then withheld, which is not quite the same thing and has
+not been chased further. A person clears it by re-running the parked
+run from their own account, which runs the jobs and reports the
+checks; closing and reopening the pull request also works, by creating
+the events afresh, but is the longer route.</p>
 <h2 id="projects">Projects<a class="headerlink" href="#projects" title="Permanent link">&para;</a></h2>
 <p>Per-project compliance for this criterion is regenerated
 on every run of the consistency audit: see

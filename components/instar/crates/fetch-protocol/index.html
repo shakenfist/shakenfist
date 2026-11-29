@@ -3025,6 +3025,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/audits/rust-function-length-lint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Rust function length lint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/audits/rust-unwrap-lint/" class="md-nav__link">
         
   
@@ -3117,6 +3145,34 @@
     
   
     Audit: sfui vendored copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/audits/source-size-ratchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Source size ratchet
   
 
     
@@ -15717,11 +15773,17 @@ reply to its request by id rather than assuming order, and a reply for an id
 it did not ask for is an error. The first failure ends the client, because the socket
 cannot be resynchronised without knowing how many answers are outstanding.</p>
 <h3 id="fetcher-side">Fetcher side<a class="headerlink" href="#fetcher-side" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>instar-fetch &lt;socket-fd&gt; &lt;file-fd&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>instar-fetch [--confine=&lt;layers&gt;] &lt;socket-fd&gt; &lt;file-fd&gt;
 </code></pre></div>
-<p>Both arguments are descriptor numbers the parent has already opened. The
-fetcher takes no paths and opens nothing, so it can in principle be given no
-filesystem access at all. It is single-threaded, answers each read with
+<p><code>--confine</code> names what the fetcher applies to itself once it is running, as a
+comma-separated list of <code>landlock</code> and <code>seccomp</code>, or <code>none</code> when nothing is
+asked for; see Confinement under Lifecycle. An unknown name, an empty one,
+<code>none</code> alongside a layer, or the flag given twice is refused. Run without the
+flag, the fetcher applies nothing: choosing a policy is the privileged side's
+job, not a default the fetcher picks for itself.</p>
+<p>Both descriptors are numbers the parent has already opened. The fetcher takes
+no paths and opens nothing, so it can in principle be given no filesystem
+access at all. It is single-threaded, answers each read with
 <code>pread</code> on the file, and never panics on anything the peer sends: a malformed
 request is answered with a status, or noted on stderr. It exits 0 when the
 peer closes the socket and for <code>--help</code>, 2 for a usage error, and 1 for
@@ -15740,8 +15802,10 @@ deadline is what covers it, and no correct client can produce the shape,
 since the request header is fixed-size.</p>
 <h2 id="lifecycle">Lifecycle<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h2>
 <p>The fetcher is a child of the host process, started and stopped by it. The
-code is in the VMM's <code>fetch.rs</code>; a <code>RemoteSource</code> owns the child process and
-the <code>FetchClient</code> together, because they are one lifetime.</p>
+code is in the VMM's <code>fetch</code> module, with the probe of what the kernel can
+confine and the limits set before <code>exec</code> in <code>fetch/confine.rs</code>; a
+<code>RemoteSource</code> owns the child process and the <code>FetchClient</code> together, because
+they are one lifetime.</p>
 <p><strong>Spawning.</strong> The host resolves <code>instar-fetch</code> from the directory it loads its
 guest binaries from (<code>INSTAR_BIN_DIR</code>, then the executable's own directory,
 then <code>/usr/lib/instar/</code>). It opens the input read-only and refuses anything
@@ -15814,6 +15878,84 @@ naming the pid and the elapsed time.</p>
 through <code>main</code> rather than exiting underneath them. <code>instar info</code> does. A
 read-only operation that calls <code>exit</code> on an error path cannot be given a
 remote input until it stops.</p>
+<p><strong>Confinement.</strong> The fetcher is the half of the partition that is assumed
+hostile, so it is confined in two stages, by whichever side can do each part.</p>
+<p>The host probes the running kernel once, before it spawns anything, for two
+things: the Landlock ABI, and whether the kernel offers the seccomp action
+that kills a process. Neither question confines the host or opens a
+descriptor. It names what it found on the child's command line as
+<code>--confine=landlock,seccomp</code>, or <code>--confine=none</code> when the kernel offers
+neither, and the fetcher applies exactly the layers it was named. A layer that
+is named and cannot be applied is a non-zero exit before the init reply, so a
+layer is either not asked for or applied: the fetcher never runs with one
+quietly missing. The sandbox is not reported over the wire, which has no field
+for it; the host already knows the answer because it chose it.</p>
+<p><em>Between <code>fork</code> and <code>exec</code>, the host sets what only a parent can set.</em> The
+child's <code>RLIMIT_NPROC</code>, <code>RLIMIT_CORE</code> and <code>RLIMIT_NOFILE</code> are set to 0, 0 and
+8, hard limit and soft alike so the child cannot raise them, and
+<code>PR_SET_NO_NEW_PRIVS</code> is set, which is also what lets an unprivileged process
+install a seccomp filter on itself. These are <code>setrlimit</code> and <code>prctl</code> calls,
+so the closure stays free of allocation, locks and formatting. There is
+deliberately no file-size limit, because the fetcher's stderr is whatever the
+caller chose and a regular file under a zero limit kills the fetcher on its
+first diagnostic line. The child is not made undumpable either, because that
+would make <code>/proc/&lt;pid&gt;</code> of the child unreadable to its own parent, which is
+how the descriptor set above is asserted.</p>
+<p><em>After its setup and before its first read from the peer, the fetcher applies
+the rest to itself.</em> A Landlock ruleset that handles every filesystem access
+the running kernel's ABI knows and permits none goes on first, then a seccomp
+allowlist of the calls the serving loop was measured making, plus a named
+margin, that kills the process on anything else. The filter goes on last,
+because it denies the calls the filesystem step makes.</p>
+<p><strong>Why a filesystem denial cannot precede the <code>exec</code>.</strong> A ruleset that permits
+nothing, applied before the <code>exec</code>, denies the kernel's loader the fetcher
+binary itself, and the <code>exec</code> fails with <code>EACCES</code>; a seccomp filter installed
+there would deny the loader's own calls for the same reason. A policy that
+leaves the fetcher no path at all is therefore only reachable once the loader
+has finished, which means the fetcher applies it to itself. This costs it
+nothing it needs, because Landlock binds paths and not open files: the socket
+and the image arrive as descriptors, <code>pread</code> and <code>recv</code> on them keep working,
+and <code>open</code> of the very same image path fails.</p>
+<p><strong>What the syscall allowlist is.</strong> It is a hand-written filter with no
+dependency. It checks the architecture first, which is x86_64 only and a build
+error elsewhere, and kills the process on a mismatch. Eleven of the calls were
+measured by tracing the release binary serving real requests and misbehaving
+peers: <code>recvfrom</code>, <code>pread64</code>, <code>sendto</code>, <code>write</code>, <code>close</code>, <code>exit_group</code>, <code>brk</code>,
+<code>mmap</code>, <code>munmap</code>, <code>gettid</code> and <code>futex</code>. Seven of those appear on every run.
+<code>mmap</code> and <code>munmap</code> appear once the caller's environment lowers the size at
+which an allocation gets a mapping of its own, and <code>gettid</code> and <code>futex</code> on a
+panic, so each was provoked rather than waited for. <code>recvfrom</code> and <code>sendto</code>
+are what the C library issues for <code>recv</code> and <code>send</code> on this architecture.
+The margin is calls that were never seen and are allowed as insurance against
+another C library or allocator, kept in a separate list so a reader can tell
+the two kinds of entry apart; <code>src/fetch/src/confine.rs</code> gives the reason for
+each. Absent are <code>socket</code>, <code>socketpair</code>, <code>connect</code>, <code>bind</code>, <code>openat</code> and
+<code>tgkill</code>, among the rest. With every call that makes a descriptor denied, the
+<code>sendto</code> that is allowed can only name the socket the host passed. Without
+<code>tgkill</code>, an abort or a stack overflow reaches the host as <code>SIGSYS</code>, which is
+a less precise cause of death in return for the fetcher having no way to
+signal the process that spawned it; a panic still ends as a panic, with its
+own exit status. The allowlist is the file backend's own, so a backend with
+other needs brings a list of its own rather than widening this one.</p>
+<p><strong>A kernel that cannot provide a layer.</strong> The run proceeds without that layer
+and says so only under <code>--verbose</code>; a default run writes nothing to stderr.
+Under <code>--verbose</code> the host prints one line per layer after the init exchange:
+either that the kernel provides it and the fetcher has applied it (<code>has left
+itself no reachable path</code>, <code>has left itself only the syscalls it serves
+with</code>), or that the kernel cannot and the fetcher runs without it (<code>runs
+without a filesystem policy</code>, <code>runs without a syscall policy</code>).</p>
+<p><strong>What a signal exit tells the operator.</strong> The reap reads the status it used
+to discard. A fetcher that exited by itself, with any status, is reported as
+nothing, since a failure it knew about already reached the user as a sentence
+the host wrote from a <code>Status</code>. A fetcher killed by a signal is reported
+whatever verbosity was asked for, naming the signal and saying the input was
+not read to the end: the protocol carries nothing for that case, so the signal
+is the only account anyone has, and a diagnosis printed only on a second run
+with another flag is one nobody gets. <code>SIGSYS</code> has its own sentence. It means
+the fetcher made a system call its sandbox does not allow, which is a bug in
+instar and not a fault in the input or in how it was invoked. The fetcher
+inherits the caller's environment, so a library preloaded with <code>LD_PRELOAD</code>
+that makes calls outside the list produces the same signal.</p>
 <p><strong>Behind the VMM's backing store.</strong> A store reading through a client answers
 <code>read_at</code> with the client's own <code>read_at</code>, adding no bounds logic of its own.
 It refuses a write, naming the input as read-only. A flush succeeds: a guest's
@@ -15829,10 +15971,19 @@ buffered that a success could be lying about.</p>
 <p>The only thing that speaks this protocol today is <code>instar-fetch</code> serving one
 open file. It is built and packaged, and <code>instar info</code> starts it for a
 <code>file://</code> input and reads the sandbox's virtual disk through the client; no
-other operation does yet, and nothing here touches the network. Tests cover the layout, each malformed shape
-decoding to a typed error, an end-to-end comparison of the fetcher against
-<code>pread</code>, a set of hostile peers, and a fuzz target on every decode entry
-point.</p>
+other operation does yet, and nothing here touches the network.</p>
+<p>The fetcher is confined: the host limits its processes, core size and open
+files and sets <code>no_new_privs</code> before the <code>exec</code>, and the fetcher then leaves
+itself no reachable path and only the syscalls it serves with, on every kernel
+that provides those layers. Landlock needs a kernel that has it, and the
+syscall layer one that can kill a process for a violation; a kernel without
+either runs the fetcher without that layer. There are no user or mount
+namespaces, which a process that opens nothing has no use for.</p>
+<p>Tests cover the layout, each malformed shape decoding to a typed error, an
+end-to-end comparison of the fetcher against <code>pread</code>, a set of hostile peers,
+a fuzz target on every decode entry point, and each confinement layer biting:
+a path denied while an inherited descriptor still reads, and each denied call
+ending in <code>SIGSYS</code>.</p>
 <h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>One request in flight.</strong> Replies are matched by id, so the protocol
