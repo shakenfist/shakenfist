@@ -30,6 +30,7 @@ from shakenfist import instance
 from shakenfist import mariadb
 from shakenfist.operations.agentoperation import AgentOperation
 from shakenfist.operations.agentoperation import CASCADE_EVENT_GAVE_UP
+from shakenfist.operations.agentoperation import CASCADE_EVENT_NONZERO_EXIT
 from shakenfist.protos import agent_pb2
 from shakenfist.protos import common_pb2
 from shakenfist.schema.object_types import ObjectType
@@ -2476,8 +2477,14 @@ class Monitor(daemon.Daemon):
                     return False, 'dependency is missing'
 
                 if outcome == OUTCOME_NONZERO:
+                    # Its own event, rather than the default which says
+                    # the dependency failed. It did not: it completed,
+                    # and a command it ran exited non-zero, which is the
+                    # entire distinction this sentinel exists to draw
+                    # and is what an operator's alerting keys on.
                     self._cascade_abort(
-                        agentop, dep, DEPENDENCY_NONZERO_EXIT)
+                        agentop, dep, DEPENDENCY_NONZERO_EXIT,
+                        event=CASCADE_EVENT_NONZERO_EXIT)
                     return False, 'dependency command exited non-zero'
 
             settle = self._settle_verdict(agentop, dep, dep_state, budget)

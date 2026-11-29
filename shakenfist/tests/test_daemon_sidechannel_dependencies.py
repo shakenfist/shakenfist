@@ -523,6 +523,26 @@ class SidechannelDependencyEvaluationTestCase(base.ShakenFistTestCase):
         self.assertEqual({str(dep_op.uuid): sidechannel.OUTCOME_SUCCEEDED},
                          self.daemon.dependency_success_cache)
 
+    def test_a_nonzero_exit_audits_its_own_event(self):
+        # Not CASCADE_EVENT_FAILED, which is what this branch used to
+        # take by omitting the argument. The dependency did not fail --
+        # it completed, and a command it ran exited non-zero, which is
+        # the whole distinction the nonzero-exit sentinel draws. An
+        # operator's alerting keys on this text.
+        _, edge = self._completed(
+            results=[{'return-code': 1}], require_success=True)
+        agentop = self._agentop(depends_on=[edge])
+
+        with mock.patch(
+                'shakenfist.operations.agentoperation.add_event_multi'
+        ) as mock_event:
+            self.daemon._dependencies_met(self.inst, agentop)
+
+        texts = [call.args[2] for call in mock_event.call_args_list]
+        self.assertIn(agentoperation.CASCADE_EVENT_NONZERO_EXIT, texts)
+        self.assertNotIn(agentoperation.CASCADE_EVENT_FAILED, texts)
+        self.assertNotIn(agentoperation.CASCADE_EVENT_GAVE_UP, texts)
+
     def test_a_result_with_no_return_code_satisfies_require_success(self):
         # A file transfer records a stat and a blob rather than an exit
         # code, and an operation which reached complete has done what

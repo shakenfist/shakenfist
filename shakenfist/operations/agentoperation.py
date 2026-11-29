@@ -31,6 +31,8 @@ LOG, _ = logs.setup(__name__)
 # a client can always tell them apart.
 CASCADE_EVENT_FAILED = 'operation aborted by failed dependency'
 CASCADE_EVENT_GAVE_UP = 'operation aborted waiting for a dependency'
+CASCADE_EVENT_NONZERO_EXIT = (
+    'operation aborted by a dependency command which failed')
 
 
 class AgentOperation(BaseOperation):
