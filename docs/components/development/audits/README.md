@@ -249,6 +249,8 @@ attached rather than quietly disappearing from the table.
 | [scope-coverage.md](/components/development/audits/scope-coverage/) | Every repository in the organisation is audited or documented as excluded |
 | [eol-distro.md](/components/development/audits/eol-distro/) | Nothing runs on, or is built from, a distribution release that has reached end of life |
 | [eol-producers.md](/components/development/audits/eol-producers/) | No runner label is offered for a distribution release that has reached end of life |
+| [source-size-ratchet.md](/components/development/audits/source-size-ratchet/) | The source size ratchet is adopted verbatim, hooked into pre-commit, and reached by CI |
+| [rust-function-length-lint.md](/components/development/audits/rust-function-length-lint/) | Rust projects lint against over-long functions, and explain each exemption |
 
 ## Beyond the audits
 

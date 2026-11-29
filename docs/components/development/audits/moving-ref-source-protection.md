@@ -86,8 +86,9 @@ empty. That is the shape an operator leaves behind by clearing the
 contexts instead of removing the rule: it satisfies "the rule is
 there" while requiring nothing, and a pull request merges as soon as
 it is opened. The finding names the checks that belong there -- `Check
-paths`, `Lint`, `Unit tests` and `gitleaks` -- so that the issue says
-what to put back.
+paths`, `Lint`, `Unit tests` and `gitleaks` on `shakenfist/actions`,
+and `CI paths`, `Lint and test`, `Audit smoke run` and `gitleaks` on
+`shakenfist/development` -- so that the issue says what to put back.
 
 It also fails when some of those contexts are missing rather than all
 of them. An operator who deletes two of the four leaves a rule that
@@ -99,7 +100,7 @@ declining to compare against them would be trusting them exactly as
 far as it is convenient.
 
 What is *not* compared is those names against the workflow's job
-names. That needs `ci.yml` read out of another repository, which this
+names. That needs another repository's workflow files read, which this
 criterion does not do, so a context renamed in both the workflow and
 the ruleset leaves the table stale and this criterion reporting a
 finding until the table is updated. That is why the finding asks an
@@ -113,38 +114,34 @@ repository, and asks GitHub nothing. The table of moving-ref sources
 is `MOVING_REF_REPOS` on the check, keyed `org/name` -- an `actions`
 repository in somebody else's organisation is not this one -- and each
 entry carries that repository's own check-run names, so a repository
-joining the table brings its own rather than inheriting these four
-into a finding filed against it.
+joining the table brings its own rather than inheriting another
+repository's into a finding filed against it.
 
-`not_applicable` here means "not in the table", which is not the same
-as "not a moving-ref source". The table is a decision about what is
-measured, and the gap below is the part of the definition it does not
-yet cover.
-
-### Known gap
-
-`shakenfist/development` meets the definition at the top of this page
-and is not in the table. `templates/review-tracking/ci-prune-reviews.sh`
-clones it with `git clone https://github.com/shakenfist/development`
-and no ref pin, exports the result as `SHAKENFIST_DEVELOPMENT`, and
-`templates/review-tracking/review-tracking.sh` then `exec`s
+The table holds every moving-ref source the fleet has, so
+`not_applicable` here means "not a moving-ref source" as well as "not
+in the table". Two repositories are: `shakenfist/actions`, which
+serves the shared reusable workflows and composite actions at `@main`,
+and `shakenfist/development`, which
+`templates/review-tracking/ci-prune-reviews.sh` clones with `git clone
+https://github.com/shakenfist/development` and no ref pin, exporting
+the result as `SHAKENFIST_DEVELOPMENT` so that
+`templates/review-tracking/review-tracking.sh` can `exec`
 `scripts/review-tracking.py` out of that clone. That runs in the
 `prune-reviews` job of every adopted repository -- eight of them,
 listed in `templates/review-tracking/README.md` -- so whatever
 `development`'s default branch holds when one of those jobs starts
-executes inside it, which is the same exposure this criterion exists
-to measure on `actions`.
+executes inside it.
 
-It is a gap rather than an omission because closing it is a change to
-a second repository's settings, not to this check: `development`'s
-`main` carries only `deletion` and `non_fast_forward` rules today, so
-adding it to the table would report a fail and file an issue that no
-code change here could close. Requiring a pull request and status
-checks on `development` is the fix, and adding it to the table is what
-should follow; that order is
-[#393](https://github.com/shakenfist/development/issues/393). Until
-then the table under-reports, and says so here rather than reading as
-the complete set.
+A repository that becomes a moving-ref source has to be added to the
+table, and adding it is part of making the repository shared rather
+than a tidying-up afterwards: from the first caller that reads it at a
+branch, its default branch is a gate for somebody else's jobs, and
+until it is in the table nothing reports whether that gate is shut.
+What that costs is a change to that repository's settings and not to
+this check -- a `pull_request` rule and a `required_status_checks`
+rule, as under *Template* below -- so a repository added to the table
+before its ruleset is configured reports a fail and files an issue
+that no code change here can close.
 
 Anything the audit could not ask is a check error rather than a
 verdict. That covers the branch-rules read and each ruleset read
@@ -196,18 +193,21 @@ the rule buys is that every change is visible as a pull request, with
 CI reported on it, before it lands. The fleet's other pull-request
 rulesets are configured the same way.
 
-**One accepted residual.** The runner-controller App
-`shakenfist-k3s-ci-arc` holds `administration: write` on hunkydory,
-where the review-marks App's key is also held, so whoever holds the
-runner-controller App's key can widen hunkydory's `review-marks`
-deployment branch policy, read the review-marks key from a branch
-workflow, and mint push tokens for every repository that App is
-installed on -- `actions` among them since 2026-11-11. The chain ends
-in a bypass of the very ruleset this criterion measures. It is accepted
-knowingly rather than treated as a finding here, because narrowing
-another App's permission is its own piece of work;
-[bypass-actor-identity.md](/components/development/audits/bypass-actor-identity/) records it as the
-residual it is.
+**The residual that bypassed this ruleset is closed.** Until
+2026-11-29 the runner-controller App `shakenfist-k3s-ci-arc` held
+`administration: write` on hunkydory, where the review-marks App's key
+is also held, so whoever held the runner-controller App's key could
+widen hunkydory's `review-marks` deployment branch policy, read the
+review-marks key from a branch workflow, and mint push tokens for every
+repository that App was installed on -- `actions` among them since
+2026-11-11. The chain ended in a bypass of the very ruleset this
+criterion measures, and was accepted knowingly rather than treated as a
+finding here, because narrowing another App's permission was its own
+piece of work. 33fl's `PLAN-k3s-ci-runners.md` phase 5 did that work:
+the scale set is organisation-scoped since 2026-11-28 and the
+permission was dropped the next day.
+[bypass-actor-identity.md](/components/development/audits/bypass-actor-identity/) carries the check
+that it has not come back, which is what a reviewer reads now.
 
 ## Template
 
@@ -231,7 +231,8 @@ from the GET for a credential that cannot edit the ruleset, so a body
 built from such a read silently empties the list. The GET-then-PUT
 shape that guards against that is under *Template* in
 [bypass-actor-identity.md](/components/development/audits/bypass-actor-identity/); add these two
-entries to its `rules` array:
+entries to its `rules` array, naming the contexts of the repository
+being protected:
 
 ```json
 {"type": "pull_request",
@@ -244,10 +245,14 @@ entries to its `rules` array:
      {"context": "gitleaks", "integration_id": 15368}]}}
 ```
 
-`integration_id` 15368 is GitHub Actions; a context without it matches
-a check run of that name from any app. The contexts are job names from
-the repository's own `ci.yml`, so a repository joining
-`MOVING_REF_REPOS` brings its own.
+The contexts above are `shakenfist/actions`'; on
+`shakenfist/development` the same rule names `CI paths`, `Lint and
+test`, `Audit smoke run` and `gitleaks`. `integration_id` 15368 is
+GitHub Actions; a context without it matches a check run of that name
+from any app. The contexts are job names from the repository's own
+workflows -- `development`'s `gitleaks` is in `secret-scan.yml` rather
+than `ci.yml` -- so a repository joining `MOVING_REF_REPOS` brings its
+own.
 
 Before trusting the rule, open a throwaway pull request and confirm
 every required context resolves to success or skipped and that the
@@ -258,10 +263,16 @@ filter that skips a lane is not a problem; a job that never runs at all
 on the pull requests the repository actually sees is.
 
 A pull request opened by `GITHUB_TOKEN`, as the shared
-`export-repo-config` workflow does, starts no workflows: GitHub does
-not run them for events the built-in token causes. Its required checks
-therefore never report, and it cannot merge. Closing it and reopening
-it from a person's account starts CI.
+`export-repo-config` workflow does, gets a CI run record that GitHub
+parks as `action_required` without running any job. Its required
+checks therefore report nothing, neither failing nor skipping, and it
+cannot merge. GitHub documents that it does not run workflows for
+events the built-in token causes; what is observed here is the run
+created and then withheld, which is not quite the same thing and has
+not been chased further. A person clears it by re-running the parked
+run from their own account, which runs the jobs and reports the
+checks; closing and reopening the pull request also works, by creating
+the events afresh, but is the longer route.
 
 ## Projects
 

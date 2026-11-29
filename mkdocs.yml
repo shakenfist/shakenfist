@@ -161,10 +161,12 @@ nav:
                 - "Audit: Renovate for dependency bumps": components/development/audits/renovate.md
                 - "Audit: Renovate groups for lockstep dependency families": components/development/audits/renovate-lockstep-groups.md
                 - "Audit: Review tracking templates": components/development/audits/review-tracking-templates.md
+                - "Audit: Rust function length lint": components/development/audits/rust-function-length-lint.md
                 - "Audit: Rust unwrap lint": components/development/audits/rust-unwrap-lint.md
                 - "Audit: Scheduled workflow health": components/development/audits/scheduled-workflow-health.md
                 - "Audit: Secrets passed to reusable workflows": components/development/audits/reusable-workflow-secrets.md
                 - "Audit: sfui vendored copy": components/development/audits/sfui-vendor.md
+                - "Audit: Source size ratchet": components/development/audits/source-size-ratchet.md
                 - "Audit: Test coverage": components/development/audits/test-coverage.md
                 - "Audit: Workflow standards": components/development/audits/workflow-standards.md
                 - "Consistency audit compliance": components/development/audits/compliance.md

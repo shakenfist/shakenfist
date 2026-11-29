@@ -86,8 +86,8 @@ could not ask, not that the configuration is wrong.
 
 ### Required, but confirmed by a reviewer
 
-Two properties cannot be measured with the audit's read-only token, and
-are confirmed by a reviewer instead.
+Some properties cannot be measured with the audit's read-only token,
+and are confirmed by a reviewer instead.
 
 **Every bypass actor on a default-branch ruleset is an identity only
 reviewed code can use.** The read token cannot see `bypass_actors`, so a
@@ -157,25 +157,59 @@ just as quietly with a key any branch could read, which would defeat the
 whole arrangement. The read token cannot list secrets, so a reviewer
 confirms the key is held only in the environment.
 
-**One accepted residual, on hunkydory.** The runner-controller App
-`shakenfist-k3s-ci-arc` holds `administration: write` on hunkydory,
-which edits rulesets and environments there. Whoever holds that App's
-key could widen hunkydory's `review-marks` deployment branch policy, read
+**The hunkydory residual is closed, and is what a reviewer now checks
+for.** The runner-controller App `shakenfist-k3s-ci-arc` held
+`administration: write` on hunkydory from 2026-10-16 until 2026-11-29,
+which edits rulesets and environments there. Whoever held that App's key
+could widen hunkydory's `review-marks` deployment branch policy, read
 the review-marks key from a branch workflow, and mint push tokens for
-every repository the review-marks App is installed on. The residual
-stands until the runner-controller App's permission is narrowed to the
-runner registration it actually needs; until then a reviewer accepts it
-knowingly rather than the audit reporting it clean.
+every repository the review-marks App is installed on -- and from
+2026-11-11, when `PLAN-workflow-ref-trust.md` step 2a installed the
+review-marks App on `shakenfist/actions`, that set included the
+repository whose composite actions and reusable workflows run inside
+every other repository's jobs at `@main`, so the chain ended in a bypass
+of the pull-request ruleset that step created.
 
-Since 2026-11-11 that residual reaches further than the product
-repositories. `PLAN-workflow-ref-trust.md` step 2a installed the
-review-marks App on `shakenfist/actions`, which serves the fleet's
-composite actions and reusable workflows at `@main`, so the same chain
-now ends in a push to the repository whose code runs inside every other
-repository's jobs -- and in a bypass of the pull-request ruleset that
-step created. Nothing about the chain changed; what changed is what sits
-at the end of it. A reviewer accepting the residual should know that is
-the reach.
+33fl's `PLAN-k3s-ci-runners.md` phase 5 removed it. The scale set was
+widened from hunkydory to the whole organisation on 2026-11-28, which
+registers runners through `organization_self_hosted_runners: write`;
+GitHub requires `administration` only at repository scope, so the
+permission became unnecessary and was dropped the next day. (Dates
+here are AEDT.) Read back on 2026-11-29 with the operator's
+organisation-owner credential, the organisation has two App
+installations: `shakenfist-k3s-ci-arc` with `{"metadata": "read",
+"organization_self_hosted_runners": "write"}` and
+`shakenfist-review-marks` with `{"contents": "write", "metadata":
+"read"}`, and nothing else. The closure holds only while that scale set
+stays organisation-scoped: registering runners per repository needs
+`administration` again, so narrowing the scale set back would reopen
+the chain.
+
+What a reviewer confirms is therefore no longer an acceptance but a
+check that it has not come back. Like the bypass list above, the read
+needs the operator's organisation-owner credential; the audit's
+read-only token and a repository-admin token are both refused:
+
+```bash
+gh api --paginate orgs/shakenfist/installations \
+    --jq '.installations[] | {app: .app_slug, permissions}'
+```
+
+`administration` at any level, `read` included, held by any App in
+that listing is a finding -- not only by `shakenfist-k3s-ci-arc`: the
+property that matters is that no automation identity whose key lives
+outside GitHub can edit a repository's rulesets or environments, not
+that this particular App does not. Silence about `administration`
+means something only when the listing answered and names
+`shakenfist-review-marks`, which everything on this page assumes is
+installed. An empty result, a 403 or a 404 is a read that did not
+happen, not a pass, in the same way as an unanswered environment
+listing is a check error above.
+
+The installation listing covers Apps. Automation accounts holding a
+role, and so a personal access token with that role's reach, are the
+other half of the same property, and are the role check in the
+admin-role paragraph above.
 
 On `shakenfist/development` the key is read by a second job. The
 `push-docs` job of `consistency-audit.yml` mints a token from it to
