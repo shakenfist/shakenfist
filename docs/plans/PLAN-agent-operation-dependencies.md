@@ -532,9 +532,14 @@ not lost:
   Phase 1's review round two found that the ownership test
   (`caller == object's namespace, or caller is system`) is open-coded
   at eleven sites. Phase 1 introduced `namespace_owns()` and converted
-  the two it touched; the other nine predate this plan and are filed
+  the two it touched; the other nine predate this plan and were filed
   as [#4887](https://github.com/shakenfist/shakenfist/issues/4887)
-  rather than swept here. `docs/developer_guide/coding_rules.md` rule
+  rather than swept here. **Swept since**, by `99f78d1ab8` ("Call
+  namespace_owns() at every ownership site"), five commits after phase
+  1; #4887 is closed, and
+  `shakenfist/tests/test_namespace_ownership_predicate.py` now fails
+  the build if the literal predicate reappears. Phase 6's survey told
+  a step this was still open, which it was not. `docs/developer_guide/coding_rules.md` rule
   1 forbids restating a visibility predicate, and the issue records
   why the artifact *access* path must not be collapsed into the
   ownership one.
