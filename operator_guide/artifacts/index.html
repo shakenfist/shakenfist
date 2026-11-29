@@ -14494,6 +14494,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-an-image-fetch-cost-and-whether-it-was-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What an image fetch cost, and whether it was cached
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sharing-artifacts" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15084,6 +15095,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-an-image-fetch-cost-and-whether-it-was-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What an image fetch cost, and whether it was cached
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sharing-artifacts" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15257,6 +15279,56 @@ only if that cached copy is unusable too.</p>
 something artifacts have of their own; <a href="../../developer_guide/database_internals/#the-transient-failure-retry-budget-rides-on-the-work-item">the database
 internals</a>
 describe where the counter lives and why.</p>
+<h2 id="what-an-image-fetch-cost-and-whether-it-was-cached">What an image fetch cost, and whether it was cached<a class="headerlink" href="#what-an-image-fetch-cost-and-whether-it-was-cached" title="Permanent link">&para;</a></h2>
+<p>An instance which needs an image either gets it from a copy the cluster
+already holds, or the node pulls it from the source. Which way it went
+has always been visible as a status event on the artifact -- <code>fetching
+image from within the cluster</code> or <code>fetching image from the internet</code> --
+but only as a message, so a hit rate, or the bytes a cluster pulls from
+the internet, meant reading every fetch by hand.</p>
+<p>Each fetch now also records an <code>image fetch complete</code> usage event
+carrying:</p>
+<ul>
+<li><code>source</code> -- where the image came from:<ul>
+<li><code>node</code> -- the blob was already on this node, so nothing moved;</li>
+<li><code>cluster</code> -- the cluster held a copy elsewhere, and it was
+  replicated to this node;</li>
+<li><code>internet</code> -- the node pulled it from the source.</li>
+</ul>
+</li>
+<li><code>bytes</code> -- the size of the blob. It is the same whatever the source,
+  so it is traffic only where <code>source</code> says something moved: summing it
+  over <code>cluster</code> gives the bytes replicated inside the cluster, and over
+  <code>internet</code> the bytes the cluster pulled from outside. Both describe
+  the image's own blob only. An image which is a thin snapshot depends
+  on a chain of parent blobs, and those are replicated to the node
+  alongside it -- each marked by a <code>fetching dependency</code> status event
+  -- without being counted here, in <code>bytes</code> or in <code>source</code>. A leaf
+  reported as <code>node</code> can still have had a parent replicated for it, so
+  for clusters with thin snapshots these sums are a lower bound. It is
+  absent for a blob with no recorded size, so a sum over events which
+  lack it is a lower bound too.</li>
+<li><code>seconds</code> -- how long the fetch took, to the millisecond.</li>
+<li><code>blob_uuid</code> -- the blob the fetch produced.</li>
+</ul>
+<p>The event is written each time an instance is created from the artifact
+on a node, not once per artifact version per node: the original image
+is checked for even when a transcoded copy is already cached. On a node
+creating many instances from one image most of these events are
+therefore <code>node</code>, which is why that case is told apart from <code>cluster</code> --
+counted together, the cluster hit rate would follow instance churn
+rather than replication. <code>cluster</code> against <code>internet</code> is the hit rate
+of the cluster's cache as a whole. A create already writes a handful of
+status events, so one more per create is in proportion with them, and
+nothing like the rate at which a maintenance pass or a poll writes
+events.</p>
+<p>A fetch which fails records no <code>image fetch complete</code> event, so these
+rates are over fetches which succeeded; the failure itself is in the
+artifact's audit events.</p>
+<p>This covers the image fetch only. The transcode cache -- the separate
+decision about whether a post-transcode version of an image already
+exists -- is not instrumented, so a transcode hit rate still has to be
+read out of the surrounding events.</p>
 <h2 id="sharing-artifacts">Sharing artifacts<a class="headerlink" href="#sharing-artifacts" title="Permanent link">&para;</a></h2>
 <p>Artifacts in the system namespace can be shared with all other namespaces.
 Artifacts shared like this appear to the other namespaces as if they are local

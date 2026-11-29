@@ -13198,6 +13198,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Observability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#performance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15554,6 +15565,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Observability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#performance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16579,6 +16601,33 @@
   interface up</code> event.</li>
 <li>Instances are now told, by an event, when the network they are attached to
   fails or is quiesced by the maintenance circuit breaker.</li>
+<li>The network maintenance pass now reports what it cost, as a
+  <code>Maintenance pass complete</code> log line on every pass carrying how many
+  networks it health checked, how long the pass took, and how much of that
+  was inside the health checks. A pass slower than the thirty second
+  interval it runs at also records an event against the node, because its
+  own sleep cannot claw the overrun back.</li>
+<li><code>MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS</code> (ten seconds by default) bounds how
+  long one maintenance pass spends health checking networks before deferring
+  the rest to a later pass; zero disables the bound. A healthy network costs
+  tens of milliseconds to check on the network node, so the default reaches
+  somewhere between one and a few hundred healthy networks per pass. What it
+  is chiefly for is the degraded case, where each unreachable dnsmasq costs a
+  full <code>DHCP_PROBE_TIMEOUT</code> and a node with many networks can take longer to
+  check them than the interval allows. <strong>Some networks on a badly degraded
+  network node, and the empty networks on a healthy network node with more
+  networks than the budget reaches, will therefore be health checked a pass
+  or more later than before, and drift on them repaired later</strong>, which is the
+  trade against a pass which overruns and delays everything. A network node
+  on fewer active networks than the range above is unaffected while it is
+  healthy; one near or above it should be watched after upgrading, where a
+  non-zero <code>networks_deferred</code> on the pass cost line says it is deferring.
+  Raise the budget towards the interval to check every network every pass,
+  or set it to zero to keep the old behaviour. Networks
+  with an interface attached are checked before empty ones, so the scarce
+  budget is spent where guests are, and a pass which defers says so in an
+  event against the node. See
+  <a href="/operator_guide/networking/overview/">the networking overview</a>.</li>
 </ul>
 <h3 id="instances">Instances<a class="headerlink" href="#instances" title="Permanent link">&para;</a></h3>
 <ul>
@@ -17065,6 +17114,27 @@ existing deployments must be rebuilt against the new shape.</p>
 <p>See the retired
 <a href="https://github.com/shakenfist/shakenfist/blob/19184fc897cd034c63111ede892afcd58bc19a19/docs/plans/PLAN-byo-mariadb.md">PLAN-byo-mariadb</a>
 for the multi-phase rollout details.</p>
+<h2 id="observability">Observability<a class="headerlink" href="#observability" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The cluster operation <code>execution duration</code> event now carries
+  <code>dequeued_at</code>, and the two halves its <code>wait_seconds</code> divides into:
+  <code>queue_seconds</code>, time the row sat in the database queue unclaimed, and
+  <code>dispatch_seconds</code>, time the daemon held it after claiming it. An
+  operation which never deferred emits no intermediate events, so its whole
+  wait used to be a single bracket with nothing inside it, and "nobody asked
+  for this queue" could not be told from "we had it and sat on it". The
+  event also carries <code>deliveries</code>, how many times the work item has been
+  handed out, so a redelivery after a worker which crashed holding it is no
+  longer read as a first attempt. <code>deliveries</code> crosses the database tier, so
+  it is absent rather than wrong while an older <code>sf-database</code> is still
+  answering claims during an upgrade.</li>
+<li>An image fetch now records an <code>image fetch complete</code> event carrying
+  where the image came from -- already on the node, replicated from
+  elsewhere in the cluster, or pulled from the source -- with the bytes, the
+  seconds and the blob, so the cache hit rates and the bytes a cluster pulls
+  from the internet are a count over the event stream. See
+  <a href="/operator_guide/artifacts/">the artifacts guide</a>.</li>
+</ul>
 <h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Events are written directly to MariaDB via a per-daemon local spool

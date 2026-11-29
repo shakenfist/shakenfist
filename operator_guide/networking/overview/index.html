@@ -14879,6 +14879,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-a-maintenance-pass-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a maintenance pass costs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What a maintenance pass costs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bounding-the-health-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bounding the health checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stray-vxlan-reaping" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15262,6 +15290,34 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-maintenance-pass-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a maintenance pass costs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What a maintenance pass costs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bounding-the-health-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bounding the health checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -15933,6 +15989,146 @@ again, without a rebuild. The network records <code>brought the network
 namespace loopback interface up</code> when it does. If the loopback cannot
 be brought up, that is reported like any other probe which could not
 run.</p>
+<h2 id="what-a-maintenance-pass-costs">What a maintenance pass costs<a class="headerlink" href="#what-a-maintenance-pass-costs" title="Permanent link">&para;</a></h2>
+<p>The maintenance pass runs every 30 seconds, and the work it does grows
+with the number of networks the node is on. On a hypervisor that is the
+networks it has instances for; on the network node it is every active
+network in the cluster, whether or not anything is using it.</p>
+<p>Most of that cost is the per-network health checks, and on the network
+node the most expensive of those is the DHCP readiness probe described
+above: it starts an interpreter through <code>sf-privexec</code> inside the
+network's namespace and waits for an answer, with <code>DHCP_PROBE_TIMEOUT</code>
+(2 seconds by default) as its worst case. A healthy network answers in
+well under that. A wedged <code>dnsmasq</code>, or a namespace the probe cannot
+reach, costs the full timeout. The probes run one network at a time.</p>
+<p>So the pass has two cost regimes, and the difference between them is
+large: a node whose networks are all healthy pays tens of milliseconds
+each -- four execs, one of them the probe's interpreter start, plus a
+few database reads, more on a network with many guests because the
+vxlan mesh audit looks up where each of them is -- while a node in the
+middle of an incident affecting many <code>dnsmasq</code> processes at once pays
+the timeout for each affected network. A few hundred networks in the second state is more
+than the 30 second cadence allows for.</p>
+<p>Every pass which runs therefore logs what it cost:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>Maintenance pass complete; health_check_seconds=5.84; networks=112; networks_deferred=0; networks_with_guests=40; pass_seconds=6.31
+</code></pre></div>
+<ul>
+<li><code>networks</code> is how many networks the pass health checked.
+  <code>health_check_seconds</code> divided by it is what one health check costs
+  on this node, which is the figure to size the budget below against.
+  <code>networks</code> and <code>networks_deferred</code> together cover only the networks
+  the pass reached the health check for: a network in <code>delete_wait</code>, or
+  one whose state changed in the last minute, is in neither, so the two
+  can sum to less than the number of networks the node is on.</li>
+<li><code>health_check_seconds</code> is the wall time inside those checks, summed.
+  This is the term which grows with network count.</li>
+<li><code>networks_deferred</code> is how many networks the pass did not reach
+  because it spent its health check budget (see below).</li>
+<li><code>networks_with_guests</code> is how many networks had an interface attached
+  when the pass started, which is what puts a network first in the
+  health check order. It is read from the database once per pass, and a
+  failed read leaves it at zero: a zero against a node with guests
+  means that pass fell back to longest-waiting order. It is absent on a
+  hypervisor, whose networks all have its own guests on them, and when
+  the budget is disabled, because in either case the order decides
+  nothing and the read is not made.</li>
+<li><code>pass_seconds</code> is the whole pass, through to the stray vxlan
+  handling at its end. The difference between it and
+  <code>health_check_seconds</code> is everything the bound does not cover: the
+  pass's fixed cost, the per-network work listed under <em>Bounding the
+  health checks</em> below, any reconciliations it enqueued and the stray
+  vxlan handling.</li>
+</ul>
+<p>A pass skipped because the network queues are already backed up (see
+<code>MAINTAIN_QUEUE_DEPTH_THRESHOLD</code>) does no work and logs no cost line;
+it records a <code>maintain pass skipped</code> event against the node instead, so
+a gap in the log stream has its explanation in the node's events.</p>
+<p>These are log lines rather than events deliberately: a pass runs twice
+a minute for the life of the node, and an event row at that rate would
+say nothing the first one said. Reconstruct pass duration against
+network count from the log stream.</p>
+<p>The one case which <em>is</em> an event is a pass slower than its own
+interval, recorded against the node:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>maintain pass took 47.2 seconds, longer than its 30 second interval
+</code></pre></div>
+<p>That is worth acting on, because the pass's own sleep cannot claw the
+time back: every repair the next pass would have made is late by the
+overrun. If you see it, the log line's <code>health_check_seconds</code> says
+whether the cost is in the health checks (and so in the probes, and so
+most likely in how many networks are unwell) or elsewhere.</p>
+<h3 id="bounding-the-health-checks">Bounding the health checks<a class="headerlink" href="#bounding-the-health-checks" title="Permanent link">&para;</a></h3>
+<p><code>MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS</code> (10 seconds by default, a third
+of the interval) is how long one pass spends health checking before it
+stops starting new checks and defers the rest to a later pass. The
+budget is tested before each check, so a pass can overshoot it by the
+one check it started last -- at worst a DHCP probe timeout and a mesh
+audit. That is the right way round: testing afterwards would starve the
+last network. Setting the budget to zero disables the bound.</p>
+<p>At tens of milliseconds per healthy network, the default reaches
+somewhere between one and a few hundred networks per pass, depending
+on the node and on how many guests the networks have. A network node
+on fewer networks than that never reaches the bound while it is well.
+One on more defers some of them every pass even when nothing is wrong,
+and reaches each of them over several passes -- the networks with
+guests on every pass, the empty ones in rotation. That is the bound
+keeping the pass inside its cadence, which is its job; if you would
+rather every network were checked every pass and <code>pass_seconds</code> leaves
+the room, raise the budget towards the interval. What the bound is
+chiefly for is the degraded case, where enough unreachable <code>dnsmasq</code>
+processes to spend 2 seconds each would otherwise take the pass past
+its own cadence.</p>
+<p>The bound covers the health checks and nothing else, so it caps the
+probes rather than the pass. Per-network work outside it, which grows
+with network count and is in <code>pass_seconds</code> but not
+<code>health_check_seconds</code>:</p>
+<ul>
+<li>every network, deferred or not, is loaded from the database before
+  the pass decides whether to defer it;</li>
+<li>a <code>delete_wait</code> network is checked for a pending operation before a
+  delete is enqueued for it;</li>
+<li>a checked network which shows drift, or which has routed addresses,
+  is checked for a pending operation; and a healthy network with routed
+  addresses has its routes read from the host, two commands per network
+  per pass, to find a missing one.</li>
+</ul>
+<p>On a badly degraded node with many drifted networks those can still
+take the pass past its interval while the budget is doing its job, so
+the overrun event below remains possible with the bound enabled.</p>
+<p>Networks with an interface attached are checked first, then the
+longest-waiting, so within each of those two groups the bound defers
+work rather than starving it: the networks a pass did not reach are the
+ones the next pass starts with. If the networks with interfaces alone
+exhaust the budget, empty networks go unchecked for as long as that
+lasts -- the trade described below. A network deferred this way is
+still counted as one this node is on, so it is not mistaken for a stray
+and reaped while it waits.</p>
+<p>Deferring a network defers all of its reconciliation, not just its
+health check. Without a check there is nothing to say a repair is
+needed, so a deferred network has no network rebuild, no vxlan mesh
+repair and no routed address route restored this pass; all of that
+waits for the pass which reaches it.</p>
+<p>Preferring networks which have guests on them is what makes a large
+number of unused networks close to free for the network node. It only
+decides anything when the budget is scarce -- on a node the budget
+reaches every network of, every network is checked every pass -- and
+when it is scarce, an empty network has nothing which can fail to get
+a DHCP lease, so it is the right thing to go without. Which networks have
+interfaces is one read of the table per pass, not one per network.</p>
+<p>When a pass starts deferring, it says so against the node:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>maintain pass spent its 10.0 second health check budget and deferred 37 networks to a later pass; further passes which defer are logged but not reported again until one reaches every network
+</code></pre></div>
+<p>A degraded node usually defers for many passes in a row, so this is
+reported once on the way in, and once more on the way out (<code>maintain
+pass reached every network inside its health check budget again</code>).
+The passes in between are in the log stream with their
+<code>networks_deferred</code> count.</p>
+<p>Unlike the overrun event this is not in itself a fault -- the bound
+working is the pass declining to overrun. It does mean some networks
+went unchecked, so drift on them is repaired a pass or more later than
+it otherwise would be, as described above. Seeing it on a healthy
+cluster means the node is on more networks than the budget reaches,
+which is a choice between rotating through them and raising the budget;
+seeing it during an incident is the bound doing its job.</p>
 <h2 id="stray-vxlan-reaping">Stray vxlan reaping<a class="headerlink" href="#stray-vxlan-reaping" title="Permanent link">&para;</a></h2>
 <p>Which networks a node should be carrying is a closed question: a network
 is present on a node <strong>if and only if</strong> that node hosts an instance on
@@ -16011,7 +16207,7 @@ never-ending <code>Extra vxlan present!</code> warning was, in effect, the
 standing notification that this residue existed; now the single audit
 event is the only record, so if you see a <code>reaped stray vxlan</code> event on
 your network node, check for a leftover namespace:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>sudo<span class="w"> </span>ip<span class="w"> </span>netns<span class="w"> </span>list
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>sudo<span class="w"> </span>ip<span class="w"> </span>netns<span class="w"> </span>list
 </code></pre></div>
 <p>Namespaces are named with the virtual network's UUID, so any name which
 does not correspond to a network in <code>sf-client network list</code> is residue
@@ -16023,13 +16219,19 @@ enqueue time (in addition to the operation-specific audit and mutate
 events emitted by the operation itself). The enqueue-side dedup event
 is emitted by the enqueuing process, not by the dispatcher:</p>
 <ul>
-<li><strong><code>execution duration</code></strong> (<code>EVENT_TYPE_USAGE</code>). Emitted when the
-  dispatcher finishes running an op. Carries four fields in <code>extra</code>:<ul>
+<li>
+<p><strong><code>execution duration</code></strong> (<code>EVENT_TYPE_USAGE</code>). Emitted when the
+  dispatcher finishes running an op. Carries these fields in <code>extra</code>:</p>
+<ul>
 <li><code>seconds</code> — wall-clock time spent inside <code>op.execute()</code>
   (state writes, coalescing fold, the <code>_apply_*</code> work, the
   terminal state write).</li>
 <li><code>wait_seconds</code> — time between when the op was first inserted
-  into <code>cluster_operations</code> and when the dispatcher claimed it.
+  into <code>cluster_operations</code> and when the dispatcher began
+  executing it. Note that this runs to the start of execution,
+  not to the claim: the two differ by however long the daemon
+  held the item after claiming it, which is what
+  <code>dispatch_seconds</code> below separates out.
   This is not queueing alone: it also counts deliberate
   deferral while an op waits on a dependency, and the seconds a
   <code>*_high_io</code> background op spends gated off while the local
@@ -16049,7 +16251,45 @@ is emitted by the enqueuing process, not by the dispatcher:</p>
 <li><code>queue_name</code> — the queue the op was claimed from. Useful for
   attributing wait time to a specific priority lane (e.g.
   <code>networknode-clusteroperation-user_facing_high_io</code>).</li>
+<li><code>dequeued_at</code>, <code>queue_seconds</code> and <code>dispatch_seconds</code> — when
+  the dispatcher's claim returned this item, and the two halves
+  <code>wait_seconds</code> divides into: <code>queue_seconds</code> is time the row
+  sat in the database queue unclaimed, and <code>dispatch_seconds</code> is
+  time this daemon held it after claiming it. They sum to
+  <code>wait_seconds</code>. <code>dispatch_seconds</code> is read from one node's clock
+  at both ends; <code>queue_seconds</code> is measured from the operation's
+  creation time, which may have been taken on another node, so it
+  carries any clock skew between the two. A negative
+  <code>queue_seconds</code> is that skew rather than a measurement to act
+  on.</li>
 </ul>
+<p>This is the distinction that matters when a wait is long and
+  <code>defer_count</code> is zero, which is most of them: over nine in ten
+  of the waits of fifteen seconds or more never deferred once,
+  and an operation which never defers emits no intermediate
+  events, so its whole wait used to be a single bracket with
+  nothing inside it. With <code>defer_count</code> zero, a large
+  <code>queue_seconds</code> means nobody asked for that queue -- it sits
+  low in the dispatcher's priority order and higher lanes filled
+  every batch. Where <code>defer_count</code> is non-zero, the deferral
+  sleep is counted in <code>queue_seconds</code> too, because the wait is
+  measured from the operation's creation. A large
+  <code>dispatch_seconds</code> means the daemon had the item and sat on
+  it, which on <code>sf-net</code> usually means one slow operation ahead
+  of it on the same partitioned worker, since ops for one target
+  are routed to one worker thread and run serially.</p>
+<p>Absent on events from a build before this existed, and from a
+  dispatcher talking to an <code>sf-database</code> which does not report
+  the claim.
+* <code>deliveries</code> — how many times this work item has been handed
+  to a worker, this delivery included, so a first delivery is
+  <code>1</code>. Anything higher means an earlier delivery did not resolve
+  the item: a worker which crashed or was lost holding it, which
+  the cluster's stuck-row reaper later gave back. <code>defer_count</code>
+  counts deliberate deferrals only, so without this a redelivery
+  reads exactly like a first attempt. Absent when the
+  <code>sf-database</code> answering the claim is too old to report it,
+  rather than reported as <code>1</code>.</p>
 </li>
 </ul>
 <p>The combined event replaces an earlier split into separate
@@ -16280,8 +16520,8 @@ by outcome, with how many times each deferred and how long it waited;
 an operation which spent the dependency wait defer budget is the
 six-minute tail the tool was written to explain, and used to be
 reported as having run after the window:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>tools/operation-timeline.py --tenant sfcbr \
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>    --start 2026-08-29T00:00:00Z --end 2026-08-30T00:00:00Z
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>tools/operation-timeline.py --tenant sfcbr \
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>    --start 2026-08-29T00:00:00Z --end 2026-08-30T00:00:00Z
 </code></pre></div>
 
 
