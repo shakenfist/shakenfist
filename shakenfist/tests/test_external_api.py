@@ -1719,6 +1719,23 @@ class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
              'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
              'held': 1.0}])}))
 
+    def test_a_booked_node_beside_a_short_one_is_not_held_only(self):
+        # Every candidate, or none. Both entries are node denials, so
+        # neither is rejected by the stage test above, and the walk
+        # reaches the dimension test as a genuine mixture: one node
+        # refused by booked room alone, one with a real shortage under
+        # it. The cluster had nowhere to put this instance, which a
+        # delete elsewhere can clear, so the walk stays at the guard
+        # stage. Asserted here and not only end to end because the
+        # guard cannot be made to emit this pair on demand, and a walk
+        # of one node cannot tell "every" from "any".
+        self.assertIsNone(api_instance._held_only_denial({
+            'a': self._node([self._booked_cpus()]),
+            'b': self._node([
+                {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+                 'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+                 'held': 1.0}])}))
+
     def test_a_shortage_on_another_dimension_is_not_held_only(self):
         # One dimension booked-only, another genuinely short. The node
         # would have refused this create with every booking on it
