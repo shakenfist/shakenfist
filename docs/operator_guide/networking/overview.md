@@ -737,10 +737,12 @@ Maintenance pass complete; health_check_seconds=5.84; networks=112; networks_def
 * `networks_deferred` is how many networks the pass did not reach
   because it spent its health check budget (see below).
 * `networks_with_guests` is how many networks had an interface attached
-  when the pass started, which is what puts a network first in the
-  health check order. It is read from the database once per pass, and a
-  failed read leaves it at zero: a zero against a node with guests
-  means that pass fell back to longest-waiting order. It is absent on a
+  when the pass started, which is one of the two things that put a
+  network first in the health check order (the other is having a routed
+  address, which the pass already knows and does not count here). It is
+  read from the database once per pass, and a failed read leaves it at
+  zero: a zero against a node with guests means that pass fell back to
+  the routed networks and then longest-waiting order. It is absent on a
   hypervisor, whose networks all have its own guests on them, and when
   the budget is disabled, because in either case the order decides
   nothing and the read is not made.
@@ -765,7 +767,7 @@ The one case which *is* an event is a pass slower than its own
 interval, recorded against the node:
 
 ```
-maintain pass took 47.2 seconds, longer than its 30 second interval
+maintain pass took 47.2 seconds, longer than its 30 second interval; further passes which overrun are logged but not reported again until one fits
 ```
 
 That is worth acting on, because the pass's own sleep cannot claw the
@@ -773,6 +775,15 @@ time back: every repair the next pass would have made is late by the
 overrun. If you see it, the log line's `health_check_seconds` says
 whether the cost is in the health checks (and so in the probes, and so
 most likely in how many networks are unwell) or elsewhere.
+
+A node unwell enough to overrun one pass usually overruns the next, so
+this is reported once on the way in and once more on the way out
+(`maintain pass fits inside its 30 second interval again`), the same
+way the deferral below is. The passes in between are in the log stream
+with their own `pass_seconds`, which is where you would read the
+durations from anyway -- a row every thirty seconds for the length of
+an incident would say nothing the first said, and would add a database
+write to the load which caused it.
 
 ### Bounding the health checks
 
@@ -814,14 +825,14 @@ with network count and is in `pass_seconds` but not
 
 On a badly degraded node with many drifted networks those can still
 take the pass past its interval while the budget is doing its job, so
-the overrun event below remains possible with the bound enabled.
+the overrun event above remains possible with the bound enabled.
 
-Networks with an interface attached are checked first, then the
-longest-waiting, so within each of those two groups the bound defers
-work rather than starving it: the networks a pass did not reach are the
-ones the next pass starts with. If the networks with interfaces alone
-exhaust the budget, empty networks go unchecked for as long as that
-lasts -- the trade described below. A network deferred this way is
+Networks with a guest or a routed address on them are checked first,
+then the longest-waiting, so within each of those two groups the bound
+defers work rather than starving it: the networks a pass did not reach
+are the ones the next pass starts with. If that first tier alone
+exhausts the budget, the remaining networks go unchecked for as long as
+that lasts -- the trade described below. A network deferred this way is
 still counted as one this node is on, so it is not mistaken for a stray
 and reaped while it waits.
 
@@ -831,13 +842,24 @@ needed, so a deferred network has no network rebuild, no vxlan mesh
 repair and no routed address route restored this pass; all of that
 waits for the pass which reaches it.
 
-Preferring networks which have guests on them is what makes a large
+Preferring networks which have something on them is what makes a large
 number of unused networks close to free for the network node. It only
 decides anything when the budget is scarce -- on a node the budget
 reaches every network of, every network is checked every pass -- and
-when it is scarce, an empty network has nothing which can fail to get
-a DHCP lease, so it is the right thing to go without. Which networks have
-interfaces is one read of the table per pass, not one per network.
+when it is scarce, a network with no guest and no routed address has
+nothing which can fail to get a DHCP lease and no routes which can go
+missing, so it is the right thing to go without. Which networks have interfaces is
+one read of the table per pass, not one per network.
+
+Routed addresses are in that first tier for the same reason the guests
+are, and not for a guest's reason: a routed address belongs to the
+network rather than to an interface, so a network carrying one and no
+guests is not empty. It has routes which can go missing, and because
+deferring a network defers all of its reconciliation, a network sorted
+into the second tier would have its routed address route repair wait
+with its health check. The pass already knows which networks have
+routed addresses -- it reads the floating network's reservations once
+per pass for the repair itself -- so this costs no extra query.
 
 When a pass starts deferring, it says so against the node:
 

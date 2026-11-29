@@ -352,6 +352,31 @@ class TransferImageTestCase(base.ShakenFistTestCase):
         self.assertEqual(1048576, extra['bytes'])
         self.assertEqual('blob-9', extra['blob_uuid'])
 
+    def test_a_failed_fetch_records_nothing(self, mock_events):
+        """The event is emitted after the fetch returns, so a fetch which
+        raises records nothing. That is what makes the hit rates and the
+        byte sums a count over successful fetches, which the operator
+        guide says they are -- and a fetch which failed has no bytes and
+        no source worth counting, only a partial transfer whose size the
+        blob does not know.
+        """
+        helper = self._helper()
+
+        with mock.patch('shakenfist.images.blob.Blob.from_db',
+                        return_value=None), \
+                mock.patch.object(
+                    helper, '_open_connection',
+                    side_effect=exceptions.HTTPError('status code 404')), \
+                mock.patch.object(
+                    helper, '_http_get_inner',
+                    side_effect=exceptions.BadCheckSum('digest mismatch')):
+            self.assertRaises(
+                exceptions.BadCheckSum, helper.transfer_image)
+
+        messages = [c.args[2] for c in mock_events.call_args_list
+                    if len(c.args) > 2]
+        self.assertNotIn('image fetch complete', messages)
+
     def test_cached_only_with_no_versions_raises(self, _mock_events):
         helper = self._helper(index=0)
         self.assertRaises(

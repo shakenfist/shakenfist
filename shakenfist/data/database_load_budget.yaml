@@ -233,7 +233,14 @@ entries:
       MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS is zero; hypervisors do not
       make it. The window these coefficients came from predates that
       call, so a re-derivation must keep it as a per-network-node term
-      rather than attribute the drop from #4072 to it.
+      rather than attribute the drop from #4072 to it. The coefficients
+      are deliberately left alone until then: at 0.108 per node they
+      already budget three times the new call for every node in the
+      cluster, and the reaper they were fitted against was a nodes x
+      networks / 30s sweep, so the pair is overstated by far more than
+      0.033 qps and the model does not under-predict it. Hand-editing a
+      coefficient would also make it one nothing measured, which is the
+      property this file exists to keep.
   - operation: GetNodeDaemonState
     caller_daemon: transfers
     per_node_base_qps: 0.498
