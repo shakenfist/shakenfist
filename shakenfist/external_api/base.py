@@ -915,6 +915,15 @@ def agent_operation_dependencies(depends_on, runs_after, caller_namespace):
             # release (issue #5091). The published object is shared by both
             # lists, so the model cannot make this refusal; this helper
             # knows which list it is walking.
+            #
+            # A truthiness test, deliberately: an explicit false is what
+            # an omitted field already means, so an ordering edge which
+            # sends it is not asking about an outcome and is not refused
+            # as though it were. The published description used to say
+            # any runs_after edge "which carries this" was refused,
+            # which was the contract being wrong rather than this test
+            # -- see test_an_explicit_false_require_success_is_accepted_
+            # anywhere, which pins the accepting half on purpose.
             if name == 'runs_after' and dependency.require_success:
                 return None, sf_api.error(
                     400,
@@ -935,6 +944,18 @@ def agent_operation_dependencies(depends_on, runs_after, caller_namespace):
             # would be the restatement coding_rules.md forbids, and
             # inverted it would either let any caller name any operation or
             # lock system out of both.
+            #
+            # One consequence of letting system past this, worth saying
+            # out loud because the recipient of it is an ordinary
+            # tenant: a system caller may name an operation in any
+            # namespace, while the operation being created takes its
+            # *instance's* namespace. So a system-created edge can put a
+            # foreign namespace's operation uuid, and the coarse outcome
+            # in its dependency_failure state, into a view a tenant can
+            # read. That is deliberate -- an operator building a chain
+            # across tenants has to be able to -- but it is a disclosure
+            # a system caller makes on purpose rather than one this
+            # check overlooks.
             #
             # The object type test cannot fire today, because from_db() on
             # this class reads the agent operation table and so builds
@@ -1359,7 +1380,9 @@ AGENTDEPENDENCYSPEC_SCHEMA: dict[str, Any] = {
                 'depends_on edge runs its dependent after a dependency whose '
                 'command failed. Only meaningful on a depends_on edge: a '
                 'runs_after edge decides nothing about an outcome, so one '
-                'which carries this is refused with a 400.')
+                'which asks for success is refused with a 400. An explicit '
+                'false is accepted on either list, because that is what an '
+                'omitted field already means.')
         },
     },
 }

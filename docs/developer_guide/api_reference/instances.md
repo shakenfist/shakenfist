@@ -1143,11 +1143,17 @@ list. It is a JSON dictionary with the following fields:
   reaching `complete` is the whole of what such a command has to report. Omit
   it, or send false, for the historical behaviour. It is only meaningful in a
   `depends_on` list, because a `runs_after` edge is satisfied by any finished
-  dependency and says nothing about its outcome; a `runs_after` edge which
-  carries it is refused with a 400 rather than ignored. A server advertises
+  dependency and says nothing about its outcome; a `runs_after` edge which asks
+  for success is refused with a 400 rather than ignored. An explicit `false` is
+  accepted on either list, since that is what omitting the field already
+  means. A server advertises
   that it understands the field with the
   `agentoperation-dependency-require-success` capability token, separately from
   `agentoperation-dependencies`, because the default is the other way round.
+  No released `shakenfist_client` can send the key
+  ([client-python#462](https://github.com/shakenfist/client-python/issues/462)),
+  so a caller using the Python client cannot ask for this yet and gets the
+  finished-not-succeeded reading whatever it passes.
 
 ### Fetching information about an Instance's Agent Operations
 
