@@ -2954,6 +2954,14 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 reply.nodes.add(**node)
             reply.cluster.CopyFrom(
                 database_pb2.ClusterCapacity(**result['cluster']))
+            # The bookings the pass moved off a node which left
+            # service. Reported rather than evented here, because the
+            # caller is what events; a displaced booking defends
+            # nothing, so it has to be visible to the holder.
+            for hold in result['replaced_holds']:
+                reply.replaced_holds.add(**hold)
+            for hold in result['displaced_holds']:
+                reply.displaced_holds.add(**hold)
             return reply
         except Exception as e:
             util_exceptions.ignore_exception(

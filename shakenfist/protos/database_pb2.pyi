@@ -9678,6 +9678,62 @@ class ClusterCapacity(_message.Message):
 Global___ClusterCapacity: _TypeAlias = ClusterCapacity  # noqa: Y015
 
 @_typing.final
+class RelocatedHold(_message.Message):
+    """One unconsumed shape hold the pass moved off a node which has just
+    lost its capacity row. A booking left there is charged to nothing, so
+    it is either re-booked onto a node that still fits it on the ledger
+    or displaced: inside its claim's aggregate limits, booked on no node,
+    reported here, never dropped and never re-tried by the server. The
+    holder re-books. There is deliberately no per-dimension shortfall for
+    a booking that fitted nowhere, because the closest candidate's figure
+    is near meaningless when no node fits at all.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLD_FIELD_NUMBER: _builtins.int
+    CLAIM_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    CPUS_FIELD_NUMBER: _builtins.int
+    MEMORY_MB_FIELD_NUMBER: _builtins.int
+    DISK_GB_FIELD_NUMBER: _builtins.int
+    LEFT_NODE_FIELD_NUMBER: _builtins.int
+    NODE_FIELD_NUMBER: _builtins.int
+    hold: _builtins.str
+    """Dashed uuid form"""
+    claim: _builtins.str
+    """Dashed uuid form of the claim it is room inside"""
+    namespace: _builtins.str
+    cpus: _builtins.int
+    memory_mb: _builtins.int
+    disk_gb: _builtins.int
+    left_node: _builtins.str
+    """Dashed uuid form of the node which left service"""
+    node: _builtins.str
+    """Dashed uuid form of the node it landed on, and empty for a
+    displaced booking, which is what its row now says too.
+    """
+    def __init__(
+        self,
+        *,
+        hold: _builtins.str = ...,
+        claim: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        cpus: _builtins.int = ...,
+        memory_mb: _builtins.int = ...,
+        disk_gb: _builtins.int = ...,
+        left_node: _builtins.str = ...,
+        node: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim", b"claim", "cpus", b"cpus", "disk_gb", b"disk_gb", "hold", b"hold", "left_node", b"left_node", "memory_mb", b"memory_mb", "namespace", b"namespace", "node", b"node"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RelocatedHold: _TypeAlias = RelocatedHold  # noqa: Y015
+
+@_typing.final
 class ReconcileSchedulerCapacityReply(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -9687,6 +9743,8 @@ class ReconcileSchedulerCapacityReply(_message.Message):
     CLAIMS_EXPIRED_FIELD_NUMBER: _builtins.int
     NODES_FIELD_NUMBER: _builtins.int
     CLUSTER_FIELD_NUMBER: _builtins.int
+    REPLACED_HOLDS_FIELD_NUMBER: _builtins.int
+    DISPLACED_HOLDS_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     nodes_added: _builtins.int
     nodes_removed: _builtins.int
@@ -9695,6 +9753,14 @@ class ReconcileSchedulerCapacityReply(_message.Message):
     def nodes(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodeCapacity]: ...
     @_builtins.property
     def cluster(self) -> Global___ClusterCapacity: ...
+    @_builtins.property
+    def replaced_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]:
+        """Audit events are emitted by the caller from these fields;
+        sf-database emits none.
+        """
+
+    @_builtins.property
+    def displaced_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]: ...
     def __init__(
         self,
         *,
@@ -9704,10 +9770,12 @@ class ReconcileSchedulerCapacityReply(_message.Message):
         claims_expired: _builtins.int = ...,
         nodes: _abc.Iterable[Global___NodeCapacity] | None = ...,
         cluster: Global___ClusterCapacity | None = ...,
+        replaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+        displaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["cluster", b"cluster"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "success", b"success"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "displaced_holds", b"displaced_holds", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "replaced_holds", b"replaced_holds", "success", b"success"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

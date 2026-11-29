@@ -36,6 +36,7 @@ from shakenfist.ipam import IPAMs
 from shakenfist.namespace import Namespaces
 from shakenfist.namespace import revoke_trusts_naming_missing_namespaces
 from shakenfist.namespace import usable_key_counts
+from shakenfist.namespace_claim import NamespaceClaim
 from shakenfist.namespace_key import keys_with_attributes
 from shakenfist.namespace_key import NamespaceKey
 from shakenfist.network.network import Network
@@ -526,6 +527,22 @@ SCHEDULER_CAPACITY_FORCED = Counter(
     'scheduler_capacity_reconcile_forced_total',
     'Scheduler capacity reconcile passes forced because one or more nodes '
     'were admitting placements unguarded.')
+# The two outcomes for a shape hold which was booked on a node that has
+# left service. Counters rather than gauges because each is an event in
+# a booking's life and not a level: a displaced booking stays displaced
+# until its holder re-books, so what an operator needs is that it
+# happened and how often, which a gauge the next pass resets cannot
+# say. Displacement is counted apart from re-placement because it is
+# the one a holder has to act on -- a re-placement costs nobody
+# anything.
+SCHEDULER_CAPACITY_HOLDS_REPLACED = Counter(
+    'scheduler_capacity_holds_replaced_total',
+    'Shape holds re-booked onto another node because the node they were '
+    'booked on lost its capacity row.')
+SCHEDULER_CAPACITY_HOLDS_DISPLACED = Counter(
+    'scheduler_capacity_holds_displaced_total',
+    'Shape holds left booked on no node because the node they were booked '
+    'on lost its capacity row and no surviving node had room for them.')
 SCHEDULER_CAPACITY_LAST_SUCCESS = Gauge(
     'scheduler_capacity_reconcile_last_success_timestamp',
     'Unix timestamp of the last successful scheduler capacity reconcile '
@@ -2038,6 +2055,39 @@ def clear_scheduler_capacity_metrics() -> None:
                 pass
 
 
+def _event_relocated_holds(message: str, holds: list[dict[str, Any]]) -> None:
+    """Record on each claim which of its bookings the pass just moved.
+
+    The reconcile pass runs inside sf-database, which emits no events of
+    its own: it reports what it did in the reply and the caller writes
+    the history, which is the convention the placement admission
+    already follows. Without this a holder whose booking was displaced
+    has no way to find out from the claim it paid for.
+
+    Grouped by claim, so a claim that lost several bookings gets one
+    event naming them all rather than a burst a reader has to
+    correlate -- the same shape a release events in, and for the same
+    reason.
+
+    A claim whose object has gone between the pass and here is logged
+    and skipped. It cannot be evented, and failing the whole task for
+    it would cost the pass's metrics and log line as well.
+    """
+    by_claim: dict[str, list[dict[str, Any]]] = {}
+    for hold in holds:
+        by_claim.setdefault(hold['claim'], []).append(hold)
+
+    for claim_uuid, claim_holds in by_claim.items():
+        claim = NamespaceClaim.from_db(claim_uuid, suppress_failure_audit=True)
+        if not claim:
+            LOG.with_fields({
+                'namespace_claim': claim_uuid,
+                'holds': [hold['hold'] for hold in claim_holds]
+            }).warning('Cannot record moved shape holds: the claim has gone')
+            continue
+        claim.event_relocated_holds(message, claim_holds)
+
+
 @util_general.recorded_method
 def reconcile_scheduler_capacity() -> None:
     """Run the scheduler capacity reconciler cadence.
@@ -2045,15 +2095,21 @@ def reconcile_scheduler_capacity() -> None:
     Runs only on the elected cluster node. One pass is a single
     mariadb.reconcile_scheduler_capacity() RPC which expires stale
     claims, refreshes the node capacity rows from node_metrics,
-    recomputes usage and expected demand, and recomputes the cluster
-    singleton row. Placement admits against the counters in those
-    tables, and a counter is only as good as its last recompute from
-    ground truth, so this task's job is to keep the tables fresh and
-    export what it saw as prometheus metrics and one structured log
-    line per pass. It is a reconciler rather than a reaper: there are
-    no abandoned rows to steal, only counters to correct, and any
-    drift it corrects indicates a bug. See
+    recomputes usage and expected demand, re-places or displaces the
+    shape holds of any node which has just lost its capacity row, and
+    recomputes the cluster singleton row. Placement admits against the
+    counters in those tables, and a counter is only as good as its last
+    recompute from ground truth, so this task's job is to keep the
+    tables fresh and export what it saw as prometheus metrics and one
+    structured log line per pass. It is a reconciler rather than a
+    reaper: there are no abandoned rows to steal, only counters to
+    correct, and any drift it corrects indicates a bug. See
     docs/plans/PLAN-scheduler-reservations-phase-02-capacity-tables.md.
+
+    The one thing it writes that is not a counter is a claim's event
+    history, for the bookings the pass moved: sf-database reports those
+    and emits no events, so this is where a holder's record of them is
+    made.
     """
     SCHEDULER_CAPACITY_PASSES.inc()
 
@@ -2136,6 +2192,37 @@ def reconcile_scheduler_capacity() -> None:
         SCHEDULER_CAPACITY_CLUSTER_UNCLAIMED_USED.labels(
             resource=resource).set(cluster[f'unclaimed_used_{resource}'])
 
+    # The bookings this pass moved off a node which left service. Read
+    # with a default because a reply from an sf-database that predates
+    # the fields carries neither, and a pass that cannot report them is
+    # still a pass worth counting.
+    replaced_holds = reply.get('replaced_holds') or []
+    displaced_holds = reply.get('displaced_holds') or []
+    SCHEDULER_CAPACITY_HOLDS_REPLACED.inc(len(replaced_holds))
+    SCHEDULER_CAPACITY_HOLDS_DISPLACED.inc(len(displaced_holds))
+    if replaced_holds:
+        _event_relocated_holds(
+            'shape holds re-placed because their node left service',
+            replaced_holds)
+    if displaced_holds:
+        # Named individually as well, because this is the outcome an
+        # operator or a holder has to act on: the server never re-books
+        # a displaced booking, so it defends nothing until its holder
+        # books again.
+        for hold in displaced_holds:
+            LOG.with_fields({
+                'namespace_claim': hold['claim'],
+                'namespace': hold['namespace'],
+                'hold': hold['hold'],
+                'left_node': hold['left_node'],
+                'cpus': hold['cpus'],
+                'memory_mb': hold['memory_mb'],
+                'disk_gb': hold['disk_gb'],
+            }).warning('Shape hold displaced: no node had room for it')
+        _event_relocated_holds(
+            'shape holds displaced because their node left service and no '
+            'node had room for them', displaced_holds)
+
     SCHEDULER_CAPACITY_LAST_SUCCESS.set(time.time())
 
     LOG.with_fields({
@@ -2145,5 +2232,7 @@ def reconcile_scheduler_capacity() -> None:
         'claims_expired': reply['claims_expired'],
         'drifted_nodes': drifted_nodes,
         **{'drift_%s' % r: m for r, m in drift_magnitude.items()},
+        'holds_replaced': len(replaced_holds),
+        'holds_displaced': len(displaced_holds),
         'duration': duration
     }).info('Scheduler capacity reconcile pass complete')

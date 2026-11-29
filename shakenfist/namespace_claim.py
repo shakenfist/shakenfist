@@ -111,6 +111,26 @@ def _hold_summary(hold: mariadb.NamespaceClaimHoldRow) -> dict[str, Any]:
             'disk_gb': hold['disk_gb']}
 
 
+def _relocated_hold_summary(hold: dict[str, Any]) -> dict[str, Any]:
+    """One re-placed or displaced booking as an event records it.
+
+    The reconcile pass's own spelling of a hold, which is not the hold
+    row -- it carries the node the booking left as well as the node it
+    is on now, because that is the fact a holder reading its claim's
+    history is trying to establish and the row itself can no longer
+    say. Everything else is _hold_summary()'s vocabulary, so following
+    a booking from its creation through its release does not mean
+    translating between two spellings of the same thing.
+
+    ``node`` is empty for a displaced booking. That is deliberately the
+    same emptiness the hold row now carries, rather than a word like
+    'none' that a reader would have to learn.
+    """
+    return {'uuid': hold['hold'], 'node': hold['node'],
+            'left_node': hold['left_node'], 'cpus': hold['cpus'],
+            'memory_mb': hold['memory_mb'], 'disk_gb': hold['disk_gb']}
+
+
 class NamespaceClaim(dbo):
     object_type = ObjectType.NAMESPACE_CLAIM
     initial_version = 1
@@ -380,6 +400,28 @@ class NamespaceClaim(dbo):
         self.add_event(
             EVENT_TYPE_MUTATE, message,
             extra={'holds': [_hold_summary(hold) for hold in released]})
+
+    def event_relocated_holds(
+            self, message: str, holds: list[dict[str, Any]]) -> None:
+        """Record bookings the reconciler moved off a node, and why.
+
+        Called by the elected cluster daemon from the reconcile reply,
+        not from inside this claim's own mutation: the pass runs in
+        sf-database, which emits no events, so the only record a holder
+        can read is the one made here. Public for that reason, where
+        _event_released_holds() is not.
+
+        One event naming the whole set, like a release, because they
+        move together in one transaction and a reader wants the set and
+        the reason rather than a burst to correlate. A re-placement and
+        a displacement are separate calls, because they are different
+        news: one costs the holder nothing and the other means the
+        booking defends nothing until the holder books again.
+        """
+        self.add_event(
+            EVENT_TYPE_MUTATE, message,
+            extra={'holds': [_relocated_hold_summary(hold)
+                             for hold in holds]})
 
     def book_holds(
             self, shapes: list[dict[str, int]], scheduler: Any = None

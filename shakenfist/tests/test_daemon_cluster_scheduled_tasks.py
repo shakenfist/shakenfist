@@ -3500,11 +3500,26 @@ def _capacity_node(node_uuid, limit_cpus=16, limit_memory_mb=32768,
     }
 
 
-def _capacity_reply(nodes, nodes_added=0, nodes_removed=0, claims_expired=0):
+def _relocated_hold(hold, claim, node='', left_node='node-gone',
+                    namespace='ns1', cpus=4, memory_mb=4096, disk_gb=40):
+    """One booking the reconcile pass moved, as the reply carries it.
+
+    ``node`` empty is a displaced booking: it is booked on no node at
+    all, which is also what its row now says.
+    """
+    return {'hold': hold, 'claim': claim, 'namespace': namespace,
+            'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb,
+            'left_node': left_node, 'node': node}
+
+
+def _capacity_reply(nodes, nodes_added=0, nodes_removed=0, claims_expired=0,
+                    replaced_holds=None, displaced_holds=None):
     return {
         'success': True,
         'nodes_added': nodes_added,
         'nodes_removed': nodes_removed,
+        'replaced_holds': replaced_holds or [],
+        'displaced_holds': displaced_holds or [],
         'claims_expired': claims_expired,
         'nodes': nodes,
         'cluster': {
@@ -3813,6 +3828,149 @@ class ReconcileSchedulerCapacityTaskTestCase(base.ShakenFistTestCase):
         # never elected or has just restarted.
         st.clear_scheduler_capacity_metrics()
         st.clear_scheduler_capacity_metrics()
+
+
+class ReconcileRelocatedHoldsTestCase(base.ShakenFistTestCase):
+    """What the task does with the bookings a pass moved.
+
+    The pass runs inside sf-database, which emits no events of its own,
+    so the claim's history and these counters are made here or not at
+    all -- and a holder whose booking was displaced has nothing else to
+    read.
+    """
+
+    CLAIM_A = 'cccc1111-cccc-4ccc-8ccc-cccccccccccc'
+    CLAIM_B = 'cccc2222-cccc-4ccc-8ccc-cccccccccccc'
+
+    def _run(self, replaced=None, displaced=None):
+        claims = {}
+
+        def _from_db(claim_uuid, suppress_failure_audit=False):
+            return claims.setdefault(claim_uuid, mock.MagicMock())
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    replaced_holds=replaced, displaced_holds=displaced)), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db', side_effect=_from_db), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+        return claims, with_fields
+
+    def _events(self, claim):
+        return [call.args for call in claim.event_relocated_holds.call_args_list]
+
+    def test_each_outcome_is_counted(self):
+        replaced_before = _sample(
+            'scheduler_capacity_holds_replaced_total') or 0.0
+        displaced_before = _sample(
+            'scheduler_capacity_holds_displaced_total') or 0.0
+
+        self._run(replaced=[_relocated_hold('h1', self.CLAIM_A),
+                            _relocated_hold('h2', self.CLAIM_A)],
+                  displaced=[_relocated_hold('h3', self.CLAIM_A)])
+
+        self.assertEqual(
+            replaced_before + 2,
+            _sample('scheduler_capacity_holds_replaced_total'))
+        self.assertEqual(
+            displaced_before + 1,
+            _sample('scheduler_capacity_holds_displaced_total'))
+
+    def test_a_claims_bookings_are_one_event_naming_them_all(self):
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new'),
+                      _relocated_hold('h2', self.CLAIM_A, node='node-new')])
+
+        [(message, holds)] = self._events(claims[self.CLAIM_A])
+        self.assertIn('re-placed', message)
+        self.assertEqual(['h1', 'h2'], [hold['hold'] for hold in holds])
+
+    def test_two_claims_are_evented_separately(self):
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new'),
+                      _relocated_hold('h2', self.CLAIM_B, node='node-new')])
+
+        self.assertEqual({self.CLAIM_A, self.CLAIM_B}, set(claims))
+        for claim_uuid in (self.CLAIM_A, self.CLAIM_B):
+            [(_, holds)] = self._events(claims[claim_uuid])
+            self.assertEqual(1, len(holds))
+
+    def test_re_placement_and_displacement_are_different_news(self):
+        # Two events on one claim, not one: a re-placement costs the
+        # holder nothing and a displacement means the booking defends
+        # nothing until the holder books again.
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new')],
+            displaced=[_relocated_hold('h2', self.CLAIM_A)])
+
+        messages = [message for message, _ in
+                    self._events(claims[self.CLAIM_A])]
+        self.assertEqual(2, len(messages))
+        self.assertIn('re-placed', messages[0])
+        self.assertIn('displaced', messages[1])
+
+    def test_a_displaced_booking_is_also_logged_individually(self):
+        _, with_fields = self._run(
+            displaced=[_relocated_hold('h1', self.CLAIM_A)])
+        warned = [call[0][0] for call in with_fields.call_args_list
+                  if 'hold' in call[0][0]]
+        self.assertEqual(1, len(warned))
+        self.assertEqual('h1', warned[0]['hold'])
+        self.assertEqual('node-gone', warned[0]['left_node'])
+
+    def test_a_pass_that_moved_nothing_events_nothing(self):
+        claims, with_fields = self._run()
+        self.assertEqual({}, claims)
+        fields = with_fields.call_args[0][0]
+        self.assertEqual(0, fields['holds_replaced'])
+        self.assertEqual(0, fields['holds_displaced'])
+
+    def test_a_claim_that_has_gone_is_logged_and_skipped(self):
+        # The claim object can be deleted between the pass and here.
+        # There is nothing to event, and failing the task for it would
+        # cost the pass's metrics and summary too.
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    displaced_holds=[
+                        _relocated_hold('h1', self.CLAIM_A)])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db', return_value=None), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        gone = [call[0][0] for call in with_fields.call_args_list
+                if 'namespace_claim' in call[0][0]
+                and 'holds' in call[0][0]]
+        self.assertEqual([self.CLAIM_A], [f['namespace_claim'] for f in gone])
+        self.assertIsNotNone(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'))
+
+    def test_a_reply_without_the_fields_is_still_a_pass(self):
+        # An sf-database that predates the fields reports neither, and
+        # a pass that cannot report them is still a pass worth counting.
+        reply = _capacity_reply([_capacity_node(NODE_UUID_1)])
+        del reply['replaced_holds']
+        del reply['displaced_holds']
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=reply), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        fields = with_fields.call_args[0][0]
+        self.assertEqual(0, fields['holds_replaced'])
+        self.assertEqual(0, fields['holds_displaced'])
 
 
 class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):

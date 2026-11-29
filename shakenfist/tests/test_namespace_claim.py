@@ -209,6 +209,57 @@ class NamespaceClaimDeletionTestCase(NamespaceClaimTestCase):
         self.assertIsNotNone(NamespaceClaim.from_db(claim_uuid))
 
 
+class NamespaceClaimRelocatedHoldEventTestCase(NamespaceClaimTestCase):
+    """The history a holder reads when the reconciler moves a booking.
+
+    The reconcile pass runs inside sf-database, which emits no events,
+    so this is the only record a holder has that a booking it paid for
+    moved or stopped defending a node.
+    """
+
+    def _extras(self, message, holds):
+        c = self._new()
+        with mock.patch('shakenfist.namespace_claim.eventlog.add_event') as ae:
+            c.event_relocated_holds(message, holds)
+        [extra] = [call.kwargs.get('extra') or {}
+                   for call in ae.call_args_list]
+        return extra
+
+    def test_a_re_placed_booking_names_both_nodes(self):
+        # The node it left is the fact the row can no longer state, and
+        # the one a holder is trying to establish.
+        extra = self._extras('shape holds re-placed', [{
+            'hold': 'h1', 'claim': 'c1', 'namespace': 'ci', 'cpus': 4,
+            'memory_mb': 4096, 'disk_gb': 40, 'left_node': 'node-old',
+            'node': 'node-new'}])
+        self.assertEqual([{
+            'uuid': 'h1', 'node': 'node-new', 'left_node': 'node-old',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40}], extra['holds'])
+
+    def test_a_displaced_booking_is_on_no_node(self):
+        # Empty rather than a word a reader would have to learn, which
+        # is also what the hold row now says.
+        extra = self._extras('shape holds displaced', [{
+            'hold': 'h2', 'claim': 'c1', 'namespace': 'ci', 'cpus': 8,
+            'memory_mb': 8192, 'disk_gb': 80, 'left_node': 'node-old',
+            'node': ''}])
+        self.assertEqual('', extra['holds'][0]['node'])
+        self.assertEqual('node-old', extra['holds'][0]['left_node'])
+
+    def test_one_event_names_every_booking_in_the_set(self):
+        # They moved together in one transaction, so a reader wants the
+        # set and the reason rather than a burst to correlate.
+        extra = self._extras('shape holds re-placed', [
+            {'hold': 'h1', 'claim': 'c1', 'namespace': 'ci', 'cpus': 1,
+             'memory_mb': 1024, 'disk_gb': 10, 'left_node': 'node-old',
+             'node': 'node-new'},
+            {'hold': 'h2', 'claim': 'c1', 'namespace': 'ci', 'cpus': 2,
+             'memory_mb': 2048, 'disk_gb': 20, 'left_node': 'node-old',
+             'node': 'node-new'}])
+        self.assertEqual(['h1', 'h2'],
+                         [hold['uuid'] for hold in extra['holds']])
+
+
 class NamespaceCascadeTestCase(NamespaceClaimTestCase):
     """A claim cannot outlive the namespace it sizes."""
 

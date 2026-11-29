@@ -28795,6 +28795,253 @@ def _read_expired_claim_holds(
     return [_hold_row_to_dict(row) for row in rows]
 
 
+def _read_departing_node_holds(
+        conn: sa.Connection,
+        departing: list[UUID]) -> list['NamespaceClaimHoldRow']:
+    """The unconsumed bookings on nodes which are losing their capacity row.
+
+    ``departing`` is the reconcile pass's removal set, so this asks the
+    narrow question the pass can answer -- which bookings are about to
+    be charged to a node that no longer has a counter to charge -- and
+    not the wide one about node health. The trigger is the loss of the
+    row rather than any state test, because that one list already covers
+    every way a node stops being schedulable and is recomputed on this
+    same pass.
+
+    Only unconsumed bookings. A booking an instance is drawing on has
+    its request in that node's ``used_*`` and its instance still on the
+    node: moving the booking out from under the instance would decouple
+    the two, and the instance's own fate is what moves it. The predicate
+    is in the statement rather than in a Python filter so a consumption
+    that landed after this pass started cannot be read as unconsumed.
+
+    No claim-state filter, deliberately: the pass releases every expired
+    claim's bookings a few statements above this, in this same
+    transaction, so a lapsed claim has no rows left here to find.
+
+    Ordered oldest first, like every other hold read, so a pass's log
+    reads in booking order. The order re-placement is *applied* in is
+    _hold_replacement_order(), which is not this one.
+    """
+    holds = _get_namespace_claim_holds_table()
+    rows = conn.execute(_hold_select().where(sa.and_(
+        holds.c.node_uuid.in_(departing),
+        holds.c.instance_uuid.is_(None))).order_by(
+            holds.c.created_at, holds.c.uuid)).fetchall()
+    return [_hold_row_to_dict(row) for row in rows]
+
+
+def _hold_replacement_order(row: 'NamespaceClaimHoldRow') -> tuple[Any, ...]:
+    """The order re-placed bookings are tried in: largest first.
+
+    A first-fit-decreasing walk. Re-placement's job is to lose as few
+    bookings as possible, and the standard way to do that is to try the
+    hardest one to fit while the room left on the surviving nodes is
+    least fragmented. Size descends over disk, then memory, then vCPUs:
+    scarcest first on a hypervisor, where the disk ledger is what runs
+    out before either of the others.
+
+    Ties go to the booking held longest -- created_at ascending, then
+    the uuid, which is only reached when two bookings share a timestamp
+    to the microsecond. That is the mirror of the order a claim's shrink
+    releases bookings in, which gives back the *newest* precisely
+    because the ones a holder has had longest are the ones it is most
+    likely to be relying on. So one rule governs both ends of a
+    booking's life: a shrink gives back the newest and a re-placement
+    saves the oldest.
+    """
+    return (-int(row['disk_gb']), -int(row['memory_mb']), -int(row['cpus']),
+            float(row['created_at']), str(row['uuid']))
+
+
+def _hold_replacement_destination(
+        free_room: dict[UUID, list[int]],
+        size: dict[str, int]) -> Optional[UUID]:
+    """Which surviving node a booking is re-placed onto, or None for nowhere.
+
+    **A ledger fit, not a scheduling decision.** A node fits when
+    ``used_* + held_* + size <= limit_*`` on all three dimensions, which
+    is the one subtraction ``free_room`` carries. There is no live
+    check, no affinity test, no ranking and no call out of sf-database,
+    which cannot reach the scheduler and has capacity rows and nothing
+    else. That is a narrower test than a create's candidate walk makes,
+    and it is the honest one: a hold promises the ledger, so a hold
+    re-placed on the ledger promises exactly what it promised before.
+
+    Among the nodes that fit, the one with the most room left is chosen
+    -- most free disk, then memory, then vCPUs, the same scarcest-first
+    order the bookings themselves are tried in -- so a batch of
+    re-placements spreads across the surviving nodes instead of piling
+    onto whichever row the pass happened to read first. The node uuid is
+    the final tie-break, so two nodes with identical room answer the
+    same way on every pass rather than following dictionary order.
+
+    A dimension's free figure can be negative, on a row a ground-truth
+    writer has left over its limit. Such a node fits nothing, which is
+    the right answer: it is already overbooked and a booking moved onto
+    it would be room promised twice.
+    """
+    wanted = [size[dimension] for dimension in CAPACITY_DIMENSIONS]
+    fitting = [node_key for node_key, room in free_room.items()
+               if all(room[index] >= wanted[index]
+                      for index in range(len(wanted)))]
+    if not fitting:
+        return None
+    return min(fitting, key=lambda key: (
+        -free_room[key][2], -free_room[key][1], -free_room[key][0], key.int))
+
+
+def _relocated_hold_reply(
+        row: 'NamespaceClaimHoldRow', left_node: UUID,
+        destination: Optional[UUID]) -> dict[str, Any]:
+    """One re-placed or displaced booking, as the reconcile reply carries it.
+
+    Enough for the caller to event it on the right claim without reading
+    anything back -- the booking's identity, its namespace, its size, the
+    node it left and the node it landed on -- and deliberately the same
+    shape the displaced-holds report publishes, so the two agree without
+    a translation between them. ``node`` is empty for a displaced
+    booking, which is also what the row itself now says.
+
+    There is deliberately no per-dimension shortfall for a booking that
+    fitted nowhere. The closest candidate's figure is near meaningless
+    when no node fits at all, and an operator would read it as
+    authoritative -- as though adding that much to that node would have
+    kept the booking.
+    """
+    return {
+        'hold': row['uuid'],
+        'claim': row['claim_uuid'],
+        'namespace': row['namespace'],
+        'cpus': int(row['cpus']),
+        'memory_mb': int(row['memory_mb']),
+        'disk_gb': int(row['disk_gb']),
+        'left_node': str(left_node),
+        'node': str(destination) if destination is not None else '',
+    }
+
+
+def _relocated_hold_from_proto(hold: Any) -> dict[str, Any]:
+    """One RelocatedHold message back into the dict a caller reads.
+
+    The other half of _relocated_hold_reply(), hand-copied like every
+    other field of this reply: the servicer splats the dict into the
+    message, which raises on an unknown field name, and a round-trip
+    test holds the two halves against each other.
+    """
+    return {
+        'hold': hold.hold,
+        'claim': hold.claim,
+        'namespace': hold.namespace,
+        'cpus': int(hold.cpus),
+        'memory_mb': int(hold.memory_mb),
+        'disk_gb': int(hold.disk_gb),
+        'left_node': hold.left_node,
+        'node': hold.node,
+    }
+
+
+def _reconcile_replace_holds(
+        conn: sa.Connection, departing: list[UUID],
+        free_room: dict[UUID, list[int]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Re-place or displace the bookings of nodes which have left service.
+
+    A booking on a node that loses its capacity row is charged to
+    nothing: the pass's fold only asks about the nodes it writes, so the
+    room stays owed to the claim while no node accounts for it, and the
+    claim's own limits still carry it. Either it moves to a node that
+    can keep the promise, or it is displaced -- booked on no node,
+    inside its claim's aggregate limits, reported, never dropped and
+    never re-tried by the server. The holder re-books.
+
+    Called from inside the pass's transaction, after the surviving
+    capacity rows have been written and before the departing ones are
+    deleted. **The locks this relies on are already held.** Every
+    destination is a node this transaction has just upserted, so the
+    credit below takes no new lock and cannot reorder anything against
+    the canonical table order (cluster_capacity, namespace_claims,
+    scheduler_node_capacity, namespace_claim_holds); the departing nodes
+    need no decrement at all, because their rows are deleted a few
+    statements later. The hold statements are the first thing in the
+    pass to lock these rows, and they are guarded rather than trusting
+    the read: a create consuming a booking on a departing node could
+    have taken it between the read and the write, and the guard is what
+    makes "a consumed booking is never moved" true against that race
+    rather than only against the read.
+
+    ``free_room`` is a **running tally**, read from the counters this
+    pass has just written and decremented as each booking lands. It has
+    to advance, because a booking re-placed onto a node changes what the
+    next booking sees; it is not re-read between bookings, because this
+    transaction holds those rows' locks and is their only writer, so a
+    re-read could only return what the tally already knows at the price
+    of a round trip per booking inside a transaction holding
+    capacity-row locks across the cluster.
+
+    Returns (re-placed, displaced) in the reply's own shape. Events are
+    the caller's: sf-database emits none, which is the convention
+    _direct_admit_instance_placement()'s docstring states.
+    """
+    if not departing:
+        return [], []
+
+    rows = _read_departing_node_holds(conn, departing)
+    if not rows:
+        return [], []
+
+    holds = _get_namespace_claim_holds_table()
+    replaced: list[dict[str, Any]] = []
+    displaced: list[dict[str, Any]] = []
+    pending_credits: dict[UUID, list[int]] = {}
+
+    for row in sorted(rows, key=_hold_replacement_order):
+        left_node = UUID(row['node_uuid'])
+        # Unconsumed by construction -- the read says so and the guard
+        # below holds it to that -- so the node-side residue of this
+        # booking is the whole of its size. Asked for as the residue
+        # rather than as the size because what is being moved is a
+        # held_* figure, and that quantity has exactly one definition.
+        size = _hold_residue(row, None)
+        destination = _hold_replacement_destination(free_room, size)
+
+        moved = int(conn.execute(sa.update(holds).where(sa.and_(
+            holds.c.uuid == UUID(row['uuid']),
+            holds.c.node_uuid == left_node,
+            holds.c.instance_uuid.is_(None))).values(
+                node_uuid=destination,
+                updated_at=_now_microseconds())).rowcount)
+        if moved != 1:
+            # The row moved, was consumed or was released underneath
+            # this pass. Left exactly as it is found, with the tally
+            # untouched because nothing landed: the next pass sees
+            # whatever it has become.
+            LOG.warning(
+                f'Shape hold {row["uuid"]} was not re-placed off node '
+                f'{left_node}: it changed during the reconcile pass')
+            continue
+
+        if destination is None:
+            displaced.append(_relocated_hold_reply(row, left_node, None))
+            continue
+
+        room = free_room[destination]
+        credit = pending_credits.setdefault(destination, [0, 0, 0])
+        for index, dimension in enumerate(CAPACITY_DIMENSIONS):
+            room[index] -= size[dimension]
+            credit[index] += size[dimension]
+        replaced.append(_relocated_hold_reply(row, left_node, destination))
+
+    # One credit per destination rather than one per booking, in node
+    # uuid order: the intra-table discipline every other writer of this
+    # table keeps, asserted here rather than depended on because this
+    # transaction already holds all of these rows.
+    for node_key in sorted(pending_credits, key=lambda key: key.int):
+        _node_hold_increment(conn, node_key, *pending_credits[node_key])
+
+    return replaced, displaced
+
+
 def _direct_reconcile_scheduler_capacity(
         demand_per_vcpu: float,
         demand_decay_seconds: int,
@@ -28834,9 +29081,11 @@ def _reconcile_scheduler_capacity_pass(
 
     One pass, in order: expire stale namespace claims; refresh node
     limit rows from node_metrics; recompute usage from placement ground
-    truth; recompute expected_demand; rebuild the cluster_capacity
-    singleton. Usage is computed before limits are written because
-    limit_disk_gb depends on the recomputed used_disk_gb.
+    truth; recompute expected_demand; re-place or displace the shape
+    holds of nodes which have just lost their capacity row; rebuild the
+    cluster_capacity singleton. Usage is computed before limits are
+    written because limit_disk_gb depends on the recomputed
+    used_disk_gb.
 
     CPU_OVERCOMMIT_RATIO and RAM_OVERCOMMIT_RATIO come from this
     process's config: they are cluster-wide settings the database daemon
@@ -28858,9 +29107,10 @@ def _reconcile_scheduler_capacity_pass(
     -- rather than isolating the pass from those other writers.
 
     Returns the summary dict the reply is built from (counts, per-node
-    rows with previous-vs-new used deltas, the cluster row), or None on
-    error. Transient contention is retried by the caller rather than
-    here, so a single attempt is all this function makes.
+    rows with previous-vs-new used deltas, the cluster row, and the
+    bookings this pass re-placed or displaced), or None on error.
+    Transient contention is retried by the caller rather than here, so
+    a single attempt is all this function makes.
     """
     engine = _get_engine()
     capacity = _get_scheduler_node_capacity_table()
@@ -29073,6 +29323,14 @@ def _reconcile_scheduler_capacity_pass(
             reply_nodes = []
             total_limits = [0, 0, 0]
             capacity_nodes = set()
+            # What each surviving node has left, from the counters this
+            # loop writes, for the re-placement below to spend. Built
+            # here rather than read back afterwards because these are
+            # the figures the pass has just computed from ground truth:
+            # re-reading the rows would only return them again, and
+            # deciding from the previous pass's row would place a
+            # booking against limits this pass has already superseded.
+            free_room: dict[UUID, list[int]] = {}
             for node_uuid in sorted(candidates, key=lambda u: u.hex):
                 prev_row = previous.get(node_uuid)
                 metrics_row = metrics_rows.get(node_uuid)
@@ -29153,6 +29411,10 @@ def _reconcile_scheduler_capacity_pass(
                 total_limits[1] += limit_memory_mb
                 total_limits[2] += limit_disk_gb
                 capacity_nodes.add(node_uuid)
+                free_room[node_uuid] = [
+                    limit_cpus - used[0] - held[0],
+                    limit_memory_mb - used[1] - held[1],
+                    limit_disk_gb - used[2] - held[2]]
                 # The reply reports the used deltas and not the booked
                 # counters, because the NodeCapacity message this dict
                 # is marshalled into has no field for them: every key
@@ -29178,6 +29440,16 @@ def _reconcile_scheduler_capacity_pass(
                         prev_row.used_disk_gb
                         if prev_row is not None else 0),
                 })
+
+            # Bookings on a node that is losing its row, re-placed onto
+            # a node that can still keep the promise or displaced.
+            # Before the delete below, so the departing rows are still
+            # there to be read against, and after the loop above, so
+            # every destination is a node this transaction has already
+            # written and the room each one has is the room this pass
+            # has just recomputed for it.
+            replaced_holds, displaced_holds = _reconcile_replace_holds(
+                conn, removals, free_room)
 
             nodes_removed = 0
             if removals:
@@ -29267,6 +29539,8 @@ def _reconcile_scheduler_capacity_pass(
                 'claims_expired': claims_expired,
                 'nodes': reply_nodes,
                 'cluster': cluster_values,
+                'replaced_holds': replaced_holds,
+                'displaced_holds': displaced_holds,
             }
     # OperationalError is deliberately not caught here. The whole pass
     # runs under _retry_transaction() in
@@ -29338,6 +29612,12 @@ def _grpc_reconcile_scheduler_capacity(
                 'unclaimed_used_disk_gb': int(
                     reply.cluster.unclaimed_used_disk_gb),
             },
+            'replaced_holds': [
+                _relocated_hold_from_proto(hold)
+                for hold in reply.replaced_holds],
+            'displaced_holds': [
+                _relocated_hold_from_proto(hold)
+                for hold in reply.displaced_holds],
         }
     except exceptions.DatabaseUnavailable as e:
         # The bounded budget above makes this the *expected* outcome of a
@@ -29379,9 +29659,18 @@ def reconcile_scheduler_capacity() -> Optional[dict[str, Any]]:
                      'claimed_memory_mb': int, 'claimed_disk_gb': int,
                      'unclaimed_used_cpus': int,
                      'unclaimed_used_memory_mb': int,
-                     'unclaimed_used_disk_gb': int}}
+                     'unclaimed_used_disk_gb': int},
+         'replaced_holds': [{'hold': str, 'claim': str, 'namespace': str,
+                             'cpus': int, 'memory_mb': int,
+                             'disk_gb': int, 'left_node': str,
+                             'node': str}, ...],
+         'displaced_holds': [...the same, with an empty 'node'...]}
 
     or None on error.
+
+    The two hold lists are the bookings this pass moved off a node
+    which has left service, and the caller is what events them on their
+    claims: sf-database emits no events of its own.
     """
     if _use_database_service():
         return _grpc_reconcile_scheduler_capacity(

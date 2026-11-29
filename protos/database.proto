@@ -2962,6 +2962,27 @@ message ClusterCapacity {
   int64 unclaimed_used_disk_gb = 9;
 }
 
+// One unconsumed shape hold the pass moved off a node which has just
+// lost its capacity row. A booking left there is charged to nothing, so
+// it is either re-booked onto a node that still fits it on the ledger
+// or displaced: inside its claim's aggregate limits, booked on no node,
+// reported here, never dropped and never re-tried by the server. The
+// holder re-books. There is deliberately no per-dimension shortfall for
+// a booking that fitted nowhere, because the closest candidate's figure
+// is near meaningless when no node fits at all.
+message RelocatedHold {
+  string hold = 1;        // Dashed uuid form
+  string claim = 2;       // Dashed uuid form of the claim it is room inside
+  string namespace = 3;
+  int64 cpus = 4;
+  int64 memory_mb = 5;
+  int64 disk_gb = 6;
+  string left_node = 7;   // Dashed uuid form of the node which left service
+  // Dashed uuid form of the node it landed on, and empty for a
+  // displaced booking, which is what its row now says too.
+  string node = 8;
+}
+
 message ReconcileSchedulerCapacityReply {
   bool success = 1;
   int64 nodes_added = 2;
@@ -2969,6 +2990,10 @@ message ReconcileSchedulerCapacityReply {
   int64 claims_expired = 4;
   repeated NodeCapacity nodes = 5;
   ClusterCapacity cluster = 6;
+  // Audit events are emitted by the caller from these fields;
+  // sf-database emits none.
+  repeated RelocatedHold replaced_holds = 7;
+  repeated RelocatedHold displaced_holds = 8;
 }
 
 // Scheduler placement admission and release (MariaDB)
