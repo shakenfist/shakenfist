@@ -499,34 +499,34 @@ rather than as someone else's problem.
 
 ## Definition of done
 
-* [ ] Every one of D1's fourteen ranges has a `#### <sha>` entry under
+* [x] Every one of D1's fourteen ranges has a `#### <sha>` entry under
       `## Findings` -> `### Wave 1` with the literal output of
       `PUSH-AUDIT.md`'s ten per-range commands, or the words "no
       output", and `2bbe472eff` has F4's two-parent and
       nothing-outside-`docs/plans/` confirmation instead. Checked by
       counting the headings, not by reading the prose: the count is
       eleven in-repository plus the three cross-repository entries.
-* [ ] `pre-commit run --all-files` and `tox` were run once at `$TIP` and
+* [x] `pre-commit run --all-files` and `tox` were run once at `$TIP` and
       their results recorded, and no merge commit was checked out.
       Falsifiable from the recorded commands.
-* [ ] Every finding names a file, a line and a range, and carries one of
+* [x] Every finding names a file, a line and a range, and carries one of
       D7's three classifications. A finding with no line is not in the
       record.
-* [ ] F8 is either confirmed range by range or corrected. A step that
+* [x] F8 is either confirmed range by range or corrected. A step that
       reports a style hit F8 already attributes, without saying F8 is
       wrong, is re-run.
-* [ ] The audience contract is traced through phases 0, 4, 6 and 9 and a
+* [x] The audience contract is traced through phases 0, 4, 6 and 9 and a
       verdict recorded for each of: `login_audience()`'s code,
       `docs/operator_guide/authentication.md`,
       `docs/developer_guide/authentication.md`, the metadata view's
       docstring, and phase 9's reworded criterion. Five verdicts, not a
       paragraph.
-* [ ] The group-claim finding from phase 8 has a verdict against every
+* [x] The group-claim finding from phase 8 has a verdict against every
       page that advises a group binding.
-* [ ] `client-python`'s two ranges have a per-item verdict against the
+* [x] `client-python`'s two ranges have a per-item verdict against the
       five floor items plus 10g's five named questions, and the token
       cache's file mode is stated as an octal read from the code.
-* [ ] No line this phase adds contains a token, a key, a credential, a
+* [x] No line this phase adds contains a token, a key, a credential, a
       private hostname or a non-placeholder IP address. Checked with the
       private-data probe set, not by reading.
 * [x] Phase 9's `Merged` cell names `d8af94878a` and `d483e3bce8`, and
@@ -534,14 +534,14 @@ rather than as someone else's problem.
       saying why it is still unmet -- done in the planning commit, since
       run `46247053568` failed before reaching the step that would have
       settled them (D9).
-* [ ] The master plan's phase 10 section no longer asks for an
+* [x] The master plan's phase 10 section no longer asks for an
       accumulated diff (F1), and its *Audit of phases 0 to 9*
       subsection records what was found, including "nothing" where that
       is the answer.
-* [ ] Phase 10 reads `Complete` with no `Merged` cell; the plan reads
+* [x] Phase 10 reads `Complete` with no `Merged` cell; the plan reads
       `In progress` at 8 of 11; `python3 tools/check-plan-status.py`
       agrees.
-* [ ] `pre-commit run --all-files` passes on the branch.
+* [x] `pre-commit run --all-files` passes on the branch.
 
 ## Checks run at planning time
 
@@ -1155,6 +1155,33 @@ Two parents beyond the commit itself, so it is a merge.
 
 Nothing outside `docs/plans/`. F4 holds.
 
+#### 1bd5d3c
+
+`client-python` (#454). No wave 1 pass: that repository has no
+`PUSH-AUDIT.md` (F6) and `pre-commit`/`tox` were run once at this
+repository's `$TIP` per D4, not there. Read instead by 10g against
+`client-python`'s `develop` (`1e3a7b5`) under the
+`plan-push-audit-phase` floor checklist, whose five items each carry a
+verdict in that step's record. 7 files, +395.
+
+#### 9fa1ff2449
+
+`client-python` (#456). As above, and the larger of the pair: 16 files,
++9,078, including `credentials.py` (+716) and `commandline/auth.py`
+(+1,900), read as product code by 10g and inventoried by test name by
+10j. Four findings, all advisory.
+
+#### e7778e2aa7
+
+`shakenfist/actions` (#271), one file,
+`.github/workflows/smoke-cluster.yml`, +33 lines. That repository has a
+`PUSH-AUDIT.md` but #271's body contains no audit section, so the
+citation route was unavailable and it was read here instead (D6 and F7).
+Read by 10i, which found one informational item -- an unquoted
+`workflow_call` input inside a `run:` block, not attacker-reachable and
+the twenty-somethingth instance of a pattern it copied -- and reported
+the rest of the range sound. No wave 1 greps apply to 33 lines of YAML.
+
 #### Did F8 hold
 
 F8 held. Every hit matched a group it predicts and no range
@@ -1323,7 +1350,9 @@ that enumeration is the wrong shape here. Fix by construction: require
 every pattern to match at least once and fail the capture otherwise.
 
 **10f-3 -- the claim guard is a deny-list of six names.** Advisory,
-live, from `25c09b60ae`. Same code as 10f-1, different consequence: a
+live, from `25c09b60ae`. `tools/idp-lab/capture-fixtures.py:64-65`
+defines the list and `:407-411` applies it -- the same code as 10f-1,
+different consequence: a
 provider configured to emit `phone_number`, `address`, `upn`, `profile`
 or any custom claim writes it through untouched. Inverting it to an
 allow-list of the claim names the captures are known to carry would
@@ -1734,7 +1763,8 @@ reason written beside it. Needs a trusted-but-misconfigured issuer, so
 it is slow table growth rather than an attack.
 
 **10d-4 -- `JWKSCache`'s concurrency reasoning does not hold at node
-scale.** Advisory, live, from `c64269e63`. The cache is module level and
+scale.** Advisory, live, from `c64269e63`. `shakenfist/federation.py:232`
+builds it at module level and
 `sf-api` runs five synchronous workers under `--preload`, so each forks
 its own copy. The class docstring claims *"one PyJWKClient now
 serialises those fifty by itself"* and that the per-issuer lock keeps one
@@ -2074,7 +2104,8 @@ already -- and bound the fan-out, because metering caps the rate but not
 the per-request cost. This is the sharper end of 10e-3.
 
 **10i-2 -- `key_name_prefix` is not held to the key-name grammar.** Low,
-live, from `666cff3d9a`. Type, length and reserved names are checked and
+live, from `666cff3d9a`. `shakenfist/mapping_rule.py:201-223`: type,
+length and reserved names are checked and
 the character set is not, so a caller holding `rule.write` in their own
 namespace can write a prefix containing a colon; the minted name becomes
 part of the JWT identity, whose parser raises on anything but a
@@ -2097,7 +2128,9 @@ differently from its namespace, surviving only because the collation
 folds it back on every read.
 
 **10i-4 -- an issuer-existence oracle on `POST /auth/federated`.** Low,
-live, from `c64269e63`. `issuer_for_token` reads the *unverified* `iss`,
+live, from `c64269e63`. `shakenfist/external_api/auth.py:2723-2746`, with
+the refusal text at `:2640`: `issuer_for_token`
+(`shakenfist/federation.py:235-301`) reads the *unverified* `iss`,
 so an anonymous caller sending an unsigned token gets one refusal for an
 unconfigured issuer URL and a different one for a configured URL. That
 discloses issuer URLs `GET /auth/login` is deliberately built to
@@ -2107,7 +2140,8 @@ response and keep the distinction in the log, as the login refusal
 already does.
 
 **10i-5 and 10i-6, informational.** `e7778e2aa7` interpolates a
-workflow input unquoted inside a `run:` block -- not attacker-reachable,
+workflow input unquoted inside a `run:` block at
+`.github/workflows/smoke-cluster.yml:386` (the copied line is `:353`) -- not attacker-reachable,
 a `workflow_call` input rather than event data, and the twenty-somethingth
 instance of that pattern in a file it copied from; everything else in
 that range is sound, including `set -e`, a timeout, a quoted script path
@@ -2271,6 +2305,217 @@ both are made at source: the group-claim premise, which this plan and
 `docs/plans/index.md` both stated as still true, and which is fixed; and
 the audience premise, which 10h independently found superseded in the
 guide.
+
+**10l-1 -- the audience test sends an undeclared parameter, so it has
+never reached its own assertion.** Advisory, live, from `d8af94878a`;
+found by the managing session, not by a step. Run `46299313262` is the
+first dispatch of phase 9's lane to reach the provider step, and it
+exposed this immediately:
+
+    RequestMalformedException: ('API request failed', 'PUT',
+        '.../auth/issuers/ci-idp-ieayecix', 400,
+        '{"error": "name: not declared by this endpoint", "status": 400}')
+
+`_issuer_body()` in
+`shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_oidc_login.py`
+returns a dictionary including `'name'`, and it is used for both `POST
+/auth/issuers`, which declares `name` in the body, and `PUT
+/auth/issuers/<issuer_name>`, which takes the name from the path -- so
+`use_declared_args` refuses it. `_repoint_the_issuer()` (`:488`) fails
+for every caller, and
+`test_a_login_is_verified_against_the_client_id_not_the_api_url`
+(`:885`) therefore fails in its setup. Filed as #5152.
+
+This matters beyond the test, and it is the sharpest thing this phase
+learned. 10h and 10k both concluded that the audience contract is
+correct in the code and now correct in the documentation, and 10k noted
+that the test which would prove it against a real provider had never
+executed. It has now executed, and it still has not reached its
+assertion. The contract remains verified by reading rather than by
+running. A derived test would have caught the cause:
+`shakenfist/tests/external_api/test_parameter_declarations.py` already
+knows which parameters each endpoint declares, and nothing compares the
+cluster suite's request bodies against that.
+
+### Disposition
+
+Sixty findings: fifty-nine across nine steps, plus one the managing
+session found when phase 9's lane reported mid-phase (10l-1). Five
+blocking, one medium, the rest advisory or informational. Each report was spot-checked against
+the tree before being recorded, and this section was agreed with
+Michael at the back brief's second gate before anything was filed.
+
+**The blocking five and the medium one, filed individually in the
+owning repository.**
+
+| Finding | Grade | Issue |
+|---------|-------|-------|
+| 10d-1, the JWKS fetch has no body cap and no transfer deadline on either anonymous route | Blocking | #5141 |
+| 10f-2, the page scrub is an enumeration that asserts nothing | Blocking | #5142 |
+| 10h-1, the replay grain is documented per-rule on four pages | Blocking | #5143 |
+| 10h-2, issuer field lengths documented as 255 where 1024 is held | Blocking | #5144 |
+| 10j-1, nothing reports that the provider step never ran | Blocking | #5145 |
+| 10i-1, `POST /auth` is unmetered and its bcrypt fan-out is unbounded | Medium | #5146 |
+| 10l-1, the audience test sends an undeclared parameter and never reaches its assertion | Advisory | #5152 |
+
+**The advisory findings, grouped by the class they belong to.**
+
+| Class | Findings | Issue |
+|-------|----------|-------|
+| The lab's claim scrub is a deny-list and keeps session and token identifiers | 10f-1, 10f-3 | #5147 |
+| Three helpers exist in several copies, two already diverged | 10f-5, 10k-7, 10k-8, 10k-9 | #5148 |
+| Four annotations that do not do what they say | 10c-1 to 10c-4, part of 10d's answer on the listing | #5149 |
+| Stale audience statements, and no release note announces human login | 10h-3, 10h-4, 10h-5, 10k-1 to 10k-5, 10k-11 | #5150 |
+| CI and lab shell scripts: unchecked node-side tools, a 409 that reads as success | 10f-4, 10f-6 to 10f-13 | #5151 |
+| The client half's four findings, with the floor checklist's verdicts | 10g-1 to 10g-4 | client-python#468 |
+
+**Recorded as Future work rather than filed**, because each is a
+judgement about this plan rather than a defect someone should pick up
+cold: 10d-2 to 10d-7 (the JWKS exception translation, the uncapped
+replay row lifetime, the per-worker cache reasoning, a missing `ge=1`,
+a doubled attributes read and a missing collation) go with #5141 as
+context rather than separately, since all six are in the same module
+and the same follow-up will touch it; 10e-1 to 10e-4 likewise with
+#5141 and #5146; 10i-2 to 10i-6 are each low or informational and are
+listed in Future work below; and 10j-2 to 10j-5, which are about what
+this plan's tests are worth, belong to the coverage question #5145
+opens rather than to a fix.
+
+**Nothing is fixed here.** D8: the findings land in a follow-up pull
+request which records this audit's merge commit and marks the plan
+`Complete`. This pull request records what was read and what was found.
+
+**One declined.** 10c-5, a double-quoted string inside an f-string
+expression, is noise rather than a violation.
+
+**Two of this plan's own claims were wrong and are corrected at
+source**, in their own commit: the discovery endpoint is admin-gated
+and takes an issuer name, which the survey and two step briefs had as
+anonymous and uuid-keyed; and phase 8's group-claim blocker was fixed
+inside phase 8's own merge, which `docs/plans/index.md` still stated in
+the present tense.
+
+## Outcome
+
+The audit read fourteen ranges: eleven in this repository, two in
+`client-python` and one in `shakenfist/actions`. Ten of the eleven
+carry code; phase 0's is a decisions document. Wave 1 was clean --
+`pre-commit`, `tox` at 8,782 tests, the mermaid render and fresh proto
+stubs all pass at `$TIP`, and the ten per-range sweeps produced nothing
+the survey's F8 had not already predicted and attributed.
+
+**D2 paid for itself.** The phase's worst finding is in G1, the
+validation half that `auth-federation` retired without ever auditing:
+the JWKS fetch on both anonymous routes has no cap on the response body
+and no deadline over the transfer, while the administrator-only
+discovery fetch has both -- and the repository had already written that
+exact hazard down, in the configuration descriptions, including the
+reasoning that the anonymous path is the one that matters. Had this
+phase stopped at the eight ranges the plan executed itself, nothing
+would ever have read it. Two qualifications on that: G1 contains its
+own pre-push security pass (`2feb509bbf`), so "never audited" was true
+of the runbook rather than of the branch; and roughly 70% of G1 by file
+count still went unread, because 10d spent its budget on the five
+modules the row named.
+
+**The cross-phase lens found what per-phase review structurally could
+not.** The replay grain is documented per-rule on four operator pages
+and is per-issuer in the code for a login, with `ARCHITECTURE.md`
+naming a column that holds an issuer uuid as `rule_uuid`. Issuer field
+lengths are documented as 255 and held at 1024 -- found twice
+independently, which is this phase's strongest single piece of
+evidence, and stale because the widening landed in a merge D3 declined.
+A capability is advertised whose own comment claims a reader that does
+not exist. And no release note announces human login at all: four
+phases each documented their own half in the guides and none touched
+the page a reader of the release consults.
+
+**Two expectations were overturned, both in the plan's favour.** Phase
+4's finding that an operator following the guide would configure logins
+that can never succeed is superseded: five places now state the
+contract correctly, including a warning box that says the fix is to
+correct `client_id` rather than to change `audience`. And phase 8's
+group-claim finding -- that the group binding the walkthroughs exist to
+teach could never fire -- was fixed inside phase 8's own merge, so
+walking both walkthroughs end to end against `$TIP` fails at no step.
+This phase expected to find a documented operator workflow that had
+never worked, and found one that does.
+
+**The coverage question answered itself while the phase ran.** The
+dispatch sent at the back brief, run `46299313262`, is the first ever to
+reach the provider step, and it turns this section from a complaint into
+a result. The cluster built, so #5138's capacity refusal is intermittent
+rather than structural; *Stand up an identity provider* succeeded, which
+proves #5118; and seven of the eight `test_oidc_login` tests passed
+against a real Keycloak on a real cluster -- the issuer round-trip,
+discovery against the real document, the login metadata, a group-bound
+rule minting a working scoped key, the refusal of an identity matching
+no rule, the key metadata's grant, and the client's device login caching
+the key and discarding it on logout. Four of phase 9's six open criteria
+are settled by that run, and the lane's duration is now measured at 56
+minutes 38 seconds of a 60-minute budget where its own comment predicted
+34.
+
+What is still unsettled is narrower and sharper than "nothing has run".
+The single failure is 10l-1: the audience test sends a parameter the
+endpoint does not declare and fails in its own setup, so the contract
+this plan spent five phases getting right is **still** verified by
+reading rather than by running. And #5145 stands unchanged -- nothing in
+the reporting would have told anyone the difference between this run and
+the two before it, which is exactly why that gap is graded blocking.
+
+**Clean results worth recording as results.** Signature and claim
+verification cannot be reached independently. Algorithm confusion is
+refused, verified by forging tokens rather than by reading code. The
+identity token in a request and the minted secrets in a response are
+dropped whole by a route-level predicate rather than redacted field by
+field, and there is no `client_secret` field anywhere in the tree.
+Nothing in any range reaches a shell, builds SQL by interpolation, or
+builds a filesystem path from a claim value. The `system`-versus-owner
+split is decided in exactly one place, and the full view that would
+leak provenance is called by no handler. The secret floor is clean
+across all 42,336 added lines, and the committed captures are properly
+scrubbed, including the `<script>` case phase 9 had already been caught
+by once. The three-layer database pattern holds for every accessor
+these phases added, and the derived parameter sweeps are genuinely
+derived -- which is what D3's decline of the thirty-eight non-phase
+merges rests on.
+
+## Future work
+
+* **The findings themselves**, in a follow-up pull request per D8. It
+  records this phase's merge commit and marks the plan `Complete`.
+* **`client-python` should carry its own `PUSH-AUDIT.md`**, recorded in
+  client-python#468. The floor checklist is explicitly not a substitute
+  for a runbook, and that repository's blast radius -- a credential
+  store writing long-lived keys to a user's disk, a login surface
+  talking to semi-trusted providers, and a published package -- is not
+  what the server's runbook asks about.
+* **The low security findings not filed separately**: a key-name prefix
+  held to length but not to the key-name grammar, so a colon in it
+  turns every key that rule mints into a 500 (10i-2); the exchange
+  minting into the caller's spelling of a namespace rather than the
+  resolved one, which the login path gets right (10i-3); an issuer
+  existence oracle on the exchange, disclosing issuer URLs the login
+  metadata route is built to withhold (10i-4); and an unquoted workflow
+  input in `shakenfist/actions`, not attacker-reachable (10i-5).
+* **What this plan's tests are worth** (10j-2 to 10j-5): a seam test
+  named for checking the captures against the provider version that
+  checks only two tags; five of sixteen merge-gating exchange tests
+  that skip themselves when their fixture is absent; a scalar group
+  claim in all 72 login-mint tests where both providers emit an array;
+  and one RSA key set answering for every issuer, so the elliptic
+  branches both captures advertise are never exercised. These belong to
+  the coverage question #5145 opens.
+* **A derived test for documented limits.** #5144 exists because two
+  pages restate a number the code can answer for. The mechanism is
+  already there: `_stored_limit()` reads `stored_max_length()`.
+* **Audit coverage this phase did not reach**: roughly 70% of G1 by
+  file count, including its artifact and label access-control half; the
+  bodies of nine test files enumerated by name only, so G3's metadata
+  coverage is unreviewed in detail; and whether `tools/ci-jwks-ca.sh`
+  runs on the merge-gating lane, which decides whether 10j-3 is latent
+  or active.
 
 ## Back brief
 
