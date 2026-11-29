@@ -1074,8 +1074,9 @@ an active hypervisor with fresh metrics. A node which stops qualifying -- it
 left service, stopped being a hypervisor, was removed, or went quiet long enough
 for its metrics to go stale -- loses the row, so a hold follows the row and not
 the node's health in any wider sense. When a node loses that row in the
-reconciler's five-minute pass, each **unconsumed** hold booked on it is dealt with in the same pass, **largest
-booking first, and the oldest first among equals**:
+reconciler's five-minute pass, each **unconsumed** hold booked on it is
+dealt with in the same pass, **largest booking first, and the oldest first
+among equals**:
 
 - **Re-placed** onto a node which still has a row and has room for it in the
   ledger (`used + held + size <= limit` on all three dimensions), the node with

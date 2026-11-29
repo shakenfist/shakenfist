@@ -536,10 +536,11 @@ Two statements say what a hold may and may not do:
   otherwise compare against `NULL` and fail its own guard.
 - **A node cannot be booked past its room**: the node guard is
   `used_* + held_* + request <= limit_*`, for unheld admissions and bookings
-  alike (a consuming admission drops the `+ request`, below), so a booking binds every other namespace's creates and not only
-  the holder's. The claim branch and the cluster branch of an admission do
-  not gain a hold term, because a hold is already inside the claim's
-  limits and so inside `claimed_*`.
+  alike (a consuming admission drops the `+ request`, below), so a booking
+  binds every other namespace's creates and not only the holder's. The claim
+  branch and the cluster branch of an admission do not gain a hold term,
+  because a hold is already inside the claim's limits and so inside
+  `claimed_*`.
 
 **The invariant: `used + held` does not move across a consumption or across a
 held instance's delete.** A hold charges its node its whole size for its
@@ -591,9 +592,9 @@ fitting hold to the front, each group in its existing rank order, because the
 ranker deliberately spreads allocation away from the most committed nodes and a
 hold the ranker routes the create past defends nothing. With no holds the
 candidate list is returned unchanged, so a namespace using none sees no change.
-A namespace with no active claim costs one claim read and no hold read, and a failed read raises rather
-than answering "no holds", which would silently turn a held create into an
-unheld one.
+A namespace with no active claim costs one claim read and no hold read, and
+a failed read raises rather than answering "no holds", which would silently
+turn a held create into an unheld one.
 
 **A named hold** (the `hold` parameter on `POST /instances`) pins the walk to
 the one node it is booked on: `place_on_candidates()` raises on more than one
@@ -663,11 +664,12 @@ word on a line that already passes a `used_*` figure.
 **Release.** A hold ends in exactly four ways: a caller releases it
 (`DELETE` on the hold), its claim is deleted, the expiry sweep lapses the
 claim, or a shrink leaves the sum of holds above the new limit. It does *not*
-end when its instance is deleted: that returns it to unconsumed. Claim delete and the expiry sweep release every
-hold the claim has; a shrink names the holds it releases one by one,
-newest first, stopping as soon as the claim fits, and considers only the
-dimensions actually being shrunk. All four go through one helper, so the
-node counters come back by the same arithmetic however a hold ended.
+end when its instance is deleted: that returns it to unconsumed. Claim
+delete and the expiry sweep release every hold the claim has; a shrink
+names the holds it releases one by one, newest first, stopping as soon as
+the claim fits, and considers only the dimensions actually being shrunk.
+All four go through one helper, so the node counters come back by the same
+arithmetic however a hold ended.
 The shrink's floor is still `used_* <= new limit` and is not raised to
 `used + held`. Releases decrement the node counters with a floored form
 so a counter the reconciler has not yet corrected cannot go negative.
