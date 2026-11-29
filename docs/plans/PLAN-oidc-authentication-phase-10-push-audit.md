@@ -1366,6 +1366,129 @@ page fixtures are clean -- every per-login identifier is replaced -- and
 the only hosts anywhere in the fixture directory are `localhost`. No key
 material, no client secret, no plan or phase citations.
 
+### 10g -- the client half, read under the floor checklist
+
+`client-python` has no `PUSH-AUDIT.md` (F6), so this step applied the
+`plan-push-audit-phase` floor checklist from `PLAN-TEMPLATE.md` and then
+read the two largest additions as product code. Worked in a worktree of
+that repository at `develop` (`1e3a7b5`), detached, because `develop` is
+checked out in the main clone. Four findings, all advisory, all live, all
+reproduced in the managing session.
+
+**The five floor items.** Both landings are merge commits read against
+their first parent, and the diffs match F6's table -- **pass**. Nothing
+either range added runs unattended, so the self-reporting item **does
+not apply**; the only runner-visible change is `tox.ini`'s envlist. No
+secret, token, private hostname or private address entered either range
+-- **pass**, and this is the item that matters on a credential store:
+the step scanned added lines for JWT shapes, PEM blocks, `ssh-rsa`, long
+base64url runs and the usual secret field names, and separately for RFC
+1918 addresses and private domains, and found none. Nothing was removed
+or renamed with a consumer left behind -- **pass**. The publishing item
+**largely does not apply**: the repository publishes to PyPI but neither
+range touches packaging beyond a comment and the envlist.
+
+**10g-1 -- a plaintext namespace key is debug-logged on two routes,
+beside the one route this range taught not to.** Advisory, live, from
+`9fa1ff2449`. The range *added* `body_is_sensitive` to `_request_url`
+and used it at exactly **one** call site: `grep` finds the parameter at
+`shakenfist_client/apiclient.py:770`, `:773`, `:817`, `:834` and
+`:2566`, and `:2566` is `POST /auth/login`. Both routes that carry a
+namespace key go through the default: `add_namespace_key` sends
+`data={'key_name': key_name, 'key': key}` (`:2571`) and
+`update_namespace_key` sends `data={'key': key}` (`:2577`), reaching
+`LOG.debug('Data:\n    %s' % ...)` at `:822`, which prints the body
+whole. Confirmed in-scope: `body_is_sensitive` is added by this range
+(`git diff` shows the parameter, the docstring and both guards as added
+lines), while `add_namespace_key` and `update_namespace_key` already
+existed at `9fa1ff2449^1`. So the defect is not the old routes, it is
+that a mitigation introduced here was applied to one of the three
+secret-carrying call sites and not swept across the class. The
+redaction filter cannot cover it either: `JWT_RE` matches `eyJ`-shaped
+tokens, and `login()`'s own docstring says a namespace key is not a JWT
+and nothing else would redact one on the way out. Scenario: an operator
+runs `sf-client --verbose namespace add-key ...` and pastes the output
+into an issue.
+
+**10g-2 -- an unselected multi-credential cache is invisible to every
+later command, and the advice given is to do what was just done.**
+Advisory, live, from `9fa1ff2449`. With no `--apiurl`,
+`_cached_credential()` returns `credentials.current_credential()`, which
+is `None` when nothing is selected, and nothing then consults
+`credentials_for_apiurl()` -- that runs only once a cluster is known
+(`apiclient.py:598-605`, `:620`). Scenario: a person satisfies two
+mapping rules, so `store_credential_set()` selects nothing, and the next
+command raises `UnconfiguredException` advising `sf-client login` when
+the fix is `sf-client credential select`. The right advice is given once
+at login and by no later command.
+
+**10g-3 -- `CACHE_FILE_MODE` does not set the cache file's mode.**
+Advisory, live, from `9fa1ff2449`. Confirmed by grep: of the two
+constants at `credentials.py:94-95`, only `CACHE_DIRECTORY_MODE` is
+passed to anything (`:194`). The comment above them says both are
+created with these modes rather than created and then chmod'ed, which is
+true of the directory and not of the file -- the file's mode comes from
+`tempfile.mkstemp`'s internal `0o600`. Advisory because the real guard
+is the `UNSAFE_FILE_BITS` check after writing; the risk is that someone
+changes the constant and nothing happens.
+
+**10g-4 -- `commandline/namespace.py` renders cluster and provider
+supplied fields without the sanitising its sibling applies.** Advisory,
+live, from `1bd5d3c`. `:159` and `:209` print `k['key_name']` and the
+scopes raw, where `commandline/auth.py` puts the same fields through
+`_printable()`; `grep` finds no `_printable` in `namespace.py` at all.
+`_key_provenance`'s dict branch is safe because `json.dumps` escapes,
+but its string branch returns the value unchanged, and server side
+provenance carries `sub`, `jti` and claims from the token. Low severity
+because the schema sends provenance as an object.
+
+**The five questions, answered.** The **cache file's mode is set before
+the secret is written, with no window**: `_write_atomically()` creates
+the file with `tempfile.mkstemp` (`O_CREAT|O_EXCL`, `0o600`), writes
+through that descriptor, `fsync`s, re-`stat`s and refuses on any unsafe
+bit, then `os.replace()`s -- there is no `chmod` in the module, and the
+replace publishes the temp file's own inode. The read path re-checks
+with `os.fstat` on the open descriptor rather than `stat` on the path,
+which is the TOCTOU-correct choice. **Nothing in `auth.py` prints a
+secret**: both row builders are allow-lists that do not name `key`, the
+redirect handler's `log_message` is a no-op and its `handle_error`
+swallows the traceback that would carry the authorization code. The
+module's docstring promise holds *for that module*; the generalisation
+that the redaction filter covers the rest is false, and 10g-1 is the
+live instance. **`logout` does discard everything, including a partial
+login**: `delete_credentials()` sweeps stale temporaries *first*, before
+anything that can return or raise, so a process killed between `mkstemp`
+and `os.replace` is cleaned up even with no credentials file present,
+and it unlinks regardless of an unsafe mode, a corrupt file or a newer
+format version. **The device flow is bounded and respects the
+provider**: a monotonic deadline, `min(interval, remaining)` slept
+before the first poll, a five-second floor so a `0` or a string cannot
+busy-loop, `slow_down` honoured, and a 30-second timeout with
+`allow_redirects=False` on every provider request. **`apiclient` does
+feature-detect and degrade**: three capability gates raise
+`IncapableException` rather than reaching a route that would answer 404,
+the login gate specifically stops an identity token being posted to a
+server without the route, and `check_capability` was changed in-range
+from a substring test to a token match -- without which
+`human-login-metadata` would have satisfied a check for `human-login`.
+
+**Future work for that repository, recorded and not acted on.**
+`client-python` should carry its own `PUSH-AUDIT.md`. The floor
+checklist is explicitly not a substitute for a runbook, and a runbook is
+written for one repository's blast radius: this one is a credential store
+that writes long-lived namespace keys to a user's disk, a login surface
+that talks to semi-trusted providers, and a published package, none of
+which the server's runbook asks about. Until it exists, every plan with
+a client half pays this step again at high effort and gets a floor
+rather than an audit. Filing that is for whoever owns the repository;
+this phase deliberately added nothing there.
+
+**Not reached:** `docs/human-login.md` (+309) and the 4,442 lines of new
+tests beyond their names, which 10j inventoried; and whether the ansible
+collection or plugin repositories consume the new `Client.__init__`
+raise path, which is 10g-2's unverified half and belongs to those
+repositories.
+
 ## Back brief
 
 Before executing any step of this plan, please back brief the operator
