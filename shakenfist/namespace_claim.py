@@ -35,6 +35,7 @@
 # slower and the exact shape this codebase has been burned by. Do not
 # "simplify" this into one state.
 
+import time
 from typing import Any
 from typing import Optional
 from uuid import UUID
@@ -696,3 +697,47 @@ def claims_in_namespace(namespace: str) -> list[NamespaceClaim]:
         NamespaceClaim.from_row(row)
         for row in mariadb.get_namespace_claims(namespace)
     ]
+
+
+def active_claim_hold(
+        namespace: str,
+        hold_uuid: str) -> Optional[mariadb.NamespaceClaimHoldRow]:
+    """The named booking of a namespace's active claim, or None.
+
+    None covers every way a reference can fail to resolve and
+    deliberately does not say which: the namespace holds no active
+    claim, the uuid names a booking of some other namespace's claim, or
+    it names nothing at all. A caller which could tell those apart
+    could learn about bookings in namespaces it was not asking about,
+    which is the reasoning ``arg_is_claim_ref()`` records for a claim
+    uuid.
+
+    The claim is resolved the way an admission resolves it -- active
+    coverage, not past its expiry, and the lowest uuid when a namespace
+    somehow holds two -- so a reference is answered against the same
+    claim the placement would charge. The one difference is that the
+    expiry is compared against this node's clock rather than the
+    database's, which the database layer deliberately does not do.
+    Getting that wrong inside the expiry sweep's window costs a
+    reference its answer here and leaves the admission to refuse it; it
+    cannot admit anything an active claim does not cover, because the
+    guarded take inside the transaction resolves the claim itself.
+
+    Both reads this is built from raise rather than reading as empty
+    when the database cannot be reached, and that propagates for their
+    own reason: a booking reported absent because the database was
+    briefly unwell is a holder's room handed to the next create along.
+    """
+    now = time.time()
+    active = sorted(
+        (row for row in mariadb.get_namespace_claims(
+            namespace, COVERAGE_ACTIVE)
+         if row['expires_at'] > now),
+        key=lambda row: row['uuid'])
+    if not active:
+        return None
+
+    for hold in mariadb.get_namespace_claim_holds(active[0]['uuid']):
+        if hold['uuid'] == hold_uuid:
+            return hold
+    return None

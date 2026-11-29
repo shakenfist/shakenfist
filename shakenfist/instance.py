@@ -428,6 +428,20 @@ def tenant_denial_extra(denials):
 HOLD_DENIAL_STAGE = 'hold'
 
 
+def requested_capacity(cpus, memory_mb, disk_spec):
+    """The capacity triple a create of this shape charges.
+
+    The one arithmetic for it, so a caller which has a request but not
+    yet an instance -- the create handler, deciding whether a booking is
+    big enough for what was asked -- asks the same question of the same
+    numbers that ``Instance._capacity_claim`` asks of the instance it
+    builds. Two spellings of this would be two answers to "does this
+    fit", one of them deciding a refusal and the other deciding a
+    drawdown.
+    """
+    return (cpus, memory_mb, mariadb.disk_spec_virtual_gb(disk_spec))
+
+
 def best_fit_holds(namespace, shape, candidates):
     """The booking each candidate node would give this request, if any.
 
@@ -1460,9 +1474,12 @@ class Instance(dbowo):
         of the disk spec, computed by the reconciler's own reference
         implementation so acquire and release cannot drift from the
         counters the reconciler recomputes from ground truth.
+
+        Through requested_capacity() rather than computed here, so the
+        triple an instance charges and the triple a request is measured
+        against before there is an instance are one arithmetic.
         """
-        return (self.cpus, self.memory,
-                mariadb.disk_spec_virtual_gb(self.disk_spec))
+        return requested_capacity(self.cpus, self.memory, self.disk_spec)
 
     def _admit_placement(self, location, old_location, placement, enforce,
                          enforce_demand, hold_uuid=''):
@@ -1947,7 +1964,7 @@ class Instance(dbowo):
                            'clamps': result['clamps']})
 
     def place_on_candidates(self, candidates, refusal_message, *,
-                            namespace, shape, log_targets=None):
+                            namespace, shape, log_targets=None, hold=''):
         """Walk an ordered candidate list, claiming the first that admits.
 
         ``find_candidates()`` filters against a metrics snapshot up to a
@@ -2036,12 +2053,42 @@ class Instance(dbowo):
         bound, so when there is no quieter node to spread to it must not
         fail a placement the cluster has real capacity for (the smoke CI
         single-node lockout of 2026-08-14).
+
+        ``hold`` is a booking the caller has already resolved and asked
+        for by name, and it changes three things about the walk. No
+        bookings are resolved here, so the one named is the only one this
+        placement can consume and another booking on the same node is
+        not a fallback. Exactly one candidate may be given -- the node
+        that booking sits on, which the caller has checked is a
+        candidate -- because a booking promises a shape on a node and
+        there is nowhere else to walk to. And a lost take is **not**
+        retried without the booking: an unheld placement is not what a
+        caller naming a booking asked for, and falling back to one
+        silently is precisely what naming it exists to refuse. So the
+        lost take is recorded in ``denials`` under the stage the
+        admission gave it, which is the exception to the paragraph
+        above: with no retry to absorb it, the caller is the only thing
+        left that can answer it, and the stage is what tells it apart
+        from a node that was genuinely short of room.
         """
         if log_targets is None:
             log_targets = [self]
         denials = {}
 
-        holds = best_fit_holds(namespace, shape, candidates)
+        if hold:
+            if len(candidates) != 1:
+                # A caller which pinned the walk to a booking and then
+                # offered several nodes has lost track of which node the
+                # booking is on. Raised rather than taking the first,
+                # because every answer here is a guess and one of them
+                # would try to consume the same booking on a node it was
+                # never booked on.
+                raise ValueError(
+                    'a named hold pins the walk to the one node it is '
+                    'booked on, so exactly one candidate may be given')
+            holds = {candidates[0]: hold}
+        else:
+            holds = best_fit_holds(namespace, shape, candidates)
         walk_order = hold_ordered_candidates(candidates, holds)
 
         def walk(enforce_demand):
@@ -2068,11 +2115,14 @@ class Instance(dbowo):
                         **consuming)
                     return candidate
                 except exceptions.CapacityAdmissionDenied as e:
-                    if e.failing_stage == HOLD_DENIAL_STAGE:
+                    if e.failing_stage == HOLD_DENIAL_STAGE and not hold:
                         # Not a refusal, so not a denial: the node said
                         # nothing about its room. Queued for one attempt
                         # without the booking, behind every candidate
-                        # the ranker preferred.
+                        # the ranker preferred. A booking the caller
+                        # named is the other case and falls through to
+                        # be recorded, because there is no unheld retry
+                        # for it to be a retry signal for.
                         if candidate not in requeued:
                             requeued.add(candidate)
                             queue.append((candidate, ''))

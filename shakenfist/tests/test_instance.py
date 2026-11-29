@@ -5250,6 +5250,15 @@ class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
     These tests run the real walk against the mocked database, so the
     counters and the hold rows they assert over are the ones the
     admission actually moved.
+
+    The tests from ``_pinned()`` down are the other way into the same
+    walk: a booking the caller has already resolved and asked for by
+    name. That is not the implicit walk with a head start. It consumes
+    the booking it names on the node that booking sits on or it does not
+    place at all -- nothing else on the node is a fallback, there is no
+    second candidate, and a booking which has gone by the time the
+    transaction runs is reported rather than quietly replaced with an
+    unheld placement.
     """
 
     def setUp(self):
@@ -5792,6 +5801,125 @@ class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
             {d['dimension'] for d in denials[self.node4]['dimensions']
              if d['exceeded']})
         self.assertFalse(denials[self.node4]['demand_only'])
+
+    def _pinned(self, node, hold, refusal='refused'):
+        return self.inst.place_on_candidates(
+            [node], refusal, namespace=self.inst.namespace,
+            shape=self.inst._capacity_claim, hold=hold)
+
+    def test_the_named_booking_is_the_one_consumed(self):
+        """Not the node's best fit, which is a different booking.
+
+        The node carries two bookings this create fits inside, and the
+        implicit walk would take the smaller of them. A caller which
+        named the larger one gets the larger one: the resolution the
+        implicit walk does is not run at all.
+        """
+        self._sized(self.node4, cpus=8, memory_mb=16384, disk_gb=100)
+        small = self._book(self.node4)
+        big = self._book(self.node4, cpus=4, memory_mb=8192, disk_gb=50)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._pinned(self.node4, big)
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual({}, denials)
+        self.assertEqual(big, self.inst.placement['hold'])
+        self.assertEqual(self.instance_uuid, self._hold(big)['instance_uuid'])
+        # The booking the implicit walk would have preferred is untouched.
+        self.assertEqual('', self._hold(small)['instance_uuid'])
+
+    def test_no_bookings_are_resolved_for_a_pinned_walk(self):
+        """The read the implicit walk opens with does not happen.
+
+        The caller has resolved the reference already, and a second
+        resolution here could only disagree with it.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+
+        with mock.patch('shakenfist.mariadb.get_consumable_claim_holds') as r:
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, _ = self._pinned(self.node4, hold)
+
+        self.assertEqual(self.node4, chosen)
+        self.assertFalse(r.called)
+
+    def test_a_capacity_refusal_on_the_pinned_node_is_an_ordinary_denial(self):
+        """A booking is not a waiver of the node's other arithmetic.
+
+        The node's own ledger is over its limit here -- a ground-truth
+        write recorded a guest the guard never admitted -- so the
+        allocation clauses refuse without ever charging this request,
+        booking or no booking. What comes back is the refusal that node
+        would give, at the stage which gave it, and that is the whole
+        answer: a pinned walk has nowhere else to go.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+        self.mock_mariadb.node_capacity[self.node4]['used_cpus'] = 2
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._pinned(self.node4, hold)
+
+        self.assertIsNone(chosen)
+        self.assertEqual([self.node4], list(denials))
+        self.assertEqual('node', denials[self.node4]['failing_stage'])
+        # The booking is still there to be used when the ledger is
+        # repaired: a refusal moves nothing.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_lost_pinned_booking_is_recorded_and_not_retried_unheld(self):
+        """The whole point of naming a booking.
+
+        The node has room to spare, so an unheld attempt would be
+        admitted -- and that is exactly what must not happen: a caller
+        which named a booking did not ask to be placed without it. The
+        walk makes one attempt, reports the lost take at its own stage
+        so the caller can tell it from a node that was short of room,
+        and places nothing.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        gone = str(uuid.uuid4())
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=_watch):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._pinned(self.node4, gone)
+
+        self.assertIsNone(chosen)
+        self.assertEqual([(self.node4, gone)], attempts)
+        self.assertEqual(
+            instance.HOLD_DENIAL_STAGE,
+            denials[self.node4]['failing_stage'])
+        # Nothing was placed and nothing was charged.
+        self.assertNotIn('node', self.inst.placement)
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.node4]['used_cpus'])
+
+    def test_more_than_one_candidate_with_a_named_booking_raises(self):
+        """A booking promises a shape on a node, so there is one node.
+
+        Raised rather than resolved to the first or to the booking's own
+        node: both are guesses, and one of them would ask a node to
+        consume a booking that was never made on it.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+
+        self.assertRaises(
+            ValueError, self.inst.place_on_candidates,
+            self.candidates, 'refused', namespace=self.inst.namespace,
+            shape=self.inst._capacity_claim, hold=hold)
 
 
 class InstancePortAllocationTestCase(base.ShakenFistTestCase):

@@ -226,11 +226,19 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
         # belt and braces rather than the mechanism.
         self.assertEqual(32, constrained)
 
-        # And the thirteen semantic format declarations, named rather
+        # And the fourteen semantic format declarations, named rather
         # than merely counted: this is the table each validator's width
         # was established against. A new one
         # arriving here has not had that reading done for it, so it
         # fails until someone does it and adds the row.
+        #
+        # The instance create's `hold` is the fourteenth, and the
+        # reading for it is that a shape hold has no name: it is
+        # addressed by uuid and by nothing else, so a value which does
+        # not parse as one cannot name a hold at all. The format is
+        # therefore exactly as wide as the handler, which answers a
+        # reference it cannot resolve -- malformed included -- as a hold
+        # that was not found.
         self.assertEqual(
             [
                 ('ArtifactUploadEndpoint', 'post', 'blob_uuid', 'uuid'),
@@ -241,6 +249,7 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
                 ('AuthIssuersEndpoint', 'post', 'jwks_uri', 'url'),
                 ('ClusterOperationsEndpoint', 'get', 'target_uuid', 'uuid'),
                 ('InstanceAgentPutEndpoint', 'post', 'blob_uuid', 'uuid'),
+                ('InstancesEndpoint', 'post', 'hold', 'uuid'),
                 ('InstancesEndpoint', 'post', 'nvram_template', 'url'),
                 ('InstancesEndpoint', 'post', 'user_data', 'byte'),
                 ('LabelEndpoint', 'post', 'blob_uuid', 'uuid'),
@@ -250,7 +259,7 @@ class ValidationCompilerTestCase(base.ShakenFistTestCase):
                  'a CIDR netblock'),
             ],
             sorted(format_sites))
-        self.assertEqual(13, formatted)
+        self.assertEqual(14, formatted)
 
     def test_the_prose_formats_still_validate_nothing(self):
         """The tokens step 4 deliberately left alone.
