@@ -1089,6 +1089,66 @@ worktree, because pre-commit's stash is repository-wide. Both the
 reasoning and a blanket "do not kill what you did not start" are in
 the remaining step briefs.
 
+**Step 4d deviates from phase 0's `D7` on one refusal, deliberately
+and with the deviation found before the step ran rather than
+after.** `D7` says an explicit reference "answers before
+`Instance.new()` so a refused reference creates nothing". Four of
+the five refusals honour that, because they need only the hold row
+and the requested shape: the `404`, and `consumed`, `displaced` and
+`too_small`. The fifth cannot. `node_not_a_candidate` is a question
+about the candidate list, and `find_candidates(inst)` reads the
+instance's own placement and affinity attributes and addresses its
+audit events to the instance, so candidacy is unknowable until the
+instance exists. That one is answered after the candidate list is
+built, with the `enqueue_delete_due_error()` cleanup every capacity
+refusal on that path already does. Restructuring the create path to
+compute candidates from a bare shape would avoid it and is a much
+larger change than this phase justifies.
+
+`D5`'s widening of that token is worth restating because it is what
+makes the deviation acceptable: `node_not_a_candidate` covers more
+than affinity on purpose, since a node can be missing from the
+candidate list for affinity, a live measurement, queue depth or
+having left service, and a token saying `affinity` when the cause
+was idle memory would be a lie a caller acts on.
+
+**Step 4d closed a hole the row left open, which the management
+session's brief had not seen.** The row said a resolved reference
+pins the walk to one hold on one node, and said nothing about a
+*lost take* on such a walk. Left alone that would have published
+the ordinary exhaustion refusal -- a 507 reading "no node had
+capacity for this instance, 0 candidates refused it", which is
+technically true and actively misleading, because one node was
+asked and it said nothing about its room. The handler now
+intercepts that denial before the stage-publishing logic,
+re-resolves the reference, and answers with whichever token is now
+true of the row, or the `404` if the expiry sweep has taken it.
+Every branch returns, so a `hold`-stage denial cannot reach
+`_claim_only_denial()` or the `capacity_guard` fallback.
+
+**A divergence between the two consumption modes, carried into step
+4f.** In the implicit mode 4c built, a lost take never enters the
+`denials` dict. In 4d's pinned mode it does, at the database tier's
+`hold` stage, because the handler reads it there to re-resolve. That
+is safe today only because the interception above runs first, so
+4f's `_held_only_denial()` must tolerate a `hold` entry rather than
+assume every entry is a capacity stage.
+
+**What the management session checked rather than accepted, since
+nothing in 4d turned out to be wrong.** The claim-selection rule the
+step invented -- active coverage, unexpired, lowest uuid -- was
+verified identical to the admission path's `order_by(uuid).limit(1)`,
+including that `COVERAGE_ACTIVE` and the admission's `state ==
+'active'` are the same column rather than this schema's other
+`coverage_state` concept; a mismatch there would have let a
+reference resolve against a claim the take would then refuse. The
+extraction of `requested_capacity()` was verified to return exactly
+the tuple `_capacity_claim` built inline, and to sit after both
+`declared_integer()` conversions so a numeric-string `cpus` cannot
+reach its arithmetic. And the `404`'s secrecy is asserted on the
+response body, not only its status, so a later change cannot quietly
+turn it into a disclosure.
+
 ## Results
 
 To be filled in by the management session as the phase executes.
