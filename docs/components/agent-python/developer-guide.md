@@ -185,6 +185,22 @@ setup, and how to verify a release, are in `RELEASE-SETUP.md`.
    serialize them into the job's buffer, call `_attempt_decode()`,
    and verify the mocked `_send_responses()` calls.
 
+### Dependency updates
+
+Renovate does not run from a workflow in this repository. It runs
+centrally, from `shakenfist/development`'s fleet runner, over every
+repository in the organisation, and `renovate.json` extends that
+repository's `renovate-fleet` preset, which holds the shared policy: the
+schedule, the 3-day `minimumReleaseAge`, automerge off, the pre-commit
+manager and SHA pins for third-party actions. [The Renovate
+audit](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
+describes the runner, its cadence and the preset. What stays in this
+repository's `renovate.json` is specific to it: the Python version
+constraint, and a group which moves the gRPC packages together with a
+widened version range. Do not add a per-repository Renovate workflow
+back: two Renovate instances over one repository race on branch
+creation.
+
 ## Dependencies
 
 The agent runs inside guest VMs with minimal environments, so

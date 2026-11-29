@@ -2834,8 +2834,9 @@ token cannot see that field, so actor types are confirmed by a
 reviewer instead. The runner-controller App `shakenfist-k3s-ci-arc`
 holding `administration: write` on hunkydory, which could widen that
 environment's policy, is already recorded as an accepted residual in
-the specification; the plan raised what it is worth without creating
-it. `GET /rules/branches/<branch>` omits rules the caller can bypass,
+the specification (closed 2026-11-29; the specification now carries
+the check that it has not come back); the plan raised what it is worth
+without creating it. `GET /rules/branches/<branch>` omits rules the caller can bypass,
 so the pass-versus-not-applicable split on one path depends on the
 read token holding no bypass -- both outcomes there are non-failing,
 so it cannot produce a false compliant on the dangerous side.
@@ -3571,14 +3572,20 @@ intend to do aligns with that plan.
   the audit, for example a second App with `secrets: read` and
   `administration: read`, rather than making the bot an admin
   again.
-- `shakenfist-k3s-ci-arc`, the runner-controller App installed on
-  2026-10-16, has `administration: write` on the repositories it is
-  installed on (phase 1, survey item 5), which edits rulesets and
-  environments there. It needs that only to register
-  repository-level runners; registering them at organisation level
-  (`organization_self_hosted_runners: write`) would take
-  repository-admin reach away from an automation identity whose
-  key lives outside GitHub.
+- **Done, 2026-11-29.** `shakenfist-k3s-ci-arc`, the
+  runner-controller App installed on 2026-10-16, had
+  `administration: write` on the repositories it was installed on
+  (phase 1, survey item 5), which edits rulesets and environments
+  there. It needed that only to register repository-level runners,
+  and that is exactly what changed: 33fl's `PLAN-k3s-ci-runners.md`
+  phase 5 widened the runner scale set from hunkydory to the whole
+  organisation on 2026-11-28, so registration goes through
+  `organization_self_hosted_runners: write` and the repository
+  permission became unnecessary. It was dropped the next day,
+  taking repository-admin reach away from an automation identity
+  whose key lives outside GitHub.
+  `docs/audits/bypass-actor-identity.md` now carries the check that
+  it has not come back, in place of the acceptance it carried.
 - `PLAN-renovate-cadence.md` (registered 2026-10-03, not started)
   replaces the seventeen copies of `renovate.yml` with one central
   runner in this repository, and its open question 1 asks where

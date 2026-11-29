@@ -890,6 +890,14 @@ cannot be narrowed to a path.
   is bounded by this phase alone, and narrowing the
   runner-controller App is Future work.
 
+  **Closed on 2026-11-29**, after this phase was written. 33fl's
+  `PLAN-k3s-ci-runners.md` phase 5 made the runner scale set
+  organisation-scoped and the App's `administration: write` therefore
+  unnecessary, so the chain described above no longer exists. The
+  reasoning is kept as written because it is why 2a was accepted at
+  the time; `docs/audits/bypass-actor-identity.md` carries the
+  current state and the check that it has not come back.
+
 **Definition of done.**
 
 - `repos/shakenfist/actions/rules/branches/main` returns a
@@ -3056,13 +3064,15 @@ intend to do aligns with that plan.
   `GITLAB_TESTDATA_TOKEN`; in the other two, the run must get past
   its token-using steps. Read the step log when one happens, and
   record it here.
-- Narrow `shakenfist-k3s-ci-arc`'s `administration: write` on
-  hunkydory to the runner registration it needs. Installing the
-  review-marks App on `actions` in 2a extended that accepted
-  residual to the fleet's moving-ref source, so the chain now ends
-  in a bypass of `actions`' own ruleset. The residual is recorded
-  in `docs/audits/bypass-actor-identity.md` and in phase 2's risk
-  list; narrowing it is the fix, and it is outside this plan.
+- **Done, 2026-11-29.** Narrow `shakenfist-k3s-ci-arc`'s
+  `administration: write` on hunkydory to the runner registration it
+  needs. Installing the review-marks App on `actions` in 2a extended
+  that accepted residual to the fleet's moving-ref source, so the
+  chain ended in a bypass of `actions`' own ruleset. 33fl's
+  `PLAN-k3s-ci-runners.md` phase 5 widened the scale set to the
+  organisation, which made the permission unnecessary, and it was
+  dropped the next day. `docs/audits/bypass-actor-identity.md` now
+  carries the check that it has not come back.
 - `actions` exports no `.github/exported-config/`, so a ruleset
   change there is captured nowhere in the repository it applies to,
   and `merge-queue-config.md`'s closing instruction to trigger
@@ -3131,15 +3141,21 @@ intend to do aligns with that plan.
   reference, or teaching it to skip a string that is a test's
   expected output.
 
-- #393: `development` is a moving-ref source nothing protects. The
-  `prune-reviews` job of all eight adopters clones this repository
-  unpinned and `exec`s `scripts/review-tracking.py` out of that
-  clone, so its default branch runs in eight repositories' jobs,
-  and its `main` carries only `deletion` and `non_fast_forward`.
-  The criterion ships measuring `actions` alone and declares the
-  gap, because adding `development` to the table before its ruleset
-  exists would file a failing issue no code change could close.
-  Raised by the automated review of #392.
+- **Done, 2026-11-29.** #393: `development` was a moving-ref source
+  nothing protected. The `prune-reviews` job of all eight adopters
+  clones this repository unpinned and `exec`s
+  `scripts/review-tracking.py` out of that clone, so its default
+  branch runs in eight repositories' jobs, and its `main` carried
+  only `deletion` and `non_fast_forward`. The criterion shipped
+  measuring `actions` alone and declared the gap, because adding
+  `development` to the table before its ruleset existed would have
+  filed a failing issue no code change could close. Raised by the
+  automated review of #392. `PLAN-protect-development-main.md`
+  answered it: its phase 3 applied the ruleset, so `main` now also
+  carries `pull_request` and `required_status_checks` rules, and its
+  phase 4 added the table entry, so the criterion measures this
+  repository as well as `actions`. The issue itself was closed earlier,
+  by the pull request that landed that plan's first two phases.
 
 Related issues, as of writing:
 
