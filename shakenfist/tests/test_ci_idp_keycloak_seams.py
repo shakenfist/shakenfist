@@ -56,6 +56,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 SCRIPT = 'tools/ci-idp-keycloak.sh'
 COMPOSE = 'tools/idp-lab/docker-compose.yml'
+LAB_SCRIPT = 'tools/idp-lab/configure-keycloak.sh'
 FEDERATION_TEST = 'shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_federation.py'
 CAPTURED_CLAIMS = 'shakenfist/tests/files/idp/keycloak-id-token-claims.json'
 
@@ -467,6 +468,44 @@ class CiIdpKeycloakScriptTestCase(base.ShakenFistTestCase):
                           'script stopped asking or it asked from the runner'
                           % endpoint)
 
+    def test_every_tool_run_on_the_node_is_checked_for_first(self):
+        """The #5118 class, closed rather than closed once.
+
+        That issue was docker: the install here uses
+        --no-install-recommends, Debian had split the client out of
+        docker.io, and the first CI run died at "sudo: docker: command
+        not found". A development host always has a client, so nothing
+        before CI could have found it. These are the other tools this
+        script runs on the node, and nothing installs any of them.
+        """
+        self.assertEqual(0, self._run().returncode)
+        asked = ' '.join(self._commands_containing('command -v'))
+
+        for tool in ('openssl', 'sudo', 'systemctl', 'ip', 'sed'):
+            self.assertIn(
+                tool, asked,
+                'nothing asks the node whether it has %s, and this script '
+                'runs it there' % tool)
+
+        # On the node, not on the runner, which is the whole point: the
+        # runner image is not the node image and has never been the
+        # question.
+        for call in self._calls():
+            if 'command -v' in call.get('command', ''):
+                self.assertEqual('ssh', call['kind'], call)
+
+    def test_the_image_digest_is_recorded_as_well_as_the_tag(self):
+        # The comment beside the pull argues that pinning exists so that
+        # "a provider version nothing recorded is a test result nothing
+        # can reproduce", and the descriptor records the tag. A tag is
+        # mutable, so a re-pushed one defeats both. The digest is what
+        # identifies the image.
+        result = self._run()
+        self.assertEqual(0, result.returncode)
+        self.assertTrue(
+            [c for c in self._commands_containing('RepoDigests')],
+            'nothing asks the node which image that tag resolved to')
+
     def test_the_container_is_pinned_bounded_and_on_the_host_network(self):
         self.assertEqual(0, self._run().returncode)
         sent = self._sent()
@@ -622,6 +661,84 @@ class CiIdpKeycloakPinningTestCase(base.ShakenFistTestCase):
             "provider's login page should all be describing one version, so "
             'move both tags in one commit.'
             % (COMPOSE, compose_tag, SCRIPT, script_tag))
+
+    def test_the_two_keycloak_configurations_have_not_diverged(self):
+        """The provider-side truth lives in two files, so hold them together.
+
+        tools/idp-lab/configure-keycloak.sh configures a provider beside a
+        developer's checkout and this script configures one on a CI
+        cluster's primary, and they are near-identical: the same realm,
+        group, client, mapper and person, created the same way. They have
+        to be, because the operator guide walkthroughs are written against
+        the first and the gating login tests run against the second, and a
+        login which works on one and not the other is a difference nobody
+        chose.
+
+        What is held here is the shape rather than the values -- the realm
+        and group names legitimately differ between a lab and a CI run.
+        This is the same answer this file already gives for the pinned
+        image tag: not one copy sourcing the other, which would couple a
+        developer's tool to a CI gate, but a test which refuses to let the
+        two drift unnoticed.
+        """
+        script = _read(SCRIPT)
+        lab = _read(LAB_SCRIPT)
+
+        # The one difference which is deliberate, recorded so that
+        # neither copy can quietly acquire or lose it. The CI client
+        # enables the direct access grant and the lab's does not.
+        self.assertIn('"directAccessGrantsEnabled": true', script)
+        self.assertIn('"directAccessGrantsEnabled": false', lab)
+
+        for fragment, why in (
+                ('"publicClient": true',
+                 'the client has no secret, because a command line client '
+                 'cannot keep one'),
+                ('"serviceAccountsEnabled": false',
+                 'nothing uses a service account'),
+                ('"redirectUris": ["http://127.0.0.1:*"]',
+                 'the browser flow binds an ephemeral loopback port, so the '
+                 'redirect URI cannot be registered exactly'),
+                ('"oauth2.device.authorization.grant.enabled": "true"',
+                 'the device grant is the flow sf-client drives'),
+                ('"protocolMapper": "oidc-group-membership-mapper"',
+                 'the group claim is what a mapping rule binds'),
+                ('"full.path": "true"',
+                 'the two ways of creating this mapper disagree about its '
+                 'default, so it is set explicitly'),
+                ('"emailVerified": True',
+                 'an unverified email can stop a login at the provider, and '
+                 'both build the person document with json.dump, so this is '
+                 'a python literal in both')):
+            self.assertIn(
+                fragment, script,
+                '%s no longer sets %s, where %s does. %s, so if that has '
+                'changed deliberately it has to change in both.'
+                % (SCRIPT, fragment, LAB_SCRIPT, why))
+            self.assertIn(
+                fragment, lab,
+                '%s no longer sets %s, where %s does. %s, so if that has '
+                'changed deliberately it has to change in both.'
+                % (LAB_SCRIPT, fragment, SCRIPT, why))
+
+    def test_neither_keycloak_configuration_passes_a_credential_in_argv(self):
+        """The rule this script states as absolute, held over both copies.
+
+        A credential in a command line is readable in ps, for the life of
+        the request, by anything else on the host. This script says so and
+        enforces it; the lab copy broke it for all three of its own
+        credentials, which is the first thing the duplication cost.
+        """
+        for name in (SCRIPT, LAB_SCRIPT, 'tools/idp-lab/configure-authentik.sh'):
+            body = _read(name)
+            for pattern in ('Bearer ${TOKEN}', 'Bearer ${IDP_LAB',
+                            '--data-urlencode "password=',
+                            "--data-urlencode 'password="):
+                self.assertNotIn(
+                    pattern, body,
+                    '%s puts a credential in a command line (%s). Write it to '
+                    'a file and have curl read it, as the rest of these do.'
+                    % (name, pattern))
 
     def test_the_certificate_authority_is_the_one_the_tests_already_read(self):
         # The script issues the provider's certificate from the authority
