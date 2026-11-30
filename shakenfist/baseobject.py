@@ -172,6 +172,21 @@ def valid_object_ref(object_ref):
     return isinstance(object_ref, str) and object_ref != ''
 
 
+def as_uuid(value: Any) -> uuid.UUID:
+    """A uuid.UUID, whether the caller had one already or had its text.
+
+    Four object modules each carried a private copy of this, identically,
+    two of them added by copying a third. The schema layer hands back a
+    uuid.UUID while a caller which read one out of a request body or a
+    proto has a string, so an accessor which accepts either needs this at
+    the boundary. DatabaseBackedObject.__init__ below does the same
+    coercion inline, and now does it by calling this.
+    """
+    if isinstance(value, uuid.UUID):
+        return value
+    return uuid.UUID(str(value))
+
+
 class DatabaseBackedObject:
     object_type: ClassVar[ObjectType] = ObjectType.UNKNOWN
     initial_version: ClassVar[int] = 1
@@ -199,10 +214,7 @@ class DatabaseBackedObject:
         # Store UUID as a uuid.UUID object for type safety. Subclasses like
         # Node that use non-UUID identifiers (e.g., hostnames) should override
         # the uuid property to return a string.
-        if isinstance(object_uuid, uuid.UUID):
-            self.__uuid = object_uuid
-        else:
-            self.__uuid = uuid.UUID(object_uuid)
+        self.__uuid = as_uuid(object_uuid)
         self.__version = version
 
         self.__in_memory_only = in_memory_only

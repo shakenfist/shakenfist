@@ -19,7 +19,6 @@ import secrets
 import time
 from typing import Any
 from typing import Optional
-from uuid import UUID
 from uuid import uuid4
 
 import bcrypt
@@ -29,6 +28,7 @@ from shakenfist_utilities import random as sfrandom  # noreorder
 
 from shakenfist import exceptions
 from shakenfist import mariadb
+from shakenfist.baseobject import as_uuid
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -42,12 +42,6 @@ from shakenfist.util import exceptions as util_exceptions
 
 
 LOG, _ = logs.setup(__name__)
-
-
-def _as_uuid(value: Any) -> UUID:
-    if isinstance(value, UUID):
-        return value
-    return UUID(str(value))
 
 
 # A stored hash is base64 of a self describing ASCII blob. bcrypt's own
@@ -187,7 +181,7 @@ class NamespaceKey(dbo):
         an audit event, so the hash and the nonce are stripped from the
         copy it is given -- no secret material in the event log.
         """
-        _uuid = _as_uuid(object_uuid)
+        _uuid = as_uuid(object_uuid)
 
         loggable = {k: v for k, v in metadata.items()
                     if k not in ('key', 'nonce')}
@@ -212,7 +206,7 @@ class NamespaceKey(dbo):
     @classmethod
     def _db_get(cls, object_uuid) -> Optional[dict[str, Any]]:
         """Get NamespaceKey static values from MariaDB."""
-        data = mariadb.get_namespace_key(_as_uuid(object_uuid))
+        data = mariadb.get_namespace_key(as_uuid(object_uuid))
         if not data:
             return None
         return cls._static_values_to_dict(data)
@@ -263,7 +257,7 @@ class NamespaceKey(dbo):
         A failed attributes read raises DatabaseUnavailable rather than
         reading as "absent", so the reconciler leaves the key alone.
         """
-        if mariadb.get_namespace_key_attributes(_as_uuid(object_uuid)):
+        if mariadb.get_namespace_key_attributes(as_uuid(object_uuid)):
             return cls.STATE_CREATED
         return cls.STATE_DELETED
 
@@ -324,7 +318,7 @@ class NamespaceKey(dbo):
             # name) index rejected ours. Clean up the attributes row
             # orphaned by the rejected insert, then treat the call as
             # the rotation it would have been.
-            mariadb.delete_namespace_key_attributes(_as_uuid(key_uuid))
+            mariadb.delete_namespace_key_attributes(as_uuid(key_uuid))
             existing = cls.from_db_by_name(namespace, name)
             if not existing:
                 raise exceptions.WriteException(
@@ -436,7 +430,7 @@ class NamespaceKey(dbo):
         new() surfaces it when the caller cannot see which of create or
         rotate it performed.
         """
-        _uuid = _as_uuid(self.uuid)
+        _uuid = as_uuid(self.uuid)
         nonce = SecretStr(sfrandom.random_id())
 
         with self.get_lock_attr('key', 'Rotate key'):
@@ -472,7 +466,7 @@ class NamespaceKey(dbo):
 
     # Mutable attributes
     def _attributes(self) -> Optional[NamespaceKeyAttributesData]:
-        return mariadb.get_namespace_key_attributes(_as_uuid(self.uuid))
+        return mariadb.get_namespace_key_attributes(as_uuid(self.uuid))
 
     @property
     def key(self) -> Optional[SecretStr]:
