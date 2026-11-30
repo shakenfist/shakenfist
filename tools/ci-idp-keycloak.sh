@@ -265,6 +265,18 @@ fail() {
 : "${nodes:?ci-environment.sh must be sourced before running this script}"
 : "${primary:?ci-environment.sh must be sourced before running this script}"
 
+# Checked rather than trusted, for the same reason the node names below
+# are. ${primary} is interpolated into every ssh destination and into
+# the issuer URL, the certificate subject and the subjectAltName, so a
+# value carrying a space or a shell metacharacter would be a quoting
+# accident in whichever of those noticed first. ci-environment.sh
+# produces a host name or an address, and nothing else is one.
+if ! [[ "${primary}" =~ ^[A-Za-z0-9][A-Za-z0-9.:_-]*$ ]]; then
+    fail "\${primary} is '${primary}', which is not a host name or an" \
+         "address. ci-environment.sh sets it, so this is that script or" \
+         "the environment it read, not this one."
+fi
+
 # Every node resolved before anything is built, rather than when the
 # verification loop reaches it. A cluster whose third node has no
 # address is a cluster this script cannot finish verifying, and
@@ -351,6 +363,37 @@ remote_home=$(printf '%s\n' "${primary_facts}" | sed -n 's/^home=//p')
 remote_state="${remote_home}/${STATE_DIR}"
 remote_descriptor="${remote_home}/${DESCRIPTOR}"
 
+# Every tool this script runs on the node, checked in one round trip
+# before anything is built.
+#
+# This is the class #5118 closed one instance of. That one was docker:
+# the install below uses --no-install-recommends, Debian had split the
+# docker *client* out of docker.io, and the first CI run of this script
+# died at "sudo: docker: command not found" -- a development host always
+# has a client, so the gap did not show until CI ran it. docker is
+# checked where it is installed, because that branch installs it; these
+# are the ones nothing installs and nothing checked.
+#
+# openssl is the one that matters: the certificate below is issued on
+# the node, and the internal_ca role in this repository checks for it
+# before installing gnutls-bin and openssl, with a comment conceding
+# that openssl only *usually* is present. The rest are what the
+# commands further down assume. Deliberately not here: jq, which is not
+# a dependency anywhere by design (these scripts parse with python3 -I);
+# curl, which tools/ci-jwks-ca.sh has already proven on every node by
+# fetching /readyz from each; and python3, which runs on the runner
+# only.
+echo "Checking the tools this script needs on ${primary}"
+missing_tools=$(on_primary \
+    'for tool in openssl sudo systemctl ip sed; do \
+         command -v "${tool}" > /dev/null 2>&1 || echo "${tool}"; \
+     done')
+[ -z "${missing_tools}" ] || \
+    fail "${primary} has no $(echo ${missing_tools} | tr '\n' ' ')on its" \
+         "PATH, and this script runs each of them there. A CI node image" \
+         "which has stopped shipping one of these needs it added, in" \
+         "mach33labs/33fl, rather than installed from here."
+
 # The leaf, issued on the primary by the primary. The signing key is
 # already there and there is no reason to copy a certificate
 # authority's key over another hop to do arithmetic that can be done
@@ -370,6 +413,14 @@ fi
 
 # Valid for one day, which is the authority's own lifetime and far
 # longer than any CI cluster lives.
+#
+# The private key is left mode 0644 inside a 0700 directory, which is
+# the same trade tools/idp-lab makes and states and this did not. The
+# directory is what keeps it: nothing but the ssh user can traverse
+# into it. The key authenticates a throwaway provider on a cluster
+# which is destroyed at the end of the run, and the container reads it
+# as a different user than the one writing it, which is why it is not
+# 0600.
 #
 # The key identifier extensions are not decoration, and are not set
 # here because openssl adds both when it is given a -CA: the leaf's
@@ -494,6 +545,21 @@ on_primary "sudo docker pull '${IMAGE}'" || \
          "one tools/idp-lab/docker-compose.yml serves the committed" \
          "provider captures from, and this script will not substitute" \
          "another one."
+
+# The digest of what that tag actually resolved to, logged because the
+# tag alone does not identify an image. A tag is mutable: re-pushed, it
+# defeats both halves of the reasoning above -- the comment's "a
+# provider version nothing recorded is a test result nothing can
+# reproduce", and the descriptor's record of the tag. Logged rather
+# than pinned, because pinning by digest here means this script and
+# tools/idp-lab/docker-compose.yml have to be updated together with a
+# digest somebody has verified, which is a deliberate change rather
+# than something to infer. A run whose log shows a digest nothing else
+# in the history shows is the signal that it is needed.
+image_digest=$(on_primary \
+    "sudo docker image inspect --format '{{index .RepoDigests 0}}' \
+         '${IMAGE}' 2>/dev/null" || true)
+echo "  ${IMAGE} is ${image_digest:-of an unrecorded digest}"
 
 # Replaced rather than reused, because a container left by an earlier
 # run of this script has an earlier run's certificate and an earlier
@@ -887,8 +953,29 @@ missing = [endpoint for endpoint in ("authorization_endpoint",
 if missing:
     sys.exit("the discovery document is missing %s" % ", ".join(missing))
 
-plaintext = sorted(name for name, value in document.items()
-                   if isinstance(value, str) and value.startswith("http:"))
+# Everywhere, not just the top level. This provider publishes the
+# device endpoint a second time inside mtls_endpoint_aliases, which a
+# check over document.items() never descends into, and a plaintext URL
+# there passed this and was refused later by sf-api -- a diagnosis
+# nobody would make from the refusal.
+def plaintext_members(value, path=""):
+    if isinstance(value, str):
+        return [path] if value.startswith("http:") else []
+    if isinstance(value, dict):
+        found = []
+        for name, member in value.items():
+            found += plaintext_members(
+                member, "%s.%s" % (path, name) if path else name)
+        return found
+    if isinstance(value, list):
+        found = []
+        for index, member in enumerate(value):
+            found += plaintext_members(member, "%s[%d]" % (path, index))
+        return found
+    return []
+
+
+plaintext = sorted(plaintext_members(document))
 if plaintext:
     sys.exit("the discovery document advertises plaintext %s, which the "
              "cluster refuses" % ", ".join(plaintext))

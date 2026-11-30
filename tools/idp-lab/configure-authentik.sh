@@ -63,10 +63,26 @@ source "$(dirname "${BASH_SOURCE[0]}")/lab-common.sh"
 lab_load_env
 
 API="${AUTHENTIK_URL}/api/v3"
-AUTH_HEADER="Authorization: Bearer ${IDP_LAB_AUTHENTIK_API_TOKEN}"
+
+# The API token in a curl configuration file rather than in every
+# command line, for the reason tools/ci-idp-keycloak.sh states as
+# absolute: a credential in a command line is readable in ps, by
+# anything else on the host, for the life of the request. This is a
+# developer's own machine rather than a CI node, which is why it was
+# only ever worth a note -- but the rule is the rule.
+#
+# curl reads "header = ..." as the long form of -H, and quoting matters
+# because the value has a space in it. Created at a private mode before
+# anything is written to it, because the redirection alone would leave
+# it world readable for as long as the write took.
+AUTH_CONFIG=$(mktemp "${TMPDIR:-/tmp}/idp-lab-auth.XXXXXX")
+chmod 0600 "${AUTH_CONFIG}"
+trap 'rm -f "${AUTH_CONFIG}"' EXIT
+printf 'header = "Authorization: Bearer %s"\n' \
+    "${IDP_LAB_AUTHENTIK_API_TOKEN}" > "${AUTH_CONFIG}"
 
 ak_get() {
-    "${CURL[@]}" -H "${AUTH_HEADER}" "${API}$1"
+    "${CURL[@]}" --config "${AUTH_CONFIG}" "${API}$1"
 }
 
 # The primary key of the first object a listing returns, or the empty
@@ -133,7 +149,7 @@ ak_write() {
     local method="$1" path="$2" what="$3"
     local response status
 
-    response=$("${CURL[@]}" --request "${method}" -H "${AUTH_HEADER}" \
+    response=$("${CURL[@]}" --request "${method}" --config "${AUTH_CONFIG}" \
         -H 'Content-Type: application/json' --data @- \
         --write-out '\n%{http_code}' "${API}${path}")
     status="${response##*$'\n'}"
@@ -200,7 +216,7 @@ until curl --silent --fail --max-time 10 \
     fi
     sleep 5
     printf '{"web_certificate": "%s"}' "${CERTIFICATE_PK}" | \
-        "${CURL[@]}" --request PATCH -H "${AUTH_HEADER}" \
+        "${CURL[@]}" --request PATCH --config "${AUTH_CONFIG}" \
             -H 'Content-Type: application/json' --data @- \
             --output /dev/null "${API}/core/brands/${BRAND_PK}/"
 done
@@ -230,8 +246,19 @@ else
     lab_log "  person ${LAB_PERSON} is already there"
 fi
 
-printf '{"password": "%s"}' "${IDP_LAB_PERSON_PASSWORD}" | \
-    ak_write POST "/core/users/${PERSON_PK}/set_password/" \
+# Built by python3 rather than printf, for the reason the user document
+# above is: IDP_LAB_PERSON_PASSWORD is documented as overridable, so a
+# password containing a double quote or a backslash makes printf emit a
+# document which nearly parses. The value arrives in python's
+# environment rather than on its command line, because a credential in
+# a command line is readable in ps for the life of the process.
+IDP_LAB_PERSON_PASSWORD="${IDP_LAB_PERSON_PASSWORD}" python3 -I -c '
+import json
+import os
+import sys
+
+json.dump({"password": os.environ["IDP_LAB_PERSON_PASSWORD"]}, sys.stdout)
+' | ak_write POST "/core/users/${PERSON_PK}/set_password/" \
         "set ${LAB_PERSON}'s password" > /dev/null
 
 # 3. The provider. Everything it refers to is looked up rather than
