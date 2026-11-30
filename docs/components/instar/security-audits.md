@@ -259,6 +259,25 @@ These architectural properties are verified during every audit:
    checked arithmetic (`checked_mul`, `checked_add`) to prevent
    integer overflow.
 
+8. **No advisory locking -- a deliberate gap, not a property to
+   rely on.** `qemu-img` takes an OFD lock (`fcntl(F_OFD_SETLKW)`)
+   on every image it opens and refuses to write to one another
+   process holds; that is what stops it resizing a running VM's
+   disk. instar takes no lock of any kind, so every mutating
+   subcommand will write to an image QEMU has open, and two
+   concurrent instar runs against one image interleave their
+   writes. The sandbox does not cover this: it protects the host
+   from an image's contents, not an image from a concurrent
+   writer. The decision was a v1 scope choice -- matching what
+   `resize` already did -- on the reasoning that a lock held by
+   some commands and not others is close to worthless, because the
+   operator cannot then reason about which commands are safe. It
+   is therefore worth doing once across every mutating subcommand,
+   and is tracked as
+   [#1006](https://github.com/shakenfist/instar/issues/1006).
+   Until then, callers that care must serialise access
+   themselves.
+
 ## CVE reproduction
 
 **Date:** 2026-03-16
@@ -587,10 +606,21 @@ issues rather than in this document, so that CI can file and update
 them without merge conflicts. As of 2026-08-19, 258 `security-audit`
 issues have been closed and 3 are open.
 
+Read a non-zero open count as the normal state of a fuzzer that runs
+every night, not as a defect backlog to be driven to zero before
+something else can happen. "No unresolved crashes" is not a milestone
+a nightly campaign reaches and holds; a quiet night means the budget
+found nothing new, not that nothing is left to find. What matters is
+that each finding becomes an issue, that duplicates collapse onto one
+crash signature, and that a finding which turns out to be a real
+defect is fixed at its root -- not the instantaneous value of the
+count.
+
 Two backlog drains were large enough to warrant their own plans, and
 both are complete:
 
-- [PLAN-fuzzing-bugs.md](/components/instar/plans/PLAN-fuzzing-bugs/) — 44 issues
+- [PLAN-fuzzing-bugs.md](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-fuzzing-bugs.md)
+  (retired) — 44 issues
   resolved to 5 root causes (`plan_vmdk` capacity overflow, qcow2
   `scan_allocation` out-of-bounds L2 entries, measure-calculator sum
   overflow, vhd/vhdx/vmdk `allocated_bytes` clamp, and a differential

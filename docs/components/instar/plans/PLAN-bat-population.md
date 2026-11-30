@@ -1475,7 +1475,7 @@ After a sub-agent completes, the management session verifies:
   comparator or a direct BAT read.
 * **A standing warning from this repository's history.** Agents
   assert plausible-but-wrong qemu-img capabilities; this repository
-  has recorded it repeatedly, during `PLAN-format-coverage` and again
+  has recorded it repeatedly, during [`PLAN-format-coverage`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-format-coverage.md) and again
   in `PLAN-differencing`. Two assumptions this plan itself started
   from were corrected by measurement: that a fixed VHDX's BAT is
   fully present (by default every entry is `ZERO`), and that #626 is

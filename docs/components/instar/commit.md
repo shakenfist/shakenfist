@@ -220,17 +220,16 @@ behaviour.
  message. qemu-img walks the chain and merges every
  layer between the overlay and BASE into BASE. Lifting
  the gap requires the chain-walking helper from
- the PLAN-rebase-commit work to be promoted to a shared
- crate.
+ rebase's chain walk to be promoted to a shared crate.
 - **vmdk implicit-`-b` blocked.** The host pre-check
  refuses every vmdk commit without explicit `-b`
  because the host info operation doesn't currently
  expose vmdk monolithicSparse's `parentFileNameHint`
- via `backing_file`. Tracked separately under
- PLAN-info's vmdk follow-ups.
+ via `backing_file`. Tracked as
+ [#1007](https://github.com/shakenfist/instar/issues/1007).
 - **Snapshot-bearing images copy-on-write (backing
- snapshots preserved).** Since the PLAN-qcow2-write-infrastructure work (issues #420 and #423
- resolved), commit no longer refuses images with internal
+ snapshots preserved).** Since issues #420 and #423 were
+ resolved, commit no longer refuses images with internal
  snapshots — it copies the shared clusters instead (the
  shared allocate-on-write and copy-on-write machinery is
  documented in
@@ -258,7 +257,7 @@ behaviour.
  zeroed. Full byte-emptying parity would need an
  overlay-side COW-clear primitive (recorded follow-up).
 - **Backings with unknown or compression feature bits
- refused.** Since the phase-4 migration onto
+ refused.** Since commit's migration onto
  `crates/qcow2-write`, a backing whose header carries the
  zstd compression-type bit or any unknown
  incompatible-features bit refuses (error 16): ``the
@@ -303,7 +302,9 @@ behaviour.
  existing refcount blocks provide refuse (error 11);
  qemu-img grows the refcount table and completes. v1
  never appends refblocks; retiring the ceiling is the
- refcount-growth generalization (the PLAN-qcow2-write-infrastructure work). Backing staging
+ refcount-growth generalization, tracked as
+ [#1004](https://github.com/shakenfist/instar/issues/1004).
+ Backing staging
  capacity itself is byte-driven now:
  `min(2048, 3 MiB / cluster_size)` staged refblocks
  (formerly a flat 32) and a windowed backing-L2 model
@@ -345,8 +346,7 @@ For the per-format commit planners, see
 whitelist applied during cross-version baseline comparison, see
 [`tests/helpers/info_json.py`](https://github.com/shakenfist/instar/blob/develop/tests/helpers/info_json.py).
 
-Tracked under the [PLAN-rebase-commit
-master plan](/components/instar/plans/PLAN-rebase-commit/):
+Still to do:
 
 - `-d` (drop overlay after commit). A post-success
  `std::fs::remove_file(overlay_path)` call in
@@ -360,10 +360,9 @@ master plan](/components/instar/plans/PLAN-rebase-commit/):
  into the guest's per-cluster loop.
 - `-t` (cache mode). Backing-store layer needs to
  expose cache-mode knobs first.
-- Intermediate-image commit. Needs the chain-walking
- helper from the PLAN-rebase-commit work step 3f
- promoted to a shared crate plus planner extensions to
- merge through intermediates.
+- Intermediate-image commit. Needs rebase's chain-walking
+ helper promoted to a shared crate plus planner extensions
+ to merge through intermediates.
 - Cross-format commit (qcow2 ↔ vmdk). Needs planner
  extensions plus the cluster-size mismatch resolution.
 - Cluster-size-mismatch commit. Needs cluster-size
@@ -371,7 +370,8 @@ master plan](/components/instar/plans/PLAN-rebase-commit/):
 - Implicit-`-b` for vmdk. Needs the host info operation
  to surface vmdk monolithicSparse's
  `parentFileNameHint` via the `backing_file` field
- (tracked under PLAN-info's vmdk follow-ups).
+ (tracked as
+ [#1007](https://github.com/shakenfist/instar/issues/1007)).
 - Tighter `OVERLAY_RT_LIMIT` / `BACKING_RT_LIMIT` so
  large-cluster-size overlays don't surface
  `ERROR_SCRATCH_TOO_SMALL`.

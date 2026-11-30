@@ -180,7 +180,7 @@ three operations that have no result struct.
 
 **Naming hazard 6.** `src/vmm/src/main.rs:18659` and the
 `MapRenderer` doc comment above it refer to "Phase 4". That is
-**PLAN-map.md's** phase 4, not this one. An agent grepping for
+**[`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md)**'s phase 4, not this one. An agent grepping for
 phase 4 in the vmm will find map's streaming-renderer work and
 should ignore it.
 

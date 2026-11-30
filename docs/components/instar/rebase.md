@@ -237,7 +237,7 @@ not be composed
  rejects vmdk rebase entirely (there is no upstream vmdk
  rebase at all). The vmdk smoke tests use unsafe mode.
 - **Safe-mode rebase copy-on-writes snapshot-bearing
- overlays.** Since the PLAN-qcow2-write-infrastructure work (issue #421 resolved),
+ overlays.** Since issue #421 was resolved,
  safe mode (including safe-mode detach) no longer refuses
  an overlay with internal snapshots — it succeeds by
  copying. Where the safe-mode allocator would previously
@@ -268,7 +268,7 @@ not be composed
  check-clean, and a tighter bound is recorded follow-up
  work.
 - **Overlays with extended L2 entries or unknown/compression
- feature bits are refused.** Since the phase-5 migration of
+ feature bits are refused.** Since the migration of
  safe mode onto `crates/qcow2-write`, safe-mode rebase
  (including safe detach) refuses with error 15: ``the
  overlay uses features instar rebase does not support
@@ -322,12 +322,12 @@ not be composed
  rebase that needs more cluster allocations than the
  overlay's existing refcount blocks can hold refuses with
  `ERROR_REFCOUNT_EXHAUSTED` where qemu-img completes.
- (Before the phase-2 fix for issue #422 these shapes
+ (Before the fix for issue #422 these shapes
  could hang instead of refusing — a staged-L2 lookup went
  stale after arena growth and the guest spun in its panic
  handler; fixed, with staging reordered so the growable
  L2 arena can no longer clobber refblock staging. The
- phase-5 migration then retired the growable arena and its
+ migration then retired the growable arena and its
  staging-count caps outright: existing L2 tables are
  windowed with `min(256, 2 MiB / cluster_size)` slots and
  safe eviction, and refblocks stage at
@@ -343,7 +343,7 @@ not be composed
  rebase` carries the old chain's bytes into the raw file.
  Virtual content is identical — bytes past EOV are not
  virtual content — and this is the only raw-level
- divergence sanctioned by the phase-5 migration proof.
+ divergence sanctioned by the migration proof.
 - **Cross-cluster-size rebase is rejected.** If the new
  backing's qcow2 cluster size differs from the overlay's,
  safe-mode rebase refuses with
@@ -390,8 +390,7 @@ For the per-format rebase planners, see
 whitelist applied during cross-version baseline comparison, see
 [`tests/helpers/info_json.py`](https://github.com/shakenfist/instar/blob/develop/tests/helpers/info_json.py).
 
-Tracked under the [PLAN-rebase-commit
-master plan](/components/instar/plans/PLAN-rebase-commit/):
+Still to do:
 
 - Long-path relocation in qcow2 unsafe-mode rebase (planner +
   guest scratch budget for the appended path cluster).
@@ -406,7 +405,7 @@ master plan](/components/instar/plans/PLAN-rebase-commit/):
   walk the existing testdata.
 - Lifting the 1 MiB cluster-size cap on safe mode (the
   per-side compare buffers are 1 MiB; larger cluster sizes
-  surface `ERROR_SCRATCH_TOO_SMALL`). The phase-5 migration
+  surface `ERROR_SCRATCH_TOO_SMALL`). The migration
   onto `crates/qcow2-write` retired the old allocator's
   staging-count refusals, so this cap is the remaining
   scratch bound.

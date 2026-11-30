@@ -72,7 +72,7 @@ against the tree at `d59cc40`:
 * `src/crates/create/src/lib.rs:767` and `:919` reject a backing
   reference for vpc and vhdx respectively, each with a comment
   deferring the work as "too complex for phase 1" of
-  `PLAN-create.md`.
+  [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md).
 * `src/crates/vhd/src/lib.rs:93` defines
   `DISK_TYPE_DIFFERENCING`; `:578` accepts it into `VhdState`;
   `:664-667` compute the per-block sector bitmap's size and

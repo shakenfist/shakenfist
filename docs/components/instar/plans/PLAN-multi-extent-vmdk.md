@@ -59,8 +59,8 @@ the prerequisite the goals graph calls the *multi-output-device call
 table*. Closing both turns the whole waypoint green.
 
 Three earlier plans deferred to that prerequisite by name and none of
-them built it: `PLAN-create-phase-05-backing-file.md` ("Future work;
-requires multi-output-device call-table support"), `PLAN-resize.md`
+them built it: [`PLAN-create-phase-05-backing-file.md`](https://github.com/shakenfist/instar/blob/979386a24c1de6c67b2c21decde71833aec830a7/docs/plans/PLAN-create-phase-05-backing-file.md) ("Future work;
+requires multi-output-device call-table support"), [`PLAN-resize.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-resize.md)
 (multi-file resize, twice), and `PLAN-bat-population.md`, which put it
 out of scope because nothing in that plan needed it -- monolithicFlat
 create is host-only and the convert path that writes it already uses
@@ -839,7 +839,7 @@ The ABI and rotation phases (3, 6, 7, 8) turn on design decisions at
 the guest/host boundary and are planned at high effort. Phase 1 is
 high effort because everything downstream rests on its measurements.
 Phases 4, 5, 10, 11 and 12 follow patterns already established by
-`PLAN-bat-population.md` and `PLAN-create.md` and can be planned at
+`PLAN-bat-population.md` and [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md) and can be planned at
 medium -- phase 4 because phase 1 pinned every byte it emits and the
 crate already holds three emitters like it. Phases 14, 15 and 17 are
 mechanical.

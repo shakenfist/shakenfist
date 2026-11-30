@@ -218,6 +218,61 @@ data region of the new virtual size. qemu-img preallocates the
 entire data region. This is a deliberate divergence — see
 `docs/quirks.md` and Future work.
 
+## If a resize is interrupted
+
+`resize` mutates the file in place. It is opened `O_RDWR`, with no
+temporary copy, no `O_TRUNC` and no atomic rename at the end, so an
+interrupted grow leaves a partially resized file rather than either
+the old image or the new one. That is qemu-img's posture too, and
+matching it was a deliberate choice: a rename-based safety net would
+need a full second copy of the image on the same filesystem, which for
+the sizes this command is used on is worse than the failure it
+prevents. There is also no advisory lock, so nothing stops a resize
+running against an image another process has open -- see
+[security-audits.md](/components/instar/security-audits/)'s standing properties.
+
+What limits the damage is the order the patches are applied in. Each
+planner emits an ordered patch list and the guest applies it in that
+order; neither may reorder it, because for most formats the order is
+what keeps the on-disk image consistent at every point. Each format
+has a different commit point:
+
+- **qcow2** appends the new L1 region and increments the refcount
+  entries covering it, then rewrites the header to point at it -- the
+  atomic commit -- and only then decrements the refcounts of the old
+  L1's clusters. Refcounts are increment-only until after the commit,
+  so a crash before it leaves the image at its old size with the new
+  clusters merely leaked, which `qemu-img check` reports and repairs;
+  a crash after it leaves the new size with the old L1's clusters
+  leaked. Where one refcount block holds both an increment and a
+  decrement, the planner writes that block twice rather than merge
+  them, which costs a patch and keeps the invariant.
+- **vhdx** uses the format's own two-header dance: it stages the
+  changes, commits by writing the inactive header with a bumped
+  sequence number, and only then restores redundancy in the other
+  header. A crash mid-way leaves whichever header has the higher
+  sequence number as the authority, which is exactly the mechanism
+  VHDX defines for this.
+- **vhd** writes the footer at the new EOF before zeroing the old
+  one's bytes, so a crash between the two leaves two valid footers and
+  parsers take the one at EOF, which is already the new size.
+- **vmdk** writes the header's capacity field last, which is its
+  atomic commit.
+
+Those orderings are stated in each planner's module documentation
+under `src/crates/resize/`, and the contract itself on
+`ResizePatch` in `src/crates/resize/src/lib.rs`. They are asserted by
+construction rather than by a crash-replay harness -- unlike the
+shared qcow2 write path, which has one (see
+[qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/)) -- so a
+change that reorders a planner's emission will not be caught by a
+test. Treat the order as part of the format's contract, not as an
+implementation detail.
+
+After an interrupted resize, `instar check` (or `qemu-img check -r`
+for a qcow2 needing repair) is the way to find out which side of the
+commit point the file ended up on.
+
 ## Known divergences from `qemu-img resize`
 
 - **vmdk / vpc / vhdx supported by instar only**. `qemu-img resize`

@@ -122,7 +122,7 @@ refusal the phase 12 bullet called "a single `if` in
 | `rebase` | yes, `src/operations/rebase/src/main.rs:1201` | `init_chain_states` | **absent from the master plan's list** |
 | `check` | partial: `validate_chain` walks members | own, `:1593` / `:1996` | validates members independently; composes nothing |
 | `measure` | no `ChainConfig` at all | own, `:422` / `:441` | build chain support it lacks |
-| `map` | no `ChainConfig` at all | own, `:463` / `:531` | ditto, and `src/shared/src/lib.rs:833` defers it to `PLAN-map.md` |
+| `map` | no `ChainConfig` at all | own, `:463` / `:531` | ditto, and `src/shared/src/lib.rs:833` defers it to [`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) |
 
 `rebase` matters most of the four corrections: it reads through
 `init_chain_states`, so lifting the refusal there changes `rebase`
@@ -421,10 +421,10 @@ cannot resolve the sector bitmaps of images instar itself wrote.
   check found it; stripping the prefix first, the criterion passes
   with zero hits. **14e found this is eight strings, not the one
   F6 scoped it to**: the differencing read refusal (removed in
-  14e), `map`'s refusal citing `PLAN-map.md`
+  14e), `map`'s refusal citing [`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md)
   (`src/vmm/src/main.rs:16138`), `create`'s differencing-backing
   refusal citing `PLAN-differencing.md` (`:18443`), and five
-  `PLAN-create.md` / [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) citations between
+  [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md) / [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) citations between
   `:14799` and `:18926`. The criterion stands as written and 14i
   clears all eight -- these are error messages a user reads,
   pointing at a directory of internal planning documents, and

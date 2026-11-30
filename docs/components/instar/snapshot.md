@@ -264,14 +264,31 @@ documented with its discovery history in
 
 ## Future work
 
-Tracked under the [PLAN-snapshot master
-plan](/components/instar/plans/PLAN-snapshot/)'s Future work section: compressed
-clusters, dirty bitmaps, external data files, encrypted images,
-the 16-entry cap family (create's 17th-snapshot refusal and
-convert `--snapshot`'s bounded lookup; list mode already streams
-to the spec cap), disk_size-mismatch apply (qemu's embedded
-truncate), refcount-structure growth on create, and
-`fsync_input` rollout to commit.
+- Compressed clusters, dirty bitmaps, external data files and
+  encrypted images are all refused by `-c` / `-d` / `-a`; each
+  needs its own refcount-update handling, and none has been asked
+  for. The refusals are uniform and listed under "Mutating modes"
+  above.
+- The 16-entry cap family: `-c` refuses a seventeenth snapshot and
+  `convert --snapshot` cannot see past the sixteenth table entry,
+  where qcow2 allows 65536. List mode already streams to the spec
+  cap. Tracked as
+  [#1012](https://github.com/shakenfist/instar/issues/1012).
+- Refcount-structure growth on create, so `-c` stops refusing when
+  the existing refcount blocks are full. Tracked as
+  [#1004](https://github.com/shakenfist/instar/issues/1004), with
+  `bitmap` and `check --repair`, which hit the same ceiling.
+- A `disk_size`-mismatch apply. qemu truncates the image to the
+  snapshot's `disk_size` inside `qcow2_snapshot_goto`; instar
+  refuses and tells the operator to resize back first. Composing
+  the resize planner with apply would close it, and is worth doing
+  only if someone hits the refusal.
+- `fsync_input` for `commit`. snapshot's mutating modes issue the
+  call-table write barrier between write groups; `commit` writes
+  through the output device, which has no fsync primitive at all,
+  so its barriers degrade to ordering. See the barrier-strength
+  discussion in
+  [qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/).
 
 ## Examples
 

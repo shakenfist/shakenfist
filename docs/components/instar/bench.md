@@ -204,11 +204,10 @@ guest refuses the write test:
 | Encryption | The image is LUKS-encrypted (`crypt_method != 0`). |
 | Dirty / corrupt | The image's dirty or corrupt incompatible bits are set. |
 
-**Internal snapshots are now supported (copy-on-write).** Before
-the PLAN-qcow2-write-infrastructure work, `bench -w` refused any
-image with `nb_snapshots > 0` because its overwrite path had no
-per-write ownership check. Now (step 7d) the qcow2 `-w`
-path runs the crate's copy-on-write branch: a snapshot-shared data
+**Internal snapshots are now supported (copy-on-write).** `bench -w`
+used to refuse any image with `nb_snapshots > 0`, because its
+overwrite path had no per-write ownership check. The qcow2 `-w`
+path now runs the shared write crate's copy-on-write branch: a snapshot-shared data
 cluster is copied before it is written (copy `D → D'`, repoint the
 L2, `rc(D')=1`, `rc(D)`−1) and a snapshot-shared L2 table is COWed,
 so the pre-existing snapshots are **preserved** (like commit) and the
@@ -239,7 +238,8 @@ of 64 KiB and up.
 The qcow2 `-w` path runs on the shared `crates/qcow2-write`
 planner and `crates/qcow2-write-exec` executor — the same
 allocate-on-write infrastructure commit and rebase use, with
-bench as its third consumer (the PLAN-qcow2-write-infrastructure work). The planner classifies each scheduled write from a
+bench as its third consumer. The planner classifies each scheduled
+write from a
 staged metadata window and emits the mutation steps; the
 executor runs them through the call table. Refcount growth (see
 above) stays a bench-specific setup step, but now calls the

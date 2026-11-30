@@ -58,9 +58,10 @@ those items stay below under *Tracked warnings*.
 
 The remaining items are on the `[advisories].ignore` lists
 with inline rationale so that the scanners pass against
-`develop`: both in `deny.toml`, and RUSTSEC-2023-0071 alone in
-`.cargo/audit.toml`, because cargo audit does not fail on
-RUSTSEC-2025-0134. Each list holds only what its own scanner
+`develop`: all three in `deny.toml`, and RUSTSEC-2023-0071 and
+RUSTSEC-2026-0620 in `.cargo/audit.toml`, because cargo audit
+does not fail on RUSTSEC-2025-0134 but does fail on the other
+two. Each list holds only what its own scanner
 fails on. Because cargo audit warns about RUSTSEC-2025-0134
 without ignoring it, the weekly cron tracks it with an issue
 too, as it does the tracked warnings below; an ignore entry
@@ -123,6 +124,67 @@ and the sections are not in numeric order.
   3. Drop `rustls-pemfile` from `Cargo.toml`.
 - **Remove ignore when:** `rustls-pemfile` no longer
   appears in `cargo tree`.
+
+### 9. `curve25519-dalek` 5.0.0-rc.1 AVX-512 scalar multiplication bug (RUSTSEC-2026-0620)
+
+- **Ignore rationale:** the affected code cannot run in our
+  builds, and no upgrade can reach the fix. The advisory
+  (published 29 November 2026, announced in
+  dalek-cryptography/curve25519-dalek#934) covers every
+  version from 1.1.0 to 5.0.0 inclusive, but only the
+  AVX-512 backend computes incorrectly; `serial`, `fiat` and
+  `simd` (AVX2) are all correct. For the 4.2.0-5.0.0-rc.1
+  band that holds our version, that backend is reachable
+  only when the crate is compiled with
+  `--cfg curve25519_dalek_backend="unstable_avx512"` on a
+  nightly toolchain. Nothing in the tree sets that cfg (there
+  is no `.cargo/config.toml`, and no workflow sets a
+  `RUSTFLAGS` naming it), and every shipped build takes
+  `dtolnay/rust-toolchain@stable`, on which the backend
+  cannot be selected at all. "Do not set [the cfg]. Or
+  compile on stable" is the advisory's own workaround for
+  this band, and it is already what we do.
+- **Why not simply upgrade:** `curve25519-dalek` 5.1.0 is the
+  first release outside the affected range, but nothing in
+  our tree can move to it. It arrives through
+  `ironrdp-connector` 0.10.0, which requires
+  `picky = "=7.0.0-rc.25"` and `sspi = "^0.21"`; `picky`
+  7.0.0-rc.25 and `sspi` 0.21.3 each require
+  `curve25519-dalek = "=5.0.0-rc.1"` exactly, which is why
+  cargo-deny reports "2 dependents have version requirements
+  that preclude updating". `ironrdp-server` 0.13.0 is already
+  the newest release and pulls `ironrdp-acceptor`/`-async`
+  `^0.10`, so there is no ironrdp bump to take either. A
+  `[patch]` entry cannot help: an exact `=5.0.0-rc.1`
+  requirement is unsatisfiable by 5.1.0. The ecosystem below
+  ironrdp is, however, already ready -- `picky` 7.0.0-rc.29
+  dropped its direct `curve25519-dalek` dependency and takes
+  `ed25519-dalek`/`x25519-dalek` `^3`, and `ed25519-dalek`
+  3.0.0 takes `curve25519-dalek ^5.0.0`, which resolves to
+  5.1.0. Only ironrdp's own pin is holding us on rc.25.
+- **Attack surface:** none in a shipped artefact. The crate
+  reaches us only via `ironrdp-connector` -> `picky` / `sspi`,
+  which arrive through `shakenfist-spice-rdp` behind the
+  default-off `rdp` feature (the same path as item 6), so
+  release builds do not contain it. Were the backend somehow
+  enabled, the impact would be an incorrect Edwards or
+  Ristretto scalar multiplication on an attacker-chosen
+  point. The x-only multiplication `x25519-dalek` uses is
+  explicitly unaffected, and for `ed25519-dalek` the worst
+  case the advisory names is a valid signature under an
+  attacker-chosen public key reading as invalid -- a
+  false negative, not a forgery.
+- **Action plan:**
+  1. Track the ironrdp stack for a release whose
+     `ironrdp-connector` moves off `picky =7.0.0-rc.25` onto
+     rc.27 or later. Renovate opens ironrdp bumps for us;
+     re-check `cargo tree -i curve25519-dalek` on each.
+  2. If a shipped build ever moves to a nightly toolchain,
+     confirm `curve25519_dalek_backend` is still unset before
+     relying on this entry.
+- **Remove ignore when:** the tree carries a
+  `curve25519-dalek` outside the 1.1.0-5.0.0 affected range,
+  which in practice means after an ironrdp bump.
 
 ## Tracked warnings: unmaintained transitive dependencies
 

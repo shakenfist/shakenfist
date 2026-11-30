@@ -49,7 +49,7 @@ built from `d59cc40` and qemu-img 10.0.11:
   `plan_vhd` (`src/crates/create/src/lib.rs:767`) and `plan_vhdx`
   (`:919`) both return `CreateError::BackingFileUnsupported` when
   a backing reference is present, each with a comment deferring
-  the work as "too complex for phase 1" of `PLAN-create.md`.
+  the work as "too complex for phase 1" of [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md).
 * `src/crates/vhd/src/lib.rs` knows `DISK_TYPE_DIFFERENCING = 4`
   (`:93`) and `VhdState::init` accepts it (`:578`), but nothing
   in the crate parses the dynamic header's parent fields or its
@@ -604,8 +604,8 @@ rather than left as one phase to be split later, the way
   every format, which makes their gap qcow2-chain parity work rather
   than anything differencing introduced. `map` has refused a backing
   pointer since `eb6e23f`, before this plan began, as phase 4's
-  survey already recorded. Both were deferred by `PLAN-map.md` and
-  `PLAN-measure.md`, which are now `Status: Complete`, so the
+  survey already recorded. Both were deferred by [`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) and
+  [`PLAN-measure.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-measure.md), which are now `Status: Complete`, so the
   "which plan owns it" question this section posed had no answer:
   neither candidate owner is open. They leave this plan as issues
   #641 and #642, to be taken together by whichever plan picks them
@@ -738,7 +738,7 @@ visible in the crates:
   safe while differencing images are rejected outright.
 
 Whether `map`'s per-extent `depth` field participates is a
-scoping call for phase 14's plan: `PLAN-map.md` deferred
+scoping call for phase 14's plan: [`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) deferred
 backing-chain depth composition for qcow2 as well, so VHD/VHDX
 depth may reasonably follow qcow2's rather than lead it.
 
@@ -894,7 +894,7 @@ status becomes `Complete`.
   parent-locator update path this plan builds
   (`docs/resize.md:215`).
 * `rebase` for differencing VHD/VHDX -- repointing a child at a
-  new parent -- which `PLAN-rebase-commit.md:236` deferred for
+  new parent -- which [`PLAN-rebase-commit.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-rebase-commit.md) deferred for
   want of exactly this parse and emit layer.
 * The other two leaves of the same 2026 goal: multi-extent VMDK
   output, blocked on multi-output-device support in the call
@@ -966,7 +966,7 @@ true.** #641 (`map` refuses a chain qemu-img composes), #642
 `check` and `measure` should still refuse a differencing child at
 all); phase 15 established by measurement against qemu-img
 10.0.13 that the first two are qcow2-chain parity work which
-`PLAN-map.md` and `PLAN-measure.md` each deferred before reaching
+[`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) and [`PLAN-measure.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-measure.md) each deferred before reaching
 Complete, rather than differencing work. Then #628 (`create -b`
 refuses a differencing backing file for a reason that is no
 longer true) and #632 (safe-mode `rebase` onto a raw new backing

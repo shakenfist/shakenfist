@@ -97,7 +97,7 @@ provides a modular architecture with:
  validation. The chain reader honours the `QCOW_OFLAG_ZERO` (bit 0)
  flag on classic (non-extended) L2 entries: `cluster_lookup` returns
  a `ClusterLookup::Zero` verdict and the chain reader zero-fills for
- it, for both host == 0 and host != 0 (the phase-7 step-7z fix for
+ it, for both host == 0 and host != 0 (the fix for
  issue #432; previously a zero-flagged chain cluster read as
  fall-through or stale host bytes — silent active-view corruption
  affecting rebase / convert / compare / bench). Supports cluster
@@ -153,7 +153,7 @@ provides a modular architecture with:
  block I/O (`init`/`block_lookup`, mirroring `vhd::VhdState`).
  Read-only: no write/output support. Linked into the qcow2 crate's
  chain reader behind the `vdi-input` feature and used by convert,
- compare, bench, and rebase (the PLAN-format-coverage work).
+ compare, bench, and rebase.
 - **crates/parallels/** - Shared Parallels Disk Image format crate:
  header parsing and validation against qemu's RO `parallels_open`
  rules (both magics, version check, `tracks`/`bat_entries` limits,
@@ -164,7 +164,7 @@ provides a modular architecture with:
  (`init`/`block_lookup`, mirroring `vdi::VdiState`). Read-only: no
  write/output support. Linked into the qcow2 crate's chain reader
  behind the `parallels-input` feature and used by convert, compare,
- bench, and rebase (the PLAN-format-coverage work).
+ bench, and rebase.
 - **crates/qcow1/** - Shared QCOW1 ("qcow", qemu's original
  copy-on-write format, superseded by qcow2 but not formally
  deprecated by qemu) crate: header parsing and validation against qemu's exact
@@ -183,9 +183,9 @@ provides a modular architecture with:
  convert, compare, bench, and rebase; the reader arm is the first
  non-QCOW2 format to support backing-chain fall-through, mirroring
  the QCOW2 arm's own unallocated-cluster recursion instead of the
- VDI/Parallels arms' zero-fill (the PLAN-format-coverage work).
+ VDI/Parallels arms' zero-fill.
 - **crates/dmg/** - Shared DMG (Apple UDIF) format crate: koly-trailer
- parsing (reusing the phase-1 shared trailer helpers), chunk-table
+ parsing (reusing the shared trailer helpers), chunk-table
  assembly from either the XML-plist path (string-scanned `<data>`
  blocks, decoded with a byte-for-byte port of glib's lenient base64)
  or the old resource-fork path, mish/BLKX chunk-entry parsing into a
@@ -204,9 +204,8 @@ provides a modular architecture with:
  this crate. Linked into the qcow2 crate's chain reader behind the
  `dmg-input` feature (which also pulls in the `decompress` feature)
  and used by convert, compare, bench, and rebase; unlike every other
- format-coverage reader, DMG reads a missing/truncated span as an
- ERROR rather than zero-filling, matching qemu exactly
- (the PLAN-format-coverage work).
+ read-only input format, DMG reads a missing/truncated span as an
+ ERROR rather than zero-filling, matching qemu exactly.
 - **crates/luks/** - Shared LUKS format crate: LUKS v1/v2 header
  constants, header parsing, PBKDF2 key derivation, Argon2id key
  derivation (behind `kdf-argon2` feature), AFsplitter key recovery,
@@ -226,7 +225,7 @@ provides a modular architecture with:
 - **crates/qcow2-write/** - Shared qcow2 write-planner crate (`no_std`,
  no I/O, no guest addresses): the windowed step-program planner for
  "write N bytes at virtual offset X into an existing qcow2, allocating
- as needed" (the PLAN-qcow2-write-infrastructure work). `plan_write`
+ as needed". `plan_write`
  classifies each touched cluster from staged metadata (owned in-place
  overwrite with zero metadata churn / fresh allocation with
  sub-cluster zero-fill, including a fresh L2 table when the L1 slot is
@@ -316,8 +315,7 @@ provides a modular architecture with:
  byte-identical to bench's prior execution (the #433 materialization
  fix and the single-fsync census are preserved).
 - **crates/qcow2-write-exec/** - Shared guest-side step executor for
- `crates/qcow2-write` step programs (`no_std`,
- the PLAN-qcow2-write-infrastructure work): a literal interpreter of
+ `crates/qcow2-write` step programs (`no_std`): a literal interpreter of
  the `StepKind` doc contracts with zero planning logic —
  `execute(steps, regions, devices)` applies one planned window in
  emission order and aborts on the first failure with the step index
@@ -332,8 +330,10 @@ provides a modular architecture with:
  read-modify-write on a caller-provided bounce sector — and is
  exposed as the shared replacement for the byte-range helpers the
  commit / rebase / bench / bitmap ops each hand-roll. `Regions`
- maps each planner `RegionId` to a caller-carved scratch slice
- (never `static`) plus the two executor service sectors (one shared
+ maps each planner `RegionId` to a caller-carved scratch slice --
+ never a `static`, which would land in `.bss` and count against the
+ operation's 768 KiB window instead of coming out of the 12.9 MiB
+ scratch region -- plus the two executor service sectors (one shared
  RMW bounce — safe because all call-table I/O is synchronous and
  steps execute serially — and a fill-synthesis sector). Barrier
  policy: `Ordering` is a no-op (issue order is completion order,
@@ -433,7 +433,7 @@ provides a modular architecture with:
  target and backing are both vmdk, the guest also reads the
  parent's descriptor via `vmdk::read_and_parse_descriptor` and
  plumbs the real `parentCID` into the new image's descriptor
- (no longer the phase-1d deadbeef sentinel). A `vpc` or `vhdx`
+ (no longer the deadbeef sentinel it first shipped with). A `vpc` or `vhdx`
  target with a backing reference is not merely a backing pointer
  but a *differencing child*, and the planner emits it as one:
  `crates/create::plan_vhd`'s Dynamic arm stamps
@@ -508,8 +508,8 @@ provides a modular architecture with:
  `--sector-size=512` because the `crates/create` MetadataPlan
  entries are 512-byte aligned but not always to larger sector
  sizes — relaxing this needs a planner-side change to emit
- coalesced sector-sized writes; tracked in PLAN-create.md's
- Future-work section. The binary builds at ~36 KiB / 384 KiB
+ coalesced sector-sized writes; tracked in
+ [docs/create.md](/components/instar/create/)'s future-work list. The binary builds at ~36 KiB / 384 KiB
  and is excluded from `cargo test --workspace` like the
  other `no_main` operation binaries. Integration tests in
  `tests/test_create.py` cross-validate the create writer on
@@ -538,9 +538,19 @@ provides a modular architecture with:
  `crates/resize::plan_resize_*` to build a `ResizePlan` of up
  to 128 `ResizePatch` entries (`Write` / `Append` / `ZeroFill`),
  then applies each patch via `write_output_sector` plus the
- new phase-7 `read_output_sector` call-table primitive (the
- resize op is the first reader of the output device — future
- in-place operations like `rebase` / `commit` will reuse it).
+ `read_output_sector` call-table primitive, which resize
+ introduced as the first reader of the output device and
+ `rebase`, `commit`, `snapshot` and `amend` all now reuse.
+ Adding one function pointer was chosen over the two
+ alternatives -- attaching the file twice, as input device 0
+ read-only and the output device read-write, or giving input
+ device 0 a read-write mode -- because the double attachment
+ spends a device slot on an fd whose read-only label is a lie
+ (it observes writes through the page cache) and leaves input
+ device 0 mutable by accident, while a device mode bit changes
+ device setup for every operation to serve one of them. Reading
+ from what you write to because they are the same file is what
+ the extra pointer says.
  Per-format support: raw is host-only (`open(O_RDWR) +
  ftruncate` plus optional preallocation post-pass; no guest
  launch); qcow2 grows and shrinks (L1 + refcount-table
@@ -561,7 +571,7 @@ provides a modular architecture with:
  the device at slot 1; the stub-input-at-slot-0 pattern
  satisfies core's unconditional input-device probe, mirroring
  `run_create_nonraw`), launches `resize.bin`, and applies
- the phase-9 preallocation post-pass via the shared op-agnostic
+ the preallocation post-pass via the shared op-agnostic
  `apply_preallocation` helper (`falloc` ⇒ `posix_fallocate` on
  the newly-appended file region; `full` ⇒ `fill_zeros`
  on the same range). Deliberate divergence from qemu: instar
@@ -595,7 +605,7 @@ provides a modular architecture with:
  vmdk multi-extent layouts fail the binary-header parse
  naturally), and dispatches to the matching
  per-format `<Format>State::map_extents` walker from the
- PLAN-map work. `map` refuses a differencing source outright, like
+ differencing work. `map` refuses a differencing source outright, like
  `measure` and `check`; `convert`, `dd`, `compare`, `bench` and
  `rebase` compose one against its parent instead. What is
  particular to `map` is the signalling — it reports the refusal
@@ -610,18 +620,27 @@ provides a modular architecture with:
  window (with file-offset adjustment for front-trimmed Data
  extents) and signals walker abort once the window is
  exhausted. Single-image v1; chain composition is a follow-up.
- Binary builds at ~28 KiB / 384 KiB (7%). Host CLI (the PLAN-map work) wires `instar map [-f FMT] [--output={human,json}]
+ Binary builds at ~28 KiB / 384 KiB (7%). The host CLI wires `instar map [-f FMT] [--output={human,json}]
  [--start-offset=OFFSET] [--max-length=LEN] [--sector-size=N]
  FILENAME`: `run_map` in `src/vmm/src/main.rs` parses args
  (refusing `--image-opts`, VMDK monolithicFlat sources via
  `peek_is_vmdk_descriptor`, and `--start-offset >= file_size`
  on the host before launching the guest), writes `MapConfig`
  per-field at `OPERATION_CONFIG_ADDR`, attaches the source
- read-only as input device 0, and runs the vCPU loop. The PLAN-map work ships the streaming `MapRenderer<'a, W: Write>`
- that writes each extent to stdout (via a `BufWriter` over
- `stdout().lock()`) as the `MapExtentMessage` arrives in the
- vCPU loop; host memory stays O(1) regardless of how
- fragmented the source is. Human and JSON output match
+ read-only as input device 0, and runs the vCPU loop. The
+ streaming `MapRenderer<'a, W: Write>` writes each extent to
+ stdout (via a `BufWriter` over `stdout().lock()`) as the
+ `MapExtentMessage` arrives in the vCPU loop; host memory stays
+ O(1) regardless of how fragmented the source is. Streaming is
+ not an optimisation: `qemu-img map`'s output is unbounded, and
+ a maximally fragmented 1 TiB qcow2 at the default 64 KiB
+ cluster can emit on the order of 17 million extents, which
+ neither the guest's 384 KiB binary nor the host can hold. The
+ cost of the trade is channel traffic, at roughly 50 bytes per
+ encoded extent, which the same worst case turns into hundreds
+ of megabytes: bounded memory was judged worth that, and a
+ fuzz corpus that reaches such sizes is capped by virtual size
+ rather than by changing the design. Human and JSON output match
  `qemu-img map` byte-for-byte modulo the divergences
  documented in `docs/quirks.md` (raw `SEEK_HOLE` not
  implemented, qcow2 compressed clusters reported as
@@ -638,7 +657,7 @@ provides a modular architecture with:
  qemu-img gaps so `KNOWN_MAP_DIVERGENCES` doesn't go stale.
  Current baseline: 95 active tests + 91 documented skips.
 - **operations/snapshot/** - Internal-snapshot operation
- (PLAN-snapshot, qcow2-only like `qemu-img snapshot`). Reads a
+ (qcow2-only, like `qemu-img snapshot`). Reads a
  `SnapshotConfig` (mode discriminator, argument bytes, flags,
  and for create the host-stamped `date_sec`/`date_nsec`) from
  `OPERATION_CONFIG_ADDR`, opens the image RW as input device 0,
@@ -681,7 +700,7 @@ provides a modular architecture with:
  `fuzz_snapshot_refcount`); and the differential fuzzer's
  `op_snapshot` chain (byte-identity after every element).
 - **operations/amend/** - In-place qcow2 header amendment operation
- (PLAN-amend, qcow2-only). Reads an `AmendConfig` (target compat
+ (qcow2-only). Reads an `AmendConfig` (target compat
  version and/or lazy_refcounts flag) from `OPERATION_CONFIG_ADDR`,
  opens the image RW as the output device, reads the existing header
  to determine the current version and feature state, runs the
@@ -691,9 +710,10 @@ provides a modular architecture with:
  cluster or refcount data is touched. v1 gates: v3→v2 downgrade
  refused if the image carries a v3-only incompatible feature
  (dirty, corrupt, external data, compression type, extended L2) or
- uses `refcount_bits != 16`; `lazy_refcounts=on` requires v3;
- header-extension relocation across the version change is
- unsupported. Needs `/dev/kvm` (launches a guest VMM). See
+ uses `refcount_bits != 16`; `lazy_refcounts=on` requires v3; and a
+ version change that relocates the extension area refuses when the
+ relocated tail would not fit inside the header cluster. Needs
+ `/dev/kvm` (launches a guest VMM). See
  [docs/amend.md](/components/instar/amend/) for the full user reference.
 - **operations/dd/** - Windowed block-copy operation (qemu-img dd
  compatible). There is no `dd` guest binary: dd is implemented
@@ -772,7 +792,7 @@ provides a modular architecture with:
  terminal `send_bench_result`. Reads all five formats; write tests
  (`-w`) are supported on raw and qcow2 only (including qcow2
  overlays); a mid-run crash leaves at worst a repairable leak. Since
- the phase-6 migration (PLAN-qcow2-write-infrastructure), the qcow2
+ its migration onto the shared write crate, the qcow2
  `-w` allocate-on-write path runs on the shared `crates/qcow2-write`
  planner and `crates/qcow2-write-exec` executor — bench is the third
  consumer after commit and rebase — staging metadata and writing it
@@ -780,7 +800,7 @@ provides a modular architecture with:
  preemptively grows the image's refcount structures to the
  schedule's worst-case coverage before the timing bracket opens (new
  refblocks at the file end; refcount-table relocation with an
- fsync-ordered header flip — `PLAN-bench-refcount-growth`); the pure
+ fsync-ordered header flip); the pure
  growth planner moved into `crates/qcow2-write`'s `growth` module, though growth execution stays op-side. bench keeps its own
  fsync census (the executor's fsync is disabled; the op issues one
  `fsync_input(0)` per `--flush-interval` cadence point). The pure
@@ -803,15 +823,16 @@ provides a modular architecture with:
  subcommand. `MeasureConfig` and `MeasureResult` structs carry
  options and results across OPERATION_CONFIG_ADDR and the
  `send_measure_result` CallTable callback (CallTable VERSION 14).
- The `PLAN-create.md` work adds `CreateConfig` / `CreateResult` /
+ create adds `CreateConfig` / `CreateResult` /
  `GUEST_CREATE_SCRATCH_LIMIT` here and a new `send_create_result`
  CallTable function pointer (appended at the end of the struct so
- existing operation binaries keep working unchanged). The `PLAN-resize.md` work adds `ResizeConfig` / `ResizeResult` plus two
+ existing operation binaries keep working unchanged). resize
+ adds `ResizeConfig` / `ResizeResult` plus two
  more CallTable function pointers: `read_output_sector` (lets a
  guest read from the same device it writes to — the first
  in-place-mutation primitive, reusable by `rebase` / `commit`
  / snapshot-delete) and `send_resize_result`. Same
- append-at-end discipline. The `PLAN-snapshot.md` work adds
+ append-at-end discipline. snapshot adds
  `SnapshotConfig` (magic `b"SNAP"`, carrying the mode, the
  snapshot name/needle argument, and the create-mode
  `date_sec`/`date_nsec` wall-clock fields) / `SnapshotResult` /
@@ -836,6 +857,58 @@ non-zero virtual size, and QCOW2 header integrity (magic, version,
 cluster_bits, L1/refcount table bounds, corrupt feature flag). Backing file
 paths are validated against the security allowlist before being opened. Chain
 errors are reported separately from primary image errors.
+
+**Giving the chain reader a new input format:**
+A format instar can detect but not read is refused centrally, in
+`discover_backing_chain`: the guest `info` op names the format, and a
+name that maps to `chain::ImageFormat::Unknown` and is not `raw`,
+`unknown` or `iso` is refused with a typed error naming it. Everything
+that reads image content — convert, compare, dd, bench, rebase — funnels
+through that one gate, which is why it catches a mid-chain backing
+position as well as the top-level image. Graduating a format therefore
+means removing it from that refusal, and the removal is the dangerous
+half of the change: the chain reader's default arm reads an
+unrecognised device as raw sectors, so a format that is named but has
+no reader arm is read as its own container bytes, zero-padded to the
+header-declared virtual size, with no error. That was issue #444, and
+re-opening it is a two-line mistake.
+
+Four places have to agree, and only the first is obvious:
+
+- `chain::ImageFormat` gains the variant plus its `from_str`,
+  `to_shared_format_u32` and `Display` arms (`src/vmm/src/chain.rs`).
+  The `to_shared_format_u32` value must equal the format's
+  `shared::ImageFormat` discriminant.
+- The qcow2 crate gains an optional dependency and a `<fmt>-input`
+  feature, a `ChainStates` slot, an `init_chain_states` arm and a
+  `read_chain_virtual_cluster` arm.
+- Every operation that links the chain reader — convert, compare,
+  bench and rebase — enables that feature in its own `Cargo.toml`.
+  Enabling it for convert alone leaves the other three reading the
+  format as raw.
+- `bench` keeps a second, independent guest-side allowlist, the
+  `read_family` match in `src/operations/bench/src/main.rs`. The
+  feature flag does not reach it, so bench refuses the format while
+  every other consumer reads it until the arm is added there too.
+
+Order the commits so the guest can read the format before anything
+says it can: reader arm first, detection or `chain.rs` last. QCOW1 is
+the worst case of getting this wrong, because its magic is
+byte-identical to QCOW2's — until detection became version-aware, real
+QCOW1 images were parsed as QCOW2 and `chain.rs` already mapped
+`"qcow1"` past the gate with no arm behind it, so a lone detection fix
+would have turned a wrong-info bug into a silent raw read.
+
+The arms are not interchangeable, and the choice follows the format
+rather than convenience: one lookup per chunk is only safe where the
+format's block size is fixed and every chunk size divides it, as VDI's
+1 MiB does, and a format whose cluster size the image controls has to
+be walked one cluster at a time against the header-derived size.
+Whether an unallocated cluster zero-fills or descends to the next
+device likewise follows from whether the format can have a device
+beneath it at all. Each arm in `read_chain_virtual_cluster` states
+which precedent it follows and why; read the arm nearest the new
+format's shape before writing another.
 
 The rust-vmm project provides crates that reduce implementation effort by 70%+:
 - `kvm-ioctls` - Safe KVM API wrappers
