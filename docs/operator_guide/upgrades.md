@@ -343,6 +343,26 @@ configuration error should not wait for somebody's first federated
 login to surface — but check `/etc/sf/config` for both settings before
 rolling the daemons.
 
+### The JWKS fetch timeout must now be at least 1
+
+`FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` is now range checked like its
+three siblings, and that check runs at import of `shakenfist.config` —
+which every daemon does, not just `sf-api`. A value of `0` previously
+started the daemons and then refused every federated exchange, because
+zero makes each socket operation non-blocking rather than meaning "no
+timeout"; it now stops the daemons from starting at all. That is the
+better failure, but check `/etc/sf/config` for the setting before
+rolling the daemons.
+
+The same release gives the JWKS fetch the two guards the discovery
+fetch has had since it was written: `FEDERATION_JWKS_MAX_BYTES`
+(default 65536) bounds the body, and the timeout above now also applies
+as a deadline over the whole transfer. An issuer whose `jwks_uri`
+serves something which is not a key set — a login page, or a document
+larger than the cap — now fails fast with the setting named in the
+`sf-api` log, where it previously read as an exchange which hung. See
+[a provider which answers slowly, or enormously](authentication.md#a-provider-which-answers-slowly-or-enormously).
+
 ## MariaDB schema migrations
 
 Starting with v0.8, Shaken Fist uses MariaDB to store object state data. The

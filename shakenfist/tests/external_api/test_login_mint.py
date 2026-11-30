@@ -851,9 +851,13 @@ class RateLimitTestCase(LoginMintTestCase):
         # Pin the clock the rate limiter sees to the middle of a
         # window, so every attempt in a test lands in one window by
         # construction rather than by luck.
+        # monotonic is the real one: the stand-in has to answer
+        # everything federation asks of the time module, and the JWKS
+        # fetch's body deadline asks for monotonic.
         self.frozen_time = 1700000010.0
         self.mock_time = mock.Mock(
-            time=mock.Mock(return_value=self.frozen_time))
+            time=mock.Mock(return_value=self.frozen_time),
+            monotonic=time.monotonic)
         patcher = mock.patch.object(federation, 'time', self.mock_time)
         patcher.start()
         self.addCleanup(patcher.stop)
