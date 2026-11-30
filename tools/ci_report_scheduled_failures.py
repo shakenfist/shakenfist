@@ -29,11 +29,14 @@ Usage:
         [--lanes-result RESULT] [--dry-run]
 
 --lanes-result is the caller job's own result, and decides what a run with no
-failed job means. The caller runs this on a failed lanes job and on a
-cancelled one (issue #4869): a failure with nothing attributable is itself
-worth an issue, while a cancellation with nothing attributable lost nothing
-and must stay quiet, or every displaced dispatch files one. Omitting it keeps
-the original behaviour, which is to assume a failure.
+failed job means. The caller runs this on a failed lanes job, on a cancelled
+one (issue #4869) and on a successful one: a failure with nothing
+attributable is itself worth an issue; a cancellation with nothing
+attributable lost nothing and must stay quiet, or every displaced dispatch
+files one; and a success is where the required-step check below earns its
+keep, because a lane which skipped a step its tests depend on is green and
+nothing else reads a green run. Omitting it keeps the original behaviour,
+which is to assume a failure.
 
 --dry-run reads the run from GitHub but prints the issues it would file or
 comment on instead of writing anything. A run of any branch but the default
@@ -57,12 +60,48 @@ LABEL = 'ci-failure'
 FAILED_CONCLUSIONS = ('failure', 'timed_out')
 
 # The caller job results this tool is run on. A run which concluded anything
-# else never reaches it.
+# else never reaches it. Success is here because a green run is the one case
+# REQUIRED_STEPS below exists for: a lane can pass having skipped a step the
+# tests it runs depend on, and nothing else looks at a run that passed.
 RESULT_FAILURE = 'failure'
 RESULT_CANCELLED = 'cancelled'
+RESULT_SUCCESS = 'success'
 
 # Not a lane: the key for failed jobs which are not under the caller job.
 UNATTRIBUTED = 'the scheduled run itself'
+
+# Steps which must have run and succeeded for a lane's result to mean what
+# the lane is for, keyed by the lane segment of the job name.
+#
+# A lane whose jobs all succeeded is normally the end of the matter, and for
+# every lane but one it is. The exception is a lane which exists to exercise
+# something an earlier step installs. The human login tests need an identity
+# provider, which is a container a step stands up on the primary, and that
+# step is in shakenfist/actions' smoke-cluster.yml. A step which was skipped
+# -- because an earlier one failed, or because a condition stopped selecting
+# it -- leaves the job green or red for an unrelated reason while the tests
+# it protects either skip or never run, and nothing in what this tool
+# reported said so. That is issue #5145: the lane was dispatched three times
+# and the provider step executed on exactly one of them, and the three
+# reports were indistinguishable.
+#
+# These names are duplicated from another repository on purpose, for the
+# reason test_ci_oidc_login_guard.py gives for duplicating the lane wiring:
+# that repository is not importable from here, so a step renamed there is
+# caught by this reporting a step which is "not present in the run" rather
+# than by anything automatic. That is a loud wrong answer rather than a
+# quiet one, which is the trade. Each was read off a real run's jobs API
+# rather than guessed.
+REQUIRED_STEPS = {
+    'Debian 13 tier (collection)': (
+        'Trust a throwaway JWKS certificate authority',
+        'Stand up an identity provider',
+    ),
+}
+
+# Not a failure: the key for a lane which passed but did not run a step it
+# was supposed to, so its green is not evidence of anything.
+INCOMPLETE = 'did not run a required step'
 
 # How many earlier runs to read looking for a lane's last green commit. The
 # run is weekly, so this is a quarter of a year; a lane red for longer than
@@ -158,6 +197,52 @@ def failed_lanes(jobs, caller):
     return failed
 
 
+def missing_required_steps(jobs, caller, lane):
+    """The lane's required steps which did not run and succeed.
+
+    Each comes back with what happened to it instead -- 'skipped' for a step
+    a condition or an earlier failure stopped, 'not present in the run' for a
+    name no job carried, which is what a rename in the other repository looks
+    like from here.
+    """
+    required = REQUIRED_STEPS.get(lane)
+    if not required:
+        return []
+
+    seen = {}
+    for job in lane_results(jobs, caller).get(lane, []):
+        for step in job.get('steps') or []:
+            if step.get('name') in required:
+                seen[step['name']] = step.get('conclusion')
+
+    return ['%s (%s)' % (name, seen.get(name) or 'not present in the run')
+            for name in required if seen.get(name) != 'success']
+
+
+def incomplete_lanes(jobs, caller):
+    """{lane: [missing step, ...]} for lanes which ran but skipped a required step.
+
+    Only lanes which have jobs, so a lane this caller did not select is not
+    reported as having failed to run something. And only lanes whose jobs
+    all reached a conclusion of their own: a cancelled job's later steps are
+    all skipped, so a cancellation would otherwise be reported as a lane
+    which did not run what it needed, which is the same mistake
+    FAILED_CONCLUSIONS avoids by not counting a cancelled job as a failure.
+    A cancellation lost the lane; it did not skip anything.
+    """
+    out = {}
+    for lane, lane_jobs in lane_results(jobs, caller).items():
+        if not lane_jobs:
+            continue
+        if any(job.get('conclusion') not in ('success',) + FAILED_CONCLUSIONS
+               for job in lane_jobs):
+            continue
+        missing = missing_required_steps(jobs, caller, lane)
+        if missing:
+            out[lane] = missing
+    return out
+
+
 def lane_passed(jobs, caller, lane):
     """Whether a run ran this lane and every one of its jobs succeeded."""
     lane_jobs = lane_results(jobs, caller).get(lane, [])
@@ -174,17 +259,22 @@ def last_green_sha(github, workflow, branch, run_id, caller, lane):
     return None
 
 
-def dedup_key(lane):
-    return '<!-- scheduled-lane: %s -->' % lane
+def dedup_key(lane, kind='failed'):
+    if kind == 'failed':
+        # Unchanged, so the issues already open keep matching.
+        return '<!-- scheduled-lane: %s -->' % lane
+    return '<!-- scheduled-lane-%s: %s -->' % (kind, lane)
 
 
-def title_for(lane):
+def title_for(lane, kind='failed'):
+    if kind == INCOMPLETE:
+        return 'Scheduled lane did not run a required step: %s' % lane
     if lane == UNATTRIBUTED:
         return 'Scheduled tests failed outside any lane'
     return 'Scheduled lane failed: %s' % lane
 
 
-def failure_lines(repo, run, failed_jobs, green_sha):
+def failure_lines(repo, run, failed_jobs, green_sha, missing_steps=()):
     """The facts a report and a follow-up comment both carry."""
     sha = run['head_sha']
     lines = ['Run: %s' % run['html_url'],
@@ -202,10 +292,20 @@ def failure_lines(repo, run, failed_jobs, green_sha):
                  if step.get('conclusion') in FAILED_CONCLUSIONS]
         detail = ', failed at: %s' % '; '.join(steps) if steps else ''
         lines.append('- [%s](%s) (%s%s)' % (job.get('name'), job.get('html_url'), job.get('conclusion'), detail))
+
+    if missing_steps:
+        lines.append('')
+        lines.append('Steps this lane needs, which did not run:')
+        lines.append('')
+        for step in missing_steps:
+            lines.append('- %s' % step)
+        lines.append('')
+        lines.append('So this run is not evidence about whatever those steps install. '
+                     'A lane which fails before them fails for an unrelated reason.')
     return lines
 
 
-def issue_body(repo, run, lane, failed_jobs, green_sha):
+def issue_body(repo, run, lane, failed_jobs, green_sha, missing_steps=()):
     if lane == UNATTRIBUTED:
         opening = ('A scheduled-tests.yml run failed in a job which is not one of its lanes, so '
                    'no lane issue could be filed for it. Check the workflow itself first.')
@@ -214,18 +314,44 @@ def issue_body(repo, run, lane, failed_jobs, green_sha):
                    'nothing else will report it: it runs weekly from scheduled-tests.yml, and '
                    'what it is defined to run is in functional-lanes.yml. Each later run which '
                    'fails this lane adds a comment here.' % lane)
-    lines = [opening, ''] + failure_lines(repo, run, failed_jobs, green_sha)
+    lines = [opening, ''] + failure_lines(repo, run, failed_jobs, green_sha, missing_steps)
     lines += ['', 'Reported by `tools/ci_report_scheduled_failures.py`.', '', dedup_key(lane)]
     return '\n'.join(lines) + '\n'
 
 
-def comment_body(repo, run, failed_jobs, green_sha):
-    lines = ['Failed again.', ''] + failure_lines(repo, run, failed_jobs, green_sha)
+def incomplete_body(repo, run, lane, missing_steps):
+    """The report for a lane which came back green having proved less than it looks."""
+    lines = [
+        'The weekly **%s** lane did not fail, but it did not run every step it needs '
+        'either, so its result is not evidence about what those steps install. A step '
+        'which skips leaves the job green, and nothing else reports that.' % lane,
+        '',
+        'Run: %s' % run['html_url'],
+        'Commit tested: https://github.com/%s/commit/%s' % (repo, run['head_sha']),
+        '',
+        'Steps which did not run:',
+        '',
+    ]
+    lines += ['- %s' % step for step in missing_steps]
+    lines += ['',
+              'Which steps a lane needs is REQUIRED_STEPS in '
+              '`tools/ci_report_scheduled_failures.py`. A step reported as not present '
+              'in the run has been renamed where it is defined, which is '
+              '`shakenfist/actions`, and the name here needs the same edit.',
+              '',
+              'Reported by `tools/ci_report_scheduled_failures.py`.',
+              '',
+              dedup_key(lane, INCOMPLETE)]
     return '\n'.join(lines) + '\n'
 
 
-def existing_issue(issues, lane):
-    key = dedup_key(lane)
+def comment_body(repo, run, failed_jobs, green_sha, missing_steps=()):
+    lines = ['Failed again.', ''] + failure_lines(repo, run, failed_jobs, green_sha, missing_steps)
+    return '\n'.join(lines) + '\n'
+
+
+def existing_issue(issues, lane, kind='failed'):
+    key = dedup_key(lane, kind)
     for issue in issues:
         if key in (issue.get('body') or ''):
             return issue['number']
@@ -243,7 +369,9 @@ def report(github, workflow, run_id, run_attempt, caller, lanes_result=RESULT_FA
                   % (run['head_branch'], default_branch))
         dry_run = True
 
-    failed = failed_lanes(github.jobs(run_id, run_attempt), caller)
+    jobs = github.jobs(run_id, run_attempt)
+    failed = failed_lanes(jobs, caller)
+    incomplete = incomplete_lanes(jobs, caller)
     if not failed:
         if lanes_result == RESULT_CANCELLED:
             # A cancelled lanes job with no failed lane is a run which was
@@ -254,18 +382,29 @@ def report(github, workflow, run_id, run_attempt, caller, lanes_result=RESULT_FA
             out.write('The lanes job was cancelled and no lane failed, so '
                       'there is nothing to report.\n')
             return 0
-        # Otherwise the lanes job failed, so a run with no failed job is
-        # itself worth an issue rather than a quiet exit.
-        failed = {UNATTRIBUTED: []}
+        if lanes_result == RESULT_SUCCESS:
+            # Every lane passed, so there is no failure to file. A lane can
+            # still have skipped a step its tests depend on, and this is the
+            # only thing which looks at a run that passed, so fall through
+            # to the required-step check rather than returning here.
+            if not incomplete:
+                out.write('Every lane passed and every required step ran, so '
+                          'there is nothing to report.\n')
+                return 0
+        else:
+            # Otherwise the lanes job failed, so a run with no failed job is
+            # itself worth an issue rather than a quiet exit.
+            failed = {UNATTRIBUTED: []}
 
     issues = github.open_issues()
     for lane, failed_jobs in failed.items():
         green = None
         if lane != UNATTRIBUTED:
             green = last_green_sha(github, workflow, run['head_branch'], run_id, caller, lane)
+        missing = incomplete.pop(lane, [])
         number = existing_issue(issues, lane)
         if number:
-            body = comment_body(github.repo, run, failed_jobs, green)
+            body = comment_body(github.repo, run, failed_jobs, green, missing)
             out.write('%s: comment on #%s\n' % (lane, number))
             if dry_run:
                 out.write(body)
@@ -273,13 +412,37 @@ def report(github, workflow, run_id, run_attempt, caller, lanes_result=RESULT_FA
                 github.comment(number, body)
         else:
             title = title_for(lane)
-            body = issue_body(github.repo, run, lane, failed_jobs, green)
+            body = issue_body(github.repo, run, lane, failed_jobs, green, missing)
             out.write('%s: new issue %r\n' % (lane, title))
             if dry_run:
                 out.write(body)
             else:
                 github.create(title, body)
-    return len(failed)
+
+    # Whatever is left in incomplete is a lane which did not fail. That is
+    # the case nothing reported at all, and the dangerous one: the lane came
+    # back green having skipped the step the tests it runs depend on, so its
+    # result reads as "the thing works" when it is "the thing was not tried".
+    # Its own issue, keyed separately, so it neither hides behind an open
+    # failure issue nor closes when that one does.
+    for lane, missing in incomplete.items():
+        number = existing_issue(issues, lane, INCOMPLETE)
+        body = incomplete_body(github.repo, run, lane, missing)
+        if number:
+            out.write('%s: comment on #%s (%s)\n' % (lane, number, INCOMPLETE))
+            if dry_run:
+                out.write(body)
+            else:
+                github.comment(number, body)
+        else:
+            title = title_for(lane, INCOMPLETE)
+            out.write('%s: new issue %r\n' % (lane, title))
+            if dry_run:
+                out.write(body)
+            else:
+                github.create(title, body)
+
+    return len(failed) + len(incomplete)
 
 
 def main(argv=None):
@@ -295,7 +458,7 @@ def main(argv=None):
     # know (an empty string, 'skipped') fails the step loudly rather than
     # being read as a failure and filing the unattributed issue.
     parser.add_argument('--lanes-result', default=RESULT_FAILURE,
-                        choices=(RESULT_FAILURE, RESULT_CANCELLED),
+                        choices=(RESULT_FAILURE, RESULT_CANCELLED, RESULT_SUCCESS),
                         help='The caller job\'s result, which decides what a run with no '
                              'failed job means. Defaults to %s.' % RESULT_FAILURE)
     parser.add_argument('--dry-run', action='store_true')
