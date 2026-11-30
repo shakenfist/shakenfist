@@ -85,6 +85,152 @@ class FakeGitHub:
         self.created.append((title, body))
 
 
+# The lane which stands an identity provider up, and the two steps it needs,
+# exactly as REQUIRED_STEPS names them. The step names below were read off
+# runs 46115316781, 46247053568 and 46299313262 rather than invented, which
+# is the whole point of the check they exercise: a name which does not match
+# the other repository's is the failure mode, so a test which made its own up
+# would pass while the tool reported a step missing every week.
+PROVIDER_LANE = 'Debian 13 tier (collection)'
+JWKS_STEP = 'Trust a throwaway JWKS certificate authority'
+PROVIDER_STEP = 'Stand up an identity provider'
+
+
+def _provider_job(conclusion, jwks, provider, tests=None):
+    """The tier lane's job, with the three steps the mechanism reads.
+
+    The three shapes are the three real dispatches: the provider step
+    failing (46115316781), both steps skipped because the cluster build
+    failed first (46247053568), and both succeeding with the tests failing
+    after (46299313262).
+    """
+    steps = [{'name': 'Build the smoke cluster',
+              'conclusion': 'failure' if jwks == 'skipped' else 'success'},
+             {'name': JWKS_STEP, 'conclusion': jwks},
+             {'name': PROVIDER_STEP, 'conclusion': provider}]
+    if tests:
+        steps.append({'name': 'Run functional tests', 'conclusion': tests})
+    return _job(PROVIDER_LANE, conclusion, steps)
+
+
+class RequiredStepTestCase(base.ShakenFistTestCase):
+    """A lane's result only means something if the steps it needs ran.
+
+    Issue #5145: this lane was dispatched three times, the provider step
+    executed on exactly one of them, and what the reporter said was
+    indistinguishable across all three.
+    """
+
+    def _report(self, github, lanes_result=report_tool.RESULT_FAILURE):
+        self.out = io.StringIO()
+        return report_tool.report(
+            github, 'scheduled-tests.yml', '100', '1', CALLER,
+            lanes_result=lanes_result, out=self.out)
+
+    def test_a_lane_which_failed_before_its_steps_says_so(self):
+        # Run 46247053568: the cluster build failed, so both steps skipped.
+        # The report used to be indistinguishable from a provider which ran
+        # and refused a login.
+        github = FakeGitHub([_provider_job('failure', 'skipped', 'skipped')])
+        self.assertEqual(1, self._report(github))
+
+        [(title, body)] = github.created
+        self.assertIn('Scheduled lane failed', title)
+        self.assertIn('Steps this lane needs, which did not run:', body)
+        self.assertIn('%s (skipped)' % PROVIDER_STEP, body)
+        self.assertIn('%s (skipped)' % JWKS_STEP, body)
+
+    def test_a_lane_whose_steps_ran_does_not_say_they_did_not(self):
+        # Run 46299313262: both steps succeeded and the tests failed after,
+        # which is a failure about the thing the lane is for.
+        github = FakeGitHub([
+            _provider_job('failure', 'success', 'success', tests='failure')])
+        self.assertEqual(1, self._report(github))
+
+        [(_, body)] = github.created
+        self.assertNotIn('which did not run', body)
+        self.assertIn('Run functional tests', body)
+
+    def test_a_failed_step_is_not_reported_as_one_which_did_not_run(self):
+        # Run 46115316781: the provider step itself failed. That is already
+        # named by the failed-step list, and calling it "did not run" would
+        # be wrong about which of the two happened.
+        github = FakeGitHub([_provider_job('failure', 'success', 'failure')])
+        self._report(github)
+
+        [(_, body)] = github.created
+        self.assertIn('failed at: %s' % PROVIDER_STEP, body)
+        self.assertIn('%s (failure)' % PROVIDER_STEP, body)
+
+    def test_a_green_lane_which_skipped_a_step_gets_its_own_issue(self):
+        # The case nothing reported at all, and the dangerous one: green
+        # reads as "the thing works" where it means "the thing was not
+        # tried". Its own issue, so it does not hide behind a failure one.
+        github = FakeGitHub([_provider_job('success', 'success', 'skipped')])
+        self.assertEqual(1, self._report(
+            github, lanes_result=report_tool.RESULT_SUCCESS))
+
+        [(title, body)] = github.created
+        self.assertEqual(
+            'Scheduled lane did not run a required step: %s' % PROVIDER_LANE,
+            title)
+        self.assertIn('%s (skipped)' % PROVIDER_STEP, body)
+        self.assertIn('did not fail', body)
+
+    def test_a_green_run_with_every_step_run_reports_nothing(self):
+        github = FakeGitHub([_provider_job('success', 'success', 'success')])
+        self.assertEqual(0, self._report(
+            github, lanes_result=report_tool.RESULT_SUCCESS))
+        self.assertEqual([], github.created)
+        self.assertEqual([], github.comments)
+
+    def test_a_renamed_step_is_reported_as_absent_rather_than_assumed_fine(self):
+        # These names are duplicated from a repository this one cannot
+        # import, so a rename there can only be caught by noticing the name
+        # is gone. Silence would be the wrong answer.
+        github = FakeGitHub([_job(PROVIDER_LANE, 'success', [
+            {'name': 'Stand up an identity provider, somehow',
+             'conclusion': 'success'}])])
+        self.assertEqual(1, self._report(
+            github, lanes_result=report_tool.RESULT_SUCCESS))
+
+        [(_, body)] = github.created
+        self.assertIn('%s (not present in the run)' % PROVIDER_STEP, body)
+
+    def test_a_lane_with_no_required_steps_is_never_incomplete(self):
+        github = FakeGitHub([_job(UBUNTU, 'success', [])])
+        self.assertEqual(0, self._report(
+            github, lanes_result=report_tool.RESULT_SUCCESS))
+        self.assertEqual([], github.created)
+
+    def test_the_two_kinds_of_issue_do_not_share_a_dedup_key(self):
+        # An open failure issue must not swallow the incomplete report, or
+        # the one thing a green run has to say lands as a comment on an
+        # issue about something else and closes with it.
+        self.assertNotEqual(
+            report_tool.dedup_key(PROVIDER_LANE),
+            report_tool.dedup_key(PROVIDER_LANE, report_tool.INCOMPLETE))
+
+    def test_an_open_incomplete_issue_gets_a_comment(self):
+        github = FakeGitHub(
+            [_provider_job('success', 'success', 'skipped')],
+            issues=[{'number': 77, 'body': report_tool.dedup_key(
+                PROVIDER_LANE, report_tool.INCOMPLETE)}])
+        self._report(github, lanes_result=report_tool.RESULT_SUCCESS)
+
+        self.assertEqual([], github.created)
+        [(number, _)] = github.comments
+        self.assertEqual(77, number)
+
+    def test_a_cancelled_run_which_skipped_everything_stays_quiet(self):
+        # A cancellation lost nothing, so every step after the cancel shows
+        # as skipped and none of it is worth an issue.
+        github = FakeGitHub([_provider_job('cancelled', 'skipped', 'skipped')])
+        self.assertEqual(0, self._report(
+            github, lanes_result=report_tool.RESULT_CANCELLED))
+        self.assertEqual([], github.created)
+
+
 class ReportTestCase(base.ShakenFistTestCase):
     def _report(self, github):
         return report_tool.report(github, 'scheduled-tests.yml', '100', '1', CALLER, out=io.StringIO())
