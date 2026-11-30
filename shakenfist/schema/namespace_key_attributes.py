@@ -31,7 +31,7 @@ class NamespaceKeyAttributesData(BaseModel):
     Attributes:
         uuid: The NamespaceKey's unique identifier (FK to
             namespace_keys).
-        key: The base64-encoded bcrypt hash of the key's secret. Never
+        key: The base64-encoded hash of the key's secret. Never
             the plaintext, and never exposed by external_view(). A
             SecretStr, so stringifying it anywhere -- an f-string, a
             log line, an event's extra dict -- yields asterisks rather
@@ -61,11 +61,13 @@ class NamespaceKeyAttributesData(BaseModel):
     # The NamespaceKey's UUID - primary key
     uuid: Annotated[UUID4, SQLNativeUUID()]
 
-    # Base64-encoded bcrypt hash of the key secret. SecretStr maps to
-    # the same VARCHAR(255) a plain str does (see
-    # PYTHON_TO_SQLALCHEMY in schema/sqlalchemy.py), so this is a
-    # Python-side type change with no schema consequence -- the table
-    # is still at version 1.
+    # Base64-encoded hash of the key secret -- bcrypt or SHA-256
+    # depending on where the secret came from, see
+    # namespace_key.hash_secret(). Both forms are ASCII and well short
+    # of this length. SecretStr maps to the same VARCHAR(255) a plain
+    # str does (see PYTHON_TO_SQLALCHEMY in schema/sqlalchemy.py), so
+    # this is a Python-side type change with no schema consequence --
+    # the table is still at version 1.
     key: Annotated[SecretStr, Field(max_length=255)]
 
     # Nonce, compared on every token validation

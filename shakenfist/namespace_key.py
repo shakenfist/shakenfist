@@ -9,11 +9,13 @@
 # with their own tables, lifecycle, events, expiry and reaping. See
 # docs/developer_guide/authentication.md.
 #
-# The secret material (the base64 encoded bcrypt hash and the nonce)
+# The secret material (the base64 encoded secret hash and the nonce)
 # lives in the attributes row because rotation mutates it. It is never
 # returned by external_view(), and never written into an event.
 
 import base64
+import hashlib
+import secrets
 import time
 from typing import Any
 from typing import Optional
@@ -35,6 +37,7 @@ from shakenfist.schema.namespace_key_attributes import NamespaceKeyAttributesDat
 from shakenfist.schema.namespace_key_data import NamespaceKeyData
 from shakenfist.schema.object_filter import ObjectFilterCriteria
 from shakenfist.schema.object_types import ObjectType
+from shakenfist.util import credentials
 from shakenfist.util import exceptions as util_exceptions
 
 
@@ -47,18 +50,83 @@ def _as_uuid(value: Any) -> UUID:
     return UUID(str(value))
 
 
-def hash_secret(plaintext_secret: str) -> str:
-    """Hash a key secret exactly as Namespace.add_key() always has.
+# A stored hash is base64 of a self describing ASCII blob. bcrypt's own
+# blobs begin "$2b$"; a cluster minted secret's blob begins with this
+# marker instead. Both live in the same VARCHAR(255), so telling them
+# apart costs no column, no migration and no backfill -- a key written
+# before this marker existed still verifies the way it was written.
+SHA256_MARKER = b'$sha256$'
 
-    bcrypt with a freshly generated salt at the library default cost,
-    then base64 encoded and stored as a string. The encoding is load
-    bearing: tokens minted before this phase were checked against
-    hashes produced by precisely this expression, so it must not
-    change.
+
+def _sha256_blob(plaintext_secret: str) -> bytes:
+    return SHA256_MARKER + hashlib.sha256(
+        plaintext_secret.encode('utf-8')).hexdigest().encode('utf-8')
+
+
+def hash_secret(plaintext_secret: str) -> str:
+    """Hash a key secret for storage.
+
+    An operator chosen secret is hashed exactly as Namespace.add_key()
+    always has: bcrypt with a freshly generated salt at the library
+    default cost, then base64 encoded and stored as a string. The
+    encoding is load bearing: tokens minted before keys became objects
+    were checked against hashes produced by precisely that expression,
+    so it must not change.
+
+    A cluster minted secret is hashed under a single unsalted SHA-256
+    instead. bcrypt's salt and work factor exist to make an offline
+    guess of a *low entropy* secret expensive and to defeat a
+    precomputed table; credentials.generate() emits roughly 190 bits of
+    uniform randomness, which has nothing to precompute against and
+    which no work factor makes meaningfully harder to guess, so neither
+    buys anything here. It is the reasoning behind high entropy API
+    tokens of the GitHub and Stripe shape being stored under a single
+    fast hash.
+
+    What the work factor does buy is the defect this exists to remove.
+    /auth compares a presented secret against every live key in the
+    named namespace, so the cost of that public, anonymous route is
+    linear in the namespace's live key count -- about 247ms per bcrypt
+    comparison on 2026 hardware. Both minting routes which a caller can
+    drive, the federated token exchange and the human login, *append* a
+    cluster minted key per success with a lifetime of up to
+    MAX_KEY_TTL_SECONDS, so a busy namespace legitimately accumulates
+    thousands of live keys and one anonymous request then pays for all
+    of them. Under SHA-256 that same scan costs microseconds per key,
+    which bounds the fan-out without refusing a mint anybody earned.
+
+    The choice is made from the secret's own shape rather than from who
+    is calling, because the sfk_ prefix is reserved -- an operator
+    supplied secret cannot be shaped this way, which is enforced by
+    _validate_key_secret() in external_api/auth.py. So the fast hash is
+    reachable only for a secret the cluster generated itself.
     """
+    if credentials.looks_valid(plaintext_secret):
+        return str(base64.b64encode(_sha256_blob(plaintext_secret)), 'utf-8')
     return str(base64.b64encode(
         bcrypt.hashpw(plaintext_secret.encode('utf-8'), bcrypt.gensalt())),
         'utf-8')
+
+
+def secret_matches(presented_secret: str, stored_hash: str) -> bool:
+    """Does a presented secret match a stored hash?
+
+    The only comparison site. Dispatch is on the stored blob's own
+    marker and never on the shape of the presented secret: a cluster
+    minted key hashed under bcrypt before SHA-256 storage existed must
+    keep authenticating, and an operator secret must never be checked
+    with the fast hash even if it somehow looked cluster minted.
+
+    Raises ValueError for a stored value which is not a hash at all,
+    which /auth records as an invalid key.
+    """
+    blob = base64.b64decode(stored_hash)
+    if blob.startswith(SHA256_MARKER):
+        # Constant time, for the same reason bcrypt.checkpw is: the
+        # stored value is a hash, but a comparison which returns early
+        # leaks how much of it a guess matched.
+        return secrets.compare_digest(blob, _sha256_blob(presented_secret))
+    return bcrypt.checkpw(presented_secret.encode('utf-8'), blob)
 
 
 class NamespaceKey(dbo):
@@ -408,11 +476,11 @@ class NamespaceKey(dbo):
 
     @property
     def key(self) -> Optional[SecretStr]:
-        """The base64 encoded bcrypt hash. Secret -- never externalise.
+        """The base64 encoded secret hash. Secret -- never externalise.
 
         Returned wrapped, so a caller which logs it gets asterisks. The
-        only consumer needing the real bytes is the bcrypt comparison in
-        /auth, which unwraps explicitly.
+        only consumer needing the real value is secret_matches(), which
+        /auth calls after unwrapping explicitly.
         """
         attrs = self._attributes()
         if not attrs:
@@ -512,7 +580,7 @@ def keys_with_attributes(
     attributes row, so callers which need the secret material get it
     for free. The alternative -- iterating NamespaceKeys and then
     reading .key and .nonce -- would cost two extra point reads per
-    key on /auth, which is already doing a bcrypt comparison per key.
+    key on /auth, which is already doing a comparison per key.
 
     Expired keys are filtered out in SQL unless include_expired is
     set. Pass ``now`` when the caller owns the clock, so that its

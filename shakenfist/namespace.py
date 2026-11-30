@@ -185,7 +185,7 @@ class Namespace(dbo):
         the (namespace, name) index instead of a whole
         namespace_attributes row load, and the expiry filter is pushed
         into SQL rather than applied in Python -- so /auth no longer
-        bcrypt compares keys it was always going to reject. The legacy
+        compares keys it was always going to reject. The legacy
         namespace_attributes.keys JSON column was neither read nor
         written after that, and the table's version 3 migration has
         dropped it (issue 5016).
@@ -200,7 +200,7 @@ class Namespace(dbo):
         exactly the shape which stringifies into a log line without
         anything objecting, and this is the highest traffic secret path
         in the system, so the protection is kept all the way to the two
-        consumers -- the bcrypt comparison and token minting, both in
+        consumers -- the secret comparison and token minting, both in
         /auth -- which unwrap at the point of use. Callers reading only
         key names (there are several) are unaffected.
         """

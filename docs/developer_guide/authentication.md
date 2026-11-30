@@ -167,7 +167,9 @@ is returned exactly once in the response. Generated secrets carry a recognisable
 `sfk_` prefix and a checksum, which makes a leaked credential greppable and lets
 a secret scanner reject lookalikes without calling the API. The prefix is
 reserved against operator-supplied secrets so that `/auth` can reject a
-malformed one before doing any bcrypt work.
+malformed one before doing any hashing work, and so that a generated secret's
+own shape is proof the cluster minted it -- which is what lets it be stored
+under a fast hash rather than bcrypt. See [key storage](#key-storage).
 
 The format, the reservation and the upgrade caveat are covered in the
 [operator guide](/operator_guide/authentication/#cluster-generated-key-secrets).
@@ -702,9 +704,46 @@ Shaken Fist stores keys in MariaDB across two tables: `namespace_keys` holds
 the immutable values (UUID, owning namespace, key name), and
 `namespace_key_attributes` holds what rotation changes (the hash, the nonce,
 the expiry) along with the key's scopes and its provenance. The secret itself
-is never stored -- what is kept is the base64 encoding of the secret after
-salting and hashing, with the python `bcrypt` library performing salting,
-hashing and verification.
+is never stored -- what is kept is the base64 encoding of a hash of it.
+
+Which hash depends on where the secret came from, and
+`namespace_key.hash_secret()` decides from the secret's own shape. An
+operator-chosen secret is hashed with the python `bcrypt` library, salted at
+the library default cost, exactly as it always has been. A cluster-generated
+secret -- anything `credentials.looks_valid()` accepts, which an
+operator-supplied secret may not be, because the `sfk_` prefix is reserved --
+is hashed with a single unsalted SHA-256 instead.
+
+The reason is `/auth`, which cannot know which stored key a presented secret is
+meant to match and so compares against every live key in the namespace. That
+makes the cost of a public, anonymous route linear in a namespace's live key
+count, at roughly 247ms per bcrypt comparison; and both minting routes a caller
+can drive -- the federated token exchange and the human login -- *append* a
+cluster-minted key per success rather than rotating one, with a lifetime of up
+to `MAX_KEY_TTL_SECONDS`. So the keys which accumulate without a ceiling are
+precisely the ones bcrypt protects for nothing: bcrypt's salt and work factor
+exist to make an offline guess of a *low entropy* secret expensive and to
+defeat a precomputed table, and `credentials.generate()` emits roughly 190 bits
+of uniform randomness, which has neither weakness. Under SHA-256 that same scan
+costs microseconds per key, which is the reasoning behind high-entropy API
+tokens of the GitHub and Stripe shape being stored under a single fast hash.
+
+Both forms live in the same column, because the stored blob says which it is:
+bcrypt's own blobs begin `$2b$`, and the SHA-256 form begins `$sha256$`. So
+`namespace_key.secret_matches()` -- the only comparison site, which `/auth`
+calls -- dispatches on the stored blob rather than on the presented secret.
+That is deliberate in both directions: a cluster-minted key hashed under bcrypt
+before SHA-256 storage existed keeps authenticating, so there is no backfill
+and no migration, and an operator secret is never checked with the fast hash
+even if it somehow looked cluster-minted.
+
+What this does **not** bound is the bcrypt half of the scan. A namespace with
+many operator-chosen keys still pays a bcrypt comparison for each one on every
+`/auth` request. That set does not grow without a ceiling the way the minted
+set does -- each entry costs an authenticated API call from a caller who owns
+the namespace -- so the unmetered public route no longer has an unbounded cost
+behind it, but an operator who creates hundreds of keys by hand in one
+namespace is choosing that cost.
 
 The `(namespace, name)` pair carries a unique index, which is what makes a key
 name unique within its namespace and what serves the per-namespace listing on
@@ -763,7 +802,8 @@ the plaintext belongs there, and there are few enough to read in one sitting.
 The wrapped fields are `NamespaceKeyAttributesData.key` and `.nonce`,
 `BlobTransfer.token`, and the
 configuration options `AUTH_SECRET_SEED`, `MARIADB_PASSWORD` and
-`LOKI_AUTH_HEADER`. The unwrap sites are the bcrypt comparison in `/auth`, the
+`LOKI_AUTH_HEADER`. The unwrap sites are the secret comparison `/auth` makes
+through `namespace_key.secret_matches()`, the
 nonce comparison in `verify_token()`, the JWT claim in `create_token()`, the two
 SQL writes and the gRPC encoder for key attributes, the JWT signing key in
 `external_api/app.py`, the database connection URL, and the Loki push header.
