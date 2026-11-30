@@ -455,7 +455,7 @@ class JWKSCachingTestCase(FederationTestCase):
             try:
                 barrier.wait(timeout=10)
                 federation.validate_token(token, self.issuer)
-            except Exception as e:      # noqa: BLE001 - reported below
+            except Exception as e:      # reported below
                 errors.append(e)
 
         threads = [threading.Thread(target=_validate, args=(t,))
@@ -495,7 +495,7 @@ class JWKSCachingTestCase(FederationTestCase):
             try:
                 federation.validate_token(
                     self._token(issuer=AUTHENTIK), slow)
-            except Exception as e:      # noqa: BLE001 - reported below
+            except Exception as e:      # reported below
                 errors.append(e)
 
         thread = threading.Thread(target=_slow_exchange)

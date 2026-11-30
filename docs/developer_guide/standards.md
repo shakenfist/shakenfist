@@ -35,7 +35,10 @@ Memory is measured in MiB in Shaken Fist. All references to memory size are stor
 ## Code Style
 
 - Single quotes for strings, double quotes for docstrings
-- Never triple single quotes; triple double quotes instead
+- Never triple single quotes; triple double quotes instead. The one
+  exception is the `DOCUMENTATION`, `EXAMPLES` and `RETURN` blocks of
+  the Ansible collection's modules, which `ansible-doc` reads as raw
+  YAML and which therefore use `r'''`
 - 120 character line wrap
 - Trim trailing whitespace
 - All imports at the top of the file. A late import inside a function is

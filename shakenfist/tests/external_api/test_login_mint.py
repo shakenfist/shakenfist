@@ -353,7 +353,7 @@ class BoundedWorkTestCase(LoginMintTestCase):
         # happen at all.
         with mock.patch(
                 'shakenfist.mariadb.get_mapping_rule_attributes',
-                side_effect=self.mock_mariadb._mariadb_get_mapping_rule_attributes  # noqa: E501
+                side_effect=self.mock_mariadb._mariadb_get_mapping_rule_attributes
                 ) as point_read:
             resp = self._login()
 
