@@ -52,6 +52,45 @@ declines its rebuild on compressed, external-data, or already-corrupt images
 See
 [qcow2/qcow2-refcount.md](/components/instar/qcow2/qcow2-refcount/#repairing-refcount-inconsistencies).
 
+There is no `--dry-run` flag, and there deliberately is not one: plain
+`instar check`, with no `--repair`, *is* the dry run. It walks the image
+and reports every finding without writing a byte, so what a repair would
+target can always be previewed by leaving `--repair` off — the same
+arrangement `qemu-img` uses.
+
+Repair patches the live file in place, through the same sector writes
+`resize`, `commit` and `snapshot` use. It does not copy the image, stage
+to a temporary file and rename, or write a `.bak`. The `all` tier is
+destructive, so **back up an image you care about before running it** —
+a recommendation rather than a requirement, matching `qemu-img`'s
+posture. What protects an interrupted repair is the write ordering
+described above, which no backup can provide; what a backup protects
+against is a repair that completes and produces an outcome you did not
+want.
+
+## Exit codes
+
+`check` mirrors `qemu-img check`'s exit codes, and with `--repair` they
+describe the image *after* the repair:
+
+| Code | Meaning |
+|------|---------|
+| 0 | No errors and no leaks |
+| 1 | Ordinary failure: a refusal, a bad argument, or an I/O error |
+| 2 | Corruptions, refcount errors or chain errors were found |
+| 3 | Leaks only, with no other error class |
+| 63 | The format does not support checks (qemu's `EXIT_NOT_SUPPORTED`) |
+
+The post-repair rule is why 0 and 3 are not interchangeable: a leaky
+image exits 3, and the same image after `--repair` reclaimed every leak
+exits 0, because the leak count the exit code is computed from has been
+decremented by what was freed. An `all`-tier rebuild that was declined
+still exits 2 or 3 according to what it left behind.
+
+Exit 1 is the ordinary failure code and is distinct from 2: a refused
+image is not a corrupt one. The differencing refusal below is the case
+where that distinction is easiest to trip over.
+
 ## VMDK validation
 
 For VMDK images (monolithicSparse, streamOptimized, and

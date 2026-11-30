@@ -143,6 +143,23 @@ kerbside_extra_settings:
   keystone_admin_group: kerbside-admins
 ```
 
+The role binds the API to `kerbside_api_address` in plain HTTP and
+manages no TLS terminator, so a deployment where operators reach the
+web interface at an `http://` address needs one more entry:
+
+```yaml
+kerbside_extra_settings:
+  api_cookie_secure: false
+```
+
+The session cookies carry the `Secure` attribute by default, and a
+browser will not return a `Secure` cookie to an `http://` origin, so
+without this the login succeeds and the next request arrives
+unauthenticated. A deployment with a TLS-terminating reverse proxy in
+front wants the default: the browser speaks HTTPS, which is the thing
+that matters, even though Kerbside is handed plain HTTP and cannot
+tell.
+
 The values are `no_log`, so none of them reaches the ansible output,
 and `kerbside.ini` is `root:kerbside` 0640 as always. `no_log` redacts
 a value wherever it appears, so a short one — `true`, a port, a

@@ -357,8 +357,8 @@ duplication" -- which is the symptom, not the fix.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Relocate the renderer's tests | [PLAN-bugreport-split-phase-01-renderer-tests.md](/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/) | In progress | |
-| 2. Collapse the duplication | PLAN-bugreport-split-phase-02-dedup.md | Not started | |
+| 1. Relocate the renderer's tests | [PLAN-bugreport-split-phase-01-renderer-tests.md](/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/) | Complete | `297da90` |
+| 2. Collapse the duplication | [PLAN-bugreport-split-phase-02-dedup.md](/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/) | In progress | |
 | 3. Three modules | PLAN-bugreport-split-phase-03-modules.md | Not started | |
 | 4. `ReportSources` | PLAN-bugreport-split-phase-04-sources.md | Not started | |
 | 5. Crate-root helpers | PLAN-bugreport-split-phase-05-helpers.md | Not started | |
@@ -425,15 +425,45 @@ intentional, is the whole of the work.
   be including the screenshots they currently omit; if the
   answer is no, the core says so in a comment and the entry
   point passes the omission as an argument rather than by not
-  writing the code.
+  writing the code. **Answered** by phase 2's survey: they
+  should include them, because all three fields are necessarily
+  `None` for those report types today, so a core that always
+  writes them is byte-identical now and drops nothing later.
+  There is no omission to pass as an argument.
 * One filename sanitiser, called by both writers that need it.
 * A `#[cfg(test)] mod testsupport` with the `assemble` fixture,
   a temp-directory helper, and a "list the entries in this zip"
   helper, and every test moved onto them.
 
-Still one file at the end of this phase. Expected: roughly
-`-400` lines of code and `-200` of tests, so `bugreport.rs`
-around 3,855.
+Still one file at the end of this phase. **Measured outcome:
+the dedup took `bugreport.rs` from 4,455 lines to 4,274, a net
+`-181`; the pull request's two review rounds then added 83 lines
+of test and comment, so the file lands at 4,357 and the phase's
+net is `-98`.** The 83 are a unit test for the extracted
+sanitiser, a second entry-list assertion pinning the production
+auto-snapshot archive, a `debug_assert!` guarding the writer's
+`extra` extension point, and three corrected comments -- see the
+phase plan's *Execution notes* for why each was taken. The
+lesson for phases 3 to 5 is that review rounds on a
+characterisation-heavy phase spend part of the saving back, and
+a phase whose target is a line count should budget for that.
+Two estimates stood here before and both were wrong, in the same
+direction. The first, `-400` of code and 3,855, phase 2's survey
+found impossible: 400 lines is the whole span of the five
+writers, so saving that much would mean replacing them with
+nothing. The second, `-175` of code and `-200` of tests for
+around 4,080, was closer but still optimistic twice over. The
+collapse saved 113 lines of code rather than 175, because five
+entry points that each keep a signature, a doc comment, a
+filename derivation and an `assemble` call cannot shrink to
+nothing. And the `-200` of tests counted only the saving: the
+characterisation tests that make the collapse provable cost 142
+lines, so the test side netted `-68`, not `-200`.
+
+The lesson for phases 3 to 5 is that a dedup phase's line
+estimate should be the saving minus the tests the saving needs,
+and that an entry point's fixed overhead is a floor no collapse
+reaches past.
 
 ### Phase 3: Three modules
 

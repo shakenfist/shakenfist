@@ -424,7 +424,7 @@ cannot resolve the sector bitmaps of images instar itself wrote.
   14e), `map`'s refusal citing `PLAN-map.md`
   (`src/vmm/src/main.rs:16138`), `create`'s differencing-backing
   refusal citing `PLAN-differencing.md` (`:18443`), and five
-  `PLAN-create.md` / `PLAN-convert-followups.md` citations between
+  `PLAN-create.md` / [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) citations between
   `:14799` and `:18926`. The criterion stands as written and 14i
   clears all eight -- these are error messages a user reads,
   pointing at a directory of internal planning documents, and

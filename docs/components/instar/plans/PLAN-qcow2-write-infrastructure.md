@@ -122,12 +122,14 @@ and why.
 
 ## Situation
 
-With `bench` landed (PLAN-bench.md, 2026-07-06) instar implements
+With `bench` landed ([`PLAN-bench.md`](https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md), 2026-07-06) instar
+implements
 all 15 qemu-img subcommands — the parity roster is closed. The
 next structural gap is one layer down: **there is no single
 callable "write N bytes at virtual offset X into an existing
 qcow2, allocating as needed" primitive.** The bench master plan's
-OQ4 investigation (PLAN-bench.md, "Findings: allocating-write
+OQ4 investigation ([`PLAN-bench.md`](https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md), "Findings:
+allocating-write
 reuse for `-w` on qcow2") established this explicitly; since then
 bench has added a third independent composition of the same
 sequence.
@@ -411,7 +413,8 @@ integration targets, pre-commit, semantic match to the brief).
 ### Planning effort
 
 This master plan was written at high effort, grounded in the
-bench OQ4 findings (PLAN-bench.md) plus a fresh survey of the
+bench OQ4 findings ([`PLAN-bench.md`](https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md)) plus a fresh survey
+of the
 commit / rebase / bench guest ops and the commit / rebase /
 snapshot pure crates. Phase plans 1, 3 and 7 must be planned at
 high effort (empirical qemu semantics, crate API design and

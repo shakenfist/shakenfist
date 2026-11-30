@@ -223,6 +223,36 @@ discard them); remove the bitmaps first with `instar bitmap
 Remove the bitmaps with `instar bitmap --remove` first (or use
 `qemu-img`), then resize. See [Resize](/components/instar/resize/) for details.
 
+`resize` is the only mutating operation that has to refuse, and the
+reason is in how each one writes the header. `resize` rebuilds the
+whole header cluster through `qcow2::build_header` on every path —
+header-only grow, grow-with-L1, table-relocate and shrink — and a
+freshly built v3 header omits any header extension the builder does
+not know about, the bitmaps extension (`0x23852875`) among them, and
+writes `autoclear_features` as zero. Rebuilding is therefore
+incompatible with carrying bitmaps forward, and the gate
+(`validate_no_bitmaps`, in the resize planner) is what stops the
+rebuild orphaning bitmap clusters it cannot describe.
+
+Every other in-place mutation was audited against the same question:
+
+- `commit`, `rebase` and `check --repair` write selected header
+  fields rather than rebuilding the cluster, so an extension they do
+  not understand is left alone.
+- `snapshot` does a targeted read-modify-write of twelve bytes at
+  header offset 60, and separately refuses an image whose bitmaps
+  autoclear bit is set (`mutating_feature_gates`) — the posture
+  `resize` now shares.
+- `amend` preserves existing extension bytes verbatim, but zeroes
+  `autoclear_features` on a v2→v3 upgrade. That is harmless rather
+  than safe by construction: bitmaps require v3, so a v2 source
+  being upgraded has none to lose.
+
+What to carry out of that audit: an operation that currently writes
+header fields selectively would silently reintroduce the data loss
+the moment it started rebuilding the header cluster instead, and no
+test outside `resize`'s own bitmap case would notice.
+
 ## Examples
 
 Add a bitmap (enabled, empty) with the default granularity:

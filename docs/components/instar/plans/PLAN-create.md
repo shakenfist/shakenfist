@@ -31,7 +31,7 @@ explaining what changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img`
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img`
 subcommands deferred from the convert effort. `measure` was the
 first and shipped end-to-end through ten phases
 (`PLAN-measure.md`). `create` is scheduled next ahead of
@@ -774,7 +774,7 @@ shape). Update `docs/usage.md`, `docs/quirks.md`,
 operation to the operations list), `ARCHITECTURE.md`
 (Format Support section), `CHANGELOG.md` (under
 Unreleased / next version), and
-`PLAN-convert-followups.md` (mark create as done,
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) (mark create as done,
 strike it from the deferred list). Recommended effort:
 **low**. Recommended model: **sonnet** or **haiku**.
 
@@ -875,7 +875,7 @@ branch). The plan was complete when:
 * `docs/create.md`, `docs/quirks.md`, `docs/usage.md`,
   `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, and
   `CHANGELOG.md` all updated.
-* `PLAN-convert-followups.md` strikes `create` from the
+* [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `create` from the
   deferred-subcommand list.
 
 ### Future work

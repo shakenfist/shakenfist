@@ -31,7 +31,7 @@ explaining what changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img`
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img`
 subcommands deferred from the convert effort. `create`,
 `measure`, `resize`, `rebase`, and `commit` have all shipped.
 `map` and `snapshot` remain. `map` is being scheduled next
@@ -478,7 +478,7 @@ of phase 1.
 | 6. Integration tests (`tests/test_map.py`) | [PLAN-map-phase-06-integration-tests.md](/components/instar/plans/PLAN-map-phase-06-integration-tests/) | Complete (95 active tests + 91 documented skips; two real bugs fixed mid-phase — JSON trailing newline, host-side start-offset check vs file-size) |
 | 7. Coverage-guided fuzz harnesses | [PLAN-map-phase-07-fuzz-coverage.md](/components/instar/plans/PLAN-map-phase-07-fuzz-coverage/) | Complete (fuzz_map_iter target landed; 60s smoke ~4M runs, 0 crashes, ongoing coverage growth) |
 | 8. Differential fuzzing extension | [PLAN-map-phase-08-fuzz-differential.md](/components/instar/plans/PLAN-map-phase-08-fuzz-differential/) | Complete (op_map landed; 200-iter smoke clean after a per-format `present`-field skip for vpc tracking the documented VHD-unallocated-block convention divergence) |
-| 9. Documentation, CHANGELOG, follow-ups | [PLAN-map-phase-09-docs.md](/components/instar/plans/PLAN-map-phase-09-docs/) | Complete (docs/map.md authored; cross-document touch-ups landed; PLAN-convert-followups strikethrough applied; master plan / docs/plans/index.md flipped to Complete) |
+| 9. Documentation, CHANGELOG, follow-ups | [PLAN-map-phase-09-docs.md](/components/instar/plans/PLAN-map-phase-09-docs/) | Complete (docs/map.md authored; cross-document touch-ups landed; [`PLAN-convert-followups`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikethrough applied; master plan / docs/plans/index.md flipped to Complete) |
 
 ### Phase notes (not yet detailed plans)
 
@@ -643,7 +643,7 @@ Update `docs/usage.md`, `docs/quirks.md`,
 operation to the operations list), `ARCHITECTURE.md`
 (Format Support section gets a "Mappable source formats"
 line — all five), `CHANGELOG.md` (under Unreleased / next
-version), and `PLAN-convert-followups.md` (mark map as
+version), and [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) (mark map as
 done, removing it from the deferred list; `snapshot`
 becomes the sole remaining item).
 
@@ -740,7 +740,7 @@ The plan is complete when:
 * `docs/map.md`, `docs/quirks.md`, `docs/usage.md`,
   `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, and
   `CHANGELOG.md` all updated.
-* `PLAN-convert-followups.md` strikes `map` from the
+* [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `map` from the
   deferred-subcommand list.
 
 ### Future work

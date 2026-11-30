@@ -260,12 +260,12 @@ provides a modular architecture with:
  unknown-incompatible bits, no extended-L2 / external data /
  encryption, not dirty/corrupt, no internal snapshots) run at state
  construction, so a gated image can never yield a write plan. Three
- ops consume it: commit (, 2026-07-13 — the qcow2
- backing-side write path), rebase safe mode including safe
- detach (, 2026-07-13 — the overlay-side copy path, with an
- op-side skip probe against original pre-run L2 state deciding
- which clusters reach the planner at all), and bench `-w` (,
- 2026-07-13 — the qcow2 write-benchmark path). All are planned by
+ ops consume it: commit (2026-07-13 — the qcow2 backing-side
+ write path), rebase safe mode including safe detach (2026-07-13
+ — the overlay-side copy path, with an op-side skip probe
+ against original pre-run L2 state deciding which clusters reach
+ the planner at all), and bench `-w` (2026-07-13 — the qcow2
+ write-benchmark path). All are planned by
  this crate and executed through `crates/qcow2-write-exec`, proven
  byte-invisible by the `scripts/migration-proof.py` before/after
  harness (73/73, 69/69 and — for bench, whose oracle is
@@ -737,7 +737,7 @@ provides a modular architecture with:
  divergences: count=0 vmdk/vhdx edge cases. See
  [docs/dd.md](/components/instar/dd/) for the full user reference.
 - **operations/bitmap/** - qcow2 persistent-dirty-bitmap management
- operation (PLAN-bitmap, qcow2 v3-only). The host side (`run_bitmap`
+ operation (qcow2 v3-only). The host side (`run_bitmap`
  in `src/vmm/src/main.rs`) validates the CLI surface (the repeatable
  CLI-order actions `--add`/`--remove`/`--clear`/`--enable`/
  `--disable`/`--merge`, the `-g` granularity, rejected qemu-only
@@ -756,7 +756,7 @@ provides a modular architecture with:
  `tests/test_bitmap.py` integration parity against `qemu-img
  bitmap`, cross-version baselines, and fuzzing. See
  [docs/bitmap.md](/components/instar/bitmap/).
-- **operations/bench/** - I/O benchmark operation (PLAN-bench), the
+- **operations/bench/** - I/O benchmark operation, the
  sandboxed equivalent of `qemu-img bench`. Measures instar's own
  end-to-end sandboxed path (guest format layer → virtio-block →
  ioeventfd → host I/O thread → file I/O) rather than qemu's block
@@ -820,10 +820,10 @@ provides a modular architecture with:
  per call), `send_snapshot_result`, and `fsync_input` (the
  guest-visible write barrier the mutating modes use between
  write groups) — bumping CallTable VERSION from 16 to 17, same
- append-at-end discipline. `PLAN-amend.md` and `PLAN-bitmap.md`
- each append one more entry (`send_amend_result`,
- `send_bitmap_result`), bumping VERSION 17→18→19; `PLAN-bench.md`
- appends two — `send_bench_start` (the timing-bracket start marker)
+ append-at-end discipline. The amend and bitmap work each append one
+ more entry (`send_amend_result`, `send_bitmap_result`), bumping
+ VERSION 17→18→19; bench appends two — `send_bench_start` (the
+ timing-bracket start marker)
  and `send_bench_result` (the terminal result) — bumping VERSION
  from 19 to 20, same append-at-end discipline throughout.
 
