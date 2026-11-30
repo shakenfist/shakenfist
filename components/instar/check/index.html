@@ -4766,6 +4766,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vmdk-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5983,34 +5994,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6179,34 +6162,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6235,34 +6190,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6271,62 +6198,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15119,6 +14990,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vmdk-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15252,6 +15134,61 @@ declines its rebuild on compressed, external-data, or already-corrupt images
 (the safe leak reclamation still runs, and the result is reported incomplete).
 See
 <a href="/components/instar/qcow2/qcow2-refcount/#repairing-refcount-inconsistencies">qcow2/qcow2-refcount.md</a>.</p>
+<p>There is no <code>--dry-run</code> flag, and there deliberately is not one: plain
+<code>instar check</code>, with no <code>--repair</code>, <em>is</em> the dry run. It walks the image
+and reports every finding without writing a byte, so what a repair would
+target can always be previewed by leaving <code>--repair</code> off — the same
+arrangement <code>qemu-img</code> uses.</p>
+<p>Repair patches the live file in place, through the same sector writes
+<code>resize</code>, <code>commit</code> and <code>snapshot</code> use. It does not copy the image, stage
+to a temporary file and rename, or write a <code>.bak</code>. The <code>all</code> tier is
+destructive, so <strong>back up an image you care about before running it</strong> —
+a recommendation rather than a requirement, matching <code>qemu-img</code>'s
+posture. What protects an interrupted repair is the write ordering
+described above, which no backup can provide; what a backup protects
+against is a repair that completes and produces an outcome you did not
+want.</p>
+<h2 id="exit-codes">Exit codes<a class="headerlink" href="#exit-codes" title="Permanent link">&para;</a></h2>
+<p><code>check</code> mirrors <code>qemu-img check</code>'s exit codes, and with <code>--repair</code> they
+describe the image <em>after</em> the repair:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>No errors and no leaks</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Ordinary failure: a refusal, a bad argument, or an I/O error</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Corruptions, refcount errors or chain errors were found</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Leaks only, with no other error class</td>
+</tr>
+<tr>
+<td>63</td>
+<td>The format does not support checks (qemu's <code>EXIT_NOT_SUPPORTED</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The post-repair rule is why 0 and 3 are not interchangeable: a leaky
+image exits 3, and the same image after <code>--repair</code> reclaimed every leak
+exits 0, because the leak count the exit code is computed from has been
+decremented by what was freed. An <code>all</code>-tier rebuild that was declined
+still exits 2 or 3 according to what it left behind.</p>
+<p>Exit 1 is the ordinary failure code and is distinct from 2: a refused
+image is not a corrupt one. The differencing refusal below is the case
+where that distinction is easiest to trip over.</p>
 <h2 id="vmdk-validation">VMDK validation<a class="headerlink" href="#vmdk-validation" title="Permanent link">&para;</a></h2>
 <p>For VMDK images (monolithicSparse, streamOptimized, and
 monolithicFlat — including the multi-extent twoGbMaxExtentFlat

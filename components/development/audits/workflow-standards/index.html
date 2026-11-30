@@ -3338,6 +3338,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Static runners for small, non-mutating jobs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persistent-and-why-it-is-not-a-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        persistent, and why it is not a pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6090,34 +6107,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6286,34 +6275,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6342,34 +6303,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6378,62 +6311,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15257,6 +15134,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Static runners for small, non-mutating jobs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persistent-and-why-it-is-not-a-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        persistent, and why it is not a pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -15478,12 +15372,47 @@ machine-friendly.</p>
   are much cheaper to start than a fresh VM. Reserve <code>vm</code> runners for
   jobs that genuinely need a throwaway machine.</li>
 <li><strong>Measured</strong> by <code>static-runner-tags</code>: a static runner advertises
-  exactly <code>self-hosted</code> and <code>static</code>, so a <code>static</code> job must request
-  those two labels <strong>only</strong>. Adding a size (<code>s</code>, <code>l</code>), <code>vm</code>, or an OS
+  <code>self-hosted</code> and <code>static</code>, and the persistent VMs also advertise
+  <code>persistent</code>. A <code>static</code> job must request <code>self-hosted</code> and <code>static</code>,
+  and may add <code>persistent</code> when it needs a VM rather than a runner pod
+  (see below); nothing else. Adding a size (<code>s</code>, <code>l</code>), <code>vm</code>, or an OS
   (<code>debian-12</code>) asks for a runner that does not exist, and the job
   waits forever. The check flags any <code>runs-on:</code> combining <code>static</code>
-  with additional labels.</li>
+  with a label outside that set.</li>
+<li><strong>Reviewed, not measured:</strong> whether a job genuinely needs
+  <code>persistent</code>. The check accepts the label on any <code>static</code> job and
+  cannot tell one that needs a Docker daemon from one that copied it.
+  If it spreads to ordinary gates and path filters, the fleet's cheap
+  work moves off the runner pods onto the few VMs -- the capacity
+  problem the pods were added to solve -- and no criterion reports it.</li>
 </ul>
+<h4 id="persistent-and-why-it-is-not-a-pool"><code>persistent</code>, and why it is not a pool<a class="headerlink" href="#persistent-and-why-it-is-not-a-pool" title="Permanent link">&para;</a></h4>
+<p>Two kinds of provider answer to <code>static</code>: the long-lived VMs, and the
+ARC runner pods on the k3s CI cluster. A job asking for
+<code>[self-hosted, static]</code> can land on either. The pods carry no Docker
+daemon, and a handful of jobs need one -- the PyPI publish jobs run
+<code>pypa/gh-action-pypi-publish</code>, which delegates to a Docker container
+action -- so the VMs advertise <code>persistent</code> and the pods deliberately
+do not. <code>runs-on: [self-hosted, static, persistent]</code> is how such a job
+insists on a machine, and that asymmetry is the only thing keeping it
+off a pod that cannot run it. Granting the pods the label would break
+those jobs silently, and so would a criterion that pushed the fleet
+back to <code>[self-hosted, static]</code>.</p>
+<p>The label is not <code>vm</code>, which names the <em>ephemeral</em> Shaken Fist pool in
+these workflows, so <code>[self-hosted, static, vm]</code> would read as
+"persistent and throwaway at once" -- and would make the VMs eligible
+for the bare <code>[self-hosted, vm]</code> jobs meant for a throwaway machine. It
+is not <code>docker</code> either: Docker is why today's jobs qualify, but that
+name would be wrong for the first job that needs KVM or a loop device
+instead.</p>
+<p><code>persistent</code> therefore rides with <code>static</code> everywhere this audit reads
+runner labels, and the sibling <code>merge-group-cancellation</code> criterion
+exempts it for the same reason it exempts <code>static</code>: it names the
+always-on half of one pool, not a pool of its own. The authority for
+the whole vocabulary is <code>static_runner_flavor_labels</code> in
+mach33labs/33fl's <code>group_vars/all/static_runners.yml</code>, which this
+repository cannot reach; <code>scripts/tests/test_runners.py</code> keeps the
+check's own set and this page in step.</p>
 <h3 id="vm-runners-must-name-a-size">VM runners must name a size<a class="headerlink" href="#vm-runners-must-name-a-size" title="Permanent link">&para;</a></h3>
 <p><strong>Measured</strong> by <code>vm-runner-size</code>, including the bound-runner form at
 the end of the list.</p>

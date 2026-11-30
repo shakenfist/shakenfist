@@ -5908,34 +5908,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-measure/" class="md-nav__link">
         
   
@@ -6104,34 +6076,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6160,34 +6104,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-amend/" class="md-nav__link">
         
   
@@ -6196,62 +6112,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15065,7 +14925,9 @@ at the repo root).</p>
 <p>A plan linked by a pinned <code>blob/&lt;sha&gt;/</code> URL has been retired, and its
 row is marked <code>(retired)</code>. Its reasoning now lives in the <code>docs/</code> page
 that owns the topic; the pinned copy is frozen history rather than a
-maintained document, so it may state things a later phase overturned.</p>
+maintained document, so it may state things a later phase overturned.
+Each file is pinned at the commit that last modified it, so the SHAs
+differ from row to row, and between a master plan and its own phases.</p>
 <table>
 <thead>
 <tr>
@@ -15121,7 +14983,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-05-10</td>
-<td><a href="/components/instar/plans/PLAN-convert-followups/">Convert follow-ups</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md">Convert follow-ups</a> (retired)</td>
 <td>Track the deferred work from the (now-removed) convert master plan: extra <code>qemu-img</code> subcommands (create / map / measure / resize / snapshot / rebase / commit) and <code>check --repair</code> wiring</td>
 <td>Complete</td>
 <td>1: subcommand parity, 2: check --repair</td>
@@ -15184,14 +15046,14 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-06-13</td>
-<td><a href="/components/instar/plans/PLAN-bug-fixes/">June 2026 fuzzer bug backlog</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-bug-fixes.md">June 2026 fuzzer bug backlog</a> (retired)</td>
 <td>Triage and fix the 10 open bug GitHub issues outstanding after the May 2026 backlog drain. Three root-cause fix phases: Fixed-VHD <code>virtual_size</code> overflow in <code>plan_vhd</code> (7 <code>fuzz_create_emitters</code> issues), unchecked VHDX resize sequence-number increment (2 <code>fuzz_resize_planners</code> issues), and qcow2 <code>resize --shrink</code> sub-byte refcount corruption (1 hand-filed snapshot-audit issue).</td>
 <td>Complete</td>
-<td><a href="/components/instar/plans/PLAN-bug-fixes-phase-01-fixed-vhd-overflow/">01: fixed-vhd overflow</a>, <a href="/components/instar/plans/PLAN-bug-fixes-phase-02-vhdx-resize-seqnum/">02: vhdx resize seqnum</a>, <a href="/components/instar/plans/PLAN-bug-fixes-phase-03-qcow2-shrink-subbyte-refcount/">03: qcow2 shrink sub-byte refcount</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/1fa15257f9b339c5ab1532bb4a0ce500677f7ce5/docs/plans/PLAN-bug-fixes-phase-01-fixed-vhd-overflow.md">01: fixed-vhd overflow</a>, <a href="https://github.com/shakenfist/instar/blob/1fa15257f9b339c5ab1532bb4a0ce500677f7ce5/docs/plans/PLAN-bug-fixes-phase-02-vhdx-resize-seqnum.md">02: vhdx resize seqnum</a>, <a href="https://github.com/shakenfist/instar/blob/731c3c110e33843b4cbbd13520f26d5531ee37be/docs/plans/PLAN-bug-fixes-phase-03-qcow2-shrink-subbyte-refcount.md">03: qcow2 shrink sub-byte refcount</a></td>
 </tr>
 <tr>
 <td>2026-06-13</td>
-<td><a href="/components/instar/plans/PLAN-check-repair/"><code>instar check --repair</code> for QCOW2</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-check-repair.md"><code>instar check --repair</code> for QCOW2</a> (retired)</td>
 <td>Wire <code>CheckConfig::FLAG_REPAIR</code> (reserved but dead since the original <code>check</code> op) to real QCOW2 repair logic, mirroring <code>qemu-img check -r leaks</code>/<code>-r all</code>. Settles the repair safety model (tiered safe-vs-lossy repair, dry-run-by-default, in-place mutation with no mandatory backup, crash-safe write ordering guarded by the <code>corrupt</code> header bit, refuse-rather-than-guess) and implements leak reclamation + refcount/COPIED rebuild inside the KVM guest, reusing the <code>src/crates/snapshot/</code> refcount mutators. Corrupt-fixture baselines, integration tests with post-op <code>qemu-img check</code>/<code>info</code>/<code>compare</code>, coverage and differential fuzzing. Promoted from convert-followups phase 2.</td>
 <td>Complete</td>
 <td>1: ABI + crate, 2: leak planner, 3: refcount planner, 4: guest (leaks tier), 5: guest (all tier), 6: host CLI, 7: baselines, 8: integration tests, 9: coverage fuzz, 10: differential fuzz, 11: docs</td>
@@ -15212,17 +15074,17 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-06-29</td>
-<td><a href="/components/instar/plans/PLAN-bitmap/"><code>instar bitmap</code> subcommand</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-bitmap.md"><code>instar bitmap</code> subcommand</a> (retired)</td>
 <td>Implement the <code>bitmap</code> subcommand (qcow2-only, mirroring <code>qemu-img bitmap</code>'s <code>--add</code>/<code>--remove</code>/<code>--clear</code>/<code>--enable</code>/<code>--disable</code>/<code>--merge</code> actions, applied in command-line order). Manages persistent dirty bitmaps: net-new qcow2 bitmaps-extension + directory + table + data parsing in the qcow2 crate, a new <code>src/crates/bitmap/</code> planner crate and <code>src/operations/bitmap/</code> guest op that allocate/free clusters and maintain refcounts (reusing the snapshot/check mutators) and the autoclear-bit crash-safe ordering. Cross-validates against <code>qemu-img bitmap</code> via post-op <code>qemu-img check</code>/<code>info</code>, with cross-version baselines, integration tests, coverage and differential fuzzing. Leaves <code>bench</code> as the only unimplemented qemu-img subcommand.</td>
 <td>Complete</td>
-<td><a href="/components/instar/plans/PLAN-bitmap-phase-01-parse/">1: parse</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-02-abi/">2: ABI</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-03-planner/">3: planner</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-04-guest/">4: guest</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-05-host-cli/">5: host CLI</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-06-rust-tests/">6: rust tests</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-07-integration/">7: integration tests</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-08-baselines/">8: baselines</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-09-fuzz/">9: fuzz</a> ✓, <a href="/components/instar/plans/PLAN-bitmap-phase-10-docs/">10: docs</a> ✓</td>
+<td><a href="https://github.com/shakenfist/instar/blob/7104be589286d6e3e2cefa11d534c432af6635be/docs/plans/PLAN-bitmap-phase-01-parse.md">1: parse</a> ✓, <a href="https://github.com/shakenfist/instar/blob/004ff213e2c48f5ef61ce8a8e0ec02a310fa44b8/docs/plans/PLAN-bitmap-phase-02-abi.md">2: ABI</a> ✓, <a href="https://github.com/shakenfist/instar/blob/d33d1d6a207184cf2b6e4daf4e0fddc1e508974f/docs/plans/PLAN-bitmap-phase-03-planner.md">3: planner</a> ✓, <a href="https://github.com/shakenfist/instar/blob/6cc80b45d1fed1041634e7bf462a849bfd07b562/docs/plans/PLAN-bitmap-phase-04-guest.md">4: guest</a> ✓, <a href="https://github.com/shakenfist/instar/blob/eb431264a8e91c1ebe0d4ba73f0dc5d599526e66/docs/plans/PLAN-bitmap-phase-05-host-cli.md">5: host CLI</a> ✓, <a href="https://github.com/shakenfist/instar/blob/446c2e7f5128a3c8435bb6d82bff3b26d78fd3ed/docs/plans/PLAN-bitmap-phase-06-rust-tests.md">6: rust tests</a> ✓, <a href="https://github.com/shakenfist/instar/blob/82a914829fad9ce8bc26022faaa47d237a18713f/docs/plans/PLAN-bitmap-phase-07-integration.md">7: integration tests</a> ✓, <a href="https://github.com/shakenfist/instar/blob/4d5537f12411a9dfb44b5b7a12d4b1db49bcc315/docs/plans/PLAN-bitmap-phase-08-baselines.md">8: baselines</a> ✓, <a href="https://github.com/shakenfist/instar/blob/706ec7319859b59998c3d861ec5db5be9382f363/docs/plans/PLAN-bitmap-phase-09-fuzz.md">9: fuzz</a> ✓, <a href="https://github.com/shakenfist/instar/blob/4382171b5791d85397011a7d4ba0e3b4255f760f/docs/plans/PLAN-bitmap-phase-10-docs.md">10: docs</a> ✓</td>
 </tr>
 <tr>
 <td>2026-07-06</td>
-<td><a href="/components/instar/plans/PLAN-bench/"><code>instar bench</code> subcommand</a></td>
+<td><a href="https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md"><code>instar bench</code> subcommand</a> (retired)</td>
 <td>Implement the <code>bench</code> subcommand — the last unimplemented qemu-img subcommand, closing the 15/15 parity roster. Runs a fixed-count sequential read (or <code>-w</code> write) benchmark through the format layer <em>inside the KVM guest</em>, so the reported time measures instar's real sandboxed I/O path; <code>instar bench</code> vs <code>qemu-img bench</code> on the same image is the reproducible sandbox-overhead measurement the announcement email lacked. Byte-parity on the deterministic output surface (header line, validation, exit codes); host-<code>Instant</code> timing bracketed by guest markers (no guest clock exists); <code>-d</code> accepted but serialized in v1 (the synchronous single-buffer virtio driver has no queue depth — true depth is future work); <code>--output json</code> instar extension for perf-regression tracking. New pure <code>crates/bench</code> schedule crate, <code>src/operations/bench/</code> guest op, call-table VERSION 19→20. Explicitly no cross-version baselines (timing is not comparable).</td>
 <td>Complete</td>
-<td><a href="/components/instar/plans/PLAN-bench-phase-01-crate/">1: schedule crate</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-02-abi/">2: ABI</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-03-guest-read/">3: guest read</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-04-host-cli/">4: host CLI</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-05-write/">5: write test</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-06-integration/">6: integration tests</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-07-fuzz/">7: fuzz</a> ✓, <a href="/components/instar/plans/PLAN-bench-phase-08-docs/">8: docs</a> ✓</td>
+<td><a href="https://github.com/shakenfist/instar/blob/ea76f2b59a581786c0d4c894446b45888bf006f6/docs/plans/PLAN-bench-phase-01-crate.md">1: schedule crate</a> ✓, <a href="https://github.com/shakenfist/instar/blob/c5157db365f4d2e85d157c09a90c1d9b65aa7a22/docs/plans/PLAN-bench-phase-02-abi.md">2: ABI</a> ✓, <a href="https://github.com/shakenfist/instar/blob/b43d14cf29220d207ed80fa2c61c00226bd984a9/docs/plans/PLAN-bench-phase-03-guest-read.md">3: guest read</a> ✓, <a href="https://github.com/shakenfist/instar/blob/e2d1cbfe1a99f2234d11b63ca19767ba80195beb/docs/plans/PLAN-bench-phase-04-host-cli.md">4: host CLI</a> ✓, <a href="https://github.com/shakenfist/instar/blob/b7ea3528c0a00d0008ccf8bcaa6de0a5c4a4a698/docs/plans/PLAN-bench-phase-05-write.md">5: write test</a> ✓, <a href="https://github.com/shakenfist/instar/blob/28a6efa8c8e4d480deae5f3f5d8f2514fc32288c/docs/plans/PLAN-bench-phase-06-integration.md">6: integration tests</a> ✓, <a href="https://github.com/shakenfist/instar/blob/dbba982066c3543be85b9c3d0f5ec22641e5eb38/docs/plans/PLAN-bench-phase-07-fuzz.md">7: fuzz</a> ✓, <a href="https://github.com/shakenfist/instar/blob/b7d1c4f210ceea329381f6c5ef4f60457015d7d7/docs/plans/PLAN-bench-phase-08-docs.md">8: docs</a> ✓</td>
 </tr>
 <tr>
 <td>2026-07-09</td>

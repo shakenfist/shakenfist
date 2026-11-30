@@ -5850,34 +5850,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6624,34 +6596,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6680,34 +6624,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6716,62 +6632,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -16118,7 +15978,7 @@ per phase. Each commit should be self-contained: it should build,
 pass tests, and have a clear commit message explaining what
 changed and why.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>PLAN-convert-followups.md</code> enumerates seven <code>qemu-img</code>
+<p><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> enumerates seven <code>qemu-img</code>
 subcommands deferred from the convert effort. <code>measure</code> shipped
 first (<code>PLAN-measure.md</code>); <code>create</code> shipped second
 (<code>PLAN-create.md</code>). <code>resize</code> is scheduled third — ahead of <code>map</code>,
@@ -17063,7 +16923,7 @@ reviewers can find every queued item in one place. Mirrored in
 <tr>
 <td>13. Documentation, CHANGELOG, follow-ups</td>
 <td><a href="/components/instar/plans/PLAN-resize-phase-13-docs/">PLAN-resize-phase-13-docs.md</a></td>
-<td>Complete (new docs/resize.md; CHANGELOG <code>[Unreleased]</code> entry; AGENTS/ARCHITECTURE/README mentions; docs/quirks.md <code>## resize subcommand quirks</code>; docs/index.md TOC; docs/format-coverage.md per-format table; docs/testing.md test-file enumeration; <code>~~resize~~</code> struck from PLAN-convert-followups.md; consolidated Future-work section below)</td>
+<td>Complete (new docs/resize.md; CHANGELOG <code>[Unreleased]</code> entry; AGENTS/ARCHITECTURE/README mentions; docs/quirks.md <code>## resize subcommand quirks</code>; docs/index.md TOC; docs/format-coverage.md per-format table; docs/testing.md test-file enumeration; <code>~~resize~~</code> struck from <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a>; consolidated Future-work section below)</td>
 </tr>
 </tbody>
 </table>
@@ -17244,7 +17104,7 @@ format, vhdx GUID divergence, json output shape). Update
 list), <code>ARCHITECTURE.md</code> (resize wiring + the new
 <code>read_output_sector</code> call-table primitive),
 <code>CHANGELOG.md</code> (under Unreleased / next version), and
-<code>PLAN-convert-followups.md</code> (mark resize as done, strike
+<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> (mark resize as done, strike
 it from the deferred list). Recommended effort: <strong>low</strong>.
 Recommended model: <strong>sonnet</strong> or <strong>haiku</strong>.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
@@ -17333,7 +17193,7 @@ Phases 8, 9, 10, 11, 12 are medium. Phase 13 is low.</p>
 <li><code>docs/resize.md</code>, <code>docs/quirks.md</code>, <code>docs/usage.md</code>,
   <code>README.md</code>, <code>AGENTS.md</code>, <code>ARCHITECTURE.md</code>, and
   <code>CHANGELOG.md</code> all updated.</li>
-<li><code>PLAN-convert-followups.md</code> strikes <code>resize</code> from the
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikes <code>resize</code> from the
   deferred-subcommand list.</li>
 </ul>
 <h3 id="future-work_1">Future work<a class="headerlink" href="#future-work_1" title="Permanent link">&para;</a></h3>

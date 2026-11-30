@@ -6122,34 +6122,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6318,34 +6290,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6374,34 +6318,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6410,62 +6326,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -19314,6 +19174,17 @@ invocation random fields (vmdk <code>cid</code> / <code>parent-cid</code>, vhdx
 header-id) prevent dedup from collapsing duplicate-output
 versions, so each version gets its own profile; the comparison logic excludes those random fields from the
 field-equivalence check.</p>
+<p><strong><code>bench</code> has no baseline matrix, on purpose.</strong> Its deterministic
+output — the header line, the optional flush line, the validation
+messages and the exit codes — depends only on the arguments, not on
+the qemu-img version. The one line that does vary carries a timing
+value, which is not comparable across versions, across hosts, or
+even between repeat runs on one host. A bench baseline would
+therefore record either nothing that moves or a number no comparison
+may use. <code>tests/test_bench.py</code> cross-validates the header line
+against the locally installed <code>qemu-img</code> instead, asserts the
+completion line's shape rather than its value, and registers the
+deliberate differences in <code>KNOWN_BENCH_DIVERGENCES</code>.</p>
 <h3 id="adding-or-refreshing-one-baseline">Adding or refreshing one baseline<a class="headerlink" href="#adding-or-refreshing-one-baseline" title="Permanent link">&para;</a></h3>
 <p><code>scripts/generate-baselines.py</code> in <code>instar-testdata</code> takes repeatable,
 exact-match filters, so a new fixture or create case no longer needs a

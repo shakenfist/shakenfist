@@ -6083,34 +6083,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6279,34 +6251,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6335,34 +6279,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6371,62 +6287,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15444,11 +15304,13 @@ ref-only guard would let the run re-sign and force-push that tag,
 rewriting a signed object someone may already have verified. Re-running
 a failed release still works, because "Re-run jobs" replays the original
 push event.</p>
-<p>These runners are persistent and <code>download-artifact</code> extracts into its
-target rather than replacing it, so a publishing job must not read a
-directory an earlier job may have left files in. The two jobs solve
-that differently. <code>publish-pypi</code> checks out, which cleans the workspace
-with <code>git clean -ffdx</code>, and works in <code>dist/</code> -- it has to, because
+<p>A static job may land on one of the pool's persistent VMs (and
+<code>publish-pypi</code>, on <code>[self-hosted, static, persistent]</code>, always does),
+and <code>download-artifact</code> extracts into its target rather than replacing
+it, so a publishing job must not read a directory an earlier job may
+have left files in. The two jobs solve that differently.
+<code>publish-pypi</code> checks out, which cleans the workspace with
+<code>git clean -ffdx</code>, and works in <code>dist/</code> -- it has to, because
 <code>pypa/gh-action-pypi-publish</code> delegates to a Docker container action,
 and the container is given <code>RUNNER_TEMP</code> at <code>/github/runner_temp</code> while
 <code>${{ runner.temp }}</code> expands to the host path, which is not there.

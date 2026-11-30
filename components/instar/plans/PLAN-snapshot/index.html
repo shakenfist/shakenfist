@@ -16,7 +16,7 @@
         <link rel="prev" href="../PLAN-map/">
       
       
-        <link rel="next" href="../PLAN-check-repair/">
+        <link rel="next" href="../PLAN-fuzzing-bugs/">
       
       
         
@@ -5850,34 +5850,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6508,34 +6480,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6564,34 +6508,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6600,62 +6516,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15886,7 +15746,7 @@ per phase. Each commit should be self-contained: it should build,
 pass tests, and have a clear commit message explaining what
 changed and why.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>PLAN-convert-followups.md</code> enumerates seven <code>qemu-img</code> subcommands
+<p><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> enumerates seven <code>qemu-img</code> subcommands
 deferred from the original convert effort. <code>create</code>, <code>measure</code>,
 <code>resize</code>, <code>rebase</code>, <code>commit</code>, and <code>map</code> have all shipped (see
 their respective master plans). <strong><code>snapshot</code> is the sole remaining
@@ -16915,7 +16775,7 @@ qemu-img.</p>
 <td>Complete</td>
 </tr>
 <tr>
-<td>14. Documentation, CHANGELOG, follow-ups (<code>docs/snapshot.md</code>, quirks, usage, ARCHITECTURE, README, AGENTS, <code>PLAN-convert-followups.md</code> final strike-through) plus the four deferred dispositions, three of which were code: <code>find_snapshot</code> reworked to qemu's two-full-pass ID-then-name matcher (fixing a real <code>convert --snapshot</code> collision bug; dead <code>find_snapshot_streaming</code> removed), zero-<code>date_sec</code> now renders the epoch like qemu, dead <code>SnapshotPlan</code>/<code>SnapshotPatch</code> API removed (with the fuzz-target op-7 and corpus-seeder ripple), and the seven shell harnesses wired into CI via <code>make snapshot-harnesses</code> + a functional-tests job</td>
+<td>14. Documentation, CHANGELOG, follow-ups (<code>docs/snapshot.md</code>, quirks, usage, ARCHITECTURE, README, AGENTS, <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> final strike-through) plus the four deferred dispositions, three of which were code: <code>find_snapshot</code> reworked to qemu's two-full-pass ID-then-name matcher (fixing a real <code>convert --snapshot</code> collision bug; dead <code>find_snapshot_streaming</code> removed), zero-<code>date_sec</code> now renders the epoch like qemu, dead <code>SnapshotPlan</code>/<code>SnapshotPatch</code> API removed (with the fuzz-target op-7 and corpus-seeder ripple), and the seven shell harnesses wired into CI via <code>make snapshot-harnesses</code> + a functional-tests job</td>
 <td>PLAN-snapshot-phase-14-docs.md</td>
 <td>Complete</td>
 </tr>
@@ -17116,7 +16976,7 @@ phase 14 close-out in brackets):</p>
   <code>CHANGELOG.md</code> all updated. [Met — phase 14; also
   <code>docs/index.md</code>, <code>docs/testing.md</code>, and
   <code>docs/qcow2/qcow2-snapshots.md</code>.]</li>
-<li><code>PLAN-convert-followups.md</code> strikes <code>snapshot</code> from the
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikes <code>snapshot</code> from the
   deferred-subcommand list (it then has zero deferred
   subcommands left; phase 1 of that plan is complete
   pending only the <code>check --repair</code> phase 2 work). [Met —

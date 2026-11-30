@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15288,6 +15148,11 @@ discrepancies, the source code in <code>config.py</code> is authoritative.</p>
 <td>API_TOKEN_DURATION</td>
 <td>Integer (default 60)</td>
 <td>The number of minutes that a JWT is valid for after being issued. Importantly, Keystone credentials are only validated on JWT creation, so it is possible for a JWT to outlive the Keystone user access token it encapsulates.</td>
+</tr>
+<tr>
+<td>API_COOKIE_SECURE</td>
+<td>Boolean (default true)</td>
+<td>Whether the session cookies the web interface sets (<code>access_token_cookie</code> and <code>csrf_access_token</code>) carry the <code>Secure</code> attribute, which stops a browser sending them over plain HTTP. Leave it on for any deployment served over HTTPS. A deployment which serves the web interface over plain HTTP must turn it off, because a browser will not return a <code>Secure</code> cookie to an <code>http://</code> origin, so the login appears to succeed and the next request arrives unauthenticated; a cookie login which arrives over plain HTTP logs a warning naming this setting, since the browser shows nothing. It does not affect API clients, which send the JWT in an <code>Authorization</code> header rather than a cookie.</td>
 </tr>
 </tbody>
 </table>

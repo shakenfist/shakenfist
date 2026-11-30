@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/plans/PLAN-amend/">
       
       
-        <link rel="prev" href="../PLAN-bug-fixes/">
+        <link rel="prev" href="../PLAN-fuzzing-bugs/">
       
       
-        <link rel="next" href="../PLAN-bitmap/">
+        <link rel="next" href="../PLAN-bench-refcount-growth/">
       
       
         
@@ -5850,34 +5850,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6046,34 +6018,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6082,34 +6026,6 @@
     
   
     Fuzzing bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
   
 
     
@@ -6403,62 +6319,6 @@
   
 </nav>
       
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -15481,19 +15341,21 @@ per phase. Each commit should be self-contained: it should build,
 pass tests, and have a clear commit message explaining what changed
 and why.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>PLAN-convert-followups.md</code> enumerated the <code>qemu-img</code> subcommands
+<p><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> enumerated the <code>qemu-img</code> subcommands
 deferred from the original convert effort. That roster —
 <code>measure</code>, <code>create</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>map</code>,
 <code>snapshot</code> — is now <strong>complete</strong> (<code>PLAN-snapshot.md</code> closed it),
-and <code>check --repair</code> shipped on top (<code>PLAN-check-repair.md</code>). The
+and <code>check --repair</code> shipped on top
+(<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-check-repair.md"><code>PLAN-check-repair.md</code></a>). The
 convert-followups "Future work" section names <code>qemu-img amend</code> as
 the next candidate sibling capability:</p>
 <blockquote>
 <p>If <code>qemu-img amend</code> ever becomes useful (changing image options
 after creation, e.g. cluster size), add it as a fourth phase.
-— <code>PLAN-convert-followups.md:144</code></p>
+— <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md#L151"><code>PLAN-convert-followups.md</code></a></p>
 </blockquote>
-<p><code>PLAN-check-repair.md:430</code> likewise lists it as a deferred sibling.
+<p><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-check-repair.md#L434"><code>PLAN-check-repair.md</code></a>
+likewise lists it as a deferred sibling.
 The operations matrix in <code>docs/usage.md:906</code> rates <code>amend</code> as
 <strong>Low priority, oVirt-only</strong>. It is one of a small set of
 unimplemented low-priority verbs (<code>amend</code>, <code>dd</code>, <code>bitmap</code>,

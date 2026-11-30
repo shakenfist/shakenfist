@@ -5850,34 +5850,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6519,34 +6491,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6575,34 +6519,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6611,62 +6527,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15908,7 +15768,7 @@ per phase. Each commit should be self-contained: it should build,
 pass tests, and have a clear commit message explaining what
 changed and why.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p><code>PLAN-convert-followups.md</code> enumerates seven <code>qemu-img</code>
+<p><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> enumerates seven <code>qemu-img</code>
 subcommands deferred from the convert effort. <code>measure</code>,
 <code>create</code>, and <code>resize</code> have shipped (see their respective master
 plans). <code>rebase</code> and <code>commit</code> are scheduled fourth — ahead of
@@ -16218,7 +16078,7 @@ message that this is by design.</p>
   to diagnose. Document that mid-operation interruption leaves
   the overlay in a state that may need either re-running the
   command or running <code>qemu-img check -r</code> (we cannot offer
-  <code>instar check --repair</code> yet — see PLAN-convert-followups
+  <code>instar check --repair</code> yet — see <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups</code></a>
   phase 2).</li>
 </ul>
 <h3 id="9-concurrent-access">9. Concurrent access<a class="headerlink" href="#9-concurrent-access" title="Permanent link">&para;</a></h3>
@@ -16671,7 +16531,7 @@ because the following statements will be true:</p>
   question 8.</li>
 <li><code>ARCHITECTURE.md</code>, <code>README.md</code>, <code>AGENTS.md</code>, and
   <code>CHANGELOG.md</code> have been updated as needed.</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code> is updated to mark
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> is updated to mark
   rebase and commit as shipped (matching the existing
   <code>~~create~~ / ~~measure~~ / ~~resize~~</code> pattern).</li>
 </ul>
@@ -16739,7 +16599,7 @@ because the following statements will be true:</p>
     pre-existing GD coverage is incomplete.</li>
 <li>VHD differencing and VHDX differencing backing-chain
   support. Requires parent-locator parsing in the respective
-  format crates first. Track under PLAN-convert-followups
+  format crates first. Track under <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups</code></a>
   alongside the differencing-output work from PLAN-create's
   Future work.</li>
 <li>LUKS-encrypted overlay / backing support for both
@@ -16819,7 +16679,7 @@ that were fixed. To be filled in as work progresses.</p>
   <code>Not started</code>, and a placeholder phase list.</li>
 <li><code>docs/plans/order.yml</code> — added a line for
   <code>PLAN-rebase-commit.md</code> after <code>PLAN-resize.md</code>.</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code> — updated the
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> — updated the
   subcommand-reference and execution sections to mark
   <code>rebase</code> and <code>commit</code> as scheduled under this new plan
   (analogous to the existing <code>~~create~~ / ~~measure~~ /
@@ -16829,7 +16689,7 @@ that were fixed. To be filled in as work progresses.</p>
 <ul>
 <li>Update the status column in <code>docs/plans/index.md</code> to
   <em>Complete</em>.</li>
-<li>Update <code>docs/plans/PLAN-convert-followups.md</code> to strike
+<li>Update <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> to strike
   through <code>rebase</code> and <code>commit</code> matching the existing
   shipped-subcommand pattern.</li>
 </ul>

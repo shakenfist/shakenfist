@@ -5952,34 +5952,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6148,34 +6120,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6204,34 +6148,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6240,62 +6156,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15189,8 +15049,24 @@ merge queue must be serial wherever the <code>base_ref</code> key is used (see
 in-repo, or another <code>shakenfist/</code> repository. Anything else is a
 concurrency group nobody has checked and the caller cannot fix.</p>
 <p><strong>Scarce</strong> means any self-hosted pool except <code>static</code>. <code>static</code> is
-exempt because it is always-on, shared, and its jobs are seconds long;
-GitHub-hosted runners are exempt because there is no fleet runner to
+exempt because it is always-on, shared, and its jobs are seconds long.
+<code>[self-hosted, static, persistent]</code> is exempt with it: <code>persistent</code>
+names the always-on half of that same pool rather than a pool of its
+own, so an abandoned run holds nothing ephemeral there (see
+<code>workflow-standards.md</code>). The exemption reads the label set rather
+than requiring <code>static</code>, so <code>[self-hosted, persistent]</code> is exempt too:
+only the static pool's VMs advertise the label. A label beside it that
+names an ephemeral pool -- <code>[self-hosted, vm, persistent]</code> -- keeps
+the job in scope.</p>
+<p>That exemption rests on the first leg of the <code>static</code> one alone. The
+jobs that need <code>persistent</code> are not seconds long -- a PyPI publish
+checks out, downloads, attests and uploads -- and they narrow the
+target to the pool's few VMs, so an abandoned run there holds a
+scarcer machine for longer than the <code>static</code> exemption was written
+for. No such job is reachable from <code>merge_group</code> today: the publish
+jobs run on a tag push. A long-running <code>persistent</code> job that is
+reachable from <code>merge_group</code> is the case to revisit this for.</p>
+<p>GitHub-hosted runners are exempt because there is no fleet runner to
 starve. A <code>runs-on:</code> expression is resolved against the matrix it
 reads, so <code>runs-on: ${{ matrix.runner }}</code> over self-hosted label lists
 is in scope, and so is a job bound to a runner of its own

@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15315,6 +15175,19 @@ after those fifteen:</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nt">keystone_access_group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kerbside</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nt">keystone_admin_group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kerbside-admins</span>
 </code></pre></div>
+<p>The role binds the API to <code>kerbside_api_address</code> in plain HTTP and
+manages no TLS terminator, so a deployment where operators reach the
+web interface at an <code>http://</code> address needs one more entry:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">kerbside_extra_settings</span><span class="p">:</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">api_cookie_secure</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+</code></pre></div>
+<p>The session cookies carry the <code>Secure</code> attribute by default, and a
+browser will not return a <code>Secure</code> cookie to an <code>http://</code> origin, so
+without this the login succeeds and the next request arrives
+unauthenticated. A deployment with a TLS-terminating reverse proxy in
+front wants the default: the browser speaks HTTPS, which is the thing
+that matters, even though Kerbside is handed plain HTTP and cannot
+tell.</p>
 <p>The values are <code>no_log</code>, so none of them reaches the ansible output,
 and <code>kerbside.ini</code> is <code>root:kerbside</code> 0640 as always. <code>no_log</code> redacts
 a value wherever it appears, so a short one — <code>true</code>, a port, a

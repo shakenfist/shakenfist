@@ -5840,34 +5840,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6036,34 +6008,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6092,34 +6036,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6128,62 +6044,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15306,7 +15166,7 @@ needed in phase 4 — only the validator and the parser.</p>
   compression_type, preallocation).
 - Plus: <code>size=N</code>, <code>backing_file=PATH</code>, <code>backing_fmt=FMT</code>.
 - Reject: <code>data_file</code>, <code>data_file_raw</code> ("external data files
-  are deferred — see PLAN-convert-followups.md").
+  are deferred — see <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a>").
 - Reject: <code>encrypt.*</code> ("encrypted create is deferred — see
   PLAN-create.md phase 11 / future work").
 - Accept-ignore: none currently (qemu-img's qcow2 has very few
@@ -15404,7 +15264,7 @@ runtime).</p>
    <code>crates/create</code> doesn't currently emit external-data
    qcow2; measure also rejects these. Recommend: reject in
    phase 4 with "external data files are deferred — see
-   PLAN-convert-followups.md / future create work".</p>
+   <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> / future create work".</p>
 </li>
 <li>
 <p><strong><code>encrypt.format=luks</code> and friends.</strong> Encrypted create is

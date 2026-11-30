@@ -6063,34 +6063,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6259,34 +6231,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6315,34 +6259,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6351,62 +6267,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15483,10 +15343,10 @@ in the tree to exactly one of the two.</p>
 <p>The job runs on an ephemeral VM, <code>[self-hosted, vm, debian-13, s]</code>,
 and names the <code>renovate-write</code> environment, rather than running on the
 static pool. <code>RENOVATE_TOKEN</code> pushes branches to every repository the
-runner manages, and the static runners share one user and one home
-directory between jobs, so code another job ran could leave a <code>.pth</code>
-file or a <code>~/.gitconfig</code> hook there for this job to run with that
-token. A VM starts from the image and is thrown away after one job,
+runner manages, and the static pool's persistent VMs share one user
+and one home directory between jobs, so code another job ran could
+leave a <code>.pth</code> file or a <code>~/.gitconfig</code> hook there for this job to
+run with that token. A VM starts from the image and is thrown away after one job,
 which is the same reasoning <code>consistency-audit.yml</code> applies to its
 token-holding jobs. The environment is where that token is meant to be
 held, with deployment restricted to <code>main</code>, so that a branch which has

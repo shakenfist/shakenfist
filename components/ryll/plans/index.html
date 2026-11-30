@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15412,7 +15272,7 @@ from archiving a completed phase plan.</p>
 <td><a href="/components/ryll/plans/PLAN-bugreport-split/">Splitting bugreport.rs</a></td>
 <td>Break the 5,110-line <code>ryll/src/bugreport.rs</code> -- the largest <code>ryll/src/</code> entry in <code>tools/source-size-baseline</code> -- into three sibling modules named for what they actually hold: <code>ryll/src/traffic/</code> (the <code>TrafficSink</code>, the ring buffers and the session clock that the status bar and traffic viewer use), <code>ryll/src/snapshot/</code> (the session state the report serialises) and <code>ryll/src/bugreport/</code> (the report itself). Returns 651 lines of tests to <code>shakenfist-spice-renderer</code>, whose types they test; collapses five copy-pasted zip writers onto one core, along with the duplicated filename sanitiser, the five <code>#[allow(clippy::too_many_arguments)]</code> for one parameter list, and the fixture every <code>assemble</code> test rebuilds; and drops a re-export block of fifteen names of which one is used</td>
 <td>In progress</td>
-<td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/">1. Renderer tests</a>, 2. Dedup, 3. Modules, 4. <code>ReportSources</code>, 5. Helpers, 6. Push audit</td>
+<td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/">1. Renderer tests</a>, <a href="/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/">2. Dedup</a>, 3. Modules, 4. <code>ReportSources</code>, 5. Helpers, 6. Push audit</td>
 </tr>
 </tbody>
 </table>

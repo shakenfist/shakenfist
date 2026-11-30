@@ -5840,34 +5840,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6036,34 +6008,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6092,34 +6036,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6128,62 +6044,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15145,7 +15005,7 @@ existing user-facing documentation (<code>docs/create.md</code>,
 the per-subcommand documentation pattern. Read every phase 1–12
 plan under <code>docs/plans/PLAN-resize-phase-*.md</code> to surface the
 Future-work items that accumulated and need to land in a
-consolidated section. Read <code>docs/plans/PLAN-convert-followups.md</code>
+consolidated section. Read <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a>
 where <code>resize</code> is currently listed as deferred work.</p>
 <p>Where a question touches on external concepts (qemu-img
 documented behaviour, Keep-a-Changelog format), research as
@@ -15199,7 +15059,7 @@ Concretely:</p>
 <li><strong>docs/format-coverage.md</strong> — add a <code>resize</code> column (or
    row, depending on the existing layout) reflecting the
    per-format support matrix from phase 4–6 / 9.</li>
-<li><strong>docs/plans/PLAN-convert-followups.md</strong> — strike
+<li><strong><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a></strong> — strike
    <code>resize</code> from the deferred-subcommands list at lines 75
    and 93–94 (in the same shape as the existing
    <code>~~create~~</code> / <code>~~measure~~</code> markings).</li>
@@ -15281,7 +15141,7 @@ Concretely:</p>
   column or a new row. Likely a row addition under each
   format heading, matching how create/measure entries are
   structured.</li>
-<li><strong><code>docs/plans/PLAN-convert-followups.md</code> lines 75 + 93</strong>
+<li><strong><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> lines 75 + 93</strong>
   list <code>resize</code> as a deferred subcommand. Strike with the
   <code>~~resize~~</code> markdown the existing entries already use
   for <code>~~create~~</code> and <code>~~measure~~</code>, with a pointer to
@@ -15529,7 +15389,7 @@ change.</p>
 <td>small</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Cross-cutting updates: append a <code>## resize subcommand quirks</code> section to <code>docs/quirks.md</code> after the existing <code>## create subcommand quirks</code> section (covering the six items enumerated in §"What the survey turned up"). Add a resize entry to <code>docs/index.md</code>'s table of contents. Update <code>docs/format-coverage.md</code> to reflect resize support per format (decide row-vs-column after reading the file). Strike <code>resize</code> from <code>docs/plans/PLAN-convert-followups.md</code> at lines 75 + 93–94 using the existing <code>~~create~~</code>/<code>~~measure~~</code> markdown pattern and add a pointer to <code>PLAN-resize.md</code>. If <code>docs/testing.md</code> enumerates integration-test files, add <code>tests/test_resize.py</code>. Commit. Acceptance: no <code>docs/...md</code> link rot; the <code>~~resize~~</code> strikethrough is in the same shape as the existing <code>~~create~~</code>/<code>~~measure~~</code>.</td>
+<td>Cross-cutting updates: append a <code>## resize subcommand quirks</code> section to <code>docs/quirks.md</code> after the existing <code>## create subcommand quirks</code> section (covering the six items enumerated in §"What the survey turned up"). Add a resize entry to <code>docs/index.md</code>'s table of contents. Update <code>docs/format-coverage.md</code> to reflect resize support per format (decide row-vs-column after reading the file). Strike <code>resize</code> from <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> at lines 75 + 93–94 using the existing <code>~~create~~</code>/<code>~~measure~~</code> markdown pattern and add a pointer to <code>PLAN-resize.md</code>. If <code>docs/testing.md</code> enumerates integration-test files, add <code>tests/test_resize.py</code>. Commit. Acceptance: no <code>docs/...md</code> link rot; the <code>~~resize~~</code> strikethrough is in the same shape as the existing <code>~~create~~</code>/<code>~~measure~~</code>.</td>
 </tr>
 <tr>
 <td>13c</td>
@@ -15567,7 +15427,7 @@ change.</p>
   resize in the same places they mention create / measure.</li>
 <li><code>docs/quirks.md</code> has a <code>## resize subcommand quirks</code>
   section.</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code> shows
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> shows
   <code>~~resize~~</code> struck from the deferred-subcommands list,
   with a pointer to <code>PLAN-resize.md</code>.</li>
 <li><code>docs/plans/PLAN-resize.md</code> has an explicit
@@ -15601,7 +15461,7 @@ change.</p>
 <li><code>docs/index.md</code> (the table of contents).</li>
 <li><code>docs/format-coverage.md</code> (decide row-vs-column after
   reading).</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code> lines 73–98 (the
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> lines 73–98 (the
   strikethrough pattern).</li>
 <li><code>docs/plans/PLAN-resize.md</code> (the execution table at
   line 763 + every "Future work" mention to consolidate).</li>

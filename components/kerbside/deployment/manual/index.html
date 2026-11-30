@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15346,7 +15206,9 @@ by hand.</p>
   whatever issues certificates for you.</li>
 <li><strong>TLS for the API.</strong> The example API unit listens on loopback in
   plain HTTP, and something has to put TLS in front of it before
-  anything off this host can use it. Step 9 gives the two ways.</li>
+  anything off this host can use it. Step 9 gives the two ways, and
+  says what to set if you choose to serve the web interface over
+  plain HTTP anyway.</li>
 <li><strong>The firewall.</strong> <a href="/components/kerbside/network-ports/">network-ports.md</a> lists
   every port Kerbside listens on and dials, and who needs to reach
   each.</li>
@@ -15555,6 +15417,20 @@ start it as the <code>kerbside</code> user.</p>
 </ol>
 <p>Neither is tested in CI. Kerbside does not ship a reverse proxy
    configuration.</p>
+<p><strong>If the browser will speak plain HTTP, set <code>api_cookie_secure =
+   false</code>.</strong> The session cookies the web interface sets carry the
+   <code>Secure</code> attribute by default, and a browser will not return a
+   <code>Secure</code> cookie to an <code>http://</code> origin: the login succeeds, the
+   next request arrives unauthenticated, and the operator is handed
+   the login page again. The API log says so where the mismatch is
+   visible -- a cookie login which arrived over plain HTTP logs a
+   warning naming this setting -- but the browser shows nothing.
+   Either of the two options above means the browser speaks HTTPS, so
+   leave the default alone for both of them -- including the reverse
+   proxy, where Kerbside itself is handed plain HTTP on loopback and
+   cannot tell. Turn it off only when the browser's own address is
+   <code>http://</code>, which is also the case for an SSH port forward to the
+   loopback bind.</p>
 <p>Here the page differs from the role on purpose. The role binds
    the API to <code>0.0.0.0</code> in plain HTTP. These units are files people
    copy as they are, so they are written to be safe when copied as

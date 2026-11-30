@@ -6083,34 +6083,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6279,34 +6251,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6335,34 +6279,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6371,62 +6287,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15493,7 +15353,11 @@ actually represents:</p>
   completed, and only then is the next one submitted. <code>--output
   json</code>'s <code>effective-depth</code> is always <code>1</code>, regardless of <code>-d</code>. A
   bench run at <code>-d 64</code> does not exercise 64-deep queuing; it
-  exercises serialized, one-at-a-time I/O.</li>
+  exercises serialized, one-at-a-time I/O. The gap is narrower than
+  the flag suggests: <code>qemu-img bench</code> at any depth submits every
+  request from the same <code>qiov[0]</code> buffer slice, so its own per-slot
+  iovecs are dead code, and what <code>-d</code> buys it is overlapped
+  completion rather than independent buffers.</li>
 <li><strong>The virtio transport moves data in 64 KiB sectors.</strong> A request
   whose offset or length is not aligned to that sector size works
   through the <strong>covering sectors</strong>: reads fetch them and discard the
@@ -15518,6 +15382,16 @@ actually represents:</p>
   arguments, not instar-vs-any-other-tool, and not the absolute
   number in isolation.</li>
 </ul>
+<p>Every format is benchmarked <strong>inside the guest</strong>, raw included.
+<code>create</code> and <code>resize</code> carry host-only raw fast paths; bench
+deliberately has none, because here the measurement is the product.
+A host-only raw path would report a number that bypassed the sandbox
+and so was incomparable with every other format's number, which is
+the one comparison bench exists to support. What that costs is a
+guest boot of a few milliseconds, and the bracket excludes it
+anyway. Separating the host's own I/O cost from the sandbox overhead
+needs an explicit mode asking for it, never a silent fast path (see
+"Future work").</p>
 <h2 id="sandbox-overhead-methodology">Sandbox-overhead methodology<a class="headerlink" href="#sandbox-overhead-methodology" title="Permanent link">&para;</a></h2>
 <p>Because <code>instar bench</code> and <code>qemu-img bench</code> measure genuinely
 different stacks, the useful signal is not either number alone but
@@ -15688,6 +15562,16 @@ launches; guest-side checks are mapped from the guest's structured
 result code. Messages below are verbatim from the source
 (<code>validate_bench_args</code>, <code>run_bench</code>, and <code>map_bench_error</code> in
 <code>src/vmm/src/main.rs</code>).</p>
+<p>A flag with no analog in instar's backing store — any <code>-t</code> cache mode
+other than qemu's default <code>writeback</code>, and all of <code>-i</code> and <code>-n</code> — is
+<strong>refused</strong> rather than accepted with a warning. The <code>-f</code> format hint
+above is the one exception, and warn-then-ignore is right there because
+the guest re-derives the format from the image anyway, so ignoring the
+hint changes nothing about what was measured. A cache mode or an aio
+backend has no such fallback, and bench's whole output is a measurement:
+accepting <code>-t none</code> and then ignoring it would hand back a number that
+silently meant something other than what the caller asked for. In a
+measurement tool that is worse than refusing the run.</p>
 <h3 id="host-side-rejected-before-the-guest-runs">Host-side (rejected before the guest runs)<a class="headerlink" href="#host-side-rejected-before-the-guest-runs" title="Permanent link">&para;</a></h3>
 <p>Each of the seven numeric options has two failure forms: an
 <strong>unparseable</strong> value produces the value-echoing form
@@ -16036,9 +15920,8 @@ registered there is treated as a real regression.</p>
  overruns EOF; qemu-img 10.0.8 still ships the older <code>% image_size</code>
  rule and can hit <code>Failed request: Input/output error</code> near EOF on
  a request that wraps past the last full buffer. Observed on both
- the read path (a 10240-byte image,) and the write path
- (a cluster-straddling schedule wrapping past a 10 MiB raw image,
-).</li>
+ the read path (a 10240-byte image) and the write path (a
+ cluster-straddling schedule wrapping past a 10 MiB raw image).</li>
 <li><strong><code>cache-modes-refused</code>.</strong> <code>-t</code> with any cache mode other than the
  default <code>writeback</code> is refused (<code>bench: cache mode '&lt;v&gt;' is not
  yet supported</code>); <code>qemu-img</code> runs every valid cache mode (e.g.

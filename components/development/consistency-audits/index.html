@@ -6006,34 +6006,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6202,34 +6174,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6258,34 +6202,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6294,62 +6210,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15482,8 +15342,10 @@ exist and the workflow works whichever one it reads. Dispatch a run of
 the writing jobs as skipped. Leave out required reviewers and wait
 timers: the scheduled run has nobody to approve it.</p>
 <p>The split between jobs is also a split between hosts. The audit legs
-run on the persistent <code>[self-hosted, static]</code> runners, as one user,
-and only <code>runner.temp</code> is emptied between jobs. Code an audit leg runs
+run on <code>[self-hosted, static]</code>, a mixed pool whose long-lived VMs (see
+<code>docs/audits/workflow-standards.md</code>) run every job as one user, and
+only <code>runner.temp</code> is emptied between jobs. A leg can land on one of
+those VMs, so the jobs must assume it does. Code an audit leg runs
 -- skillsaw's unpinned dependencies, or anything an audited repository
 can steer -- could leave something in that user's home directory (a
 <code>.pth</code> file in the user site-packages, a <code>~/.gitconfig</code> hook) for a

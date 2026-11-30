@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -16245,13 +16105,13 @@ duplication" -- which is the symptom, not the fix.</p>
 <tr>
 <td>1. Relocate the renderer's tests</td>
 <td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/">PLAN-bugreport-split-phase-01-renderer-tests.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>297da90</code></td>
 </tr>
 <tr>
 <td>2. Collapse the duplication</td>
-<td>PLAN-bugreport-split-phase-02-dedup.md</td>
-<td>Not started</td>
+<td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/">PLAN-bugreport-split-phase-02-dedup.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16332,15 +16192,44 @@ intentional, is the whole of the work.</p>
   be including the screenshots they currently omit; if the
   answer is no, the core says so in a comment and the entry
   point passes the omission as an argument rather than by not
-  writing the code.</li>
+  writing the code. <strong>Answered</strong> by phase 2's survey: they
+  should include them, because all three fields are necessarily
+  <code>None</code> for those report types today, so a core that always
+  writes them is byte-identical now and drops nothing later.
+  There is no omission to pass as an argument.</li>
 <li>One filename sanitiser, called by both writers that need it.</li>
 <li>A <code>#[cfg(test)] mod testsupport</code> with the <code>assemble</code> fixture,
   a temp-directory helper, and a "list the entries in this zip"
   helper, and every test moved onto them.</li>
 </ul>
-<p>Still one file at the end of this phase. Expected: roughly
-<code>-400</code> lines of code and <code>-200</code> of tests, so <code>bugreport.rs</code>
-around 3,855.</p>
+<p>Still one file at the end of this phase. <strong>Measured outcome:
+the dedup took <code>bugreport.rs</code> from 4,455 lines to 4,274, a net
+<code>-181</code>; the pull request's two review rounds then added 83 lines
+of test and comment, so the file lands at 4,357 and the phase's
+net is <code>-98</code>.</strong> The 83 are a unit test for the extracted
+sanitiser, a second entry-list assertion pinning the production
+auto-snapshot archive, a <code>debug_assert!</code> guarding the writer's
+<code>extra</code> extension point, and three corrected comments -- see the
+phase plan's <em>Execution notes</em> for why each was taken. The
+lesson for phases 3 to 5 is that review rounds on a
+characterisation-heavy phase spend part of the saving back, and
+a phase whose target is a line count should budget for that.
+Two estimates stood here before and both were wrong, in the same
+direction. The first, <code>-400</code> of code and 3,855, phase 2's survey
+found impossible: 400 lines is the whole span of the five
+writers, so saving that much would mean replacing them with
+nothing. The second, <code>-175</code> of code and <code>-200</code> of tests for
+around 4,080, was closer but still optimistic twice over. The
+collapse saved 113 lines of code rather than 175, because five
+entry points that each keep a signature, a doc comment, a
+filename derivation and an <code>assemble</code> call cannot shrink to
+nothing. And the <code>-200</code> of tests counted only the saving: the
+characterisation tests that make the collapse provable cost 142
+lines, so the test side netted <code>-68</code>, not <code>-200</code>.</p>
+<p>The lesson for phases 3 to 5 is that a dedup phase's line
+estimate should be the saving minus the tests the saving needs,
+and that an entry point's fixed overhead is a floor no collapse
+reaches past.</p>
 <h3 id="phase-3-three-modules">Phase 3: Three modules<a class="headerlink" href="#phase-3-three-modules" title="Permanent link">&para;</a></h3>
 <p><strong>Planning effort: medium</strong>, if phase 1's consumer table is
 good; high if it raised surprises.</p>

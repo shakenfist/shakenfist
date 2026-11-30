@@ -5850,34 +5850,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6046,34 +6018,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6102,34 +6046,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6138,62 +6054,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15167,12 +15027,14 @@ Each commit should be self-contained: it should build, pass
 tests, and have a clear commit message explaining what changed
 and why.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
-<p>With <code>bench</code> landed (PLAN-bench.md, 2026-07-06) instar implements
+<p>With <code>bench</code> landed (<a href="https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md"><code>PLAN-bench.md</code></a>, 2026-07-06) instar
+implements
 all 15 qemu-img subcommands — the parity roster is closed. The
 next structural gap is one layer down: <strong>there is no single
 callable "write N bytes at virtual offset X into an existing
 qcow2, allocating as needed" primitive.</strong> The bench master plan's
-OQ4 investigation (PLAN-bench.md, "Findings: allocating-write
+OQ4 investigation (<a href="https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md"><code>PLAN-bench.md</code></a>, "Findings:
+allocating-write
 reuse for <code>-w</code> on qcow2") established this explicitly; since then
 bench has added a third independent composition of the same
 sequence.</p>
@@ -15491,7 +15353,8 @@ checklist (build, lint, binary sizes, test-rust, relevant
 integration targets, pre-commit, semantic match to the brief).</p>
 <h3 id="planning-effort">Planning effort<a class="headerlink" href="#planning-effort" title="Permanent link">&para;</a></h3>
 <p>This master plan was written at high effort, grounded in the
-bench OQ4 findings (PLAN-bench.md) plus a fresh survey of the
+bench OQ4 findings (<a href="https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md"><code>PLAN-bench.md</code></a>) plus a fresh survey
+of the
 commit / rebase / bench guest ops and the commit / rebase /
 snapshot pure crates. Phase plans 1, 3 and 7 must be planned at
 high effort (empirical qemu semantics, crate API design and

@@ -5840,34 +5840,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6036,34 +6008,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6092,34 +6036,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6128,62 +6044,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15303,7 +15163,7 @@ code changes, pinned by the probes below.</p>
 <p>After phase 14 lands: <code>docs/snapshot.md</code> exists and is indexed;
 every doc listed in the master plan's success criteria is
 current; <code>CHANGELOG.md</code> records the feature and its fixes;
-<code>PLAN-convert-followups.md</code> strikes <code>snapshot</code> (the subcommand
+<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikes <code>snapshot</code> (the subcommand
 roster is complete); <code>docs/plans/index.md</code> marks PLAN-snapshot
 <strong>Complete</strong>; the four deferred dispositions are resolved in
 code; and the snapshot harnesses run in CI.</p>
@@ -15426,7 +15286,7 @@ it into the Added entry's prose rather than a Fixed line.</p>
 <td>medium</td>
 <td>fable</td>
 <td>in-worktree</td>
-<td><strong>Commit 4 — docs + CI + close-out.</strong> Open questions 4–6: <code>docs/snapshot.md</code>; <code>docs/index.md</code> row; README sweep (subcommand coverage section + tests section already mention snapshot — verify and fill gaps, including confirming the README mentions <code>.claude/skills/</code>); <code>ARCHITECTURE.md</code> snapshot-op section sweep; <code>AGENTS.md</code> sweep; <code>docs/usage.md</code> sweep (Proxmox rows already list snapshot); <code>docs/testing.md</code> (harnesses, fuzz targets, differential op); <code>docs/qcow2/qcow2-snapshots.md</code> currency sweep (must reflect delete's surviving-L2 refresh from a5d0767); <code>CHANGELOG.md</code>; <code>PLAN-convert-followups.md</code> strike (roster complete — note phase 1 of that plan needs only the check-repair phase 2 work); master plan phase 14 row → Landed + success-criteria final sweep (each criterion explicitly checked or annotated); <code>docs/plans/index.md</code> PLAN-snapshot row → Complete; <code>make snapshot-harnesses</code> + the functional-tests job. Run the full harness battery via the new make target as its own verification. <code>pre-commit run --all-files</code> (the workflow edit must pass actionlint).</td>
+<td><strong>Commit 4 — docs + CI + close-out.</strong> Open questions 4–6: <code>docs/snapshot.md</code>; <code>docs/index.md</code> row; README sweep (subcommand coverage section + tests section already mention snapshot — verify and fill gaps, including confirming the README mentions <code>.claude/skills/</code>); <code>ARCHITECTURE.md</code> snapshot-op section sweep; <code>AGENTS.md</code> sweep; <code>docs/usage.md</code> sweep (Proxmox rows already list snapshot); <code>docs/testing.md</code> (harnesses, fuzz targets, differential op); <code>docs/qcow2/qcow2-snapshots.md</code> currency sweep (must reflect delete's surviving-L2 refresh from a5d0767); <code>CHANGELOG.md</code>; <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strike (roster complete — note phase 1 of that plan needs only the check-repair phase 2 work); master plan phase 14 row → Landed + success-criteria final sweep (each criterion explicitly checked or annotated); <code>docs/plans/index.md</code> PLAN-snapshot row → Complete; <code>make snapshot-harnesses</code> + the functional-tests job. Run the full harness battery via the new make target as its own verification. <code>pre-commit run --all-files</code> (the workflow edit must pass actionlint).</td>
 </tr>
 </tbody>
 </table>

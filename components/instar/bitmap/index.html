@@ -5994,34 +5994,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6190,34 +6162,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6246,34 +6190,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6282,62 +6198,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15606,6 +15466,34 @@ refusal message is:</p>
 </code></pre></div>
 <p>Remove the bitmaps with <code>instar bitmap --remove</code> first (or use
 <code>qemu-img</code>), then resize. See <a href="/components/instar/resize/">Resize</a> for details.</p>
+<p><code>resize</code> is the only mutating operation that has to refuse, and the
+reason is in how each one writes the header. <code>resize</code> rebuilds the
+whole header cluster through <code>qcow2::build_header</code> on every path —
+header-only grow, grow-with-L1, table-relocate and shrink — and a
+freshly built v3 header omits any header extension the builder does
+not know about, the bitmaps extension (<code>0x23852875</code>) among them, and
+writes <code>autoclear_features</code> as zero. Rebuilding is therefore
+incompatible with carrying bitmaps forward, and the gate
+(<code>validate_no_bitmaps</code>, in the resize planner) is what stops the
+rebuild orphaning bitmap clusters it cannot describe.</p>
+<p>Every other in-place mutation was audited against the same question:</p>
+<ul>
+<li><code>commit</code>, <code>rebase</code> and <code>check --repair</code> write selected header
+  fields rather than rebuilding the cluster, so an extension they do
+  not understand is left alone.</li>
+<li><code>snapshot</code> does a targeted read-modify-write of twelve bytes at
+  header offset 60, and separately refuses an image whose bitmaps
+  autoclear bit is set (<code>mutating_feature_gates</code>) — the posture
+  <code>resize</code> now shares.</li>
+<li><code>amend</code> preserves existing extension bytes verbatim, but zeroes
+  <code>autoclear_features</code> on a v2→v3 upgrade. That is harmless rather
+  than safe by construction: bitmaps require v3, so a v2 source
+  being upgraded has none to lose.</li>
+</ul>
+<p>What to carry out of that audit: an operation that currently writes
+header fields selectively would silently reintroduce the data loss
+the moment it started rebuilding the header cluster instead, and no
+test outside <code>resize</code>'s own bitmap case would notice.</p>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Add a bitmap (enabled, empty) with the default granularity:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>instar bitmap --add disk.qcow2 backup0

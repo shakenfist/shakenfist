@@ -5840,34 +5840,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-measure/" class="md-nav__link">
         
   
@@ -6036,34 +6008,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6092,34 +6036,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-amend/" class="md-nav__link">
         
   
@@ -6128,62 +6044,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15161,7 +15021,7 @@ fragmented qcow2. Cross-document touch-ups: <code>docs/index.md</code>
 gains a Map row; <code>README.md</code> gains an Allocation Map
 section between Commit and Version Compatibility;
 <code>AGENTS.md</code> gains a <code>map</code> operations bullet; the
-<code>PLAN-convert-followups.md</code> deferred list now reads
+<a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> deferred list now reads
 <code>(~~create~~ / ~~map~~ / ~~measure~~ / ~~resize~~ /
 snapshot / ~~rebase~~ / ~~commit~~)</code> — only <code>snapshot</code>
 remains; <code>docs/plans/index.md</code> shows PLAN-map as Complete
@@ -15179,7 +15039,7 @@ mentioned phases 7 and 8 from the per-phase docs steps.</p>
 <li>Index, README, AGENTS, and ARCHITECTURE updates so the
    command is discoverable from every entry point a user or
    contributor lands on.</li>
-<li>Strike <code>map</code> from <code>docs/plans/PLAN-convert-followups.md</code>'s
+<li>Strike <code>map</code> from <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a>'s
    deferred-subcommand list (<code>snapshot</code> becomes the sole
    remaining item).</li>
 <li>Flip the master plan's Execution table to mark phase 9
@@ -15203,7 +15063,7 @@ no user-visible behaviour change).</p>
   focused on its production change and lets documentation
   be reviewed for <em>narrative coherence</em> rather than
   technical accuracy alone.</li>
-<li>The <code>PLAN-convert-followups.md</code> strikethrough and the
+<li>The <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikethrough and the
   master-plan flip-to-Complete are administrative gestures
   that mark the project as done — they belong at the very
   end so the strikethrough state and the master plan's
@@ -15356,7 +15216,7 @@ no user-visible behaviour change).</p>
 <td>Currently lists detection and conversion-output support per format. <code>map</code> is read-only on the source — no row to add. No change.</td>
 </tr>
 <tr>
-<td><code>docs/plans/PLAN-convert-followups.md</code></td>
+<td><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a></td>
 <td>Strike <code>map</code> from the deferred list. The Execution table row currently reads <code>(~~create~~ / map / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)</code>. Change to <code>(~~create~~ / ~~map~~ / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)</code> and add a status-line note pointing at PLAN-map.</td>
 </tr>
 <tr>
@@ -15466,7 +15326,7 @@ Leave the per-phase entries as-is unless explicitly asked.</p>
    <code>docs/map.md</code> and the README.</p>
 </li>
 <li>
-<p><strong>PLAN-convert-followups.md strikethrough syntax</strong>:
+<p><strong><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikethrough syntax</strong>:
    the existing strikethroughs use <code>~~name~~</code>. Phase 9
    uses the same. <strong>Confirmed</strong>.</p>
 </li>
@@ -15495,7 +15355,7 @@ Leave the per-phase entries as-is unless explicitly asked.</p>
 <td>low</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Cross-document touch-ups per the table in the Architecture section: <code>docs/index.md</code> (new Map row), <code>README.md</code> (new <code>### Allocation Map</code> section between Commit and Version Compatibility), <code>AGENTS.md</code> (new <code>map</code> bullet after <code>resize</code>), <code>docs/plans/PLAN-convert-followups.md</code> (strike <code>map</code> from the deferred list — change <code>/ map /</code> to <code>/ ~~map~~ /</code> and add an inline status note pointing at PLAN-map), <code>docs/plans/index.md</code> (flip the PLAN-map row from "Drafted, not started" to "Complete (phases 1-9)" with phase summaries inline matching the PLAN-measure row at line 23), <code>docs/plans/PLAN-map.md</code> (mark phase 9 Complete in the Execution table, update the row in <code>docs/plans/index.md</code> to Complete per the master plan's "When all phases are complete" instruction). Pre-flight check on <code>ARCHITECTURE.md</code> lines 427-471 — confirm phases 7 and 8 are already mentioned (added in steps 7b/8b); if missing, add a short sentence each. Run <code>pre-commit run --all-files</code>.</td>
+<td>Cross-document touch-ups per the table in the Architecture section: <code>docs/index.md</code> (new Map row), <code>README.md</code> (new <code>### Allocation Map</code> section between Commit and Version Compatibility), <code>AGENTS.md</code> (new <code>map</code> bullet after <code>resize</code>), <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> (strike <code>map</code> from the deferred list — change <code>/ map /</code> to <code>/ ~~map~~ /</code> and add an inline status note pointing at PLAN-map), <code>docs/plans/index.md</code> (flip the PLAN-map row from "Drafted, not started" to "Complete (phases 1-9)" with phase summaries inline matching the PLAN-measure row at line 23), <code>docs/plans/PLAN-map.md</code> (mark phase 9 Complete in the Execution table, update the row in <code>docs/plans/index.md</code> to Complete per the master plan's "When all phases are complete" instruction). Pre-flight check on <code>ARCHITECTURE.md</code> lines 427-471 — confirm phases 7 and 8 are already mentioned (added in steps 7b/8b); if missing, add a short sentence each. Run <code>pre-commit run --all-files</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -15533,7 +15393,7 @@ to interpret.</p>
 <li><code>docs/index.md</code>, <code>README.md</code>, and <code>AGENTS.md</code> each have
   a <code>map</code> entry discoverable from the natural reading
   path of a new user.</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code> strikes <code>map</code>
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a> strikes <code>map</code>
   from the deferred list.</li>
 <li><code>docs/plans/index.md</code> shows PLAN-map as Complete
   (phases 1-9).</li>
@@ -15585,7 +15445,7 @@ to interpret.</p>
   catch missing prose; reviewer responsibility.</p>
 </li>
 <li>
-<p><strong><code>PLAN-convert-followups.md</code> strikethrough syntax
+<p><strong><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a> strikethrough syntax
   mismatch</strong>: the file already uses <code>~~name~~</code> for the
   five completed subcommands; the brief calls this out
   explicitly so the new <code>~~map~~</code> strikethrough is
@@ -15611,7 +15471,7 @@ to interpret.</p>
   change per file as enumerated in the Architecture
   section.</li>
 <li>The strikethrough syntax (<code>~~map~~</code>) and the placement
-  in <code>PLAN-convert-followups.md</code>.</li>
+  in <a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>PLAN-convert-followups.md</code></a>.</li>
 <li>The PLAN-map row format in <code>docs/plans/index.md</code>
   (matches the existing PLAN-measure row at line 23 for
   the Complete state).</li>
@@ -15624,7 +15484,7 @@ to interpret.</p>
   Compatibility, not somewhere else.</li>
 <li>The AGENTS.md bullet is the right length for the
   operation's complexity (~6 lines per Open Question 5).</li>
-<li><code>docs/plans/PLAN-convert-followups.md</code>'s deferred
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md"><code>docs/plans/PLAN-convert-followups.md</code></a>'s deferred
   list reads <code>(~~create~~ / ~~map~~ / ~~measure~~ /
   ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)</code> —
   six struck, one (<code>snapshot</code>) remaining.</li>

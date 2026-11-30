@@ -6100,34 +6100,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6296,34 +6268,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6352,34 +6296,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6388,62 +6304,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15734,7 +15594,13 @@ subformats are monolithicSparse, streamOptimized, monolithicFlat and
 twoGbMaxExtentFlat.</p>
 <h3 id="vpc-vhd">vpc (VHD)<a class="headerlink" href="#vpc-vhd" title="Permanent link">&para;</a></h3>
 <p>Honoured:
-- <code>size</code>, <code>subformat</code> (dynamic|fixed)
+- <code>size</code>, at most 2040 GiB (<code>0xFF000000</code> sectors of 512 bytes), which
+  is qemu's own <code>VHD_MAX_SECTORS</code>: <code>qemu-img create -f vpc</code> accepts
+  exactly that size and refuses one sector more. The limit applies to
+  both subformats, and a larger size is refused in the guest with the
+  generic <code>create: virtual size out of range for format</code> rather than a
+  size-specific message of the kind vhdx gets below.
+- <code>subformat</code> (dynamic|fixed)
 - <code>backing_file</code>, <code>backing_fmt</code> (alternative to <code>-b</code> / <code>-F</code>) — a VHD
   child with a parent is a <em>differencing</em> disk (<code>disk_type=4</code> plus a
   populated parent locator entry in the dynamic header). The guest

@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15945,7 +15805,7 @@ change.</p>
 </tr>
 <tr>
 <td><code>direct-qemu-functional.yml</code></td>
-<td>pull_request, merge_group, nightly</td>
+<td>pull_request, merge_group, nightly (03:30 UTC), workflow_dispatch</td>
 <td>smoke</td>
 </tr>
 <tr>
@@ -16327,9 +16187,12 @@ release needs one) would cancel the live queue entry or be cancelled
 by it. A re-run therefore keeps its own
 queue branch's group.</p>
 <p>The sibling smoke workflows (<code>direct-qemu-functional.yml</code>,
-<code>sf-e2e-functional.yml</code>) still key on <code>github.ref</code> alone. They trigger
-on <code>merge_group</code> but skip their heavy jobs there, so a piled-up run
-costs seconds and no cloud capacity.</p>
+<code>sf-e2e-functional.yml</code>) key on the event as well, for the same reason
+the cloud lanes do: both are dispatched by the periodic tier and both
+still carry a nightly cron on <code>develop</code>, so a ref-only key would let
+the two cancel one another, and a cancelled lane files no tracking
+issue. They trigger on <code>merge_group</code> but skip their heavy jobs there,
+so a piled-up run costs seconds and no cloud capacity.</p>
 <p>Fixing it here was not enough on its own, because sfcbr is shared. A
 merge group in this repository has failed to place its oVirt instance
 while two superseded <code>shakenfist/shakenfist</code> merge groups — the same
@@ -16778,9 +16641,19 @@ expiry, wrong audience, unknown kid, and cross-namespace mint.</p>
 <code>tools/sf-e2e/README.md</code>). It is a smoke-tier PR gate, and also runs
 nightly and on dispatch. Two things run it against develop: the 02:30
 cron, and the Shaken Fist conductor's periodic tier, which dispatches
-it on develop -- sf-e2e is the only lane here the conductor
-dispatches, which is why the other lanes' failure-issue jobs are
-cron-only. A failing run against develop files or updates the
+it on develop. The tier dispatches all four nightly lanes, and each
+one's failure-issue job fires on its cron and on a dispatch of
+develop, so the four guards are deliberately identical; a unit test
+holds them so.</p>
+<p>Which lanes the tier dispatches is decided in private-ci, by the
+target list in its <code>conductor/periodic.py</code>, and nothing here detects
+drift between the two. A lane missing from that list simply keeps its
+cron, and its <code>workflow_dispatch</code> clause does nothing; retiring a
+cron here while the lane is missing there is the case that costs
+something, because the lane then runs on nothing at all and the
+absence has no symptom. So a cron is retired here only once a
+dispatch of that workflow has been seen to arrive, and a change to
+either side is a change to both. A failing run against develop files or updates the
 "Nightly sf-e2e lane failing" tracking issue, because nothing else
 runs the lane against develop itself and a red entry in the Actions
 tab alerts nobody. A dispatch on any other ref is the interactive

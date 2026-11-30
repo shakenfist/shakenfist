@@ -6449,34 +6449,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6645,34 +6617,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6701,34 +6645,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6737,62 +6653,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -17146,10 +17006,11 @@ both are complete:</p>
   <code>scan_allocation</code> out-of-bounds L2 entries, measure-calculator sum
   overflow, vhd/vhdx/vmdk <code>allocated_bytes</code> clamp, and a differential
   external-timeout misclassification).</li>
-<li><a href="/components/instar/plans/PLAN-bug-fixes/">PLAN-bug-fixes.md</a> — 10 issues resolved to
-  3 root causes (Fixed-VHD <code>virtual_size</code> overflow in <code>plan_vhd</code>, an
-  unchecked VHDX resize sequence-number increment, and qcow2
-  <code>resize --shrink</code> sub-byte refcount corruption).</li>
+<li><a href="https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-bug-fixes.md">PLAN-bug-fixes.md</a>
+  (retired) — 10 issues resolved to 3 root causes (Fixed-VHD
+  <code>virtual_size</code> overflow in <code>plan_vhd</code>, an unchecked VHDX resize
+  sequence-number increment, and qcow2 <code>resize --shrink</code> sub-byte
+  refcount corruption).</li>
 </ul>
 <p>The one open defect at the time of writing is #483: <code>fuzz_rebase_planners</code>
 emits a write patch outside <code>total_file_size</code> (#485 and #492 are

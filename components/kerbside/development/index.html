@@ -5846,34 +5846,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6042,34 +6014,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6098,34 +6042,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../instar/plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6134,62 +6050,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -7809,6 +7669,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#security-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security headers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#navigation-and-the-login-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7835,6 +7706,17 @@
     <span class="md-ellipsis">
       
         Destructive actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-session-goes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a session goes
       
     </span>
   </a>
@@ -15487,6 +15369,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#security-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security headers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#navigation-and-the-login-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15513,6 +15406,17 @@
     <span class="md-ellipsis">
       
         Destructive actions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-session-goes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a session goes
       
     </span>
   </a>
@@ -15963,10 +15867,66 @@ change that does not touch <code>kerbside/api.py</code>.</p>
   shared fragment under <code>templates/includes/</code>, written in the
   style already there (<code>var</code>, function statements, no arrow functions
   or template literals). <code>kerbside/api/static/</code> holds only the vendored
-  copy. Moving them into files is part of adding a
-  Content-Security-Policy
-  (<a href="https://github.com/shakenfist/kerbside/issues/761">#761</a>).</li>
+  copy.</li>
+<li><strong>Every inline <code>&lt;script&gt;</code> and <code>&lt;style&gt;</code> carries
+  <code>nonce="{{ csp_nonce }}"</code>.</strong> The Content-Security-Policy permits
+  inline code only by that nonce, so one without it is silently
+  refused by the browser while every unit test still passes. See
+  "Security headers" below, which also names the test that refuses
+  the omission.</li>
 </ul>
+<h3 id="security-headers">Security headers<a class="headerlink" href="#security-headers" title="Permanent link">&para;</a></h3>
+<p>Every response carries a <code>Content-Security-Policy</code>, plus
+<code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code> and
+<code>Referrer-Policy: no-referrer</code>, from the <code>after_request</code> hook in
+<code>kerbside/api.py</code>. The pages send these because they render strings
+which come from the clouds -- console and source names, audit
+messages -- so Jinja's autoescaping was the only thing between a
+hostile name and markup injection, and nothing stopped an
+authenticated page being framed by another origin
+(<a href="https://github.com/shakenfist/kerbside/issues/761">#761</a>).</p>
+<p>The policy is <code>default-src 'none'</code> with every kind of subresource
+enumerated, and everything kerbside serves is first party. Inline
+scripts and styles are permitted by a per-response nonce rather than
+<code>'unsafe-inline'</code>, because the inline blocks are the point: permitting
+them wholesale would permit an injected one too, which is the attack
+the policy is for. An injected <code>&lt;style&gt;</code> is worth refusing on its own:
+without <code>style-src</code>, CSS alone can reposition or overlay a control an
+operator is about to click.</p>
+<p>Two things the nonce does not cover. An inline event handler
+(<code>onclick="..."</code>) and a <code>style="..."</code> attribute are refused outright
+and no nonce can permit either, so a listener is delegated from a
+nonced <code>&lt;script&gt;</code> and a rule goes in a nonced <code>&lt;style&gt;</code> block or in
+sfui; <code>SecurityHeaderTestCase</code> asserts that no rendered page carries
+one. And sfui's lit components style themselves through constructed
+stylesheets, which <code>style-src</code> does not police, <em>only</em> where
+<code>adoptedStyleSheets</code> exists: where it does not, lit injects a <code>style</code>
+element into the shadow root and takes its nonce from
+<code>window.litNonce</code>, so <code>base.html</code> sets that from the same per-response
+nonce ahead of every component module. Without it those components
+render unstyled on exactly the engines a Chromium check cannot see.</p>
+<p><code>SecurityHeaderTestCase</code> in <code>kerbside/tests/unit/test_api_html.py</code>
+asserts that every inline block on every page carries the nonce the
+header names, that <code>window.litNonce</code> carries it too, that the nonce is
+fresh per response, and that the policy admits no wildcard or
+<code>unsafe-</code> keyword. That test is what makes a nonce policy safe to
+maintain in a tree with no browser in CI
+(<a href="https://github.com/shakenfist/kerbside/issues/764">#764</a>): without
+it, a new inline script would be refused in a browser and nothing here
+would say so.</p>
+<p>Verified in Chromium when it landed: the login page and the console,
+session and source pages load with no CSP violation, and with the
+nonces stripped from the markup the same browser blocks four scripts
+and two styles, which is the control that makes the clean run mean
+something. The audit page was not loaded by hand; it carries
+<code>base.html</code>'s and <code>poll.html</code>'s blocks and nothing of its own, and is
+in both test matrices.</p>
+<p>What no test here can see is what the vendored assets do at runtime:
+the policy has no reporting endpoint, so a violation in a real
+deployment is visible only to whoever has devtools open. Re-vendoring
+sfui therefore means loading a page in a browser with the console
+visible, because a component which grows an inline block of its own
+would be refused with nothing in CI to say so.</p>
 <h3 id="navigation-and-the-login-page">Navigation and the login page<a class="headerlink" href="#navigation-and-the-login-page" title="Permanent link">&para;</a></h3>
 <p>The section navigation is anchors styled by sfui's <code>.sf-nav</code>, not the
 <code>&lt;sf-tabs&gt;</code> component. <code>&lt;sf-tabs&gt;</code> implements the automatic-activation
@@ -16021,8 +15981,7 @@ for as long as it stayed armed.</p>
 covered by flask-jwt-extended's double-submit CSRF check, which is
 what fixed the blind CSRF of
 <a href="https://github.com/shakenfist/kerbside/issues/133">#133</a>. With
-kerbside's wiring, measured against flask-jwt-extended 4.7.4 in August
-2026:</p>
+kerbside's wiring:</p>
 <table>
 <thead>
 <tr>
@@ -16053,9 +16012,23 @@ kerbside's wiring, measured against flask-jwt-extended 4.7.4 in August
 </tr>
 </tbody>
 </table>
-<p>The unit tests patch <code>verify_jwt_in_request</code> out, so nothing in CI
-asserts that table yet
-(<a href="https://github.com/shakenfist/kerbside/issues/760">#760</a>).
+<p>Every row but the first is asserted in CI by
+<code>CsrfEnforcementTestCase</code> in <code>kerbside/tests/unit/test_api.py</code>, which
+mints a real token and goes through the real verifier rather than
+patching <code>verify_jwt_in_request</code> out as the rest of that file does. The
+GET row is asserted as a 405 by <code>TerminateApiTestCase</code>, since the
+routes refuse GET outright. Change this table and that test together.</p>
+<p>Every row runs for <code>Accept: text/html</code> as well as for
+<code>Accept: application/json</code>, because a browser is the only client the
+check applies to at all. A refused CSRF is answered with the 401 and
+the session cookies are left alone whichever was asked for: the session
+authenticated, so sending that operator to the login page instead
+would be indistinguishable from a session which had gone, and would
+log out anyone whose <code>csrf_access_token</code> cookie had merely gone stale.
+"When a session goes" below says how that split is kept. The accepted
+row differs by content type only in what success looks like: an
+accepted terminate answers a browser with a redirect back to the page
+it came from, and an API client with a 200 and the token list.
 "Previewing templates" below says where to look when a live terminate
 returns an unexpected 401.</p>
 <p>One destructive GET remains: the proxy <code>.vv</code> download
@@ -16066,6 +16039,47 @@ replacing a browser-native download on the product's core path with a
 <code>fetch</code> and a synthesised blob. It is mitigated instead by the
 <code>SameSite=Lax</code> cookie set in <code>kerbside/api.py</code>, and the residual risk
 is <a href="https://github.com/shakenfist/kerbside/issues/319">#319</a>.</p>
+<h3 id="when-a-session-goes">When a session goes<a class="headerlink" href="#when-a-session-goes" title="Permanent link">&para;</a></h3>
+<p>An operator's session can be expired, missing (the cookie cleared, or
+never set in this browser) or unusable (a cookie which is not a token
+at all). All three put a request which asked for HTML on the login
+page and answer a request which asked for JSON with a 401, and
+<code>verify_token</code> is where kerbside chooses between the two.</p>
+<p><code>shakenfist_utilities</code>' <code>generic_wrapper</code>, which wraps every resource
+method, already redirected the expired and unusable cases for an HTML
+request. It does not do so for a missing one, which is the case an
+operator meets by navigating to a page after their session went, so
+that answered a browser with JSON until
+<a href="https://github.com/shakenfist/kerbside/issues/762">#762</a>.
+<code>verify_token</code> now makes the choice itself for all three and re-raises
+for everything else, which leaves the JSON refusals exactly where they
+were.</p>
+<p>"Everything else" is the load-bearing half, and <code>api.NO_SESSION</code> is
+an allowlist for that reason rather than flask-jwt-extended's
+exception base class: a refusal which is not about the session must
+reach <code>generic_wrapper</code>'s 401 rather than become a login page and a
+logout. <code>CSRFError</code> is the one that matters today -- see the matrix
+under "Destructive actions" above -- and the rest of the library's
+exceptions need a blocklist, a fresh-token requirement, a user loader,
+a claims verifier or a query string token location, none of which
+kerbside configures. <code>NoSessionTaxonomyTestCase</code> in
+<code>kerbside/tests/unit/test_api.py</code> fails when a library upgrade adds an
+exception that neither list has classified, which is the only moment
+anybody will think about it.</p>
+<p><code>Root.get</code> recognises the same set, because it asks about a session
+rather than requiring one: it renders the login page itself rather
+than letting a dead cookie bounce off the generic wrapper and come
+back to <code>/</code> a second time. Each of these paths clears the session
+cookies on the way, so the next navigation is not refused for the same
+reason -- but only if the request presented one. <code>SameSite=Lax</code>
+withholds the cookie from a cross site POST, so such a request arrives
+looking exactly like a session which is missing, and clearing
+unconditionally would let a hostile page log an operator out of a
+session it never saw. <code>clear_session_cookies</code> in <code>kerbside/api.py</code> is
+the one place that decides.
+<code>ExpiredSessionTestCase</code> in <code>kerbside/tests/unit/test_api_html.py</code>
+holds the whole matrix, over all four HTML pages including the audit
+page.</p>
 <h3 id="page-polling">Page polling<a class="headerlink" href="#page-polling" title="Permanent link">&para;</a></h3>
 <p>Every page rendered with <code>refresh=True</code> polls instead of reloading.
 <code>base.html</code> wraps the page body in <code>&lt;main id="kb-content"&gt;</code> and
@@ -16083,10 +16097,14 @@ of being reset by a reload.</p>
   one accumulates a duplicate on every tick. Delegate from
   <code>#kb-content</code> or above it, which is what every listener on those
   pages does.</li>
-<li><strong>A failed poll reports staleness rather than reloading.</strong> An
-  expired token answers these routes with a JSON 401, so a reload
-  would trade a readable page for an error body. The refresh stamp
-  becomes <code>stale since &lt;time&gt;</code> and the next tick retries.</li>
+<li><strong>A failed poll reports staleness rather than reloading.</strong> A
+  reload would trade a readable page for an error body, so the
+  refresh stamp becomes <code>stale since &lt;time&gt;</code> and the next tick
+  retries. A session which has gone is the exception: it answers an
+  HTML request with a redirect to the login page, and the poll
+  follows that (<code>resp.redirected</code>) by navigating there, rather than
+  pinning a clock on a page the operator can no longer refresh or
+  morphing a login form into a console table.</li>
 </ul>
 <p>morphdom does not preserve a <code>&lt;details&gt;</code> element's open state by
 itself. Version 2.7.7 special-cases only form fields, and its attribute
@@ -16323,7 +16341,12 @@ nightly rather than in the merge queue (see "CI tiers" in
 ran on or after the commit you are tagging. If not, dispatch
 <code>functional-tests.yml</code> on <code>develop</code> with both cloud targets selected,
 and <code>proxmox-functional.yml</code> on <code>develop</code> when its last nightly
-predates the commit, and tag once they pass. A merge
+predates the commit, and tag once they pass. A dispatch of <code>develop</code>
+reports on <code>develop</code> exactly as the cron does, so one of these checks
+failing files the same <code>Nightly ... lane failing</code> issue a nightly
+would have -- which then blocks the release until you close it, once
+the lane is green again. That is the intended behaviour: <code>develop</code>
+really is red. Expect to close the issue you caused. A merge
 that bypassed the queue has no merge queue run, so it cannot be
 released until a later non-docs queue entry has gone through the queue:
 one that changes something outside <code>docs/</code>, so the code lanes run. A

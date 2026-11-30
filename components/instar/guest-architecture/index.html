@@ -5983,34 +5983,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-convert-followups/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-measure/" class="md-nav__link">
         
   
@@ -6179,34 +6151,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-check-repair/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar check --repair for QCOW2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-fuzzing-bugs/" class="md-nav__link">
         
   
@@ -6235,34 +6179,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bug-fixes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    June 2026 fuzzer bug backlog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../plans/PLAN-amend/" class="md-nav__link">
         
   
@@ -6271,62 +6187,6 @@
     
   
     instar amend subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bitmap subcommand
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench subcommand
   
 
     
@@ -15449,12 +15309,12 @@ provides a modular architecture with:
  unknown-incompatible bits, no extended-L2 / external data /
  encryption, not dirty/corrupt, no internal snapshots) run at state
  construction, so a gated image can never yield a write plan. Three
- ops consume it: commit (, 2026-07-13 — the qcow2
- backing-side write path), rebase safe mode including safe
- detach (, 2026-07-13 — the overlay-side copy path, with an
- op-side skip probe against original pre-run L2 state deciding
- which clusters reach the planner at all), and bench <code>-w</code> (,
- 2026-07-13 — the qcow2 write-benchmark path). All are planned by
+ ops consume it: commit (2026-07-13 — the qcow2 backing-side
+ write path), rebase safe mode including safe detach (2026-07-13
+ — the overlay-side copy path, with an op-side skip probe
+ against original pre-run L2 state deciding which clusters reach
+ the planner at all), and bench <code>-w</code> (2026-07-13 — the qcow2
+ write-benchmark path). All are planned by
  this crate and executed through <code>crates/qcow2-write-exec</code>, proven
  byte-invisible by the <code>scripts/migration-proof.py</code> before/after
  harness (73/73, 69/69 and — for bench, whose oracle is
@@ -15924,7 +15784,7 @@ provides a modular architecture with:
  divergences: count=0 vmdk/vhdx edge cases. See
  <a href="/components/instar/dd/">docs/dd.md</a> for the full user reference.
 - <strong>operations/bitmap/</strong> - qcow2 persistent-dirty-bitmap management
- operation (PLAN-bitmap, qcow2 v3-only). The host side (<code>run_bitmap</code>
+ operation (qcow2 v3-only). The host side (<code>run_bitmap</code>
  in <code>src/vmm/src/main.rs</code>) validates the CLI surface (the repeatable
  CLI-order actions <code>--add</code>/<code>--remove</code>/<code>--clear</code>/<code>--enable</code>/
  <code>--disable</code>/<code>--merge</code>, the <code>-g</code> granularity, rejected qemu-only
@@ -15943,7 +15803,7 @@ provides a modular architecture with:
  <code>tests/test_bitmap.py</code> integration parity against <code>qemu-img
  bitmap</code>, cross-version baselines, and fuzzing. See
  <a href="/components/instar/bitmap/">docs/bitmap.md</a>.
-- <strong>operations/bench/</strong> - I/O benchmark operation (PLAN-bench), the
+- <strong>operations/bench/</strong> - I/O benchmark operation, the
  sandboxed equivalent of <code>qemu-img bench</code>. Measures instar's own
  end-to-end sandboxed path (guest format layer → virtio-block →
  ioeventfd → host I/O thread → file I/O) rather than qemu's block
@@ -16007,10 +15867,10 @@ provides a modular architecture with:
  per call), <code>send_snapshot_result</code>, and <code>fsync_input</code> (the
  guest-visible write barrier the mutating modes use between
  write groups) — bumping CallTable VERSION from 16 to 17, same
- append-at-end discipline. <code>PLAN-amend.md</code> and <code>PLAN-bitmap.md</code>
- each append one more entry (<code>send_amend_result</code>,
- <code>send_bitmap_result</code>), bumping VERSION 17→18→19; <code>PLAN-bench.md</code>
- appends two — <code>send_bench_start</code> (the timing-bracket start marker)
+ append-at-end discipline. The amend and bitmap work each append one
+ more entry (<code>send_amend_result</code>, <code>send_bitmap_result</code>), bumping
+ VERSION 17→18→19; bench appends two — <code>send_bench_start</code> (the
+ timing-bracket start marker)
  and <code>send_bench_result</code> (the terminal result) — bumping VERSION
  from 19 to 20, same append-at-end discipline throughout.</p>
 <p><strong>Chain validation in check (<code>--chain</code>):</strong>
