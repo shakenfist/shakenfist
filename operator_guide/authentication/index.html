@@ -14410,6 +14410,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#how-key-secrets-are-hashed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How key secrets are hashed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15255,6 +15266,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#how-key-secrets-are-hashed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How key secrets are hashed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15680,7 +15702,7 @@ prefix is a label beside the random part rather than a revealed piece
 of it.</p>
 <p>To have the cluster generate a key for you, create the key without
 supplying a secret. The generated secret is returned exactly once —
-only its bcrypt hash is stored, so it cannot be recovered afterwards.</p>
+only a hash of it is stored, so it cannot be recovered afterwards.</p>
 <p>This is a REST API feature which the command line does not expose yet:
 <code>sf-client namespace add-key</code> takes the secret as a mandatory argument,
 so there is no way to omit it. Until that changes, generation means
@@ -15694,11 +15716,14 @@ so there is no way to omit it. Until that changes, generation means
 <p>The same applies to <code>expiry</code>, which is also body-only.</p>
 <h3 id="the-prefix-is-reserved">The prefix is reserved<a class="headerlink" href="#the-prefix-is-reserved" title="Permanent link">&para;</a></h3>
 <p><code>sfk_</code> may not be used at the start of an operator-supplied key secret;
-attempting it is refused with a 400. This is not cosmetic. <code>/auth</code>
-rejects a presented secret which carries the prefix but fails its
-checksum <em>before</em> bcrypt comparing it against anything, and that
-shortcut is only sound if no legitimate operator secret can be shaped
-that way.</p>
+attempting it is refused with a 400. This is not cosmetic, and it now
+carries two things rather than one. <code>/auth</code> rejects a presented secret
+which carries the prefix but fails its checksum <em>before</em> comparing it
+against anything, and that shortcut is only sound if no legitimate
+operator secret can be shaped that way. And the shape of a generated
+secret is what tells the cluster it generated it, which is what lets it
+be stored under a different hash — see
+<a href="#how-key-secrets-are-hashed">how key secrets are hashed</a> below.</p>
 <div class="admonition warning">
 <p class="admonition-title">Upgrade note</p>
 <p>If you have an existing key whose <strong>secret</strong> happens to begin with
@@ -15710,6 +15735,41 @@ to authenticate immediately after upgrading and you cannot explain
 it, check whether its key starts with <code>sfk_</code> and rotate it.</p>
 <p>Key <em>names</em> are unaffected — only secrets.</p>
 </div>
+<h3 id="how-key-secrets-are-hashed">How key secrets are hashed<a class="headerlink" href="#how-key-secrets-are-hashed" title="Permanent link">&para;</a></h3>
+<p>A key secret you choose is stored as a salted <code>bcrypt</code> hash at the
+library default cost, as it always has been. A secret the <em>cluster</em>
+generates — the <code>sfk_</code> form above, which includes every key minted by
+the federated token exchange and by human login — is stored as a single
+unsalted SHA-256 instead.</p>
+<p>This is deliberate, and it is a performance property of the public
+<code>POST /auth</code> route rather than a weakening. <code>/auth</code> has no way to know
+which of a namespace's keys a presented secret is meant to match, so it
+compares against every live key in that namespace. A bcrypt comparison
+costs about 247ms, so a namespace holding a thousand live keys would
+make one anonymous, unauthenticated request cost a worker four minutes;
+and the two minting routes a client can drive <em>append</em> a key per
+success with a lifetime of up to a day, so a busy cluster accumulates
+live keys legitimately and releases them only by time.</p>
+<p>bcrypt's salt and work factor exist to make an offline guess of a
+<em>human-chosen</em> secret expensive, and to stop a precomputed table being
+useful. A cluster-generated secret is about 190 bits of uniform
+randomness, so it has neither weakness and the work factor buys nothing
+against it — which is the reasoning behind high-entropy API tokens of
+the GitHub and Stripe shape being stored under a single fast hash.
+Doing the same here makes that scan microseconds per key, without
+refusing any mint a caller had earned.</p>
+<p>There is nothing to do at upgrade. A key already stored under bcrypt
+keeps authenticating under bcrypt — the stored value says which hash it
+is — so there is no migration, no backfill and no re-issue. Keys
+written from this release onward pick up the new form as they are
+created or rotated.</p>
+<p>What this does <strong>not</strong> remove is the cost of your own keys. If a single
+namespace holds hundreds of operator-chosen keys, <code>/auth</code> still pays a
+bcrypt comparison for each one on every request to that namespace.
+Creating a key takes an authenticated API call, so that set does not
+grow by itself the way the minted set does, but it is worth keeping a
+namespace's hand-made key count small, and deleting keys you have
+rotated away from rather than leaving them live.</p>
 <h2 id="keys-and-the-event-log">Keys and the event log<a class="headerlink" href="#keys-and-the-event-log" title="Permanent link">&para;</a></h2>
 <p>Credentials are deliberately absent from Shaken Fist's events. This is worth
 knowing about because events are written to syslog <em>and</em> shipped to Loki, so
@@ -15731,7 +15791,7 @@ exactly, so tokens minted before the upgrade keep validating and no operator
 action is required.</p>
 <p>That old column has since been dropped, by the same command, one schema
 version later. It had no reader left, and a cluster which keeps a second copy
-of live bcrypt hashes and nonces at rest is carrying an exposure for nothing.
+of live key hashes and nonces at rest is carrying an exposure for nothing.
 The two steps run in the right order within one run of the command, so a
 cluster upgrading from before first-class keys copies its keys out of the
 column before it is dropped, however many releases it skips.</p>
@@ -16074,8 +16134,10 @@ or the file named by <code>FEDERATION_JWKS_CA_BUNDLE</code> could not be loaded.
 same token is refused with a 401 and mints nothing, including after a login
 which failed part way through; the person asks their provider for another
 token.</p>
-<p><strong>The cap.</strong> Each key costs a bcrypt hash, so one login may mint at most
-<code>FEDERATION_MAX_LOGIN_CREDENTIALS</code> keys. A person whose claims satisfy more
+<p><strong>The cap.</strong> One login may mint at most
+<code>FEDERATION_MAX_LOGIN_CREDENTIALS</code> keys. Each key is a pair of database
+rows, an event and a hash, and without a cap one valid identity token
+commands as many of those as the cluster happens to have matching rules. A person whose claims satisfy more
 rules than that is refused with <strong>507</strong>, not given a truncated set, because
 they could not tell a short set from a complete one. They can do nothing about
 it themselves; you must either narrow your rules or raise the setting. The log
@@ -16107,7 +16169,7 @@ entitlement, usually a group, rather than an address.</p>
 of their own, so a burst of logins does not throttle CI and the reverse. As for
 the exchange and the listing, setting <code>FEDERATION_RATE_LIMIT_PER_MINUTE</code> to
 <code>0</code> disables the limit, and a login is the most expensive of the three
-unauthenticated routes: a JWKS fetch and then a bcrypt hash per credential.</p>
+unauthenticated routes: a JWKS fetch and then a key written per credential.</p>
 <p>"Source address" means the address <code>sf-api</code> itself sees, which is the
 caveat in <a href="#abuse-resistance">abuse resistance</a> and it bites harder here
 than on the exchange. Behind a reverse proxy or NAT that does not preserve
@@ -16619,7 +16681,7 @@ exchange answers 503 rather than assuming the request is fine.</p>
 <tr>
 <td><code>FEDERATION_MAX_LOGIN_CREDENTIALS</code></td>
 <td>16</td>
-<td>The most namespace keys one <code>POST /auth/login</code> may mint, minimum 1. Each key costs a bcrypt hash, so without a cap one valid identity token commands as much deliberately slow work as the cluster has matching mapping rules. A login matching more rules than this is refused with 507 rather than truncated. Raising it raises the work one token can command; <code>FEDERATION_RATE_LIMIT_PER_MINUTE</code> bounds how often a source may try, and <code>0</code> removes that bound for every unauthenticated endpoint in this family. The two multiply, which is the number to size <code>sf-api</code> against: at both defaults one source address can command up to 960 bcrypt hashes a minute, each needing a fresh unreplayed token</td>
+<td>The most namespace keys one <code>POST /auth/login</code> may mint, minimum 1. Each key is a hash, a pair of database rows and an event, so without a cap one valid identity token commands as much of that work as the cluster has matching mapping rules. A login matching more rules than this is refused with 507 rather than truncated. Raising it raises the work one token can command; <code>FEDERATION_RATE_LIMIT_PER_MINUTE</code> bounds how often a source may try, and <code>0</code> removes that bound for every unauthenticated endpoint in this family. The two multiply, which is the number to size <code>sf-api</code> against: at both defaults one source address can command up to 960 key mints a minute, each needing a fresh unreplayed token</td>
 </tr>
 <tr>
 <td><code>FEDERATION_JWKS_CA_BUNDLE</code></td>
