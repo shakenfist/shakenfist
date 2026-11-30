@@ -13,12 +13,12 @@
 
 from typing import Any
 from typing import Optional
-from uuid import UUID
 from uuid import uuid4
 
 from shakenfist_utilities import logs  # noreorder
 
 from shakenfist import mariadb
+from shakenfist.baseobject import as_uuid
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -46,12 +46,6 @@ DISCOVERED_FIELDS = [
     'device_authorization_endpoint',
     'discovered_at',
 ]
-
-
-def _as_uuid(value: Any) -> UUID:
-    if isinstance(value, UUID):
-        return value
-    return UUID(str(value))
 
 
 class TrustedIssuer(dbo):
@@ -89,7 +83,7 @@ class TrustedIssuer(dbo):
 
     @classmethod
     def _db_create(cls, object_uuid, metadata):
-        _uuid = _as_uuid(object_uuid)
+        _uuid = as_uuid(object_uuid)
         super()._db_create(str(_uuid), metadata)
 
         mariadb.create_trusted_issuer(TrustedIssuerData(
@@ -115,7 +109,7 @@ class TrustedIssuer(dbo):
 
     @classmethod
     def _db_get(cls, object_uuid) -> Optional[dict[str, Any]]:
-        data = mariadb.get_trusted_issuer(_as_uuid(object_uuid))
+        data = mariadb.get_trusted_issuer(as_uuid(object_uuid))
         if not data:
             return None
         return cls._static_values_to_dict(data)
@@ -180,7 +174,7 @@ class TrustedIssuer(dbo):
         A failed attributes read raises DatabaseUnavailable rather than
         reading as "absent", so the reconciler leaves the issuer alone.
         """
-        if mariadb.get_trusted_issuer_attributes(_as_uuid(object_uuid)):
+        if mariadb.get_trusted_issuer_attributes(as_uuid(object_uuid)):
             return cls.STATE_CREATED
         return cls.STATE_DELETED
 
@@ -248,7 +242,7 @@ class TrustedIssuer(dbo):
         if not i:
             # Lost a create race: the unique index rejected our static
             # row, so clean up the orphaned attributes row.
-            mariadb.delete_trusted_issuer_attributes(_as_uuid(issuer_uuid))
+            mariadb.delete_trusted_issuer_attributes(as_uuid(issuer_uuid))
             return None
 
         i.state = cls.STATE_INITIAL
@@ -274,7 +268,7 @@ class TrustedIssuer(dbo):
 
     # Mutable attributes
     def _attributes(self) -> Optional[TrustedIssuerAttributesData]:
-        return mariadb.get_trusted_issuer_attributes(_as_uuid(self.uuid))
+        return mariadb.get_trusted_issuer_attributes(as_uuid(self.uuid))
 
     def configuration(self) -> Optional[TrustedIssuerAttributesData]:
         """The whole of the issuer's configuration in a single read.
@@ -393,7 +387,7 @@ class TrustedIssuer(dbo):
         """
         fields = ['issuer_url', 'jwks_uri', 'audience']
         attrs = TrustedIssuerAttributesData(
-            uuid=_as_uuid(self.uuid),
+            uuid=as_uuid(self.uuid),
             issuer_url=issuer_url,
             jwks_uri=jwks_uri,
             audience=audience)
@@ -454,7 +448,7 @@ class TrustedIssuer(dbo):
         row.
         """
         attrs = TrustedIssuerAttributesData(
-            uuid=_as_uuid(self.uuid),
+            uuid=as_uuid(self.uuid),
             issuer_url=current.issuer_url,
             audience=current.audience,
             jwks_uri=jwks_uri)
