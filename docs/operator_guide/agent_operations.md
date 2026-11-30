@@ -127,6 +127,21 @@ The failure is terminal rather than retried: the retry path is for an
 attempt which stalled, not one which failed, so a caller which still
 wants the file asks again.
 
+A stat which carries no size, or a mode of zero, is also a terminal
+error: a stat the hypervisor cannot interpret is not a file of no type
+and no length, and skipping the comparison for one would quietly
+restore the behaviour this check removes. That is safe to fail closed
+on because no agent build has ever omitted either. The agent has sent
+the file's full `st_mode` and `st_size` from `os.stat`/`os.fstat` in
+every release which implemented `agent/get` at all, from v0.1.6 (April
+2022) onwards, in both the original JSON protocol and the protobuf one
+which replaced it -- so the property does not rest on a supported
+version floor, and there is no agent against which this check is inert
+or against which it fails every fetch. An agent which stopped sending
+the full `st_mode` would be the breaking change, and the `agent/get`
+assertions in the smoke and guest CI suites are what fail if one ever
+does.
+
 The comparison applies to regular files only. `st_size` predicts how
 many bytes a read produces for a regular file and for nothing else: a
 FIFO, a character device, and anything under `/proc` or `/sys` stats

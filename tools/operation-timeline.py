@@ -1391,10 +1391,20 @@ def print_endings(join):
 def write_csv(path, operations):
     with open(path, 'w', newline='') as f:
         writer = csv.writer(f)
+        # dequeued_at, deliveries, queue_sit and in_daemon are here as
+        # well as in the terminal tables because the CSV is the path an
+        # analyst takes, and the queue-sit/in-daemon split is the whole
+        # point of the stamp: it is the only thing which answers "was
+        # nobody asking for this queue, or did a daemon have it and sit
+        # on it" for the operations which never deferred, and those are
+        # the large majority of long waits. Blank for an operation
+        # whose event carries no stamp, the same as the other optional
+        # columns, which is how an older sf-database reads.
         writer.writerow([
             'uuid', 'operation_type', 'program', 'queue_name', 'queue_class',
             'lane', 'created_at', 'started_at', 'wait_seconds',
-            'execution_seconds', 'defer_count', 'created_to_first_dequeue',
+            'execution_seconds', 'defer_count', 'dequeued_at', 'deliveries',
+            'queue_sit', 'in_daemon', 'created_to_first_dequeue',
             'summed_defer_delay', 'residual', 'waiting_on'])
         for o in sorted(operations, key=lambda x: -x.wait):
             writer.writerow([
@@ -1404,6 +1414,10 @@ def write_csv(path, operations):
                 f'{o.wait:.3f}',
                 '' if o.execution is None else f'{o.execution:.3f}',
                 o.defer_count,
+                '' if o.dequeued_at is None else f'{o.dequeued_at:.3f}',
+                '' if o.deliveries is None else o.deliveries,
+                '' if o.queue_sit is None else f'{o.queue_sit:.3f}',
+                '' if o.in_daemon is None else f'{o.in_daemon:.3f}',
                 '' if o.created_to_first_dequeue is None
                 else f'{o.created_to_first_dequeue:.3f}',
                 '' if o.summed_defer_delay is None

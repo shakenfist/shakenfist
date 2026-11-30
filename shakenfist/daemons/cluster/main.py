@@ -1449,7 +1449,6 @@ class Monitor(daemon.Daemon):
 
             # No longer the leader (lock lost, or shutting down).
             self._stop_publishing_leader_metrics()
-            scheduled_tasks.clear_unclaimed_metrics()
 
         # Stop being the cluster maintenance node if we were. Release
         # may raise LockNotHeld if our lease has lapsed -- swallow it,

@@ -25095,6 +25095,8 @@ def _grpc_work_queue_list_unclaimed(
 
     Returns None when the read failed, distinct from an empty page for
     "nothing is waiting" -- see ``_direct_work_queue_list_unclaimed``.
+    An sf-database too old to answer at all is a failed read for this
+    purpose too, for the reason given at the UNIMPLEMENTED arm below.
     """
     try:
         stub = _get_database_stub()
@@ -25116,19 +25118,25 @@ def _grpc_work_queue_list_unclaimed(
     except grpc.RpcError as e:
         if e.code() == grpc.StatusCode.UNIMPLEMENTED:
             # An sf-database too old to implement this answers
-            # UNIMPLEMENTED, which reads here as "nothing to report".
-            # That is the right answer for a reporting pass during a
-            # rolling upgrade: it runs again a minute later, and saying
-            # nothing is better than stopping the cluster daemon's task
-            # loop. UNIMPLEMENTED is the only status which reaches here
-            # -- _grpc_call raises DatabaseUnavailable or
-            # DatabaseCallFailed for every other one (issue 5019) -- so
-            # the narrowing below is what keeps a real failure from
-            # borrowing the mixed-version answer.
+            # UNIMPLEMENTED, which is a mixed-version read that did not
+            # happen rather than a queue with nothing in it. It is
+            # logged separately from the other failures because the
+            # remedy is different -- finish the rolling upgrade, not
+            # look at the database tier -- but it returns None like
+            # every other failure, because an empty page here would
+            # make the caller publish the reassuring zero this pass
+            # exists to avoid: the gauge an operator alerts on would
+            # say "the queue is draining" for every minute of the
+            # upgrade window. Returning None already satisfies the
+            # worry that a mixed-version cluster must not stop the
+            # cluster daemon's task loop: the caller returns early and
+            # nothing is raised. The condition is then visible as a
+            # rising cluster_sweep_work_list_failure_streak{
+            # sweep="unclaimed_work_items"} instead.
             LOG.warning(
                 f'gRPC ListUnclaimedWorkQueueRows unimplemented, so the '
                 f'unclaimed queue cannot be reported yet: {e}')
-            return [], False
+            return None
         _log_failed_read('ListUnclaimedWorkQueueRows', e)
         return None
     except exceptions.DatabaseCallFailed as e:

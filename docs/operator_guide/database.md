@@ -1185,7 +1185,17 @@ act on here.
   and a node which loses the lock returns to zero rather than holding
   the last age it saw.
 - **`cluster_op_unclaimed_total`** — a counter of rows as they cross
-  the threshold.
+  the threshold. Read it as a floor and not as a census, and do not
+  alert on its rate. A row is counted on the pass which first sees it
+  cross, and the page that pass reads is bounded (20 rows) and
+  oldest-first, so once there are more than a page of rows already
+  older than the threshold plus one minute, no newly crossed row is
+  inside the page to be counted. The counter then goes quiet during
+  exactly the deep backlog it exists to report, which makes
+  `rate(cluster_op_unclaimed_total[5m]) == 0` mean either "nothing is
+  waiting" or "everything is". The gauge above tells those apart; this
+  counter is useful for saying that rows have been crossing at all,
+  and for the shallow case where the page keeps up.
 
 Each row which crosses also gets one audit event, recorded against the
 cluster operation *and* every object the operation targets -- so it is

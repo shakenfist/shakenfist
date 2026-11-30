@@ -4700,6 +4700,14 @@ class MockMariaDB():
         claim at all, oldest first, with the same one-past-the-page
         probe for more_available the real query uses.
         """
+        # The real query short circuits here without touching the
+        # database, and answers more_available False because it read
+        # nothing to compare against. Computing unclaimed[:0] instead
+        # would answer True whenever rows exist, which is how a future
+        # test passes against behaviour the real code does not have.
+        if limit <= 0:
+            return [], False
+
         now = time.time()
         unclaimed = []
         for r in self.work_queue_store:

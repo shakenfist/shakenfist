@@ -9,6 +9,7 @@
 # validated by inspecting the compiled SQL for the required clauses,
 # since a pure engine mock cannot exercise row locking behaviour.
 
+import time
 from unittest import mock
 from uuid import UUID
 
@@ -21,6 +22,7 @@ from shakenfist import mariadb
 from shakenfist.protos import database_pb2
 from shakenfist.config import BaseSettings
 from shakenfist.tests import base
+from shakenfist.tests.mock_mariadb import MockMariaDB
 
 
 class FakeConfig(BaseSettings):
@@ -925,6 +927,26 @@ class WorkQueueListUnclaimedTestCase(base.ShakenFistTestCase):
             ([], False),
             mariadb._direct_work_queue_list_unclaimed(300.0, 0))
 
+    def test_the_mock_answers_a_zero_limit_the_same_way(self):
+        # A mock which disagrees with the function it stands in for is
+        # how a future test passes against behaviour the real code does
+        # not have. The mock used to compute unclaimed[:0] and so
+        # answered more_available True whenever any row existed, where
+        # the real query short circuits without reading anything to
+        # compare against. No caller passes 0 today, which is why this
+        # asserts the agreement rather than waiting for one to.
+        mock_db = MockMariaDB(self, node_count=1)
+        mock_db.setup()
+        now = time.time()
+        mock_db.work_queue_store.append({
+            'id': 1, 'queue_name': 'a-queue', 'scheduled_at': now - 5000.0,
+            'claimed_at': None, 'claimed_by': None, 'attempts': 0,
+            'payload': {}, 'created_at': now - 5000.0})
+
+        self.assertEqual(
+            mariadb._direct_work_queue_list_unclaimed(300.0, 0),
+            mock_db._mariadb_list_unclaimed_work_queue_rows(300.0, 0))
+
     def test_the_query_asks_for_one_row_past_the_page(self):
         # Which is how the reply says there are more rows without a
         # COUNT(*) over the table: an unbounded count in a periodic
@@ -985,16 +1007,19 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
             rows)
         self.assertTrue(more)
 
-    def test_an_sf_database_too_old_to_answer_reports_nothing(self):
-        # UNIMPLEMENTED is the one status which reads as an empty page:
-        # mid rolling-upgrade that genuinely is all this pass can say,
-        # and raising would stop the cluster daemon's task loop.
+    def test_an_sf_database_too_old_to_answer_is_a_failed_read(self):
+        # UNIMPLEMENTED is a read which did not happen, not a queue
+        # with nothing in it. An empty page here would make the caller
+        # publish zero on the gauge an operator alerts on for every
+        # minute of a rolling upgrade window -- the exact collapse of
+        # "failed read" into "nothing waiting" this pass exists to
+        # avoid. None does not stop the cluster daemon's task loop
+        # either: the caller returns early and nothing is raised.
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
                            side_effect=FakeRpcError(
                                grpc.StatusCode.UNIMPLEMENTED)):
-            self.assertEqual(
-                ([], False),
+            self.assertIsNone(
                 mariadb._grpc_work_queue_list_unclaimed(300.0, 20))
 
     def test_any_other_status_is_a_failed_read(self):

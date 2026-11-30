@@ -7,8 +7,10 @@
 import time
 from unittest import mock
 
+import grpc
 from prometheus_client import REGISTRY
 
+from shakenfist import mariadb
 from shakenfist.config import config
 from shakenfist.constants import NoSuchObject
 from shakenfist.daemons.cluster import scheduled_tasks
@@ -22,6 +24,13 @@ from shakenfist.tests.mock_mariadb import MockMariaDB
 
 def _counter_value(name):
     return REGISTRY.get_sample_value(name) or 0.0
+
+
+class _UnimplementedRpcError(grpc.RpcError):
+    """How an sf-database too old to implement an RPC answers."""
+
+    def code(self):
+        return grpc.StatusCode.UNIMPLEMENTED
 
 
 class StuckJobReaperTestCase(base.ShakenFistTestCase):
@@ -610,6 +619,32 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
         with mock.patch.object(
                 scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
                 side_effect=DatabaseUnavailable('gone')):
+            self._run()
+
+        self.assertGreater(self._gauge(), 4999)
+        self.assertEqual(before + 1, self._streak())
+
+    def test_an_sf_database_too_old_to_answer_does_not_zero_the_gauge(self):
+        # The mixed-version shape of a failed read, driven through the
+        # real gRPC wrapper rather than a stubbed return value because
+        # the bug this pins was a join between the two: the wrapper
+        # answered UNIMPLEMENTED with an empty page, which is not None,
+        # so the pass cleared its streak and published zero -- the
+        # leader asserting "the queue is draining" for every minute of
+        # a rolling upgrade window, on the gauge the operator guide
+        # says to alert on.
+        self._add_row(1, age=5000.0)
+        self._run()
+        self.assertGreater(self._gauge(), 4999)
+        before = self._streak()
+
+        with mock.patch.object(
+                scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
+                side_effect=lambda *a, **kw: (
+                    mariadb._grpc_work_queue_list_unclaimed(*a, **kw))), \
+                mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           side_effect=_UnimplementedRpcError()):
             self._run()
 
         self.assertGreater(self._gauge(), 4999)

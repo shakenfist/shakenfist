@@ -200,10 +200,23 @@ REAPER_ORPHANED = Counter(
     'cluster_op_reaper_orphaned_total',
     'Cluster operations errored because no work_queue row '
     'referenced them.')
+# A floor rather than a census, and the help string says so because
+# the difference matters to whoever writes the alert. A row is counted
+# on the pass which first sees it cross the threshold, and the page the
+# pass reads is bounded and oldest-first, so once the page is full of
+# rows already older than the threshold plus this pass's period no
+# newly crossed row is visible to count. The counter therefore goes
+# quiet during precisely the deep backlog it exists to report, which
+# makes rate(cluster_op_unclaimed_total[5m]) == 0 ambiguous between
+# "nothing is waiting" and "everything is". UNCLAIMED_OLDEST is the
+# unambiguous one and is what to alert on.
 UNCLAIMED_SEEN = Counter(
     'cluster_op_unclaimed_total',
     'Cluster operation work items first seen eligible and unclaimed '
-    'for longer than CLUSTER_OP_UNCLAIMED_THRESHOLD.')
+    'for longer than CLUSTER_OP_UNCLAIMED_THRESHOLD. A floor, not a '
+    'census: it goes quiet under a backlog deeper than the pass reads '
+    'in one page, so alert on '
+    'cluster_op_unclaimed_oldest_age_seconds instead.')
 UNCLAIMED_OLDEST = Gauge(
     'cluster_op_unclaimed_oldest_age_seconds',
     'How long the oldest eligible, unclaimed cluster operation work '
