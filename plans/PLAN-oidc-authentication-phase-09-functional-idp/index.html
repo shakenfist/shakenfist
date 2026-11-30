@@ -15169,6 +15169,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-lane-dispatches-2026-11-28-and-2026-11-29-aedt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The lane dispatches, 2026-11-28 and 2026-11-29 (AEDT)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15608,12 +15619,12 @@ repository and is sequenced after 9a.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>tools/ci-idp-keycloak.sh</code> exists, exits non-zero when
       <code>ci-environment.sh</code> was not sourced, and names the missing
       variable rather than failing inside a later command.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The certificate the provider presents is signed by the CA in
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The certificate the provider presents is signed by the CA in
       <code>~/.sf-ci-jwks-ca</code> and carries a <code>subjectAltName</code> for the
       address the cluster is given. Checked by reading the
       certificate with <code>openssl x509 -text</code>, not by the fetch
       happening to work.
-      <strong>Not run from here</strong>: needs a provider on a node. The seam test asserts the script issues it with <code>-CA</code> and a <code>subjectAltName</code> for the address, which is the script and not a certificate. Settled by the lane.</li>
+      <strong>Not run from here</strong>: needs a provider on a node. The seam test asserts the script issues it with <code>-CA</code> and a <code>subjectAltName</code> for the address, which is the script and not a certificate. <strong>Settled by run <code>46299313262</code> on 2026-11-30</strong>; see <em>The lane dispatches</em> below. The cluster fetched the provider's document over https with that anchor as its only trust, which is what <code>test_discovery_fills_every_login_endpoint_from_the_real_document</code> asserts.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The descriptor the script writes parses as JSON, is mode
       <code>u=r,go=</code>, and carries exactly the keys <code>test_oidc_login.py</code>
       reads — asserted by a test, so a key added to one and not the
@@ -15631,18 +15642,18 @@ repository and is sequenced after 9a.</p>
       nested cluster on sfcbr. Finding 6 is why the pull requests
       cannot show it themselves. The skip half is demonstrated by the
       merge queue's own slim-primary run.
-      <strong>Half run.</strong> The fail-and-skip verdicts were reproduced over all eight cases by driving the guard directly with a stubbed roster, 0 wrong. The <em>in-CI</em> demonstration waits on the dispatch.</li>
+      <strong>Half run.</strong> The fail-and-skip verdicts were reproduced over all eight cases by driving the guard directly with a stubbed roster, 0 wrong. The <em>in-CI</em> demonstration is still <strong>half done after run <code>46299313262</code></strong>: that run shows the slim-tier side, since the descriptor was present and all eight tests ran rather than skipping, but nothing removed the descriptor in CI to demonstrate the failure case, and no slim-primary run was taken alongside it. See <em>The lane dispatches</em> below.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>/auth/issuers/&lt;&gt;/discover</code> is asserted against the real
       provider's document and fills all four endpoints, including
       <code>device_authorization_endpoint</code> read with <code>json</code> rather than
       counted with <code>grep</code> — phase 8's step 8a proved the counting
       form wrong, because Keycloak publishes that name twice, the
       second time inside <code>mtls_endpoint_aliases</code>.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> A login through <code>/auth/login</code> mints a credential set whose
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A login through <code>/auth/login</code> mints a credential set whose
       key works against a real endpoint, and whose metadata reports
       an expiry, the rule's scopes, and provenance naming the person
       who logged in.
-      <strong>Not run</strong>: no cluster here. Settled by the lane.</li>
+      <strong>Not run from here</strong>: no cluster. <strong>Settled by run <code>46299313262</code> on 2026-11-30</strong>; see <em>The lane dispatches</em> below. <code>test_the_minted_keys_metadata_reports_its_grant</code> passed.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> A login is verified against <code>client_id</code> and <strong>not</strong> against
       <code>audience</code>, asserted on one issuer and one token: the API URL
       in <code>client_id</code> is refused with a 401, and restoring the real
@@ -15657,11 +15668,11 @@ repository and is sequenced after 9a.</p>
       fix is to correct <code>client_id</code> rather than to change <code>audience</code>.
       Satisfying the original wording would have needed a product
       regression.
-      <strong>Not run</strong>: no cluster here. Settled by the lane.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>sf-client login --flow device</code> completes against the real
+      <strong>Still unmet, and now for a known reason.</strong> Run <code>46299313262</code> ran this test for the first time and it failed in its own setup, before asserting anything: <code>_issuer_body()</code> builds one body for both the create and the repoint, and <code>PUT /auth/issuers/&lt;name&gt;</code> takes the name from the path, so the body's <code>name</code> is undeclared and refused with a 400. Filed as #5152. The contract is still verified by reading rather than by running.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>sf-client login --flow device</code> completes against the real
       provider in CI, driven by the test, and <code>sf-client logout</code>
       discards what it cached.
-      <strong>Not run</strong>: no cluster here. The flow was driven end to end against a real provider and a real client on the development host with the cluster stubbed.</li>
+      <strong>Not run</strong>: no cluster here. The flow was driven end to end against a real provider and a real client on the development host with the cluster stubbed. <strong>Settled by run <code>46299313262</code> on 2026-11-30</strong>; see <em>The lane dispatches</em> below. <code>test_a_device_login_caches_the_key_the_cluster_minted</code> passed against a real Keycloak on a real cluster, and it covers the logout which discards the cache.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> No assertion in <code>test_oidc_login.py</code> reads a value that
       <code>shakenfist_client/commandline/auth.py</code> promises never to
       print. Checked by reading that module's docstring against the
@@ -15683,11 +15694,11 @@ repository and is sequenced after 9a.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>pre-commit run --all-files</code> passes, which includes flake8,
       the unit tests, mypy, <code>check-doc-anchors</code>,
       <code>check-plan-phase-references</code> and <code>check-plan-status</code>.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The slim-tier lane's duration and pass rate are reported from
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The slim-tier lane's duration and pass rate are reported from
       a real run, against the 34-of-60-minutes figure in
       <code>functional-lanes.yml</code>'s comment, so D2's memory and clock
       argument is measured rather than predicted.
-      <strong>Not run</strong>: waits on the dispatch.</li>
+      <strong>Measured by run <code>46299313262</code>.</strong> The lane ran 20:05:50 to 21:02:28 UTC: <strong>56 minutes 38 seconds</strong> of its 60-minute budget, of which 36 minutes 55 seconds was test execution (188 tests: 184 passed, 3 skipped for unrelated reasons, 1 failed -- #5152). So the 34-of-60 figure in <code>functional-lanes.yml</code>'s comment understates the lane: the test phase is close to it at 37 minutes, but the whole lane leaves under four minutes of headroom. D2's clock argument holds, and more tightly than it claimed.</li>
 </ul>
 <h2 id="checks-run-at-planning-time">Checks run at planning time<a class="headerlink" href="#checks-run-at-planning-time" title="Permanent link">&para;</a></h2>
 <p>Each of these was run against the tree at <code>1097526e36</code>, and each is
@@ -15832,6 +15843,74 @@ host is not in the cluster's roster" still skips rather than fails: it
 is reachable only if the suite is one day run from somewhere that is not
 a cluster node at all, the skip names the reason, and failing there
 would be asserting about a deployment nobody described.</p>
+<h3 id="the-lane-dispatches-2026-11-28-and-2026-11-29-aedt">The lane dispatches, 2026-11-28 and 2026-11-29 (AEDT)<a class="headerlink" href="#the-lane-dispatches-2026-11-28-and-2026-11-29-aedt" title="Permanent link">&para;</a></h3>
+<p>Six of this phase's done-criteria are settled only by a real run of the
+<code>debian-13-slim-tier</code> lane, which runs neither on a pull request nor in
+the merge queue (finding 6), so they wait on a <code>workflow_dispatch</code> of
+<code>scheduled-tests.yml</code>. Two have now been dispatched and <strong>none of the
+six is met</strong>. Neither failure is in this phase's code, but they fail for
+different reasons and the second is the one that matters.</p>
+<ul>
+<li>
+<p><strong>Run <code>46115316781</code></strong>, 2026-11-28 06:09 UTC, head <code>7cb1f24ec4</code>. The
+  lane reached <em>Stand up an identity provider</em> -- step 9b's own step --
+  and failed inside it at <code>sudo: docker: command not found</code>. That is
+  this phase's code: Debian split the client out of <code>docker.io</code> at
+  26.1.4 and <code>tools/ci-idp-keycloak.sh</code> installs with
+  <code>--no-install-recommends</code>, which this phase's Results had already
+  flagged as untested in anger because a development host always has a
+  client. Fixed as <code>d483e3bce8</code> (#5118), which also adds a seam test
+  asserting the package list.</p>
+</li>
+<li>
+<p><strong>Run <code>46247053568</code></strong>, 2026-11-29 09:22 UTC, head <code>689d1f6d01</code>, which
+  carries that fix. The lane failed <strong>two steps earlier</strong>, at <em>Build the
+  smoke cluster</em>, so <em>Stand up an identity provider</em> was skipped and the
+  fix is still unproven. The cause is under-cloud capacity and not this
+  phase: the slim-tier topology's own instance -- 6 vCPU and 12,288 MiB,
+  the memory finding 3 chose this lane for -- was refused nine times
+  over 555 seconds with
+  <code>507 No nodes remaining at scheduling stage sufficient_idle_memory</code>
+  against <code>sfcbr</code>, and the module gave up when the next replay would
+  have exceeded its 600-second capacity budget. The other three
+  smoke-test lanes in the same run passed, and <code>debian-13-slim-tier</code> is
+  the largest of them. Two lanes were skipped, and a fifth job, <em>Node
+  lifecycle</em>, failed separately at <em>Check logs</em> against an unreachable
+  <code>sf-absent</code> -- its own lane's business and not diagnosed here.</p>
+</li>
+<li>
+<p><strong>Run <code>46299313262</code></strong>, dispatched 2026-11-29 19:09 UTC on
+  <code>45132e42df</code>, which is the first dispatch to reach the provider's own
+  step. <em>Build the smoke cluster</em> succeeded, so the capacity refusal
+  which killed the previous run is intermittent rather than structural.
+  <em>Stand up an identity provider</em> <strong>succeeded</strong>, which proves #5118's
+  fix. The lane then failed in <em>Run functional tests</em> with exactly one
+  failure out of 188 tests: 184 passed, 3 skipped for reasons unrelated
+  to this phase, and
+  <code>test_a_login_is_verified_against_the_client_id_not_the_api_url</code>
+  failed in its own setup. <code>_issuer_body()</code> builds one body for both the
+  create and the repoint, and <code>PUT /auth/issuers/&lt;name&gt;</code> takes the name
+  from the path, so the body's <code>name</code> is undeclared and refused with a</p>
+</li>
+<li>That is a defect in this phase's test rather than in the product,
+  filed as #5152.</li>
+</ul>
+<p>Seven of the eight <code>test_oidc_login</code> tests passed, which is what
+  settles four of the six criteria above: the issuer round-trips,
+  discovery fills every login endpoint from the real document, the login
+  metadata offers the issuer, a group-bound rule mints a working scoped
+  key, an identity matching no rule is refused, the key metadata reports
+  its grant, and the client's device login caches the key the cluster
+  minted and discards it on logout. The group-bound rule passing is
+  phase 8's walkthrough working end to end against a real Keycloak,
+  which phase 10's cross-phase step had concluded from reading alone.</p>
+<p>So the lane that has room for a provider beside the suite is also the
+hardest of the weekly lanes to place -- which finding 3 did not
+consider, and which run <code>46299313262</code> then showed to be intermittent by
+placing successfully. Two criteria remain open: the in-CI fail-versus-
+skip demonstration, which needs a run with the descriptor removed, and
+the audience contract, which needs #5152 fixed before its test can
+reach an assertion.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Authentik in CI</strong>, once a lane has the memory for a second provider.
@@ -15844,10 +15923,32 @@ would be asserting about a deployment nobody described.</p>
   <code>test_ci_oidc_login_guard.py</code> is written to fail when the provider's
   lane is moved into the merge queue, so that decision has to be made on
   purpose.</li>
-<li><strong><code>sf-client</code> cannot trust a private certificate authority for the
+<li>
+<p><strong>The slim-tier lane cannot reliably place its own under-cloud
+  instance.</strong> Finding 3 chose this lane because its primary has 12,288
+  MiB rather than 4,096, and that same size is what <code>sfcbr</code> refused nine
+  times in run <code>46247053568</code> at stage <code>sufficient_idle_memory</code>. Until
+  that is addressed the provider's coverage can be dispatched but not
+  depended on, and this phase's six lane-settled criteria stay open. Not
+  this phase's code and not fixable here: it is under-cloud capacity.
+  Filed as #5138 on 2026-11-30, which records that this is the signature
+  of the closed #4529 and that neither of that issue's two routed
+  destinations fits a dispatched run with no queue in play. A third
+  dispatch, run <code>46299313262</code>, was sent at 2026-11-29 19:09 UTC on
+  <code>45132e42df</code>; whatever it reports belongs on #5138 and on this item,
+  not in the audit phase that happens to be running. <strong>That run has now
+  reported</strong>: it placed the under-cloud instance without difficulty and
+  reached the provider step, so the refusal is intermittent rather than
+  a standing inability. #5138 stands, because an intermittent failure
+  that costs a weekly lane its whole run is still worth fixing, and the
+  lane's own headroom is now measured at under four minutes.</p>
+</li>
+<li>
+<p><strong><code>sf-client</code> cannot trust a private certificate authority for the
   provider.</strong> The client-driven test works around it with
   <code>REQUESTS_CA_BUNDLE</code> and says so in place. Filed as
-  <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/client-python/issues/461" title="GitHub Issue: shakenfist/client-python #461">client-python#461</a>.</li>
+  <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/client-python/issues/461" title="GitHub Issue: shakenfist/client-python #461">client-python#461</a>.</p>
+</li>
 </ul>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <ul>
