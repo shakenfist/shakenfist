@@ -280,8 +280,13 @@ hunting for a holder who is not the problem.
 What to do about one, in the order which usually works:
 
 - **Find the holds** on the nodes concerned. `GET /admin/resources` reports
-  each node's `cpu_held`, `ram_held_mb` and `disk_held_gb`, and the claim's holds
-  listing says whose they are.
+  each node's `cpu_held`, `ram_held_mb` and `disk_held_gb`, which is what tells
+  you a node carries booked room at all. Finding *whose* it is takes two steps,
+  because there is no read from a node to the bookings on it: list the
+  cluster's claims with `GET /admin/claims`, then read each claim's
+  `GET /auth/namespaces/<namespace>/claims/<claim>/holds` and match on
+  `node_uuid`. On a cluster with many claims that is laborious, and a
+  node-scoped hold read is future work rather than a route you have missed.
 - **Ask the holder to spend or release** them, or release them yourself with
   `DELETE` on the hold.
 - **Add capacity**, or create the instance in the namespace which holds the room,

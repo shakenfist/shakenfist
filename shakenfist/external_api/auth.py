@@ -2609,11 +2609,16 @@ class AuthNamespaceClaimEventsEndpoint(api_base.Resource):
 # off a namespace.
 
 # ``displaced_from`` is published here and not only on the admin
-# resources summary, because the holder is the party that has to act on
-# a displacement -- the server never re-books one -- and the summary is
-# admin scoped, so a holder reading only its own claim would otherwise
-# see a booking which is owed and unplaced with no way to tell what
-# unplaced it. It is empty on a booking which is on a node.
+# resources summary because the two reads answer different questions,
+# not because they have different audiences: both are admin-only, as
+# the paragraph above says, so there is no holder who can read one and
+# not the other. The summary is cluster-wide and is what an operator
+# triaging a node departure reads -- how much was displaced, and from
+# where. This listing is one claim's, and re-booking is decided one
+# claim at a time: the server never re-books a displaced hold, so
+# whoever acts on it has to know which node owed the room before they
+# can judge where to ask for it again. It is empty on a booking which
+# is on a node.
 hold_example = """{
     "uuid": "9c4b6e51-7a3e-4a52-9b2a-2d1f4c7e8a90",
     "claim_uuid": "0b2b4f76-0a1b-4d0f-8b3f-6f1a2c4d5e6f",

@@ -824,6 +824,98 @@ class HoldConsumptionLiveTestCase(_LiveHoldFixture):
                         f'{result["error"]} {result["refused_reason"]}')
         return result['holds'][0]['uuid']
 
+    def test_a_booking_cannot_be_spent_past_its_claims_own_ceiling(self):
+        # The claim stage is blind to holds by design: it guards used_*
+        # + request <= limit_* with no hold term, and it is not gated on
+        # whether the create consumes one. The booking guard is the
+        # other way round -- SUM(holds) + requested <= limit, ignoring
+        # used_* -- so both halves are reachable at once, and a claim
+        # whose aggregate is already spent by other instances books
+        # successfully and then cannot spend what it booked. That is the
+        # non-promise documented under "What a hold promises, and what
+        # it does not" in docs/operator_guide/scheduler.md.
+        #
+        # Live, because this is a property of the server re-evaluating a
+        # guarded UPDATE's WHERE. The unit tier's
+        # ConsumingDenialDetailTestCase forces the claim update's
+        # rowcount to 0 to test what a refusal publishes, so it cannot
+        # say whether the guard binds for a consuming create at all --
+        # which is how mutation 32 (the claim guard dropped when
+        # consuming) survived both tiers until this test existed.
+        node = self._add_node()
+        claim = self._create_claim(limit_cpus=4, limit_memory_mb=4096,
+                                   limit_disk_gb=40)
+        hold = self._book_one(node=node, claim=claim, cpus=4,
+                              memory_mb=4096, disk_gb=40)
+
+        # An ordinary unheld create spends the claim's whole aggregate.
+        # It fits on the node beside the booking (used + held + request
+        # is 8 of 16 vCPUs), so nothing here is a node refusal.
+        spender = self._add_instance(cpus=4, memory_mb=4096, disk_gb=40)
+        first = self._admit(node, spender, cpus=4, memory_mb=4096,
+                            disk_gb=40)
+        self.assertTrue(first['admitted'],
+                        f'{first["error"]} {first["failing_stage"]}')
+
+        # And now the holder cannot use the room it booked.
+        holder = self._add_instance(cpus=4, memory_mb=4096, disk_gb=40)
+        result = self._admit(node, holder, hold=hold, cpus=4,
+                             memory_mb=4096, disk_gb=40)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('claim', result['failing_stage'])
+        # The refusal rolls back whole: the booking is still unconsumed
+        # and the room it reserved is still charged to the node, which
+        # is what makes this a 403 the holder can act on rather than a
+        # booking quietly lost.
+        self.assertIsNone(self._hold_row(hold).instance_uuid)
+        self.assertEqual((4, 4096, 40), self._held(node))
+
+    def test_a_booking_is_taken_however_the_reference_is_spelled(self):
+        # The real take parses the reference before the transaction
+        # opens -- hold_key = UUID(hold_uuid) -- so the server answers a
+        # reference in any spelling uuid.UUID() accepts, which is
+        # exactly the breadth the hold parameter's declared uuid format
+        # publishes. Asserted against a real server because this is the
+        # side the mock double has to mirror and did not: an uppercase
+        # reference resolved for the handler and was then refused by the
+        # double's take, which the handler read as a lost race (review
+        # round two, item 1). With the double fixed, this is what says
+        # the double is now mirroring the truth rather than a shared
+        # mistake.
+        node = self._add_node(limit_cpus=64, limit_memory_mb=65536,
+                              limit_disk_gb=800)
+        claim = self._create_claim(limit_cpus=64, limit_memory_mb=65536,
+                                   limit_disk_gb=800)
+        spellings = (
+            ('uppercase', str.upper),
+            ('undashed', lambda u: u.replace('-', '')),
+            ('braced', lambda u: '{%s}' % u),
+            ('urn', lambda u: 'urn:uuid:%s' % u),
+        )
+
+        for label, spell in spellings:
+            with self.subTest(spelling=label):
+                hold = self._book_one(node=node, claim=claim)
+                instance = self._add_instance()
+                named = spell(hold)
+                # Guards the test: a spelling which came out canonical
+                # would pass whatever the statement did.
+                self.assertNotEqual(hold, named)
+
+                before = self._charge(node)
+                result = self._admit(node, instance, hold=named)
+
+                self.assertTrue(
+                    result['admitted'],
+                    f'{result["error"]} {result["failing_stage"]}')
+                # The row the caller named is the row that was taken,
+                # and the arithmetic is the ordinary consuming one.
+                self.assertEqual(
+                    str(instance),
+                    str(self._hold_row(hold).instance_uuid))
+                self.assertEqual(before, self._charge(node))
+
     def test_used_plus_held_is_unchanged_by_a_consumption(self):
         # The identity the whole feature turns on, with a hold strictly
         # larger than the instance on every dimension -- the case the

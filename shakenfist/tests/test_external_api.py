@@ -1985,6 +1985,105 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
             0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
         self.assertEqual('', self._hold(other)['instance_uuid'])
 
+    def test_a_booking_named_in_another_spelling_is_still_found(self):
+        # The ``hold`` parameter is declared with the uuid format, which
+        # takes every spelling uuid.UUID() takes and hands the handler
+        # the caller's own, because that layer is check-only (D14). The
+        # rows carry str(uuid4()), so a raw string comparison answered
+        # 404 for a booking which exists and is consumable -- while
+        # DELETE of the very same reference worked, since the delete
+        # path normalises below this layer. Every other test in this
+        # class spells a reference exactly as the server answered with
+        # it, which is why none of them could see it (review round two,
+        # item 1).
+        self._roomy(self.NODE_A)
+        spellings = {
+            'uppercase': str.upper,
+            'undashed': lambda u: u.replace('-', ''),
+            'braced': lambda u: '{%s}' % u,
+            'urn': lambda u: 'urn:uuid:%s' % u,
+        }
+
+        for label, spell in spellings.items():
+            with self.subTest(spelling=label):
+                hold = self._book(self.NODE_A)
+                named = spell(hold)
+                # Guards the test itself: a spelling which came out
+                # canonical would pass whatever the handler did.
+                self.assertNotEqual(hold, named)
+
+                with self._candidates(self.NODE_A):
+                    resp = self._post('spelled-%s' % label, hold=named)
+
+                self.assertEqual(200, resp.status_code, resp.get_json())
+                # Resolved, pinned to the booking's node, and the row
+                # the caller named is the row that was consumed.
+                self.assertEqual(self.NODE_A, resp.get_json()['node'])
+                self.assertEqual(
+                    resp.get_json()['uuid'],
+                    self._hold(hold)['instance_uuid'])
+
+    def test_a_reference_which_is_not_a_uuid_at_all_is_not_found(self):
+        # Pinned at 'warn' because the format refuses this string when
+        # validation is enforced: this is the answer once an operator
+        # has rolled API_VALIDATION_MODE back, which is the whole reason
+        # a handler may not rest on a check-only layer. Parsing the
+        # reference is what makes it the undisclosing 404 the three
+        # other resolution failures get, rather than the 500 an
+        # unhandled ValueError would be.
+        self.set_validation_mode('warn')
+        self._roomy(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('not-even-a-uuid', hold='definitely-not')
+
+        self.assertEqual(404, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'namespace claim hold not found', resp.get_json()['error'])
+        self.assertFalse(new.called)
+
+    def test_a_booking_cannot_be_spent_past_its_claims_own_ceiling(self):
+        # A hold is room on a node, not room inside the claim's
+        # aggregate, and the two guards are written to different terms:
+        # booking is SUM(holds) + requested <= limit and ignores used_*,
+        # while the create which consumes the booking is charged used_*
+        # + request <= limit like any other create. Both halves are
+        # reachable at once, so a claim whose aggregate is already spent
+        # books successfully and then cannot spend what it booked.
+        #
+        # The holder-visible end of that is what this asserts; the
+        # database tier's half is ConsumingDenialDetailTestCase. It is
+        # the non-promise documented under "What a hold promises, and
+        # what it does not" in docs/operator_guide/scheduler.md, and the
+        # test is here so the behaviour is pinned where it is described.
+        self.mock_mariadb.set_namespace_claim(
+            'system', claim_uuid=self.CLAIM, limit_cpus=1,
+            limit_memory_mb=65536, limit_disk_gb=500, used_cpus=1)
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A):
+                resp = self._post('claim-already-spent', hold=hold)
+
+        self.assertEqual(403, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_claim', body['stage'])
+        self.assertIs(False, body['transient'])
+        # The refusal says nothing about the booking, because the claim
+        # stage is not where a hold is considered -- which is exactly
+        # why the operator guide has to say this happens.
+        self.assertNotIn(hold, json.dumps(body))
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_claim')
+        # And the room stays booked on the node: the refusal consumed
+        # nothing and released nothing.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+        self.assertEqual(
+            1, self.mock_mariadb.node_capacity[self.NODE_A]['held_cpus'])
+
     def test_a_hold_taken_between_the_guard_and_the_admission_is_a_409(self):
         # The race the guard above cannot close: the booking was there
         # when the reference was resolved and gone when the transaction

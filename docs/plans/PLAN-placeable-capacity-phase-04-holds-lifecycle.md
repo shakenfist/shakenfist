@@ -1921,3 +1921,143 @@ whether the term is there or not -- confirmed by a clean unit *and*
 live run under the mutation. The term is a statement of intent for the
 next reader, not behaviour, which is the same conclusion mutations 3
 and 5 reached about two other lines and the same reason to keep them.
+
+### Review round two
+
+Ten items: 2 fix, 2 document, 4 consider, 2 informational, against
+round one's 3 fix / 1 document / 6 consider. Both fixes and both
+document items were taken, two of the four considers were taken and two
+declined. The diff this round is about a third of round one's and adds
+no proto field and no RPC, which is the shape a converging round should
+have.
+
+**Item 1 (fix) was a real defect, and it had a second instance the
+review did not find.** The `hold` body parameter is declared with the
+`uuid` format, which accepts every spelling `uuid.UUID()` accepts and
+hands the handler the caller's own, because that layer is check-only
+(D14). `active_claim_hold()` then compared that string against a row
+spelled `str(uuid4())`, so `POST /instances` answered 404 for a booking
+which exists and is consumable, while `DELETE .../holds/<ref>` took the
+same reference happily -- it checks with `valid_uuid4()` and the
+database layer normalises below it. Two surfaces disagreeing about one
+reference.
+
+Sweeping the class rather than the instance is what found the rest of
+it. Every uuid comparison this phase added was checked: the SQL
+predicates all wrap in `UUID()`, the object layer normalises through
+`_as_uuid()` (so `claim_ref` on all seven claim routes is fine, via
+`NamespaceClaim._db_get()`'s `str(_as_uuid(...))`), and
+`active_claim_hold()` was the single Python-side string comparison. But
+the sweep had to go further than the real code, because **the mock
+double keyed its hold dictionaries on the caller's spelling in two
+places** where the real layer parses -- the guarded take
+(`UUID(hold_uuid)`) and the per-claim read a release filters through
+(`[UUID(u) for u in hold_uuids]`). With only `active_claim_hold()`
+fixed, the new handler test still failed: the reference resolved and
+the double then refused the take, which the handler read as a lost race
+and answered 409 `consumed`. The double now normalises through one
+`_hold_key()` helper that says why, which is the derivable fix rather
+than two more ad-hoc `str(UUID(...))` calls.
+
+**Item 4 (consider) was taken because checking its premise made it
+worse than the review said.** The review's case was that eventing after
+the commit can leave `SCHEDULER_CAPACITY_LAST_SUCCESS` stale and emit
+no completion line, which alerting reads as a broken reconciler. True,
+and `_event_relocated_holds()`'s own docstring already said failing the
+task "would cost the pass's metrics and log line as well" -- it guarded
+the claim-has-gone case and not `DatabaseUnavailable`, so it was an
+incomplete implementation of its own stated intent. What the review did
+not say is what reading `_run_due_scheduled_jobs()` shows: an exception
+out of a scheduled job **ends the whole maintenance batch**, skipping
+every job sorted after it and leaving the raising job due for the next
+60-second cycle. So an unwritten event would have cost the reaper and
+every other maintenance job its turn. Both halves are addressed -- the
+success signal moved to sit with the commit, and the eventing guarded
+in its own right -- and the mutation record below says which of the two
+is load-bearing today.
+
+**Item 8 (consider) was taken with a better answer than the one
+suggested.** The review proposed documenting that finding a hold's
+holder means enumerating every namespace, then its claims, then their
+holds. `GET /admin/claims` already lists every claim in the cluster, so
+the walk is two steps rather than three; the guide now names that walk
+and says plainly that no node-scoped hold read exists, rather than
+leaving advice that reads as a one-step lookup.
+
+**Items 5 and 6 were declined, both for the same underlying reason:
+each is an additive change through the proto, the servicer and the
+double, and round one is the evidence for what that costs.** Item 5
+would cap `displaced_holds` in the resources summary; it changes a
+published field's contract, and bounding list-shaped
+`DatabaseService` replies is the entire subject of a registered master
+plan (`PLAN-grpc-bounded-replies.md`), where the cap should be designed
+once rather than invented for one field in a review round. Item 6 would
+push `active_claim_hold()`'s lookup into SQL; `GetNamespaceClaimHoldsRequest`
+carries only `claim_uuid`, so it needs a new proto field plus both tier
+implementations, the servicer and the double -- the same shape of
+change that took round one to ~900 insertions -- for a cost that falls
+only on namespaces which name a hold, and for correctness that is
+already delivered by item 1's fix at the layer where the comparison
+actually was. The review itself notes correctness is unaffected.
+
+Items 9 and 10 are informational and need nothing: both record that
+phase 5 owns the refusal contract which would settle them.
+
+### Review round two: mutations 25 to 32
+
+Eight more, carrying the sweep to 32, applied the same way as before
+with the same driver in `<scratchpad>/mutants/`. Seven killed; the
+eighth is not a mutation. One of the eight survived its first run and
+is the reason this round has a test the review did not ask for.
+
+| # | What is broken | Result | Killed by |
+|---|---|---|---|
+| 25 | `active_claim_hold()` compares spellings, not uuids (the defect) | killed (unit) | `test_a_booking_named_in_another_spelling_is_still_found` |
+| 26 | A reference which is not a uuid is left to raise | killed (unit) | `test_a_reference_which_is_not_a_uuid_at_all_is_not_found` |
+| 27 | The double's guarded take keys on the caller's spelling | killed (unit) | `test_a_booking_named_in_another_spelling_is_still_found` |
+| 28 | The double's per-claim read does the same, which a release filters through | killed (unit) | `test_a_hold_is_released_however_its_reference_is_spelled` |
+| 29 | The post-commit eventing is left unguarded | killed (unit) | `test_a_committed_pass_survives_eventing_it_cannot_write` |
+| 30 | The success gauge moved back below the eventing | **not a mutation** | -- |
+| 31 | The double skips the claim guard for a consuming create | killed (unit) | `test_a_booking_cannot_be_spent_past_its_claims_own_ceiling` |
+| 32 | The real transaction skips the claim guard for a consuming create | killed (**live only**) | `test_a_booking_cannot_be_spent_past_its_claims_own_ceiling` (live) |
+
+**Mutation 32 survived both tiers on its first run, and that was a real
+finding.** Item 2 asked for the aggregate-ceiling non-promise to be
+documented, and suggested an end-to-end test for the 403; the review
+also stated that the database tier's half is covered by
+`ConsumingDenialDetailTestCase`'s
+`test_a_claim_denial_is_unaffected_by_the_hold`. It does not, and the
+mutation is what showed it: that test *forces* the claim update's
+rowcount to 0 in order to exercise what a refusal publishes, so
+dropping the guard's WHERE
+terms for a consuming create changes nothing it can observe. Writing
+the promise into the operator guide without pinning it at the tier that
+keeps it would have been documenting an assumption. The live test added
+for it is killed by nothing else, because whether a guarded UPDATE's
+WHERE binds is a property only a real server has.
+
+**Mutation 30 is the fourth non-mutation in the sweep**, and it is
+recorded as one rather than as a finding. Item 4 was addressed two
+ways: the success gauge and completion line moved above the eventing,
+and the eventing guarded in its own right. With the guard in place
+(mutation 29) the exception is swallowed, so moving the gauge back
+below the eventing leaves the gauge set and the line emitted either
+way, and nothing observable depends on the order -- confirmed by a
+clean unit *and* live run under the mutation. The guard is what the
+test pins; the ordering is kept because it says where a pass's success
+signal belongs and is what stops a *future* unguarded write in that
+block costing the signal. Stating which of the two is load-bearing is
+the point of recording it.
+
+**The driver itself had to be fixed mid-sweep, which is worth
+recording.** Mutation 25's first run reported `unit exit 1` with no
+failing test named, because `run.py` scraped `FAIL: ` lines out of the
+log and stestr prints no `FAIL:` detail block for a failure raised
+inside `subTest()` -- which every new spelling test uses. An empty
+attribution reads exactly like a surviving mutation to anyone skimming
+the sweep log. `failures()` now asks `stestr failing --list`, which
+reports the last run's failures from the repository rather than from
+the text, and falls back to the scrape only if stestr cannot answer.
+Round one's lesson was that a mutation sweep is also a test of the
+tests; this one is that it is a test of the sweep.
+

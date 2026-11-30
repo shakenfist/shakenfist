@@ -778,7 +778,30 @@ def active_claim_hold(
     when the database cannot be reached, and that propagates for their
     own reason: a booking reported absent because the database was
     briefly unwell is a holder's room handed to the next create along.
+
+    The reference is parsed rather than compared as a string, because
+    the two sides are not in the same spelling. The ``uuid`` format the
+    parameter is declared with accepts every spelling uuid.UUID()
+    does -- undashed, braced, urn:uuid: and uppercase -- and returns
+    the caller's own, since that layer is check-only (D14). The rows
+    carry str(uuid4()). Comparing those directly answered a 404 for a
+    booking that exists, while DELETE of the same reference worked,
+    because the delete path normalises below this layer. Everything
+    else in this phase compares uuids as UUIDs -- _as_uuid() on the
+    object layer, UUID() in every SQL predicate -- and this is the one
+    place that did not.
+
+    A reference which is not a uuid at all resolves to None rather than
+    raising, for the same reason the three resolution failures above
+    share an answer, and because API_VALIDATION_MODE can be set to
+    warn or off: the format refuses that string today but is the
+    operator's to turn off, so the handler cannot rest on it.
     """
+    try:
+        key = _as_uuid(hold_uuid)
+    except ValueError:
+        return None
+
     now = time.time()
     active = sorted(
         (row for row in mariadb.get_namespace_claims(
@@ -789,6 +812,6 @@ def active_claim_hold(
         return None
 
     for hold in mariadb.get_namespace_claim_holds(active[0]['uuid']):
-        if hold['uuid'] == hold_uuid:
+        if _as_uuid(hold['uuid']) == key:
             return hold
     return None

@@ -2160,7 +2160,8 @@ def reconcile_scheduler_capacity() -> None:
     The one thing it writes that is not a counter is a claim's event
     history, for the bookings the pass moved: sf-database reports those
     and emits no events, so this is where a holder's record of them is
-    made.
+    made. That writing is best effort and happens after the pass has
+    been counted, for the reasons set out where it is done.
     """
     SCHEDULER_CAPACITY_PASSES.inc()
 
@@ -2251,10 +2252,6 @@ def reconcile_scheduler_capacity() -> None:
     displaced_holds = reply.get('displaced_holds') or []
     SCHEDULER_CAPACITY_HOLDS_REPLACED.inc(len(replaced_holds))
     SCHEDULER_CAPACITY_HOLDS_DISPLACED.inc(len(displaced_holds))
-    if replaced_holds:
-        _event_relocated_holds(
-            'shape holds re-placed because their node left service',
-            replaced_holds)
     if displaced_holds:
         # Named individually as well, because this is the outcome an
         # operator or a holder has to act on: the server never re-books
@@ -2270,9 +2267,6 @@ def reconcile_scheduler_capacity() -> None:
                 'memory_mb': hold['memory_mb'],
                 'disk_gb': hold['disk_gb'],
             }).warning('Shape hold displaced: no node had room for it')
-        _event_relocated_holds(
-            'shape holds displaced because their node left service and no '
-            'node had room for them', displaced_holds)
 
     # Nodes this pass found committed past a limit. Read with a default
     # for the same reason the two hold lists are: an sf-database that
@@ -2280,8 +2274,6 @@ def reconcile_scheduler_capacity() -> None:
     # pass.
     overbooked_nodes = reply.get('overbooked_nodes') or []
     SCHEDULER_CAPACITY_NODES_OVERBOOKED.inc(len(overbooked_nodes))
-    if overbooked_nodes:
-        _event_overbooked_nodes(overbooked_nodes)
 
     SCHEDULER_CAPACITY_LAST_SUCCESS.set(time.time())
 
@@ -2297,3 +2289,38 @@ def reconcile_scheduler_capacity() -> None:
         'nodes_overbooked': len(overbooked_nodes),
         'duration': duration
     }).info('Scheduler capacity reconcile pass complete')
+
+    # The event history for what this pass did, written after the pass
+    # has been counted and declared complete, and guarded in its own
+    # right. Both of these read objects and write events, so unlike
+    # everything else between the reply and the success gauge -- which
+    # is metric setting and logging -- they can raise when the database
+    # has gone away since the pass committed.
+    #
+    # Two things turn on that. The pass has already committed, so the
+    # counters are corrected and the bookings moved whatever happens
+    # here; letting it raise would leave SCHEDULER_CAPACITY_LAST_SUCCESS
+    # stale and emit no completion line, which is exactly what alerting
+    # reads as a reconciler that has stopped working. And an exception
+    # escaping a scheduled job ends the whole maintenance batch
+    # (_run_due_scheduled_jobs(): a job that raises skips the rest of
+    # the batch and stays due), so an unwritten event would also cost
+    # every job sorted after this one its turn. A lost event history is
+    # worth neither. _event_relocated_holds() already says as much
+    # about a claim which has gone; this is the same judgement extended
+    # to the database being unreachable rather than the object being
+    # absent.
+    try:
+        if replaced_holds:
+            _event_relocated_holds(
+                'shape holds re-placed because their node left service',
+                replaced_holds)
+        if displaced_holds:
+            _event_relocated_holds(
+                'shape holds displaced because their node left service and '
+                'no node had room for them', displaced_holds)
+        if overbooked_nodes:
+            _event_overbooked_nodes(overbooked_nodes)
+    except Exception as e:
+        util_exceptions.ignore_exception(
+            'scheduler capacity reconcile eventing', e)

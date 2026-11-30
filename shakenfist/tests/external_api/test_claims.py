@@ -1262,6 +1262,42 @@ class ClaimHoldReleaseTestCase(ClaimHoldsTestCase):
         self.assertEqual(200, self._release(hold['uuid']).status_code)
         self.assertEqual((0, 0, 0), self._held(hold['node_uuid']))
 
+    def test_a_hold_is_released_however_its_reference_is_spelled(self):
+        # This surface has always taken a reference in any spelling
+        # uuid.UUID() accepts: the route checks it with valid_uuid4()
+        # and the database layer normalises below that. It is asserted
+        # now because POST /instances did not -- it compared the
+        # caller's spelling against the row as a string, so the two
+        # surfaces disagreed about one reference (review round two,
+        # item 1) -- and because the double has to normalise wherever
+        # the real layer does, or a caller-side test cannot tell a
+        # reference the server would take from one it would refuse.
+        booked = self._booked([{'cpus': 1, 'memory': 1024, 'disk': 5}] * 4)
+        spellings = (
+            ('uppercase', str.upper),
+            ('undashed', lambda u: u.replace('-', '')),
+            ('braced', lambda u: '{%s}' % u),
+            ('urn', lambda u: 'urn:uuid:%s' % u),
+        )
+
+        for hold, (label, spell) in zip(booked, spellings):
+            with self.subTest(spelling=label):
+                named = spell(hold['uuid'])
+                self.assertNotEqual(hold['uuid'], named)
+
+                resp = self._release(named)
+
+                self.assertEqual(200, resp.status_code,
+                                 resp.get_data(as_text=True))
+                # The row that came back is the row named, canonically
+                # spelled: the reference was resolved, not echoed.
+                self.assertEqual(hold, resp.get_json())
+
+        # All four gone, and the room they held given back.
+        self.assertEqual([], self._list().get_json())
+        self.assertEqual(
+            (0, 0, 0), self._held(booked[0]['node_uuid']))
+
     def test_releasing_the_same_hold_twice_is_a_not_found(self):
         hold = self._booked([{'cpus': 1, 'memory': 1024}])[0]
         self.assertEqual(200, self._release(hold['uuid']).status_code)

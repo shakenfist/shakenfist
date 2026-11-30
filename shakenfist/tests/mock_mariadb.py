@@ -56,6 +56,26 @@ from shakenfist.schema.object_types import ObjectType
 from shakenfist.schema.relationship_types import RelationshipType
 
 
+def _hold_key(value):
+    """One hold uuid in the spelling the hold rows are keyed by.
+
+    Every hold uuid the real database layer is handed crosses into a
+    UUID at the boundary -- ``UUID(hold_uuid)`` before the guarded take,
+    ``[UUID(u) for u in hold_uuids]`` before a release -- so the server
+    answers a reference in any spelling uuid.UUID() accepts. This
+    double keys its rows by ``str(uuid4())`` and so has to normalise in
+    the same places, or it refuses references the real statement takes
+    and every caller-side test inherits the difference. That is not
+    hypothetical: an uppercase reference resolved for the handler and
+    was then refused by this double's take, which read as a lost race
+    (review round two, item 1).
+
+    Raises ValueError on a string which is not a uuid, which is what
+    UUID() does to the real layer.
+    """
+    return str(UUID(str(value)))
+
+
 class MockMariaDB():
     """Mock the MariaDB store with simple dictionaries
 
@@ -3271,7 +3291,8 @@ class MockMariaDB():
         claim, so a uuid belonging to another claim reads as absent
         rather than as a hold this caller may release.
         """
-        wanted = None if hold_uuids is None else {str(u) for u in hold_uuids}
+        wanted = (None if hold_uuids is None
+                  else {_hold_key(u) for u in hold_uuids})
         rows = [row for row in self.namespace_claim_holds.values()
                 if row['claim_uuid'] == str(claim_uuid)
                 and (wanted is None or row['uuid'] in wanted)]
@@ -3810,7 +3831,7 @@ class MockMariaDB():
         hold = None
         if consuming:
             hold_claim = self._claim_for_namespace(namespace)
-            hold = self.namespace_claim_holds.get(str(hold_uuid))
+            hold = self.namespace_claim_holds.get(_hold_key(hold_uuid))
             if (hold is None or hold_claim is None
                     or hold['claim_uuid'] != hold_claim['uuid']
                     or hold['instance_uuid']

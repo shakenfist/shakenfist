@@ -914,7 +914,11 @@ somewhere in the cluster. A **hold** is narrower. It is room for one shape
 (vCPUs, memory and disk) booked on one named node, inside a claim's limits, so
 that a later create of that shape has somewhere to go which no other placement
 can take first. A claim with holds still answers to its aggregate limits as
-described above; the holds are slots carved out of it.
+described above, and a booking does not spend any of them: the aggregate
+counts the instances the namespace has placed, and a hold is room on a node
+waiting for one. The two ceilings are checked separately and a create
+consuming a hold is still charged against both -- see *What a hold promises,
+and what it does not* below, which is where that bites.
 
 A client learns that a cluster has holds from the `claim-shape-holds`
 capability. It covers all of this section: the holds routes, the `hold`
@@ -1006,6 +1010,16 @@ it does will be surprised at the worst moment:
 - **It is not affinity.** A hold carries none. The affinity a create is
   filtered against is the create's own, applied to the create's own candidate
   list, so a hold on a node the create's affinity excludes is simply not used.
+- **It is not room inside the claim's own aggregate limits.** A hold books
+  room on a node; it reserves nothing against the claim's vCPU, memory and
+  disk ceilings, and those are charged by the create that consumes it just as
+  they are by any other create. So a claim whose aggregate is already spent by
+  other instances cannot consume its own bookings: the create is refused at
+  the claim stage with **403** and a `capacity_claim` stage, saying nothing
+  about the hold, which still sits on its node booked and unconsumed. A holder
+  that books shapes it means to create has to leave aggregate room for those
+  creates as well: the full shape of each, because consuming a booking charges
+  the claim exactly what an unheld create of the same size would.
 - **It is not re-booked for you.** The server never re-books a displaced hold.
   The holder does (see below).
 - **It does not outlive its claim**, and it does not end when an instance is

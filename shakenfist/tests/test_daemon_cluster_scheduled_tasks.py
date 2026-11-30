@@ -3976,6 +3976,61 @@ class ReconcileRelocatedHoldsTestCase(base.ShakenFistTestCase):
         self.assertEqual(0, fields['holds_displaced'])
         self.assertEqual(0, fields['nodes_overbooked'])
 
+    def test_a_committed_pass_survives_eventing_it_cannot_write(self):
+        # The pass has committed by the time the eventing runs --
+        # counters corrected, bookings moved -- so an event write which
+        # cannot reach the database has to cost the pass nothing. Two
+        # things turn on that, and neither is the event history itself.
+        #
+        # A stale last-success gauge and no completion line is what
+        # alerting reads as a reconciler that has stopped working, and
+        # this would be the one pass where it had just done the most
+        # work. And an exception out of a scheduled job ends the whole
+        # maintenance batch -- _run_due_scheduled_jobs() in the cluster
+        # daemon skips the rest of the batch and leaves the raising job
+        # due -- so an unwritten event would cost every job sorted after
+        # this one its turn as well.
+        st.SCHEDULER_CAPACITY_LAST_SUCCESS.set(0)
+        failures_before = _sample(
+            'scheduler_capacity_reconcile_failures_total') or 0.0
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    replaced_holds=[_relocated_hold('h1', self.CLAIM_A)])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db',
+                side_effect=DatabaseUnavailable(
+                    'the database has gone')) as from_db, \
+                mock.patch.object(st, 'LOG') as mock_log:
+            # Raising out of here is the regression: there is no caller
+            # above this one which can retry a scheduled job.
+            st.reconcile_scheduler_capacity()
+
+        # The write was attempted rather than skipped, which is what
+        # makes the rest of this test about the guard and not about a
+        # pass which quietly did nothing.
+        self.assertEqual(1, from_db.call_count)
+
+        # Counted as the success it was.
+        self.assertGreater(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'), 0)
+        self.assertEqual(
+            failures_before,
+            _sample('scheduler_capacity_reconcile_failures_total') or 0.0)
+
+        # And the completion line is still emitted, carrying the pass's
+        # own figures: an operator reading the log sees a pass which
+        # re-placed one booking, which is what happened.
+        completions = [
+            call[0][0] for call in mock_log.with_fields.call_args_list
+            if 'holds_replaced' in call[0][0]]
+        self.assertEqual(1, len(completions))
+        self.assertEqual(1, completions[0]['holds_replaced'])
+
 
 class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
     """What the task does with the nodes a pass found over a limit.
