@@ -583,10 +583,12 @@ class AgentOperation(BaseOperation):
         event is the audit event text, because not every cascade is a
         failed dependency. A wait or a settle delay which outruns the
         operator's budget aborts an operation whose dependency has not
-        failed and may yet succeed, and an event claiming otherwise is
+        failed and may yet succeed, and a dependency which completed
+        with a command that exited non-zero did not fail either -- it
+        ran, and reported what it found. An event claiming otherwise is
         what an operator's alerting would key on. The stored
-        dependency_failure carries the dependency's live state either
-        way, so a client can always tell the two apart.
+        dependency_failure carries the dependency's live state, or its
+        sentinel, either way, so a client can always tell them apart.
         """
         if self.state.value in self.TERMINAL_STATES:
             add_event_multi(
@@ -630,6 +632,26 @@ class AgentOperation(BaseOperation):
             # row which delete() has already removed takes no update,
             # because the write is an UPDATE ... WHERE uuid and matches
             # nothing, so this cannot resurrect one.
+            #
+            # Taking the reason back unconditionally is safe because a
+            # cascade which lost to *another cascade* never arrives
+            # here, so there is no winner's reason to erase. Two
+            # independent mechanisms keep it away, and they buy
+            # different things. abort is in TERMINAL_STATES, so the
+            # guard above refuses a second cascade which reads the
+            # first's state before it writes anything, and there the
+            # first cascade's reason survives untouched. Were that
+            # guard itself raced -- both cascades reading queued before
+            # either wrote -- the loser has already replaced the reason
+            # with its own by the time it gets here, and
+            # _state_update() returns without raising when the state it
+            # is handed is the state already stored, so this arm is not
+            # entered and that replacement stands. The field then names
+            # the second dependency rather than the first, which is
+            # harmless because both are real unmet edges; what neither
+            # ordering can produce is the NULL this clear would write.
+            # Every state which does reach here carries a reason of its
+            # own that this field would contradict.
             attrs.dependency_failure = None
             mariadb.update_agent_operation_attributes(
                 attrs, fields=['dependency_failure'])

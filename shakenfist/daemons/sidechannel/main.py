@@ -2207,15 +2207,37 @@ class Monitor(daemon.Daemon):
         evidence that a command failed, and the depends_on walk acts
         irreversibly on this answer -- and one more besides, because an
         attribute row which is confirmed absent is not a failed read
-        either. Every live operation has one: _db_create() writes it in
-        the same call which creates the operation, and delete() drops it
-        and only then assigns the deleted state. So an absent row means
+        either. Every operation which has executed a command has one:
+        _db_create() writes it in the same call which creates the
+        operation, and delete() drops it and only then assigns the
+        deleted state. Neither half of that is absolute -- _db_create()
+        ignores the create's result, and _attributes() recreates an
+        absent row with empty results, which the all() below would read
+        as success -- but the state walk has already refused a
+        dependency which is not terminal, and an operation which
+        executed wrote results, so a row absent by the time it is read
+        here is one delete() swept. So an absent row means
         the dependency went away while this dependent was waiting on it,
         which is OUTCOME_MISSING and cascades at once, where a failed
         read is held and bounded like every other failed read here.
         Reporting the two as one sentenced a deleted dependency's
         dependent to the whole wait budget and then named the node's
         database connectivity as the reason.
+
+        The recreate escape hatch leaves one case this does not catch,
+        and the case is accepted rather than guarded. A concurrent
+        reader calling _attributes() after delete() dropped the row
+        puts an empty one back, so a walk holding a terminal state
+        cached before that delete reads results={} and answers
+        OUTCOME_SUCCEEDED where a read one moment earlier would have
+        answered OUTCOME_MISSING. An empty results set is a success by
+        the same rule the next paragraph gives a file transfer: this
+        code cannot tell a results set emptied by a recreate from one
+        an operation legitimately recorded nothing in, and
+        test_an_operation_with_no_results_satisfies_require_success
+        pins the lax reading deliberately. Guarding it would mean
+        teaching this read the difference, which is a schema question
+        and not a wording one.
 
         Only an execute command reports an exit code. A file transfer
         records a stat and a blob instead, and an operation which
@@ -2473,6 +2495,14 @@ class Monitor(daemon.Daemon):
                     # once rather than held, because the same answer
                     # arrives from the walk's own missing arm above and a
                     # deleted dependency is never coming back.
+                    #
+                    # No event of its own, unlike the non-zero arm
+                    # below, and deliberately so: the walk's missing arm
+                    # audits the default text for the identical outcome,
+                    # and two spellings of one cascade would cost an
+                    # operator's alerting more than one loose phrase
+                    # does. The dependency_failure sentinel is what
+                    # distinguishes a swept dependency on the wire.
                     self._cascade_abort(agentop, dep, DEPENDENCY_MISSING)
                     return False, 'dependency is missing'
 
@@ -2623,9 +2653,12 @@ class Monitor(daemon.Daemon):
                        event=None):
         """Abort an operation because a depends_on edge cannot be met.
 
-        event overrides the audit event text, for the two cases which
-        are a give up rather than a failed dependency: a wait or a
-        settle delay which outran the operator's budget.
+        event overrides the audit event text, for the three cases
+        which are not a plain failed dependency. Two are a give up
+        rather than a failure: a wait, or a settle delay, which outran
+        the operator's budget. The third is neither -- a dependency
+        which completed with a command that exited non-zero, which is
+        the whole distinction require_success exists to draw.
         """
         kwargs = {'event': event} if event else {}
         if not agentop.cascade_abort_for_dependency(dep, dep_state,

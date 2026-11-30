@@ -1097,13 +1097,29 @@ succeeded, and a fate-sharing edge should fail safe. It is aborted with a
 the dependent's deadline under `CLEANER_DELAY`, so it cannot still be queued
 when the dependency is swept.
 
+An edge which asked for `require_success` can reach `missing` by a second route,
+because it reads the dependency's results after its state: a dependency deleted
+between those two reads -- by its owner or by the sweep -- is absent by the time
+its exit codes are wanted, and the dependent is aborted with the same `missing`
+sentinel rather than held. An owner's delete reaches this route where it cannot
+reach the one above, because `delete` removes the results before it sets the
+`deleted` state: a dependency deleted before the state read reads as `deleted`,
+and one deleted between the two reads reads as `missing`.
+
 ### agentdependency
 
 An `agentdependency` names one agent operation in a `depends_on` or `runs_after`
 list. It is a JSON dictionary with the following fields:
 
 * op_uuid (string, required): the UUID of the agent operation this one waits
-  for. It must already exist, and must be in a namespace you can read.
+  for. It must already exist, and must be in a namespace you can read. A
+  `system` caller may name an operation in any namespace, while the operation
+  being created takes its *instance's* namespace, so a system-created edge can
+  put a foreign namespace's operation UUID -- and the coarse outcome carried in
+  its `dependency_failure` -- into a view the dependent's own namespace can
+  read. That is deliberate, because an operator building a chain across tenants
+  has to be able to, but it is a disclosure the `system` caller makes on
+  purpose rather than one the namespace check overlooks.
 * settle_seconds (number): wait this many seconds after the named operation
   finished before treating this edge as satisfied, for a caller whose next step
   needs the guest to settle after whatever the dependency changed. Omit it to be

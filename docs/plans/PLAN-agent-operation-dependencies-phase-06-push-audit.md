@@ -874,8 +874,10 @@ pull request changes code or documentation outside `docs/plans/`.
 
 **The follow-up has landed, and the `Outcome` column is its record.**
 Three blocking and eleven advisory findings were fixed, four were
-declined in writing and are in the master plan's Future work, and the
-four client-repository issues stay filed there. Two dispositions were
+declined in writing -- three of them with an entry in the master
+plan's Future work, and finding 19 in this table alone, per the
+escape clause in the table it was raised against -- and the four
+client-repository issues stay filed there. Two dispositions were
 reversed on the evidence, which is the part of this table worth
 reading twice: finding 6 was fixed in the published wording rather
 than in the guard, and finding 9's third item turned out to be
@@ -974,7 +976,8 @@ workflow is a better result than this phase expected.
    which agreed with the measurement in all ten cases; the helper's
    run produced no output at all, because its stdout is
    block-buffered, so this phase makes **no claim** about whether the
-   shipped 48-mutant set still passes after #5099.
+   shipped mutant set -- 48 entries when this was written, and growing
+   with each guard a review round adds -- still passes after #5099.
 
 4. **One premise this phase put in a brief was stale.** Step 6e was
    told that the nine open-coded ownership sites were out of scope as

@@ -497,6 +497,20 @@ class PlanStatusFixtureTestCase(base.ShakenFistTestCase):
         self._write('FIXTURE-plan.md', MASTER + '| 3. Three |\n')
         self.assertProblem('too few to reach the status column')
 
+    def test_a_hard_wrapped_execution_row_is_reported(self):
+        # The one drift recomputing cannot see: a wrap ends the table where
+        # it happens, so the rows beneath it are absent from the count
+        # rather than wrong in it, and `N of M` still agrees with what is
+        # left. Here the last row wraps, so the arithmetic is untouched and
+        # the wrap is the only thing to report.
+        self._write('FIXTURE-plan.md', MASTER.replace(
+            '| 2. Two | [FIXTURE-plan-phase-02-two.md]'
+            '(FIXTURE-plan-phase-02-two.md) | Not started |',
+            '| 2. Two | [FIXTURE-plan-phase-02-two.md]'
+            '(FIXTURE-plan-phase-02-two.md) | Not started\n'
+            'and a sentence which wrapped |'))
+        self.assertProblem('does not end in a pipe')
+
     def test_a_commented_out_order_entry_fails(self):
         # Commenting an entry out is how a page is kept out of a synced
         # navigation, so it is a different mistake from forgetting one.

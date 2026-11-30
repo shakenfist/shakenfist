@@ -19,7 +19,10 @@ These things are checked:
 * every index row's status is a vocabulary term too, and does not contradict
   the phases beneath it in either direction;
 * each index row's `N of M` recomputes from the linked plan's Execution
-  table, and no Execution row is too short to be counted;
+  table, no Execution row is too short to be counted, and none is hard
+  wrapped onto a second line -- a wrap ends the table where it happens, so
+  the rows beneath it are missing from the count rather than miscounted,
+  which recomputing cannot detect;
 * every name in `HAND_COUNTED` and `PROVISIONAL` is a master plan which is
   still here;
 * every master plan in `docs/plans/` is registered in both `index.md` and
@@ -240,11 +243,18 @@ def status_tables(path, require_phase=False):
     the template could have had its arithmetic computed from the template's
     own placeholder rows.
 
-    Returns tables as {'index', 'rows', 'cells', 'short'}: 'rows' is the
-    status cell of each row and 'cells' every cell of it, for the checks
-    which read what a row says as well as its verdict. 'short' collects rows
-    with too few cells to reach the status column, which are reported rather
-    than dropped -- a hidden row is the drift this checker exists to catch.
+    Returns tables as {'index', 'rows', 'cells', 'short', 'wrapped'}:
+    'rows' is the status cell of each row and 'cells' every cell of it, for
+    the checks which read what a row says as well as its verdict. 'short'
+    collects rows with too few cells to reach the status column, which are
+    reported rather than dropped -- a hidden row is the drift this checker
+    exists to catch. 'wrapped' collects rows which do not end in a pipe,
+    which is what a hard-wrapped row looks like from here: GFM requires a
+    row to be one physical line, so the continuation lines render as a
+    stray paragraph, and because the first of them does not start with a
+    pipe this loop ends the table there. Every row after the wrap is then
+    silently absent from the arithmetic, which is the one failure this
+    checker cannot see by recomputing.
     """
     with open(path, encoding='utf-8') as f:
         lines = outside_code(f.read().splitlines())
@@ -264,12 +274,14 @@ def status_tables(path, require_phase=False):
             current = None
             if 'status' in names and (not require_phase or 'phase' in names):
                 current = {'index': names.index('status'), 'rows': [],
-                           'cells': [], 'short': []}
+                           'cells': [], 'short': [], 'wrapped': []}
                 tables.append(current)
             continue
 
         if current is None:
             continue
+        if not line.rstrip().endswith('|'):
+            current['wrapped'].append(offset + 1)
         row = cells(line)
         if current['index'] < len(row):
             current['rows'].append((offset + 1, row[current['index']]))
@@ -440,6 +452,14 @@ def problems():
                     '%s:%d: Execution table row has %d cell(s), too few to '
                     'reach the status column, so it is invisible to the '
                     'phase count.' % (path, lineno, width))
+            for lineno in table['wrapped']:
+                found.append(
+                    '%s:%d: Execution table row does not end in a pipe, so '
+                    'it is hard wrapped onto the lines below it. A table '
+                    'row must be one physical line: the wrap truncates the '
+                    'cell, renders the rest as prose, and ends the table, '
+                    'hiding every row beneath it from the phase count.'
+                    % (path, lineno))
 
         if name not in rows:
             found.append('%s: master plan is not registered in %s'
