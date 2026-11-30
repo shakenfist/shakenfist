@@ -293,26 +293,26 @@ Three fields are mandatory, and three more are optional:
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| `name` | Yes | How rules refer to this issuer. Treat it as durable |
-| `issuer_url` | Yes | Compared to a token's `iss` claim **exactly**: no normalisation, no trailing-slash tolerance. Must be `https` |
-| `audience` | Yes | Tokens must be minted for this. Usually your cluster's API URL |
-| `jwks_uri` | No | Where the signing keys are published. Always taken from here, never from the token. Must be `https`. Left out, it is [discovered](#discovery) from the provider |
-| `client_id` | No | The OAuth client identifier you registered at the provider for human login. A workload exchange never reads it |
-| `oidc_scopes` | No | The OpenID Connect scopes to request at human login, as one space separated string such as `openid profile`. What a provider needs here differs; the worked examples below show two. A workload exchange never reads it |
+| `name` | Yes | How rules refer to this issuer. Treat it as durable. Up to 255 characters |
+| `issuer_url` | Yes | Compared to a token's `iss` claim **exactly**: no normalisation, no trailing-slash tolerance. Must be `https`. Up to 1024 characters |
+| `audience` | Yes | Tokens must be minted for this. Usually your cluster's API URL. Up to 1024 characters |
+| `jwks_uri` | No | Where the signing keys are published. Always taken from here, never from the token. Must be `https`. Up to 1024 characters. Left out, it is [discovered](#discovery) from the provider |
+| `client_id` | No | The OAuth client identifier you registered at the provider for human login. Up to 255 characters. A workload exchange never reads it |
+| `oidc_scopes` | No | The OpenID Connect scopes to request at human login, as one space separated string such as `openid profile`. Up to 255 characters. What a provider needs here differs; the worked examples below show two. A workload exchange never reads it |
 
 An issuer which only verifies workload tokens -- GitHub Actions, say --
 has no client registration at its provider and never will, which is why
 `client_id` and `oidc_scopes` are optional. An issuer with a `client_id` and a
 discovered login endpoint is [login capable](#human-login-metadata).
 
-Every one of `issuer_url`, `jwks_uri`, `audience`, `client_id` and
-`oidc_scopes` may be up to 255 characters, which is what their columns
-hold. Discovered endpoints may be up to 1024. A longer value is
-refused with a **422** rather than stored, because a value between the
-limit and the column was previously accepted and then truncated by the
-database -- and a truncated `issuer_url` or `jwks_uri` means tokens
-checked against the wrong issuer, or signing keys fetched from the
-wrong place.
+Each field's limit is in the table above, and each is what that
+field's column holds. Discovered endpoints have the same 1024
+character limit as the `jwks_uri` you may configure by hand. A longer
+value is refused with a **422** rather than stored, because a value
+between the limit and the column was previously accepted and then
+truncated by the database -- and a truncated `issuer_url` or
+`jwks_uri` means tokens checked against the wrong issuer, or signing
+keys fetched from the wrong place.
 
 The exact `issuer_url` comparison is deliberate. A loose comparison
 here is a way to accept tokens from somewhere else entirely, so if
