@@ -3045,6 +3045,11 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             # caller to event: this tier emits no events of its own.
             for hold in result['carried_holds']:
                 reply.carried_holds.append(self._hold_message(hold))
+            # And which it returned to unconsumed instead of carrying,
+            # which is a move that also consumed a booking on the node
+            # it arrived on: exactly one booking may end up consumed.
+            for hold in result['unconsumed_holds']:
+                reply.unconsumed_holds.append(self._hold_message(hold))
             return reply
         except Exception as e:
             util_exceptions.ignore_exception(

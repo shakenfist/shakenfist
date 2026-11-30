@@ -28851,15 +28851,33 @@ def _read_expired_claim_holds(
 def _read_departing_node_holds(
         conn: sa.Connection,
         departing: list[UUID]) -> list['NamespaceClaimHoldRow']:
-    """The unconsumed bookings on nodes which are losing their capacity row.
+    """The unconsumed bookings which no longer have a node to be charged to.
 
-    ``departing`` is the reconcile pass's removal set, so this asks the
-    narrow question the pass can answer -- which bookings are about to
-    be charged to a node that no longer has a counter to charge -- and
-    not the wide one about node health. The trigger is the loss of the
-    row rather than any state test, because that one list already covers
-    every way a node stops being schedulable and is recomputed on this
-    same pass.
+    Two sets, in one statement. ``departing`` is the reconcile pass's
+    removal set -- the rows this pass is about to delete, which are
+    still there to be read against -- and the other is every unconsumed
+    booking whose node has no ``scheduler_node_capacity`` row *now*,
+    after the loop above has written every surviving node's.
+
+    The second set is what makes the invariant true by construction
+    rather than by an argument about who deletes a capacity row. A
+    guarded move that matches nothing -- the booking was consumed or
+    released between the read and the write -- leaves its row where it
+    is, and the pass deletes that node's capacity row a few statements
+    later: asking only about ``departing`` would then never look at
+    that booking again, because the node it names can never appear in a
+    removal set computed from existing rows. It would contribute to no
+    counter, bind nothing, and stay invisible to
+    get_displaced_claim_holds(), which asks for bookings on *no* node.
+    Asking the standing question instead repairs it on the next pass,
+    along with anything an earlier version of this code stranded.
+
+    It is deliberately the standing condition and not a repair of this
+    pass's own failures: a booking that landed on a node during the
+    window before the reconciler had sized it is in exactly the same
+    position -- charged to nothing -- and the answer for it is the same.
+    The read runs after the capacity rows are written, so a node this
+    pass has just sized is not in the set.
 
     Only unconsumed bookings. A booking an instance is drawing on has
     its request in that node's ``used_*`` and its instance still on the
@@ -28867,6 +28885,9 @@ def _read_departing_node_holds(
     the two, and the instance's own fate is what moves it. The predicate
     is in the statement rather than in a Python filter so a consumption
     that landed after this pass started cannot be read as unconsumed.
+    A booking already displaced carries a NULL ``node_uuid`` and is
+    excluded explicitly: there is no node to leave, and the server never
+    re-books a displaced booking.
 
     No claim-state filter, deliberately: the pass releases every expired
     claim's bookings a few statements above this, in this same
@@ -28877,9 +28898,13 @@ def _read_departing_node_holds(
     _hold_replacement_order(), which is not this one.
     """
     holds = _get_namespace_claim_holds_table()
+    capacity = _get_scheduler_node_capacity_table()
+    sized = sa.select(capacity.c.node_uuid).scalar_subquery()
     rows = conn.execute(_hold_select().where(sa.and_(
-        holds.c.node_uuid.in_(departing),
-        holds.c.instance_uuid.is_(None))).order_by(
+        holds.c.node_uuid.is_not(None),
+        holds.c.instance_uuid.is_(None),
+        sa.or_(holds.c.node_uuid.in_(departing),
+               holds.c.node_uuid.not_in(sized)))).order_by(
             holds.c.created_at, holds.c.uuid)).fetchall()
     return [_hold_row_to_dict(row) for row in rows]
 
@@ -29016,6 +29041,14 @@ def _reconcile_replace_holds(
     inside its claim's aggregate limits, reported, never dropped and
     never re-tried by the server. The holder re-books.
 
+    ``departing`` is this pass's removal set, but it is not the whole
+    question: the read also finds every unconsumed booking already
+    standing on a node with no capacity row, so a booking this pass's
+    own guarded move failed to shift is looked at again by the next one
+    instead of being stranded there for good. See
+    _read_departing_node_holds(). That is why this runs on every pass
+    rather than only on one with removals.
+
     Called from inside the pass's transaction, after the surviving
     capacity rows have been written and before the departing ones are
     deleted. **The locks this relies on are already held.** Every
@@ -29044,7 +29077,15 @@ def _reconcile_replace_holds(
     the caller's: sf-database emits none, which is the convention
     _direct_admit_instance_placement()'s docstring states.
     """
-    if not departing:
+    if not departing and not free_room:
+        # A pass that sized no node at all has nowhere to re-place a
+        # booking to, so the standing question below could only answer
+        # "displace everything in the cluster" -- on the strength of a
+        # capacity view which found no node, which is the opposite of
+        # the conservative direction. Nothing is owed by waiting: the
+        # room is still inside its claim's limits, and the next pass
+        # that sizes a node decides. A pass *with* removals still runs:
+        # those nodes are going whatever else is true.
         return [], []
 
     rows = _read_departing_node_holds(conn, departing)
@@ -29083,7 +29124,9 @@ def _reconcile_replace_holds(
             # The row moved, was consumed or was released underneath
             # this pass. Left exactly as it is found, with the tally
             # untouched because nothing landed: the next pass sees
-            # whatever it has become.
+            # whatever it has become, and if what it has become is a
+            # booking still on a node whose capacity row this pass then
+            # deleted, the read's standing condition finds it there.
             LOG.warning(
                 f'Shape hold {row["uuid"]} was not re-placed off node '
                 f'{left_node}: it changed during the reconcile pass')
@@ -29534,8 +29577,14 @@ def _reconcile_scheduler_capacity_pass(
             # Before the delete below, so the departing rows are still
             # there to be read against, and after the loop above, so
             # every destination is a node this transaction has already
-            # written and the room each one has is the room this pass
-            # has just recomputed for it.
+            # written, the room each one has is the room this pass has
+            # just recomputed for it, and a node this pass has just
+            # sized does not read as one with no capacity row.
+            #
+            # Unconditional, including on a pass with no removals: it
+            # also repairs a booking left standing on a node that has
+            # no capacity row, which is where a guarded move that lost
+            # its race on an earlier pass leaves one.
             replaced_holds, displaced_holds = _reconcile_replace_holds(
                 conn, removals, free_room)
 
@@ -30016,9 +30065,21 @@ class AdmitPlacementResult(TypedDict):
     # after it: the node is the new one, and the consuming instance is
     # unchanged, because a move does not end a consumption. Empty for
     # every create, and for a move of an instance which consumed
-    # nothing. Reported so the caller can event a booking that has
-    # travelled; sf-database emits no events.
+    # nothing, and for a move which is also a consumption -- that one
+    # returns its booking instead of carrying it, and reports it in
+    # unconsumed_holds below. Reported so the caller can event a booking
+    # that has travelled; sf-database emits no events.
     carried_holds: list['NamespaceClaimHoldRow']
+    # The bookings this placement returned to unconsumed, as they stand
+    # after it: still booked on the node the instance was on, with no
+    # consuming instance -- the same vocabulary a release reports its
+    # own in. Populated only for a placement which is both a move and a
+    # consumption, where the booking taken on the node being arrived on
+    # is the one that stays consumed and the one on the node being left
+    # goes back to its holder (see _carry_holds()). Empty for every
+    # create, for a move that consumes nothing, and in a reply from an
+    # sf-database predating the field.
+    unconsumed_holds: list['NamespaceClaimHoldRow']
 
 
 class ReleasePlacementResult(TypedDict):
@@ -30503,6 +30564,7 @@ def _empty_admit_result() -> AdmitPlacementResult:
         'claim_uuid': '',
         'unguarded_reason': '',
         'carried_holds': [],
+        'unconsumed_holds': [],
     }
 
 
@@ -31323,6 +31385,12 @@ def _direct_admit_instance_placement(
     hosting. The bookings carried are named in the reply for the caller
     to event; nothing is evented here.
 
+    A move which also consumes a booking on the node it is arriving on
+    carries nothing: exactly one booking may end up consumed by one
+    instance, and the take is the one that wins, so the booking on the
+    node being left is returned to unconsumed and reported in
+    ``unconsumed_holds`` instead. See _carry_holds() for why.
+
     The steps are:
 
     1. Branch select and presence probes, **outside** the
@@ -31676,6 +31744,23 @@ def _direct_admit_instance_placement(
                     # floor is wrong in the safe direction: used_* +
                     # held_* rises, so the node refuses more work and
                     # admits less.
+                    #
+                    # A clamp here is deliberately **not** reported in
+                    # ``clamps``, which is the one floored write in this
+                    # module that is not (issue 4050). Saying by how
+                    # much a counter could not subtract needs its value
+                    # before the write, and this decrement rides inside
+                    # the guarded UPDATE that charges used_* rather than
+                    # standing alone like _floored_node_counter_decrement():
+                    # reading the row first would read a row this
+                    # transaction has not locked yet, which is the
+                    # ER_CHECKREAD discipline the block comment above
+                    # _probe_admission_rows() sets out, and splitting
+                    # the statement to detect it would give up the
+                    # atomicity of the guard. The next reconcile pass
+                    # recomputes held_* from the hold rows regardless,
+                    # which is the repair the report would be asking
+                    # for.
                     values['held_cpus'] = sa.func.greatest(
                         0, capacity.c.held_cpus - cpus)
                     values['held_memory_mb'] = sa.func.greatest(
@@ -31769,10 +31854,55 @@ def _direct_admit_instance_placement(
             # no new lock and cannot reorder anything; they are still
             # issued in uuid order, because the discipline is the
             # table's and not this statement's.
+            #
+            # A placement which is *both* a move and a consumption has
+            # two bookings in play and may end only one of them
+            # consumed, or the pair of nodes is charged the request
+            # twice over and stands under-charged by it for the life of
+            # the instance -- the fold computes ``size - request`` for
+            # each of the two rows, which is why no reconcile-agreement
+            # test can see it. The take wins, because it is the one the
+            # placement attribute records and the one whose room the
+            # node guard has just declined to charge: the booking on the
+            # node being left is returned to unconsumed where it stands,
+            # exactly as a release returns it, rather than carried onto
+            # a node its holder never booked it on. A redirect of a held
+            # create is the ordinary way here (the preflight walk in
+            # operations/node_inst_netdesc_op.py resolves this
+            # namespace's bookings against its own candidate list), and
+            # the loop is over every booking the probe found, so an
+            # instance an older release left naming two is repaired by
+            # the next move it makes.
             def _carry_holds() -> None:
                 holds = _get_namespace_claim_holds_table()
                 for hold in probe.holds:
                     booked_node_key = UUID(hold['node_uuid'])
+                    if consuming:
+                        # The release path's two statements, for the
+                        # same reason in the same order: the clear is
+                        # guarded, and the credit is conditional on it
+                        # having matched. The amount is the instance's
+                        # own request and not the booking's size,
+                        # because the residue never left held_* -- see
+                        # _direct_release_instance_placement().
+                        if conn.execute(sa.update(holds).where(
+                                _consumed_hold_guard(hold, instance_key)
+                                ).values(
+                                    instance_uuid=sa.null(),
+                                    updated_at=_now_microseconds())
+                                ).rowcount == 0:
+                            LOG.info(
+                                f'Not returning booking {hold["uuid"]} to '
+                                f'unconsumed: it is no longer booked on '
+                                f'{hold["node_uuid"]} for instance '
+                                f'{instance_uuid}')
+                            continue
+                        _node_hold_increment(
+                            conn, booked_node_key, cpus, memory_mb, disk_gb)
+                        unconsumed = hold.copy()
+                        unconsumed['instance_uuid'] = ''
+                        outcome['unconsumed_holds'].append(unconsumed)
+                        continue
                     if conn.execute(sa.update(holds).where(
                             _consumed_hold_guard(hold, instance_key)).values(
                                 node_uuid=node_key,
@@ -32311,6 +32441,10 @@ def _grpc_admit_instance_placement(
         # every move that carried nothing.
         result['carried_holds'] = [
             _hold_from_proto(h) for h in reply.carried_holds]
+        # Likewise additive, and empty for every placement but the one
+        # that is both a move and a consumption.
+        result['unconsumed_holds'] = [
+            _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
     except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
         LOG.error(f'gRPC AdmitInstancePlacement failed: {e}')
@@ -32504,7 +32638,8 @@ def admit_instance_placement(
          'node_used_disk_gb': int, 'node_expected_demand': float,
          'claim_over_limit': bool, 'claim_dimensions': [...],
          'claim_uuid': str,
-         'carried_holds': [{hold row}, ...]}
+         'carried_holds': [{hold row}, ...],
+         'unconsumed_holds': [{hold row}, ...]}
 
     ``claim_over_limit`` and ``claim_dimensions`` are the over-limit
     accounting: the placement *was* admitted -- which, now that a claim
@@ -32526,9 +32661,13 @@ def admit_instance_placement(
     consuming instance unchanged, because a move does not end a
     consumption. The room beyond the instance's own request travels with
     them, between the two nodes' booked counters, so neither node is
-    left charged for a shape it is not hosting. Empty for every create.
-    It is reported so the caller can event a booking that has
-    travelled; this tier emits no events.
+    left charged for a shape it is not hosting. Empty for every create,
+    and for a move which also consumes a booking on the node it is
+    arriving on: that one ends with exactly one booking consumed -- the
+    one it took -- and returns the other, reporting it in
+    ``unconsumed_holds`` in the vocabulary a release uses for the same
+    movement. Both lists are reported so the caller can event a booking
+    whose state has changed; this tier emits no events.
 
     ``success`` says the RPC ran; ``admitted`` says what it decided.
     A caller that treats a failed RPC as a denial would walk to the next
@@ -34498,6 +34637,16 @@ def _direct_get_consumable_claim_holds(
     which fetched the claim's holds and sieved them in Python would
     carry a whole fleet's bookings across the tier boundary on every
     create, which is the cost the per-node counters exist to avoid.
+
+    What crosses it is still every *fitting* booking on the shortlist,
+    not one per node: the caller keeps the first row it sees for each
+    node and discards the rest, so a holder with a fleet of identically
+    shaped bookings on the candidates ships all of them to pick at most
+    one each. Bounded by the claim's own bookings on those nodes rather
+    than by the shortlist, and correctness does not depend on it, so it
+    is stated here rather than solved: one row per node is a
+    ``ROW_NUMBER() OVER (PARTITION BY node_uuid ...)`` over this filter
+    and ordering, which MariaDB 10.11 -- the floor -- has.
 
     Ordered smallest first by memory, then by vCPUs, then by disk, then
     oldest first by ``created_at``, then by uuid, so the first row a

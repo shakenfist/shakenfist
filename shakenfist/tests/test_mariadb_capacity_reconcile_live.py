@@ -55,6 +55,7 @@ import os
 import time
 import unittest
 from unittest import mock
+from uuid import UUID
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -767,20 +768,21 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
 
         self.assertEqual((2, 2048, 20), self._held(self.node_a))
 
-    def test_a_hold_on_a_node_without_a_capacity_row_is_left_alone(self):
+    def test_a_consumed_hold_on_a_node_without_a_capacity_row_is_left(self):
         # node_f is an errored hypervisor, so it ends the pass with no
-        # capacity row. Its booking contributes to no node's counters,
-        # and the room is still owed to the claim: the fold may neither
-        # delete the row nor null its node to make the accounting
-        # tidier.
+        # capacity row. A booking an instance is drawing on is never
+        # moved by a pass whatever its node's state -- the instance's
+        # own fate is what moves it -- so this one stays where it is,
+        # contributing to no node's counters, with the room still owed
+        # to the claim: the fold may neither delete the row nor null its
+        # node to make the accounting tidier.
         #
-        # node_f never had a capacity row, so it is not a node that
-        # *lost* one -- which is the only trigger for moving a booking.
-        # What the pass does when a row does go is the
-        # re-placement cases at the end of this class.
+        # The unconsumed case is the opposite and is at the end of this
+        # class: a booking nothing is drawing on may not be left naming
+        # a node with no counter to charge.
         claim = self._active_claim()
         hold = self._add_hold(claim, self.node_f, cpus=8, memory_mb=8192,
-                              disk_gb=80)
+                              disk_gb=80, instance=self.instances['i1'])
         self._add_hold(claim, self.node_a, cpus=2, memory_mb=2048,
                        disk_gb=20)
 
@@ -791,6 +793,7 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
         row = self._hold_rows()[hold]
         self.assertEqual(self.node_f, row.node_uuid)
         self.assertEqual(8, row.cpus)
+        self.assertEqual(str(self.instances['i1']), str(row.instance_uuid))
 
     def test_a_pass_does_not_zero_the_counters_of_a_node_with_holds(self):
         # The failure this suite exists for. A join that compares the
@@ -1127,6 +1130,82 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
         again = self._reconcile()
         self.assertEqual([], again['replaced_holds'])
         self.assertEqual([], again['displaced_holds'])
+
+    def test_a_booking_stranded_on_an_unsized_node_is_re_placed(self):
+        # The state a guarded move that loses its race leaves behind:
+        # the booking stays on the departing node and the same
+        # transaction deletes that node's capacity row, so a trigger
+        # that only asked about this pass's removal set would never look
+        # at it again -- the node cannot appear in a removal set
+        # computed from rows that no longer exist. node_f is an errored
+        # hypervisor and so never holds a capacity row, which is that
+        # state exactly.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_f, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self.assertNotIn(self.node_f, self._capacity_rows())
+
+        result = self._reconcile()
+
+        [replaced] = result['replaced_holds']
+        self.assertEqual(
+            {'hold': str(hold), 'claim': str(claim), 'namespace': 'ci-1',
+             'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+             'left_node': str(self.node_f), 'node': replaced['node']},
+            replaced)
+        # The destination is whichever surviving node the ledger chose,
+        # read out of the reply rather than predicted here: which node
+        # has the most room is _hold_replacement_destination()'s own
+        # arithmetic over limits this pass derived from the metrics, and
+        # a test that named one would be asserting against its own copy
+        # of that derivation. What this test is about is that the
+        # booking moved at all, and onto a node that has a row.
+        destination = UUID(replaced['node'])
+        self.assertIn(destination, self._capacity_rows())
+        self.assertEqual(destination, self._hold_rows()[hold].node_uuid)
+        self.assertEqual((4, 4096, 40), self._held(destination))
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_a_stranded_booking_that_fits_nowhere_is_displaced(self):
+        # And becomes visible: a booking on a node with no capacity row
+        # is invisible to the standing displaced read, because that asks
+        # for bookings on *no* node. Displacing it is what puts it in
+        # front of the holder who has to act on it.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_f, cpus=1000,
+                              memory_mb=4096, disk_gb=40)
+
+        result = self._reconcile()
+
+        self.assertEqual([], result['replaced_holds'])
+        self.assertEqual([str(hold)],
+                         [h['hold'] for h in result['displaced_holds']])
+        self.assertEqual(str(self.node_f),
+                         result['displaced_holds'][0]['left_node'])
+        row = self._hold_rows()[hold]
+        self.assertIsNone(row.node_uuid)
+        self.assertEqual(self.node_f, row.displaced_from)
+        [standing] = mariadb._direct_get_displaced_claim_holds()
+        self.assertEqual(str(hold), standing['hold'])
+        self.assertEqual(str(self.node_f), standing['left_node'])
+
+    def test_an_ordinary_pass_moves_nothing_and_repeats_nothing(self):
+        # The repair asks a standing question on every pass rather than
+        # only on one with removals, so the pass every cluster runs all
+        # day has to answer it with silence: every booking is on a node
+        # that has a capacity row, including one this pass has just
+        # created the row for.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+
+        first = self._reconcile()
+        second = self._reconcile()
+
+        for result in (first, second):
+            self.assertEqual([], result['replaced_holds'])
+            self.assertEqual([], result['displaced_holds'])
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
 
     def test_a_consumed_booking_on_a_departing_node_is_untouched(self):
         # Its request is in that node's used_* and its instance is

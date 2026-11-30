@@ -5376,6 +5376,65 @@ class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
         self.assertEqual(hold, self.inst.placement['hold'])
         self.assertEqual(self.node4, self.inst.placement['node'])
 
+    def test_a_consuming_move_leaves_exactly_one_booking_consumed(self):
+        """The redirect of a held create onto a node which carries one.
+
+        Both halves of the admission have something to act on -- a
+        booking to take on the node being arrived at and one this
+        instance already consumed on the node being left -- and only one
+        of them may act. Two hold rows naming one instance leave the
+        pair of nodes charged one request short for the life of the
+        instance, in a state the reconciler's own fold agrees with, so
+        the sum over the pair is the only thing that can say so.
+
+        Driven through the double because the double mirrors both
+        statements: this is the caller-level reach of the same fact the
+        live suite asserts against real columns.
+        """
+        self._sized(self.node2)
+        self._sized(self.node3)
+        leaving = self._book(self.node2)
+        arriving = self._book(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk([self.node2])
+        self.assertEqual(self.node2, chosen)
+        self.assertEqual({}, denials)
+        self.assertEqual(self.instance_uuid,
+                         self._hold(leaving)['instance_uuid'])
+
+        def charge(node):
+            row = self.mock_mariadb.node_capacity[node]
+            return (row['used_cpus'] + row['held_cpus'],
+                    row['used_memory_mb'] + row['held_memory_mb'],
+                    row['used_disk_gb'] + row['held_disk_gb'])
+
+        before = (charge(self.node2), charge(self.node3))
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk([self.node3])
+        self.assertEqual(self.node3, chosen)
+        self.assertEqual({}, denials)
+
+        # Exactly one booking is consumed, and it is the one on the node
+        # the instance is now on.
+        self.assertEqual(self.instance_uuid,
+                         self._hold(arriving)['instance_uuid'])
+        self.assertEqual('', self._hold(leaving)['instance_uuid'])
+        # The booking it gave up stayed on the node its holder booked
+        # it on, where the next create in this namespace can take it.
+        self.assertEqual(self.node2, self._hold(leaving)['node_uuid'])
+        self.assertEqual(arriving, self.inst.placement['hold'])
+        # Nothing moved off the pair, and each node's counters moved
+        # the way they were meant to rather than netting out.
+        self.assertEqual(before, (charge(self.node2), charge(self.node3)))
+        self.assertEqual(
+            (0, 2), (self.mock_mariadb.node_capacity[self.node2]['used_cpus'],
+                     self.mock_mariadb.node_capacity[self.node2]['held_cpus']))
+        self.assertEqual(
+            (2, 0), (self.mock_mariadb.node_capacity[self.node3]['used_cpus'],
+                     self.mock_mariadb.node_capacity[self.node3]['held_cpus']))
+
     def test_the_same_create_with_no_holds_takes_the_first_candidate(self):
         """The contrast case: nothing booked, so the ranking decides."""
         for node in self.candidates:

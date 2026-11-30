@@ -2650,6 +2650,13 @@ def _hold_shape_disk_gb(label, shape):
     reason: a booking is a request rather than a stored row, so a size
     nothing can read fails here instead of being counted as a claim of
     zero gigabytes and booking the wrong amount of room.
+
+    Both denominations end at the same bound, because the handler must
+    not rest on the published schema: validation is check-only, and
+    ``warn`` and ``off`` are the operator's rollback. A negative sum
+    handed past here is placed, then refused deep in the object layer
+    by an exception this handler does not catch, which answers a
+    caller's mistake with a 500.
     """
     disk = shape.get('disk')
     disk_spec = shape.get('disk_spec')
@@ -2663,11 +2670,12 @@ def _hold_shape_disk_gb(label, shape):
             return None, sf_api.error(
                 400, '%s: disk_spec is not a list of disks' % label)
         try:
-            return mariadb.disk_spec_virtual_gb(disk_spec, strict=True), None
+            total = mariadb.disk_spec_virtual_gb(disk_spec, strict=True)
         except ValueError as e:
             return None, sf_api.error(
                 400, '%s: disk_spec cannot be sized: %s' % (label, e),
                 suppress_traceback=True)
+        return _claim_limit('%s: disk_spec' % label, total)
 
     if disk is None:
         # A shape which asks for no disk is a legitimate booking, and

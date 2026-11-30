@@ -457,10 +457,12 @@ class NamespaceClaim(dbo):
 
         Raises ClaimRefused when the booking itself is declined: a claim
         cannot book past its own limits, and a node cannot be booked
-        past the room its placements have left. Those two reasons are
-        not in the API layer's claim refusal table, because nothing a
-        REST caller can reach books a hold yet; whatever adds that route
-        adds them there too.
+        past the room its placements have left. Both reasons are in the
+        API layer's claim refusal table as 507s, where the holds
+        sub-resource (``AuthNamespaceClaimHoldsEndpoint``) translates
+        them; a set no node can host is the other outcome above, and
+        raises the refusing scheduling stage's own exception for that
+        handler to translate instead.
         """
         # Imported here rather than at module scope because the
         # scheduler reaches instances, which reach artifacts, which

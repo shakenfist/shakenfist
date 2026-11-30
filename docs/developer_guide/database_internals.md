@@ -967,7 +967,8 @@ row it removes (`_reconcile_replace_holds()`, in the same transaction and
 before the row is deleted; see
 [shape holds](subsystem_internals.md#shape-holds-and-the-held-counters)),
 and rebuilds the `cluster_capacity` singleton. The pass also reports any
-node it has just recomputed as committed past a limit, and corrects nothing. The reconciler recomputes the
+node it has just recomputed as committed past a limit, and corrects
+nothing. The reconciler recomputes the
 three capacity tables (`scheduler_node_capacity`,
 `namespace_claims`, `cluster_capacity`) wholesale; the atomic
 admission and release RPCs also write them incrementally, and are

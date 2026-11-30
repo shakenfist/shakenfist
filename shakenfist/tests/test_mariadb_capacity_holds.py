@@ -3130,3 +3130,82 @@ class MovedHoldTestCase(placement._PlacementMixin, base.ShakenFistTestCase):
         self.assertTrue(self._run(router)['admitted'])
         self.assertEqual([], [text for text, _ in router.executed
                               if 'namespace_claim_holds' in text])
+
+    # ------------------------------------------------------------------
+    # A move which is also a consumption: the preflight redirect of a
+    # held create onto a node which carries a fitting booking of its
+    # own. Two bookings are in play and exactly one of them may end up
+    # consumed -- two would have the pair of nodes charged one request
+    # short for the life of the instance, in a state the reconciler's
+    # own fold agrees with, so no agreement test can see it.
+    # ------------------------------------------------------------------
+
+    def test_a_consuming_move_returns_the_old_booking_and_takes_the_new(self):
+        router = self._router()
+        result = self._run(router, hold_uuid=str(HOLD2))
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        statements = router.statements('UPDATE namespace_claim_holds')
+        self.assertEqual(2, len(statements))
+        # One take, naming the consuming instance, and one return to
+        # unconsumed. Neither is a carry: no statement moves a hold
+        # row's node.
+        self.assertEqual(
+            1, len([text for text in statements
+                    if 'instance_uuid=NULL' in text]))
+        self.assertEqual(
+            [], [text for text in statements if 'node_uuid=%s' in text])
+
+    def test_a_consuming_move_carries_nothing(self):
+        result = self._run(self._router(), hold_uuid=str(HOLD2))
+
+        self.assertEqual([], result['carried_holds'])
+        self.assertEqual(1, len(result['unconsumed_holds']))
+        returned = result['unconsumed_holds'][0]
+        self.assertEqual(str(HOLD1), returned['uuid'])
+        # Returned where it stands, on the node being left, because
+        # that is the node its holder booked it on.
+        self.assertEqual(str(NODE1), returned['node_uuid'])
+        self.assertEqual('', returned['instance_uuid'])
+
+    def test_the_returned_booking_is_credited_the_request_not_its_size(self):
+        # The booking's residue never left held_*, so the amount that
+        # goes back is the instance's own request -- 2/2048/20 of an
+        # 8/8192/80 booking. Crediting the size would charge the node
+        # the residue twice, which is the defect step 4e2 fixed on the
+        # release path.
+        router = self._router()
+        self._run(router, hold_uuid=str(HOLD2))
+
+        credits = [text for text in self._held_moves(router)
+                   if _HELD_CREDIT in text]
+        self.assertEqual(1, len(credits))
+        _, params = _compiled(
+            [stmt for text, stmt in router.executed
+             if text.startswith('UPDATE scheduler_node_capacity')
+             and _HELD_CREDIT in text][0])
+        self.assertEqual(
+            {2, 2048, 20},
+            {value for value in params.values() if isinstance(value, int)})
+
+    def test_a_return_that_matches_nothing_credits_nothing(self):
+        # The booking ended under us between the probe and the
+        # transaction's first lock, exactly as a carry can: whoever
+        # ended it has already taken its room off the node.
+        router = self._router(rowcounts={'hold_clear': 0})
+        result = self._run(router, hold_uuid=str(HOLD2))
+
+        self.assertTrue(result['admitted'])
+        self.assertEqual([], result['unconsumed_holds'])
+        self.assertEqual(
+            [], [text for text in self._held_moves(router)
+                 if _HELD_CREDIT in text])
+
+    def test_an_ordinary_move_still_carries(self):
+        # The guard on the branch above: a move which consumes nothing
+        # is the carry it always was.
+        result = self._run(self._router())
+
+        self.assertEqual(1, len(result['carried_holds']))
+        self.assertEqual([], result['unconsumed_holds'])

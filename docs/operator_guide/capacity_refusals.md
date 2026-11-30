@@ -4,8 +4,9 @@ When the scheduler cannot place an instance because the cluster is full, the
 `POST /instances` request fails with an HTTP `507 Insufficient Storage` status.
 A namespace which has used all of the capacity its own
 [claim](scheduler.md#namespace-capacity-claims) declared is refused with an
-HTTP `403` instead, described [below](#the-403-for-a-namespace-over-its-claim). A `507` whose cause
-is room that a claim has booked, rather than room which is in use, is described
+HTTP `403` instead, described
+[below](#the-403-for-a-namespace-over-its-claim). A `507` whose cause is
+room that a claim has booked, rather than room which is in use, is described
 [below](#the-507-for-booked-room). This document describes these responses and
 what they mean.
 

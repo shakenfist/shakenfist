@@ -1601,14 +1601,22 @@ class ExternalApiBookedRoomRefusalTestCase(
         self._booked(self.NODE_A)
         self._full(self.NODE_B)
 
-        with self._candidates(self.NODE_A, self.NODE_B):
-            resp = self._post('booked-and-full')
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A, self.NODE_B):
+                resp = self._post('booked-and-full')
 
         self.assertEqual(507, resp.status_code, resp.get_json())
         body = resp.get_json()
         self.assertEqual('capacity_guard', body['stage'])
         self.assertIs(True, body['transient'])
         self.assertIn('Retry-After', resp.headers)
+        # The stage recorded on the instance, asserted here as the held
+        # case asserts its own: the branch derives both from one value,
+        # but the two did once disagree (issue 4568) and the identity is
+        # cheaper to assert than to re-derive.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_guard')
 
     def test_a_booked_node_beside_a_claim_refusal_is_the_guard_stage(self):
         # Neither branch may claim a mixture. The claim branch requires
@@ -1628,13 +1636,17 @@ class ExternalApiBookedRoomRefusalTestCase(
                                    'used': 2.0, 'requested': 1.0,
                                    'exceeded': True, 'shortfall': 1.0}],
                                  self.CLAIM)]):
-            with self._candidates(self.NODE_A, self.NODE_B):
-                resp = self._post('booked-and-over-claim')
+            with mock.patch('shakenfist.instance.Instance.'
+                            'enqueue_delete_due_error') as delete:
+                with self._candidates(self.NODE_A, self.NODE_B):
+                    resp = self._post('booked-and-over-claim')
 
         self.assertEqual(507, resp.status_code, resp.get_json())
         body = resp.get_json()
         self.assertEqual('capacity_guard', body['stage'])
         self.assertNotIn('claim', body)
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_guard')
 
     def test_a_booked_node_is_not_the_held_stage_when_it_admits(self):
         # The other half: a booking does not make a node refuse. One

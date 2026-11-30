@@ -9865,7 +9865,8 @@ class AdmitInstancePlacementRequest(_message.Message):
     first placement. A move never changes namespace, so the cluster and
     claim rows are untouched by the old node's decrement. A booking the
     instance consumed on that node travels with it: see carried_holds
-    on the reply.
+    on the reply, or unconsumed_holds when this placement also consumes
+    a booking on the node it is arriving on.
     """
     cpus: _builtins.int
     memory_mb: _builtins.int
@@ -10090,6 +10091,7 @@ class AdmitInstancePlacementReply(_message.Message):
     UNGUARDED_REASON_FIELD_NUMBER: _builtins.int
     CLAMPS_FIELD_NUMBER: _builtins.int
     CARRIED_HOLDS_FIELD_NUMBER: _builtins.int
+    UNCONSUMED_HOLDS_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     """The RPC ran; false means an error, see error"""
     error: _builtins.str
@@ -10204,6 +10206,25 @@ class AdmitInstancePlacementReply(_message.Message):
         sf-database predating this field reads as.
         """
 
+    @_builtins.property
+    def unconsumed_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]:
+        """The bookings this placement returned to unconsumed instead of
+        carrying them: still booked on the node the instance was on, with
+        no consuming instance, which is the shape and the vocabulary a
+        release reports the same movement in.
+
+        Populated only for a placement which is both a move and a
+        consumption. Exactly one booking may end up consumed by one
+        instance -- two leave the pair of nodes charged one request short
+        for the life of the instance, in a state the reconciler's own fold
+        agrees with -- so the booking taken on the node being arrived on
+        stays consumed and the one on the node being left goes back to its
+        holder, where it was booked.
+
+        Empty for every create, for a move that consumes nothing, and in a
+        reply from an sf-database predating this field.
+        """
+
     def __init__(
         self,
         *,
@@ -10224,10 +10245,11 @@ class AdmitInstancePlacementReply(_message.Message):
         unguarded_reason: _builtins.str = ...,
         clamps: _abc.Iterable[Global___CapacityClampDetail] | None = ...,
         carried_holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
+        unconsumed_holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["admitted", b"admitted", "carried_holds", b"carried_holds", "claim_dimensions", b"claim_dimensions", "claim_over_limit", b"claim_over_limit", "claim_uuid", b"claim_uuid", "clamped", b"clamped", "clamps", b"clamps", "dimensions", b"dimensions", "error", b"error", "failing_stage", b"failing_stage", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "success", b"success", "unguarded", b"unguarded", "unguarded_reason", b"unguarded_reason"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["admitted", b"admitted", "carried_holds", b"carried_holds", "claim_dimensions", b"claim_dimensions", "claim_over_limit", b"claim_over_limit", "claim_uuid", b"claim_uuid", "clamped", b"clamped", "clamps", b"clamps", "dimensions", b"dimensions", "error", b"error", "failing_stage", b"failing_stage", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "success", b"success", "unconsumed_holds", b"unconsumed_holds", "unguarded", b"unguarded", "unguarded_reason", b"unguarded_reason"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

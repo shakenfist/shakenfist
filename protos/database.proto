@@ -3038,7 +3038,8 @@ message AdmitInstancePlacementRequest {
   // first placement. A move never changes namespace, so the cluster and
   // claim rows are untouched by the old node's decrement. A booking the
   // instance consumed on that node travels with it: see carried_holds
-  // on the reply.
+  // on the reply, or unconsumed_holds when this placement also consumes
+  // a booking on the node it is arriving on.
   string old_node_uuid = 4;
   int64 cpus = 5;
   int64 memory_mb = 6;
@@ -3237,6 +3238,22 @@ message AdmitInstancePlacementReply {
   // which had consumed nothing -- which is also what a reply from an
   // sf-database predating this field reads as.
   repeated NamespaceClaimHold carried_holds = 17;
+  // The bookings this placement returned to unconsumed instead of
+  // carrying them: still booked on the node the instance was on, with
+  // no consuming instance, which is the shape and the vocabulary a
+  // release reports the same movement in.
+  //
+  // Populated only for a placement which is both a move and a
+  // consumption. Exactly one booking may end up consumed by one
+  // instance -- two leave the pair of nodes charged one request short
+  // for the life of the instance, in a state the reconciler's own fold
+  // agrees with -- so the booking taken on the node being arrived on
+  // stays consumed and the one on the node being left goes back to its
+  // holder, where it was booked.
+  //
+  // Empty for every create, for a move that consumes nothing, and in a
+  // reply from an sf-database predating this field.
+  repeated NamespaceClaimHold unconsumed_holds = 18;
 }
 
 message ReleaseInstancePlacementRequest {
@@ -3580,8 +3597,11 @@ message GetNamespaceClaimHoldsReply {
 // unconsumed holds of its active claim, on the nodes the scheduler has
 // already shortlisted, that the create fits inside on all three
 // dimensions. Every test is pushed into SQL rather than sieved by the
-// caller, which is what keeps a fleet's bookings off the wire on every
-// create.
+// caller, which is what keeps a claim's bookings on other nodes, and
+// the ones this create does not fit inside, off the wire. Every fitting
+// booking on the shortlist does cross it: the caller keeps the best fit
+// per node and discards the rest -- see
+// _direct_get_consumable_claim_holds().
 message GetConsumableNamespaceClaimHoldsRequest {
   string namespace = 1;
   // The candidate nodes, dashed uuid form. Restricting the answer to

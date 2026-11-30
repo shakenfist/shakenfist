@@ -1438,6 +1438,120 @@ class HoldLifecycleLiveTestCase(_LiveHoldFixture):
         self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
                          self._counters(node_b))
 
+    # ------------------------------------------------------------------
+    # The move which is also a consumption: a held create whose node
+    # fails preflight is redirected onto a candidate which may carry a
+    # fitting booking of its own, and the walk resolves it there. Both
+    # statements then have something to act on, and only one of them may
+    # act: two bookings consumed by one instance leave the pair of nodes
+    # charged one request short for the life of the instance, in a state
+    # the reconciler's fold agrees with -- so the agreement tests above
+    # cannot see it and only the sum can.
+    # ------------------------------------------------------------------
+
+    def _two_booked_nodes(self):
+        """Two nodes, each carrying an 8/8192/80 booking of one claim.
+
+        The first booking is consumed by a 2/2048/20 instance, as a held
+        create leaves it; the second is unconsumed, as the node the
+        redirect lands on carries it.
+        """
+        node_a = self._add_node()
+        node_b = self._add_node()
+        claim = self._create_claim()
+        _, hold_a, instance = self._consumed(node_a, claim=claim)
+        hold_b = self._book_one(claim=claim, node=node_b)
+        return node_a, node_b, claim, hold_a, hold_b, instance
+
+    def test_a_consuming_move_leaves_exactly_one_booking_consumed(self):
+        node_a, node_b, claim, hold_a, hold_b, instance = (
+            self._two_booked_nodes())
+
+        result = self._admit(node_b, instance, old_node=node_a, hold=hold_b)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        # The take won: the booking on the node arrived at is the one
+        # the instance is drawing on, and the one on the node it left
+        # went back to its holder where it was booked.
+        self.assertEqual(str(instance),
+                         str(self._hold_row(hold_b).instance_uuid))
+        self.assertIsNone(self._hold_row(hold_a).instance_uuid)
+        self.assertEqual(str(node_a), str(self._hold_row(hold_a).node_uuid))
+        self.assertEqual(
+            [str(instance)],
+            [str(row.instance_uuid) for row in self._hold_rows(claim)
+             if row.instance_uuid is not None])
+
+    def test_a_consuming_move_moves_no_room_off_the_pair(self):
+        # The identity the phase turns on, over the pair rather than one
+        # node: both bookings and the instance are inside one claim, so
+        # the two nodes' used + held is the same number before and
+        # after. Consuming two bookings leaves it one request short.
+        node_a, node_b, _, _, hold_b, instance = self._two_booked_nodes()
+        before = (self._charge(node_a), self._charge(node_b))
+
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a, hold=hold_b)['admitted'])
+
+        self.assertEqual(before, (self._charge(node_a), self._charge(node_b)))
+        # And the counters individually, which is what says the room
+        # moved the way it was meant to rather than netting out.
+        self.assertEqual(((0, 0, 0), (8, 8192, 80)), self._counters(node_a))
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node_b))
+
+    def test_a_consuming_moves_counters_are_what_the_fold_recomputes(self):
+        # The incremental arithmetic against the reconciler's own fold,
+        # which is the check that catches a transition both ends of the
+        # ledger got wrong in the same way -- and the check the double
+        # consumption slipped past, because the fold computes
+        # ``size - request`` for each of two rows just as the counters
+        # did.
+        node_a, node_b, _, _, hold_b, instance = self._two_booked_nodes()
+        self._make_schedulable(node_a)
+        self._make_schedulable(node_b)
+
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a, hold=hold_b)['admitted'])
+
+        for node in (node_a, node_b):
+            self.assertEqual(self._reconciler_held(node), self._held(node))
+        after = (self._counters(node_a), self._counters(node_b))
+        self.assertIsNotNone(self._reconcile())
+        self.assertEqual(after, (self._counters(node_a), self._counters(node_b)))
+
+    def test_a_consuming_move_reports_the_booking_it_returned(self):
+        node_a, node_b, _, hold_a, hold_b, instance = (
+            self._two_booked_nodes())
+
+        result = self._admit(node_b, instance, old_node=node_a, hold=hold_b)
+
+        self.assertEqual([], result['carried_holds'])
+        [returned] = result['unconsumed_holds']
+        self.assertEqual(hold_a, returned['uuid'])
+        self.assertEqual(str(node_a), returned['node_uuid'])
+        self.assertEqual('', returned['instance_uuid'])
+
+    def test_the_returned_booking_can_be_consumed_again(self):
+        # What returning it rather than carrying it is worth: the
+        # booking is still on the node its holder booked it on, and the
+        # next create in that namespace can draw on it there.
+        node_a, node_b, _, hold_a, hold_b, instance = (
+            self._two_booked_nodes())
+        self.assertTrue(self._admit(
+            node_b, instance, old_node=node_a, hold=hold_b)['admitted'])
+
+        self.assertEqual([hold_a],
+                         [h['uuid'] for h in self._consumable([node_a])])
+        replacement = self._add_instance()
+        result = self._admit(node_a, replacement, hold=hold_a)
+
+        self.assertTrue(result['admitted'],
+                        f'{result["error"]} {result["failing_stage"]}')
+        self.assertEqual(((2, 2048, 20), (6, 6144, 60)),
+                         self._counters(node_a))
+
     def test_a_delete_after_a_move_frees_the_booking_on_the_new_node(self):
         # The two transactions composed, which is where a disagreement
         # about which node a carried booking stands on would show: the

@@ -1690,6 +1690,15 @@ the item is not ticked. Left for Mikal to decide whether to extend
 the tests or the item, deliberately not resolved by quietly editing
 the wording of a check this phase failed.
 
+**Resolved in review round one by extending the tests, not the
+item.** The two mixture tests now assert
+`enqueue_delete_due_error(stage=...)` beside the body, as the
+`capacity_held` case already did, so all three classification cases
+assert the recorded stage and item 4 is met as written. The guard is
+worth its two lines: mutation `22` -- the guard branch recording
+`capacity_held` while publishing `capacity_guard`, which is issue
+4568's own failure mode -- is killed by them and by nothing else.
+
 ## Results
 
 ### `4j`: the mutation sweep
@@ -1778,3 +1787,137 @@ Driver and logs:
 `<scratchpad>/p04/step-4j/` (`run-mutants.sh`, `gen_mutants.py`,
 `unit-cmd.sh`, `live-cmd.sh`, `verify-restore.sh`, `unit-run.log`,
 `live-*.log`).
+
+### Review round one
+
+The automated review of the pull request raised 3 `fix`, 1 `document`
+and 6 `consider` items. All four of the first two were taken; three of
+the six optional ones were, and three were declined with a reason
+recorded on the pull request. Two of the three `fix` items are real
+defects this phase shipped and neither was reachable by the tests it
+wrote, which is the part worth keeping.
+
+**A placement which is both a move and a consumption consumed two
+bookings.** `_take_hold()` and `_carry_holds()` were both called
+unconditionally, so a held create whose node fails preflight -- the
+redirect in `operations/node_inst_netdesc_op.py`, which resolves this
+namespace's bookings against its own candidate list exactly as a create
+does -- took a booking on the node it arrived at *and* carried the one
+it had consumed on the node it left. Two hold rows then named one
+instance and the pair of nodes stood one request under-charged for the
+life of the instance.
+
+The reason the phase's own agreement tests could not see it is the
+interesting part: the reconciler's fold computes `size - request` for
+each consumed row, and so agrees with the counters in exactly this
+state. `used + held` over the *pair* is what moves, and nothing
+asserted that over two nodes at once. The two statements are now
+mutually exclusive -- the take wins, and the booking on the node being
+left goes back to unconsumed where it stands, reported in the
+admission reply's new `unconsumed_holds` field (proto 18, the same
+shape and name the release reply already used). Returning it rather
+than carrying it is the better of the two correct answers: a booking
+stays on the node its holder booked it on, where the next create in
+that namespace can draw on it, and the placement attribute still names
+the booking that was actually consumed.
+
+**A re-placement that lost its race stranded its booking for good.**
+`_reconcile_replace_holds()` logs and continues when its guarded move
+matches no row, and the same transaction then deletes that node's
+capacity row -- after which the node can never appear in a removal set
+computed from existing rows, so no later pass would look at that
+booking again. It would contribute to no counter, bind nothing, and
+stay invisible to the displaced read, which asks for bookings on *no*
+node. The plan's argument that the narrow trigger was airtight
+("`removals` is the only deleter") assumed the move always succeeds.
+
+The trigger is now the standing condition: every pass asks for the
+unconsumed bookings whose node has no capacity row, unioned with the
+rows this pass is about to delete. That makes the invariant true by
+construction rather than by an argument about deleters, and repairs
+anything an earlier pass stranded. Two deliberate limits: a pass which
+sized no node *and* has no removals skips the question, because it
+could only answer "displace every booking in the cluster" from a
+capacity view that found nothing; and a *consumed* booking on an
+unsized node is still left alone, because its instance's fate is what
+moves it. The suite's
+`test_a_hold_on_a_node_without_a_capacity_row_is_left_alone` encoded
+the old narrow rule and is rewritten as the consumed case, which is
+what it was really about -- the fold crediting nothing.
+
+**The third `fix` was a 500 for a caller's mistake.**
+`_hold_shape_disk_gb()` returned a summed `disk_spec` unbounded while
+the `disk` branch two lines below routed its value through
+`_claim_limit()`, so a negative size was refused by the published
+declaration at `enforce` and answered `500` at `warn` or `off` -- the
+operator's rollback, which `AGENTS.md` is explicit a handler must not
+rest on. Both denominations now end at the same bound.
+
+**Of the three optional items taken**, one closed definition-of-done
+item 4 (above), one rewrapped two overlong documentation lines, and one
+recorded in a comment that the consuming admission's floored `held_*`
+decrement deliberately reports no clamp: detecting one needs the row's
+value before a write that rides inside the guarded UPDATE, and reading
+it there would read a row this transaction has not locked yet.
+
+**Of the three declined**, two are performance work with no present
+defect -- the consumable-hold read ships every fitting booking on the
+shortlist rather than one per node, and the re-placement issues one
+UPDATE per booking inside the pass's transaction -- and one asked for a
+create-path latency measurement the plan's `D2` promised. The first
+item's comment did overclaim, saying the design "keeps a fleet's
+bookings off the wire", and that claim is now stated accurately with
+the window function that would fix it named; the second's suggested
+per-pass bound is only safe *with* this round's widened trigger, which
+is now in place for whoever takes it.
+
+### Review round one: mutations 17 to 24
+
+Eight more mutations, carrying the sweep to 24, applied the same way
+(replacement from a pristine copy outside the worktree, restored in a
+`finally`, one at a time, each run under `timeout`, never beside a
+`pre-commit` run) with the driver in `<scratchpad>/mutants/`
+(`mutations.py`, `run.py`, `sweep-*.log`). Seven killed; the eighth is
+not a mutation.
+
+| # | What is broken | Result | Killed by |
+|---|---|---|---|
+| 17 | `_carry_holds()` carries as well as taking (the defect) | killed (unit) | `test_a_consuming_move_returns_the_old_booking_and_takes_the_new`, `..._carries_nothing`, `test_the_returned_booking_is_credited_the_request_not_its_size`, `test_a_return_that_matches_nothing_credits_nothing` |
+| 18 | The returned booking is credited its size, not the request | killed (unit) | `test_the_returned_booking_is_credited_the_request_not_its_size` |
+| 19 | The departing read loses its standing condition | killed (**live only**) | `test_a_booking_stranded_on_an_unsized_node_is_re_placed`, `test_a_stranded_booking_that_fits_nowhere_is_displaced` |
+| 20 | The pass skips the question when a pass has no removals | killed (**live only**) | the same two |
+| 21 | The booked `disk_spec` sum is returned unbounded | killed (unit) | `test_a_negative_disk_spec_size_is_refused_by_the_handler` |
+| 22 | The guard branch records a stage it does not publish | killed (unit) | `test_a_booked_node_beside_a_full_one_is_still_the_guard_stage`, `..._beside_a_claim_refusal_...` -- the two the definition of done asked for |
+| 23 | The widened read drops its explicit NULL exclusion | **not a mutation** | -- |
+| 24 | The mock double carries as well as taking | killed (unit) | `test_a_consuming_move_leaves_exactly_one_booking_consumed` |
+
+**Mutations 19 and 20 are killed by the live suite and by nothing
+else.** The mocked reconcile tests answer the read with whatever rows
+the fixture handed them, whatever the predicate says, so a widened
+predicate is invisible to them by construction -- which is the same
+reason that suite's own header gives for having a live counterpart at
+all. Worth stating because a sweep run unit-only would have reported
+both as surviving.
+
+**Mutations 17 and 24 are the same defect in two places**, and each is
+killed only by tests of its own tier. The caller-level test added for
+this round reaches the double in `mock_mariadb.py`, not the statement
+in `mariadb.py`, so it survives 17 and dies to 24; the four
+statement-level tests do the reverse. That is the division of labour
+the double's docstring asks for and the parity suite exists to police,
+and it is only visible because the first run of this sweep *was*
+misread: a bug in the new caller-level test (it ignored that
+`place_on_candidates()` returns a tuple) failed it under every mutant,
+which looked like 19 and 20 being killed at unit level. The test was
+fixed and the three re-run. A mutation sweep is also a test of the
+tests, and a test that fails for its own reasons reports every mutation
+as caught.
+
+**Mutation 23 is the third non-mutation in the sweep**, and it is
+recorded as one rather than as a surviving finding. A NULL `node_uuid`
+satisfies neither `IN (departing)` nor `NOT IN (sized)` under
+three-valued logic, so a displaced booking is excluded by the `OR`
+whether the term is there or not -- confirmed by a clean unit *and*
+live run under the mutation. The term is a statement of intent for the
+next reader, not behaviour, which is the same conclusion mutations 3
+and 5 reached about two other lines and the same reason to keep them.

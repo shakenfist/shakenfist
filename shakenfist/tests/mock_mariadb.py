@@ -3673,7 +3673,11 @@ class MockMariaDB():
         is at least this large), and so is not relaxed by
         ``enforce=False``; a take which matches nothing is reported as
         ``failing_stage='hold'`` with nothing charged, which is not a
-        capacity refusal and says the booking was gone.
+        capacity refusal and says the booking was gone. A placement
+        which is both a move and a consumption takes the booking on the
+        node it arrives at and returns the one it consumed on the node
+        it leaves, reporting it in ``unconsumed_holds``: exactly one
+        booking may end up consumed by one instance.
 
         The cluster singleton is still not modelled: an unclaimed
         namespace's charge has no caller-observable effect, so there is
@@ -3687,7 +3691,8 @@ class MockMariaDB():
             'node_used_memory_mb': 0, 'node_used_disk_gb': 0,
             'node_expected_demand': 0.0, 'claim_over_limit': False,
             'claim_dimensions': [], 'claim_uuid': '',
-            'unguarded_reason': '', 'carried_holds': []}
+            'unguarded_reason': '', 'carried_holds': [],
+            'unconsumed_holds': []}
 
         attrs = self.instance_attributes.get(str(instance_uuid))
         if attrs is None:
@@ -3887,13 +3892,34 @@ class MockMariaDB():
             # neither is left charged for a shape it is not hosting. As
             # in the real transaction, the booking is not ended by a
             # move, so the consuming instance is unchanged.
+            #
+            # Unless this placement also took a booking on the node it
+            # is arriving on, which the preflight redirect of a held
+            # create does: exactly one booking may end up consumed by
+            # one instance, so the take wins and this one goes back to
+            # unconsumed where it stands, credited the instance's own
+            # request because its residue never left held_*. Mirrored
+            # here because the real _carry_holds() does it, and a double
+            # that carried as well as taking would let a caller-side
+            # test assert counters the server would never produce.
             for carried in self._holds_consumed_by(
                     instance_uuid, [old_node_uuid], namespace):
+                old_capacity = self.node_capacity.get(str(old_node_uuid))
+                if consuming:
+                    carried['instance_uuid'] = ''
+                    carried['updated_at'] = time.time()
+                    if old_capacity is not None:
+                        for dimension, requested in (('cpus', cpus),
+                                                     ('memory_mb', memory_mb),
+                                                     ('disk_gb', disk_gb)):
+                            old_capacity['held_' + dimension] += requested
+                    result['unconsumed_holds'].append(
+                        self._hold_row(carried))
+                    continue
                 residue = mariadb._hold_residue(
                     self._hold_row(carried),
                     {'cpus': cpus, 'memory_mb': memory_mb,
                      'disk_gb': disk_gb})
-                old_capacity = self.node_capacity.get(str(old_node_uuid))
                 if old_capacity is not None:
                     for dimension, booked in residue.items():
                         field = 'held_' + dimension

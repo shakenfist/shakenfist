@@ -522,9 +522,11 @@ resized larger than its hold cannot offset another hold's booking on the
 same node. Only holds whose claim is in coverage state `active` count.
 A hold whose node has no capacity row after the pass contributes to
 nothing, for the reason an instance stranded on a drained hypervisor is
-excluded from the unclaimed totals. The same pass then re-places or
-displaces it (see *When a node leaves* below), so that state does not
-persist beyond the pass.
+excluded from the unclaimed totals. If it is unconsumed, the same pass
+re-places or displaces it (see *When a node leaves* below), so that
+state does not survive the pass however the hold came to be in it. A
+consumed one stays where it is: its room is in that node's `used_*` and
+its instance's fate is what moves it.
 
 Two statements say what a hold may and may not do:
 
@@ -616,14 +618,37 @@ ceiling would hide an overbooked row. A move carries the booking: the hold's
 `node_uuid` follows the instance and the `held_*` residue moves with it in the
 same transaction as the `used_*` transfer, node rows locked in uuid order.
 
-**When a node leaves.** The trigger is a node losing its `scheduler_node_capacity` row in the
-reconciler pass, the `removals` list. That is the only place a capacity row is
-deleted and the booking guard refuses a node with no row, so it is the only way
-a hold comes to name a node without one; a second deleter or a second hold
-creator would invalidate that argument and widen the trigger with it. In the
-same pass and transaction, `_reconcile_replace_holds()` takes each
-**unconsumed** hold on a removed node, **largest first and oldest first among
-equals**:
+A move which is **also** a consumption carries nothing. The preflight redirect
+(`operations/node_inst_netdesc_op.py`) resolves the namespace's bookings
+against its own candidate list exactly as a create does, so a held instance
+sent to a node which carries a fitting booking of its own arrives with both a
+hold to take and a hold to carry. Exactly one may end up consumed: two hold
+rows naming one instance leave the pair of nodes charged one request short for
+the life of the instance, in a state the reconciler's fold agrees with, so no
+reconcile-agreement test can see it. The take wins -- it is the booking the
+placement attribute records and the one whose room the node guard has just
+declined to charge -- and the booking on the node being left is returned to
+unconsumed where it stands, as a delete returns one, and reported in the
+admission reply's `unconsumed_holds`. Returning it rather than carrying it
+keeps a booking on the node its holder booked it on, where the next create in
+that namespace can draw on it.
+
+**When a node leaves.** The trigger is the **standing** condition, not an
+event: every pass asks for the unconsumed holds whose `node_uuid` has no
+`scheduler_node_capacity` row, unioned with the rows this pass is about to
+delete (the `removals` list, read before the delete so they are still there).
+Asking the removal set alone would be an argument about who deletes a capacity
+row rather than an invariant, and the argument does not hold: a guarded move
+that loses its race leaves its booking on the departing node, the same
+transaction deletes that node's row, and the node can never appear in a removal
+set computed from existing rows -- so that booking would contribute to no
+counter, bind nothing, and stay invisible to the displaced read, which asks for
+bookings on *no* node. The standing question repairs it on the next pass. A
+pass which sized no node at all and has no removals skips the question, because
+it could only answer "displace everything" from a capacity view that found
+nothing. In the same pass and transaction, `_reconcile_replace_holds()` takes
+each **unconsumed** hold with no sized node, **largest first and oldest first
+among equals**:
 
 - **Re-places** it onto a node that still has a row and fits it on the ledger,
   `used + held + size <= limit` on all three dimensions, choosing the node with

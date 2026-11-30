@@ -1144,6 +1144,32 @@ class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
             resp = self._book([shape])
             self.assertEqual(400, resp.status_code, shape)
 
+    def test_a_negative_disk_spec_size_is_refused_by_the_handler(self):
+        """Both disk denominations are bounded at the handler.
+
+        The published declaration refuses a negative size ahead of the
+        handler at ``enforce``, but validation is check-only and warn
+        and off are the operator's rollback -- so the bound is pinned at
+        the mode where the handler is the only thing left. Without it
+        the negative shape is placed and then refused deep in the object
+        layer by an exception this handler does not catch, which is a
+        500 for a caller's mistake that the ``disk`` denomination
+        answers as a 400.
+        """
+        self.set_validation_mode('warn')
+
+        for shape in [{'cpus': 1, 'memory': 1024,
+                       'disk_spec': [{'size': -100}]},
+                      {'cpus': 1, 'memory': 1024,
+                       'disk_spec': [{'size': 8}, {'size': -100}]}]:
+            resp = self._book([shape])
+            self.assertEqual(400, resp.status_code,
+                             resp.get_data(as_text=True))
+            self.assertIn('cannot be negative', resp.get_json()['error'])
+
+        # Nothing was booked on the way to either refusal.
+        self.assertEqual([], self._list().get_json())
+
     def test_both_disk_denominations_at_once_are_refused(self):
         resp = self._book([{'cpus': 1, 'memory': 1024, 'disk': 8,
                             'disk_spec': [{'size': 8}]}])

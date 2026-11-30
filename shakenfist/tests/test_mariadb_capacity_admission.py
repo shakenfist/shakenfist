@@ -2486,6 +2486,10 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
              'instance_uuid': str(INST1), 'created_at': 1799000000.5,
              'updated_at': 1799000001.25},
         ],
+        # This move consumed nothing on the node it arrived on, so it
+        # carried its booking instead of returning it. CONSUMING_MOVE
+        # below is the other way round.
+        'unconsumed_holds': [],
     }
     DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2512,8 +2516,9 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # to name. See CLAIM_DENIED for the stage that does name one.
         'claim_uuid': '',
         'unguarded_reason': '',
-        # A create, so there is no booking to carry.
+        # A create, so there is no booking to carry or return.
         'carried_holds': [],
+        'unconsumed_holds': [],
     }
     CLAIM_DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2530,8 +2535,9 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'claim_over_limit': False, 'claim_dimensions': [],
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
-        # A create, so there is no booking to carry.
+        # A create, so there is no booking to carry or return.
         'carried_holds': [],
+        'unconsumed_holds': [],
     }
     OVER_CLAIM = {
         'success': True, 'error': '', 'admitted': True, 'unguarded': False,
@@ -2548,8 +2554,31 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # name it after the claim itself has been deleted and recreated.
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
-        # A create, so there is no booking to carry.
+        # A create, so there is no booking to carry or return.
         'carried_holds': [],
+        'unconsumed_holds': [],
+    }
+    CONSUMING_MOVE = {
+        'success': True, 'error': '', 'admitted': True, 'unguarded': False,
+        'clamped': False, 'clamps': [], 'failing_stage': '',
+        'dimensions': [],
+        'node_used_cpus': 10, 'node_used_memory_mb': 10240,
+        'node_used_disk_gb': 53, 'node_expected_demand': 18.5,
+        'claim_over_limit': False, 'claim_dimensions': [],
+        'claim_uuid': '',
+        'unguarded_reason': '',
+        # A move which also consumed a booking on the node it arrived
+        # on: exactly one booking may end up consumed, so the one on the
+        # node it left went back to its holder rather than travelling.
+        'carried_holds': [],
+        'unconsumed_holds': [
+            {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+             'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+             'disk_gb': 80, 'node_uuid': str(NODE2),
+             'displaced_from': '',
+             'instance_uuid': '', 'created_at': 1799000000.5,
+             'updated_at': 1799000001.25},
+        ],
     }
 
     def _servicer(self):
@@ -2613,6 +2642,14 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
                 str(INST1), 'ci-1', str(NODE1), '', 4, 4096, 20, 10.0,
                 0.75, True, PLACEMENT_JSON, str(HOLD1))
         self.assertEqual(str(HOLD1), call.call_args[0][1].hold_uuid)
+
+    def test_a_returned_booking_round_trips(self):
+        # The reply field a consuming move reports its returned booking
+        # in, both halves of it: a servicer that dropped it, or a client
+        # that did not unpack it, would leave the caller unable to event
+        # a booking which is on offer again.
+        unpacked, _ = self._unpack(self._admit_reply(self.CONSUMING_MOVE))
+        self.assertEqual(self.CONSUMING_MOVE, unpacked)
 
     def test_denied_round_trip_preserves_the_dimension_detail(self):
         unpacked, _ = self._unpack(self._admit_reply(self.DENIED))
