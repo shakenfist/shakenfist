@@ -105,10 +105,10 @@ change.
 | `functional-tests.yml` (`sanity_checks`) | pull_request, merge_group | smoke |
 | `functional-tests.yml` (`credential_scan`) | pull_request, merge_group, never path-filtered | smoke |
 | `functional-tests.yml` (`docs_checks`) | pull_request, merge_group, never path-filtered | smoke |
-| `functional-tests.yml` (`ovirt_matrix`, `openstack_matrix`) | nightly (04:30 UTC), workflow_dispatch | nightly |
-| `proxmox-functional.yml` | nightly (05:30 UTC), workflow_dispatch, and pull_request path-filtered to the Proxmox path; see "The Proxmox end-to-end lane" below (advisory, never in the merge queue) | nightly |
-| `direct-qemu-functional.yml` | pull_request, merge_group, nightly (03:30 UTC), workflow_dispatch | smoke |
-| `sf-e2e-functional.yml` | pull_request, merge_group, nightly (02:30 UTC), workflow_dispatch | smoke |
+| `functional-tests.yml` (`ovirt_matrix`, `openstack_matrix`) | workflow_dispatch only: the conductor's nightly dispatch of `develop`, which selects both lanes, or one by hand | nightly |
+| `proxmox-functional.yml` | workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand), and pull_request path-filtered to the Proxmox path; see "The Proxmox end-to-end lane" below (advisory, never in the merge queue) | nightly |
+| `direct-qemu-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
+| `sf-e2e-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
 | `rust.yml` | push and pull_request, path-filtered to `rust/**` and the proto | neither (advisory) |
 | `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md` | neither (advisory) |
 | `mermaid-lint.yml` | pull_request, path-filtered to `**.md` excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
@@ -240,6 +240,16 @@ rendering one token. Diagnose it in that order: check that the run's
 `bind-` token appears as a registered runner label on the repository,
 then the claim log in private-ci. The provisioning side must be
 deployed before a new bound job merges, not after.
+
+The nightly lanes reach this path from one more direction since their
+crons were retired. Their staggered cron times used to keep them off
+each other in the pool; what replaces that is private-ci's periodic
+tier, which dispatches a test lane only when its ledger shows room for
+that lane's claim in every dimension (`conductor/periodic.py`). So if
+two nightlies run at once, or one never arrives, that admission is
+where to look -- and the quiet non-run above is the shape the failure
+takes, because a run cancelled after a day pending makes `failure()`
+false and files nothing.
 
 Two invariants hold the mechanism up, and both are invisible in a
 workflow file: no job's label set may be a subset of a bound runner's,
@@ -446,16 +456,33 @@ keep building whole clouds against sfcbr, starving the one group that
 can still merge.
 
 So on `merge_group` the group is keyed on the base branch instead, and
-on every other event on `github.ref` as usual. The two cloud lanes, which
-no longer run in the queue, key on the event as well as the ref, so a
-dispatch on develop -- the pre-tag check -- and the nightly never cancel
-one another; a nightly cancelled that way would file no tracking issue. That is only safe
-because the develop ruleset sets `max_entries_to_build: 1`: the queue
-builds one entry at a time, so any other in-flight `merge_group` run is
-by definition superseded and GitHub has already abandoned its queue
-branch. **Raising `max_entries_to_build` above 1 would make this wrong**
-— speculative groups for different entries would then cancel each other
-— so that setting and this concurrency key have to move together.
+on every other event on `github.ref` as usual. Keying on the base
+branch is only safe because the develop ruleset sets
+`max_entries_to_build: 1`: the queue builds one entry at a time, so any
+other in-flight `merge_group` run is by definition superseded and
+GitHub has already abandoned its queue branch. **Raising
+`max_entries_to_build` above 1 would make this wrong** — speculative
+groups for different entries would then cancel each other — so that
+setting and this concurrency key have to move together.
+
+The two cloud lanes, which no longer run in the queue, key on the event
+as well as the ref. That component was added while a nightly cron and a
+dispatch were the two unattended runs of `develop`, and with the cron
+retired it guards against one returning. What it does not separate is
+the conductor's nightly dispatch from a pre-tag dispatch of `develop`:
+those share an event as well as a ref, so one cancels the other, and a
+cancelled lane files no tracking issue. These are the lanes
+[Releasing](/components/kerbside/development/#releasing) asks you to dispatch by hand, so
+it is the overlap worth knowing about -- a hand dispatch while the
+nightly is running replaces it rather than adding to it.
+
+Closing that would mean not cancelling dispatches at all, as
+`cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}`,
+which keeps superseding pull request pushes and merge group entries and
+stops two unattended runs of `develop` racing. It is not done here
+because cancellation on `merge_group` is load-bearing in its own right,
+as the rest of this section describes, and the overlap it would fix
+needs someone to dispatch a lane that is already running.
 
 Only a run's first attempt takes the base-branch key. A re-run keeps
 its original `merge_group` event, so with that key a "Re-run jobs" on
@@ -466,11 +493,15 @@ queue branch's group.
 
 The sibling smoke workflows (`direct-qemu-functional.yml`,
 `sf-e2e-functional.yml`) key on the event as well, for the same reason
-the cloud lanes do: both are dispatched by the periodic tier and both
-still carry a nightly cron on `develop`, so a ref-only key would let
-the two cancel one another, and a cancelled lane files no tracking
-issue. They trigger on `merge_group` but skip their heavy jobs there,
-so a piled-up run costs seconds and no cloud capacity.
+the cloud lanes do. It was added while both a nightly cron and a
+periodic-tier dispatch ran them against `develop`, where a ref-only
+key let the two cancel one another and a cancelled lane files no
+tracking issue. Those crons are retired, so the event component now
+guards against that pairing returning; what it does not separate is
+two dispatches of `develop`, the conductor's and a pre-tag one by
+hand, which share an event as well as a ref. They trigger on
+`merge_group` but skip their heavy jobs there, so a piled-up run costs
+seconds and no cloud capacity.
 
 Fixing it here was not enough on its own, because sfcbr is shared. A
 merge group in this repository has failed to place its oVirt instance
@@ -977,25 +1008,28 @@ expiry, wrong audience, unknown kid, and cross-namespace mint.
 
 Driver scripts live in `tools/sf-e2e/` (see
 `tools/sf-e2e/README.md`). It is a smoke-tier PR gate, and also runs
-nightly and on dispatch. Two things run it against develop: the 02:30
-cron, and the Shaken Fist conductor's periodic tier, which dispatches
-it on develop. The tier dispatches all four nightly lanes, and each
-one's failure-issue job fires on its cron and on a dispatch of
-develop, so the four guards are deliberately identical; a unit test
-holds them so.
+nightly and on dispatch. One thing runs it against develop: the
+Shaken Fist conductor's periodic tier, which dispatches it there. The
+tier dispatches all four nightly lanes, and each one's failure-issue
+job fires on a dispatch of develop -- and still on a cron, which none
+of the four carries any more -- so the four guards are deliberately
+identical; a unit test holds them so.
 
 Which lanes the tier dispatches is decided in private-ci, by the
 target list in its `conductor/periodic.py`, and nothing here detects
-drift between the two. A lane missing from that list simply keeps its
-cron, and its `workflow_dispatch` clause does nothing; retiring a
-cron here while the lane is missing there is the case that costs
-something, because the lane then runs on nothing at all and the
-absence has no symptom. So a cron is retired here only once a
-dispatch of that workflow has been seen to arrive, and a change to
-either side is a change to both. A failing run against develop files or updates the
-"Nightly sf-e2e lane failing" tracking issue, because nothing else
-runs the lane against develop itself and a red entry in the Actions
-tab alerts nobody. A dispatch on any other ref is the interactive
+drift between the two. This is the one coupling in this file worth
+being careful about, because these four lanes have no cron to fall
+back on: a lane dropped from that target list, or a conductor that
+stops dispatching, leaves the lane running against develop on nothing
+at all, and that absence has no symptom -- no red run, no tracking
+issue, nothing in the Actions tab. Issue #793 tracks giving it one. A
+change to either side is a change to both, and a cron was retired here
+only once a dispatch of that workflow had been seen to arrive.
+
+A failing run against develop files or updates the "Nightly sf-e2e
+lane failing" tracking issue, because nothing else runs the lane
+against develop itself and a red entry in the Actions tab alerts
+nobody. A dispatch on any other ref is the interactive
 debugging case: it says nothing about develop's coverage and files
 nothing, and nor does a pull request, whose red is already visible
 there.

@@ -253,7 +253,7 @@ structures via binary manipulation.
 
 ### Repair Tests (`test_check_repair.py`)
 
-Tests for `instar check --repair`, codifying the phase-7-verified
+Tests for `instar check --repair`, codifying the empirically verified
 behaviour against the corrupt-fixture matrix (each on a tempdir
 copy, never the committed fixture):
 
@@ -1723,6 +1723,22 @@ previous behaviour) could not tell `7.2.0` (profile-6-1-0) from `7.2.22`
 (profile-7-2-19) and mis-selected on any 7.2.19+ host such as Debian 12.
 The single-qemu-version CI never exposed this; the distro matrix does.
 
+**A profile where qemu-img itself refused the image is skipped, not
+compared.** `test_info_safe` reads each baseline's `meta.json` and drops the
+scenario when it records a non-zero `return_code`: there is no output parity to
+assert against a refusal, and instar may deliberately not refuse. This is not a
+malformed-fixture mechanism — those are excluded earlier, by safety class. It
+exists because a *safe* fixture can be refused by only some qemu versions:
+`parallels-bat-past-eof` is opened and zero-filled by every version except
+8.1.0 through 8.1.5, which refuse a past-EOF BAT entry at open, a regression
+closed again in 8.2.0. instar zero-fills uniformly, so on those two versions
+there is a real, recorded divergence and nothing to compare. The mechanism is
+deliberately general rather than special-casing that image, because a
+version-gated open refusal is a property of qemu's history, not of one fixture,
+and the next one should cost a baseline regeneration rather than a test change.
+Such a fixture usually also forces its own profile bucket, as this one forced
+`profile-8-1-0`, so the refusing versions do not contaminate a shared baseline.
+
 **Portable vs version-specific tests.** `test_info_safe` and the
 `--qemu-version` baseline suites (create/resize/amend/commit/bitmap)
 drive instar with an explicit version per profile and compare to the
@@ -1926,7 +1942,7 @@ The `op_commit`, `op_rebase` and `op_bench` arms draw a snapshot flag
 exercises the copy-on-write paths opened — commit over a
 backing- or overlay-snapshot span, safe rebase of a snapshot-bearing
 overlay, and `bench -w` over a snapshot-shared span. For those fixtures
-the oracle gains the phase-7 read-back triple: active-view `qemu-img
+the oracle gains the read-back triple: active-view `qemu-img
 compare` identical + `qemu-img check` clean (with a `refcount=1
 reference=2` scan) + per-carrier snapshot read-back `instar == qemu
 twin` (via `tests/helpers/snapshot_readback.py`), the last of which the
@@ -1934,6 +1950,13 @@ active-view compare alone cannot see. Non-snapshot fixtures keep their
 existing oracle. This folds in and retires the standalone
 `scripts/cow-soak.py` soak; a 300-iteration local soak ran
 0 divergences.
+
+A timeout on either side is recorded as `inconclusive_external_timeout`
+rather than counted as a divergence. qemu-img hangs on some adversarial
+qcow2 shrink inputs, and a hang against a clean instar exit says
+nothing about instar; the iteration still appears in the summary, so
+the information is not lost, but it neither inflates the divergence
+count nor files an issue.
 
 Known quirks (see [quirks.md](/components/instar/quirks/)) are excluded from comparison:
 disk size fields and format-specific metadata.

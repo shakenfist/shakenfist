@@ -248,7 +248,7 @@ working memory needed for key derivation.
 ## vdi
 
 VirtualBox Disk Image. Read-only input for convert / compare / dd /
-bench (`src/crates/vdi/`, the PLAN-format-coverage work), both
+bench (`src/crates/vdi/`), both
 dynamic and static images. Key structures: a single header
 (validated against qemu's 12 open-time rules) plus a flat block
 map, walked with an allocation-order lookup through the standard
@@ -264,7 +264,7 @@ detail.
 ## parallels
 
 Parallels disk images. Read-only input for convert / compare / dd /
-bench (`src/crates/parallels/`, the PLAN-format-coverage work),
+bench (`src/crates/parallels/`),
 both the legacy "WithoutFreeSpace" (v1) and "WithouFreSpacExt"
 (v2/ext) magics. Key structures: a header (tracks, catalog/BAT
 size, `ext_off`) plus a per-magic BAT (sector-valued under v1,
@@ -281,7 +281,7 @@ quirks detail.
 
 QEMU's original copy-on-write format ("qcow", superseded by qcow2
 but not formally deprecated by qemu). Read-only input for convert /
-compare / dd / bench (`src/crates/qcow1/`, the PLAN-format-coverage work), including backing chains and compressed clusters. Key
+compare / dd / bench (`src/crates/qcow1/`), including backing chains and compressed clusters. Key
 structures: a header plus two-level (L1/L2) block lookup, with
 compressed clusters as raw DEFLATE (no zlib wrapper) — distinct
 from qcow2's zlib-first decompression helper. QCOW1 is the first
@@ -297,7 +297,7 @@ detail.
 ## dmg
 
 Apple UDIF disk image. Read-only input for convert / compare / dd /
-bench (`src/crates/dmg/`, the PLAN-format-coverage work). Key
+bench (`src/crates/dmg/`). Key
 structures: the koly trailer (shared trailer helpers), the
 XML-plist or resource-fork chunk table, and per-sector chunk
 lookup. Supports zlib, raw, ADC, bzip2, and LZFSE-compressed

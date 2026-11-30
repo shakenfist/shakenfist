@@ -500,9 +500,8 @@ produce one either, because it stamps `qem2` (see below).
 This is documented rather than fixed because the size rule is evaluated
 **guest-side** (`src/operations/info`), so gating it on the output profile
 would mean widening the guest ABI to carry the emulated version. That is a
-disproportionate change for a case with no demonstrated real-world image; see
-`docs/plans/PLAN-distro-matrix-ci-phase-02b-qemu-output-parity.md` (step 2b-F)
-for the measurements and the decision.
+disproportionate change for a case with no demonstrated real-world image; the
+measurements behind it are the table above.
 
 ### instar's own VHD output uses `qem2`
 
@@ -1092,8 +1091,8 @@ that resolve through a parent image. instar's walkers report the active layer on
 that carry a backing/parent reference (qcow2
 `backing_file_offset != 0`, vhd `disk_type ==
 DISK_TYPE_DIFFERENCING`, vhdx `has_parent`). Chain
-composition is tracked as a follow-up under
-[PLAN-map.md](/components/instar/plans/PLAN-map/). In v1 the `depth` JSON
+composition is tracked as a follow-up in
+[docs/map.md](/components/instar/map/)'s future-work list. Today the `depth` JSON
 field is always `0`.
 
 ### Raw source sparseness is not detected
@@ -1353,8 +1352,8 @@ or zero-fills via `fallocate(FALLOC_FL_ZERO_RANGE)` with a
 `pwrite` fallback (`--preallocation full`). No KVM guest is
 launched — raw has no metadata to emit, so the single-code-path
 principle yields to a pure host-side shortcut. Every other target
-format runs `create.bin` in the sandbox. See open question 6 in
-`docs/plans/PLAN-create.md` for the design rationale.
+format runs `create.bin` in the sandbox, and `resize` takes the same
+shortcut for the same reason.
 
 ### Backing-file path is written verbatim
 
@@ -1835,10 +1834,8 @@ qemu-resized 1 GiB qcow2 with `--preallocation=full` writes
 ~1 GiB of zeros to disk; an instar-resized one writes only
 the new L1 region. This is a deliberate divergence — closing
 it requires per-format walk-and-populate logic comparable to
-a `dd if=/dev/zero` over the data region. Documented in
-[docs/plans/PLAN-resize-phase-09-preallocation.md](/components/instar/
-plans/PLAN-resize-phase-09-preallocation/) and queued under
-PLAN-resize.md's Future-work section.
+a `dd if=/dev/zero` over the data region. Queued under
+[docs/resize.md](/components/instar/resize/)'s future-work section.
 
 ### `--preallocation=falloc|full` + `--shrink` is rejected
 
@@ -1903,8 +1900,8 @@ yet thread the existing backing reference through the
 header-rewrite path, so without this guard the rewritten
 header would have `backing_file_offset = 0` and the overlay
 would lose its parent. The rejection mirrors VHDX's
-`has_parent` guard. Lifting it is queued under PLAN-resize.md
-Future work — see the "Planner gaps" section.
+`has_parent` guard. Lifting it is tracked as
+[#1009](https://github.com/shakenfist/instar/issues/1009).
 
 ### Same file is exposed as input device 0 and output device 1
 
@@ -1915,7 +1912,7 @@ satisfies the probe with a 1-sector tempfile stub that the
 resize op never reads, then attaches the real read-write
 output backing at slot 1. Mirrors the same pattern
 `run_create_nonraw` uses for the same reason. The first
-phase-11 integration run surfaced this contract: an earlier
+integration run surfaced this contract: an earlier
 revision attached the output at slot 0, which broke the
 guest's `init stage=probe device=output address=0x10001000`
 walk. Caught and fixed during development.
@@ -1936,8 +1933,8 @@ covering `cluster_size² / 2` bytes of file. At the default
 at 1 MiB it's ~512 TiB (no practical limit). Lifting it
 requires a two-phase shrink pre-pass that walks the L2 tables
 first to identify which clusters are discarded, then stages
-only the refcount blocks containing those clusters; queued
-under PLAN-resize.md Future-work as a separate followup.
+only the refcount blocks containing those clusters; tracked as
+[#1010](https://github.com/shakenfist/instar/issues/1010).
 
 Raw / vmdk / vpc / vhdx grow and shrink have no analogous
 metadata-staging step and are bounded only by filesystem
@@ -1972,7 +1969,7 @@ instar's safe-mode planner refuses vmdk with
 `ERROR_UNSUPPORTED_FORMAT`; qemu-img refuses vmdk rebase
 entirely. Lifting the gap (cluster comparison loop +
 descriptor rewrite atomicity for vmdk grain tables) is
-tracked under PLAN-rebase-commit Future work.
+tracked in [docs/rebase.md](/components/instar/rebase/)'s future-work list.
 
 ### Long-path relocation is rejected
 
@@ -1982,7 +1979,7 @@ refuses with `ERROR_BACKING_PATH_TOO_LONG`. qemu-img
 silently relocates the path string to a fresh cluster and
 updates the header offset. Lifting the gap (planner +
 guest scratch budget for the appended path cluster) is
-tracked under PLAN-rebase-commit Future work; until then,
+tracked in [docs/rebase.md](/components/instar/rebase/)'s future-work list; until then,
 keep the new backing path's length ≤ the overlay's
 existing slot.
 
@@ -1999,7 +1996,7 @@ the old.
 
 ### Safe-mode rebase copy-on-writes snapshot-bearing overlays
 
-Since the phase-7 copy-on-write work (issue #421 resolved),
+Since copy-on-write landed (issue #421 resolved),
 safe-mode rebase of an overlay that carries internal
 snapshots no longer refuses — it succeeds by copying. Where
 the safe-mode allocator would previously have mutated a
@@ -2044,7 +2041,7 @@ tighter bound is recorded follow-up work.
 
 ### Overlays with extended L2 entries or unknown/compression feature bits are refused
 
-Since the phase-5 migration onto `crates/qcow2-write`,
+Since rebase's migration onto `crates/qcow2-write`,
 safe-mode rebase (including safe detach) refuses an overlay
 whose header carries the extended-L2 incompatible bit, the
 zstd compression-type bit, or any unknown
@@ -2059,8 +2056,7 @@ the safe-mode walk misread the 16-byte extended-L2 entries
 as 8-byte classic entries and silently corrupted the
 overlay's virtual content — exit 0, damage visible only on
 read-back (issue
-[#431](https://github.com/shakenfist/instar/issues/431),
-identified during the PLAN-qcow2-write-infrastructure work). The
+[#431](https://github.com/shakenfist/instar/issues/431)). The
 zstd/unknown-bit half is spec-mandated (the qcow2 spec
 requires refusing unknown incompatible bits) and is a
 narrowing: the zstd bit is inert when the image contains no
@@ -2094,9 +2090,8 @@ entries and indexed them as if dense — silently writing
 refcounts into the wrong refblocks (1092 check errors plus
 32 leaked clusters at exit 0 in the probe that found it;
 the overlay-side rebase sibling of #428; issue
-[#430](https://github.com/shakenfist/instar/issues/430),
-identified during the PLAN-qcow2-write-infrastructure work). qemu-img rebases the same
-shape check-clean. The
+[#430](https://github.com/shakenfist/instar/issues/430)). qemu-img
+rebases the same shape check-clean. The
 refusal fires at staging time, before any mutation, and is
 byte-idempotent
 (`tests/test_rebase.py:TestRebaseOverlayClassification`).
@@ -2129,13 +2124,13 @@ the master plan's refcount-growth generalization.
 When the old backing chain is LARGER than the overlay's
 virtual size and the tail cluster diverges, safe-mode
 rebase copies the tail cluster with bytes beyond
-end-of-virtual-size zero-filled. Both pre-phase-5 instar
+end-of-virtual-size zero-filled. Both the pre-migration instar
 and `qemu-img rebase` instead carry the old chain's
 beyond-EOV bytes into the overlay's raw file. Virtual
 content is identical either way (bytes past EOV are not
 virtual content, and no tool reads them back); this is the
-one sanctioned raw-level divergence from the phase-5
-migration proof (divergence D9 — the only non-byte-identical
+one sanctioned raw-level divergence from the migration
+proof (the only non-byte-identical
 row in the 69-combo matrix, isolated to this shape by its
 byte-identical plain-unaligned twin).
 
@@ -2145,7 +2140,7 @@ A compressed cluster in an old-chain member surfaces
 `ERROR_PARSE_FAILED` (error 12) mid-loop — the rebase
 binary does not enable the decompress feature — where
 `qemu-img rebase` succeeds. Pre-existing divergence,
-unchanged by the phase-5 migration (lifting it means
+unchanged by the migration (lifting it means
 enabling decompression in the rebase binary, a size and
 scope question tracked as future work). Compressed entries
 in the OVERLAY itself are skipped, before and subsequently: the skip probe treats any non-zero L2 entry as
@@ -2162,11 +2157,11 @@ to the backing (`host_offset == 0`) or as stale data bytes
 corruption. Blast radius: every consumer of the chain
 reader — rebase, convert, compare and bench. Pre-existing
 `crates/qcow2` defect
-([#432](https://github.com/shakenfist/instar/issues/432)),
-identified during the PLAN-qcow2-write-infrastructure work and explicitly NOT fixed by
-it.
+([#432](https://github.com/shakenfist/instar/issues/432)), found
+while migrating rebase onto the shared write crate and deliberately
+left out of that migration's scope.
 
-**Fixed** as step 7z of that plan (the standalone read-path
+**Fixed** separately, fix-first (the standalone read-path
 fix landed before any COW work): `cluster_lookup` now
 returns a dedicated `ClusterLookup::Zero` verdict whenever
 bit 0 is set on a classic entry — for both `host_offset ==
@@ -2181,7 +2176,7 @@ avoid `write -z` seeds.
 ### Deep-allocation safe rebase refuses on refcount exhaustion instead of hanging
 
 Issue #422's apparent 512-byte-cluster livelock was a guest
-panic spinning in the panic handler, fixed during the PLAN-qcow2-write-infrastructure work (the staged-L2 lookup slice
+panic spinning in the panic handler (the staged-L2 lookup slice
 went stale after arena growth; the growth arena could also
 clobber the refblock staging regions). Safe-mode rebases
 that allocate deeply no longer hang: shapes that exceed the
@@ -2229,9 +2224,9 @@ monolithicSparse's `parentFileNameHint` via the
 `backing_file` field, so the host's `-b`-against-
 recorded-parent check refuses every vmdk commit without
 an explicit `-b`. The matrix and round-trip vmdk
-cases all pass an explicit `-b base.vmdk`. Tracked
-separately under PLAN-info's vmdk follow-ups; once the
-info-side gap lifts, the implicit form will work too.
+cases all pass an explicit `-b base.vmdk`. Tracked as
+[#1007](https://github.com/shakenfist/instar/issues/1007); once
+the info-side gap lifts, the implicit form will work too.
 
 ### Cluster-size mismatch is refused up-front
 
@@ -2251,9 +2246,9 @@ extensions plus a cluster-size translation layer.
 
 ### Snapshot-bearing images copy-on-write (backing preserved)
 
-Since the phase-7 copy-on-write work (issues #420 and #423
+Since copy-on-write landed (issues #420 and #423
 resolved), `instar commit` succeeds on snapshot-bearing
-images by copying instead of refusing. The phase-2 interim
+images by copying instead of refusing. The earlier interim
 refusal gates (backing-side error 14, overlay-side error 15)
 are lifted.
 
@@ -2296,7 +2291,7 @@ are correct either way.
 
 ### Backings with unknown or compression feature bits are refused
 
-Since the phase-4 migration onto `crates/qcow2-write`,
+Since commit's migration onto `crates/qcow2-write`,
 commit refuses a backing whose header carries the zstd
 compression-type bit or any unknown incompatible-features
 bit (`CommitResult` error 16): ``the backing file uses
@@ -2321,9 +2316,8 @@ overwrote it in place, destroying the deflate streams of
 every virtual cluster packed into that host cluster —
 exit 0, `qemu-img check` clean, damage visible only on
 read-back (issue
-[#427](https://github.com/shakenfist/instar/issues/427),
-identified during the PLAN-qcow2-write-infrastructure work). qemu-img handles the
-same shape correctly: it allocates a fresh uncompressed
+[#427](https://github.com/shakenfist/instar/issues/427)). qemu-img
+handles the same shape correctly: it allocates a fresh uncompressed
 cluster and leaves the other packed streams intact. The
 refusal is a classification refusal: clusters committed
 earlier in the same run remain written (unreferenced
@@ -2350,8 +2344,7 @@ cleanly, and previously instar's staging compacted the
 nonzero table entries and indexed them as if dense —
 silently writing refcounts into the wrong refblocks (2654
 check errors in the probe that found it; issue
-[#428](https://github.com/shakenfist/instar/issues/428),
-identified during the PLAN-qcow2-write-infrastructure work). qemu-img
+[#428](https://github.com/shakenfist/instar/issues/428)). qemu-img
 commits into the same shape check-clean. The sparse-table
 refusal fires at staging time, before any mutation; the
 other error-17 shapes are classification refusals with the
@@ -2411,7 +2404,7 @@ qemu-img commit's `-d` (drop overlay after commit), `-p`
 flags are not implemented in instar v1. The user can
 manually `rm` the overlay after a successful commit when
 the equivalent of `-d` is needed. All four are tracked
-under PLAN-rebase-commit Future work.
+in [docs/commit.md](/components/instar/commit/)'s future-work list.
 
 ### `Image committed.` output matches qemu byte-for-byte
 
@@ -2429,14 +2422,12 @@ and the backing attached as the output device opened
 RW. The backing's own ancestor chain occupies input
 slots [1..N) read-only — v1 doesn't consult them, but
 the slots are populated so the future "skip when chain
-provides this data" mode (see
-[PLAN-rebase-commit-phase-08-commit-host.md](/components/instar/
-plans/PLAN-rebase-commit-phase-08-commit-host/)) can
-plug in without an ABI change.
+provides this data" mode can plug in without an ABI
+change.
 
 ## bench subcommand quirks
 
-Since the phase-6 migration (PLAN-qcow2-write-infrastructure),
+Since its migration onto the shared write crate,
 `instar bench -w` on a qcow2 image runs its allocate-on-write
 path on the shared `crates/qcow2-write` planner and
 `crates/qcow2-write-exec` executor — bench is the third
@@ -2504,7 +2495,7 @@ cluster reached through the COW read (Variant B) was, at, still mis-filled: a re
 ([#432](https://github.com/shakenfist/instar/issues/432)), not
 since fixed.
 
-**Fixed** in step 7z (the standalone read-path fix landed
+**Fixed** fix-first (the standalone read-path fix landed
 before the COW work): `cluster_lookup` now returns
 `ClusterLookup::Zero` for a classic zero-flag entry and the
 chain reader zero-fills it, so Variant B no longer corrupts.
@@ -2560,7 +2551,7 @@ full pass over the snapshot table comparing **IDs**, then — only
 if no ID matched — a second full pass comparing **names**. A
 later entry matching by ID beats an earlier entry matching by
 name; see the `snapshot -a` matcher-asymmetry table below for
-the collision example. (Before the PLAN-snapshot work, instar
+the collision example. (instar once
 returned the first per-entry id-or-name hit, which picked the
 wrong snapshot on ID/name-collision images.)
 
@@ -2675,7 +2666,7 @@ qemu's `qemu-img snapshot -l` renders rows with C
 multibyte UTF-8 names (`snäp-名前` is 7 chars but 12 bytes).
 instar's renderer pads the ID and TAG columns by byte length so
 the row layout is byte-identical to qemu's for any name. Found
-by the PLAN-snapshot differential fuzzer on its first
+by the snapshot differential fuzzer on its first
 smoke run — the fixture names were all ASCII, where
 the two semantics agree.
 
@@ -2704,7 +2695,7 @@ snapshot -l` does (qemu `printf`s them raw). A hostile image can
 therefore embed terminal control characters (ANSI escapes,
 carriage returns, newlines) in a snapshot name and have them
 reach the operator's terminal — a cosmetic output-spoofing
-vector, noted by the PLAN-snapshot pre-push security review and
+vector, raised by a pre-push security review and
 **accepted deliberately as qemu-img parity**: sanitizing would
 break the byte-identical `-l` contract the cross-version
 baselines and harnesses pin. The JSON output path escapes per
@@ -2719,8 +2710,8 @@ snapshot -l` renders the Unix epoch in local time
 (`1970-01-01 00:00:00` under `TZ=UTC`), byte-identical to
 `qemu-img snapshot -l`, which feeds 0 through `localtime` like
 any other value. instar originally early-returned a blank
-`DATE` column here; the PLAN-snapshot work resolved the
-divergence in favour of parity (the project's standing
+`DATE` column here; the divergence was resolved
+in favour of parity (the project's standing
 principle) and removed the early return — the `localtime_r`
 path handles 0 fine, and the JSON output path carries raw
 numeric date fields either way.
@@ -2729,7 +2720,7 @@ The input is degenerate: it is unreachable via qemu-created
 images — both `qemu-img snapshot -c` and `instar snapshot -c`
 always stamp the wall-clock creation time, so a zero `date_sec`
 requires a hand-crafted table. The original divergence was
-found by the PLAN-snapshot date-normalization probes,
+found by the date-normalization probes,
 which is why the differential fuzzer's comparator normalizes
 `date_sec`/`date_nsec` to a fixed **nonzero** sentinel
 (`0x60000000`/`0`): with the nonzero value both tools rendered
@@ -2784,8 +2775,7 @@ create path refuses 256+ byte names with an error.
 
 ### `snapshot -c` (create) quirks
 
-The following apply to `instar snapshot -c NAME` (create mode,
-landed during the PLAN-snapshot work).
+The following apply to `instar snapshot -c NAME` (create mode).
 
 - **Duplicate names are allowed.** Creating two snapshots with the
   same `NAME` succeeds and yields two distinct entries (IDs `1`
@@ -2870,7 +2860,7 @@ landed during the PLAN-snapshot work).
 ### `snapshot -d` (delete) quirks
 
 The following apply to `instar snapshot -d SNAPSHOT` (delete
-mode, landed during the PLAN-snapshot work). The feature gates
+mode). The feature gates
 (`refcount_bits != 16`, compressed clusters, encryption, external
 data file, bitmaps, dirty/corrupt) are the same uniform set as
 `-c` above.
@@ -2921,7 +2911,7 @@ data file, bitmaps, dirty/corrupt) are the same uniform set as
 ### `snapshot -a` (apply) quirks
 
 The following apply to `instar snapshot -a SNAPSHOT` (apply /
-"goto" mode, landed during the PLAN-snapshot work). The feature gates
+"goto" mode). The feature gates
 are the same uniform set as `-c` / `-d` above.
 
 - **Snapshot argument matching is asymmetric between `-d` and
@@ -3033,9 +3023,9 @@ the two tools' `leaks` tiers have deliberately different scope.
 
 **Classification: Safe behaviour** (qemu-parity, not a divergence).
 
-Since the PLAN-qcow2-write-infrastructure work, writes into a
-snapshot-bearing qcow2 image **copy-on-write** the shared clusters
-instead of refusing (the phase-2 interim gates) or corrupting them.
+Writes into a snapshot-bearing qcow2 image **copy-on-write** the
+shared clusters, where they once corrupted them and then, under an
+interim gate, refused.
 This cross-cutting change lifts the snapshot caveats from `commit`
 (issues #420 / #423), `rebase` safe mode (issue #421) and `bench -w`,
 so all three now succeed on images that carry internal snapshots.
@@ -3112,7 +3102,7 @@ The chain reader previously ignored `QCOW_OFLAG_ZERO` on classic
 (non-extended) L2 entries, so a v3 zero-flagged backing cluster read as
 the wrong bytes (host == 0 fell through to a lower backing; host != 0
 read stale host bytes) — silent active-view corruption with blast
-radius rebase / convert / compare / bench. Fixed fix-first (step 7z):
+radius rebase / convert / compare / bench. Fixed fix-first:
 `cluster_lookup` gained a `ClusterLookup::Zero` verdict and the chain
 reader zero-fills for it (both host == 0 and host != 0). See also the
 "qcow2 v3 standard-L2 `QCOW_OFLAG_ZERO` honoured (fixed)" entry in the
@@ -3133,18 +3123,17 @@ map section for the parser-side twin.
 
 Verified check-clean and read-back-parity against pinned qemu-img
 6.2.0 / 7.2.0 / 8.2.0 / 9.2.0 / 10.2.0 by
-`tests/test_cow_cross_version.py`, and across 50 randomized
-snapshot-bearing iterations (0 divergences) by `scripts/cow-soak.py`;
-`tests/helpers/snapshot_readback.py` is the reusable read-back oracle.
+`tests/test_cow_cross_version.py`, and at scale by the differential
+fuzzer, whose snapshot-bearing `commit`/`rebase`/`bench` fixtures carry
+the same oracle; `tests/helpers/snapshot_readback.py` is the reusable
+read-back oracle both use.
 
 ## Parallels, Bochs, cloop and DMG detection
 
-The `PLAN-format-coverage.md` work added content-based detection and
-info parity for Parallels, Bochs, cloop, and DMG. The five entries below
-record the deliberate divergences this introduced, plus the closure of a
-pre-existing consumer defect the phase surfaced along the way. See
-[docs/plans/PLAN-format-coverage-phase-01-detection.md](/components/instar/plans/PLAN-format-coverage-phase-01-detection/)
-for the full design and findings.
+Instar added content-based detection and info parity for Parallels,
+Bochs, cloop, and DMG. The five entries below record the deliberate
+divergences this introduced, plus the closure of a pre-existing consumer
+defect the work surfaced along the way.
 
 ### DMG Detection: Content-Based Trailer Probing vs qemu's Filename Extension
 
@@ -3176,13 +3165,18 @@ named, which is not a security-relevant signal.
 
 **Always** (no flag toggles this): instar reports `dmg` for any file
 whose final bytes carry a valid koly trailer, independent of filename.
-For fixtures actually named `*.dmg` (the phase-1 baseline fixture,
+For fixtures actually named `*.dmg` (the baseline fixture
 `dmg-simple`), both tools agree. The divergence is confined to misnamed
 files: a koly-bearing file without a `.dmg` suffix reports `dmg` under
 instar and `raw` under qemu-img. Unlike the other safe quirks in this
 document, `--unsafe-quirks` does **not** change DMG detection — instar
-never adopts qemu's extension probe, matching the design decision
-recorded as OQ2 in the phase-1 plan.
+never adopts qemu's extension probe. Detecting by content is the whole
+point of the probe: "this raw-looking file is actually a compressed
+container" is exactly the class of fact instar exists to report, and
+instar has no extension-based detection anywhere else. Probing the
+trailer is also free for every other format, because it runs only after
+the header probe has already returned Raw — the same structural
+precedent as the fixed-VHD footer probe.
 
 ### cloop Full-Magic Match vs qemu's Prefix-Match Truncation
 
@@ -3265,16 +3259,18 @@ qemu-img's raw-fallback behaviour; now refuses instead)
 `instar convert`, `compare`, and `dd` discover their input's format via
 a guest-side `info` probe, then map the reported format string to a
 `chain::ImageFormat`. Any format instar detects but has no read path
-for (`qed`, `vdi` and `parallels` at the time, and — after this phase
-— `bochs`, `cloop`, `dmg`) collapsed to `ImageFormat::Unknown`, and the
+for (`qed`, `vdi` and `parallels` at the time, joined by `bochs`,
+`cloop` and `dmg` once those were detected) collapsed to
+`ImageFormat::Unknown`, and the
 chain reader's default arm read `Unknown` images as **raw bytes** —
 emitting the container's bytes zero-padded to the header-declared
 virtual size, with no error and no indication anything was wrong. This
 was tracked as [#444](https://github.com/shakenfist/instar/issues/444),
-confirmed by an empirical pin (see the plan's
-Findings section), and fixed by step 3b. `vdi` gained a full read path
- and `parallels`; neither is part of this refused
-set any longer — see the format-coverage sections and the format-coverage sections below.
+confirmed by running every affected op against a QED and a VDI fixture
+and byte-comparing the output against the container, and then fixed.
+`vdi` and `parallels` have since gained full read paths, so neither is
+part of this refused set any longer — see the VDI and Parallels
+convert-from sections below.
 
 #### instar Behavior (after the fix)
 
@@ -3292,9 +3288,9 @@ reading (detection and info only)
 This closed the hole for `qed` (previously silently read as raw,
 contradicting its documented "detected, refused" stance) as well as
 the four newly detected formats. `vdi` and `parallels` were in the
-same set at the time; `vdi` and `parallels` were later
-graduated to full read paths instead, so neither
-appears among the refused formats any longer (see the format-coverage sections and the format-coverage sections below). There is no flag to
+same set at the time; both were later graduated to full read paths
+instead, so neither appears among the refused formats any longer (see
+the VDI and Parallels convert-from sections below). There is no flag to
 disable this refusal — unlike `instar info`, convert/compare/dd have
 no `--unsafe-quirks` path at all, so the refusal is unconditional.
 
@@ -3308,9 +3304,9 @@ content, so reading it as raw is semantically correct. qemu-img
 (which has no ISO driver at all) converts ISOs as raw routinely;
 refusing them would be a parity regression on a common workflow, not
 a safety fix. `vdi` and `parallels` were in the same "raw would
-misrepresent it" group as the others until they were graduated
-respectively, which gave them full readers instead of a refusal —
-see the format-coverage sections and the format-coverage sections below.
+misrepresent it" group as the others until they were graduated, which
+gave them full readers instead of a refusal — see the VDI and Parallels
+convert-from sections below.
 
 This produces an asymmetry worth noting explicitly: standalone `instar
 info` on an ISO reports `iso` by default (secure mode) and `raw` only
@@ -3321,12 +3317,11 @@ accept — so it always sees `"iso"`, and then explicitly declines to
 refuse it. In other words, convert/compare/dd behave *as if* they were
 always in `--unsafe-quirks` mode for ISO specifically, while every
 other detect-only format is refused unconditionally in every mode.
-This is intentional (see the phase-1 plan's post-1a management review
-decision) and is pinned by tests asserting the exact ISO pass-through
-byte size, 376832 for `convert` and for `dd` alike: the container
-length, with no padding. Before issue #821 was fixed, `convert`
-wrote 393216 here, padding the ISO out to a 64 KiB boundary that
-neither `dd` nor qemu-img adds.
+This is intentional, for the reason given above, and is pinned by
+tests asserting the exact ISO pass-through byte size, 376832 for
+`convert` and for `dd` alike: the container length, with no padding.
+Before issue #821 was fixed, `convert` wrote 393216 here, padding the
+ISO out to a 64 KiB boundary that neither `dd` nor qemu-img adds.
 
 ### DMG pass-through as raw in the in-place ops (accepted behaviour)
 
@@ -3334,8 +3329,8 @@ neither `dd` nor qemu-img adds.
 
 #### Observed Behavior
 
-The koly-trailer probe added is wired only into the guest
-`info` op, as the phase-1 plan specified. The in-place single-image ops
+The koly-trailer probe is wired only into the guest
+`info` op, deliberately. The in-place single-image ops
 — `resize`, `map`, `measure`, and the other guest ops that detect via
 `detect_format_from_header` directly rather than through the `info`
 chain — never see the trailer probe, so they detect a DMG (valid or
@@ -3362,29 +3357,26 @@ Only the single-image in-place ops are affected, and only for DMG.
 **Accepted and unchanged, pinned by tests**
 (`test_dmg_{resized,measured,reads}_as_raw`): resize, map, and measure
 treat a DMG the same as any other raw-detected file. The DMG read work
-(PLAN-format-coverage-phase-05-dmg-read.md) graduated DMG to a full
-chunk-table reader for convert/compare/dd/bench — see
-the format-coverage sections below — but deliberately did **not** wire
+graduated DMG to a full chunk-table reader for convert/compare/dd/bench
+— see the DMG convert-from section below — but deliberately did **not** wire
 the koly probe into these in-place ops or their host prefix probes;
 their raw pass-through is explicitly retained, not merely left over.
 Wiring the koly trailer probe into the host in-place-op prefix probes
-and the guest map/measure detection paths remains master-plan future
-work (`docs/plans/PLAN-format-coverage.md`, "Future work"). `check`
+and the guest map/measure detection paths is tracked as
+[#1001](https://github.com/shakenfist/instar/issues/1001). `check`
 has the same retained-raw-pass-through shape for a different reason —
 it refuses DMG outright (exit 63) rather than reading it, but still
 names the format "raw" because its own dispatch never runs the koly
-probe either; see the format-coverage sections below.
+probe either; see the DMG convert-from section below.
 
 ## VDI convert-from (read path)
 
-The `PLAN-format-coverage.md` work graduated VDI (VirtualBox Disk
-Image) from detect + info only to a full read format for convert,
-compare, and dd, via a new `src/crates/vdi/` parser crate wired into
-the qcow2 crate's chain reader (the same pattern VHD and VHDX use).
-The five entries below record the deliberate qemu-parity choices this
-introduced and the divergences that remain. See
-[docs/plans/PLAN-format-coverage-phase-02-vdi-read.md](/components/instar/plans/PLAN-format-coverage-phase-02-vdi-read/)
-for the full design and findings.
+VDI (VirtualBox Disk Image) was graduated from detect + info only to a
+full read format for convert, compare, and dd, via a new
+`src/crates/vdi/` parser crate wired into the qcow2 crate's chain reader
+(the same pattern VHD and VHDX use). The five entries below record the
+deliberate qemu-parity choices this introduced and the divergences that
+remain.
 
 ### Odd `disk_size` Rounds Up to 512 (qemu Parity, oslo Divergence)
 
@@ -3481,18 +3473,18 @@ byte-parity convert test.
 qemu-img's VDI driver supports `qemu-img check`, which validates the
 block map (duplicate/overlapping entries, out-of-range values). instar
 `check` links format crates directly rather than through the chain
-reader that gained VDI support in this phase, and has no VDI arm.
+reader that gained VDI support, and has no VDI arm.
 
 #### instar Behavior
 
-**Unchanged by this phase**: `instar check vdi-simple` exits 63 with
-`This image format (vdi) does not support checks`, exactly as before
-VDI's convert/compare/dd graduation — check was never in this phase's
-scope (see the phase plan's "Out of scope" section). instar-testdata
-already carries unconsumed VDI check baselines from `generate-baselines.py`
-(qemu-img generates them because its own driver supports the
-operation); wiring instar's `check` up to consume them is recorded as
-master-plan future work.
+**Unchanged by the graduation**: `instar check vdi-simple` exits 63
+with `This image format (vdi) does not support checks`, exactly as it
+did before VDI's convert/compare/dd graduation, which deliberately
+left `check` alone. instar-testdata already carries unconsumed VDI
+check baselines from `generate-baselines.py` (qemu-img generates them
+because its own driver supports the operation); wiring instar's
+`check` up to consume them is tracked as
+[#1003](https://github.com/shakenfist/instar/issues/1003).
 
 ### Malformed VDI: `compare` Refuses, `info` Stays Lenient
 
@@ -3536,16 +3528,14 @@ version-stable enough to pin).
 
 ## Parallels convert-from (read path)
 
-The `PLAN-format-coverage.md` work graduated Parallels from detect +
-info only to a full read format for convert, compare, dd, and bench,
-via a new `src/crates/parallels/` parser crate wired into the qcow2
-crate's chain reader (the same pattern VDI, VHD, and VHDX use). Both
-magics — the legacy `WithoutFreeSpace` (v1) and the newer
-`WithouFreSpacExt` (v2/ext) — are supported. The entries below record
-the deliberate qemu-parity choices this introduced and the
-divergences that remain. See
-[docs/plans/PLAN-format-coverage-phase-03-parallels-read.md](/components/instar/plans/PLAN-format-coverage-phase-03-parallels-read/)
-for the full design and findings.
+Parallels was graduated from detect + info only to a full read format
+for convert, compare, dd, and bench, via a new
+`src/crates/parallels/` parser crate wired into the qcow2 crate's
+chain reader (the same pattern VDI, VHD, and VHDX use). Both magics —
+the legacy `WithoutFreeSpace` (v1) and the newer `WithouFreSpacExt`
+(v2/ext) — are supported. The entries below record the deliberate
+qemu-parity choices this introduced and the divergences that
+remain.
 
 ### Per-Magic `off_multiplier` and the v1 32-bit `nb_sectors` Mask
 
@@ -3744,14 +3734,14 @@ regression, not a theoretical one.
 
 #### instar Behavior
 
-**Unchanged by this phase**: `instar check parallels-v2` exits 63 with
-`This image format (parallels) does not support checks`, identically
-to VDI's stance and to Parallels' own pre-phase-3 behaviour — check
-was out of scope for this phase (see the phase plan's "Out of scope"
-section), and instar's own format dispatch has no Parallels arm to
-lift even though the host gate for other ops was lifted by
-graduation. Given qemu's own check is crash-prone on adversarial
-Parallels input on current versions, the refusal is the conservative,
+**Unchanged by the graduation**: `instar check parallels-v2` exits 63
+with `This image format (parallels) does not support checks`,
+identically to VDI's stance and to Parallels' own behaviour before it
+gained a read path — the graduation deliberately left `check` alone,
+and instar's own format dispatch has no Parallels arm to lift even
+though the host gate for the other ops was lifted. Given qemu's own
+check is crash-prone on adversarial Parallels input on current
+versions, the refusal is the conservative,
 correct stance rather than a coverage gap to close blindly; the qemu
 `parallels_check_duplicate` assertion is recorded as master-plan
 future work to report upstream.
@@ -3764,7 +3754,7 @@ future work to report upstream.
 
 qemu refuses to open a Parallels image whose `tracks` (sectors per
 cluster) exceeds `INT32_MAX / 513`. The phase plan's initial research
-computed this as 4185446; step 3d's empirical fixture validation
+computed this as 4185446; empirical fixture validation
 found the real boundary is 4186127 — `tracks=4185447` opens cleanly
 and `tracks=4186128` is the smallest value qemu refuses ("Invalid
 image: Too big cluster").
@@ -3779,26 +3769,21 @@ integer arithmetic alone, catches.
 #### instar Behavior
 
 **Always**: `PARALLELS_TRACKS_MAX` in `src/crates/parallels/src/lib.rs`
-is `4_186_127`, corrected by commit `8dbf89f` from step 3a's original
-value once step 3d's fixture validation pinned the real boundary; the
+is `4_186_127`, corrected by commit `8dbf89f` from that original
+value once fixture validation pinned the real boundary; the
 crate's boundary unit tests reference the constant symbolically and
 needed no rewrite. Pinned by the `parallels-huge-tracks` fixture
 (`tracks` patched to 4186128, the smallest refused value).
 
 ## QCOW1 convert-from (read path)
 
-The `PLAN-format-coverage.md` work graduated QCOW1 ("qcow", qemu's
-original deprecated format, magic `QFI\xfb` + version 1) from a
-misdetected-as-QCOW2 dead end to a full read format for convert,
-compare, dd, and bench, via a new `src/crates/qcow1/` parser crate
-wired into the qcow2 crate's chain reader (the same pattern VDI,
-Parallels, VHD, and VHDX use) — commits `23b240f` (crate), `77f32ca`
-(reader arm), `3aa7f50`/`467d24a`/`c421f75`/`a0f757b` (info, naming,
-emitters, detection split, pins), `7b3762f` (fixtures/oslo), `efdc42e`
-(integration matrix), `dbb5ff2` (fuzz). QCOW1 is the first non-QCOW2
-format with backing-chain support. See
-[docs/plans/PLAN-format-coverage-phase-04-qcow1-read.md](/components/instar/plans/PLAN-format-coverage-phase-04-qcow1-read/)
-for the full design and findings.
+QCOW1 ("qcow", qemu's original copy-on-write format, superseded by
+qcow2 but not formally deprecated by qemu, magic `QFI\xfb` + version 1)
+was graduated from a misdetected-as-QCOW2 dead end to a full read
+format for convert, compare, dd, and bench, via a new
+`src/crates/qcow1/` parser crate wired into the qcow2 crate's chain
+reader (the same pattern VDI, Parallels, VHD, and VHDX use). QCOW1 is
+the first non-QCOW2 format with backing-chain support.
 
 ### QCOW1 Was Misdetected as QCOW2 — Fixed
 
@@ -3831,8 +3816,9 @@ detect-only-format gate (see above) would **not** have refused it —
 the guest chain reader's `_ => read_raw_sectors` default arm would
 have read the container's bytes as raw the moment detection became
 version-aware without a reader arm in place. This is why the reader
-arm (step 4b) had to land strictly before the detection fix (step
-4c) — see the phase plan's Situation section.
+arm had to land strictly before the detection fix — see "Giving the
+chain reader a new input format" in
+[guest-architecture.md](/components/instar/guest-architecture/).
 
 #### instar Behavior (after the fix)
 
@@ -3886,7 +3872,7 @@ rounds to a sector boundary.
 `instar-testdata/scripts/generate-baselines.py`'s check/compare
 allowlists already used `'qcow'`; its measure/info source
 allowlists, which had drifted to `'qcow1'`, were aligned to
-`'qcow'` in step 4d.
+`'qcow'` alongside them.
 
 ### `encrypted:` Info Line — New Emitters, Gated Off for LUKS
 
@@ -3896,7 +3882,8 @@ first fixture to exercise it)
 #### Observed Behavior
 
 `INFO_RESULT_FLAG_ENCRYPTED` (`src/vmm/src/main.rs`) has existed
-since before this phase but was never consumed by either host
+since long before QCOW1 gained a read path, but was never consumed by
+either host
 emitter — instar never printed qemu's `encrypted: yes` human line or
 JSON `"encrypted": true`, for *any* format, because no baseline in
 the whole tree needed it (verified by grep; the hand-maintained LUKS
@@ -3944,7 +3931,7 @@ support backing files. QCOW1 does: an unallocated L1 or L2 entry
 backing chain** — the base image, if present, else zeros — exactly
 like QCOW2's own backing semantics. `qemu-img create -f qcow -b
 ...` and its overlay reads were byte-verified to match this rule
-during phase-4 research.
+during the QCOW1 research.
 
 #### Why This Matters
 
@@ -4057,7 +4044,7 @@ instar's reader matches qemu for the DATA-cluster case, which is the
 one every safe and malformed fixture exercises. The TABLE case is a
 narrower, more adversarial corner: it requires a file truncated
 partway through the L1 or L2 metadata itself, which no shipped
-`qemu-img` tooling produces and no phase-4 fixture constructs.
+`qemu-img` tooling produces and no shipped fixture constructs.
 
 #### instar Behavior
 
@@ -4135,7 +4122,7 @@ Parallels map/measure gaps.
 
 #### instar Behavior
 
-**Unchanged by this phase**: `check` exits 63 (the wording difference
+**Unchanged by the graduation**: `check` exits 63 (the wording difference
 is cosmetic and not worth chasing — only qemu-img's own error strings
 are pinned as version-stable, per the established policy for
 malformed-fixture messages elsewhere in this document). `map` and
@@ -4179,23 +4166,16 @@ instar regression.
 `SafetyCheckFailed` exception per the existing test flow, with no
 `KNOWN_VSIZE_DIVERGENCES` entry needed for the safe fixtures (only
 `qcow1-odd-size` diverges on vsize, per the odd-size section above)
-— confirmed live against real oslo.utils during step 4d.
+— confirmed live against real oslo.utils.
 
 ## DMG convert-from (read path)
 
-The `PLAN-format-coverage.md` work graduated DMG (Apple UDIF,
-detect + info only now) to a full read format for convert,
-compare, dd, and bench, via a new `src/crates/dmg/` parser crate
-wired into the qcow2 crate's chain reader (the same pattern VDI,
-Parallels, and QCOW1 use) — commits `f53817f` (plan), `e77b30b`
-(plan correction), `71a20d9` (5a crate), `ba78d35` (5b reader arm),
-`ede8fd4` (5c graduation), `9033505` (5c pins), `a0ea960` (5d
-manifest/oslo), `8904592` (5f fuzz), `9d8111c` (5e integration
-matrix). DMG is the fifth format-coverage read path and the first
-whose error model *inverts* every prior phase's zero-fill posture.
-See
-[docs/plans/PLAN-format-coverage-phase-05-dmg-read.md](/components/instar/plans/PLAN-format-coverage-phase-05-dmg-read/)
-for the full design and findings.
+DMG (Apple UDIF) was graduated from detect + info only to a full read
+format for convert, compare, dd, and bench, via a new
+`src/crates/dmg/` parser crate wired into the qcow2 crate's chain
+reader (the same pattern VDI, Parallels, and QCOW1 use). It is the
+only one of those read paths whose error model *inverts* the others'
+zero-fill posture.
 
 ### EIO Parity: DMG Reads ERROR Where Every Other Format Zero-Fills
 
@@ -4233,8 +4213,8 @@ below), an image can trivially manufacture gaps.
 
 #### instar Behavior
 
-**Always, prominently commented in the reader arm** (per the plan's
-explicit instruction to comment this inversion): a sector covered by
+**Always, and prominently commented in the reader arm**, because it
+inverts every other format's posture: a sector covered by
 no chunk (gap, dropped/refused chunk, or the koly-wins tail), a raw
 span whose bytes are unavailable (past EOF or truncated), or a zlib
 span with truncated compressed data all make the reader return
@@ -4274,8 +4254,8 @@ table pointer and SIGSEGVs**, verified universal: static qemu-img
 never reaches table-build and fails with a clean `EINVAL` at open on
 every version — qemu's ordinary, non-crashing refusal path. The
 actual crash requires a *source* that parses successfully down to
-zero chunks, which the plan's step-5d correction identified and
-shipped as the dedicated `dmg-empty-table` fixture (a well-formed
+zero chunks, which is shipped as the dedicated `dmg-empty-table`
+fixture (a well-formed
 XML plist whose single `<data>` block decodes with a corrupted mish
 magic).
 
@@ -4297,9 +4277,9 @@ convert/compare/dd/bench all fail cleanly and immediately, with no
 crash on any input. Pinned by `dmg-empty-table` (`skip_qemu_img`,
 since qemu crashes on convert and no baseline can exist) and kept
 distinct in the manifest and in `test_adversarial.py` from
-`dmg-no-chunk-table`'s ordinary EINVAL shape. Recorded as
-master-plan future work: reporting the qemu NULL-deref crash
-upstream (`docs/plans/PLAN-format-coverage.md`, "Future work").
+`dmg-no-chunk-table`'s ordinary EINVAL shape. The qemu NULL-deref
+itself has not been reported upstream; `dmg-empty-table` is the
+reproducer to send if it ever is.
 
 ### Bounded-Memory Capacity Caps: A Documented Divergence from qemu's Larger Legal Range
 
@@ -4458,7 +4438,7 @@ divergence from qemu, not just a sizing cosmetic.
 #### instar Behavior
 
 **Always**: virtual size is `SectorCount * 512`, computed from the
-koly trailer alone (reusing the phase-1 shared trailer helpers), with
+koly trailer alone (reusing the shared trailer helpers), with
 no cross-check against mish coverage at size-computation time. Pinned
 by `dmg-gap`, which deliberately declares a SectorCount larger than
 its single mish block's coverage: `info` reports the trailer-derived
@@ -4468,7 +4448,7 @@ above).
 
 ### Probe Divergence Extended to convert: The Extensionless-DMG Divergence
 
-**Classification: Safe Quirk** (extends the phase-1 detection
+**Classification: Safe Quirk** (extends the detection
 divergence into a real convert-time behavioural difference)
 
 #### Observed Behavior
@@ -4494,7 +4474,7 @@ disk content.
 
 This is the sharpest illustration in the whole DMG phase of *why*
 instar's detection charter is content-based rather than extension-
-based (see the phase-1 rationale) — an extension is not a
+based, for the reason given above — an extension is not a
 security-relevant signal, and two tools disagreeing about what a
 byte-identical file actually *is* is exactly the class of ambiguity
 a sandboxed converter should resolve in the more conservative
@@ -4509,7 +4489,7 @@ extensionless filename, runs `qemu-img convert` with no `-f` (raw
 pass-through of the 11776-byte container) and `instar convert` (the
 real 4 MiB decoded disk), and asserts both succeed with their
 respective, deliberately different outputs. No flag makes instar
-adopt qemu's extension probe for DMG, consistent with the phase-1
+adopt qemu's extension probe for DMG, consistent with the
 decision (OQ2) that `--unsafe-quirks` does not touch DMG detection.
 
 ### `check` Names the Format "(raw)", Not "(dmg)"
@@ -4539,7 +4519,7 @@ exit-code and refusal-class parity is genuine; only the specific
 wording differs, and qemu's message happens to omit a format name
 entirely. Chasing exact wording here would require wiring the koly
 probe into `check`'s dispatch for a cosmetic message-text gain with
-no functional difference, which is out of scope for this phase (see
+no functional difference, which was out of scope (see
 the retained-pass-through section above).
 
 #### instar Behavior
@@ -4589,7 +4569,7 @@ exemption applies exactly as it does for any other raw-shaped
 detection, with no DMG-specific code path ever entered. `info` still
 reports whatever the trailer helper's `unknown`-collapsed view
 produces (unchanged). This is treated as an accepted,
-pre-existing corner of the #444 gate's design, not a phase-5 defect.
+pre-existing corner of the #444 gate's design, not a DMG-reader defect.
 
 ### Typed Refusal Strings Are Guest-Side Debug Output, Not the User-Facing Failure
 
@@ -4675,18 +4655,15 @@ per-operation cap, per `make check-binary-sizes`).
 
 ## QED read-refusal as policy
 
-The `PLAN-format-coverage.md` work resolved the master plan's Open
-question 1 — does QED get a read path, like VDI/Parallels/QCOW1/DMG in
-earlier work, or a principled, documented, fully-tested refusal? — by
-choosing refusal as deliberate policy, not a read path. Step 6a added
-QED-named refusal pins for every op that lacked one (check, map,
-measure, bench, resize, rebase, commit, amend, snapshot, bitmap;
-convert/compare/dd/oslo were already pinned) and reconciled a stale,
-unconsumed testdata baseline set; step 6b is this documentation
-record. Commits: `3fd48e6` (pins, instar), `cecb16565a` (baseline
-retirement, instar-testdata main). See
-[docs/plans/PLAN-format-coverage-phase-06-qed.md](/components/instar/plans/PLAN-format-coverage-phase-06-qed/)
-for the full decision record and findings.
+QED is the one format in qemu-img's roster that instar detects and
+deliberately does not read, where VDI, Parallels, QCOW1 and DMG were
+each graduated to a full read path. The refusal is settled policy
+rather than an unfinished job: every op that could refuse QED has a
+QED-named pin (check, map, measure, bench, resize, rebase, commit,
+amend, snapshot and bitmap, alongside the convert/compare/dd/oslo pins
+that predate the decision), and the unconsumable QED `check` and
+`compare` baseline trees in instar-testdata were retired to match,
+while its `info` baselines — QED's one supported op — were kept.
 
 ### QED Read-Refusal Is Deliberate Policy, Not a Parity Gap
 
@@ -4700,10 +4677,14 @@ to a full read path. QED does not get one. `instar info` reads QED
 correctly (byte-parity with qemu-img, human and JSON); every other
 subcommand refuses it cleanly with a typed message and no file
 modification, verified by byte-hash after every mutating op. The
-per-op audit behind this decision (recorded in the phase-6 plan's
-Situation section) found **zero dangerous cases**: no raw
-pass-through, no crash, no silent-wrong output for any of the fifteen
-subcommands.
+per-op audit behind this decision — the table at the end of this
+section — found **zero dangerous cases**: no raw pass-through, no
+crash, no silent-wrong output for any of the fifteen subcommands.
+QED's magic sits at offset 0, so unlike DMG every probe path sees it:
+the guest `info` op, chain discovery, and the host prefix probes for
+the in-place ops alike. That is why settling on refusal needed no new
+code, only test pins — the DMG-class hazard of a format one probe path
+can identify and another cannot does not arise here.
 
 #### Why This Matters
 
@@ -4726,9 +4707,17 @@ Three grounded facts justify refusal over a read path:
 
 **Revisit criteria**, recorded so the decision is cheap to reverse: a
 real user request to read QED input, or QED images surfacing in a
-workload instar serves. The phase-6 plan preserves a path-(b) sketch
-(a qcow1-class reader — 68-byte LE header, two-level L1/L2 tables, no
-compression/encryption) as the starting point if that day comes.
+workload instar serves. The starting point if that day comes is a
+qcow1-class reader, and it is small: a 68-byte little-endian header
+(cluster size a power of two in [4 KiB, 64 MiB], table size 1 to 16
+clusters), two-level L1/L2 cluster-offset tables, no compression and
+no encryption, and a backing-file name carried in the header with a
+no-probe flag. The readability gate is `features & ~QED_FEATURE_MASK
+== 0`, where the only known bits are `QED_F_BACKING_FILE`,
+`QED_F_NEED_CHECK` and `QED_F_BACKING_FORMAT_NO_PROBE`, so an unknown
+feature bit means refuse. `qemu-img create -f qed` still works, so
+deterministic fixtures and a regenerated baseline corpus are both
+available.
 
 #### instar Behavior
 
@@ -4769,7 +4758,7 @@ matches qemu's own posture.
 #### Observed Behavior
 
 Two wording/exit-code inconsistencies exist across the QED refusal
-surface, both pre-existing and orthogonal to this phase's scope:
+surface, both pre-existing and orthogonal to the DMG read path:
 
 - `resize` and `rebase` render the Rust `Debug` spelling `"Qed"`
   (capital Q) in their refusal messages, while `commit`, `check`, and
@@ -4799,8 +4788,8 @@ behaviour change)
 
 #### Observed Behavior
 
-Earlier drafts of `docs/plans/PLAN-format-coverage.md` (and other
-repository docs) described QED as "(deprecated)" in qemu-img. The empirical research found this to be **false**: QED has no entry in any
+Instar's own documentation used to describe QED as "(deprecated)" in
+qemu-img. Empirical research found this to be **false**: QED has no entry in any
 `deprecated.rst`/`removed-features.rst`, no runtime warning on any op
 or qemu version, and `qemu-img create -f qed` still succeeds on
 10.2.0. qemu-img reads, writes, checks, maps, measures, and benches
@@ -4821,7 +4810,7 @@ rationale for instar's refusal.
 dated RESOLVED addendum correcting the framing (the original question
 text itself is left as historical record); other repository docs that
 called QED "(deprecated)" without qualification have been corrected
-by this phase to state plainly that qemu does not deprecate it. QED
+to state plainly that qemu does not deprecate it. QED
 detection and refusal behaviour is unchanged by this correction — it
 is a documentation-accuracy fix, not a functional one.
 
@@ -5183,8 +5172,8 @@ formats this way at the time of this record, exiting 1 and leaving no
 output file. `check`'s exit code for a differencing image moved from 2
 (corrupt) to 1 (refused) as part of this — it is not corrupt, it is
 unsupported, and 2 would say otherwise. `map` kept its own, older refusal
-(`map: source has a backing/parent reference; chain composition is
-deferred (see PLAN-map.md)`, guest error code 3); its VHD wording
+(guest error code 3, whose wording at the time deferred chain
+composition to a plan that has since been retired); its VHD wording
 predates commit `10ab838`, and its VHDX arm was added by that commit
 using the same message rather than migrated onto the new channel,
 because it already worked and was already tested.
@@ -5224,7 +5213,7 @@ choice on top of it.
 | Op | VHD (differencing) | VHDX (differencing) |
 |----|---------------------|----------------------|
 | info | Succeeds, rc 0, no parent mentioned | Succeeds, rc 0, no parent mentioned (`info` does not route through `VhdxState::init`'s rejection) |
-| map | **Refuses**, rc 1: `"map: source has a backing/parent reference; chain composition is deferred (see PLAN-map.md)"` (the `DISK_TYPE_DIFFERENCING` check in the `ImageFormat::Vhd` arm of `_start()` in `src/operations/map/src/main.rs` returns `MapResult::ERROR_HAS_BACKING`, and the host's `map_error_message()` in `src/vmm/src/main.rs` renders it; that message now ends "map reads an image on its own rather than composing a parent into it") | Refuses, rc 1: `"map: source format unrecognised"` — a generic message, because `VhdxState::init` already returned `None` before map's own differencing check ever runs |
+| map | **Refuses**, rc 1, with the wording of the day (the `DISK_TYPE_DIFFERENCING` check in the `ImageFormat::Vhd` arm of `_start()` in `src/operations/map/src/main.rs` returns `MapResult::ERROR_HAS_BACKING`, and the host's `map_error_message()` in `src/vmm/src/main.rs` renders it; that message now ends "map reads an image on its own rather than composing a parent into it") | Refuses, rc 1: `"map: source format unrecognised"` — a generic message, because `VhdxState::init` already returned `None` before map's own differencing check ever runs |
 | check | **Does not refuse.** rc 0, `"No errors were found on the image."` — validates the child as an ordinary dynamic disk | **Refuses**, rc 2: `"1 errors were found on the image."` (debug trace before `10ab838`: `"check: VHDX differencing disk unsupported"`, from `check_vhdx()` in `src/operations/check/src/main.rs`; today `check_vhdx()` calls `refuse_differencing()`, which traces `"check: differencing source refused"`) |
 | convert | Does not refuse. rc 0, silently composes without the parent (shown above) | Refuses, rc 1: `Error: "convert operation failed"` |
 | compare | Does not refuse. rc 0, `"Images are identical."` when compared against itself | Refuses, rc 1: `"Content mismatch at offset 0!"` even comparing the file against itself, because both reads fail to parse and the comparison falls through to raw bytes |
@@ -5264,7 +5253,7 @@ with no output file left behind:
 | Op | VHD (differencing) | VHDX (differencing) |
 |----|---------------------|----------------------|
 | info | Succeeds, rc 0, **now reports the parent** as a backing file (decision 4 — `info` composes nothing, so it has no wrong answer to give) | Succeeds, rc 0, now reports the parent (with the "actual path" caveat below) |
-| map | Refuses, rc 1, same message as before: `"map: source has a backing/parent reference; chain composition is deferred (see PLAN-map.md)"`, guest error code 3 | **Newly** refuses, rc 1, the *same* message and error code — VHDX's old blanket `VhdxState::init` rejection was removed, so `map` needed its own VHDX arm added, using its existing `ERROR_HAS_BACKING` rather than the new channel |
+| map | Refuses, rc 1, guest error code 3, now reading `"map: source has a backing/parent reference; map reads an image on its own rather than composing a parent into it"` | **Newly** refuses, rc 1, the *same* message and error code — VHDX's old blanket `VhdxState::init` rejection was removed, so `map` needed its own VHDX arm added, using its existing `ERROR_HAS_BACKING` rather than the new channel |
 | check | **Newly refuses**, rc 1: `"check: source is a differencing VHD image whose parent instar cannot yet compose; composition is deferred (see PLAN-differencing.md)"`; the corruption exit code (2) does not apply, since the image is not corrupt | **Changed message and exit code**: same refusal sentence naming VHDX, rc 1 (was rc 2, `"1 errors were found on the image."`) |
 | convert | **Newly refuses**, rc 1, no longer silently composes without the parent; leaves no output file | Refuses, rc 1, now with the named sentence instead of the generic `"convert operation failed"` |
 | compare | **Newly refuses**, rc 1, no longer reports `"Images are identical."` against itself | Refuses, rc 1, now with the named sentence instead of `"Content mismatch at offset 0!"` — the string #548 was filed over |

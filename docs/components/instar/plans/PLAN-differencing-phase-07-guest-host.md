@@ -147,7 +147,7 @@ at each value):
 **The bug is not reachable from the CLI today, and an earlier
 draft of this plan wrongly said it was.** `create` refuses any
 sector size but 512 (`src/vmm/src/main.rs:17905`, "must be 512 in
-phase 3"), a restriction `PLAN-create.md` phase 5 plans to lift.
+phase 3"), a restriction [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md) phase 5 planned to lift.
 Running `instar create -f qcow2 -b big.vhd --sector-size 4096`
 against a binary built from `develop` returns that refusal, not a
 parse error -- checked, after the claim was written, rather than

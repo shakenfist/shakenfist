@@ -70,7 +70,7 @@ The code is small and local; the judgement is in this document.
   divergence; the plumbing it needs is identical whichever format
   the chain is in.
 * Both were deferred by plans that are now `Status: Complete`
-  (`PLAN-map.md`, `PLAN-measure.md`), so the follow-up phases they
+  ([`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md), [`PLAN-measure.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-measure.md)), so the follow-up phases they
   point at do not exist. The issues are the record, and whichever
   plan picks them up should take them together.
 * **Lifting the `check` or `measure` differencing refusal.**
@@ -114,9 +114,9 @@ untested, which is the half of the master plan's question that
 survives.
 
 **Wrong.** "`map`'s own chain composition is additionally deferred to
-`PLAN-map.md` ..., so phase 15 must settle which plan owns it before
-it starts." Neither candidate owner is open: `PLAN-map.md` and
-`PLAN-measure.md` are both `Status: Complete`, each carrying this
+[`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) ..., so phase 15 must settle which plan owns it before
+it starts." Neither candidate owner is open: [`PLAN-map.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-map.md) and
+[`PLAN-measure.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-measure.md) are both `Status: Complete`, each carrying this
 work in *Future work* and each pointing at a "follow-up phase" that
 was never created. The choice was never between two plans; it was
 between this phase and nothing. Settled by decision 1.

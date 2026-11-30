@@ -11,9 +11,8 @@ This document tracks instar's format coverage along two axes:
    drivers instar supports, broken down per subcommand, and exactly where
    instar's behaviour diverges from qemu-img. See
    [qemu-img parity axis](#qemu-img-parity-axis) below for the consolidated
-   op × format matrix. This axis was added by
-   [PLAN-format-coverage](/components/instar/plans/PLAN-format-coverage/) so future gaps land in
-   a table rather than being rediscovered by archaeology.
+   op × format matrix, which exists so that a future gap lands in a table
+   rather than being rediscovered by archaeology.
 
 ## Important Distinction: Detection vs Rejection
 
@@ -55,7 +54,7 @@ for details on why this approach is secure.
 
 *† DMG is detected by content — scanning the file's final 1024 bytes for the koly trailer magic — not by the `.dmg` filename extension qemu-img probes for. A misnamed DMG (no `.dmg` suffix) still detects under instar but probes as raw under qemu-img. See [quirks.md](/components/instar/quirks/) for details.*
 
-*‡ QCOW1 detection was actually broken until the PLAN-format-coverage work (2026-07-18), despite this document previously claiming "Yes": `detect_format_from_header` checked the QCOW2 magic first and never consulted the version field, so every real QCOW1 image (whose magic is byte-identical to QCOW2's, `QFI\xfb`) misdetected as QCOW2 — producing garbage `info` output (virtual size 0, a qcow2-shaped `compat: 0.10` block) and a misleading convert error. Detection is now version-aware: `QFI\xfb` + version 1 routes to QCOW1 ("qcow"), any other version keeps the QCOW2 route. See [quirks.md](/components/instar/quirks/) for the full record.*
+*‡ QCOW1 detection was broken until 2026-07-18, despite this document previously claiming "Yes": `detect_format_from_header` checked the QCOW2 magic first and never consulted the version field, so every real QCOW1 image (whose magic is byte-identical to QCOW2's, `QFI\xfb`) misdetected as QCOW2 — producing garbage `info` output (virtual size 0, a qcow2-shaped `compat: 0.10` block) and a misleading convert error. Detection is now version-aware: `QFI\xfb` + version 1 routes to QCOW1 ("qcow"), any other version keeps the QCOW2 route. See [quirks.md](/components/instar/quirks/) for the full record.*
 
 ### Formats Not Yet Detected by Instar
 
@@ -87,8 +86,22 @@ and
 [QED](/components/instar/quirks/#qed-read-refusal-as-policy) (QED).
 Cells with no recorded source were measured empirically on 2026-07-20 against
 the built instar binary and qemu-img 10.0.11, using the existing
-instar-testdata fixtures; those measurements are recorded in
-[PLAN-format-coverage-phase-07-docs](/components/instar/plans/PLAN-format-coverage-phase-07-docs/).
+instar-testdata fixtures. The notes below carry a "Measured 2026-07-20" tag
+where that is a cell's only provenance, so a reader can tell which cells rest
+on a dated measurement rather than on a quirks record.
+
+**Every cell must cite a record or be measured — never written from general
+knowledge of qemu.** This is not a style preference. Twice while this matrix
+and the work behind it were being written, a plausible-but-wrong claim about
+what qemu-img can do was written down and caught only by running the tool:
+most recently the claim that qemu-img cannot resize, rebase or commit QED,
+when it does all three successfully, which would have understated the
+divergence set by three ops. A claim about qemu's capabilities is cheap to
+measure against the host binary or the per-version static builds in
+instar-testdata, and expensive to unpick once a table asserts it. So when
+extending the matrix, either point the cell at the `docs/quirks.md` section or
+table row that already records the behaviour, or run both binaries against a
+fixture and tag the cell with the date and the qemu-img version you ran.
 
 **Legend**
 
@@ -478,9 +491,9 @@ For vmdk monolithicSparse, the implicit-`-b` resolution
 path is blocked because the host info operation doesn't
 currently expose vmdk monolithicSparse's
 `parentFileNameHint` via the `backing_file` field. The matrix and round-trip tests use explicit `-b base.vmdk` to
-sidestep this; once the info-side gap lifts (tracked under
-PLAN-info's vmdk follow-ups), the implicit form will work
-too. See [docs/commit.md](/components/instar/commit/) and the "commit
+sidestep this; once the info-side gap lifts (tracked as
+[#1007](https://github.com/shakenfist/instar/issues/1007)), the
+implicit form will work too. See [docs/commit.md](/components/instar/commit/) and the "commit
 subcommand quirks" section of
 [docs/quirks.md](/components/instar/quirks/).
 

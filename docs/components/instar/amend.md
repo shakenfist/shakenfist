@@ -163,12 +163,56 @@ The table below lists every distinct refusal and error that
 | Downgrade blocked by refcount width | `cannot downgrade to compat=0.10: image uses refcount_bits != 16 (v2 supports 16-bit refcounts only; rewriting the refcount tree is out of scope)` | A `compat=0.10` downgrade was requested but the image uses a non-16-bit refcount width. Rewriting the refcount tree is out of scope for v1. |
 | Lazy requires v3 | `lazy_refcounts=on requires compat=1.1 (lazy refcounts are a v3-only feature); upgrade with -o compat=1.1 first or in the same invocation` | `lazy_refcounts=on` was requested against a v2 image (or a downgrade to v2) without a simultaneous `compat=1.1`. |
 | Dirty image | `the image is marked dirty (another writer may hold it open); run \`instar check\` first` | The image's `DIRTY` incompatible feature bit is set; another process may still hold it open. |
-| Extension relocation unsupported | `this compat change would have to relocate a header extension, which is not yet supported; use \`qemu-img amend\`` | The requested version change (v2↔v3) would require moving a header extension in the cluster, which is not yet implemented. See Future work. |
+| Extension relocation unsupported | `this compat change would have to relocate a header extension, which is not yet supported; use \`qemu-img amend\`` | The relocation itself *is* implemented (see "What a version change rewrites"); this fires only when the relocated tail would not fit, or cannot be bounded: the extension chain or backing string already ends past the header cluster, the shift would push it past the cluster end, or the chain has no `EXT_END` terminator inside the cluster on an image that does have a backing file. The message's "not yet supported" wording is narrower than it reads. |
 | Header could not be parsed | `the image header could not be parsed` | The header bytes could not be interpreted as a valid qcow2 header; the file may be corrupt. |
 | Header mismatch / retry | `the image's header changed between the host's pre-probe and the guest's read, or a guest write failed; retry, or run \`instar check\` if the image may be corrupt` | A transient consistency problem; retry the operation. |
 | Scratch too small | `the image is too large for the amend scratch buffer` | The image's cluster size exceeds the guest's scratch budget. |
 | I/O write error | `I/O error writing the image header` | A write to the image file failed. |
 | Internal overflow | `internal size or offset computation overflowed (host or guest bug)` | An arithmetic overflow in the host or guest; report as a bug. |
+
+## What a version change rewrites, and what a crash leaves
+
+A same-version `lazy_refcounts` toggle is one 8-byte write of the
+`compatible_features` word at offset 80. A version change is a single
+full rewrite of the header cluster, built by a copy-and-adjust
+serializer: the fixed-header fields 0..72 are copied, the
+version/feature/`refcount_order`/`header_length` fields are set for
+the target, and the extension area and backing string are moved to the
+new fixed-header boundary -- 72 for v2, 104 for v3 -- with
+`backing_file_offset` bumped by the shift. The serializer builds the
+result in scratch rather than editing the source cluster in place, so
+writing the v3 fixed fields into 72..104 cannot clobber source
+extensions that have not been copied out yet.
+
+On an upgrade instar writes the minimal `header_length` of 104 and no
+feature-name-table extension, where qemu writes 112 and adds one.
+That is deliberate: `qemu-img info`, `check` and `compare` observe
+neither field, so the result stays info-equivalent, and the shorter
+fixed header leaves more of the cluster for the extensions being
+relocated. Reading goes the other way round -- a v3 source's extension
+start is read from its own `header_length`, which is 112 on modern
+qemu and sometimes 104.
+
+There is no corrupt-bit guard around the write, and that is a
+deliberate match with `resize`, `rebase` and qemu's own
+`qcow2_update_header`, none of which take one for a header rewrite.
+The fields that decide how the image is interpreted all live in the
+first sector, so the flip between old and new is atomic at the sector
+level, and the host `fsync`s the file after the guest halts. The
+corrupt-bit dance is reserved for `check --repair`, whose mutation
+spans several clusters and several phases.
+
+The residual, stated because it is accepted rather than absent: on an
+image with 512-byte sectors whose relocated extensions span more than
+one sector, a crash part-way through the rewrite can leave a torn
+header -- a valid first sector with a half-written extension area
+after it. qemu has the same window. A corrupt-bit guard would close
+it, and is the obvious hardening if anyone decides the window matters.
+
+Whatever the version change does, no cluster data and no refcount is
+touched; only cluster 0 is written. The planner refuses up front if
+the image's refcount-table or L1 offset falls inside cluster 0, since
+the whole-cluster rewrite would otherwise clobber metadata.
 
 ## Known divergences from `qemu-img amend`
 
@@ -276,13 +320,15 @@ instar amend -q -o compat=1.1 disk.qcow2
 - **Non-qcow2 formats.** qemu-img amend is qcow2-centric;
   revisit only if a concrete need appears for vmdk, vpc, or
   vhdx.
-- **Header-extension relocation hardening.** v1 refuses any
-  v2↔v3 version change that would have to move a header
-  extension (`this compat change would have to relocate a
-  header extension, which is not yet supported; use
-  \`qemu-img amend\``). Lifting this restriction requires
-  implementing the extension-relocate path in the amend
-  planner and guest.
+- **Relocation that needs space outside the header cluster.**
+  A version change relocates the extension area and the
+  backing string already; what it cannot do is grow past the
+  end of the header cluster, because every patch it emits is
+  inside cluster 0. An image whose extensions nearly fill the
+  cluster therefore refuses a v2→v3 upgrade, since the shift
+  from 72 to 104 needs 32 more bytes. Lifting that means
+  allocating a cluster for the tail and pointing at it, which
+  is a different shape of change from the in-cluster rewrite.
 - **Compressed-image downgrade (zstd→zlib recompression).**
   The known divergence above (refusal of a `compat=0.10`
   downgrade on a zstd-compressed image) could be lifted by

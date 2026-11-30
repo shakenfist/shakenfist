@@ -141,9 +141,8 @@ and Rocky 9.
 
 - **Move to bookworm and narrow the promise** to glibc 2.36. This drops
   Debian 11, Ubuntu 22.04 LTS and Rocky/RHEL 9 — the last of which is
-  in the matrix CI and, per
-  [PLAN-distro-matrix-ci.md](/components/instar/plans/PLAN-distro-matrix-ci/) decision
-  D1, was the reason the floor was set this low. It needs
+  in the matrix CI and was the reason the floor was set this low in
+  the first place. It needs
   `installation.md`, `README.md`, `MAX_GLIBC` in
   `check-glibc-floor.sh`, and the matrix distro list all updated
   together.
@@ -556,6 +555,21 @@ instar/
 ```
 
 ## Releases
+
+### What the version number promises
+
+instar is on `0.x.y`, and the leading zero is the promise: the CLI
+surface and the format handling may still change between minor
+versions. A minor bump carries new features or subcommands, a patch
+bump carries fixes. `1.0.0` is for when both the command-line
+interface and the format behaviour have settled enough that changing
+them would need a deprecation rather than a release note -- it is not
+a maturity badge to be awarded once the feature list looks long
+enough.
+
+The one version that does not fit the scheme is `v0.1`, tagged in
+January 2026 as an internal pre-release with only `info` and `copy`
+and no published binary. The first public release was `v0.2.0`.
 
 Release notes live on each
 [GitHub release](https://github.com/shakenfist/instar/releases), not

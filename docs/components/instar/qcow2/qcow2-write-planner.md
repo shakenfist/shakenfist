@@ -294,6 +294,17 @@ silent wrap and never a free of a live cluster.
 Allocation can exhaust the on-disk refcount structures. Rather than grow
 mid-run, the ops provision the whole run's worst case once, up front.
 
+Over-provisioning is legal rather than merely convenient, and that was
+established by measurement before the design was committed to: an image
+given a relocated, enlarged refcount table at the file end, its new
+refblocks pre-allocated all-zero, refcounts set for the new structures,
+the old table's clusters freed and the header patched, was
+`qemu-img check`-clean, readable, and still writable by `qemu-io` with a
+clean check afterwards (probed against qemu-img 10.0.8). So a plan may
+over-estimate: refblocks the run never allocates into stay at
+all-zero refcounts and cost nothing but file space, provided every one
+of them is actually written (see #433 below).
+
 ### Planning — `qcow2_write::growth::plan_refcount_growth`
 
 Pure saturating `u64` arithmetic over caller geometry and staging caps;
@@ -389,9 +400,23 @@ Two correctness models apply, by phase of the write path:
   oracle** (extract each pre-existing snapshot's virtual view, convert to
   raw, sha256, compare to qemu's result for the same op). Byte placement
   of the COW output is explicitly not constrained. This is
-  `tests/test_cow_cross_version.py` plus `scripts/cow-soak.py`; see the
+  `tests/test_cow_cross_version.py` across pinned qemu-img 6.2.0, 7.2.0,
+  8.2.0, 9.2.0 and 10.2.0, plus the differential fuzzer's
+  snapshot-bearing `commit`/`rebase`/`bench` fixtures, which carry the
+  same oracle at scale; see the
   ["Copy-on-write for snapshot-bearing qcow2 images"](/components/instar/quirks/)
   section of the quirks doc.
+
+  **The read-back oracle is not redundant with the other two, and must
+  not be dropped as though it were.** The corruption it exists to catch
+  — a write that overwrites a snapshot-shared data cluster in place —
+  leaves `qemu-img check` clean, because a cluster at refcount 2
+  referenced by two L1 trees stays formally consistent; leaves the
+  active view compare-identical, because the active view is exactly
+  what was written; and passes info-equivalence. The snapshot's content
+  is the only place the damage is visible. That was issue #420's
+  dominant mode, and it sat undetected behind a full check + compare +
+  info oracle stack.
 
 The planner itself is exercised directly by its own Vec-backed
 `sim` harness (feature-gated, off in the guest build) and the
@@ -422,10 +447,18 @@ refcount-1.
   non-converging degenerate input trips a `debug_assert!` and otherwise
   returns `GrowthOverflow` (it never panics or returns an
   under-provisioned plan in release).
-- **Byte-parity is a non-goal for COW output** (C11): the correctness
-  proof is qemu-parity + the read-back oracle, not image-byte identity,
-  because qemu's own COW placement is nondeterministic at small cluster
-  sizes.
+- **Byte-parity is a non-goal for COW output**: the correctness proof
+  is qemu-parity + the read-back oracle, not image-byte identity,
+  because qemu's own COW placement is not reproducible. Measured on
+  2026-07-12 against `qemu-img commit`: at 64 KiB clusters placement is
+  run-to-run deterministic (5 of 5 identical output hashes) and stable
+  across 6.2.0 to 10.2.0, where post-commit images differ in exactly
+  four bytes — the snapshot table's `date_nsec` creation timestamp —
+  with identical `map` output; but at 512-byte clusters a single binary
+  produced eight distinct hashes in eight runs, with identical virtual
+  content. So byte parity with qemu's placement is unachievable in
+  general, not merely unnecessary, and a test that asserts it will pass
+  on one cluster size and flake on another.
 - **Growth is not yet adopted by the other mutating ops.** `resize`,
   `amend`, `snapshot` and `bitmap` still hand-roll their own refcount
   management; only the three write consumers use the shared growth
@@ -433,13 +466,10 @@ refcount-1.
 
 ## Provenance
 
-This document distils the current state; the phase-by-phase history and
-the empirical pins behind these decisions live in the plan files:
-[PLAN-qcow2-write-infrastructure.md](/components/instar/plans/PLAN-qcow2-write-infrastructure/)
-(the master plan, its per-phase Findings and the defect register) and its
-per-phase companions (the crate, the commit/rebase/bench
-migrations, copy-on-write, refcount growth and fuzzing), plus
-[PLAN-bench-refcount-growth.md](/components/instar/plans/PLAN-bench-refcount-growth/)
-for the growth algorithm. Source:
+This document is the maintained reference for the write infrastructure.
+The plan that built it has been retired: its phase-by-phase history, the
+raw empirical pins behind these decisions and its defect register are
+frozen in history, linked from the retired row for "qcow2 write
+infrastructure" in [the plans index](/components/instar/plans/index/). Source:
 [`src/crates/qcow2-write/`](https://github.com/shakenfist/instar/tree/develop/src/crates/qcow2-write) and
 [`src/crates/qcow2-write-exec/`](https://github.com/shakenfist/instar/tree/develop/src/crates/qcow2-write-exec).

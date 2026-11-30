@@ -107,7 +107,7 @@ The qcow2 crate exposes two parser variants:
   snapshot subcommand to emit one wire record per entry
   without ballooning the guest's stack. (An unused
   `find_snapshot_streaming` convenience wrapper with the old
-  per-entry id-or-name semantics was removed during the PLAN-snapshot work.)
+  per-entry id-or-name semantics has since been removed.)
 - **`snapshot_entry_to_record`** — planner converter from the
   internal `SnapshotEntry` to the wire-FFI
   `shared::SnapshotEntryRecord`. Splits `date_sec` into hi/lo
@@ -143,7 +143,7 @@ and the `SnapshotEntryRecord::ICOUNT_ABSENT` constant.
 The mutating snapshot operations (`-c` / `-d` / `-a`) compose
 their per-mode patch lists from pure mutator primitives in the
 `src/crates/snapshot/` crate (parallel to `commit` and `rebase`;
-landed during the PLAN-snapshot work). The crate is `no_std`, depends
+landed with the snapshot operation). The crate is `no_std`, depends
 only on `qcow2` for type / constant access, and operates on
 caller-staged byte slices without any I/O.
 
@@ -185,7 +185,7 @@ caller-staged byte slices without any I/O.
  in place. The function never touches the L1 table's own
  clusters — the caller owns those (create allocates the snapshot
  L1 copy at refcount 1; delete frees the snapshot L1 explicitly).
- *(The L2-table coverage was added during the PLAN-snapshot work,
+ *(The L2-table coverage was added with the snapshot operation,
  closing a correctness gap.)*
 - **`update_copied_flags_for_l1`** — walks the L1, rewriting the
  `OFLAG_COPIED` flag on each L1 and L2 entry based on the
@@ -196,7 +196,7 @@ caller-staged byte slices without any I/O.
  `qcow2_update_snapshot_refcount` strips `OFLAG_COPIED` before
  classifying and assigns `refcount = 0` to those entry types, so
  a stale COPIED bit is actively cleared on every walk — the
- walker mirrors that (added during the PLAN-snapshot work, closing a
+ walker mirrors that (added with the snapshot operation, closing a
  fidelity gap; the extended-L2 subcluster bitmap is
  untouched).
 
@@ -265,7 +265,7 @@ staged region directly (commit-binary style), because the
 writeback needs `fsync` barriers *between* write groups, which a
 flat patch list cannot express. (A speculative `SnapshotPatch` /
 `SnapshotPlan` patch-list API sat unused in the crate root
-through and was removed during the PLAN-snapshot work.)
+through and has since been removed.)
 
 ### Create write ordering (crash safety)
 
