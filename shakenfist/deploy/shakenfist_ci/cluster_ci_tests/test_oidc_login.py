@@ -377,6 +377,15 @@ class ProviderFixture:
     def _issuer_body(self, client_id=None, audience=None):
         """The configuration of a trusted issuer for the real provider.
 
+        The name is **not** here, because only one of the two endpoints
+        this feeds takes one: ``POST /auth/issuers`` names the issuer in
+        the body, and ``PUT /auth/issuers/<issuer_name>`` names it in
+        the path. An undeclared body key is refused outright rather than
+        ignored ("name: not declared by this endpoint", 400), so one
+        body for both endpoints failed every repoint -- see
+        ``shakenfist/tests/test_ci_request_bodies.py``, which is what
+        now holds that closed for the whole suite.
+
         No jwks_uri, which is what makes the discovery fetch mandatory:
         an issuer created without one has nothing to verify a signature
         with unless the provider's published document supplied it, so
@@ -388,12 +397,15 @@ class ProviderFixture:
         not verified against it, and that is asserted below.
         """
         return {
-            'name': self.issuer_name,
             'issuer_url': self.descriptor['issuer_url'],
             'audience': audience or self.base_url,
             'client_id': client_id or self.descriptor['client_id'],
             'oidc_scopes': self.descriptor['oidc_scopes'],
         }
+
+    def _creation_body(self):
+        """The create's body: the configuration, plus the name it takes."""
+        return {'name': self.issuer_name, **self._issuer_body()}
 
     def _claim_the_issuer(self):
         """Create this test's trusted issuer, waiting for its turn.
@@ -410,7 +422,8 @@ class ProviderFixture:
         while True:
             try:
                 issuer = self.system_client._request_url(
-                    'POST', '/auth/issuers', data=self._issuer_body()).json()
+                    'POST', '/auth/issuers',
+                    data=self._creation_body()).json()
                 self.addCleanup(self._delete_issuer)
                 return issuer
 
