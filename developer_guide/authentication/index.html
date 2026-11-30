@@ -15996,6 +15996,14 @@ implementation detail, because the endpoint is reachable by anyone:</p>
 fetch is a synchronous outbound HTTP request made inside a request
 worker, so an unfiltered path would let anyone with a made-up <code>iss</code>
 tie up workers on connections to a host of their choosing.</p>
+<p>The fetch a configured issuer does reach is bounded three ways rather
+than one, in <code>federation.BoundedPyJWKClient</code>: PyJWT's <code>timeout</code> is per
+socket operation, so on top of it the body is read to
+<code>FEDERATION_JWKS_MAX_BYTES</code> and the whole transfer has
+<code>FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS</code> as a deadline. Those are the
+same two guards <code>oidc_discovery.fetch()</code> applies, and they matter more
+here: discovery runs only when an administrator asks, while this runs
+for an anonymous caller.</p>
 <p>The meter is step 2 rather than step 3, and that is the ordering most
 likely to be undone by accident. Only the argument checks sit above it.
 Resolving the issuer is a scan of every configured issuer, reading

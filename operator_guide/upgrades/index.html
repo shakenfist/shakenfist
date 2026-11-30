@@ -14896,6 +14896,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-jwks-fetch-timeout-must-now-be-at-least-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The JWKS fetch timeout must now be at least 1
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15237,6 +15248,17 @@
     <span class="md-ellipsis">
       
         Federated issuers: JWKS redirects and the rotation cooldown
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-jwks-fetch-timeout-must-now-be-at-least-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The JWKS fetch timeout must now be at least 1
       
     </span>
   </a>
@@ -15730,6 +15752,23 @@ on that node starts at all. That is the better failure — a
 configuration error should not wait for somebody's first federated
 login to surface — but check <code>/etc/sf/config</code> for both settings before
 rolling the daemons.</p>
+<h3 id="the-jwks-fetch-timeout-must-now-be-at-least-1">The JWKS fetch timeout must now be at least 1<a class="headerlink" href="#the-jwks-fetch-timeout-must-now-be-at-least-1" title="Permanent link">&para;</a></h3>
+<p><code>FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS</code> is now range checked like its
+three siblings, and that check runs at import of <code>shakenfist.config</code> —
+which every daemon does, not just <code>sf-api</code>. A value of <code>0</code> previously
+started the daemons and then refused every federated exchange, because
+zero makes each socket operation non-blocking rather than meaning "no
+timeout"; it now stops the daemons from starting at all. That is the
+better failure, but check <code>/etc/sf/config</code> for the setting before
+rolling the daemons.</p>
+<p>The same release gives the JWKS fetch the two guards the discovery
+fetch has had since it was written: <code>FEDERATION_JWKS_MAX_BYTES</code>
+(default 65536) bounds the body, and the timeout above now also applies
+as a deadline over the whole transfer. An issuer whose <code>jwks_uri</code>
+serves something which is not a key set — a login page, or a document
+larger than the cap — now fails fast with the setting named in the
+<code>sf-api</code> log, where it previously read as an exchange which hung. See
+<a href="../authentication/#a-provider-which-answers-slowly-or-enormously">a provider which answers slowly, or enormously</a>.</p>
 <h2 id="mariadb-schema-migrations">MariaDB schema migrations<a class="headerlink" href="#mariadb-schema-migrations" title="Permanent link">&para;</a></h2>
 <p>Starting with v0.8, Shaken Fist uses MariaDB to store object state data. The
 MariaDB schema is versioned; migrations must be applied by an operator (or

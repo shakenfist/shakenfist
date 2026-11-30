@@ -14632,6 +14632,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-provider-which-answers-slowly-or-enormously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A provider which answers slowly, or enormously
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#an-identity-provider-behind-a-private-ca" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15481,6 +15492,17 @@
     <span class="md-ellipsis">
       
         The JWKS URI must be the final URL
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-provider-which-answers-slowly-or-enormously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A provider which answers slowly, or enormously
       
     </span>
   </a>
@@ -16656,7 +16678,12 @@ exchange answers 503 rather than assuming the request is fine.</p>
 <tr>
 <td><code>FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS</code></td>
 <td>5</td>
-<td>How long to wait for an issuer's JWKS endpoint. The fetch happens while holding that issuer's refetch lock, so this is also the longest one unreachable provider can pin an API worker</td>
+<td>How long to wait for an issuer's JWKS endpoint. The fetch happens while holding that issuer's refetch lock, so this is also the longest one unreachable provider can pin an API worker. Applied three times, as the discovery timeout is: to the connect, to each read, and as a deadline over the body once the response starts, so one fetch is bounded at roughly twice this value. Must be at least 1</td>
+</tr>
+<tr>
+<td><code>FEDERATION_JWKS_MAX_BYTES</code></td>
+<td>65536</td>
+<td>Largest JWKS document accepted from an issuer, in bytes, read up to this limit and refused beyond it rather than trusting the provider's <code>Content-Length</code>. A real key set is a few kilobytes, and nothing else bounds a response which is not a key set at all. This is the anonymous half of the pair <code>FEDERATION_DISCOVERY_MAX_BYTES</code> covers for administrators</td>
 </tr>
 <tr>
 <td><code>FEDERATION_DISCOVERY_FETCH_TIMEOUT_SECONDS</code></td>
@@ -16733,6 +16760,29 @@ release can start failing at it.</p>
 from the url</code>, which is the same message an unreachable provider
 produces. <code>curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n'
 &lt;jwks_uri&gt;</code> distinguishes the two.</p>
+<h3 id="a-provider-which-answers-slowly-or-enormously">A provider which answers slowly, or enormously<a class="headerlink" href="#a-provider-which-answers-slowly-or-enormously" title="Permanent link">&para;</a></h3>
+<p><code>FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS</code> is not only a connect timeout.
+It bounds the connect, each individual read, and — since the fetch
+gained the guards the discovery fetch already had — the whole body
+transfer once the response has started. <code>FEDERATION_JWKS_MAX_BYTES</code>
+bounds how much of a key set is read at all.</p>
+<p>Both matter more here than for discovery, because this is the fetch an
+anonymous caller can cause. <code>POST /auth/federated</code> and <code>POST
+/auth/login</code> take no credential, each runs in a synchronous <code>sf-api</code>
+worker, and a token carrying a key id this cluster has not seen is how
+an issuer key rotation announces itself — so it is worth a refetch, and
+anyone can fabricate one. Without a cap and a deadline, an issuer whose
+<code>jwks_uri</code> has started answering with a login page, a tarball, or one
+byte just inside each read timeout holds a worker for as long as it
+likes, and the
+<a href="#when-an-issuer-rotates-its-signing-keys">rotation cooldown</a> does not
+help: it is measured from the last <em>successful</em> fetch, so while the
+provider is unwell it does not throttle anything.</p>
+<p>The symptom of either refusal is the same 401 an unreachable provider
+produces, and the reason is in the <code>sf-api</code> log naming which setting
+was hit. A key set over the cap is the likelier of the two in practice,
+and almost always means <code>jwks_uri</code> points at something which is not a
+key set.</p>
 <h3 id="an-identity-provider-behind-a-private-ca">An identity provider behind a private CA<a class="headerlink" href="#an-identity-provider-behind-a-private-ca" title="Permanent link">&para;</a></h3>
 <p>A self hosted Authentik or Keycloak usually presents a certificate
 signed by the organisation's own CA rather than a public one, and the
