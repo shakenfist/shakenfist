@@ -1529,9 +1529,14 @@ list.
   to record a running domain would leave the ledger wrong, and so can book past
   what a holder reserved. No hold is displaced for it, which would punish the
   holder for someone else's domain. It clears as the instances which caused it
-  are deleted. Each pass which finds it logs a warning, adds an event to the
-  node and increments `scheduler_capacity_nodes_overbooked_total`, a counter of
-  findings and not a gauge of nodes.
+  are deleted. Each pass which finds it logs a warning and increments
+  `scheduler_capacity_nodes_overbooked_total`, a counter of findings and not a
+  gauge of nodes. The **event** on the node is written when the condition
+  starts and when the set of dimensions over it changes, not once per pass: a
+  standing condition evented every five minutes would bury the rest of that
+  node's history, and the counter above is how you read how often. A cluster
+  daemon restart, or maintenance moving to another node, events the standing
+  condition once more.
 - **A node exactly at its limit is not overbooked.** The guard admits
   `used + held + request <= limit`, so a node with nothing left refuses the next
   request without anything having been committed twice. Only a counter over its

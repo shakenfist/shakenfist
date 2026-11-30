@@ -170,3 +170,207 @@ class GeneratedEnumProtoTestCase(base.ShakenFistTestCase):
                 'protos/_generate_enums.py produces, so the protobuf enums '
                 'no longer match the Python enums they are generated from. '
                 'Run "tox -e genprotos" and commit the result.')
+
+
+# `optional`/`required`/`repeated` are the only prefixes this proto uses,
+# and a field's type is either a map or a (possibly qualified) name.
+_PROTO_FIELD = re.compile(
+    r'^(?:optional|required|repeated)?\s*'
+    r'(?:map<[^>]+>|[\w.]+)\s+(\w+)\s*=\s*\d+\s*(?:\[[^\]]*\])?\s*;')
+
+
+def _flattened(text):
+    """A comment or docstring as its words, so a rewrap is not drift."""
+
+    return ' '.join(word.strip() for word in text.split('\n') if word.strip())
+
+
+def _proto_comments(path):
+    """Every documented declaration in one .proto, as {(message, field)}.
+
+    ``field`` is None for a message's or service's own comment. Both the
+    leading `//` block and a trailing `//` on the declaration's own line
+    are collected, in that order, because protoc concatenates them in
+    that order into one docstring.
+
+    A declaration inside an `enum` or a `oneof` is skipped rather than
+    guessed at: those render differently in the stub, and a check which
+    cannot pair a comment with its docstring must leave it out instead
+    of inventing a comparison. The counting test below is what stops
+    that exclusion quietly growing to cover everything.
+    """
+
+    found = {}
+    pending = []
+    stack = []
+    with open(path) as f:
+        for raw in f:
+            line = raw.strip()
+            if line.startswith('//'):
+                pending.append(line[2:].strip())
+                continue
+            leading = ' '.join(word for word in pending if word)
+            pending = []
+
+            opened = re.match(r'(?:message|service)\s+(\w+)\s*\{', line)
+            if opened:
+                stack.append(opened.group(1))
+                if leading:
+                    found[(stack[-1], None)] = leading
+                continue
+            if re.match(r'(?:oneof|enum)\s+\w+\s*\{', line):
+                stack.append(None)
+                continue
+            if line.startswith('}'):
+                if stack:
+                    stack.pop()
+                continue
+            if not stack or stack[-1] is None:
+                continue
+
+            code, _, trailing = line.partition('//')
+            match = _PROTO_FIELD.match(code.strip())
+            if match:
+                comment = ' '.join(
+                    part for part in (leading, trailing.strip()) if part)
+                if comment:
+                    found[(stack[-1], match.group(1))] = comment
+    return found
+
+
+def _pyi_docstrings(path):
+    """Every docstring in one generated stub, keyed to match the above.
+
+    A scalar field becomes an annotated attribute and a repeated or
+    message field becomes a property, so both forms are read.
+    """
+
+    found = {}
+    with open(path) as f:
+        text = f.read()
+
+    classes = list(re.finditer(
+        r'^class (\w+)\(_message\.Message\):\n', text, re.MULTILINE))
+    for index, match in enumerate(classes):
+        name = match.group(1)
+        end = (classes[index + 1].start() if index + 1 < len(classes)
+               else len(text))
+        body = text[match.end():end]
+
+        leading = re.match(r'    """(.*?)"""', body, re.DOTALL)
+        if leading:
+            found[(name, None)] = _flattened(leading.group(1))
+        for attr in re.finditer(
+                r'^    (\w+): [^\n]+\n    """(.*?)"""', body,
+                re.MULTILINE | re.DOTALL):
+            found[(name, attr.group(1))] = _flattened(attr.group(2))
+        for attr in re.finditer(
+                r'^    def (\w+)\(self\)[^\n]*:\n        """(.*?)"""',
+                body, re.MULTILINE | re.DOTALL):
+            found[(name, attr.group(1))] = _flattened(attr.group(2))
+    return found
+
+
+class ProtoCommentDriftTestCase(base.ShakenFistTestCase):
+    """A hand-edited .proto comment must not outrun its generated stub.
+
+    protoc copies a message's and a field's leading comment into the
+    `.pyi` stub as a docstring, and comments are not in the serialized
+    descriptor -- so a comment amended without running
+    `tox -e genprotos` leaves the stub carrying the old wording, the
+    `*_pb2.py` untouched, and nothing failing. The class above cannot
+    see it: generator stamps and enum members are both unchanged by a
+    comment.
+
+    That is not a hypothetical. The comment on
+    `GetConsumableNamespaceClaimHoldsRequest` was amended by hand to say
+    accurately what crosses the tier boundary, the stub kept the
+    pre-amendment sentence, and the tree stayed that way through two
+    further rounds of review because nothing it ran could see the
+    difference. The cost of finding it later is the one this file's own
+    docstring describes: the next person to run `genprotos` for an
+    unrelated reason has to prove the diff is not theirs before they can
+    trust the check they were actually running.
+
+    **Field comments are the ones that matter here**, which is worth
+    stating because the first cut of this check compared only message
+    comments and a mutation walked straight through it: of the
+    documented declarations in `protos/database.proto`, the large
+    majority are on fields, and a field comment is where this protocol
+    writes down what an absent value means and what a reader may not
+    infer.
+
+    The comparison is a suffix rather than an equality because protoc
+    puts a declaration's detached comments -- the section banners this
+    proto uses -- ahead of its attached one in the same docstring. The
+    attached comment is the part a `.proto` edit changes, and requiring
+    it to be the tail of the docstring is what makes a stale tail a
+    failure without making a new banner one.
+    """
+
+    # The documented declarations this check pairs up today. A floor
+    # rather than an equality, so documenting something new is not a
+    # failure -- but a parse change which quietly stopped pairing most
+    # of them is. Raise it when it has genuinely moved.
+    MINIMUM_COMPARED = 400
+
+    def _pairs(self):
+        found = []
+        for proto in sorted(glob.glob(
+                os.path.join(_root(), 'protos', '*.proto'))):
+            stem = os.path.basename(proto)[:-len('.proto')]
+            pyi = os.path.join(_protos_dir(), '%s_pb2.pyi' % stem)
+            if os.path.exists(pyi):
+                found.append((stem, proto, pyi))
+        return found
+
+    def test_the_check_compares_the_bulk_of_the_documented_declarations(self):
+        # Without this the test below passes vacuously the moment the
+        # parse stops recognising a declaration form, which is exactly
+        # how the first cut of it missed every field comment in the
+        # file.
+        pairs = self._pairs()
+        self.assertNotEqual([], pairs, 'No protos/*.proto found.')
+
+        compared = 0
+        fields = 0
+        for _, proto, pyi in pairs:
+            docstrings = _pyi_docstrings(pyi)
+            for key in _proto_comments(proto):
+                if key in docstrings:
+                    compared += 1
+                    if key[1] is not None:
+                        fields += 1
+        self.assertGreaterEqual(
+            compared, self.MINIMUM_COMPARED,
+            'Only %s documented declarations could be paired with their '
+            'generated docstring, below the %s this check is known to '
+            'cover. Fix the parse rather than lowering the floor: a '
+            'comparison that pairs nothing passes for every tree.'
+            % (compared, self.MINIMUM_COMPARED))
+        self.assertGreater(
+            fields, compared // 2,
+            'Most documented declarations in this protocol are fields, so '
+            'a run where they are the minority means the field parse has '
+            'stopped matching.')
+
+    def test_every_comment_reached_its_generated_stub(self):
+        for stem, proto, pyi in self._pairs():
+            comments = _proto_comments(proto)
+            docstrings = _pyi_docstrings(pyi)
+            for (message, field), comment in sorted(
+                    comments.items(), key=lambda item: str(item[0])):
+                where = message if field is None else '%s.%s' % (
+                    message, field)
+                if (message, field) not in docstrings:
+                    # Not every form pairs up -- see _proto_comments().
+                    # The counting test above is what bounds this.
+                    continue
+                self.assertTrue(
+                    docstrings[(message, field)].endswith(comment),
+                    'The comment on %s in %s.proto is not what %s_pb2.pyi '
+                    'carries, so the committed stub predates a hand edit of '
+                    'the proto and "tox -e genprotos" will produce a diff.'
+                    '\n  proto: %s\n  stub : %s'
+                    % (where, stem, stem, comment,
+                       docstrings[(message, field)]))

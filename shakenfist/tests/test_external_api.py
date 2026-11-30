@@ -1758,6 +1758,58 @@ class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
              'requested': 1024.0, 'exceeded': True, 'shortfall': 1024.0,
              'held': 0.0}])}))
 
+    def _consuming_allocation(self, limit, used, held, requested):
+        # Built with the producer rather than hand-written, so this
+        # suite and _capacity_dimension()'s charged handling are pinned
+        # against each other: the node guard drops the request from its
+        # allocation clauses for a consuming create, because the room is
+        # already sitting in held_* on that row, so the detail reports
+        # charged=False -- 'exceeded' recomputes used > limit while
+        # 'requested' is still reported. A change to that flag has to
+        # fail here rather than silently re-classify a refusal.
+        return mariadb._capacity_dimension(
+            'cpus', float(limit), float(used), float(requested),
+            charged=False, held=float(held))
+
+    def test_a_consuming_denial_refused_on_demand_is_not_held_only(self):
+        # The direction the implicit walk can reach and nothing named:
+        # a create consuming a booking on a node booked exactly to its
+        # limit, refused by the demand clause. The allocation dimension
+        # is *not* exceeded -- that is the whole point of dropping the
+        # request for a consumption -- yet booked room still makes
+        # 'limit < used + requested' true of it, so the second test
+        # alone would read this as booked-only and answer a refusal no
+        # wait can clear with a permanent stage. The demand dimension
+        # carries no 'held' figure and is exceeded, which is what
+        # answers no, and a booking has nothing to do with a node's
+        # measured load.
+        allocation = self._consuming_allocation(
+            limit=4, used=4, held=1, requested=1)
+        self.assertFalse(allocation['exceeded'])
+        self.assertEqual(1.0, allocation['requested'])
+
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            allocation,
+            {'dimension': 'demand', 'limit': 12.0, 'used': 12.5,
+             'requested': 10.0, 'exceeded': True, 'shortfall': 0.5,
+             'cpu_load_1': 4.0, 'expected_demand': 8.5}])}))
+
+    def test_a_consuming_denial_on_a_really_overbooked_row_is_not_held_only(
+            self):
+        # The other consuming shape: a ground-truth write has booked
+        # this node past its limit, so even a create whose room is
+        # already held is refused -- the allocation clause is
+        # used + held <= limit with no request added, and that is what
+        # fails. Taking the booked part back out still leaves the node
+        # over, so the overbooking is real usage rather than booked
+        # room, and a delete elsewhere clears it.
+        allocation = self._consuming_allocation(
+            limit=4, used=6, held=1, requested=1)
+        self.assertTrue(allocation['exceeded'])
+
+        self.assertIsNone(
+            api_instance._held_only_denial({'a': self._node([allocation])}))
+
     def test_a_demand_refusal_on_a_booked_node_is_not_held_only(self):
         # The demand clause compares measured load and a feedforward
         # estimate, and carries no held figure because a booking has

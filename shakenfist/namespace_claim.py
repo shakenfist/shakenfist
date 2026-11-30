@@ -779,6 +779,21 @@ def active_claim_hold(
     own reason: a booking reported absent because the database was
     briefly unwell is a holder's room handed to the next create along.
 
+    The cost is bounded by one claim's bookings, not the cluster's, and
+    that is the bound to judge this against: resolving a reference
+    reads every claim of the namespace with active coverage and then
+    every booking of the winning claim, and compares uuids here rather
+    than in SQL. A named create on a fleet-sized claim therefore
+    carries that claim's whole booking set over the tier boundary to
+    answer "is this one row mine", which is the one hold read on the
+    instance-create path that the candidate shortlist does not already
+    bound. Pushing the predicate into SQL was weighed and declined:
+    ``GetNamespaceClaimHoldsRequest`` carries only ``claim_uuid``, so it
+    needs a ``hold_uuid`` filter on that request -- the predicate the
+    guarded take inside the admission transaction already compiles --
+    rather than a new RPC, plus both tier implementations, the servicer
+    and the double. If it is taken up later, that is the shape.
+
     The reference is parsed rather than compared as a string, because
     the two sides are not in the same spelling. The ``uuid`` format the
     parameter is declared with accepts every spelling uuid.UUID()

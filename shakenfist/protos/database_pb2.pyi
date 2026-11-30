@@ -10051,6 +10051,12 @@ class CapacityClampDetail(_message.Message):
     SHORTFALL_MEMORY_MB_FIELD_NUMBER: _builtins.int
     SHORTFALL_DISK_GB_FIELD_NUMBER: _builtins.int
     counter: _builtins.str
+    """Which ledger drifted: 'namespace_claim', 'cluster_unclaimed', a
+    node's dashed uuid for its used_* counters, or '<uuid>:held' for
+    the same node's held_* counters. A node row carries two drawdown
+    ledgers and one reply can report a clamp of each, so the node name
+    is two names.
+    """
     shortfall_cpus: _builtins.int
     shortfall_memory_mb: _builtins.int
     shortfall_disk_gb: _builtins.int
@@ -10189,6 +10195,10 @@ class AdmitInstancePlacementReply(_message.Message):
         much (issue 4050). On this reply the only clamp sites are a move's
         decrements of the node it is leaving: the placement's own used_*,
         and the held_* residue of any booking it is carrying off that node.
+        One move can clamp both, so the same node can appear twice -- told
+        apart by 'counter', which is the node's dashed uuid for used_* and
+        '<uuid>:held' for held_*, and not by the order, which is not part
+        of this contract.
         """
 
     @_builtins.property
@@ -11212,8 +11222,11 @@ class GetConsumableNamespaceClaimHoldsRequest(_message.Message):
     unconsumed holds of its active claim, on the nodes the scheduler has
     already shortlisted, that the create fits inside on all three
     dimensions. Every test is pushed into SQL rather than sieved by the
-    caller, which is what keeps a fleet's bookings off the wire on every
-    create.
+    caller, which is what keeps a claim's bookings on other nodes, and
+    the ones this create does not fit inside, off the wire. Every fitting
+    booking on the shortlist does cross it: the caller keeps the best fit
+    per node and discards the rest -- see
+    _direct_get_consumable_claim_holds().
     """
 
     DESCRIPTOR: _descriptor.Descriptor

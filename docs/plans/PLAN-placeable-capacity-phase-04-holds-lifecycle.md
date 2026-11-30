@@ -864,7 +864,10 @@ checks the master plan says so.
     afterwards.
 15. **Proto stubs were regenerated with `tox -e genprotos` and
     committed, with no field number reused**, and a second
-    `genprotos` run leaves no diff.
+    `genprotos` run leaves no diff. (Was untrue when first claimed:
+    a round-one comment edit was never regenerated. Re-checked in
+    review round three by md5, and `ProtoCommentDriftTestCase` now
+    fails rather than leaving it to be noticed.)
 16. **`tox` and `pre-commit run --all-files` pass from the
     repository root**, and `tools/check-plan-status.py` agrees with
     the index after the close-out commit.
@@ -2060,4 +2063,137 @@ reports the last run's failures from the repository rather than from
 the text, and falls back to the scrape only if stestr cannot answer.
 Round one's lesson was that a mutation sweep is also a test of the
 tests; this one is that it is a test of the sweep.
+
+### Review round three
+
+Eight items: 1 fix, 1 document, 4 consider, 2 informational -- down
+from 2 fix in round two. Every item is about code earlier rounds added
+rather than about the original change, which is the generator loop's
+leading indicator, so this is the last round: nothing here is a defect
+in the feature.
+
+| Item | Action | Taken | What |
+|---|---|---|---|
+| 1 | fix | yes | The `.pyi` stub was stale against a round-one `.proto` comment edit |
+| 2 | document | yes | `database.md`'s `scheduler_capacity_*` metric list did not name the three new counters |
+| 3 | consider | yes | An overbooked node was evented every pass, for ever |
+| 4 | consider | yes | A move's two clamps carried the same counter label |
+| 5 | consider | yes | `active_claim_hold()`'s read cost is now recorded in its docstring |
+| 6 | consider | yes | The three unbounded hold replies are now in `PLAN-grpc-bounded-replies.md`'s audit scope |
+| 7 | none | no | The preflight redirect's stage asymmetry; already in Future work |
+| 8 | none | yes | One test case pinning the `charged` flag against the held-only classifier |
+
+**Item 1 was a stale stub, and the interesting part is that nothing
+could see it.** Comments are not in the serialized descriptor, so
+`database_pb2.py` was unaffected and the generator-stamp and enum
+checks in `test_generated_proto_stubs.py` are both blind to a comment.
+The instance is a one-line regeneration; the class is that a
+hand-edited `.proto` comment can sit in the tree indefinitely, which is
+what happened here for two rounds, and what made item 15 of the
+definition of done untrue while it was claimed. So the round added
+`ProtoCommentDriftTestCase`, which compares every documented
+declaration in `protos/*.proto` against the docstring protoc wrote for
+it. Item 15 was then re-checked rather than re-asserted: a second
+`genprotos` run leaves every stub's md5 unchanged.
+
+**The first cut of that check was itself caught by the sweep, which is
+worth recording.** It compared message comments only, and mutation `39`
+-- a hand-edited comment with no regeneration, the exact defect -- walked
+straight through it, because the comment the mutation touched was on a
+*field*. Of the documented declarations in `protos/database.proto`, 403
+of 436 are on fields, so the first cut covered under a tenth of the
+surface while reading as a guard. The rewritten version reads both the
+annotated-attribute and the `@property` renderings and pairs 441
+declarations, and carries a floor on that count so a future parse
+change cannot quietly stop pairing them: a comparison that pairs
+nothing passes for every tree. The lesson is round one's again, one
+level up -- a test written to close a coverage gap needs its own
+mutation before it is believed.
+
+**Item 3 was taken because the project's own convention decides it.**
+An event is a durable, queryable record and a log line is the right
+channel for a repeated finding, so a standing condition which nothing
+corrects was writing roughly 288 identical rows a day onto one node's
+history until somebody deleted an instance -- burying the history an
+operator reads it for. `_event_overbooked_nodes()` now events on
+transition: the first pass which finds a node over, and again when the
+set of dimensions over it changes. The warning log and the counter stay
+per-pass, because they are how "how often" is read, and
+`GET /admin/resources` already answers "is it true now". The memory is
+the same once-per-distinct-condition shape
+`_force_capacity_reconcile()` keeps, and is process-local for the same
+stated reason: a new process has no cause to trust the previous elected
+node's observations, and saying it once more is cheap.
+
+The call site became unconditional as part of that, which is the half
+easy to miss: the memory is pruned by the pass that finds nothing, so a
+condition which clears and returns is a transition rather than being
+swallowed as already said. Mutations `36` and `37` are both that line.
+
+**Item 4 is small but it is a correctness claim about a reply.** Issue
+4050 exists because `clamped` alone could not say what drifted, and
+this phase added a second clamp site on the same row -- so a move which
+clamped both the node's `used_*` and a carried booking's `held_*`
+residue emitted two entries with an identical `counter`. The label is
+now derived from the column family being moved rather than passed in
+(`_node_clamp_counter()`), so it cannot drift from the ledger it names,
+and a third counter triple added to that row raises here instead of
+silently reusing the node uuid. The proto says the same on both
+`CapacityClampDetail.counter` and `AdmitInstancePlacementReply.clamps`,
+including that the order of the two is not part of the contract.
+
+**Items 5 and 6 are recorded rather than fixed, which is what they
+asked for.** Round two declined pushing `active_claim_hold()`'s
+predicate into SQL and declined capping the three list-shaped hold
+replies, both with reasons that still hold; what was missing was the
+record. The read bound is now in the docstring with the shape the fix
+would take if taken up -- a `hold_uuid` filter on
+`GetNamespaceClaimHoldsRequest`, not a new RPC -- and the three fields
+are in the bounded-replies plan's audit scope with the property that
+makes a per-pass bound safe for two of them: the trigger is the
+standing condition and not the removal set, so a bounded pass leaves
+the remainder for the next one to find.
+
+### Review round three: mutations 33 to 42
+
+Ten more, carrying the sweep to 42, applied the same way: by
+replacement from a pristine copy held outside the worktree, one at a
+time, each under `timeout`, with the suite run under
+`PYTHONDONTWRITEBYTECODE=1`, and the four mutated files compared
+byte-for-byte against the pristine copy afterwards. Every mutant ran
+the whole unit suite. Baselines: unit 9160 passed / 337 skipped / 0
+failed; live 251 passed / 0 failed on MariaDB 11.4.
+
+**All ten killed -- but one only after the test it was aimed at was
+rewritten.** See mutation `39`.
+
+| # | What is broken | Result | Killed by |
+|---|---|---|---|
+| 33 | `_node_clamp_counter()` labels `held_*` with the bare node uuid | killed (unit) | `test_the_held_ledger_is_suffixed`, `test_the_two_labels_differ`, +2 |
+| 34 | Overbooking is evented every pass again -- the defect | killed (unit) | `test_a_standing_condition_is_evented_once_and_logged_every_pass`, +2 |
+| 35 | A node whose object had gone is remembered as evented | killed (unit) | `test_an_event_that_could_not_be_written_is_not_remembered` |
+| 36 | The memory is updated rather than replaced, so nothing is forgotten | killed (unit) | `test_a_condition_which_clears_and_returns_events_again` |
+| 37 | The eventing call is conditional again, so a clean pass prunes nothing | killed (unit) | `test_a_condition_which_clears_and_returns_events_again` |
+| 38 | The memory keys on the reply's list rather than a set | killed (unit) | `test_the_order_of_the_dimensions_is_not_a_transition` |
+| 39 | A `.proto` comment edited by hand with no regeneration | **survived, then killed** | `test_every_comment_reached_its_generated_stub`, after the rewrite |
+| 40 | `_held_only_dimensions()` stops answering no for a dimension with no `held` | killed (unit) | `test_a_consuming_denial_refused_on_demand_is_not_held_only`, +1 |
+| 41 | A consuming create's denial detail is charged | killed (unit) | `ConsumingDenialDetailTestCase`, 3 tests |
+| 42 | The warning log is suppressed along with the event | killed (unit) | `test_a_standing_condition_is_evented_once_and_logged_every_pass` |
+
+**Mutation 39 is the finding of this round**, and it is a finding
+against a test written in this round rather than against the feature:
+the first `ProtoCommentDriftTestCase` compared message comments only
+and did not notice a hand-edited field comment at all. It is recorded
+here as survived-then-killed rather than as a kill, because reporting
+it as a kill would hide the only thing it taught.
+
+**Mutations 40 and 41 were both killed by tests that already existed**,
+which is worth saying plainly: item 8's suggested case is a second
+witness rather than a closed gap. `40` is killed by the new consuming
+case and by `test_a_demand_refusal_on_a_booked_node_is_not_held_only`;
+`41` is killed by three `ConsumingDenialDetailTestCase` tests and by
+none of the new ones, since the new cases call `_capacity_dimension()`
+directly. The review said as much -- it could construct no
+misclassification and asked for the case as a guard against a future
+change to the `charged` handling, which is what it is.
 

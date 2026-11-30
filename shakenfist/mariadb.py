@@ -29076,6 +29076,19 @@ def _reconcile_replace_holds(
     Returns (re-placed, displaced) in the reply's own shape. Events are
     the caller's: sf-database emits none, which is the convention
     _direct_admit_instance_placement()'s docstring states.
+
+    Both lists are one entry per booking moved and are not capped, so a
+    large node leaving service makes them proportional to its bookings;
+    the read behind them is unbounded for the same reason. That is
+    deliberate for now and recorded in
+    docs/plans/PLAN-grpc-bounded-replies.md's audit scope, where the cap
+    gets designed once for every list-shaped reply rather than here. The
+    note worth leaving at this end is why a per-pass bound is safe to
+    add later: the trigger is the standing condition and not just this
+    pass's removal set, so a pass which handled only the first N
+    bookings leaves the remainder standing on nodes with no capacity
+    row, and the read above finds them again on the next pass. A bound
+    written against the removal set alone would have stranded them.
     """
     if not departing and not free_room:
         # A pass that sized no node at all has nowhere to re-place a
@@ -30525,6 +30538,12 @@ def _capacity_clamp_detail(
         amounts: tuple[int, int, int]) -> CapacityClampDetailDict:
     """The observed drift a floored decrement is about to clamp away.
 
+    ``counter`` names which ledger drifted, and is what makes one reply
+    carrying several clamps readable. The literal names are
+    ``namespace_claim`` and ``cluster_unclaimed``; the node-scoped name
+    is two names rather than one, because a node row carries two
+    drawdown ledgers -- see _node_clamp_counter().
+
     ``row`` is the counter row as it stood before the clamp, so each
     shortfall is ``max(0, released - pre_clamp_used)`` -- the amount the
     ledger was short of the allocation being returned, which is the
@@ -30542,6 +30561,34 @@ def _capacity_clamp_detail(
         'shortfall_memory_mb': shortfalls[1],
         'shortfall_disk_gb': shortfalls[2],
     }
+
+
+def _node_clamp_counter(node_key: UUID, columns: tuple[str, str, str]) -> str:
+    """The clamp label for one of a node capacity row's counter triples.
+
+    A node row carries two drawdown ledgers -- ``used_*`` for the
+    placements it hosts and ``held_*`` for the shapes booked on it --
+    and one move can clamp both: the placement's own charge on the node
+    it leaves, and the ``held_*`` residue of a booking it carries off
+    the same node. Labelling both with the bare node uuid left two
+    ``clamps`` entries a reader could only tell apart by their
+    shortfall figures, which is the ambiguity issue 4050 exists to
+    remove. So the node-scoped counter name is two names: the bare
+    dashed uuid for ``used_*``, and ``<uuid>:held`` for ``held_*``.
+
+    Derived from the columns being moved rather than passed in, so the
+    label cannot drift from the ledger it names: a third triple added to
+    this row shows up here as an assertion rather than as a silently
+    reused uuid.
+    """
+    family = columns[0].split('_')[0]
+    if family == 'used':
+        return str(node_key)
+    if family == 'held':
+        return '%s:held' % node_key
+    raise ValueError(
+        'No clamp label is defined for the %s_* counters of a node '
+        'capacity row' % family)
 
 
 def _empty_admit_result() -> AdmitPlacementResult:
@@ -30672,8 +30719,10 @@ def _floored_node_counter_decrement(
 
     Returns ``(touched, clamp_detail)``. ``touched`` is False when there
     is no capacity row for the node at all, which is the unguarded
-    fail-open rather than a clamp. ``clamp_detail`` names this node and carries
-    the per-dimension drift when the clamp form had to run, and is None
+    fail-open rather than a clamp. ``clamp_detail`` names this node's
+    counter for the triple being moved -- see _node_clamp_counter(),
+    because the two ledgers get two labels -- and carries the
+    per-dimension drift when the clamp form had to run, and is None
     on a clean decrement -- so the caller can report *which* counter
     drifted and by how much rather than a bare boolean (issue 4050).
     """
@@ -30706,7 +30755,7 @@ def _floored_node_counter_decrement(
     })
     if conn.execute(clamp).rowcount > 0:
         detail = _capacity_clamp_detail(
-            str(node_key), row, columns, amounts)
+            _node_clamp_counter(node_key, columns), row, columns, amounts)
         LOG.warning(
             f'Clamped capacity decrement of {columns[0]} and its siblings '
             f'on node {node_key}: counters were below the released '

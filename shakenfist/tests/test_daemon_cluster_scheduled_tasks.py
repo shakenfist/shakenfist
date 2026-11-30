@@ -4041,10 +4041,22 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
     holder. So the node's history and this counter are the whole of
     what an operator gets, and they are made here because sf-database
     emits no events of its own.
+
+    The event is written on transition and the warning log on every
+    pass, so these tests run passes in sequence rather than one at a
+    time: what matters is what the second pass over the same condition
+    does.
     """
 
-    def _run(self, overbooked=None):
-        nodes = {}
+    def setUp(self):
+        super().setUp()
+        # Process-local module state, so a test which leaves a node
+        # remembered would suppress the next test's event.
+        st._OVERBOOKED_EVENTED.clear()
+        self.addCleanup(st._OVERBOOKED_EVENTED.clear)
+
+    def _run(self, overbooked=None, nodes=None):
+        nodes = {} if nodes is None else nodes
 
         def _from_db(node_uuid, suppress_failure_audit=False):
             return nodes.setdefault(node_uuid, mock.MagicMock())
@@ -4123,6 +4135,121 @@ class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
         self.assertEqual([NODE_UUID_1], [f['node'] for f in warned])
         self.assertIsNotNone(
             _sample('scheduler_capacity_reconcile_last_success_timestamp'))
+
+    def test_a_standing_condition_is_evented_once_and_logged_every_pass(self):
+        # The defect this guards: the condition is never corrected, so a
+        # per-pass event put roughly 288 identical durable rows a day on
+        # one node's history for as long as it stayed over.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+
+        _, first = self._run(over, nodes=nodes)
+        _, second = self._run(over, nodes=nodes)
+        _, third = self._run(over, nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+        for with_fields in (first, second, third):
+            warned = [call[0][0] for call in with_fields.call_args_list
+                      if 'dimensions' in call[0][0]]
+            self.assertEqual([['cpus']],
+                             [f['dimensions'] for f in warned])
+
+    def test_a_changed_set_of_dimensions_is_new_news(self):
+        # A node which was over on cpus and is now also over on memory
+        # has had something happen to it, and that is worth a row.
+        nodes = {}
+        self._run([{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}],
+                  nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['cpus', 'memory_mb']}], nodes=nodes)
+
+        calls = nodes[NODE_UUID_1].add_event.call_args_list
+        self.assertEqual(2, len(calls))
+        self.assertEqual(['cpus'], calls[0].kwargs['extra']['dimensions'])
+        self.assertEqual(['cpus', 'memory_mb'],
+                         calls[1].kwargs['extra']['dimensions'])
+
+    def test_the_order_of_the_dimensions_is_not_a_transition(self):
+        # The memory is a set, because the reply's list order is not a
+        # promise and a re-ordered list is the same condition.
+        nodes = {}
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['cpus', 'memory_mb']}], nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['memory_mb', 'cpus']}], nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+
+    def test_a_condition_which_clears_and_returns_events_again(self):
+        # The pruning half. A node forgotten by the clean pass in the
+        # middle is a transition when it comes back, not a repeat.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+
+        self._run(over, nodes=nodes)
+        self._run(nodes=nodes)
+        self._run(over, nodes=nodes)
+
+        self.assertEqual(2, nodes[NODE_UUID_1].add_event.call_count)
+
+    def test_one_node_clearing_does_not_re_event_another(self):
+        # The prune is per node, so the memory of a node still over must
+        # survive a pass which dropped a different one.
+        nodes = {}
+        self._run([
+            {'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}],
+            nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}],
+                  nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+        self.assertEqual(1, nodes[NODE_UUID_2].add_event.call_count)
+
+    def test_an_event_that_could_not_be_written_is_not_remembered(self):
+        # A node whose object has gone is skipped, and must not be
+        # recorded as evented: the object can come back, and the pass
+        # after that is the one which has to write the row.
+        gone = [None]
+
+        def _from_db(node_uuid, suppress_failure_audit=False):
+            return gone[0]
+
+        def _pass():
+            with mock.patch(
+                    'shakenfist.daemons.cluster.scheduled_tasks.'
+                    'mariadb.reconcile_scheduler_capacity',
+                    return_value=_capacity_reply(
+                        [_capacity_node(NODE_UUID_1)],
+                        overbooked_nodes=[{'node_uuid': NODE_UUID_1,
+                                           'dimensions': ['cpus']}])), \
+                mock.patch(
+                    'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                    side_effect=_from_db), \
+                    mock.patch.object(st.LOG, 'with_fields'):
+                st.reconcile_scheduler_capacity()
+
+        _pass()
+        self.assertEqual({}, dict(st._OVERBOOKED_EVENTED))
+
+        gone[0] = mock.MagicMock()
+        _pass()
+        self.assertEqual(1, gone[0].add_event.call_count)
+
+    def test_the_counter_still_counts_every_pass(self):
+        # The counter is findings per pass and is deliberately not
+        # de-duplicated: it is how an operator reads "how often", which
+        # the transition-only event can no longer answer.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+        before = _sample('scheduler_capacity_nodes_overbooked_total') or 0.0
+
+        self._run(over, nodes=nodes)
+        self._run(over, nodes=nodes)
+
+        self.assertEqual(
+            before + 2,
+            _sample('scheduler_capacity_nodes_overbooked_total'))
 
 
 class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):

@@ -2462,9 +2462,15 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'clamped': True,
         # A move whose old-node decrement clamped: the detail behind the
         # boolean, which is what the caller's audit event records
-        # (issue 4050).
+        # (issue 4050). Both of that node's ledgers clamped here -- the
+        # placement's own used_* charge and the held_* residue of the
+        # booking it carried off -- which is the one reply shape where
+        # the same node appears twice, so the two labels travel through
+        # the proto and come back distinguishable.
         'clamps': [{'counter': str(NODE2), 'shortfall_cpus': 2,
-                    'shortfall_memory_mb': 0, 'shortfall_disk_gb': 7}],
+                    'shortfall_memory_mb': 0, 'shortfall_disk_gb': 7},
+                   {'counter': '%s:held' % NODE2, 'shortfall_cpus': 6,
+                    'shortfall_memory_mb': 6144, 'shortfall_disk_gb': 60}],
         'failing_stage': '', 'dimensions': [],
         'node_used_cpus': 10, 'node_used_memory_mb': 10240,
         'node_used_disk_gb': 53, 'node_expected_demand': 18.5,

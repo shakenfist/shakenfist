@@ -2099,13 +2099,47 @@ def _event_relocated_holds(message: str, holds: list[dict[str, Any]]) -> None:
         claim.event_relocated_holds(message, claim_holds)
 
 
+# Which nodes this process has already evented as overbooked, and on
+# which dimensions. Overbooking is a standing condition rather than an
+# occurrence: nothing corrects it, and it clears only as the instances
+# which caused it are deleted. An event is a durable, queryable record
+# (AGENTS.md: events and logs are different channels), so eventing it
+# per pass would put roughly 288 identical rows a day on a node's own
+# history until somebody deleted an instance, and drown the history an
+# operator reads it for. This is the same once-per-distinct-condition
+# memory _force_capacity_reconcile() keeps, for the same reason.
+#
+# Process-local and deliberately not persisted. It is rebuilt from the
+# first pass after a restart or a change of elected node, which events
+# the standing condition once more -- the news is cheap to repeat once
+# and a new process has no reason to trust the previous holder's
+# observations. _event_overbooked_nodes() is what maintains it.
+_OVERBOOKED_EVENTED: dict[str, frozenset[str]] = {}
+
+
 def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
     """Record on each node that its counters stand over one of its limits.
 
-    One event per node per pass, however many dimensions are over: the
-    news is that this node has been committed past what it has, and the
+    One event per node, however many dimensions are over: the news is
+    that this node has been committed past what it has, and the
     dimensions are detail inside that. Three events for one node would
     read as three problems.
+
+    One event per *transition*, not per pass. The event is written the
+    first pass which finds a node overbooked, and again when the set of
+    dimensions over it changes -- which is a different piece of news --
+    and not again while the same condition simply persists. The warning
+    log and the counter stay unconditional: the log is the right channel
+    for a repeated finding, the counter answers "how often", and
+    ``GET /admin/resources``' ``overbooked_nodes`` answers "is it true
+    now". The event answers "when did this start", which is what it can
+    answer honestly. See _OVERBOOKED_EVENTED above for why the memory is
+    process-local.
+
+    **Called on every pass, including one which found nothing**, because
+    the memory is what this prunes: a node that stops being overbooked
+    is forgotten here, so that becoming overbooked again is a transition
+    and events again rather than being swallowed as "already said".
 
     Nothing is corrected. A ground-truth writer -- the cleaner
     recording a libvirt domain that already exists -- is admitted
@@ -2118,17 +2152,29 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
 
     A node whose object has gone between the pass and here is logged
     and skipped, for the reason _event_relocated_holds() skips a
-    vanished claim.
+    vanished claim -- and is left out of the memory, so the next pass
+    tries again rather than counting an event it could not write as
+    said.
     """
+    evented: dict[str, frozenset[str]] = {}
     for node in nodes:
+        node_uuid = node['node_uuid']
         dimensions = node['dimensions']
+        over = frozenset(dimensions)
         LOG.with_fields({
-            'node': node['node_uuid'],
+            'node': node_uuid,
             'dimensions': dimensions,
         }).warning('Node capacity counters exceed its limits')
-        node_obj = Node.from_db(node['node_uuid'], suppress_failure_audit=True)
+
+        if _OVERBOOKED_EVENTED.get(node_uuid) == over:
+            # The same condition as last pass, already in the node's
+            # history. Remembered, not re-evented.
+            evented[node_uuid] = over
+            continue
+
+        node_obj = Node.from_db(node_uuid, suppress_failure_audit=True)
         if not node_obj:
-            LOG.with_fields({'node': node['node_uuid']}).warning(
+            LOG.with_fields({'node': node_uuid}).warning(
                 'Cannot record an overbooked node: the node has gone')
             continue
         node_obj.add_event(
@@ -2137,6 +2183,14 @@ def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
             f'{", ".join(dimensions)}; a ground-truth write has booked past '
             'what this node has, which clears as its instances are deleted',
             extra={'dimensions': dimensions})
+        evented[node_uuid] = over
+
+    # Replaced rather than updated, so a node absent from this pass is
+    # forgotten. Reached only if nothing above raised: a failed write
+    # leaves the whole memory as it was and the next pass says it all
+    # again, which is the direction that cannot lose an event.
+    _OVERBOOKED_EVENTED.clear()
+    _OVERBOOKED_EVENTED.update(evented)
 
 
 @util_general.recorded_method
@@ -2319,8 +2373,10 @@ def reconcile_scheduler_capacity() -> None:
             _event_relocated_holds(
                 'shape holds displaced because their node left service and '
                 'no node had room for them', displaced_holds)
-        if overbooked_nodes:
-            _event_overbooked_nodes(overbooked_nodes)
+        # Unconditional, unlike the two above: this one prunes its own
+        # memory of what it has already evented, and a pass which found
+        # nothing is exactly the pass that has to forget.
+        _event_overbooked_nodes(overbooked_nodes)
     except Exception as e:
         util_exceptions.ignore_exception(
             'scheduler capacity reconcile eventing', e)

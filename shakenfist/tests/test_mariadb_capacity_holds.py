@@ -1647,6 +1647,67 @@ class HoldGuardShapeTestCase(base.ShakenFistTestCase):
         self.assertIn(2, params.values())
 
 
+class NodeClampCounterTestCase(base.ShakenFistTestCase):
+    """A node row's two drawdown ledgers get two clamp labels."""
+
+    def test_the_used_ledger_is_the_bare_node_uuid(self):
+        # Unchanged from before held_* existed, because this label is on
+        # the wire in every clamp an ordinary move has ever reported.
+        self.assertEqual(
+            str(NODE1),
+            mariadb._node_clamp_counter(
+                NODE1, ('used_cpus', 'used_memory_mb', 'used_disk_gb')))
+
+    def test_the_held_ledger_is_suffixed(self):
+        self.assertEqual(
+            '%s:held' % NODE1,
+            mariadb._node_clamp_counter(
+                NODE1, ('held_cpus', 'held_memory_mb', 'held_disk_gb')))
+
+    def test_the_two_labels_differ(self):
+        # The point of the whole function: one move can clamp both
+        # ledgers of one node, and two clamps entries carrying the same
+        # counter name are only tellable apart by their shortfalls,
+        # which is the ambiguity issue 4050 exists to remove.
+        self.assertNotEqual(
+            mariadb._node_clamp_counter(
+                NODE1, ('used_cpus', 'used_memory_mb', 'used_disk_gb')),
+            mariadb._node_clamp_counter(
+                NODE1, ('held_cpus', 'held_memory_mb', 'held_disk_gb')))
+
+    def test_a_third_ledger_has_no_label_and_says_so(self):
+        # Derived from the columns rather than passed in, so a triple
+        # added to this row without a label here is a loud failure
+        # instead of a silently reused node uuid.
+        self.assertRaises(
+            ValueError, mariadb._node_clamp_counter, NODE1,
+            ('peak_used_cpus', 'peak_used_memory_mb', 'peak_used_disk_gb'))
+
+    def test_the_label_follows_the_counters_actually_moved(self):
+        # Asserted through the decrement rather than the helper, because
+        # the helper being right is worth nothing if the call site
+        # passes the wrong triple.
+        statements = []
+
+        def _execute(stmt, *args, **kwargs):
+            text, _ = _compiled(stmt)
+            statements.append(text)
+            result = mock.MagicMock()
+            result.first.return_value = _capacity_row(
+                held_cpus=1, held_memory_mb=1024, held_disk_gb=10)
+            result.rowcount = 0 if len(statements) == 1 else 1
+            return result
+
+        conn = mock.MagicMock()
+        conn.execute.side_effect = _execute
+        _, clamp = mariadb._floored_node_hold_decrement(
+            conn, NODE1, 4, 4096, 40)
+
+        self.assertIn('held_cpus', statements[0])
+        self.assertNotIn('used_cpus', statements[0])
+        self.assertEqual('%s:held' % NODE1, clamp['counter'])
+
+
 class FlooredHoldDecrementTestCase(base.ShakenFistTestCase):
     """held_* comes back guarded first and floored at zero on a miss."""
 
@@ -1699,7 +1760,10 @@ class FlooredHoldDecrementTestCase(base.ShakenFistTestCase):
 
         self.assertTrue(touched)
         self.assertIsNotNone(clamp)
-        self.assertEqual(str(NODE1), clamp['counter'])
+        # The held_* label, not the bare node uuid: a move can clamp
+        # both of a node row's ledgers and the two entries have to be
+        # tellable apart.
+        self.assertEqual('%s:held' % NODE1, clamp['counter'])
         self.assertEqual(3, clamp['shortfall_cpus'])
         self.assertEqual(3072, clamp['shortfall_memory_mb'])
         self.assertEqual(30, clamp['shortfall_disk_gb'])
@@ -2574,7 +2638,7 @@ class HoldReleaseServicerTestCase(base.ShakenFistTestCase):
                 return_value={
                     'success': True, 'error': '',
                     'released': [self._released()], 'clamped': True,
-                    'clamps': [{'counter': str(NODE1),
+                    'clamps': [{'counter': '%s:held' % NODE1,
                                 'shortfall_cpus': 3,
                                 'shortfall_memory_mb': 0,
                                 'shortfall_disk_gb': 0}]}) as released:

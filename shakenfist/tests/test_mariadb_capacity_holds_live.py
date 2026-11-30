@@ -2155,7 +2155,7 @@ class HoldReleaseLiveTestCase(_LiveHoldFixture):
 
         self.assertTrue(result['success'], result['error'])
         self.assertTrue(result['clamped'])
-        self.assertEqual(str(node), result['clamps'][0]['counter'])
+        self.assertEqual('%s:held' % node, result['clamps'][0]['counter'])
         self.assertEqual(3, result['clamps'][0]['shortfall_cpus'])
         row = self._node_row(node)
         self.assertEqual(0, row.held_cpus)

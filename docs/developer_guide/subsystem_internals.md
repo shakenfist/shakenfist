@@ -744,9 +744,15 @@ of the ledger and not of the measurements.
   condition is recorded and never corrected.** A ground-truth writer (the
   cleaner recording a libvirt domain that exists) is admitted with the guards
   off, so it can book past a holder's room, and refusing it would leave the
-  ledger wrong. No hold is displaced for it. The pass logs a warning, adds an
-  event to the node, and increments `scheduler_capacity_nodes_overbooked_total`,
-  which counts findings and not nodes currently over. There is no second
+  ledger wrong. No hold is displaced for it. Every pass which finds it logs a
+  warning and increments `scheduler_capacity_nodes_overbooked_total`, which
+  counts findings and not nodes currently over; the **event** on the node is
+  written on transition only -- the first pass which finds it, and again when
+  the set of dimensions over changes -- because an event is a durable record
+  and the condition is never corrected, so a per-pass event would bury the
+  node's history under one finding. The memory behind that is process-local
+  (`_OVERBOOKED_EVENTED`), so a restart or a change of elected node says it
+  once more. There is no second
   `degraded` flag: the entries come from the rows `capacity_degraded` already
   describes.
 

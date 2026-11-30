@@ -3134,6 +3134,11 @@ message CapacityDimensionDetail {
 // no clamps is one from an sf-database predating this message: read it
 // as "detail not reported", never as "nothing drifted".
 message CapacityClampDetail {
+  // Which ledger drifted: 'namespace_claim', 'cluster_unclaimed', a
+  // node's dashed uuid for its used_* counters, or '<uuid>:held' for
+  // the same node's held_* counters. A node row carries two drawdown
+  // ledgers and one reply can report a clamp of each, so the node name
+  // is two names.
   string counter = 1;
   int64 shortfall_cpus = 2;
   int64 shortfall_memory_mb = 3;
@@ -3225,6 +3230,10 @@ message AdmitInstancePlacementReply {
   // much (issue 4050). On this reply the only clamp sites are a move's
   // decrements of the node it is leaving: the placement's own used_*,
   // and the held_* residue of any booking it is carrying off that node.
+  // One move can clamp both, so the same node can appear twice -- told
+  // apart by 'counter', which is the node's dashed uuid for used_* and
+  // '<uuid>:held' for held_*, and not by the order, which is not part
+  // of this contract.
   repeated CapacityClampDetail clamps = 16;
   // The bookings this move carried to the target node, as they stand
   // after it: the node is the new one, and the consuming instance is
