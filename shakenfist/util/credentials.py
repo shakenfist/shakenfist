@@ -18,10 +18,14 @@
 # random body is unchanged at roughly 190 bits.
 #
 # The prefix is reserved: operator-supplied secrets may not start with
-# it. That reservation is what makes rejecting a bad checksum at /auth
-# sound rather than a guess, because /auth cannot know which stored key
-# a presented secret is meant to match until it bcrypt-compares against
-# each one. See external_api/auth.py.
+# it. The reservation carries two things. It makes rejecting a bad
+# checksum at /auth sound rather than a guess, because /auth cannot
+# know which stored key a presented secret is meant to match until it
+# compares against each one. And it is what lets a secret this module
+# generated be stored under a single fast hash while an operator chosen
+# one keeps bcrypt, because the shape of the secret is then proof of
+# where it came from. See external_api/auth.py and
+# namespace_key.hash_secret().
 
 import secrets
 import zlib

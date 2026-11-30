@@ -669,9 +669,10 @@ class SFConfig(BaseSettings):
         description=(
             'The most namespace keys one human login may mint. A person\'s '
             'entitlements are every mapping rule their identity satisfies, '
-            'one key per rule, and each key costs a bcrypt hash: with no '
-            'cap, one valid identity token commands as much deliberately '
-            'slow work as the cluster happens to have matching rules. A '
+            'one key per rule, and each key costs a hash, a pair of '
+            'database rows and an event: with no cap, one valid identity '
+            'token commands as much of that work as the cluster happens to '
+            'have matching rules. A '
             'login which matches more rules than this is refused outright '
             'rather than truncated, because a person cannot tell a short '
             'credential set from a complete one and would discover the '

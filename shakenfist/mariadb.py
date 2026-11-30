@@ -609,7 +609,7 @@ NAMESPACES_VERSION = 2
 # v3: drops the legacy keys JSON column. Namespace keys have been
 # objects of their own in namespace_keys / namespace_key_attributes
 # since the namespace_keys v2 migration, and nothing has read this
-# column since -- so what it held was a second copy of live bcrypt
+# column since -- so what it held was a second copy of live key
 # hashes and nonces, at rest, with no reader (issue 5016). That v2
 # migration is the one thing which reads it, so ensure_schema() runs
 # namespace_keys before this table.
@@ -14555,9 +14555,9 @@ def delete_namespace_attributes(name: str) -> bool:
 # =============================================================================
 
 # A NamespaceKey as returned by the find accessor: the static row and
-# its attributes row, already joined. /auth needs the bcrypt hash for
-# every key in a namespace, so returning the pair avoids a second read
-# per key on the mint hot path.
+# its attributes row, already joined. /auth needs the stored secret
+# hash for every key in a namespace, so returning the pair avoids a
+# second read per key on the mint hot path.
 NamespaceKeyRow = tuple[NamespaceKeyData, NamespaceKeyAttributesData]
 
 
@@ -14606,7 +14606,7 @@ def _get_namespace_key_attributes_table() -> sa.Table:
     """Get or create the namespace_key_attributes table definition.
 
     This table stores the mutable attributes of a NamespaceKey: the
-    base64-encoded bcrypt hash, the nonce, and the expiry, scopes and
+    base64-encoded secret hash, the nonce, and the expiry, scopes and
     provenance policy fields. Rotation mutates the hash and nonce,
     which is why they live here rather than in namespace_keys.
     """
@@ -15178,8 +15178,8 @@ def _direct_find_namespace_keys(
 
     The namespace lookup is served by the leading column of the
     (namespace, name) unique index, and the expiry filter is pushed
-    into SQL so /auth never bcrypt-compares a key it is going to
-    reject anyway.
+    into SQL so /auth never compares a key it is going to reject
+    anyway.
 
     Args:
         namespace: The owning namespace's name.

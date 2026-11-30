@@ -150,7 +150,7 @@ of it.
 
 To have the cluster generate a key for you, create the key without
 supplying a secret. The generated secret is returned exactly once —
-only its bcrypt hash is stored, so it cannot be recovered afterwards.
+only a hash of it is stored, so it cannot be recovered afterwards.
 
 This is a REST API feature which the command line does not expose yet:
 `sf-client namespace add-key` takes the secret as a mandatory argument,
@@ -170,11 +170,14 @@ The same applies to `expiry`, which is also body-only.
 ### The prefix is reserved
 
 `sfk_` may not be used at the start of an operator-supplied key secret;
-attempting it is refused with a 400. This is not cosmetic. `/auth`
-rejects a presented secret which carries the prefix but fails its
-checksum *before* bcrypt comparing it against anything, and that
-shortcut is only sound if no legitimate operator secret can be shaped
-that way.
+attempting it is refused with a 400. This is not cosmetic, and it now
+carries two things rather than one. `/auth` rejects a presented secret
+which carries the prefix but fails its checksum *before* comparing it
+against anything, and that shortcut is only sound if no legitimate
+operator secret can be shaped that way. And the shape of a generated
+secret is what tells the cluster it generated it, which is what lets it
+be stored under a different hash — see
+[how key secrets are hashed](#how-key-secrets-are-hashed) below.
 
 !!! warning "Upgrade note"
 
@@ -187,6 +190,47 @@ that way.
     it, check whether its key starts with `sfk_` and rotate it.
 
     Key *names* are unaffected — only secrets.
+
+### How key secrets are hashed
+
+A key secret you choose is stored as a salted `bcrypt` hash at the
+library default cost, as it always has been. A secret the *cluster*
+generates — the `sfk_` form above, which includes every key minted by
+the federated token exchange and by human login — is stored as a single
+unsalted SHA-256 instead.
+
+This is deliberate, and it is a performance property of the public
+`POST /auth` route rather than a weakening. `/auth` has no way to know
+which of a namespace's keys a presented secret is meant to match, so it
+compares against every live key in that namespace. A bcrypt comparison
+costs about 247ms, so a namespace holding a thousand live keys would
+make one anonymous, unauthenticated request cost a worker four minutes;
+and the two minting routes a client can drive *append* a key per
+success with a lifetime of up to a day, so a busy cluster accumulates
+live keys legitimately and releases them only by time.
+
+bcrypt's salt and work factor exist to make an offline guess of a
+*human-chosen* secret expensive, and to stop a precomputed table being
+useful. A cluster-generated secret is about 190 bits of uniform
+randomness, so it has neither weakness and the work factor buys nothing
+against it — which is the reasoning behind high-entropy API tokens of
+the GitHub and Stripe shape being stored under a single fast hash.
+Doing the same here makes that scan microseconds per key, without
+refusing any mint a caller had earned.
+
+There is nothing to do at upgrade. A key already stored under bcrypt
+keeps authenticating under bcrypt — the stored value says which hash it
+is — so there is no migration, no backfill and no re-issue. Keys
+written from this release onward pick up the new form as they are
+created or rotated.
+
+What this does **not** remove is the cost of your own keys. If a single
+namespace holds hundreds of operator-chosen keys, `/auth` still pays a
+bcrypt comparison for each one on every request to that namespace.
+Creating a key takes an authenticated API call, so that set does not
+grow by itself the way the minted set does, but it is worth keeping a
+namespace's hand-made key count small, and deleting keys you have
+rotated away from rather than leaving them live.
 
 ## Keys and the event log
 
@@ -215,7 +259,7 @@ action is required.
 
 That old column has since been dropped, by the same command, one schema
 version later. It had no reader left, and a cluster which keeps a second copy
-of live bcrypt hashes and nonces at rest is carrying an exposure for nothing.
+of live key hashes and nonces at rest is carrying an exposure for nothing.
 The two steps run in the right order within one run of the command, so a
 cluster upgrading from before first-class keys copies its keys out of the
 column before it is dropped, however many releases it skips.
@@ -576,8 +620,10 @@ same token is refused with a 401 and mints nothing, including after a login
 which failed part way through; the person asks their provider for another
 token.
 
-**The cap.** Each key costs a bcrypt hash, so one login may mint at most
-`FEDERATION_MAX_LOGIN_CREDENTIALS` keys. A person whose claims satisfy more
+**The cap.** One login may mint at most
+`FEDERATION_MAX_LOGIN_CREDENTIALS` keys. Each key is a pair of database
+rows, an event and a hash, and without a cap one valid identity token
+commands as many of those as the cluster happens to have matching rules. A person whose claims satisfy more
 rules than that is refused with **507**, not given a truncated set, because
 they could not tell a short set from a complete one. They can do nothing about
 it themselves; you must either narrow your rules or raise the setting. The log
@@ -612,7 +658,7 @@ Requests are rate limited per source address like the others, on a counter
 of their own, so a burst of logins does not throttle CI and the reverse. As for
 the exchange and the listing, setting `FEDERATION_RATE_LIMIT_PER_MINUTE` to
 `0` disables the limit, and a login is the most expensive of the three
-unauthenticated routes: a JWKS fetch and then a bcrypt hash per credential.
+unauthenticated routes: a JWKS fetch and then a key written per credential.
 
 "Source address" means the address `sf-api` itself sees, which is the
 caveat in [abuse resistance](#abuse-resistance) and it bites harder here
@@ -1149,7 +1195,7 @@ exchange answers 503 rather than assuming the request is fine.
 | `FEDERATION_DISCOVERY_MAX_BYTES` | 65536 | Largest discovery document accepted, in bytes. The body is read up to this limit and refused beyond it, rather than trusting the provider's `Content-Length`, so a login page or a misbehaving proxy cannot hand us an unbounded response. A real document is a few kilobytes |
 | `FEDERATION_MAX_TOKEN_BYTES` | 16384 | Largest exchange or login request accepted, refused before parsing. A real identity token is one to two kilobytes. A request with no `Content-Length` is refused with 411 rather than measured, so chunked encoding cannot opt out of the limit |
 | `FEDERATION_RATE_LIMIT_PER_MINUTE` | 60 | Attempts allowed per source address per minute, counted separately for the exchange, for `GET /auth/login` and for `POST /auth/login` -- three budgets, but one value sizing all three, so raising it for one raises it for the others. `0` disables rate limiting entirely, on all three, including the per-issuer read that the listing does on every request |
-| `FEDERATION_MAX_LOGIN_CREDENTIALS` | 16 | The most namespace keys one `POST /auth/login` may mint, minimum 1. Each key costs a bcrypt hash, so without a cap one valid identity token commands as much deliberately slow work as the cluster has matching mapping rules. A login matching more rules than this is refused with 507 rather than truncated. Raising it raises the work one token can command; `FEDERATION_RATE_LIMIT_PER_MINUTE` bounds how often a source may try, and `0` removes that bound for every unauthenticated endpoint in this family. The two multiply, which is the number to size `sf-api` against: at both defaults one source address can command up to 960 bcrypt hashes a minute, each needing a fresh unreplayed token |
+| `FEDERATION_MAX_LOGIN_CREDENTIALS` | 16 | The most namespace keys one `POST /auth/login` may mint, minimum 1. Each key is a hash, a pair of database rows and an event, so without a cap one valid identity token commands as much of that work as the cluster has matching mapping rules. A login matching more rules than this is refused with 507 rather than truncated. Raising it raises the work one token can command; `FEDERATION_RATE_LIMIT_PER_MINUTE` bounds how often a source may try, and `0` removes that bound for every unauthenticated endpoint in this family. The two multiply, which is the number to size `sf-api` against: at both defaults one source address can command up to 960 key mints a minute, each needing a fresh unreplayed token |
 | `FEDERATION_JWKS_CA_BUNDLE` | *(empty)* | Path to a PEM bundle of extra certificate authorities to trust when fetching an issuer's JWKS. Empty means the system trust store alone |
 
 ### When an issuer rotates its signing keys

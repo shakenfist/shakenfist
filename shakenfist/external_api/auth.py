@@ -6,12 +6,10 @@
 #        - and link to OpenAPI docs: yes
 #        - and include examples: yes
 #   - Has complete CI coverage: yes
-import base64
 import re
 import time
 from functools import partial
 
-import bcrypt
 import flask
 from flasgger import swag_from
 from shakenfist_utilities import api as sf_api  # noreorder
@@ -204,8 +202,8 @@ class AuthEndpoint(api_base.Resource):
         # A secret carrying the reserved prefix but failing its
         # checksum cannot match any stored key, because operator
         # supplied secrets may not carry that prefix. Reject it before
-        # spending a bcrypt comparison per key on it. Note this is a
-        # cost optimisation and a corruption check, not a security
+        # spending a comparison per key on it. Note this is a cost
+        # optimisation and a corruption check, not a security
         # boundary: a well formed but wrong secret still goes through
         # the full comparison below.
         #
@@ -213,7 +211,7 @@ class AuthEndpoint(api_base.Resource):
         # so anyone who knows a namespace name can reach this line, and
         # an event here would let them drive writes into that
         # namespace's audit log at network speed for less work than the
-        # bcrypt path costs. The failure is still recorded, by the
+        # comparison path costs. The failure is still recorded, by the
         # ordinary "incorrect namespace key" event at the bottom of this
         # handler, so the event count per attempt is unchanged from
         # before the checksum check existed. A checksum failure tells
@@ -227,19 +225,26 @@ class AuthEndpoint(api_base.Resource):
 
         # The accessor is an indexed listing of the namespace's keys
         # with the expiry filter pushed into SQL, so expired keys are
-        # never bcrypt compared here -- they simply are not returned.
+        # never compared here -- they simply are not returned.
+        #
+        # This loop is linear in the namespace's live key count, and
+        # nothing caps that count: both minting routes a caller can
+        # drive append a key per success rather than rotating one. What
+        # keeps that affordable is the hash each key is stored under --
+        # see namespace_key.hash_secret(), which puts the cluster
+        # minted secrets that accumulate this way under a fast hash and
+        # leaves bcrypt to the operator chosen ones, which do not.
         keys = {} if malformed else namespace_from_db.keys.get(
             'nonced_keys', {})
         for keyname in keys:
-            # The accessor hands out the hash as a SecretStr; bcrypt
-            # needs the real bytes, so this is one of the two places
-            # which unwraps. The nonce below stays wrapped -- it is
-            # passed straight to create_token(), which unwraps it into
-            # the JWT claim itself.
-            possible_key = base64.b64decode(
-                keys[keyname]['key'].get_secret_value())
+            # The accessor hands out the hash as a SecretStr; the
+            # comparison needs the real value, so this is one of the two
+            # places which unwraps. The nonce below stays wrapped -- it
+            # is passed straight to create_token(), which unwraps it
+            # into the JWT claim itself.
             try:
-                if bcrypt.checkpw(key.encode('utf-8'), possible_key):
+                if namespace_key.secret_matches(
+                        key, keys[keyname]['key'].get_secret_value()):
                     # One extra point read, and only on the successful
                     # match rather than per candidate key. The legacy
                     # accessor shape above is pinned by the namespace key
@@ -503,8 +508,10 @@ def _validate_key_secret(key):
     The sfk_ prefix is reserved for secrets the cluster generates. That
     reservation is load bearing rather than cosmetic: /auth rejects a
     presented secret which carries the prefix but fails its checksum,
-    without bcrypt comparing it against anything, and that is only
-    sound if no legitimate operator secret can be shaped that way.
+    without comparing it against anything, and that is only sound if
+    no legitimate operator secret can be shaped that way. It is also
+    what lets namespace_key.hash_secret() read a secret's shape as
+    proof the cluster minted it.
     """
     if not isinstance(key, str):
         # Must be a string to encode()
@@ -542,7 +549,7 @@ def _namespace_keys_putpost(ns=None, key_name=None, key=None, expiry=None,
     # A caller who supplies no secret is asking the cluster to generate
     # one. The generated form is the only way to get a secret carrying
     # the sfk_ prefix, and it is returned exactly once -- only the
-    # bcrypt hash is stored, so it cannot be recovered afterwards.
+    # hash of it is stored, so it cannot be recovered afterwards.
     generated = False
     if not key:
         if not allow_generation:
@@ -2669,8 +2676,8 @@ class AuthFederatedEndpoint(api_base.Resource):
     def post(self, token=None, namespace=None, rule=None):
         # The order below is a security property rather than a style.
         # Each step is cheaper than the one after it, and the expensive
-        # ones -- a JWKS fetch, a bcrypt hash -- sit behind checks that
-        # an anonymous caller cannot pass by guessing.
+        # ones -- a JWKS fetch, then a key written -- sit behind
+        # checks that an anonymous caller cannot pass by guessing.
 
         # 1. Size. The refusal that actually protects us is
         #    app.py's limit_federated_body_size hook, because by the
@@ -2890,7 +2897,7 @@ class AuthFederatedEndpoint(api_base.Resource):
                    'issuer': issuer.name, 'claims': satisfied})
 
         # The secret is returned here and never again: nothing stores
-        # it, only its bcrypt hash.
+        # it, only its hash.
         return {
             'namespace': namespace,
             'key_name': key_name,
@@ -3046,8 +3053,8 @@ class AuthLoginEndpoint(api_base.Resource):
         # minute, and a shared counter would then answer 429 to every
         # person trying to log in from that office -- and the reverse,
         # a burst of logins throttling CI. The two also cost very
-        # different amounts: an exchange fetches a JWKS and runs a
-        # bcrypt, this reads one scan. The cost of the separation is at
+        # different amounts: an exchange fetches a JWKS and mints a
+        # key, this reads one scan. The cost of the separation is at
         # most one extra row per source per window, which is the order
         # of growth enforce_rate_limit's docstring already accounts
         # for, and the prefixed key still fits the column's 64
@@ -3170,7 +3177,7 @@ class AuthLoginEndpoint(api_base.Resource):
         # and it is the exchange's order with set-wide steps where that
         # has targeted ones. Each step is cheaper than the one after
         # it, and the expensive ones -- a JWKS fetch, up to
-        # FEDERATION_MAX_LOGIN_CREDENTIALS bcrypt hashes -- sit behind
+        # FEDERATION_MAX_LOGIN_CREDENTIALS keys written -- sit behind
         # checks an anonymous caller cannot pass by guessing.
 
         # 1. Size. As on the exchange, the refusal which actually
@@ -3188,7 +3195,7 @@ class AuthLoginEndpoint(api_base.Resource):
 
         # 2. Rate limit per source address, on a budget of this
         #    endpoint's own. A login is the most expensive of the three
-        #    public auth routes -- a JWKS fetch and then a bcrypt hash
+        #    public auth routes -- a JWKS fetch and then a key written
         #    per credential -- so a counter shared with the exchange or
         #    with the issuer listing would mean a burst of one
         #    throttling the others, in both directions. The prefix is
@@ -3469,7 +3476,7 @@ class AuthLoginEndpoint(api_base.Resource):
                        'issuer': issuer.name, 'claims': satisfied})
 
             # Each secret is returned here and never again: nothing
-            # stores it, only its bcrypt hash. The expiry and the
+            # stores it, only its hash. The expiry and the
             # scopes travel with it because a client cannot cache a
             # credential set without them and there is no read which
             # serves them; disclosing them costs nothing, since the

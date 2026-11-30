@@ -1793,3 +1793,135 @@ class ReservedKeyPrefixTestCase(base.ShakenFistTestCase):
             len(ordinary), len(malformed),
             'a malformed cluster key wrote a different number of events '
             f'({malformed}) than an ordinary wrong key ({ordinary})')
+
+
+class AuthFanOutCostTestCase(base.ShakenFistTestCase):
+    """What one POST /auth costs, per live key in the namespace.
+
+    /auth is public and cannot know which stored key a presented
+    secret is meant to match, so it compares against every live key in
+    the named namespace. That makes an anonymous route's cost linear in
+    the live key count, and nothing caps that count: the federated
+    token exchange and the human login both *append* a cluster minted
+    key per success rather than rotating one, with a lifetime of up to
+    MAX_KEY_TTL_SECONDS. At roughly 247ms per bcrypt comparison that
+    reached hours of worker time per request (issue 5146).
+
+    The fix is the hash, not a ceiling: a cluster minted secret is
+    stored under SHA-256, so the keys which accumulate contribute
+    microseconds rather than a work factor. These tests assert the
+    property that matters -- the number of bcrypt comparisons one
+    request makes does not grow with the number of cluster minted keys
+    -- rather than a wall clock figure, which would be a flaky test on
+    shared CI hardware.
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        external_api.TESTING = True
+        external_api.app.testing = True
+        external_api.app.debug = False
+        external_api.app.logger.setLevel(logging.DEBUG)
+        logging.root.setLevel(logging.DEBUG)
+
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+        self.mock_mariadb.create_namespace('system', 'key1', 'bar')
+
+        # 'banana' starts with exactly one operator chosen key, so the
+        # bcrypt comparison count a request makes is one plus however
+        # many operator keys a test adds.
+        self.mock_mariadb.create_namespace('banana', 'key1', 'bacon')
+
+        self.client = external_api.app.test_client()
+
+        resp = self.client.post(
+            '/auth', data=json.dumps({'namespace': 'system', 'key': 'bar'}))
+        self.assertEqual(200, resp.status_code)
+        self.auth_token = 'Bearer %s' % resp.get_json()['access_token']
+
+    def _add_generated_key(self, name):
+        resp = self.client.post(
+            '/auth/namespaces/banana/keys',
+            headers={'Authorization': self.auth_token},
+            data=json.dumps({'key_name': name}))
+        self.assertEqual(200, resp.status_code)
+        return resp.get_json()['key']
+
+    def _add_operator_key(self, name, secret):
+        resp = self.client.post(
+            '/auth/namespaces/banana/keys',
+            headers={'Authorization': self.auth_token},
+            data=json.dumps({'key_name': name, 'key': secret}))
+        self.assertEqual(200, resp.status_code)
+
+    def _auth(self, secret):
+        """Authenticate, returning (status code, bcrypt comparisons).
+
+        side_effect is the real function, captured before the patch
+        applies, so the comparisons still happen and a wrong count
+        cannot be mistaken for a passing test.
+        """
+        with mock.patch('bcrypt.checkpw',
+                        side_effect=bcrypt.checkpw) as mock_checkpw:
+            resp = self.client.post(
+                '/auth',
+                data=json.dumps({'namespace': 'banana', 'key': secret}))
+        return resp.status_code, mock_checkpw.call_count
+
+    @mock.patch('shakenfist.locks.ClusterLock')
+    def test_minted_keys_do_not_add_bcrypt_comparisons(self, mock_lock):
+        # This is the regression. Before the fix every one of these
+        # keys cost a bcrypt comparison on every anonymous request.
+        self._add_generated_key('minted-0')
+        status, with_one = self._auth(credentials.generate())
+        self.assertEqual(401, status)
+
+        for i in range(1, 12):
+            self._add_generated_key('minted-%d' % i)
+        status, with_twelve = self._auth(credentials.generate())
+        self.assertEqual(401, status)
+
+        self.assertEqual(1, with_one)
+        self.assertEqual(
+            with_one, with_twelve,
+            'eleven more cluster minted keys changed the bcrypt comparison '
+            f'count from {with_one} to {with_twelve}')
+
+    @mock.patch('shakenfist.locks.ClusterLock')
+    def test_a_minted_key_authenticates_without_its_own_comparison(
+            self, mock_lock):
+        # The successful case, which the count above cannot see: a
+        # generated secret still authenticates, and the matching
+        # comparison is not a bcrypt one.
+        secret = self._add_generated_key('minted')
+        for i in range(5):
+            self._add_generated_key('other-%d' % i)
+
+        status, comparisons = self._auth(secret)
+        self.assertEqual(200, status)
+        self.assertEqual(1, comparisons)
+
+    @mock.patch('shakenfist.locks.ClusterLock')
+    def test_operator_keys_still_cost_a_comparison_each(self, mock_lock):
+        # The floor. bcrypt is deliberately kept for secrets a person
+        # chose, so this count is expected to grow -- an operator key
+        # takes an authenticated API call to create, so the set does
+        # not grow by itself the way the minted set does.
+        _, before = self._auth('a wrong secret')
+        self._add_operator_key('mine', 'a perfectly ordinary secret')
+        _, after = self._auth('a wrong secret')
+
+        self.assertEqual(1, before)
+        self.assertEqual(2, after)
+
+    @mock.patch('shakenfist.locks.ClusterLock')
+    def test_a_malformed_cluster_secret_still_compares_nothing(
+            self, mock_lock):
+        # The checksum shortcut predates this and must survive it.
+        self._add_generated_key('minted')
+        status, comparisons = self._auth('sfk_not_a_real_key_at_all')
+
+        self.assertEqual(401, status)
+        self.assertEqual(0, comparisons)
