@@ -18235,9 +18235,11 @@ reshuffled because the results JSON ordering is part of its bytes
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>      print('\n'.join('%s %s' % (c['id'], c['status']) \
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        for c in d['checks']))"
 </code></pre></div>
-<p>That is 72 lines on this branch, two of them <code>fail</code>
-   (<code>plan-phase-references</code> and <code>review-coverage</code>, survey item 12),
-   and a module rename changes none of them by construction. Stderr
+<p>That is 72 lines, three of them <code>fail</code> on the main this phase
+   executes against: <code>plan-phase-references</code> and <code>review-coverage</code>,
+   which survey item 12 found, and <code>plan-retirement</code>, which began
+   failing after that survey and is nothing to do with this phase. A
+   module rename changes none of them by construction. Stderr
    goes to a file rather than <code>/dev/null</code> -- separately rather than
    folded in with <code>2&gt;&amp;1</code>, per this plan's own Future work correction,
    but kept, because <code>run_check</code>'s traceback is the one output that
@@ -18365,14 +18367,16 @@ reshuffled because the results JSON ordering is part of its bytes
    phase's own, after its renumbering: the master plan's 6c and 6d.</p>
 </li>
 <li>
-<p><strong>The two red criteria are not this phase's work.</strong> Survey item</p>
+<p><strong>The red criteria are not this phase's work.</strong> Survey item</p>
 </li>
 <li><code>review-coverage</code> clears in a review session, which the
    phase-landing rules keep out of a code pull request;
    <code>plan-phase-references</code> is two lines in two different plans'
    specifications -- one this plan's phase 2, one
    <code>PLAN-bot-bypass-identity.md</code>'s -- and belongs to whoever next
-   edits each page. Recorded in Future work.</li>
+   edits each page. A third, <code>plan-retirement</code>, began failing between
+   the survey and 6b and is a retirement run's work rather than a
+   criterion to fix. All three are recorded in Future work.</li>
 </ol>
 <p><strong>Scope.</strong> In: the classification (6a); the family-module split
 (6b); the <code>mermaid-lint</code> pilot (6c); the convention, its test and
@@ -18641,7 +18645,7 @@ Enforcement table above and in Future work.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>A pure refactor, no behaviour change, landing before the criterion changes (decision 2). Move <code>MermaidLintCi</code> from <code>scripts/audit/checks/docs_content.py:508</code> into a new <code>scripts/audit/checks/mermaid_lint.py</code>, taking <code>MERMAID_LINT_SCRIPT</code> (line 164), <code>MERMAID_FENCE_RE</code> (183) and <code>repo_has_mermaid()</code> (186) with it; survey item 8 confirms nothing else in that module uses them, so verify that with <code>git grep</code> before moving rather than trusting it. Give the module a docstring saying what the family covers, as <code>action_pinning.py</code> does. Move <code>MermaidLintCiTest</code> (<code>scripts/tests/test_docs_content.py:644</code>) and <code>MermaidLintDeploymentTest</code> (837) into a new <code>scripts/tests/test_mermaid_lint.py</code>, and <code>MermaidLintScriptTest</code> (1020) into a second new module <code>scripts/tests/test_mermaid_lint_script.py</code> -- two files, not one, for the reason decision 2 gives: the three classes are 1,352 lines together, one module would arrive about 125 lines under the 1,500-line threshold, and 6c adds tests to it next. State the resulting line count of each. <code>MermaidLintScriptTest</code> executes the shell script rather than exercising the criterion, which is the seam. Add <code>mermaid_lint</code> to the <code>from audit.checks import (...)</code> list in <code>scripts/audit/registry.py</code>, re-wrapping that list: its second line is 110 characters today and inserting <code>mermaid_lint,</code> makes it 124, over the 120 in <code>.flake8</code>. Change the instance's module prefix <strong>in place</strong>: its position in <code>CHECKS</code> does not move, because the registry docstring (<code>scripts/audit/registry.py:9-17</code>) says the results JSON ordering is part of its bytes. That is this step's test, and it is a comparison of the id and status sequence rather than of the whole document (decision 2 says why both the run timestamp and <code>review-coverage</code>'s text move on their own). Before and after, capture <code>python3 scripts/audit-check.py --repo-path . --repo-name development 2&gt;audit-stderr.txt | python3 -c "import json,sys; d=json.load(sys.stdin); print('\n'.join('%s %s' % (c['id'], c['status']) for c in d['checks']))"</code> and show the two are identical; it is 72 lines on this branch, with <code>plan-phase-references</code> and <code>review-coverage</code> the only <code>fail</code>s. Keep <code>audit-stderr.txt</code> rather than discarding stderr: <code>run_check</code>'s traceback is what would explain a difference. Then diff the two full documents as well, and expect exactly one check to differ, <code>review-coverage</code>, because <code>.vscode/review-scope.toml</code> has <code>*.py</code> in scope and this step adds <strong>three</strong> <code>.py</code> files and edits <strong>four</strong>. The prediction to check against: in-scope 259 to 262, reviewed 253 to 249, needing review 6 to 13, with <code>never reviewed:</code> entries for <code>mermaid_lint.py</code>, <code>test_mermaid_lint.py</code> and <code>test_mermaid_lint_script.py</code>, and <code>stale:</code> entries for <code>docs_content.py</code>, <code>test_docs_content.py</code>, <code>registry.py</code> and <code>test_metadata.py</code> -- the last because <code>FROZEN_CHECK_ORDER</code> edits it and <code>REVIEWS.md</code> has it reviewed on 2026-11-29. <code>tools/source-size-baseline</code> does not count: it is excluded from review scope. A difference anywhere else, or a different <code>review-coverage</code> delta, is a finding. Add <code>FROZEN_CHECK_ORDER</code> to <code>scripts/tests/test_metadata.py</code> beside <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>, asserting <code>[c.id for c in CHECKS]</code> against a frozen list, with a docstring pointing at <code>scripts/audit/registry.py:9-17</code>: nothing has pinned that sequence since the <code>ORDER</code> table was deleted, and a one-off comparison in a commit message protects this step and not the next renamer. Then run <code>tools/source-size-ratchet.py --update</code>, which should drop the <code>scripts/tests/test_docs_content.py</code> entry from <code>tools/source-size-baseline</code> because the file falls from 2,128 lines to under the 1,500-line threshold; if it instead lowers the entry, say what is still in the file. Do not hand-edit the baseline. <code>scripts/tests/test_metadata.py</code>'s <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> are keyed on the criterion id, which does not change, so they need no edit -- confirm that rather than assuming it. Commit subject: <code>Split the mermaid lint criterion into its own module.</code></td>
+<td>A pure refactor, no behaviour change, landing before the criterion changes (decision 2). Move <code>MermaidLintCi</code> from <code>scripts/audit/checks/docs_content.py:508</code> into a new <code>scripts/audit/checks/mermaid_lint.py</code>, taking <code>MERMAID_LINT_SCRIPT</code> (line 164), <code>MERMAID_FENCE_RE</code> (183) and <code>repo_has_mermaid()</code> (186) with it; survey item 8 confirms nothing else in that module uses them, so verify that with <code>git grep</code> before moving rather than trusting it. Give the module a docstring saying what the family covers, as <code>scripts/audit/checks/plans.py</code> does -- not <code>action_pinning.py</code>, which phase 4 creates and phase 4 is held. Move <code>MermaidLintCiTest</code> (<code>scripts/tests/test_docs_content.py:644</code>) and <code>MermaidLintDeploymentTest</code> (837) into a new <code>scripts/tests/test_mermaid_lint.py</code>, and <code>MermaidLintScriptTest</code> (1020) into a second new module <code>scripts/tests/test_mermaid_lint_script.py</code> -- two files, not one, for the reason decision 2 gives: the three classes are 1,352 lines together, one module would arrive about 125 lines under the 1,500-line threshold, and 6c adds tests to it next. State the resulting line count of each. <code>MermaidLintScriptTest</code> executes the shell script rather than exercising the criterion, which is the seam. Add <code>mermaid_lint</code> to the <code>from audit.checks import (...)</code> list in <code>scripts/audit/registry.py</code>, re-wrapping that list: its second line is 110 characters today and inserting <code>mermaid_lint,</code> makes it 124, over the 120 in <code>.flake8</code>. Change the instance's module prefix <strong>in place</strong>: its position in <code>CHECKS</code> does not move, because the registry docstring (<code>scripts/audit/registry.py:9-17</code>) says the results JSON ordering is part of its bytes. That is this step's test, and it is a comparison of the id and status sequence rather than of the whole document (decision 2 says why both the run timestamp and <code>review-coverage</code>'s text move on their own). Before and after, capture <code>python3 scripts/audit-check.py --repo-path . --repo-name development 2&gt;audit-stderr.txt | python3 -c "import json,sys; d=json.load(sys.stdin); print('\n'.join('%s %s' % (c['id'], c['status']) for c in d['checks']))"</code> and show the two are identical; it is 72 lines, with <code>plan-phase-references</code>, <code>plan-retirement</code> and <code>review-coverage</code> the only <code>fail</code>s. Keep <code>audit-stderr.txt</code> rather than discarding stderr: <code>run_check</code>'s traceback is what would explain a difference. Then diff the two full documents as well, and expect exactly one check to differ, <code>review-coverage</code>, because <code>.vscode/review-scope.toml</code> has <code>*.py</code> in scope and this step adds <strong>three</strong> <code>.py</code> files and edits <strong>four</strong>. The prediction to check against: in-scope 259 to 262, reviewed 253 to 249, needing review 6 to 13, with <code>never reviewed:</code> entries for <code>mermaid_lint.py</code>, <code>test_mermaid_lint.py</code> and <code>test_mermaid_lint_script.py</code>, and <code>stale:</code> entries for <code>docs_content.py</code>, <code>test_docs_content.py</code>, <code>registry.py</code> and <code>test_metadata.py</code> -- the last because <code>FROZEN_CHECK_ORDER</code> edits it and <code>REVIEWS.md</code> has it reviewed on 2026-11-29. <code>tools/source-size-baseline</code> does not count: it is excluded from review scope. A difference anywhere else, or a different <code>review-coverage</code> delta, is a finding. Add <code>FROZEN_CHECK_ORDER</code> to <code>scripts/tests/test_metadata.py</code> beside <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>, asserting <code>[c.id for c in CHECKS]</code> against a frozen list, with a docstring pointing at <code>scripts/audit/registry.py:9-17</code>: nothing has pinned that sequence since the <code>ORDER</code> table was deleted, and a one-off comparison in a commit message protects this step and not the next renamer. Then run <code>tools/source-size-ratchet.py --update</code>, which should drop the <code>scripts/tests/test_docs_content.py</code> entry from <code>tools/source-size-baseline</code> because the file falls from 2,128 lines to under the 1,500-line threshold; if it instead lowers the entry, say what is still in the file. Do not hand-edit the baseline. <code>scripts/tests/test_metadata.py</code>'s <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> are keyed on the criterion id, which does not change, so they need no edit -- confirm that rather than assuming it. Commit subject: <code>Split the mermaid lint criterion into its own module.</code></td>
 </tr>
 <tr>
 <td>6c</td>
@@ -18791,7 +18795,8 @@ Enforcement table above and in Future work.</p>
   <code>review-tracking-templates</code> fails on teneral with no issue ever
   filed there, and <code>scripts/audit-check.py</code>'s stdout is valid JSON
   after all. Both are recorded in Future work.</li>
-<li>2026-11-30, review round 1 on pull request #480. Five findings
+<li>
+<p>2026-11-30, review round 1 on pull request #480. Five findings
   taken, all in this file. The audit-JSON test now compares the
   document with the run timestamp popped, in all four places that
   state it, and the comparison was run three times on this branch to
@@ -18813,7 +18818,81 @@ Enforcement table above and in Future work.</p>
   (<code>scripts/tests/test_ci_prune_reviews.py:12</code>). Also closed by the
   same pass: the Enforcement table assigned 6e a <code>test-drift-fix</code>
   criterion that 6e's brief, scoped to the rollout order, did not
-  cover.</li>
+  cover.</p>
+</li>
+<li>
+<p>2026-11-30 (AEDT). Back brief gate 2 answered yes: 6a's
+  classification table stands as written, so the five directories it
+  moves into <code>actions</code> are settled and 6b to 6e are released. Step 6b
+  then ran as briefed, at sonnet and medium effort, in worktree
+  <code>development-wt-wrt-p6b</code> on branch
+  <code>workflow-ref-trust-phase-06-mermaid-lint-module</code>, cut from
+  <code>origin/main</code> at <code>09d9641</code> rather than from the branch this phase
+  was planned on.</p>
+</li>
+<li>That base is why 6b's <code>review-coverage</code> prediction could not be
+  checked as absolute numbers: main has since taken a reviews merge
+  (#481, which rewrote <code>REVIEWS.md</code> and the weAudit marks) and two new
+  test files. The prediction was restated to the sub-agent as a delta
+  and held for the step's own files: in-scope +3, from 259 to 262,
+  with the three new modules never reviewed and <code>docs_content.py</code>,
+  <code>test_docs_content.py</code>, <code>registry.py</code> and <code>test_metadata.py</code> stale.
+  Measured on the commit, though, the delta is in-scope +3, reviewed
+  -5 and needing review +8, not the predicted -4 and +7: the
+  management session's own correction to
+  <code>templates/mermaid-lint/README.md</code> makes a fifth file stale. That
+  file is in review scope as well, which the prediction's framing
+  around <code>*.py</code> hid -- <code>.vscode/review-scope.toml</code> takes markdown
+  too, so any file a step edits counts, not only its modules.
+  Staleness is judged against HEAD, so an uncommitted run shows only
+  the three new files and the rest appears on the commit. The lesson for 6c and 6e: a prediction stated
+  as absolute counts expires when main moves, and the delta is the
+  part worth writing down.</li>
+<li>The id and status sequence is identical across 6b, at 72 lines, and
+  the management session measured it rather than reading the step's
+  measurement: a detached worktree at <code>origin/main</code> for the before,
+  this tree for the after, both with empty stderr. The two full
+  documents differ in <code>timestamp</code> and in <code>review-coverage</code>, and in
+  nothing else. <code>plan-phase-references</code> still reports exactly its two
+  pre-existing findings, so this step added none.</li>
+<li><code>tools/source-size-ratchet.py --update</code> dropped the
+  <code>scripts/tests/test_docs_content.py</code> entry as decision 2 expected,
+  that file falling from 2,128 lines to 772, and it also lowered
+  <code>scripts/tests/test_registry.py</code> from 1,581 to 1,569. This step does
+  not touch that file: its entry was already stale and the tool
+  tightens every entry it is run over, which is a lowered entry rather
+  than the raised one the definition of done forbids. No entry
+  appeared for a file this step created. The resulting counts are
+  <code>docs_content.py</code> 445, <code>mermaid_lint.py</code> 120,
+  <code>test_docs_content.py</code> 772, <code>test_mermaid_lint.py</code> 319 and
+  <code>test_mermaid_lint_script.py</code> 1,076, so 6c has room in the module it
+  grows. The suite went from 2,939 tests to 2,940, the extra one being
+  the order test.</li>
+<li>Two corrections the management session made to the step's output,
+  both of the same kind -- a file brought across with scaffolding that
+  no longer fits it. The new test module had carried
+  <code>audit-ok: plan-reference-file</code> over from <code>test_docs_content.py</code>,
+  which exempts a whole file from plan-reference auditing for the sake
+  of one fixture path; the marker's own documentation prefers the line
+  form, so it is now a line marker on the fixture line, which is the
+  only place <code>plan-source-references</code> looks for one. And
+  <code>templates/mermaid-lint/README.md</code> still named
+  <code>scripts/tests/test_docs_content.py</code> as the module asserting that
+  the deployed script and workflow are byte-identical to the template,
+  which this step made false; it names <code>test_mermaid_lint.py</code>. The
+  step's own grep did not reach it, and 6c inherits the lesson, since
+  it rewrites that README.</li>
+<li>One premise in 6b's brief was wrong and is corrected at source:
+  <code>scripts/audit/checks/action_pinning.py</code>, offered as the docstring
+  to follow, does not exist, because phase 4 creates it and phase 4 is
+  held. The docstring follows <code>plans.py</code> instead. Kept from the
+  sub-agent's own judgement: <code>FROZEN_CHECK_ORDER</code>'s docstring cites the
+  registry's module docstring by name rather than by line number,
+  which is the citation that will not rot.</li>
+<li>The commit subject is <code>Split the mermaid lint criterion into a
+  module.</code>, not the <code>into its own module.</code> the step table prescribes:
+  the prescribed subject is 53 characters against the 50 the commit
+  hook enforces.</li>
 </ul>
 <p><strong>Risks and mitigations.</strong></p>
 <ul>
@@ -19567,9 +19646,14 @@ intend to do aligns with that plan.</p>
   repository as well as <code>actions</code>. The issue itself was closed earlier,
   by the pull request that landed that plan's first two phases.</p>
 </li>
-<li>Two criteria fail on this repository's main as of 2026-11-29,
-  found by phase 6's survey and deliberately left there (that
-  phase's decision 9). <code>plan-phase-references</code> has two findings,
+<li>Three criteria fail on this repository's main, two of them found
+  by phase 6's survey on 2026-11-29 and deliberately left there (that
+  phase's decision 9), and the third observed by 6b on 2026-11-30:
+  <code>plan-retirement</code>, reporting <code>PLAN-audit-scripts-restructure.md</code>
+  terminal for more than ninety days against fifteen terminal plans
+  not yet eligible. That one is a retirement run's work, not a
+  criterion to fix, and it is outside this plan.
+  <code>plan-phase-references</code> has two findings,
   <code>docs/audits/bypass-actor-identity.md:173</code> and
   <code>docs/audits/moving-ref-source-protection.md:206</code>. One is in a
   specification this plan wrote and one is not:

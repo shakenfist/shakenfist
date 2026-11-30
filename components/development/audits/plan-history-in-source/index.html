@@ -15057,15 +15057,25 @@ four shapes:</p>
 </tr>
 <tr>
 <td>A step with a lettered number</td>
-<td><code>step 5f</code>, <code>steps 2a</code>, <code>step 12ab</code></td>
+<td><code>step 5f</code>, <code>steps 2a</code>, <code>step-3d</code></td>
 </tr>
 </tbody>
 </table>
 <p>The phase shape is <code>plan-phase-references</code>' pattern, shared rather
-than copied. A step with a bare number, such as <code>step 3</code>, is not
-matched: procedural comments write <code>step 1: open the file</code> in the
-ordinary sense, and only the lettered form is a plan's. A phase with
-no number (<code>two-phase commit</code>) is not matched either.</p>
+than copied. A step is written either way round, <code>step 5f</code> or
+<code>step-3d</code>, as a phase is. A step with a bare number, such as <code>step 3</code>
+or <code>step-3</code>, is not matched: procedural comments write <code>step 1: open
+the file</code> in the ordinary sense, and only the lettered form is a
+plan's. A phase with no number (<code>two-phase commit</code>) is not matched
+either, and neither is the joined <code>phase1</code> or <code>phase_1</code> form.</p>
+<p>Where the boundary sits was measured rather than argued. A dry run
+over the fleet's clones found the lettered hyphenated form twice, both
+genuine citations in instar (<code>the step-4a bar</code>, <code>Step-3d simulation
+harness</code>); the bare hyphenated form twice, both false, one of them an
+HTTP status code in <code>step-429 false positives</code>; and the joined phase
+form ten times, all false, every one a git branch named <code>phase1</code> or
+<code>phase2</code> in one test fixture. So the hyphen is accepted only with a
+letter after the number.</p>
 <p>Before a line is matched, three things are removed from it:</p>
 <ul>
 <li><strong>Inline code spans</strong>, as <code>plan-phase-references</code> removes them, so a

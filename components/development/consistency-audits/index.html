@@ -15557,6 +15557,35 @@ the audit.</p>
 <p>A check that starts passing closes its issue. A check that becomes
 <code>not_applicable</code> closes it too: "we decided this does not apply" and
 "this now complies" are both reasons not to keep a work item open.</p>
+<p>That is why a criterion must not answer <code>not_applicable</code> for a file
+it was told is there and could not read. <code>Repo.props</code> and
+<code>Repo.exists()</code> ask whether a name is occupied; <code>Repo.read()</code> asks
+whether the audit will read what occupies it. A check that gates on
+the first and then reads is reading in a state where the two can
+disagree -- a directory called <code>pyproject.toml</code>, a file over the 2 MB
+cap, a file that cannot be opened -- and six such sites, one in each
+of six criteria, used to report that with the same <code>skip()</code> as the
+absent case, saying the repository is not the kind of repository the
+criterion is about and closing its issue on no evidence.
+<code>Check.unreadable(repo, path)</code> is the verdict to return instead, and
+<code>DeclaredReadsAreGuardedTest</code> in
+<code>scripts/tests/test_containment.py</code>'s sibling
+<code>scripts/tests/test_audit_seams.py</code> refuses the old shape at review
+time.</p>
+<p>It is a <code>fail</code> and not an <code>error</code>, which is worth stating because
+<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/472" title="GitHub Issue: shakenfist/development #472">development#472</a> asked for the opposite. <code>error</code> is for a tool that
+did not answer, and a non-transient one fails the whole leg (see
+below), which holds the fleet's compliance page back -- so raising
+would let any audited repository do that by committing a directory
+with the right name, which is audited content steering the audit, the
+thing <code>scripts/tests/test_containment.py</code> exists to prevent. And no
+verdict is missing: an unreadable file is the audited repository's own
+content, so there is something true to say about that repository, and
+an issue on it is where the finding belongs.</p>
+<p>A dangling symlink and a symlink out of the checkout are not in that
+gap. <code>exists_within()</code> resolves and follows, so the properties call
+those absent too and the criterion skips at its first gate, which is
+the right answer.</p>
 <p><code>error</code> means the audit failed rather than the repository, and it is
 not a verdict: it touches no issue either way. Filing one would blame
 the audited repository for a bug in the audit, and closing one would
