@@ -1256,9 +1256,18 @@ or on sitting in a queue -- `tools/operation-timeline.py` splits
 `wait_seconds` apart. It queries Loki itself rather than reading
 standard input, joining the `Execution deferred` events to the
 `execution duration` events on the operation uuid, and reports each
-operation's wait as three intervals: how long it sat before a
-dispatcher first picked it up, how much of the wait was deferral the
-dispatcher asked for, and how long it then sat after each redelivery.
+operation's wait as five intervals. Two of them come from
+`dequeued_at` and need no defer events at all, so they are reported
+for every operation including the ones which never deferred: time the
+row spent in the database queue, and time the daemon held it after
+claiming it. The other three decompose a deferred operation's wait:
+how long it sat before a dispatcher first picked it up, how much of
+the wait was deferral the dispatcher asked for, and how long it then
+sat after each redelivery. The tool prints how much of the window
+carries `dequeued_at` and `deliveries` at all, so a window which
+predates them -- or spans the upgrade which added them -- is not read
+as a measurement of zero, and it flags a negative split, since the
+stamp is a daemon's clock while the creation time is the database's.
 It also checks whether each rung of the back-off ladder was actually
 honoured, and reports whether any part of the window it read hit
 Loki's 5000 line query ceiling, since a truncated window otherwise
