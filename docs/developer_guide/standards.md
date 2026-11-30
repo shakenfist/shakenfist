@@ -598,10 +598,26 @@ directory behind for any of them.
   decorator
 - `check-api-parameter-locations` - Every `swagger_helper()` parameter is
   declared at the location it actually arrives at
+- `source-size-ratchet` - No source file over 1,500 lines grows, and no
+  new file crosses that line, unless the same change edits
+  `tools/source-size-baseline`. `tools/source-size-ratchet.py` is a
+  byte-for-byte copy of the template in `shakenfist/development`, so
+  fix it there and re-sync rather than editing this copy. The
+  `Source size ratchet` job in `functional-tests.yml` runs the same
+  check, so this one is enforced on a merge and not only on a commit;
+  see [source size ratchet](ci.md#source-size-ratchet) for how to raise
+  an entry, and the
+  [audit specification](../components/development/audits/source-size-ratchet.md)
+  for what it counts
 - `mypy` - Type checking via tox (incremental rollout)
 
-Note that no workflow runs pre-commit, so a hook only fires for
-contributors who have run `pre-commit install`. A check that must hold
-in CI needs a unit test as well — which is why the parameter-location
+Most of these hooks fire only for contributors who have run
+`pre-commit install`: no workflow runs the whole config, so a check that
+must hold on a merge needs CI to reach it as well. For the
+parameter-location derivation that is a unit test, which is why the
 derivation is shared between the hook and
-`test_parameter_declarations.py`.
+`test_parameter_declarations.py`. For `skillsaw` and
+`source-size-ratchet` it is a job that runs the check directly --
+`agent-context.yml` and `functional-tests.yml`'s
+`source_size_ratchet` respectively -- so neither can be evaded by a
+push with `--no-verify`.

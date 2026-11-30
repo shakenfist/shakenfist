@@ -1,0 +1,54 @@
+# Source files over the 1,500-line threshold, one "<lines> <path>"
+# per line, sorted by path. Written by tools/source-size-ratchet.py, which fails
+# when a file over the threshold is missing from this list or is longer
+# than its entry here.
+#
+# Shrinking a file needs no edit by hand: `tools/source-size-ratchet.py --update`
+# lowers entries and drops files that fell under the threshold, and never
+# raises one. Raising an entry or adding a file is a deliberate hand edit:
+# make it in the pull request that grows the file, and say in the
+# pull request description why the file should grow rather than split.
+# Comments here are not preserved when the tool rewrites this file.
+
+1546 shakenfist/blob.py
+1670 shakenfist/config.py
+2382 shakenfist/daemons/cluster/scheduled_tasks.py
+7588 shakenfist/daemons/database/main.py
+2985 shakenfist/daemons/sidechannel/main.py
+1668 shakenfist/deploy/collection/plugins/modules/sf_instance.py
+2376 shakenfist/deploy/shakenfist_ci/base.py
+3900 shakenfist/external_api/auth.py
+3705 shakenfist/external_api/base.py
+3292 shakenfist/external_api/instance.py
+4177 shakenfist/instance.py
+35896 shakenfist/mariadb.py
+2121 shakenfist/scheduler.py
+1927 shakenfist/tests/external_api/test_auth.py
+2595 shakenfist/tests/external_api/test_parameter_declarations.py
+1549 shakenfist/tests/external_api/test_validation_compiler.py
+5275 shakenfist/tests/mock_mariadb.py
+1642 shakenfist/tests/operations/test_baseoperation.py
+2540 shakenfist/tests/test_ansible_sf_instance.py
+3245 shakenfist/tests/test_ci_headroom_report.py
+1520 shakenfist/tests/test_cluster_operation_targets.py
+2749 shakenfist/tests/test_daemon_cleaner.py
+4318 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
+2226 shakenfist/tests/test_daemon_network_maintain.py
+1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
+2261 shakenfist/tests/test_daemon_sidechannel_executor.py
+2101 shakenfist/tests/test_events_storage.py
+2686 shakenfist/tests/test_external_api.py
+1643 shakenfist/tests/test_federation.py
+6136 shakenfist/tests/test_instance.py
+3743 shakenfist/tests/test_mariadb_capacity_admission.py
+2173 shakenfist/tests/test_mariadb_capacity_admission_live.py
+3275 shakenfist/tests/test_mariadb_capacity_holds.py
+3052 shakenfist/tests/test_mariadb_capacity_holds_live.py
+2419 shakenfist/tests/test_mariadb_capacity_reconcile.py
+1723 shakenfist/tests/test_mariadb_coalescing.py
+2250 shakenfist/tests/test_mariadb_find.py
+1835 shakenfist/tests/test_net.py
+1643 shakenfist/tests/test_node.py
+4795 shakenfist/tests/test_scheduler.py
+3191 tools/ci_headroom_report.py
+1590 tools/operation-timeline.py
