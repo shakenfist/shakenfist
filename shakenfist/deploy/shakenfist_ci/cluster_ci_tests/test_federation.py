@@ -37,6 +37,7 @@ import os
 import shutil
 import socket
 import ssl
+import sys
 import tempfile
 import threading
 import time
@@ -55,12 +56,27 @@ from shakenfist_ci import base
 from shakenfist_ci.safe_headers import SafeHeaderMixin
 
 
+# How much padding the oversized key set carries. Comfortably past
+# FEDERATION_JWKS_MAX_BYTES, whose default is 65536.
+OVERSIZED_PADDING_BYTES = 256 * 1024
+
+
 class _JWKSHandler(SafeHeaderMixin, http.server.BaseHTTPRequestHandler):
-    """Serves one JWKS document and records that it was asked for."""
+    """Serves one JWKS document and records that it was asked for.
+
+    One path serves that document padded past the cap on a JWKS body.
+    The padding is a member a key set parser ignores, so the document
+    is still valid and still carries the key which signed the test's
+    token: the only thing wrong with it is its size, which is what
+    makes the refusal attributable.
+    """
 
     def do_GET(self):
         self.server.fetches.append(self.path)
-        body = json.dumps(self.server.jwks).encode('utf-8')
+        document = dict(self.server.jwks)
+        if self.path.endswith('/oversized'):
+            document['sf_ci_padding'] = 'x' * OVERSIZED_PADDING_BYTES
+        body = json.dumps(document).encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
@@ -70,6 +86,24 @@ class _JWKSHandler(SafeHeaderMixin, http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Silence the default stderr access log.
         ...
+
+
+class _QuietJWKSServer(http.server.ThreadingHTTPServer):
+    """A server which does not shout when a client hangs up mid-body.
+
+    Which is precisely what the cluster does to the oversized key set:
+    it stops reading at the cap and closes the connection, so the
+    default handle_error would print a BrokenPipeError traceback to the
+    test runner's stderr for a refusal a test is asserting. Narrowed to
+    the two exceptions that means, so a genuinely broken fixture still
+    reports itself.
+    """
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1],
+                      (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class TestFederation(base.BaseNamespacedTestCase):
@@ -112,7 +146,7 @@ class TestFederation(base.BaseNamespacedTestCase):
         # it is what the certificate has to be issued for.
         local_ip = self._local_ip()
 
-        server = http.server.ThreadingHTTPServer(('0.0.0.0', 0), _JWKSHandler)
+        server = _QuietJWKSServer(('0.0.0.0', 0), _JWKSHandler)
         server.jwks = jwks
         server.fetches = []
         server.socket = self._tls_context(local_ip).wrap_socket(
@@ -268,12 +302,15 @@ class TestFederation(base.BaseNamespacedTestCase):
         return context
 
     def _delete_issuer(self):
+        self._delete_named_issuer(self.issuer_name)
+
+    def _delete_named_issuer(self, name):
         try:
             self.system_client._request_url(
-                'DELETE', '/auth/issuers/' + self.issuer_name)
+                'DELETE', '/auth/issuers/' + name)
         except Exception:
-            # Some tests delete the issuer themselves; cleanup is best
-            # effort and must not mask the real assertion.
+            # Some tests delete their issuer themselves; cleanup is
+            # best effort and must not mask the real assertion.
             ...
 
     def _bearer(self, namespace, key):
@@ -486,6 +523,64 @@ class TestFederation(base.BaseNamespacedTestCase):
                   'rule': 'anything'},
             timeout=30)
         self.assertEqual(413, resp.status_code, resp.text)
+
+    def test_an_oversized_key_set_is_refused(self):
+        """A trusted issuer's JWKS is bounded too, not just our input.
+
+        The test above bounds a body we are sent. This bounds a body we
+        fetch, which until issue 5141 nothing did: PyJWT's timeout is
+        per socket operation and its fetch read the key set with
+        json.load, so an issuer answering with a login page or a
+        tarball was bounded by nothing while holding an API worker on
+        an unauthenticated route.
+
+        The padded document carries the signing key, so if the body
+        were accepted the exchange would succeed. A second issuer
+        rather than padding this one's document, because a key set
+        already cached by one of five gunicorn workers would make the
+        refusal depend on which worker answered.
+        """
+        name = 'r-%s' % self._uniquifier()
+        self.assertEqual(200, self._create_rule(name).status_code)
+
+        # Proves the cluster can reach this test's JWKS server and
+        # trusts its certificate, so the refusal below is the cap
+        # rather than the state issue #3639 describes. Skips if not.
+        self._require_reachable_jwks(name)
+
+        issuer = 'ci-issuer-big-%s' % self._uniquifier()
+        issuer_url = 'https://idp.example.com/%s' % self._uniquifier()
+        self.system_client._request_url(
+            'POST', '/auth/issuers',
+            data={'name': issuer, 'issuer_url': issuer_url,
+                  'jwks_uri': self.jwks_uri + '/oversized',
+                  'audience': self.audience})
+        self.addCleanup(self._delete_named_issuer, issuer)
+
+        rule = 'r-big-%s' % self._uniquifier()
+        resp = requests.post(
+            self._rules_url(),
+            headers={'Authorization': 'Bearer %s' % self.token},
+            json={'name': rule, 'issuer': issuer,
+                  'bound_claims': {'repository': 'sf/ci'},
+                  'scopes': ['artifact.read'], 'key_ttl': 3600,
+                  'key_name_prefix': 'ci'},
+            timeout=30)
+        self.assertEqual(200, resp.status_code, resp.text)
+
+        resp = self._exchange(self._identity_token(issuer=issuer_url), rule)
+        self.addDetail('exchange_response', content.text_content(resp.text))
+        self.assertEqual(
+            401, resp.status_code,
+            'an oversized key set was accepted, so nothing bounds the '
+            'body of a JWKS fetch')
+
+        # And the cluster did ask for it, so this is the cap refusing a
+        # body rather than an issuer it could not reach at all.
+        self.assertTrue(
+            any(path.endswith('/oversized')
+                for path in self.jwks_server.fetches),
+            'the cluster never fetched the oversized key set')
 
     def test_the_exchange_needs_no_credential(self):
         # Every request in this section carries no Authorization

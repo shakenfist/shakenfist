@@ -17,6 +17,7 @@ import string
 import tempfile
 import threading
 import time
+import urllib.request
 from unittest import mock
 
 import jwt
@@ -530,6 +531,199 @@ class JWKSCachingTestCase(FederationTestCase):
         self.issuer.update(GITHUB, GITHUB_JWKS + '2', AUDIENCE)
         federation.validate_token(self._token(), self.issuer)
         self.assertEqual(2, len(self.fetches))
+
+
+class BoundedJWKSFetchTestCase(FederationTestCase):
+    """The byte cap and the body deadline on the JWKS fetch.
+
+    PyJWT is handed a timeout and that timeout is per socket
+    operation: it bounds the connect and each read, never the
+    transfer, and its own fetch then hands the response to json.load.
+    So without these two guards a trusted issuer whose jwks_uri starts
+    answering with an HTML login page, a tarball, or one byte just
+    inside each read timeout holds an API worker for as long as it
+    likes while the body accumulates in memory -- on
+    POST /auth/federated and POST /auth/login, neither of which takes
+    a credential.
+
+    The administrator-only discovery fetch has had both guards since
+    it was written, with the reasoning in
+    FEDERATION_DISCOVERY_MAX_BYTES' own description. This is the same
+    pair on the anonymous half of it (issue 5141).
+
+    The clock is driven rather than waited on, so these are fast and
+    cannot flake on a loaded runner. It is patched as federation's own
+    name for the time module rather than through it, because
+    time.monotonic is the process clock: patching that would move
+    PyJWT's cooldown window too, which is the hazard
+    JWKSRotationCooldownTestCase documents.
+    """
+
+    def _driven_clock(self, readings):
+        """Patch federation's monotonic clock with a callable."""
+        clock = mock.patch.object(
+            federation, 'time', mock.Mock(monotonic=readings))
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def test_the_bounded_client_is_what_the_cache_builds(self):
+        # The wiring. The guards can be perfect and never be reached,
+        # which is how the fetch timeout was once wrong.
+        federation.validate_token(self._token(), self.issuer)
+        client, _ = federation.JWKS_CACHE._client_and_lock(
+            str(self.issuer.uuid), self.issuer.jwks_uri)
+
+        self.assertIsInstance(client, federation.BoundedPyJWKClient)
+
+    def test_an_oversized_key_set_is_refused(self):
+        cap = mock.patch.object(
+            federation.config, 'FEDERATION_JWKS_MAX_BYTES', 64)
+        cap.start()
+        self.addCleanup(cap.stop)
+
+        e = self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        self.assertIn('FEDERATION_JWKS_MAX_BYTES', str(e))
+
+        # The provider was asked, so this is the cap refusing a body
+        # rather than something refusing the fetch before it happened.
+        self.assertEqual([GITHUB_JWKS], self.fetches)
+
+    def test_a_key_set_inside_the_cap_is_accepted(self):
+        # So the refusal above cannot pass by refusing every key set.
+        # Run on the same issuer straight after a refusal, which also
+        # shows a failed fetch leaves nothing cached to get in the way.
+        cap = mock.patch.object(
+            federation.config, 'FEDERATION_JWKS_MAX_BYTES', 64)
+        cap.start()
+        self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        cap.stop()
+
+        claims = federation.validate_token(self._token(), self.issuer)
+        self.assertEqual(GITHUB, claims['iss'])
+
+    def test_a_dripped_key_set_is_refused_on_the_transfer_deadline(self):
+        # One reading to set the deadline, then a clock far past it.
+        # What this proves is that the read loop consults a deadline at
+        # all, which is the thing that was missing.
+        readings = []
+
+        def clock():
+            readings.append(None)
+            return 0.0 if len(readings) == 1 else 100.0
+
+        self._driven_clock(clock)
+
+        e = self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        self.assertIn('FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS', str(e))
+        self.assertIn('dripping a response', str(e))
+
+    def test_the_body_deadline_starts_after_the_response_arrives(self):
+        # The distinction worth pinning: the deadline has to begin once
+        # the response has started, because the connect carries this
+        # same value as its own timeout and a legitimately slow TLS
+        # handshake would otherwise eat the body's allowance -- and be
+        # reported as a provider dripping a response, which is a
+        # misdiagnosis an operator cannot see through. Asserted as an
+        # ordering, because that is the property.
+        fetched_when_read = []
+
+        def clock():
+            fetched_when_read.append(len(self.fetches))
+            return 0.0
+
+        self._driven_clock(clock)
+        federation.validate_token(self._token(), self.issuer)
+
+        self.assertTrue(fetched_when_read)
+        self.assertEqual(
+            1, fetched_when_read[0],
+            'the deadline was set before the response arrived')
+
+    def test_a_prompt_key_set_does_not_hit_the_transfer_deadline(self):
+        # The same driven clock, never advanced, so the refusal above
+        # is the deadline rather than the patching.
+        self._driven_clock(lambda: 0.0)
+
+        claims = federation.validate_token(self._token(), self.issuer)
+        self.assertEqual(GITHUB, claims['iss'])
+
+    def test_a_body_which_is_not_json_is_refused_as_a_token_failure(self):
+        # The likeliest operator mistake is a jwks_uri pointing at the
+        # discovery document or at a login page. json.JSONDecodeError is
+        # not a PyJWT exception, so left alone it escapes validation and
+        # becomes an opaque 500 on an unauthenticated route.
+        self._respond = lambda url: b'<html><body>Sign in</body></html>'
+        fake_jwks.patch_transport(self, self._respond)
+
+        e = self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        self.assertIn('did not return a JSON key set', str(e))
+
+    def test_a_body_which_is_not_a_json_object_is_refused(self):
+        self._respond = lambda url: b'[]'
+        fake_jwks.patch_transport(self, self._respond)
+
+        e = self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        self.assertIn('did not return a JSON object', str(e))
+
+    def test_a_refused_fetch_does_not_wipe_a_cached_key_set(self):
+        # A provider which starts answering with something oversized
+        # must not cost us the key set we already hold: that would turn
+        # one bad response into a refusal of every token until the
+        # provider recovered.
+        federation.validate_token(self._token(), self.issuer)
+
+        cap = mock.patch.object(
+            federation.config, 'FEDERATION_JWKS_MAX_BYTES', 64)
+        cap.start()
+        self.addCleanup(cap.stop)
+
+        # An unrecognised key id forces a refetch, which the cap now
+        # refuses.
+        rotated = _keypair()
+        self.keys['key-2'] = rotated
+        self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(kid='key-2', key=rotated), self.issuer)
+
+        # The key we already had still verifies, from the cache.
+        claims = federation.validate_token(self._token(), self.issuer)
+        self.assertEqual(GITHUB, claims['iss'])
+
+    def test_redirects_are_still_refused_rather_than_followed(self):
+        # PyJWT refuses a redirect by building its opener without a
+        # handler which follows one, and the operator guide tells
+        # operators that a jwks_uri must be the URL which answers.
+        # Overriding fetch_data() builds that opener ourselves, so this
+        # pins that we did not quietly get redirect following back.
+        captured = []
+        real_build_opener = urllib.request.build_opener
+
+        def recording_build_opener(*handlers):
+            captured.extend(handlers)
+            return real_build_opener(*handlers)
+
+        with mock.patch.object(urllib.request, 'build_opener',
+                               recording_build_opener):
+            federation.validate_token(self._token(), self.issuer)
+
+        refusers = [h for h in captured
+                    if isinstance(h, urllib.request.HTTPRedirectHandler)]
+        self.assertEqual(1, len(refusers))
+        self.assertIsNone(
+            refusers[0].redirect_request(
+                None, None, 302, 'Found', {},
+                'https://elsewhere.example.com/jwks'),
+            'a 302 from a jwks_uri would be followed')
 
 
 class JWKSRotationCooldownTestCase(FederationTestCase):
@@ -1080,9 +1274,13 @@ class RateLimitTestCase(FederationTestCase):
         # the limit never trips (issue 3769). The federation module's
         # time reference is replaced rather than time.time itself, so
         # nothing else sees the frozen clock.
+        # monotonic is the real one: the stand-in has to answer
+        # everything federation asks of the time module, and the JWKS
+        # fetch's body deadline asks for monotonic.
         self.frozen_time = 1700000010.0  # a window boundary plus 30s
         self.mock_time = mock.Mock(
-            time=mock.Mock(return_value=self.frozen_time))
+            time=mock.Mock(return_value=self.frozen_time),
+            monotonic=time.monotonic)
         patcher = mock.patch.object(federation, 'time', self.mock_time)
         patcher.start()
         self.addCleanup(patcher.stop)

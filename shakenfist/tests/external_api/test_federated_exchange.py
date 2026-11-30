@@ -619,9 +619,16 @@ class RateLimitTestCase(FederatedExchangeTestCase):
         # time reference is replaced rather than time.time itself, so
         # token generation, validation and logging still see the real
         # clock.
+        #
+        # monotonic is the real one. The stand-in has to answer
+        # everything federation asks of the time module, and the JWKS
+        # fetch's body deadline asks for monotonic -- a Mock there is a
+        # 500 on the endpoint under test rather than a visible failure
+        # of this fixture.
         self.frozen_time = 1700000010.0  # a window boundary plus 30s
         self.mock_time = mock.Mock(
-            time=mock.Mock(return_value=self.frozen_time))
+            time=mock.Mock(return_value=self.frozen_time),
+            monotonic=time.monotonic)
         patcher = mock.patch.object(federation, 'time', self.mock_time)
         patcher.start()
         self.addCleanup(patcher.stop)

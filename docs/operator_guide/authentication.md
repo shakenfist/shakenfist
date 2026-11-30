@@ -1144,7 +1144,8 @@ exchange answers 503 rather than assuming the request is fine.
 |---------|---------|-------|
 | `FEDERATION_JWKS_CACHE_SECONDS` | 300 | How long an issuer's published keys are cached. Lower shortens the window in which a revoked key is still accepted; higher reduces load on the provider. An unknown key id can also force a refetch before this expires, so raising this does not by itself delay recognising a rotated key |
 | `FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS` | 30 | The shortest interval between a successful JWKS fetch and a refetch forced by an unrecognised key id, measured from any successful fetch and not only from a previous forced one. A rotation landing inside the window is not recognised until it elapses; without a window, every invented key id a stranger sends is another fetch. `0` fetches on every unrecognised key id |
-| `FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` | 5 | How long to wait for an issuer's JWKS endpoint. The fetch happens while holding that issuer's refetch lock, so this is also the longest one unreachable provider can pin an API worker |
+| `FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` | 5 | How long to wait for an issuer's JWKS endpoint. The fetch happens while holding that issuer's refetch lock, so this is also the longest one unreachable provider can pin an API worker. Applied three times, as the discovery timeout is: to the connect, to each read, and as a deadline over the body once the response starts, so one fetch is bounded at roughly twice this value. Must be at least 1 |
+| `FEDERATION_JWKS_MAX_BYTES` | 65536 | Largest JWKS document accepted from an issuer, in bytes, read up to this limit and refused beyond it rather than trusting the provider's `Content-Length`. A real key set is a few kilobytes, and nothing else bounds a response which is not a key set at all. This is the anonymous half of the pair `FEDERATION_DISCOVERY_MAX_BYTES` covers for administrators |
 | `FEDERATION_DISCOVERY_FETCH_TIMEOUT_SECONDS` | 5 | How long to wait when fetching an issuer's discovery document. Separate from the JWKS timeout because discovery only runs when an administrator configures an issuer, where a slow provider costs that administrator one request, while the JWKS fetch can pin an API worker per anonymous exchange. Applied three times: to the connect, to each read, and as a deadline over the body once the response starts, so one fetch is bounded at roughly twice this value. Must be at least 1 |
 | `FEDERATION_DISCOVERY_MAX_BYTES` | 65536 | Largest discovery document accepted, in bytes. The body is read up to this limit and refused beyond it, rather than trusting the provider's `Content-Length`, so a login page or a misbehaving proxy cannot hand us an unbounded response. A real document is a few kilobytes |
 | `FEDERATION_MAX_TOKEN_BYTES` | 16384 | Largest exchange or login request accepted, refused before parsing. A real identity token is one to two kilobytes. A request with no `Content-Length` is refused with 411 rather than measured, so chunked encoding cannot opt out of the limit |
@@ -1202,6 +1203,33 @@ The symptom is every exchange against that issuer answering 401 with
 from the url`, which is the same message an unreachable provider
 produces. `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n'
 <jwks_uri>` distinguishes the two.
+
+### A provider which answers slowly, or enormously
+
+`FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS` is not only a connect timeout.
+It bounds the connect, each individual read, and — since the fetch
+gained the guards the discovery fetch already had — the whole body
+transfer once the response has started. `FEDERATION_JWKS_MAX_BYTES`
+bounds how much of a key set is read at all.
+
+Both matter more here than for discovery, because this is the fetch an
+anonymous caller can cause. `POST /auth/federated` and `POST
+/auth/login` take no credential, each runs in a synchronous `sf-api`
+worker, and a token carrying a key id this cluster has not seen is how
+an issuer key rotation announces itself — so it is worth a refetch, and
+anyone can fabricate one. Without a cap and a deadline, an issuer whose
+`jwks_uri` has started answering with a login page, a tarball, or one
+byte just inside each read timeout holds a worker for as long as it
+likes, and the
+[rotation cooldown](#when-an-issuer-rotates-its-signing-keys) does not
+help: it is measured from the last *successful* fetch, so while the
+provider is unwell it does not throttle anything.
+
+The symptom of either refusal is the same 401 an unreachable provider
+produces, and the reason is in the `sf-api` log naming which setting
+was hit. A key set over the cap is the likelier of the two in practice,
+and almost always means `jwks_uri` points at something which is not a
+key set.
 
 ### An identity provider behind a private CA
 

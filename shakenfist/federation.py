@@ -15,9 +15,13 @@
 # unauthenticated caller with a made-up issuer can tie up workers.
 
 import hashlib
+import http.client
+import json
 import ssl
 import threading
 import time
+import urllib.error
+import urllib.request
 from typing import Any
 from typing import Optional
 from typing import TYPE_CHECKING
@@ -77,6 +81,12 @@ ALLOWED_ALGORITHMS = [
 # balancer is far harder to diagnose than a consistent refusal.
 LEEWAY_SECONDS = 0
 
+# How much of a key set to read at a time, which is what
+# oidc_discovery.py reads a discovery document with. Small enough that a
+# body well over the cap is refused after a few reads rather than after
+# the provider has finished sending it.
+READ_CHUNK_BYTES = 8192
+
 
 def jwks_ssl_context() -> Optional[ssl.SSLContext]:
     """How to verify the TLS certificate of a JWKS endpoint.
@@ -127,6 +137,152 @@ def jwks_ssl_context() -> Optional[ssl.SSLContext]:
     return context
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Turn a redirect into an error instead of following it.
+
+    PyJWT's own fetch builds its opener this way, so a fetch_data()
+    which did not would quietly reintroduce redirect following -- and
+    the operator guide tells operators that a jwks_uri must be the URL
+    which answers. The reason to refuse is that a redirect moves the
+    decision about where we fetch signing keys from out of the
+    configuration and into whatever answered.
+    """
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> None:
+        return None
+
+
+class BoundedPyJWKClient(PyJWKClient):
+    """A PyJWKClient whose fetch has a byte cap and a body deadline.
+
+    PyJWT is given a timeout and nothing else, and that timeout is a
+    per-socket-operation value: it bounds the connect and each
+    individual read, never the transfer. PyJWKClient.fetch_data() then
+    hands the response to json.load(), which reads until the far end
+    stops sending. So on PyJWT alone a provider which answers with
+    something which is not a key set -- an HTML login page, or a
+    tarball behind a misconfigured reverse proxy -- is bounded by
+    nothing at all, and one which dribbles a byte just inside each read
+    timeout is bounded by the body size times the timeout, which is
+    days rather than seconds.
+
+    That matters here more than anywhere else in this cluster, because
+    this fetch happens inside a request-handling worker while holding
+    the issuer's lock, and both of the routes which reach it --
+    POST /auth/federated and POST /auth/login -- take no credential.
+    One request a second from one source, well inside
+    FEDERATION_RATE_LIMIT_PER_MINUTE, is enough to hold every
+    synchronous worker on the node.
+
+    FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS is not the backstop it
+    looks like while a provider is down. PyJWT records the time of a
+    *successful* fetch, so a fetch which raises leaves the window
+    unstarted and the next token carrying an unrecognised key id tries
+    again; the cooldown throttles forced fetches only while the
+    provider is healthy, which is not the case this bound is for.
+
+    So the two guards oidc_discovery.fetch() applies to the discovery
+    document are applied here too. Discovery is the fetch an
+    administrator asks for; this is the one a stranger can cause, and
+    it had the weaker of the two sets of guards (issue 5141).
+    Overriding fetch_data() is PyJWT's own extension point for this,
+    and everything else about the fetch stays PyJWT's: the TLS
+    context, the refusal of redirects, the key set cache it writes, the
+    cooldown and the per-client lock.
+    """
+
+    def fetch_data(self) -> Any:
+        cap = config.FEDERATION_JWKS_MAX_BYTES
+        timeout = self.timeout
+        body = b''
+
+        try:
+            request = urllib.request.Request(
+                url=self.uri, headers=self.headers)
+            handlers: list[Any] = [_RefuseRedirects()]
+            if self.ssl_context is not None:
+                handlers.append(
+                    urllib.request.HTTPSHandler(context=self.ssl_context))
+            with urllib.request.build_opener(*handlers).open(
+                    request, timeout=timeout) as response:
+                # Started once the response has started, so the budget
+                # belongs to the body. A deadline spanning the connect
+                # would be eaten by a slow but legitimate TLS
+                # handshake, which already has this same value as its
+                # own timeout, and the body would then be refused as
+                # dripped -- a misdiagnosis an operator cannot see
+                # through.
+                deadline = time.monotonic() + timeout
+
+                while True:
+                    chunk = response.read(READ_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    body += chunk
+
+                    # Read to a cap rather than trusting Content-Length,
+                    # which is what the far end claims rather than what
+                    # it sends. urllib asks for no content encoding and
+                    # decodes none, so these are the bytes on the wire
+                    # and there is no compressed body which inflates
+                    # past the cap after being accepted under it.
+                    if len(body) > cap:
+                        raise jwt.exceptions.PyJWKClientConnectionError(
+                            f'{self.uri} returned more than '
+                            f'FEDERATION_JWKS_MAX_BYTES ({cap}) bytes. A key '
+                            f'set is a few kilobytes, so this is unlikely to '
+                            f'be one')
+                    if time.monotonic() > deadline:
+                        raise jwt.exceptions.PyJWKClientConnectionError(
+                            f'{self.uri} spent longer than '
+                            f'FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS '
+                            f'({timeout}s) sending a body, having delivered '
+                            f'{len(body)} bytes. The connect and each read '
+                            f'are bounded separately, so this is a provider '
+                            f'dripping a response rather than a slow one')
+        except (urllib.error.URLError, TimeoutError,
+                http.client.HTTPException) as e:
+            # The same translation PyJWT makes, so a caller which
+            # tolerated an unreachable provider still does. An
+            # HTTPError holds a response of its own, which is why PyJWT
+            # closes it and so do we.
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()
+            raise jwt.exceptions.PyJWKClientConnectionError(
+                f'Fail to fetch data from the url, err: "{e}"') from e
+
+        try:
+            document = json.loads(body)
+        except ValueError as e:
+            # UnicodeDecodeError is a ValueError, so a body which is not
+            # even UTF-8 lands here too. Translated rather than left to
+            # escape, because json.JSONDecodeError is not a PyJWT
+            # exception and would reach an unauthenticated endpoint as
+            # an opaque 500 -- which is what the likeliest operator
+            # mistake, a jwks_uri pointing at the discovery document,
+            # used to produce.
+            raise jwt.exceptions.PyJWKClientError(
+                f'{self.uri} did not return a JSON key set: {e}') from e
+
+        # A payload which is not an object is refused here rather than
+        # left to PyJWKSet.from_dict, which is what PyJWT does and for
+        # the same reason: a provider serving a JSON array is a
+        # misconfigured endpoint rather than a malformed key set.
+        if not isinstance(document, dict):
+            raise jwt.exceptions.PyJWKClientError(
+                f'{self.uri} did not return a JSON object')
+
+        # The tail of PyJWT's own fetch_data(): write the key set cache,
+        # then start the cooldown window. Only a successful fetch writes
+        # either, so a transient outage does not wipe a cached key set
+        # which still verifies tokens.
+        if self.jwk_set_cache is not None:
+            self.jwk_set_cache.put(document)
+        self._last_successful_fetch = time.monotonic()
+        return document
+
+
 class JWKSCache:
     """One PyJWKClient per trusted issuer, plus a lock per issuer.
 
@@ -155,24 +311,27 @@ class JWKSCache:
     from a healthy one. It also means this does not depend on PyJWT
     keeping an internal lock it did not have two releases ago.
 
-    The fetch happens under that lock, so the fetch timeout is what
-    bounds how long a dead provider holds it. PyJWT's default of thirty
-    seconds is far too long for a request path: an unreachable issuer
-    would pin a worker for thirty seconds per queued request, which is
-    a denial of service anyone able to reach the provider's network
-    path can arrange. FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS is passed
-    explicitly for that reason.
+    The fetch happens under that lock, so what bounds the fetch is
+    what bounds how long a dead provider holds it. PyJWT's default
+    timeout of thirty seconds is far too long for a request path: an
+    unreachable issuer would pin a worker for thirty seconds per queued
+    request, which is a denial of service anyone able to reach the
+    provider's network path can arrange.
+    FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS is passed explicitly for that
+    reason. It is not sufficient by itself -- it bounds each socket
+    operation rather than the transfer -- which is what
+    BoundedPyJWKClient above adds a byte cap and a body deadline for.
     """
 
     def __init__(self):
-        self._clients: dict[str, PyJWKClient] = {}
+        self._clients: dict[str, BoundedPyJWKClient] = {}
         self._locks: dict[str, threading.Lock] = {}
         # Guards the two dicts above, not the fetches themselves.
         self._registry_lock = threading.Lock()
 
     def _client_and_lock(
             self, issuer_uuid: str,
-            jwks_uri: str) -> tuple[PyJWKClient, threading.Lock]:
+            jwks_uri: str) -> tuple[BoundedPyJWKClient, threading.Lock]:
         with self._registry_lock:
             client = self._clients.get(issuer_uuid)
             if client is None or client.uri != jwks_uri:
@@ -183,7 +342,7 @@ class JWKSCache:
                 # import, so an operator who fixes a wrong bundle path
                 # gets it picked up by an sf-api restart rather than
                 # needing the file to have been right at install time.
-                client = PyJWKClient(
+                client = BoundedPyJWKClient(
                     jwks_uri,
                     cache_jwk_set=True,
                     lifespan=config.FEDERATION_JWKS_CACHE_SECONDS,

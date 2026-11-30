@@ -576,13 +576,49 @@ class SFConfig(BaseSettings):
     )
     FEDERATION_JWKS_FETCH_TIMEOUT_SECONDS: int = Field(
         5,
+        # ge=1 for the same reason as its discovery sibling below: 0
+        # does not mean 'no timeout' here. Every socket operation would
+        # fail immediately and the body deadline would expire before
+        # the first chunk, so every exchange would be refused with a
+        # message blaming the identity provider.
+        ge=1,
         description=(
             'How long in seconds to wait for a trusted issuer\'s JWKS '
             'endpoint before giving up. The fetch happens while holding '
             'that issuer\'s refetch lock, so this is also the longest one '
             'unreachable identity provider can pin an API worker. PyJWT '
             'defaults to 30 seconds, which is long enough that a provider '
-            'blackholing traffic exhausts the worker pool.'
+            'blackholing traffic exhausts the worker pool. The value is '
+            'applied three times, as the discovery timeout is: as the '
+            'connect timeout, as the timeout for each individual read, '
+            'and as a deadline over the whole body transfer once the '
+            'response has started. The third is needed because the first '
+            'two are all the HTTP library offers, and a provider sending '
+            'one byte just inside each read timeout would otherwise be '
+            'bounded only by FEDERATION_JWKS_MAX_BYTES -- which on the '
+            'defaults is days rather than seconds. So the worst case for '
+            'one fetch is roughly this value for the connect plus this '
+            'value for the body.'
+        )
+    )
+    FEDERATION_JWKS_MAX_BYTES: int = Field(
+        65536,
+        # ge=1 for the same reason as the timeout above: 0 does not mean
+        # 'unlimited', it refuses every key set on the first chunk.
+        ge=1,
+        description=(
+            'The largest JWKS document accepted from a trusted issuer, in '
+            'bytes. The body is read up to this much and refused beyond '
+            'it, rather than being measured by its Content-Length, which '
+            'is what the provider claims rather than what it sends. '
+            'Nothing else bounds a response which is not a key set at all '
+            '-- an HTML login page, or a tarball behind a misconfigured '
+            'reverse proxy. A real key set is a few kilobytes. This is the '
+            'anonymous half of the pair: unlike '
+            'FEDERATION_DISCOVERY_MAX_BYTES, which bounds a fetch an '
+            'administrator asked for, this fetch happens inside an API '
+            'worker on behalf of an unauthenticated caller of '
+            '/auth/federated or /auth/login.'
         )
     )
     FEDERATION_DISCOVERY_FETCH_TIMEOUT_SECONDS: int = Field(
