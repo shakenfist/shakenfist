@@ -123,7 +123,7 @@ jobs:
       # discarded and the || arm fires regardless of the condition. The
       # true-branch therefore has to be the truthy value.
       - name: Checkout shakenfist
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: shakenfist
           fetch-depth: 0

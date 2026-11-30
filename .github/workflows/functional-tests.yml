@@ -46,7 +46,7 @@ jobs:
       is_bot: ${{ steps.check.outputs.is_bot }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 1
 
@@ -83,9 +83,9 @@ jobs:
       plans_changed: ${{ steps.filter.outputs.plans || 'true' }}
       live_mariadb_changed: ${{ steps.live_filter.outputs.live_mariadb || 'true' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name != 'workflow_dispatch'
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         if: github.event_name != 'workflow_dispatch'
         with:
@@ -156,7 +156,7 @@ jobs:
       # the list to that set -- including every in-repo module a live module
       # imports, bar a short named list of deliberate exclusions -- so a new
       # live module or shared helper cannot land outside the filter.
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: live_filter
         if: github.event_name != 'workflow_dispatch'
         with:
@@ -217,7 +217,7 @@ jobs:
       # against a shallow clone rather than reporting a clean history it
       # never looked at.
       - name: Checkout code with full history
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -272,7 +272,7 @@ jobs:
 
     steps:
       - name: Checkout code with two commits
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -431,7 +431,7 @@ jobs:
           # Post the comment
           gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/pr-comment.md
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage
           retention-days: 90
@@ -490,7 +490,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           # Use DEPENDENCIES_TOKEN (a PAT) instead of GITHUB_TOKEN so that
@@ -668,7 +668,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install MariaDB
         timeout-minutes: 10
