@@ -112,6 +112,21 @@ distinct terminal state. The distinction matters operationally:
 failure, the command was unrecognised); `expired` means a budget the
 caller (or the server default) set simply ran out.
 
+A transfer which does not deliver what it promised also ends in
+`error`, and that is worth knowing because it used to end in
+`complete`. The agent stats the file it has opened and sends that stat
+before the first chunk, so a complete `agent/get` delivers exactly
+that many bytes. The hypervisor now compares what it actually wrote
+against that number and fails the operation when they differ, in
+either direction, naming both counts in the reason (`agent delivered
+100 of 567 bytes for /path`). Before, a short transfer registered a
+blob whose own recorded stat claimed the size the file had, and a
+transfer which delivered nothing answered with that stat and no
+`content_blob` at all -- a success for a file which was never fetched.
+The failure is terminal rather than retried: the retry path is for an
+attempt which stalled, not one which failed, so a caller which still
+wants the file asks again.
+
 *Which* budget expired an operation is the `expiry_reason` field on
 the operation's external view: `deadline` for the wall clock,
 `progress` for the progress timeout, and null while the operation has

@@ -1146,6 +1146,49 @@ schedule. It re-queues or rejects rows whose claim has gone stale:
   `cluster_op_reaper_requeued_total` and
   `cluster_op_reaper_rejected_total` record reaper activity.
 
+#### Work nobody has claimed
+
+The reaper above only sees rows whose *claim* has gone stale. A row no
+worker has claimed at all has no claim to go stale, so nothing in the
+reaper looks at it: an enqueued task which is never picked up used to
+produce no event, no metric and no log line, and presented as a
+client-side timeout against an object whose last event was the
+operation's own creation (issue #3493).
+
+`report_unclaimed_cluster_operation_jobs()`, on the same one-minute
+schedule, reports those rows. It reports and does not repair: what to
+do about a queue nothing is draining depends on why, and the reaper's
+remedy -- clear the claim so another worker takes it -- has nothing to
+act on here.
+
+- **`CLUSTER_OP_UNCLAIMED_THRESHOLD`** — seconds a row may be eligible
+  (its `scheduled_at` in the past) and unclaimed before it is reported
+  (default `300`, `0` to disable the pass entirely). A deliberate
+  deferral moves `scheduled_at` into the future, so a deferring
+  operation is not reported for the time it spends waiting.
+- **`cluster_op_unclaimed_oldest_age_seconds`** — a gauge of how long
+  the oldest such row has been waiting, and zero when there are none.
+  This is the number to alert on: a value which keeps climbing says
+  some queue is not being drained at all, which is a different
+  condition from a deep but moving backlog. The per-queue
+  `processing`/`queued`/`deferred` counts the cluster daemon logs at
+  debug every minute are what tell the two apart.
+- **`cluster_op_unclaimed_total`** — a counter of rows as they cross
+  the threshold.
+
+Each row which crosses also gets one audit event, recorded against the
+cluster operation *and* every object the operation targets -- so it is
+readable on the artifact or instance a client is waiting for, which is
+where someone looks first, and it survives the operation being swept.
+The event is written on the pass which first sees a row cross rather
+than on every pass, so a backlog does not re-event the same rows every
+minute. That makes the events a convenience and not a census: a pass
+which does not run on time, or a cluster daemon re-elected elsewhere,
+can leave a row unevented, and during a large backlog the bounded page
+can crowd a newly crossed row out. The gauge and the warning in the
+cluster daemon's log (which names the queues, the count, and whether
+there were more rows than the page held) are the complete statement.
+
 #### The deleted-object sweep
 
 The cluster daemon also runs a deleted-object sweep, every minute, which
