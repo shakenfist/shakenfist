@@ -105,7 +105,7 @@ def _read(relative):
 # would let one of them pass while the script leaked the other.
 ADMINISTRATIVE_TOKEN = 'stub-administrative-token'
 
-SSH_STUB = '''#!/usr/bin/env python3
+SSH_STUB = """#!/usr/bin/env python3
 import base64
 import json
 import os
@@ -184,14 +184,14 @@ else:
     sys.exit('the stub provider was asked for %s, which it does not serve' % url)
 
 json.dump(body, sys.stdout)
-'''
+"""
 
 SSH_STUB = SSH_STUB.replace('@@ADMINISTRATIVE_TOKEN@@',
                             ADMINISTRATIVE_TOKEN)
 
 # scp is not called at all any more, and this is here so that it cannot start
 # being called quietly: anything it is handed is recorded and nothing is copied.
-SCP_STUB = '''#!/usr/bin/env python3
+SCP_STUB = """#!/usr/bin/env python3
 import json
 import os
 import sys
@@ -199,7 +199,7 @@ import sys
 with open(os.path.join(os.environ['SF_SEAM_DIR'], 'calls.jsonl'), 'a') as f:
     f.write(json.dumps({'kind': 'scp',
                         'command': ' '.join(sys.argv[1:])}) + chr(10))
-'''
+"""
 
 
 class CiIdpKeycloakScriptTestCase(base.ShakenFistTestCase):

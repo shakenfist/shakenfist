@@ -498,9 +498,15 @@ class TrustedIssuers(dbo_iter):
     base_object = TrustedIssuer
 
     def get_iterator(self):
-        # Issuers are cluster level rather than namespaced, and there
-        # is one per identity provider, so a full listing is both
-        # correct and cheap.
+        # Issuers are cluster level rather than namespaced, and are
+        # created by an administrator rather than grown by a tenant, so
+        # the set does not scale with load. The listing is a scan and
+        # reading each candidate's attributes is a round trip apiece --
+        # issuer_claiming_url() says so, and anonymous callers reach it.
+        # It is not pushed down because the only two filters these
+        # callers want are on issuer_url, which lives in the attributes
+        # table and has no find_* primitive; every such caller counts
+        # against the federation rate limiter before the scan begins.
         for data in mariadb.get_all_trusted_issuers():  # nopushdown: as above
             yield str(data.uuid), TrustedIssuer._static_values_to_dict(data)
 
