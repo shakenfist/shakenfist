@@ -387,9 +387,72 @@ change that does not touch `kerbside/api.py`.
   shared fragment under `templates/includes/`, written in the
   style already there (`var`, function statements, no arrow functions
   or template literals). `kerbside/api/static/` holds only the vendored
-  copy. Moving them into files is part of adding a
-  Content-Security-Policy
-  ([#761](https://github.com/shakenfist/kerbside/issues/761)).
+  copy.
+- **Every inline `<script>` and `<style>` carries
+  `nonce="{{ csp_nonce }}"`.** The Content-Security-Policy permits
+  inline code only by that nonce, so one without it is silently
+  refused by the browser while every unit test still passes. See
+  "Security headers" below, which also names the test that refuses
+  the omission.
+
+### Security headers
+
+Every response carries a `Content-Security-Policy`, plus
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
+`Referrer-Policy: no-referrer`, from the `after_request` hook in
+`kerbside/api.py`. The pages send these because they render strings
+which come from the clouds -- console and source names, audit
+messages -- so Jinja's autoescaping was the only thing between a
+hostile name and markup injection, and nothing stopped an
+authenticated page being framed by another origin
+([#761](https://github.com/shakenfist/kerbside/issues/761)).
+
+The policy is `default-src 'none'` with every kind of subresource
+enumerated, and everything kerbside serves is first party. Inline
+scripts and styles are permitted by a per-response nonce rather than
+`'unsafe-inline'`, because the inline blocks are the point: permitting
+them wholesale would permit an injected one too, which is the attack
+the policy is for. An injected `<style>` is worth refusing on its own:
+without `style-src`, CSS alone can reposition or overlay a control an
+operator is about to click.
+
+Two things the nonce does not cover. An inline event handler
+(`onclick="..."`) and a `style="..."` attribute are refused outright
+and no nonce can permit either, so a listener is delegated from a
+nonced `<script>` and a rule goes in a nonced `<style>` block or in
+sfui; `SecurityHeaderTestCase` asserts that no rendered page carries
+one. And sfui's lit components style themselves through constructed
+stylesheets, which `style-src` does not police, *only* where
+`adoptedStyleSheets` exists: where it does not, lit injects a `style`
+element into the shadow root and takes its nonce from
+`window.litNonce`, so `base.html` sets that from the same per-response
+nonce ahead of every component module. Without it those components
+render unstyled on exactly the engines a Chromium check cannot see.
+
+`SecurityHeaderTestCase` in `kerbside/tests/unit/test_api_html.py`
+asserts that every inline block on every page carries the nonce the
+header names, that `window.litNonce` carries it too, that the nonce is
+fresh per response, and that the policy admits no wildcard or
+`unsafe-` keyword. That test is what makes a nonce policy safe to
+maintain in a tree with no browser in CI
+([#764](https://github.com/shakenfist/kerbside/issues/764)): without
+it, a new inline script would be refused in a browser and nothing here
+would say so.
+
+Verified in Chromium when it landed: the login page and the console,
+session and source pages load with no CSP violation, and with the
+nonces stripped from the markup the same browser blocks four scripts
+and two styles, which is the control that makes the clean run mean
+something. The audit page was not loaded by hand; it carries
+`base.html`'s and `poll.html`'s blocks and nothing of its own, and is
+in both test matrices.
+
+What no test here can see is what the vendored assets do at runtime:
+the policy has no reporting endpoint, so a violation in a real
+deployment is visible only to whoever has devtools open. Re-vendoring
+sfui therefore means loading a page in a browser with the console
+visible, because a component which grows an inline block of its own
+would be refused with nothing in CI to say so.
 
 ### Navigation and the login page
 
@@ -454,8 +517,7 @@ The browser authenticates with the JWT cookie, so these POSTs are
 covered by flask-jwt-extended's double-submit CSRF check, which is
 what fixed the blind CSRF of
 [#133](https://github.com/shakenfist/kerbside/issues/133). With
-kerbside's wiring, measured against flask-jwt-extended 4.7.4 in August
-2026:
+kerbside's wiring:
 
 | Request | Result |
 |---------|--------|
@@ -465,9 +527,24 @@ kerbside's wiring, measured against flask-jwt-extended 4.7.4 in August
 | POST with the cookie and a wrong token | 401 `CSRF double submit tokens do not match` |
 | POST with `Authorization: Bearer`, no cookie | 200 |
 
-The unit tests patch `verify_jwt_in_request` out, so nothing in CI
-asserts that table yet
-([#760](https://github.com/shakenfist/kerbside/issues/760)).
+Every row but the first is asserted in CI by
+`CsrfEnforcementTestCase` in `kerbside/tests/unit/test_api.py`, which
+mints a real token and goes through the real verifier rather than
+patching `verify_jwt_in_request` out as the rest of that file does. The
+GET row is asserted as a 405 by `TerminateApiTestCase`, since the
+routes refuse GET outright. Change this table and that test together.
+
+Every row runs for `Accept: text/html` as well as for
+`Accept: application/json`, because a browser is the only client the
+check applies to at all. A refused CSRF is answered with the 401 and
+the session cookies are left alone whichever was asked for: the session
+authenticated, so sending that operator to the login page instead
+would be indistinguishable from a session which had gone, and would
+log out anyone whose `csrf_access_token` cookie had merely gone stale.
+"When a session goes" below says how that split is kept. The accepted
+row differs by content type only in what success looks like: an
+accepted terminate answers a browser with a redirect back to the page
+it came from, and an API client with a 200 and the token list.
 "Previewing templates" below says where to look when a live terminate
 returns an unexpected 401.
 
@@ -479,6 +556,52 @@ replacing a browser-native download on the product's core path with a
 `fetch` and a synthesised blob. It is mitigated instead by the
 `SameSite=Lax` cookie set in `kerbside/api.py`, and the residual risk
 is [#319](https://github.com/shakenfist/kerbside/issues/319).
+
+### When a session goes
+
+An operator's session can be expired, missing (the cookie cleared, or
+never set in this browser) or unusable (a cookie which is not a token
+at all). All three put a request which asked for HTML on the login
+page and answer a request which asked for JSON with a 401, and
+`verify_token` is where kerbside chooses between the two.
+
+`shakenfist_utilities`' `generic_wrapper`, which wraps every resource
+method, already redirected the expired and unusable cases for an HTML
+request. It does not do so for a missing one, which is the case an
+operator meets by navigating to a page after their session went, so
+that answered a browser with JSON until
+[#762](https://github.com/shakenfist/kerbside/issues/762).
+`verify_token` now makes the choice itself for all three and re-raises
+for everything else, which leaves the JSON refusals exactly where they
+were.
+
+"Everything else" is the load-bearing half, and `api.NO_SESSION` is
+an allowlist for that reason rather than flask-jwt-extended's
+exception base class: a refusal which is not about the session must
+reach `generic_wrapper`'s 401 rather than become a login page and a
+logout. `CSRFError` is the one that matters today -- see the matrix
+under "Destructive actions" above -- and the rest of the library's
+exceptions need a blocklist, a fresh-token requirement, a user loader,
+a claims verifier or a query string token location, none of which
+kerbside configures. `NoSessionTaxonomyTestCase` in
+`kerbside/tests/unit/test_api.py` fails when a library upgrade adds an
+exception that neither list has classified, which is the only moment
+anybody will think about it.
+
+`Root.get` recognises the same set, because it asks about a session
+rather than requiring one: it renders the login page itself rather
+than letting a dead cookie bounce off the generic wrapper and come
+back to `/` a second time. Each of these paths clears the session
+cookies on the way, so the next navigation is not refused for the same
+reason -- but only if the request presented one. `SameSite=Lax`
+withholds the cookie from a cross site POST, so such a request arrives
+looking exactly like a session which is missing, and clearing
+unconditionally would let a hostile page log an operator out of a
+session it never saw. `clear_session_cookies` in `kerbside/api.py` is
+the one place that decides.
+`ExpiredSessionTestCase` in `kerbside/tests/unit/test_api_html.py`
+holds the whole matrix, over all four HTML pages including the audit
+page.
 
 ### Page polling
 
@@ -499,10 +622,14 @@ Two consequences bind anything added to a polled page:
   one accumulates a duplicate on every tick. Delegate from
   `#kb-content` or above it, which is what every listener on those
   pages does.
-- **A failed poll reports staleness rather than reloading.** An
-  expired token answers these routes with a JSON 401, so a reload
-  would trade a readable page for an error body. The refresh stamp
-  becomes `stale since <time>` and the next tick retries.
+- **A failed poll reports staleness rather than reloading.** A
+  reload would trade a readable page for an error body, so the
+  refresh stamp becomes `stale since <time>` and the next tick
+  retries. A session which has gone is the exception: it answers an
+  HTML request with a redirect to the login page, and the poll
+  follows that (`resp.redirected`) by navigating there, rather than
+  pinning a clock on a page the operator can no longer refresh or
+  morphing a login form into a console table.
 
 morphdom does not preserve a `<details>` element's open state by
 itself. Version 2.7.7 special-cases only form fields, and its attribute
@@ -772,7 +899,12 @@ nightly rather than in the merge queue (see "CI tiers" in
 ran on or after the commit you are tagging. If not, dispatch
 `functional-tests.yml` on `develop` with both cloud targets selected,
 and `proxmox-functional.yml` on `develop` when its last nightly
-predates the commit, and tag once they pass. A merge
+predates the commit, and tag once they pass. A dispatch of `develop`
+reports on `develop` exactly as the cron does, so one of these checks
+failing files the same `Nightly ... lane failing` issue a nightly
+would have -- which then blocks the release until you close it, once
+the lane is green again. That is the intended behaviour: `develop`
+really is red. Expect to close the issue you caused. A merge
 that bypassed the queue has no merge queue run, so it cannot be
 released until a later non-docs queue entry has gone through the queue:
 one that changes something outside `docs/`, so the code lanes run. A

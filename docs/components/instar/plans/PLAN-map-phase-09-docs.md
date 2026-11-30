@@ -11,7 +11,7 @@ fragmented qcow2. Cross-document touch-ups: `docs/index.md`
 gains a Map row; `README.md` gains an Allocation Map
 section between Commit and Version Compatibility;
 `AGENTS.md` gains a `map` operations bullet; the
-`PLAN-convert-followups.md` deferred list now reads
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) deferred list now reads
 `(~~create~~ / ~~map~~ / ~~measure~~ / ~~resize~~ /
 snapshot / ~~rebase~~ / ~~commit~~)` — only `snapshot`
 remains; `docs/plans/index.md` shows PLAN-map as Complete
@@ -31,7 +31,7 @@ Land the user-facing and project-meta documentation for
 2. Index, README, AGENTS, and ARCHITECTURE updates so the
    command is discoverable from every entry point a user or
    contributor lands on.
-3. Strike `map` from `docs/plans/PLAN-convert-followups.md`'s
+3. Strike `map` from [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)'s
    deferred-subcommand list (`snapshot` becomes the sole
    remaining item).
 4. Flip the master plan's Execution table to mark phase 9
@@ -56,7 +56,7 @@ no user-visible behaviour change).
   focused on its production change and lets documentation
   be reviewed for *narrative coherence* rather than
   technical accuracy alone.
-- The `PLAN-convert-followups.md` strikethrough and the
+- The [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikethrough and the
   master-plan flip-to-Complete are administrative gestures
   that mark the project as done — they belong at the very
   end so the strikethrough state and the master plan's
@@ -173,7 +173,7 @@ Key content, in order:
 | `ARCHITECTURE.md` | Already has substantial map coverage (lines 427-471). Phase 9 verifies it mentions phases 7 (`fuzz_map_iter`) and 8 (`op_map` differential) — those were added in steps 7b and 8b respectively, so likely already complete. Pre-flight check during 9b. |
 | `docs/quirks.md` | Already complete — every documented divergence has been added in its respective phase (4, 6, 8). No change. |
 | `docs/format-coverage.md` | Currently lists detection and conversion-output support per format. `map` is read-only on the source — no row to add. No change. |
-| `docs/plans/PLAN-convert-followups.md` | Strike `map` from the deferred list. The Execution table row currently reads `(~~create~~ / map / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)`. Change to `(~~create~~ / ~~map~~ / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)` and add a status-line note pointing at PLAN-map. |
+| [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) | Strike `map` from the deferred list. The Execution table row currently reads `(~~create~~ / map / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)`. Change to `(~~create~~ / ~~map~~ / ~~measure~~ / ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)` and add a status-line note pointing at PLAN-map. |
 | `docs/plans/index.md` | Update the PLAN-map row (currently says "Drafted, not started") to "Complete (phases 1-9)" with the phase summaries inline, matching the format used by the PLAN-measure row at line 23. |
 | `docs/plans/PLAN-map.md` | Mark phase 9 Complete in the execution table; verify the success-criteria section still reflects shipped state; verify the Future work section still names the right deferred items. |
 
@@ -271,7 +271,7 @@ The principle is: `docs/map.md` is for the user who runs
    landscape, not the instar reference. The reference is
    `docs/map.md` and the README.
 
-7. **PLAN-convert-followups.md strikethrough syntax**:
+7. **[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikethrough syntax**:
    the existing strikethroughs use `~~name~~`. Phase 9
    uses the same. **Confirmed**.
 
@@ -280,7 +280,7 @@ The principle is: `docs/map.md` is for the user who runs
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 9a | medium | sonnet | none | Create `docs/map.md` following the structure outlined in the Architecture section. Use `docs/measure.md` as the closest template (same shape: Synopsis → Output format → Per-format → Known divergences → Future work → Examples). Target ~200 lines (matches `docs/measure.md`'s length). For the output-format examples, capture real `instar map` output from a small fragmented qcow2 — either reuse the manual smoke fixture or build a fresh one via `qemu-img create -f qcow2 -o cluster_size=65536 t.qcow2 1M && qemu-io -c "write -P 0xab 0 64K" t.qcow2` and run `instar map`. Cite each Known Divergence by section heading in `docs/quirks.md` so the cross-link is durable. Run `pre-commit run --files docs/map.md`. |
-| 9b | low | sonnet | none | Cross-document touch-ups per the table in the Architecture section: `docs/index.md` (new Map row), `README.md` (new `### Allocation Map` section between Commit and Version Compatibility), `AGENTS.md` (new `map` bullet after `resize`), `docs/plans/PLAN-convert-followups.md` (strike `map` from the deferred list — change `/ map /` to `/ ~~map~~ /` and add an inline status note pointing at PLAN-map), `docs/plans/index.md` (flip the PLAN-map row from "Drafted, not started" to "Complete (phases 1-9)" with phase summaries inline matching the PLAN-measure row at line 23), `docs/plans/PLAN-map.md` (mark phase 9 Complete in the Execution table, update the row in `docs/plans/index.md` to Complete per the master plan's "When all phases are complete" instruction). Pre-flight check on `ARCHITECTURE.md` lines 427-471 — confirm phases 7 and 8 are already mentioned (added in steps 7b/8b); if missing, add a short sentence each. Run `pre-commit run --all-files`. |
+| 9b | low | sonnet | none | Cross-document touch-ups per the table in the Architecture section: `docs/index.md` (new Map row), `README.md` (new `### Allocation Map` section between Commit and Version Compatibility), `AGENTS.md` (new `map` bullet after `resize`), [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) (strike `map` from the deferred list — change `/ map /` to `/ ~~map~~ /` and add an inline status note pointing at PLAN-map), `docs/plans/index.md` (flip the PLAN-map row from "Drafted, not started" to "Complete (phases 1-9)" with phase summaries inline matching the PLAN-measure row at line 23), `docs/plans/PLAN-map.md` (mark phase 9 Complete in the Execution table, update the row in `docs/plans/index.md` to Complete per the master plan's "When all phases are complete" instruction). Pre-flight check on `ARCHITECTURE.md` lines 427-471 — confirm phases 7 and 8 are already mentioned (added in steps 7b/8b); if missing, add a short sentence each. Run `pre-commit run --all-files`. |
 
 Total: 2 commits.
 
@@ -319,7 +319,7 @@ to interpret.
 - `docs/index.md`, `README.md`, and `AGENTS.md` each have
   a `map` entry discoverable from the natural reading
   path of a new user.
-- `docs/plans/PLAN-convert-followups.md` strikes `map`
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `map`
   from the deferred list.
 - `docs/plans/index.md` shows PLAN-map as Complete
   (phases 1-9).
@@ -366,7 +366,7 @@ to interpret.
   enumerates the file. The pre-commit hook doesn't
   catch missing prose; reviewer responsibility.
 
-- **`PLAN-convert-followups.md` strikethrough syntax
+- **[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikethrough syntax
   mismatch**: the file already uses `~~name~~` for the
   five completed subcommands; the brief calls this out
   explicitly so the new `~~map~~` strikethrough is
@@ -392,7 +392,7 @@ Before executing step 9b, the sub-agent should back-brief:
   change per file as enumerated in the Architecture
   section.
 - The strikethrough syntax (`~~map~~`) and the placement
-  in `PLAN-convert-followups.md`.
+  in [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md).
 - The PLAN-map row format in `docs/plans/index.md`
   (matches the existing PLAN-measure row at line 23 for
   the Complete state).
@@ -405,7 +405,7 @@ The reviewer should verify:
   Compatibility, not somewhere else.
 - The AGENTS.md bullet is the right length for the
   operation's complexity (~6 lines per Open Question 5).
-- `docs/plans/PLAN-convert-followups.md`'s deferred
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)'s deferred
   list reads `(~~create~~ / ~~map~~ / ~~measure~~ /
   ~~resize~~ / snapshot / ~~rebase~~ / ~~commit~~)` —
   six struck, one (`snapshot`) remaining.

@@ -30,7 +30,7 @@ Against the success criteria:
 * **Crashes fixed and tracked** — roughly 200 `security-audit` issues
   have been closed. Two dedicated backlog-drain plans came out of this
   work and both completed: [PLAN-fuzzing-bugs.md](/components/instar/plans/PLAN-fuzzing-bugs/)
-  (44 issues, 5 root causes) and [PLAN-bug-fixes.md](/components/instar/plans/PLAN-bug-fixes/)
+  (44 issues, 5 root causes) and [`PLAN-bug-fixes.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-bug-fixes.md)
   (10 issues, 3 root causes).
 * **Documentation** — `docs/testing.md` covers running targets and
   reading coverage; `docs/security-audits.md` carries the technique and

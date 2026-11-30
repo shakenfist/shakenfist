@@ -159,7 +159,7 @@ Mirrors measure's parser. Per-target whitelist:
   compression_type, preallocation).
 - Plus: `size=N`, `backing_file=PATH`, `backing_fmt=FMT`.
 - Reject: `data_file`, `data_file_raw` ("external data files
-  are deferred — see PLAN-convert-followups.md").
+  are deferred — see [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)").
 - Reject: `encrypt.*` ("encrypted create is deferred — see
   PLAN-create.md phase 11 / future work").
 - Accept-ignore: none currently (qemu-img's qcow2 has very few
@@ -262,7 +262,7 @@ runtime).
    `crates/create` doesn't currently emit external-data
    qcow2; measure also rejects these. Recommend: reject in
    phase 4 with "external data files are deferred — see
-   PLAN-convert-followups.md / future create work".
+   [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) / future create work".
 
 6. **`encrypt.format=luks` and friends.** Encrypted create is
    deferred per the master plan. Recommend: reject with a

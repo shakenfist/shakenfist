@@ -54,7 +54,7 @@ phases into a coherent shipped feature:
    them for accuracy after all ten phases, adds any missing
    facts (e.g. phase 9's send_create_result CallTable
    addition for the fuzz crate), and tightens the prose.
-8. `docs/plans/PLAN-convert-followups.md` — strike `create`
+8. [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) — strike `create`
    from the seven-subcommand deferred list (it shipped).
 9. `docs/plans/PLAN-create.md` retrospective fields —
    capture future-work items and bugs surfaced during
@@ -221,7 +221,7 @@ work is light: verify accuracy + add the small `send_create_result`
 CallTable extension note from phase 9 to the test/fuzz
 bullet (if not already there).
 
-### `PLAN-convert-followups.md` strike-through
+### [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strike-through
 
 Line 75 contains the parent row for the seven-subcommand
 deferred list. measure already strikes through; phase 11
@@ -415,7 +415,7 @@ Do **not** delete any of the per-phase commit messages
 from git history — phase 11 is textual reorganisation of
 the Unreleased section only.
 
-### `PLAN-convert-followups.md` strike-through
+### [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strike-through
 
 Replace `create / map / ~~measure~~ / resize / ...` with
 `~~create~~ / map / ~~measure~~ / resize / ...` on line 75,
@@ -502,7 +502,7 @@ operator rather than guessing.
 - `CHANGELOG.md` — minor polish on the three create
   Unreleased entries (accuracy check + send_create_result
   acknowledgement).
-- `docs/plans/PLAN-convert-followups.md` — `~~create~~`
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) — `~~create~~`
   strike-through.
 - `docs/plans/PLAN-create.md` — Success criteria / Future
   work / Bugs-fixed fields filled in.
@@ -516,7 +516,7 @@ No instar source code or test changes.
 |------|--------|-------|-----------|---------------------|
 | 11a | medium | sonnet | none | Create `docs/create.md` per the "docs/create.md (new file)" section above. ~200 lines, Markdown. Read `instar create --help` first to source the canonical flag list (do not paraphrase from the plan). Target structure: Overview, Synopsis, Target formats table, Output format, `-o` reference, Known divergences (cross-link `docs/quirks.md`), Future work, Examples. Update `docs/index.md` to link `create.md` in the operations / subcommands section. Update `README.md` operations / features list with the one-line create entry. Run `pre-commit run --all-files`. Touch only those three files. |
 | 11b | medium | sonnet | none | Extend `docs/quirks.md` with the create-subcommand quirks section after the existing `## measure subcommand quirks` block. Source the bullet content from the "docs/quirks.md extension" section of this plan: raw host-only path, vhd CHS rounding, qcow2 refcount_bits hardcode, qcow2 compat hardcode, zstd accept-ignore, vhdx default block_size, vhd-fixed footer auto-detection, backing-file path verbatim + resolution semantics, backing format inference, preallocation accept set, one known check failure (qcow2 1G-rb-64). Each bullet cross-references `docs/create.md`'s future-work and the phase-8b `KNOWN_WRITER_DIVERGENCES` constant where applicable. Run pre-commit. Touch only `docs/quirks.md`. |
-| 11c | low | sonnet | none | Update `ARCHITECTURE.md`'s Format Support subsection (line 409) with a "Creatable target formats" sub-bullet per the plan. Verify `AGENTS.md`'s `create:` line-68 bullet is still accurate after the ten-phase delivery (raw host-only path + preallocation + backing files); fix any drift and append a one-line `docs/create.md` pointer. Update `docs/plans/PLAN-convert-followups.md` line 75 to add `~~create~~` to the strike-through list (preserve measure's existing strike-through) and update the per-subcommand subsection (line 88) to a one-line shipped entry. Run pre-commit. Touch only `ARCHITECTURE.md`, `AGENTS.md`, and `docs/plans/PLAN-convert-followups.md`. |
+| 11c | low | sonnet | none | Update `ARCHITECTURE.md`'s Format Support subsection (line 409) with a "Creatable target formats" sub-bullet per the plan. Verify `AGENTS.md`'s `create:` line-68 bullet is still accurate after the ten-phase delivery (raw host-only path + preallocation + backing files); fix any drift and append a one-line `docs/create.md` pointer. Update [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) line 75 to add `~~create~~` to the strike-through list (preserve measure's existing strike-through) and update the per-subcommand subsection (line 88) to a one-line shipped entry. Run pre-commit. Touch only `ARCHITECTURE.md`, `AGENTS.md`, and [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md). |
 | 11d | medium | sonnet | none | Polish `CHANGELOG.md` Unreleased section: review the three create-related entries for accuracy after the ten-phase build-out (phase 5a vhdx-as-backing, phase 5b vmdk-from-vmdk parentCID, phase 5c ceiling check, phase 6 preallocation accept set, phase 8 detect-profiles bug, phase 9 send_create_result CallTable addition). Likely the only edit is acknowledging the latter in the test/fuzz bullet ("Phase 9 also added the missing `send_create_result` field to the fuzz crate's mock CallTable — a latent gap from phase 2 that surfaced when the create crate became a fuzz-target dependency"). Fill in `docs/plans/PLAN-create.md` Success criteria, Future work, and Bugs fixed during this work sections per the lists in this plan's "What the survey turned up" subsections. Update `docs/plans/index.md` line 24 to mark the row `Complete (phases 1-11)`. Run pre-commit. Touch only `CHANGELOG.md`, `docs/plans/PLAN-create.md`, and `docs/plans/index.md`. |
 
 Total: 4 commits.
@@ -557,7 +557,7 @@ Total: 4 commits.
   creatable targets.
 - `CHANGELOG.md` Unreleased has the three create entries
   factually accurate after the build-out.
-- `docs/plans/PLAN-convert-followups.md` strikes create
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes create
   from the deferred list.
 - `docs/plans/PLAN-create.md` retrospective fields are
   filled in.

@@ -32,7 +32,7 @@ out the master plan:
 8. `CHANGELOG.md` polish — consolidate the eight measure
    Unreleased entries into a coherent narrative that reads
    well at release time.
-9. `docs/plans/PLAN-convert-followups.md` — strike `measure`
+9. [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) — strike `measure`
    from the seven-subcommand deferred list (it shipped).
 10. `docs/plans/PLAN-measure.md` retrospective fields —
     capture future-work items discovered during execution.
@@ -243,7 +243,7 @@ Do **not** delete the original detailed entries from git
 history (this is a textual reorganisation in the Unreleased
 section only).
 
-### `PLAN-convert-followups.md` strike-through
+### [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strike-through
 
 Phase 1's Execution table lists seven subcommands deferred
 from the convert effort: `create / map / measure / resize /
@@ -346,7 +346,7 @@ state hyperlink set.
 |------|--------|-------|-----------|---------------------|
 | 10a | medium | sonnet | none | Create `docs/measure.md` per the "docs/measure.md (new file)" section above. ~150 lines, Markdown. Target structure: Overview, Synopsis, Target formats table, Output format, `-o` reference, Known divergences (cross-link `quirks.md`), Future work, Examples. Update `docs/index.md` to link `measure.md`. Update `README.md` operations / features list with the one-line measure entry. Run `pre-commit run --all-files`. Touch only those three files. |
 | 10b | medium | sonnet | none | Extend `docs/quirks.md` with the measure-subcommand section per the "docs/quirks.md extension" section above. Extend `docs/usage.md` with a `### measure` block under the existing operations listing, mirroring the structure of the existing `### convert` block. Run pre-commit. Touch only `docs/quirks.md` and `docs/usage.md`. |
-| 10c | low | sonnet | none | Update `ARCHITECTURE.md`'s Format Support section with the "Measurable target formats" line. Update `AGENTS.md`'s operations list to add measure with a one-sentence pointer. Update `docs/plans/PLAN-convert-followups.md` to strike measure from the seven-subcommand deferred list (replace with `~~measure~~ — shipped, see [PLAN-measure.md](/components/instar/plans/PLAN-measure/)` or similar; preserve the strike-through). Run pre-commit. Touch only those three files. |
+| 10c | low | sonnet | none | Update `ARCHITECTURE.md`'s Format Support section with the "Measurable target formats" line. Update `AGENTS.md`'s operations list to add measure with a one-sentence pointer. Update [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) to strike measure from the seven-subcommand deferred list (replace with `~~measure~~ — shipped, see [PLAN-measure.md](/components/instar/plans/PLAN-measure/)` or similar; preserve the strike-through). Run pre-commit. Touch only those three files. |
 | 10d | medium | sonnet | none | Polish `CHANGELOG.md` Unreleased section: consolidate the eight measure-related Added entries and three Changed entries into 3–4 grouped narrative bullets per the "CHANGELOG.md polish" section. Preserve the per-phase plan citations as hyperlinks at the end of each bullet. Fill in `docs/plans/PLAN-measure.md` Success criteria, Future work, and Bugs fixed during this work sections per the "PLAN-measure.md retrospective" section. Update `docs/plans/index.md` to mark the row as `Complete (phases 1-10)`. Run pre-commit. Touch only `CHANGELOG.md`, `docs/plans/PLAN-measure.md`, and `docs/plans/index.md`. |
 
 Total: 4 commits.
@@ -376,7 +376,7 @@ Total: 4 commits.
   measurable targets.
 - `CHANGELOG.md` Unreleased has 3–4 polished measure bullets,
   each with a plan-file hyperlink.
-- `docs/plans/PLAN-convert-followups.md` strikes measure
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes measure
   from the deferred list.
 - `docs/plans/PLAN-measure.md` retrospective fields are
   filled in (Success criteria, Future work, Bugs fixed).

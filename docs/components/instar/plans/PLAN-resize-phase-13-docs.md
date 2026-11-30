@@ -11,7 +11,7 @@ existing user-facing documentation (`docs/create.md`,
 the per-subcommand documentation pattern. Read every phase 1–12
 plan under `docs/plans/PLAN-resize-phase-*.md` to surface the
 Future-work items that accumulated and need to land in a
-consolidated section. Read `docs/plans/PLAN-convert-followups.md`
+consolidated section. Read [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)
 where `resize` is currently listed as deferred work.
 
 Where a question touches on external concepts (qemu-img
@@ -69,7 +69,7 @@ Concretely:
 8. **docs/format-coverage.md** — add a `resize` column (or
    row, depending on the existing layout) reflecting the
    per-format support matrix from phase 4–6 / 9.
-9. **docs/plans/PLAN-convert-followups.md** — strike
+9. **[`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)** — strike
    `resize` from the deferred-subcommands list at lines 75
    and 93–94 (in the same shape as the existing
    `~~create~~` / `~~measure~~` markings).
@@ -151,7 +151,7 @@ Concretely:
   column or a new row. Likely a row addition under each
   format heading, matching how create/measure entries are
   structured.
-- **`docs/plans/PLAN-convert-followups.md` lines 75 + 93**
+- **[`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) lines 75 + 93**
   list `resize` as a deferred subcommand. Strike with the
   `~~resize~~` markdown the existing entries already use
   for `~~create~~` and `~~measure~~`, with a pointer to
@@ -383,7 +383,7 @@ change.
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 13a | medium | sonnet | none | Write `docs/resize.md` per the §Algorithmic design skeleton. Add the `instar resize` entry to `## [Unreleased] ### Added` in `CHANGELOG.md` mirroring the existing `instar create` entry's shape (~50 lines). Add the `resize` bullet to `AGENTS.md`'s Operations list (after `create`). Add `operations/resize/` enumeration to `ARCHITECTURE.md` and a one-line `read_output_sector` note in the communication-protocol section. Update `README.md`'s subcommand list (line 30) and operations/ subdir mention (line 532) to include `resize`; add `docs/resize.md` to the pointer line. Commit. Acceptance: every doc reads correctly, no broken links, the CHANGELOG's phase-pointer list matches `docs/plans/PLAN-resize.md`'s execution table verbatim. |
-| 13b | small | sonnet | none | Cross-cutting updates: append a `## resize subcommand quirks` section to `docs/quirks.md` after the existing `## create subcommand quirks` section (covering the six items enumerated in §"What the survey turned up"). Add a resize entry to `docs/index.md`'s table of contents. Update `docs/format-coverage.md` to reflect resize support per format (decide row-vs-column after reading the file). Strike `resize` from `docs/plans/PLAN-convert-followups.md` at lines 75 + 93–94 using the existing `~~create~~`/`~~measure~~` markdown pattern and add a pointer to `PLAN-resize.md`. If `docs/testing.md` enumerates integration-test files, add `tests/test_resize.py`. Commit. Acceptance: no `docs/...md` link rot; the `~~resize~~` strikethrough is in the same shape as the existing `~~create~~`/`~~measure~~`. |
+| 13b | small | sonnet | none | Cross-cutting updates: append a `## resize subcommand quirks` section to `docs/quirks.md` after the existing `## create subcommand quirks` section (covering the six items enumerated in §"What the survey turned up"). Add a resize entry to `docs/index.md`'s table of contents. Update `docs/format-coverage.md` to reflect resize support per format (decide row-vs-column after reading the file). Strike `resize` from [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) at lines 75 + 93–94 using the existing `~~create~~`/`~~measure~~` markdown pattern and add a pointer to `PLAN-resize.md`. If `docs/testing.md` enumerates integration-test files, add `tests/test_resize.py`. Commit. Acceptance: no `docs/...md` link rot; the `~~resize~~` strikethrough is in the same shape as the existing `~~create~~`/`~~measure~~`. |
 | 13c | small | sonnet | none | Master-plan housekeeping. Insert a `## Future work` section in `docs/plans/PLAN-resize.md` between `## Open questions` and `## Execution`, consolidating the 13 items enumerated in §"What the survey turned up". Mark the phase 13 row in the execution table Complete with a one-line pointer to the new docs ("docs/resize.md + CHANGELOG + AGENTS/ARCH/README + quirks/index/format-coverage entries; convert-followups deferral struck"). Commit. Acceptance: every Future-work item carries its originating-phase pointer; the execution table shows all 13 rows Complete. |
 
 ## Out of scope for phase 13
@@ -413,7 +413,7 @@ change.
   resize in the same places they mention create / measure.
 - `docs/quirks.md` has a `## resize subcommand quirks`
   section.
-- `docs/plans/PLAN-convert-followups.md` shows
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) shows
   `~~resize~~` struck from the deferred-subcommands list,
   with a pointer to `PLAN-resize.md`.
 - `docs/plans/PLAN-resize.md` has an explicit
@@ -448,7 +448,7 @@ Read these files before starting any step:
 - `docs/index.md` (the table of contents).
 - `docs/format-coverage.md` (decide row-vs-column after
   reading).
-- `docs/plans/PLAN-convert-followups.md` lines 73–98 (the
+- [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) lines 73–98 (the
   strikethrough pattern).
 - `docs/plans/PLAN-resize.md` (the execution table at
   line 763 + every "Future work" mention to consolidate).

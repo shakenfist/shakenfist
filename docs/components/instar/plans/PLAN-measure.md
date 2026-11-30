@@ -31,7 +31,7 @@ explaining what changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img`
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img`
 subcommands deferred from the convert effort. `measure` is one of
 them. It is deliberately scheduled before the other six because:
 
@@ -638,7 +638,7 @@ preallocation handling). Update `docs/usage.md`,
 list), `ARCHITECTURE.md` (Format Support section gets a
 "Measurable target formats" line), `CHANGELOG.md`
 (under Unreleased / next version), and
-`PLAN-convert-followups.md` (mark measure as done,
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) (mark measure as done,
 removing it from the deferred list).
 
 Recommended effort: **low**. Recommended model: **sonnet**
@@ -737,7 +737,7 @@ The plan is complete when:
 * `docs/measure.md`, `docs/quirks.md`, `docs/usage.md`,
   `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, and
   `CHANGELOG.md` all updated.
-* `PLAN-convert-followups.md` strikes `measure` from the
+* [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `measure` from the
   deferred-subcommand list.
 
 ### Future work

@@ -3715,6 +3715,18 @@ header-id) prevent dedup from collapsing duplicate-output
 versions, so each version gets its own profile; the comparison logic excludes those random fields from the
 field-equivalence check.
 
+**`bench` has no baseline matrix, on purpose.** Its deterministic
+output — the header line, the optional flush line, the validation
+messages and the exit codes — depends only on the arguments, not on
+the qemu-img version. The one line that does vary carries a timing
+value, which is not comparable across versions, across hosts, or
+even between repeat runs on one host. A bench baseline would
+therefore record either nothing that moves or a number no comparison
+may use. `tests/test_bench.py` cross-validates the header line
+against the locally installed `qemu-img` instead, asserts the
+completion line's shape rather than its value, and registers the
+deliberate differences in `KNOWN_BENCH_DIVERGENCES`.
+
 ### Adding or refreshing one baseline
 
 `scripts/generate-baselines.py` in `instar-testdata` takes repeatable,

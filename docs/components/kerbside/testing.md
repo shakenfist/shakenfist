@@ -107,7 +107,7 @@ change.
 | `functional-tests.yml` (`docs_checks`) | pull_request, merge_group, never path-filtered | smoke |
 | `functional-tests.yml` (`ovirt_matrix`, `openstack_matrix`) | nightly (04:30 UTC), workflow_dispatch | nightly |
 | `proxmox-functional.yml` | nightly (05:30 UTC), workflow_dispatch, and pull_request path-filtered to the Proxmox path; see "The Proxmox end-to-end lane" below (advisory, never in the merge queue) | nightly |
-| `direct-qemu-functional.yml` | pull_request, merge_group, nightly | smoke |
+| `direct-qemu-functional.yml` | pull_request, merge_group, nightly (03:30 UTC), workflow_dispatch | smoke |
 | `sf-e2e-functional.yml` | pull_request, merge_group, nightly (02:30 UTC), workflow_dispatch | smoke |
 | `rust.yml` | push and pull_request, path-filtered to `rust/**` and the proto | neither (advisory) |
 | `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md` | neither (advisory) |
@@ -465,9 +465,12 @@ by it. A re-run therefore keeps its own
 queue branch's group.
 
 The sibling smoke workflows (`direct-qemu-functional.yml`,
-`sf-e2e-functional.yml`) still key on `github.ref` alone. They trigger
-on `merge_group` but skip their heavy jobs there, so a piled-up run
-costs seconds and no cloud capacity.
+`sf-e2e-functional.yml`) key on the event as well, for the same reason
+the cloud lanes do: both are dispatched by the periodic tier and both
+still carry a nightly cron on `develop`, so a ref-only key would let
+the two cancel one another, and a cancelled lane files no tracking
+issue. They trigger on `merge_group` but skip their heavy jobs there,
+so a piled-up run costs seconds and no cloud capacity.
 
 Fixing it here was not enough on its own, because sfcbr is shared. A
 merge group in this repository has failed to place its oVirt instance
@@ -976,9 +979,20 @@ Driver scripts live in `tools/sf-e2e/` (see
 `tools/sf-e2e/README.md`). It is a smoke-tier PR gate, and also runs
 nightly and on dispatch. Two things run it against develop: the 02:30
 cron, and the Shaken Fist conductor's periodic tier, which dispatches
-it on develop -- sf-e2e is the only lane here the conductor
-dispatches, which is why the other lanes' failure-issue jobs are
-cron-only. A failing run against develop files or updates the
+it on develop. The tier dispatches all four nightly lanes, and each
+one's failure-issue job fires on its cron and on a dispatch of
+develop, so the four guards are deliberately identical; a unit test
+holds them so.
+
+Which lanes the tier dispatches is decided in private-ci, by the
+target list in its `conductor/periodic.py`, and nothing here detects
+drift between the two. A lane missing from that list simply keeps its
+cron, and its `workflow_dispatch` clause does nothing; retiring a
+cron here while the lane is missing there is the case that costs
+something, because the lane then runs on nothing at all and the
+absence has no symptom. So a cron is retired here only once a
+dispatch of that workflow has been seen to arrive, and a change to
+either side is a change to both. A failing run against develop files or updates the
 "Nightly sf-e2e lane failing" tracking issue, because nothing else
 runs the lane against develop itself and a red entry in the Actions
 tab alerts nobody. A dispatch on any other ref is the interactive

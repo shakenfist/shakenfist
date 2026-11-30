@@ -132,7 +132,9 @@ What it leaves to you:
   whatever issues certificates for you.
 - **TLS for the API.** The example API unit listens on loopback in
   plain HTTP, and something has to put TLS in front of it before
-  anything off this host can use it. Step 9 gives the two ways.
+  anything off this host can use it. Step 9 gives the two ways, and
+  says what to set if you choose to serve the web interface over
+  plain HTTP anyway.
 - **The firewall.** [network-ports.md](/components/kerbside/network-ports/) lists
   every port Kerbside listens on and dials, and who needs to reach
   each.
@@ -366,6 +368,21 @@ start it as the `kerbside` user.
 
    Neither is tested in CI. Kerbside does not ship a reverse proxy
    configuration.
+
+   **If the browser will speak plain HTTP, set `api_cookie_secure =
+   false`.** The session cookies the web interface sets carry the
+   `Secure` attribute by default, and a browser will not return a
+   `Secure` cookie to an `http://` origin: the login succeeds, the
+   next request arrives unauthenticated, and the operator is handed
+   the login page again. The API log says so where the mismatch is
+   visible -- a cookie login which arrived over plain HTTP logs a
+   warning naming this setting -- but the browser shows nothing.
+   Either of the two options above means the browser speaks HTTPS, so
+   leave the default alone for both of them -- including the reverse
+   proxy, where Kerbside itself is handed plain HTTP on loopback and
+   cannot tell. Turn it off only when the browser's own address is
+   `http://`, which is also the case for an SSH port forward to the
+   loopback bind.
 
    Here the page differs from the role on purpose. The role binds
    the API to `0.0.0.0` in plain HTTP. These units are files people

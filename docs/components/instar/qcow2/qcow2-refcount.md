@@ -258,6 +258,24 @@ refuses read-write open until it is re-repaired, rather than presenting as
 clean while half-written. The leaks tier needs none of this — freeing an
 unreferenced cluster is a single monotonic refcount write.
 
+The leaks tier is not merely excused from the `corrupt` bit; it must not
+set it, on two independent grounds. The monotonic single write above
+means each free is already crash-safe on its own, so the bracket would
+buy no atomicity the tier does not have. And step 4 is sound only
+because the `all` tier's gate guarantees the
+image is clean by construction once steps 1-3 complete: `corruptions ==
+0` was a precondition of running at all, and every remaining issue was a
+refcount, leak or COPIED discrepancy that those steps have just
+corrected to the bitmap ground truth. The leaks tier has no such gate —
+it runs on images carrying unrelated corruptions it makes no claim to
+fix, the structural-overlap case below being exactly that — so it could
+not honestly clear the bit at the end. Bracketing it would therefore be
+a one-way door: an image that opened read-write before the repair would
+come out marked corrupt, which is a worse image than the leaky one it
+started from. Hardening the leaks tier by extending the `corrupt`-bit
+guard to it would regress it. The fsync ordering still applies there,
+for durability.
+
 ### Refuse rather than guess
 
 The lossy `all` tier declines its rebuild — reporting the result incomplete —

@@ -10,7 +10,8 @@ Investigation-only phase: no production code changes. Four
 questions are settled empirically and by code inventory, and the
 findings are recorded back into the master plan (a new
 "Findings: phase 1 semantics pin" section under Agent guidance,
-following the precedent of PLAN-bench.md's OQ4 findings section,
+following the precedent of [`PLAN-bench.md`](https://github.com/shakenfist/instar/blob/a2a1c5c387ed8e1a48d4c6720c72caf203ecebb6/docs/plans/PLAN-bench.md)'s OQ4 findings
+section,
 with live probe transcripts). Probe scripts live in the session
 scratchpad, not the tree — the findings write-up must therefore
 be self-contained (fixture recipes, exact commands, observed

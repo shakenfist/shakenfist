@@ -595,10 +595,11 @@ both are complete:
   `scan_allocation` out-of-bounds L2 entries, measure-calculator sum
   overflow, vhd/vhdx/vmdk `allocated_bytes` clamp, and a differential
   external-timeout misclassification).
-- [PLAN-bug-fixes.md](/components/instar/plans/PLAN-bug-fixes/) — 10 issues resolved to
-  3 root causes (Fixed-VHD `virtual_size` overflow in `plan_vhd`, an
-  unchecked VHDX resize sequence-number increment, and qcow2
-  `resize --shrink` sub-byte refcount corruption).
+- [PLAN-bug-fixes.md](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-bug-fixes.md)
+  (retired) — 10 issues resolved to 3 root causes (Fixed-VHD
+  `virtual_size` overflow in `plan_vhd`, an unchecked VHDX resize
+  sequence-number increment, and qcow2 `resize --shrink` sub-byte
+  refcount corruption).
 
 The one open defect at the time of writing is #483: `fuzz_rebase_planners`
 emits a write patch outside `total_file_size` (#485 and #492 are

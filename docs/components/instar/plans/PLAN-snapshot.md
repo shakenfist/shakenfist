@@ -31,7 +31,7 @@ changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img` subcommands
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img` subcommands
 deferred from the original convert effort. `create`, `measure`,
 `resize`, `rebase`, `commit`, and `map` have all shipped (see
 their respective master plans). **`snapshot` is the sole remaining
@@ -988,7 +988,7 @@ qemu-img.
 | 11. Integration tests (`tests/test_snapshot.py`): list matrix, create/delete/apply round-trips, error paths, qcow2-only enforcement, post-op `qemu-img check` clean. **Fixtures, profiles, and manifest tag `snapshots` are ready from phase 10.** JSON golden files for `--output=json` belong here (instar-side self-baseline; no qemu source of truth). 94 tests: 92 pass, 2 skip (qcow2-snapshots: no phase-10 baseline), 0 fail; suite wall time ~1s; JSON goldens in `tests/golden/snapshot-list/`. Test families: (a) list-matrix (b) JSON-goldens + vmstate structural + QMP-key schema (c) mutation round-trips (d) error paths + qcow2-only enforcement (e) empty-table. | PLAN-snapshot-phase-11-integration-tests.md | Complete |
 | 12. Coverage-guided fuzz harnesses: `fuzz_snapshot_parse`, `fuzz_snapshot_refcount` | PLAN-snapshot-phase-12-fuzz-coverage.md | Complete |
 | 13. Differential fuzzing extension: random `-c/-d/-a` chain vs qemu-img, structural `qemu-img info` comparison | PLAN-snapshot-phase-13-fuzz-differential.md | Complete |
-| 14. Documentation, CHANGELOG, follow-ups (`docs/snapshot.md`, quirks, usage, ARCHITECTURE, README, AGENTS, `PLAN-convert-followups.md` final strike-through) plus the four deferred dispositions, three of which were code: `find_snapshot` reworked to qemu's two-full-pass ID-then-name matcher (fixing a real `convert --snapshot` collision bug; dead `find_snapshot_streaming` removed), zero-`date_sec` now renders the epoch like qemu, dead `SnapshotPlan`/`SnapshotPatch` API removed (with the fuzz-target op-7 and corpus-seeder ripple), and the seven shell harnesses wired into CI via `make snapshot-harnesses` + a functional-tests job | PLAN-snapshot-phase-14-docs.md | Complete |
+| 14. Documentation, CHANGELOG, follow-ups (`docs/snapshot.md`, quirks, usage, ARCHITECTURE, README, AGENTS, [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) final strike-through) plus the four deferred dispositions, three of which were code: `find_snapshot` reworked to qemu's two-full-pass ID-then-name matcher (fixing a real `convert --snapshot` collision bug; dead `find_snapshot_streaming` removed), zero-`date_sec` now renders the epoch like qemu, dead `SnapshotPlan`/`SnapshotPatch` API removed (with the fuzz-target op-7 and corpus-seeder ripple), and the seven shell harnesses wired into CI via `make snapshot-harnesses` + a functional-tests job | PLAN-snapshot-phase-14-docs.md | Complete |
 
 ### Phase notes (effort and model)
 
@@ -1203,7 +1203,7 @@ phase 14 close-out in brackets):
   `CHANGELOG.md` all updated. [Met — phase 14; also
   `docs/index.md`, `docs/testing.md`, and
   `docs/qcow2/qcow2-snapshots.md`.]
-* `PLAN-convert-followups.md` strikes `snapshot` from the
+* [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `snapshot` from the
   deferred-subcommand list (it then has zero deferred
   subcommands left; phase 1 of that plan is complete
   pending only the `check --repair` phase 2 work). [Met —

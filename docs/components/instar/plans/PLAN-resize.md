@@ -31,7 +31,7 @@ changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img`
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img`
 subcommands deferred from the convert effort. `measure` shipped
 first (`PLAN-measure.md`); `create` shipped second
 (`PLAN-create.md`). `resize` is scheduled third — ahead of `map`,
@@ -884,7 +884,7 @@ reviewers can find every queued item in one place. Mirrored in
 | 10. Cross-version baselines in `instar-testdata` | [PLAN-resize-phase-10-baselines.md](/components/instar/plans/PLAN-resize-phase-10-baselines/) | Complete (3,280 baselines × 80 qemu-img versions; vmdk/vhd/vhdx record qemu's "format does not support resize" rejection — phase 11 falls back to internal consistency checks for those) |
 | 11. Integration tests (`tests/test_resize.py`) | [PLAN-resize-phase-11-integration-tests.md](/components/instar/plans/PLAN-resize-phase-11-integration-tests/) | Complete (114 tests: 83 pass + 31 documented skips; first run also surfaced two device-routing / CLI bugs fixed in b1d2dac) |
 | 12. Coverage-guided + differential fuzz harnesses | [PLAN-resize-phase-12-fuzz.md](/components/instar/plans/PLAN-resize-phase-12-fuzz/) | Complete (fuzz_resize_planners: 730k iter / 5 min clean, cov 469, ft 594; differential op_resize: 200 iter / seed 42 clean; CI wired into coverage-fuzz.yml at 17 targets) |
-| 13. Documentation, CHANGELOG, follow-ups | [PLAN-resize-phase-13-docs.md](/components/instar/plans/PLAN-resize-phase-13-docs/) | Complete (new docs/resize.md; CHANGELOG `[Unreleased]` entry; AGENTS/ARCHITECTURE/README mentions; docs/quirks.md `## resize subcommand quirks`; docs/index.md TOC; docs/format-coverage.md per-format table; docs/testing.md test-file enumeration; `~~resize~~` struck from PLAN-convert-followups.md; consolidated Future-work section below) |
+| 13. Documentation, CHANGELOG, follow-ups | [PLAN-resize-phase-13-docs.md](/components/instar/plans/PLAN-resize-phase-13-docs/) | Complete (new docs/resize.md; CHANGELOG `[Unreleased]` entry; AGENTS/ARCHITECTURE/README mentions; docs/quirks.md `## resize subcommand quirks`; docs/index.md TOC; docs/format-coverage.md per-format table; docs/testing.md test-file enumeration; `~~resize~~` struck from [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md); consolidated Future-work section below) |
 
 ### Phase notes (not yet detailed plans)
 
@@ -1082,7 +1082,7 @@ format, vhdx GUID divergence, json output shape). Update
 list), `ARCHITECTURE.md` (resize wiring + the new
 `read_output_sector` call-table primitive),
 `CHANGELOG.md` (under Unreleased / next version), and
-`PLAN-convert-followups.md` (mark resize as done, strike
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) (mark resize as done, strike
 it from the deferred list). Recommended effort: **low**.
 Recommended model: **sonnet** or **haiku**.
 
@@ -1186,7 +1186,7 @@ We will know this plan has been successfully implemented when:
 * `docs/resize.md`, `docs/quirks.md`, `docs/usage.md`,
   `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, and
   `CHANGELOG.md` all updated.
-* `PLAN-convert-followups.md` strikes `resize` from the
+* [`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) strikes `resize` from the
   deferred-subcommand list.
 
 ### Future work

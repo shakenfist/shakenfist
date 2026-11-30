@@ -263,7 +263,13 @@ twoGbMaxExtentFlat.
 ### vpc (VHD)
 
 Honoured:
-- `size`, `subformat` (dynamic|fixed)
+- `size`, at most 2040 GiB (`0xFF000000` sectors of 512 bytes), which
+  is qemu's own `VHD_MAX_SECTORS`: `qemu-img create -f vpc` accepts
+  exactly that size and refuses one sector more. The limit applies to
+  both subformats, and a larger size is refused in the guest with the
+  generic `create: virtual size out of range for format` rather than a
+  size-specific message of the kind vhdx gets below.
+- `subformat` (dynamic|fixed)
 - `backing_file`, `backing_fmt` (alternative to `-b` / `-F`) — a VHD
   child with a parent is a *differencing* disk (`disk_type=4` plus a
   populated parent locator entry in the dynamic header). The guest

@@ -31,7 +31,7 @@ changed and why.
 
 ## Situation
 
-`PLAN-convert-followups.md` enumerates seven `qemu-img`
+[`PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) enumerates seven `qemu-img`
 subcommands deferred from the convert effort. `measure`,
 `create`, and `resize` have shipped (see their respective master
 plans). `rebase` and `commit` are scheduled fourth — ahead of
@@ -353,7 +353,7 @@ Working assumption: **resize-style ordering, no rollback.**
   to diagnose. Document that mid-operation interruption leaves
   the overlay in a state that may need either re-running the
   command or running `qemu-img check -r` (we cannot offer
-  `instar check --repair` yet — see PLAN-convert-followups
+  `instar check --repair` yet — see [`PLAN-convert-followups`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)
   phase 2).
 
 ### 9. Concurrent access
@@ -721,7 +721,7 @@ because the following statements will be true:
   question 8.
 * `ARCHITECTURE.md`, `README.md`, `AGENTS.md`, and
   `CHANGELOG.md` have been updated as needed.
-* `docs/plans/PLAN-convert-followups.md` is updated to mark
+* [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) is updated to mark
   rebase and commit as shipped (matching the existing
   `~~create~~ / ~~measure~~ / ~~resize~~` pattern).
 
@@ -790,7 +790,7 @@ Items beyond the twelve phases above:
     pre-existing GD coverage is incomplete.
 - VHD differencing and VHDX differencing backing-chain
   support. Requires parent-locator parsing in the respective
-  format crates first. Track under PLAN-convert-followups
+  format crates first. Track under [`PLAN-convert-followups`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md)
   alongside the differencing-output work from PLAN-create's
   Future work.
 - LUKS-encrypted overlay / backing support for both
@@ -873,7 +873,7 @@ When this plan was created:
   `Not started`, and a placeholder phase list.
 * `docs/plans/order.yml` — added a line for
   `PLAN-rebase-commit.md` after `PLAN-resize.md`.
-* `docs/plans/PLAN-convert-followups.md` — updated the
+* [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) — updated the
   subcommand-reference and execution sections to mark
   `rebase` and `commit` as scheduled under this new plan
   (analogous to the existing `~~create~~ / ~~measure~~ /
@@ -883,7 +883,7 @@ When all phases of this plan are complete:
 
 * Update the status column in `docs/plans/index.md` to
   *Complete*.
-* Update `docs/plans/PLAN-convert-followups.md` to strike
+* Update [`docs/plans/PLAN-convert-followups.md`](https://github.com/shakenfist/instar/blob/8871b068fc3a997bf930c5f59509cdd5246aa8df/docs/plans/PLAN-convert-followups.md) to strike
   through `rebase` and `commit` matching the existing
   shipped-subcommand pattern.
 
