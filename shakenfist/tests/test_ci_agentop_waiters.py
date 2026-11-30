@@ -190,12 +190,18 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
         # file over-reaches: it covered two of the four suites which
         # call a waiter, and nothing said so.
         #
-        # An attribute access rather than a text match, which is the
-        # precedent the other derived test in this suite follows. A
-        # module which only mentions a waiter -- in a comment, a
-        # docstring or a "see also" -- would join a text-matched set and
-        # fail this test, and clearing that failure would mean three
-        # coordinated edits for a module which never calls one.
+        # An attribute access or a definition rather than a text match,
+        # which is the precedent the other derived test in this suite
+        # follows. A module which only mentions a waiter -- in a
+        # comment, a docstring or a "see also" -- would join a
+        # text-matched set and fail this test, and clearing that failure
+        # would mean three coordinated edits for a module which never
+        # calls one. A definition is matched as well as a call because a
+        # leaf-class copy of a waiter is exactly what this file exists
+        # to catch and test_no_other_class_in_base_defines_a_waiter only
+        # reads base.py; unlike a mention, a def carries no
+        # false-positive risk. A getattr() by name is not matched, which
+        # is accepted: nothing here does that.
         waiting = set()
         for (root, _, names) in os.walk(CI_SUITE):
             for name in names:
@@ -206,9 +212,24 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
                         path, os.path.join(CI_SUITE, 'base.py')):
                     continue
                 with open(path) as f:
-                    tree = ast.parse(f.read(), filename=path)
-                if not any(isinstance(node, ast.Attribute)
-                           and node.attr in WAITERS
+                    source = f.read()
+                try:
+                    tree = ast.parse(source, filename=path)
+                except SyntaxError:
+                    # The tree carries guest payloads as well as suite
+                    # modules -- smoke_ci_tests/files/fibonacci.py and
+                    # its sibling are uploaded into a guest and run by
+                    # the guest's interpreter, not imported here -- so
+                    # they are not required to parse under this one. A
+                    # file nothing here imports cannot call a waiter,
+                    # and crashing on it would fail this test in a file
+                    # which has nothing to do with waiters.
+                    continue
+                if not any((isinstance(node, ast.Attribute)
+                            and node.attr in WAITERS)
+                           or (isinstance(node, (ast.FunctionDef,
+                                                 ast.AsyncFunctionDef))
+                               and node.name in WAITERS)
                            for node in ast.walk(tree)):
                     continue
                 relative = os.path.relpath(path, os.path.dirname(CI_SUITE))
@@ -218,9 +239,10 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
         self.assertEqual(
             waiting,
             {suite_class.__module__ for suite_class in SUITE_CLASSES},
-            'a suite module calls one of the shared waiters and is not '
-            'in SUITE_CLASSES, so nothing checks that it resolves the '
-            'shared implementation rather than a leaf class copy')
+            'a suite module calls or defines one of the shared waiters '
+            'and is not in SUITE_CLASSES, so nothing checks that it '
+            'resolves the shared implementation rather than a leaf class '
+            'copy')
 
     def test_every_waiting_suite_resolves_the_shared_waiter(self):
         for suite_class in SUITE_CLASSES:

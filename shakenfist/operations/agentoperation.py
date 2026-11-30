@@ -635,14 +635,23 @@ class AgentOperation(BaseOperation):
             #
             # Taking the reason back unconditionally is safe because a
             # cascade which lost to *another cascade* never arrives
-            # here, so there is no winner's reason to erase. abort is in
-            # TERMINAL_STATES, so the guard above refuses the second
-            # cascade before it writes anything; and were that guard
-            # itself raced, _state_update() returns without raising when
-            # the state it is handed is the state already stored, which
-            # makes the second transition a silent no-op rather than
-            # this arm. Every state which does reach here carries a
-            # reason of its own that this field would contradict.
+            # here, so there is no winner's reason to erase. Two
+            # independent mechanisms keep it away, and they buy
+            # different things. abort is in TERMINAL_STATES, so the
+            # guard above refuses a second cascade which reads the
+            # first's state before it writes anything, and there the
+            # first cascade's reason survives untouched. Were that
+            # guard itself raced -- both cascades reading queued before
+            # either wrote -- the loser has already replaced the reason
+            # with its own by the time it gets here, and
+            # _state_update() returns without raising when the state it
+            # is handed is the state already stored, so this arm is not
+            # entered and that replacement stands. The field then names
+            # the second dependency rather than the first, which is
+            # harmless because both are real unmet edges; what neither
+            # ordering can produce is the NULL this clear would write.
+            # Every state which does reach here carries a reason of its
+            # own that this field would contradict.
             attrs.dependency_failure = None
             mariadb.update_agent_operation_attributes(
                 attrs, fields=['dependency_failure'])

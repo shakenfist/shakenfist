@@ -976,7 +976,8 @@ workflow is a better result than this phase expected.
    which agreed with the measurement in all ten cases; the helper's
    run produced no output at all, because its stdout is
    block-buffered, so this phase makes **no claim** about whether the
-   shipped 48-mutant set still passes after #5099.
+   shipped mutant set -- 48 entries when this was written, and growing
+   with each guard a review round adds -- still passes after #5099.
 
 4. **One premise this phase put in a brief was stale.** Step 6e was
    told that the nine open-coded ownership sites were out of scope as

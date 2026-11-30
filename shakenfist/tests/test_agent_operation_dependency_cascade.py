@@ -289,22 +289,27 @@ class AgentOperationDependencyCascadeTestCase(base.ShakenFistTestCase):
         self.assertIsNone(op.dependency_failure)
         self.assertIsNone(self._view(op)['dependency_failure'])
 
-    def test_a_second_cascade_keeps_the_first_cascades_reason(self):
+    def test_a_second_cascade_never_nulls_the_reason(self):
         # The interleaving an automated review proposed for the except
         # arm above: two cascades of one operation, the loser's
         # unconditional clear erasing the winner's reason and leaving an
         # operation in abort with dependency_failure NULL -- which the
         # published contract reads as "not aborted by a depends_on
         # edge", the misreading the field exists to prevent, in the
-        # other direction. It cannot happen, and this test is why rather
-        # than an argument that it is unlikely.
+        # other direction. It cannot happen, and these two tests are why
+        # rather than an argument that it is unlikely.
         #
-        # abort is in TERMINAL_STATES, so the terminal guard refuses the
-        # second cascade before it writes anything. The state machine is
-        # the backstop if that guard is itself raced, and it refuses by
-        # returning rather than raising when the state it is handed is
-        # the state already stored, so the except arm is unreachable
-        # from this interleaving by two independent mechanisms.
+        # The invariant the two mechanisms buy between them is that the
+        # field is never left NULL, which is narrower than "the first
+        # cascade's reason survives" and is the claim to make. This test
+        # covers the first mechanism, which is also the ordering that
+        # actually occurs: the second cascade reads the state the first
+        # one wrote, abort is in TERMINAL_STATES, and the terminal guard
+        # refuses it before it writes anything, so the first cascade's
+        # reason does survive here. The genuinely raced ordering, where
+        # the second cascade passed the guard before the first one
+        # wrote, is the test below -- and there the field ends up naming
+        # the second dependency rather than the first.
         first = self._edge()
         second = self._edge()
         op = self._make_agentop(
@@ -321,6 +326,76 @@ class AgentOperationDependencyCascadeTestCase(base.ShakenFistTestCase):
         self.assertIsNotNone(op.dependency_failure)
         self.assertEqual(first['op_uuid'], op.dependency_failure['op_uuid'])
         self.assertIsNotNone(self._view(op)['dependency_failure'])
+
+    def test_a_raced_second_cascade_replaces_the_reason_rather_than_clearing(
+            self):
+        # The second mechanism, which the test above credits and does not
+        # exercise: a cascade which passed the terminal guard while the
+        # operation still read queued, and finds it in abort by the time
+        # it assigns the state. _state_update() returns rather than
+        # raising when the state it is handed is the state already
+        # stored, so the except arm is never entered and the reason this
+        # cascade wrote stands.
+        #
+        # What that buys is only that the field is not NULL. It names the
+        # second dependency, not the first, which is harmless -- both are
+        # real unmet depends_on edges and the operation is correctly in
+        # abort -- but it is why the test above is named for the NULL and
+        # not for the winner's reason surviving.
+        first = self._edge()
+        second = self._edge()
+        op = self._make_agentop(
+            state=[AgentOperation.STATE_QUEUED],
+            depends_on=[first, second])
+
+        real_attributes = op._attributes
+
+        def abort_mid_cascade():
+            # The same shape as the expiry race above: the state moves
+            # after the guard has read it and before the transition is
+            # attempted, here to the state the transition is about to
+            # assign.
+            attrs = real_attributes()
+            if op.state.value != AgentOperation.STATE_ABORT:
+                op.state = AgentOperation.STATE_ABORT
+            return attrs
+
+        with mock.patch.object(op, '_attributes',
+                               side_effect=abort_mid_cascade):
+            # True, because no exception was raised: the state machine
+            # absorbed the no-op transition rather than refusing it.
+            self.assertTrue(
+                op.cascade_abort_for_dependency(second, 'missing'))
+
+        self.assertEqual(AgentOperation.STATE_ABORT, op.state.value)
+        self.assertIsNotNone(op.dependency_failure)
+        self.assertEqual(second['op_uuid'], op.dependency_failure['op_uuid'])
+        self.assertIsNotNone(self._view(op)['dependency_failure'])
+
+    def test_delete_removes_the_results_before_it_assigns_the_state(self):
+        # Three published claims rest on this ordering, and an ordering
+        # read rather than exercised cannot be told from an accident.
+        # The reason-before-state comment above cites it to argue there
+        # is no later moment at which a cascade's reason could be filled
+        # in; _dependency_outcome() in the sidechannel cites it to argue
+        # that an operation which executed has an attributes row until
+        # it is deleted; and the API reference cites it for the second
+        # route to the `missing` sentinel, which an owner's delete can
+        # reach precisely because the results go before the state does.
+        op = self._make_agentop(state=[AgentOperation.STATE_QUEUED])
+        seen = []
+        real_delete = mariadb.delete_agent_operation_attributes
+
+        def record(*args, **kwargs):
+            seen.append(op.state.value)
+            return real_delete(*args, **kwargs)
+
+        with mock.patch.object(mariadb, 'delete_agent_operation_attributes',
+                               side_effect=record):
+            op.delete()
+
+        self.assertEqual([AgentOperation.STATE_QUEUED], seen)
+        self.assertEqual(dbo.STATE_DELETED, op.state.value)
 
     def test_an_aborted_operation_may_be_deleted_but_not_errored(self):
         dep = self._edge()

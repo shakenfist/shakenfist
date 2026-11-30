@@ -2224,6 +2224,21 @@ class Monitor(daemon.Daemon):
         dependent to the whole wait budget and then named the node's
         database connectivity as the reason.
 
+        The recreate escape hatch leaves one case this does not catch,
+        and the case is accepted rather than guarded. A concurrent
+        reader calling _attributes() after delete() dropped the row
+        puts an empty one back, so a walk holding a terminal state
+        cached before that delete reads results={} and answers
+        OUTCOME_SUCCEEDED where a read one moment earlier would have
+        answered OUTCOME_MISSING. An empty results set is a success by
+        the same rule the next paragraph gives a file transfer: this
+        code cannot tell a results set emptied by a recreate from one
+        an operation legitimately recorded nothing in, and
+        test_an_operation_with_no_results_satisfies_require_success
+        pins the lax reading deliberately. Guarding it would mean
+        teaching this read the difference, which is a schema question
+        and not a wording one.
+
         Only an execute command reports an exit code. A file transfer
         records a stat and a blob instead, and an operation which
         reached complete has done what those asked for, so a result

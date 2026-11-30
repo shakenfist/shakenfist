@@ -50,6 +50,7 @@ MARIADB = 'shakenfist/mariadb.py'
 MAIN = 'shakenfist/daemons/database/main.py'
 AGENTOP = 'shakenfist/operations/agentoperation.py'
 SIDECHANNEL = 'shakenfist/daemons/sidechannel/main.py'
+BASEOBJECT = 'shakenfist/baseobject.py'
 
 # (label, file, old, new, test selector, phrase the failure must name)
 #
@@ -57,7 +58,7 @@ SIDECHANNEL = 'shakenfist/daemons/sidechannel/main.py'
 # earlier audit of tools/mutate-nested-sweep.sh found its mutation set
 # covered the original change but not the guards a review round added --
 # which is the gap that makes a growing script worth anything.
-FILES = (DEP, BASE, MARIADB, MAIN, AGENTOP, SIDECHANNEL)
+FILES = (DEP, BASE, MARIADB, MAIN, AGENTOP, SIDECHANNEL, BASEOBJECT)
 
 MUTANTS = [
     ('finiteness guard', DEP,
@@ -116,13 +117,24 @@ MUTANTS = [
     # finished operation publishing a dependency_failure that is not
     # true of it. The expired case is the reachable one, since deadline
     # enforcement moves an operation out of band.
+    # Removing the guard entirely is observable only through the second
+    # cascade, which is not where this entry started. The expired race
+    # it used to name cannot see it: without the guard that cascade
+    # writes the reason, raises InvalidStateException on the
+    # expired-to-abort transition, and the except arm takes the reason
+    # back, so the end state is identical and
+    # test_a_cascade_of_an_expired_operation_writes_nothing passes on
+    # the mutant. The guard is load bearing only where no exception is
+    # raised and the except arm therefore cannot stand in for it, which
+    # is the abort-to-abort transition a second cascade attempts. This
+    # entry was reported LIVE for naming the test the backstop rescues.
     ('cascade terminal guard', AGENTOP,
      "        if self.state.value in self.TERMINAL_STATES:\n"
      "            add_event_multi(",
      "        if False:\n"
      "            add_event_multi(",
      r'test_agent_operation_dependency_cascade',
-     'cascade_of_an_expired_operation_writes_nothing'),
+     'test_a_second_cascade_never_nulls_the_reason'),
     ('TypeError phrasing', BASE,
      "    if isinstance(error, TypeError):\n        return 'not an object'",
      "    if False:\n        return 'not an object'",
@@ -476,7 +488,38 @@ MUTANTS = [
      "        if self.state.value == dbo.STATE_DELETED:\n"
      "            add_event_multi(",
      r'test_agent_operation_dependency_cascade',
-     'test_a_second_cascade_keeps_the_first_cascades_reason'),
+     'test_a_second_cascade_never_nulls_the_reason'),
+    # The second of the two mechanisms, and the only entry outside this
+    # feature's own files: a cascade which passed the terminal guard
+    # while the operation still read queued relies on the state machine
+    # absorbing an abort-to-abort transition instead of refusing it.
+    # Without that, the loser lands in the except arm and clears the
+    # reason, which is the NULL a review round proposed and the
+    # unconditional clear's safety argument denies. baseobject.py is
+    # mutated here rather than left to the plan's own files because the
+    # argument rests on it.
+    # delete() drops the attributes row before it assigns the deleted
+    # state, which is what the reason-before-state comment, the
+    # sidechannel's outcome docstring and the API reference's second
+    # route to the missing sentinel all rest on. Assigning the state
+    # first makes all three false at once.
+    ('delete assigns the state before dropping the results', AGENTOP,
+     "        mariadb.delete_agent_operation_attributes(_uuid)\n"
+     "        mariadb.delete_agent_operation(_uuid)",
+     "        self.state = self.STATE_DELETED\n"
+     "        mariadb.delete_agent_operation_attributes(_uuid)\n"
+     "        mariadb.delete_agent_operation(_uuid)",
+     r'test_agent_operation_dependency_cascade',
+     'test_delete_removes_the_results_before_it_assigns_the_state'),
+    ('same state transition raises instead of returning', BASEOBJECT,
+     "        orig = self._state_read(state_attribute_name=state_attribute_name)\n"
+     "        if orig.value == new_value:\n"
+     "            return",
+     "        orig = self._state_read(state_attribute_name=state_attribute_name)\n"
+     "        if False:\n"
+     "            return",
+     r'test_agent_operation_dependency_cascade',
+     'test_a_raced_second_cascade_replaces_the_reason_rather_than_clearing'),
 ]
 
 
@@ -489,12 +532,42 @@ TIMEOUT_EXIT = 124
 RUN_TIMEOUT = '600'
 
 
-def run(selector):
+def stestr(*args):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     return subprocess.run(
-        ['timeout', RUN_TIMEOUT, '.tox/shared/bin/python', '-m', 'stestr',
-         'run', '--no-subunit-trace', selector],
+        ['timeout', RUN_TIMEOUT, '.tox/shared/bin/python', '-m', 'stestr']
+        + list(args),
         cwd=WT, env=env, capture_output=True, text=True)
+
+
+def run(selector):
+    return stestr('run', '--no-subunit-trace', selector)
+
+
+def failing(out):
+    """The ids of the tests which failed in the run which produced out.
+
+    `stestr run --no-subunit-trace` does not reliably print the failing
+    test's name: it did for the cascade suite and did not for the
+    external API parameter suite, whose whole output was the summary
+    and a hundred lines of JWT key-length warnings. Three mutants were
+    therefore reported LIVE while the test each one names really had
+    failed, which is the verdict column claiming less than the run
+    established -- the same defect as crediting a timed-out mutant,
+    in the other direction. So the failing ids are asked for rather
+    than scraped.
+
+    `stestr failing` reads the last run from the repository, which is
+    only this mutant's run if this mutant's run got as far as recording
+    one. That is what stestr's own `(id=` summary says it did, so a run
+    which did not print one is not asked about: the alternative is
+    reading the previous mutant's failures and crediting this one with
+    them.
+    """
+    if '(id=' not in out:
+        return ''
+    result = stestr('failing', '--list')
+    return result.stdout + result.stderr
 
 
 def pristine(path):
@@ -538,17 +611,23 @@ def main():
             timed_out = result.returncode == TIMEOUT_EXIT
 
             # A timed-out mutant counts as killed by project
-            # convention, but its selector never got to print anything,
-            # so the phrase assertion was waived rather than satisfied.
-            # The column says so: crediting the named test with a
-            # failure it never reported would make the verdict line
-            # claim more than the run established.
-            phrase_seen = phrase in out
+            # convention, but a mutant which hangs usually prints
+            # nothing before timeout(1) kills it, so the phrase
+            # assertion was waived rather than satisfied. The column
+            # says so: crediting the named test with a failure it never
+            # reported would make the verdict line claim more than the
+            # run established. Only a genuinely silent timeout is
+            # waived, because stestr's output is captured as it goes --
+            # a named test which failed and printed before the kill did
+            # report, and replacing that with 'waived' would understate
+            # the run in the other direction.
+            phrase_seen = phrase in out or phrase in failing(out)
             named = phrase_seen or timed_out
             print('%-5s %-20s rc=%-3s names-%s=%s%s'
                   % ('KILL' if killed and named else 'LIVE',
                      label, result.returncode, phrase[:34],
-                     'waived' if timed_out else phrase_seen,
+                     'waived' if timed_out and not phrase_seen
+                     else phrase_seen,
                      ' (timed out)' if timed_out else ''), flush=True)
             if not (killed and named):
                 failures.append(label)

@@ -1098,9 +1098,13 @@ the dependent's deadline under `CLEANER_DELAY`, so it cannot still be queued
 when the dependency is swept.
 
 An edge which asked for `require_success` can reach `missing` by a second route,
-because it reads the dependency's results after its state: a dependency swept
-between those two reads is absent by the time its exit codes are wanted, and
-the dependent is aborted with the same `missing` sentinel rather than held.
+because it reads the dependency's results after its state: a dependency deleted
+between those two reads -- by its owner or by the sweep -- is absent by the time
+its exit codes are wanted, and the dependent is aborted with the same `missing`
+sentinel rather than held. An owner's delete reaches this route where it cannot
+reach the one above, because `delete` removes the results before it sets the
+`deleted` state: a dependency deleted before the state read reads as `deleted`,
+and one deleted between the two reads reads as `missing`.
 
 ### agentdependency
 
