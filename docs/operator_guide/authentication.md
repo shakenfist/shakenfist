@@ -295,7 +295,7 @@ Three fields are mandatory, and three more are optional:
 |-------|----------|-------|
 | `name` | Yes | How rules refer to this issuer. Treat it as durable. Up to 255 characters |
 | `issuer_url` | Yes | Compared to a token's `iss` claim **exactly**: no normalisation, no trailing-slash tolerance. Must be `https`. Up to 1024 characters |
-| `audience` | Yes | Tokens must be minted for this. Usually your cluster's API URL. Up to 1024 characters |
+| `audience` | Yes | What a **workload's** token must be minted for; usually your cluster's API URL. A human login verifies `client_id` against the same claim and never reads this, so an issuer used only for login still has to carry an `audience` nothing reads -- see [human login mints credentials](#human-login-mints-credentials). Up to 1024 characters |
 | `jwks_uri` | No | Where the signing keys are published. Always taken from here, never from the token. Must be `https`. Up to 1024 characters. Left out, it is [discovered](#discovery) from the provider |
 | `client_id` | No | The OAuth client identifier you registered at the provider for human login. Up to 255 characters. A workload exchange never reads it |
 | `oidc_scopes` | No | The OpenID Connect scopes to request at human login, as one space separated string such as `openid profile`. Up to 255 characters. What a provider needs here differs; the worked examples below show two. A workload exchange never reads it |
@@ -1157,21 +1157,35 @@ the other provider, reached from the other direction.
 
 ### Abuse resistance
 
-`/auth/federated` is unauthenticated by nature, so it carries its own
-protections.
+`/auth/federated` and both `/auth/login` methods are unauthenticated
+by nature, so they carry their own protections, and they share the two
+tables these protections use.
 
-**Replay.** An identity token is single-use per rule. The same token
-may still be exchanged through a *different* rule, so a workflow can
-reach two namespaces with one identity. Seen pairs live in the
-`federation_replay` table until the token they describe expires, and
-are reaped by the cluster daemon.
+**Replay.** An identity token is single-use per *thing it was spent
+on*: a mapping rule for a workload exchange, the trusted issuer for a
+human login.
+
+So a workflow may exchange one identity token through a *different*
+rule and reach a second namespace, which is the pattern the grain
+exists for. A human login is that same pattern performed in one
+request, so it claims the token once against the issuer and cannot be
+retried rule by rule. That is deliberate: minting is not
+transactional, so a login that failed part way would otherwise come
+back with whichever credentials the first attempt had not already
+taken, and nothing in the answer would say the set was short. One
+claim makes the retry a clean refusal instead.
+
+Seen pairs live in the `federation_replay` table until the token they
+describe expires, and are reaped by the cluster daemon.
 
 **Rate limiting.** Attempts are counted per source address per minute
 in the database, so the limit is cluster-wide rather than per API
-worker. Note that behind a reverse proxy which does not rewrite the
-source address, every request appears to come from the proxy and the
-limit becomes a single global one -- size it accordingly, or disable
-it and rate limit at the proxy instead.
+worker. The exchange, `GET /auth/login` and `POST /auth/login` each
+count against their own budget, all three sized by
+`FEDERATION_RATE_LIMIT_PER_MINUTE`. Note that behind a reverse proxy
+which does not rewrite the source address, every request appears to
+come from the proxy and the limit becomes a single global one -- size
+it accordingly, or disable it and rate limit at the proxy instead.
 
 Every attempt is counted, including ones refused for naming an issuer
 this cluster does not trust. Only the checks that read nothing but the
@@ -1182,7 +1196,8 @@ is worth knowing when a CI fleet sharing one NAT address starts
 seeing 429s.
 
 Both checks fail closed: if the database cannot be reached the
-exchange answers 503 rather than assuming the request is fine.
+exchange or login answers 503 rather than assuming the request is
+fine.
 
 ### Settings
 

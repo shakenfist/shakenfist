@@ -385,9 +385,12 @@ decision -- so every call below requires the `system` namespace.
 
 An issuer records a `name` used to refer to it, the `issuer_url` that
 must match a token's `iss` claim exactly, the `jwks_uri` its signing keys
-are published at, and the `audience` its tokens must be minted for. The
-`jwks_uri` always comes from this record and never from the token,
-because a token naming its own key source is a token vouching for itself.
+are published at, and the `audience` a *workload's* tokens must be minted
+for. A human login checks `client_id` against the same `aud` claim and
+never reads `audience`, so an issuer used only for login still has to
+carry one. The `jwks_uri` always comes from this record and never from
+the token, because a token naming its own key source is a token vouching
+for itself.
 
 It may also record what is needed for human login: a `client_id` and
 `oidc_scopes` (a single space separated string) which an administrator
