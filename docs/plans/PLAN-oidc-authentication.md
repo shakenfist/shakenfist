@@ -1445,8 +1445,8 @@ not land anywhere else.
 | 6. Serving namespace key metadata (#3672) | shakenfist, client-python | [PLAN-oidc-authentication-phase-06-key-metadata.md](PLAN-oidc-authentication-phase-06-key-metadata.md) | Complete | shakenfist `e37a8f8931` (#4975), `683b591c6b` (#4979); client-python `1bd5d3c` (#454). The second shakenfist pull request carries review rounds two and three, which arrived while the first was already in the merge queue |
 | 7. Interactive CLI flows, the credential set and the token cache | client-python | [PLAN-oidc-authentication-phase-07-client-flows.md](https://github.com/shakenfist/client-python/blob/9fa1ff244970fed548dfefe5142a7a516f48abc3/docs/plans/PLAN-oidc-authentication-phase-07-client-flows.md) (in shakenfist/client-python) | Complete | client-python `9fa1ff2449` (#456) |
 | 8. Worked operator examples for Keycloak and Authentik | shakenfist | [PLAN-oidc-authentication-phase-08-worked-examples.md](PLAN-oidc-authentication-phase-08-worked-examples.md) | Complete | `25c09b60ae` (#5028) |
-| 9. Functional coverage against a real provider | shakenfist, actions | [PLAN-oidc-authentication-phase-09-functional-idp.md](PLAN-oidc-authentication-phase-09-functional-idp.md) | Proposed | — |
-| 10. Push audit | shakenfist | PLAN-oidc-authentication-phase-10-push-audit.md | Not started | — |
+| 9. Functional coverage against a real provider | shakenfist, actions | [PLAN-oidc-authentication-phase-09-functional-idp.md](PLAN-oidc-authentication-phase-09-functional-idp.md) | Complete | shakenfist `d8af94878a` (#5103), `d483e3bce8` (#5118); actions `e7778e2aa7` (#271). The second shakenfist pull request installs the Docker client the provider script needs, which the lane's first real run found missing -- it is phase 9's own code and so is in phase 10's audit baseline. Run `46299313262`, dispatched during phase 10, is the first to reach the provider step: it proves that fix and settles four of the six criteria a dispatch had to settle, leaving the in-CI fail-versus-skip demonstration and the audience contract, which needs #5152 |
+| 10. Push audit | shakenfist | [PLAN-oidc-authentication-phase-10-push-audit.md](PLAN-oidc-authentication-phase-10-push-audit.md) | Complete | — |
 
 The `Merged` column records what put each phase on `develop`:
 the merge commit of its pull request, or an explicit
@@ -1735,12 +1735,75 @@ So the human login path gains its first real-provider
 coverage here and still has no merge-gating functional test,
 which phase 10 should record.
 
-**Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over the
-accumulated diff of every phase in this plan against
-`develop`, not the last phase's diff alone. Findings land as
-their own pull request, and the plan is not complete until
-each is resolved or declined in writing here. If the audit
-finds nothing, that is recorded in one sentence.
+**Phase 10 — push audit.** Runs `PUSH-AUDIT.md` over every
+phase of this plan that landed. This section used to ask for
+"the accumulated diff of every phase in this plan against
+`develop`", which is superseded: `PUSH-AUDIT.md` gained a
+*What `$RANGE` means* section on 2026-09-13 (`f445a9d31e`)
+which rules that union out in terms, because by the time
+this phase runs every phase has merged, `develop...HEAD` is
+empty, and no single range is the union of eleven merges.
+The range comes from the Execution table's `Merged` column
+instead, one pass per recorded merge, findings pooled.
+Phase 10's own plan carries the resulting baseline as its
+D1, and its D2 decides the question this table makes
+unavoidable: phases 1 and 2 are `Superseded` rows pointing
+at `auth-federation`'s phase 3 merges, and that plan was
+retired without ever having a push-audit row, so nothing
+has audited the verification half of the relying party and
+nothing else ever will. Findings land as their own pull
+request, and the plan is not complete until each is
+resolved or declined in writing here. If the audit finds
+nothing, that is recorded in one sentence.
+
+### Audit of phases 0 to 9
+
+The audit read fourteen ranges from the `Merged` column -- eleven here,
+two in `client-python`, one in `shakenfist/actions` -- one pass per
+merge, pooled, per `PUSH-AUDIT.md`'s *What `$RANGE` means*. Wave 1 was
+clean at `689d1f6d01`. Fifty-nine findings: five blocking, one medium,
+the rest advisory. Nothing is fixed in the audit's own pull request; a
+follow-up fixes the findings, records the audit's merge commit and marks
+this plan `Complete`.
+
+Phase 10's D2 decided to include phases 1 and 2's three
+`auth-federation` ranges, because that plan was retired without a
+push-audit row and nothing else would ever read the verification half.
+That decision returned the phase's worst finding (#5141): the JWKS fetch
+on both anonymous routes has no cap on the response body and no deadline
+over the transfer, while the administrator-only discovery fetch has
+both -- and the hazard was already written down in the configuration
+descriptions, including the reasoning that the anonymous path is the
+one that matters.
+
+The cross-phase lens found what no per-phase review could. The replay
+grain is documented per-rule on four operator pages where the code keys
+a login on the issuer (#5143), and `ARCHITECTURE.md` names a column
+`rule_uuid` that holds an issuer uuid for a login. Issuer field lengths
+are documented as 255 and held at 1024 (#5144), found twice
+independently, and stale because the widening landed in a merge the
+audit's own D3 declined. Human login is announced in no release note at
+all (#5150). And nothing reports that the weekly provider step has never
+run (#5145). That gap is why this plan's coverage could not be verified
+from outside -- and the dispatch sent while the audit ran then reached
+the provider for the first time, passing seven of eight login tests
+against a real Keycloak and failing the eighth in its own setup (#5152),
+so the audience contract this plan spent five phases getting right is
+still verified by reading rather than by running.
+
+Two of this plan's own conclusions were overturned, both in its favour.
+Phase 4's finding that an operator following the guide would configure
+logins that can never succeed is **superseded** -- the guide now states
+the `client_id` contract in five places, one of them saying plainly that
+the fix is to correct `client_id` rather than to change `audience`. And
+phase 8's group-claim finding, that the binding its walkthroughs exist
+to teach could never fire, was fixed inside phase 8's own merge, so both
+walkthroughs now work end to end against the tip.
+
+The audit also corrected two claims this plan had made: the discovery
+endpoint is admin-gated and keyed by issuer name, not anonymous and
+uuid-keyed, and the group-claim premise above.
+
 
 ## Agent guidance
 
