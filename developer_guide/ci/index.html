@@ -15767,6 +15767,36 @@ tests planned in
 <a href="../../plans/PLAN-ci-cloud-sizing/">PLAN-ci-cloud-sizing</a> are expected to
 need the marker too, to assert that a genuinely full cluster refuses
 rather than have the refusal waited away.</p>
+<h2 id="request-bodies-in-the-functional-suite">Request bodies in the functional suite<a class="headerlink" href="#request-bodies-in-the-functional-suite" title="Permanent link">&para;</a></h2>
+<p>Request validation refuses an undeclared body key outright --
+<code>&lt;name&gt;: not declared by this endpoint</code>, 400, before the handler runs -- so
+a functional test which sends one never reaches its own assertions. The
+test looks correct, fails in setup, and what it was written to prove stays
+unproven.</p>
+<p><code>shakenfist/tests/test_ci_request_bodies.py</code> compares the suite's request
+bodies against the declarations on every pull request. It parses the suite
+with <code>ast</code> rather than importing it, reduces each request's URL to literal
+text with a wildcard for everything it cannot read, matches that against
+<code>app.py</code>'s mounts, and checks the body's keys against what that endpoint
+declares in any location -- which is what the validator does, so a query
+parameter sent in the body is not a finding. It reads a body given as a
+dict literal, spread through <code>**</code>, or returned by a helper which does
+nothing else; a body assembled by mutation is not readable and is not
+checked, and a URL it cannot place to exactly one route is not checked
+either, which is how the identity provider's own endpoints and Loki's stay
+out of it without being named.</p>
+<p>A test whose subject <em>is</em> the refusal says so with an
+<code># undeclared-body: &lt;reason&gt;</code> comment immediately above the call, with the
+same shape and the same empty-reason rule as <code># raw-create:</code>. There is one
+such site: <code>cluster_ci_tests/test_api_validation.py</code>, which asserts the
+refusal is what the API answers.</p>
+<p>This exists because of issue 5152. <code>test_oidc_login.py</code> built one issuer
+body and sent it to <code>POST /auth/issuers</code>, which takes the issuer's name in
+the body, and to <code>PUT /auth/issuers/&lt;issuer_name&gt;</code>, which takes it in the
+path and so does not declare it. Every repoint was refused, and the only
+test that checks a human login is verified against <code>client_id</code> rather than
+against the cluster's API URL failed in its setup. On a weekly lane that
+is a week of silence, which is why the check runs here rather than there.</p>
 <h2 id="hard-power-events-in-the-functional-suite">Hard power events in the functional suite<a class="headerlink" href="#hard-power-events-in-the-functional-suite" title="Permanent link">&para;</a></h2>
 <p>A hard reboot (<code>reset()</code>) and a power off (<code>destroy()</code>) are both a pulled
 plug from the guest's point of view, and Linux holds dirty pages for about
