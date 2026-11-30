@@ -1917,13 +1917,14 @@ step further on.
 
 #### Federation Abuse Resistance Tables
 
-Two tables in the federated exchange path hold no objects at all. They
-exist to make an unauthenticated endpoint safe to expose, so they are
-plain tables with no UUID, no state and no attribute row:
+Two tables in the federated exchange and human login paths hold no
+objects at all. They exist to make unauthenticated endpoints safe to
+expose, so they are plain tables with no UUID, no state and no
+attribute row:
 
 | Table | Purpose | Fields |
 |-------|---------|--------|
-| `federation_replay` | One row per identity token exchanged through one rule, so a token cannot be exchanged twice | token_id + rule_uuid (composite PK), expires_at (indexed) |
+| `federation_replay` | One row per identity token and the thing it was spent on -- a mapping rule for an exchange, a trusted issuer for a human login -- so neither can be claimed twice | token_id + rule_uuid (composite PK, holding whichever of the two applies), expires_at (indexed) |
 | `federation_rate_limits` | Attempts per source address per minute | source + window_start (composite PK), attempts, window_start (indexed) |
 
 Both grow with traffic rather than with the size of the cluster, and

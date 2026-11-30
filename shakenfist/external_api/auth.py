@@ -1120,8 +1120,14 @@ def _validate_issuer_arguments(issuer_url, jwks_uri, audience,
 
     issuer_url and audience are required and there is no sensible
     default for either: an issuer missing its audience would accept
-    tokens minted for someone else. issuer_url must be https, and so
-    must jwks_uri whether it is supplied or discovered.
+    workload tokens minted for someone else. That reasoning is about
+    the exchange alone -- a human login verifies client_id against the
+    aud claim and never reads audience -- so a login-only issuer must
+    still supply an audience nothing will read. That is the price of
+    one unconditionally required field rather than two whose
+    requiredness depends on which flows the operator intends.
+    issuer_url must be https, and so must jwks_uri whether it is
+    supplied or discovered.
 
     jwks_uri is optional, because an issuer which publishes a discovery
     document says where its keys are in it, and making an operator find
@@ -1463,7 +1469,10 @@ class AuthIssuersEndpoint(api_base.Resource):
              'Optional: discovery fills it in from the issuer\'s published '
              'configuration when it is not supplied.', False),
             ('audience', 'body', 'string',
-             'The value expected in a token\'s aud claim.', True),
+             'The value a workload\'s token must carry in its aud claim. A '
+             'human login checks client_id against that claim instead, so an '
+             'issuer used only for login still needs an audience nothing '
+             'reads.', True),
             ('client_id', 'body', 'string',
              'The OAuth client identifier registered at this issuer for '
              'human login. Only needed for human login.', False),
@@ -1582,7 +1591,10 @@ class AuthIssuerEndpoint(api_base.Resource):
              'Optional: discovery fills it in from the issuer\'s published '
              'configuration when it is not supplied.', False),
             ('audience', 'body', 'string',
-             'The value expected in a token\'s aud claim.', True),
+             'The value a workload\'s token must carry in its aud claim. A '
+             'human login checks client_id against that claim instead, so an '
+             'issuer used only for login still needs an audience nothing '
+             'reads.', True),
             ('client_id', 'body', 'string',
              'The OAuth client identifier registered at this issuer for '
              'human login. Only needed for human login. Omitted or null '
