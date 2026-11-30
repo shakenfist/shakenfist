@@ -47,10 +47,15 @@ The workflow-safety rules, where there is a `release.yml`:
   checkout downloads into `${{ runner.temp }}`. Such a job inherits
   whatever the previous job left on that runner, and
   `download-artifact` adds to a directory rather than replacing it. A
-  checkout earns the exemption only when it cleans, so `clean: false`
-  does not count. `packages-dir` is not judged: the PyPI publish runs
-  in a container that sees only the workspace, so that input must be
-  relative.
+  checkout earns the exemption only when it cleans the workspace the
+  download lands in, so neither `clean: false` nor a `path:`-scoped
+  checkout counts: checkout runs its clean inside the directory it
+  checks out into, so a `path: src` checkout leaves everything around
+  `src/` as the previous job left it. A job which has to check out
+  into a subdirectory downloads into `${{ runner.temp }}` like any
+  other uncleaned job. `packages-dir` is not judged: the PyPI publish
+  runs in a container that sees only the workspace, so that input must
+  be relative.
 * The steps reading the distribution (`subject-path` on the attestation,
   `files` on the release) name the directory the download actually
   filled. Moving one and not the other leaves a step globbing an empty
@@ -58,14 +63,17 @@ The workflow-safety rules, where there is a `release.yml`:
   `dist/*.tar.gz` agrees with a download to `dist/`. A block scalar
   (`files: |`, one path per line) is not read, and so is not judged.
 * A job running a known container action (`pypa/gh-action-pypi-publish`)
-  takes its paths relative to the workspace, and therefore checks out.
+  takes its paths relative to the workspace, and therefore checks out
+  at the workspace root -- a `path:`-scoped checkout cleans only that
+  subdirectory, which leaves the workspace those paths resolve in as
+  the last job left it.
   The runner does mount its directories into the container, but not
   where the workflow expressions point: `RUNNER_TEMP` appears at
   `/github/runner_temp` while `${{ runner.temp }}` expands to the host
   path. An absolute path is rejected even inside the workspace, because
   host and container disagree about where that is. This criterion takes
-  precedence over the one above, which is why such a job must check out
-  rather than use `runner.temp`.
+  precedence over the one above, which is why such a job must check
+  out rather than use `runner.temp`.
 * **A release waits for CI.** Exactly one job runs
   `shakenfist/actions/require-ci-success`, which fails unless the
   named CI workflows succeeded on the tagged commit.

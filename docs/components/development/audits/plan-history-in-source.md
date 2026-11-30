@@ -30,13 +30,24 @@ four shapes:
 | A phase and its number | `phase 3`, `phases 2 and 3`, `phase 3a` |
 | A hyphenated phase | `the phase-4 leaks pass` |
 | A decision and its number | `decision 3`, `decision 6.4` |
-| A step with a lettered number | `step 5f`, `steps 2a`, `step 12ab` |
+| A step with a lettered number | `step 5f`, `steps 2a`, `step-3d` |
 
 The phase shape is `plan-phase-references`' pattern, shared rather
-than copied. A step with a bare number, such as `step 3`, is not
-matched: procedural comments write `step 1: open the file` in the
-ordinary sense, and only the lettered form is a plan's. A phase with
-no number (`two-phase commit`) is not matched either.
+than copied. A step is written either way round, `step 5f` or
+`step-3d`, as a phase is. A step with a bare number, such as `step 3`
+or `step-3`, is not matched: procedural comments write `step 1: open
+the file` in the ordinary sense, and only the lettered form is a
+plan's. A phase with no number (`two-phase commit`) is not matched
+either, and neither is the joined `phase1` or `phase_1` form.
+
+Where the boundary sits was measured rather than argued. A dry run
+over the fleet's clones found the lettered hyphenated form twice, both
+genuine citations in instar (`the step-4a bar`, `Step-3d simulation
+harness`); the bare hyphenated form twice, both false, one of them an
+HTTP status code in `step-429 false positives`; and the joined phase
+form ten times, all false, every one a git branch named `phase1` or
+`phase2` in one test fixture. So the hyphen is accepted only with a
+letter after the number.
 
 Before a line is matched, three things are removed from it:
 

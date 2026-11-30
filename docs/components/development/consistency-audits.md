@@ -457,6 +457,38 @@ A check that starts passing closes its issue. A check that becomes
 `not_applicable` closes it too: "we decided this does not apply" and
 "this now complies" are both reasons not to keep a work item open.
 
+That is why a criterion must not answer `not_applicable` for a file
+it was told is there and could not read. `Repo.props` and
+`Repo.exists()` ask whether a name is occupied; `Repo.read()` asks
+whether the audit will read what occupies it. A check that gates on
+the first and then reads is reading in a state where the two can
+disagree -- a directory called `pyproject.toml`, a file over the 2 MB
+cap, a file that cannot be opened -- and six such sites, one in each
+of six criteria, used to report that with the same `skip()` as the
+absent case, saying the repository is not the kind of repository the
+criterion is about and closing its issue on no evidence.
+`Check.unreadable(repo, path)` is the verdict to return instead, and
+`DeclaredReadsAreGuardedTest` in
+`scripts/tests/test_containment.py`'s sibling
+`scripts/tests/test_audit_seams.py` refuses the old shape at review
+time.
+
+It is a `fail` and not an `error`, which is worth stating because
+development#472 asked for the opposite. `error` is for a tool that
+did not answer, and a non-transient one fails the whole leg (see
+below), which holds the fleet's compliance page back -- so raising
+would let any audited repository do that by committing a directory
+with the right name, which is audited content steering the audit, the
+thing `scripts/tests/test_containment.py` exists to prevent. And no
+verdict is missing: an unreadable file is the audited repository's own
+content, so there is something true to say about that repository, and
+an issue on it is where the finding belongs.
+
+A dangling symlink and a symlink out of the checkout are not in that
+gap. `exists_within()` resolves and follows, so the properties call
+those absent too and the criterion skips at its first gate, which is
+the right answer.
+
 `error` means the audit failed rather than the repository, and it is
 not a verdict: it touches no issue either way. Filing one would blame
 the audited repository for a bug in the audit, and closing one would
