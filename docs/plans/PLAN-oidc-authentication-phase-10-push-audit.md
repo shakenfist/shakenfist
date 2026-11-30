@@ -2483,8 +2483,29 @@ merges rests on.
 
 ## Future work
 
-* **The findings themselves**, in a follow-up pull request per D8. It
-  records this phase's merge commit and marks the plan `Complete`.
+* **The findings themselves** landed in the follow-up pull request D8
+  describes, which is also what filled this phase's `Merged` cell and
+  marked the plan `Complete`. Nine of the twelve issues are fixed
+  there, and the client's four with them. The automated issue-fix
+  workflow took the other three while that follow-up was open: #5152,
+  which was already in flight when it opened; this phase's worst
+  finding #5141, which the workflow fixed with the same bounded-client
+  shape and the same two settings the follow-up had written, so the
+  follow-up kept `develop`'s version on its rebase and carried forward
+  only the three things that version did not cover -- the
+  `PyJWKSetError` refusal, a test pinning that a *failed* fetch leaves
+  PyJWT's rotation cooldown unarmed, and the per-worker correction to
+  `JWKSCache`'s docstring; and the half of #5146 the follow-up
+  had declined. That decline was a measurement rather than a guess, and
+  it is why the issue closed the way it did: at a quarter of a second
+  per bcrypt comparison, a live-key ceiling low enough to matter
+  refuses mints a busy namespace earns, and a lookup handle in the
+  credential format needs a migration for every key already issued.
+  The measurement also exposed a third option the issue never proposed,
+  which is the one that landed -- a cluster minted secret is roughly
+  190 bits of uniform randomness, so bcrypt's salt and work factor buy
+  nothing against it, and storing those under a fast hash bounds the
+  fan-out without refusing a mint or migrating a key.
 * **`client-python` should carry its own `PUSH-AUDIT.md`**, recorded in
   client-python#468. The floor checklist is explicitly not a substitute
   for a runbook, and that repository's blast radius -- a credential
