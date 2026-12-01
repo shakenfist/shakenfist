@@ -1,5 +1,5 @@
 {
-    "bypass_actors": [],
+    "bypass_actors": null,
     "conditions": {
         "ref_name": {
             "exclude": [],
