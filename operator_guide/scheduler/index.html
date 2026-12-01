@@ -14577,6 +14577,78 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#shape-holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shape holds
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Shape holds">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#booking-listing-and-releasing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Booking, listing and releasing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-hold-promises-and-what-it-does-not" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a hold promises, and what it does not
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-a-create-uses-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a create uses a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-every-candidate-is-refused-by-booked-room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When every candidate is refused by booked room
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-node-with-holds-leaves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a node with holds leaves
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#verifying-claims-on-a-cluster" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14971,6 +15043,78 @@
       
     </span>
   </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shape-holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shape holds
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Shape holds">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#booking-listing-and-releasing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Booking, listing and releasing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-hold-promises-and-what-it-does-not" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a hold promises, and what it does not
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-a-create-uses-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How a create uses a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-every-candidate-is-refused-by-booked-room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When every candidate is refused by booked room
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-node-with-holds-leaves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a node with holds leaves
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -15506,11 +15650,10 @@ reader who wants the disk ledger reads <code>disk_limit_gb</code>,
 the ledger at all, so held disk becomes visible to a create only when the
 guard refuses it, and the placement walk then moves to the next
 candidate.</p>
-<p>There is currently no operator-facing way to create a hold. No API
-route, command or capability books one, so <code>held</code> is zero on every
-cluster and these terms change no refusal you will see today. They are
-in place so that the booking that arrives later does not have to change
-the guard every instance create passes through.</p>
+<p>A claim holder books a hold with the REST API, described under
+<a href="#shape-holds">shape holds</a>, and <code>held</code> is zero on any node nobody has booked
+on. Until a cluster has holds on it, these terms change no refusal you will
+see.</p>
 <p>A refused candidate is not a failed create: there is a single shared
 placement walk (<code>Instance.place_on_candidates()</code>) that both the create
 path and the start-redirect operation use. It calls <code>place_instance()</code>
@@ -15875,6 +16018,200 @@ as though the capacity had already been returned. A delete which cannot
 be completed answers <strong>500</strong> rather than a 200 saying capacity came
 back, and leaves the claim in place for the next attempt. In both cases
 the capacity is still held and the request can simply be repeated.</p>
+<h3 id="shape-holds">Shape holds<a class="headerlink" href="#shape-holds" title="Permanent link">&para;</a></h3>
+<p>A claim is aggregate room: so many vCPUs, so much memory and so much disk,
+somewhere in the cluster. A <strong>hold</strong> is narrower. It is room for one shape
+(vCPUs, memory and disk) booked on one named node, inside a claim's limits, so
+that a later create of that shape has somewhere to go which no other placement
+can take first. A claim with holds still answers to its aggregate limits as
+described above, and a booking does not spend any of them: the aggregate
+counts the instances the namespace has placed, and a hold is room on a node
+waiting for one. The two ceilings are checked separately and a create
+consuming a hold is still charged against both -- see <em>What a hold promises,
+and what it does not</em> below, which is where that bites.</p>
+<p>A client learns that a cluster has holds from the <code>claim-shape-holds</code>
+capability. It covers all of this section: the holds routes, the <code>hold</code>
+parameter on <code>POST /instances</code>, and the <code>capacity_held</code> refusal stage. A
+client which does not see it has the aggregate claim and nothing else, which is
+how a cluster that predates holds behaves.</p>
+<h4 id="booking-listing-and-releasing">Booking, listing and releasing<a class="headerlink" href="#booking-listing-and-releasing" title="Permanent link">&para;</a></h4>
+<p>All three routes are admin-only and namespace-scoped, exactly as the claim
+routes are, because room booked for one namespace on a node is room refused to
+every other.</p>
+<ul>
+<li><code>POST /auth/namespaces/&lt;namespace&gt;/claims/&lt;claim_ref&gt;/holds</code> books holds.
+  The body is <code>shapes</code>, a list. Each shape gives <code>cpus</code>, <code>memory</code> in megabytes
+  and its disk as either <code>disk</code> in gigabytes or <code>disk_spec</code> in the form an
+  instance create takes, which the server sums; an optional <code>count</code> books that
+  many identical holds. This is the same vocabulary <code>POST /placement</code> takes. A
+  shape carrying <code>affinity</code> is refused with a <code>400</code>, because a hold records a
+  node and three figures and has nowhere to keep one (see below). A request may
+  expand to at most 64 holds once each <code>count</code> is applied. Each shape is placed
+  on the node the scheduler would have chosen for it had it been a create, with
+  the shapes before it already charged to the nodes they landed on, and the
+  room is booked there. Booking is all or nothing: if any shape cannot be
+  placed or booked, nothing is booked. The reply is the holds as booked, in the
+  order the shapes were given.</li>
+<li><code>GET .../holds</code> lists the claim's holds, oldest first. A claim which has
+  booked nothing answers <code>[]</code>, not a <code>404</code>.</li>
+<li><code>DELETE .../holds/&lt;hold_ref&gt;</code> releases one hold, returning its room to its
+  node and to the claim, and answers with the hold as it was. A hold which is
+  not this claim's, or which has already gone, is a <code>404</code>. Releasing a hold that
+  an instance has consumed ends the booking and leaves the instance running: it
+  keeps its room as ordinary usage.</li>
+</ul>
+<p>A hold, as listed, carries <code>uuid</code>, <code>claim_uuid</code>, <code>namespace</code>, <code>cpus</code>,
+<code>memory_mb</code>, <code>disk_gb</code>, <code>node_uuid</code>, <code>displaced_from</code>, <code>instance_uuid</code>,
+<code>created_at</code> and <code>updated_at</code>. Note that a booking <em>asks</em> in <code>memory</code> and
+<code>disk</code> and is <em>answered</em> in <code>memory_mb</code> and <code>disk_gb</code>. An empty <code>instance_uuid</code>
+means nothing has consumed the hold. An empty <code>node_uuid</code> means it is booked on
+no node (see <a href="#when-a-node-with-holds-leaves">what happens when a node leaves</a>).</p>
+<p>A booking is refused with:</p>
+<ul>
+<li><strong><code>400</code></strong> for a body which does not describe a set of shapes: none at all, a
+  shape without a vCPU or memory figure, both <code>disk</code> and <code>disk_spec</code>, an
+  <code>affinity</code>, or more than the bound above.</li>
+<li><strong><code>404</code></strong> for a namespace or claim which is not there.</li>
+<li><strong><code>409</code></strong> if the claim is no longer active, because an expired claim cannot be
+  booked against.</li>
+<li><strong><code>507</code></strong>, in one of three forms. <code>this claim does not have the room to book
+  these shapes</code> means the claim's own limits are too small for what it has
+  already booked plus this, and the message names each dimension. <code>no node has
+  the room left to book one of these shapes</code> means the claim has the room but a
+  node did not when the booking reached it. And a shape which no node in the
+  cluster can host at all is refused by the scheduling stage that emptied its
+  candidate list, with that stage's <code>stage</code> and <code>transient</code> fields and the
+  index of the shape which did not fit; see <a href="../capacity_refusals/#the-response-body">capacity
+  refusals</a>.</li>
+</ul>
+<p>A claim's holds always sum to at most its own limits. Shrinking a claim below
+the sum of its holds releases holds, newest first, until it fits, and records
+each in the claim's events; deleting or expiring a claim releases all of them.</p>
+<h4 id="what-a-hold-promises-and-what-it-does-not">What a hold promises, and what it does not<a class="headerlink" href="#what-a-hold-promises-and-what-it-does-not" title="Permanent link">&para;</a></h4>
+<p><strong>A hold is a reservation in the capacity ledger.</strong> It promises the ledger
+charges: the room is counted against the node's vCPU, memory and disk
+allocation limits, so no other namespace's create can be admitted into it. A
+create which consumes a hold is not refused by the node guard's allocation
+dimensions on the node the hold is on, because the room it needs was already
+charged. Through the memory ledger sitting below it, it also holds the KSM ceiling
+while the overcommit ratio stands.</p>
+<p>It does <strong>not</strong> promise any of these, and an operator or a holder who believes
+it does will be surprised at the worst moment:</p>
+<ul>
+<li><strong>It is not a scheduling guarantee.</strong> A create which consumes a hold still
+  runs the scheduler's live checks, which are the only defence against the
+  out-of-memory kills that set the RAM overcommit ratio to 1.0. A hold does not
+  promise live idle memory, free filesystem disk, or the disk-bandwidth and
+  queue-depth load-shedding stages, and a node can be dropped from a create's
+  candidates by any of them. Nor does it override the <code>demand</code> clause of the
+  guard, which can still refuse a create on a node it is booked on. Two
+  narrowings reduce the gap without closing it: every other create's live check
+  counts a node's unconsumed holds as if they were resident, and a hold's own
+  booking counts memory placed but not yet running. Resident-set growth and the
+  host's own use stay out of reach, which is why a holder keeps its own bounded
+  wait.</li>
+<li><strong>It is not affinity.</strong> A hold carries none. The affinity a create is
+  filtered against is the create's own, applied to the create's own candidate
+  list, so a hold on a node the create's affinity excludes is simply not used.</li>
+<li><strong>It is not room inside the claim's own aggregate limits.</strong> A hold books
+  room on a node; it reserves nothing against the claim's vCPU, memory and
+  disk ceilings, and those are charged by the create that consumes it just as
+  they are by any other create. So a claim whose aggregate is already spent by
+  other instances cannot consume its own bookings: the create is refused at
+  the claim stage with <strong>403</strong> and a <code>capacity_claim</code> stage, saying nothing
+  about the hold, which still sits on its node booked and unconsumed. A holder
+  that books shapes it means to create has to leave aggregate room for those
+  creates as well: the full shape of each, because consuming a booking charges
+  the claim exactly what an unheld create of the same size would.</li>
+<li><strong>It is not re-booked for you.</strong> The server never re-books a displaced hold.
+  The holder does (see below).</li>
+<li><strong>It does not outlive its claim</strong>, and it does not end when an instance is
+  deleted: that returns the hold to unconsumed, as described next.</li>
+</ul>
+<h4 id="how-a-create-uses-a-hold">How a create uses a hold<a class="headerlink" href="#how-a-create-uses-a-hold" title="Permanent link">&para;</a></h4>
+<p>A create in a namespace with an active claim consumes a hold <strong>implicitly</strong>
+when one fits; nothing needs to be named. The create is placed as it always is,
+with one difference in the order of the walk. Candidates which carry a hold the
+instance fits inside (on all three dimensions at once) are tried first, in the
+scheduler's own rank order, and the remaining candidates follow in theirs. A
+namespace with no unconsumed holds sees exactly the candidate list it always
+did. Reordering is a preference only: every filter and the guarded admission run
+unchanged, and a hold taken by another create in the meantime means that
+candidate is retried last without it.</p>
+<p>On one node, the hold chosen is the best fit: the smallest by memory, then by
+vCPUs, then by disk, and among holds equal on all three the <strong>oldest</strong>, then by
+uuid. That leaves the larger holds for the larger creates they were booked for.
+The scheduler's rank order, not hold size, chooses between nodes. A create
+larger than every hold on a node is an ordinary unheld create there.</p>
+<p>A create may instead <strong>name</strong> its hold with the <code>hold</code> body parameter on
+<code>POST /instances</code>, which takes a hold's uuid. It is placed on the node that
+hold is booked on, or not at all: there is no fallback to another hold or
+another node. A named hold which cannot be used is refused before anything else
+happens, and none of these refusals is transient or carries a <code>Retry-After</code>:</p>
+<ul>
+<li><strong><code>404</code></strong> if the uuid is not a hold of the active claim of the namespace the
+  instance is created in. The body does not say whose hold it is or whether
+  the uuid exists at all. A hold whose claim expired is also a <code>404</code>, because
+  expiry releases its holds.</li>
+<li><strong><code>409</code></strong> with a <code>reason</code> key beside <code>error</code>, one of <code>consumed</code> (an instance
+  already uses it), <code>displaced</code> (it is booked on no node), <code>too_small</code> (the
+  instance is larger than it on some dimension) or <code>node_not_a_candidate</code>. The
+  last is wider than affinity, on purpose: the hold's node can be missing from
+  the create's candidate list for affinity, a live check, queue depth or having
+  left service, and the server does not say which. It is the one refusal that
+  cannot be answered before the instance record exists, so it leaves an errored
+  instance queued for deletion, as other placement refusals do.</li>
+</ul>
+<p>A named hold's node can still refuse the create for the reasons above. That
+is an ordinary capacity refusal, not a hold refusal.</p>
+<p><strong>Deleting a held instance returns its hold.</strong> The instance's room goes back to
+the hold on the node it was last on, so the node's committed-plus-booked figure
+does not move and the hold keeps binding other namespaces without a gap. A
+delete-and-recreate does not lose the slot. <strong>Moving a held instance carries its
+hold</strong> to the new node in the same step.</p>
+<h4 id="when-every-candidate-is-refused-by-booked-room">When every candidate is refused by booked room<a class="headerlink" href="#when-every-candidate-is-refused-by-booked-room" title="Permanent link">&para;</a></h4>
+<p>If every candidate node refused a create because of room some claim has booked,
+and no candidate was genuinely short of room on any dimension, the refusal is a
+<code>507</code> with stage <code>capacity_held</code> and <code>transient: false</code>. The cluster does have
+the room; it is booked, and no teardown elsewhere returns it, because nothing
+is using it. It waits until a holder spends, releases or loses its booking. A
+walk in which any candidate was genuinely full stays <code>capacity_guard</code> and
+transient. See <a href="../capacity_refusals/">capacity refusals</a>.</p>
+<h4 id="when-a-node-with-holds-leaves">When a node with holds leaves<a class="headerlink" href="#when-a-node-with-holds-leaves" title="Permanent link">&para;</a></h4>
+<p>A hold is charged to a node's capacity row, which a node has only while it is
+an active hypervisor with fresh metrics. A node which stops qualifying -- it
+left service, stopped being a hypervisor, was removed, or went quiet long enough
+for its metrics to go stale -- loses the row, so a hold follows the row and not
+the node's health in any wider sense. When a node loses that row in the
+reconciler's five-minute pass, each <strong>unconsumed</strong> hold booked on it is
+dealt with in the same pass, <strong>largest booking first, and the oldest first
+among equals</strong>. Every pass also deals the same way with any unconsumed hold
+already standing on a node with no capacity row, however it got there, so a
+booking cannot be left charged to nothing by a pass which raced a create for
+it:</p>
+<ul>
+<li><strong>Re-placed</strong> onto a node which still has a row and has room for it in the
+  ledger (<code>used + held + size &lt;= limit</code> on all three dimensions), the node with
+  the most room left being chosen so a batch spreads. This is a ledger test and
+  nothing more. It runs inside the database service, which has capacity rows and
+  nothing else, so it consults no live check, no affinity and no scheduler
+  ranking. A re-placed hold promises exactly what it promised before. This costs
+  the holder nothing, and is recorded as an event on the claim.</li>
+<li><strong>Displaced</strong> if no node has room: the hold stays inside its claim's limits,
+  booked on no node, and defends nothing. The server <strong>never retries and never
+  re-books it</strong>. Its holder has to release it and book again, and may have to
+  release it first to make room under the claim's limits.</li>
+</ul>
+<p>A displaced hold is visible in the claim's holds listing (<code>node_uuid</code> empty,
+<code>displaced_from</code> naming the node it left), in the claim's events, in
+<a href="#displaced-holds-and-overbooked-nodes"><code>GET /admin/resources</code></a> and in the
+<code>scheduler_capacity_holds_displaced_total</code> counter, with a warning in the
+cluster daemon's log; re-placements are counted by
+<code>scheduler_capacity_holds_replaced_total</code>. It cannot be consumed: naming one in
+a create is a <code>409</code> with reason <code>displaced</code>, and an implicit create ignores it.
+A hold which an instance has consumed is never re-placed or displaced: its room
+is in the instance's usage, and what happens to the instance is the business of
+the cleaner, a restore or a delete.</p>
 <h3 id="verifying-claims-on-a-cluster">Verifying claims on a cluster<a class="headerlink" href="#verifying-claims-on-a-cluster" title="Permanent link">&para;</a></h3>
 <p>The quick interactive check that the claim pathway works on a
 particular cluster is to create a claim with
@@ -16291,6 +16628,63 @@ neither case means.</p>
 <p>Both flags are the same idea as <code>cpu_committed_row_present</code> and
 <code>capacity_degraded</code>, which this response already publishes for the
 per-node ledger.</p>
+<h3 id="displaced-holds-and-overbooked-nodes">Displaced holds and overbooked nodes<a class="headerlink" href="#displaced-holds-and-overbooked-nodes" title="Permanent link">&para;</a></h3>
+<p><code>/admin/resources</code> carries two more top-level keys, both cluster level because
+neither has a per-node home: a displaced hold is on no node, and an overbooked
+node may be one the response leaves out of <code>per_node</code> for stale metrics. No
+per-node field changes for either.</p>
+<p><strong><code>displaced_holds</code></strong> lists <a href="#shape-holds">shape holds</a> which are booked on no
+node:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>count</code></td>
+<td>How many holds are displaced</td>
+</tr>
+<tr>
+<td><code>holds</code></td>
+<td>One entry each, oldest first: <code>hold</code>, <code>claim</code>, <code>namespace</code>, <code>cpus</code>, <code>memory_mb</code>, <code>disk_gb</code>, <code>left_node</code> and <code>node</code></td>
+</tr>
+<tr>
+<td><code>degraded</code></td>
+<td>True if the read failed</td>
+</tr>
+</tbody>
+</table>
+<p><code>left_node</code> is the node whose departure displaced the hold, and is empty for a
+hold displaced before the server recorded it. <code>node</code> is always empty. When
+<code>degraded</code> is true, <code>holds</code> is empty and <code>count</code> is zero, which says the read
+failed and not that nothing is displaced.</p>
+<p><strong><code>overbooked_nodes</code></strong> lists nodes whose counters describe more than the node
+has: <code>used + held</code> exceeds a limit on at least one dimension. Each entry is a
+<code>node_uuid</code> and the <code>dimensions</code> over (<code>cpus</code>, <code>memory_mb</code>, <code>disk_gb</code>), one
+entry per node however many dimensions are over. The usual answer is an empty
+list.</p>
+<ul>
+<li><strong>The condition is recorded and never corrected.</strong> A cleaner recording a
+  libvirt domain that already exists writes without the guards, because refusing
+  to record a running domain would leave the ledger wrong, and so can book past
+  what a holder reserved. No hold is displaced for it, which would punish the
+  holder for someone else's domain. It clears as the instances which caused it
+  are deleted. Each pass which finds it logs a warning and increments
+  <code>scheduler_capacity_nodes_overbooked_total</code>, a counter of findings and not a
+  gauge of nodes. The <strong>event</strong> on the node is written when the condition
+  starts and when the set of dimensions over it changes, not once per pass: a
+  standing condition evented every five minutes would bury the rest of that
+  node's history, and the counter above is how you read how often. A cluster
+  daemon restart, or maintenance moving to another node, events the standing
+  condition once more.</li>
+<li><strong>A node exactly at its limit is not overbooked.</strong> The guard admits
+  <code>used + held + request &lt;= limit</code>, so a node with nothing left refuses the next
+  request without anything having been committed twice. Only a counter over its
+  limit is reported.</li>
+</ul>
 <h3 id="why-a-node-is-missing-from-the-resources-response">Why a node is missing from the resources response<a class="headerlink" href="#why-a-node-is-missing-from-the-resources-response" title="Permanent link">&para;</a></h3>
 <p>A hypervisor that is not in <code>per_node</code> is in the top-level <code>excluded</code>
 mapping, keyed by node uuid, if the scheduler considered it.

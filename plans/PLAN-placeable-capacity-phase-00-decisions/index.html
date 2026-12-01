@@ -16248,10 +16248,18 @@ eventlog daemon — that has nothing to do with capacity.</p>
 It is not one: it stops the conductor creating namespaces, so it
 books no holds, which is the brief's <code>D8</code> and unchanged by this.</p>
 <p><em>Left to phase 4.</em> The re-place-or-displace transaction itself, the
-most-recently-booked-first ordering, the event names on the claim,
+ordering re-bookings are applied in, the event names on the claim,
 the metric, and the displaced-hold fields in the claim's view and
 in <code>GET /admin/resources</code>. Phase 3 owes it only the <code>held_*</code>
 recompute in the pass whose <code>removals</code> list it reuses.</p>
+<p>Phase 4 settled that ordering as <strong>largest first, oldest first
+among equals</strong> rather than the most-recently-booked-first this
+decision assumed. Newest-first contradicts the reasoning the
+shrink release uses at the other end of the same question: a
+shrink gives back the newest precisely because the bookings a
+holder has had longest are the ones it is most likely relying on,
+so saving the newest first would displace the ones that matter
+most. See that phase's <code>D7</code>.</p>
 <h4 id="d10-q6-the-admin-scoped-hold-for-evacuate"><code>D10</code> (<code>Q6</code>): the admin-scoped hold for evacuate<a class="headerlink" href="#d10-q6-the-admin-scoped-hold-for-evacuate" title="Permanent link">&para;</a></h4>
 <p>**Decision. Deferred. #1364 carries no design to design against,
 and there is no lame-duck state, no drain state and no evacuate

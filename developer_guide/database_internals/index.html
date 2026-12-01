@@ -15051,7 +15051,7 @@ database daemon's own failure in their <code>degraded</code> field, and
 hypervisor), <code>namespace_claims</code> (a row per claim), <code>cluster_capacity</code>
 (a singleton of totals, claimed and unclaimed-used counters) and
 <code>namespace_claim_holds</code> (a row per shape a claim has booked on a node,
-schema version 1; see <a href="../subsystem_internals/#shape-holds-and-the-held-counters">shape
+schema version 2, which added <code>displaced_from</code>; see <a href="../subsystem_internals/#shape-holds-and-the-held-counters">shape
 holds</a>). The
 canonical order of the first three is <code>cluster_capacity</code>, then
 <code>namespace_claims</code>, then <code>scheduler_node_capacity</code>, and
@@ -15589,8 +15589,14 @@ One pass is a single
 <code>ReconcileSchedulerCapacity</code> RPC which expires stale namespace
 claims, re-derives per-hypervisor limits from the typed
 <code>node_metrics</code> columns, recomputes usage counters from placed
-instances and the decaying expected-demand signal, and rebuilds
-the <code>cluster_capacity</code> singleton. The reconciler recomputes the
+instances and the decaying expected-demand signal, re-places or
+displaces the unconsumed shape holds booked on any node whose capacity
+row it removes (<code>_reconcile_replace_holds()</code>, in the same transaction and
+before the row is deleted; see
+<a href="../subsystem_internals/#shape-holds-and-the-held-counters">shape holds</a>),
+and rebuilds the <code>cluster_capacity</code> singleton. The pass also reports any
+node it has just recomputed as committed past a limit, and corrects
+nothing. The reconciler recomputes the
 three capacity tables (<code>scheduler_node_capacity</code>,
 <code>namespace_claims</code>, <code>cluster_capacity</code>) wholesale; the atomic
 admission and release RPCs also write them incrementally, and are

@@ -14804,7 +14804,7 @@ already drifted (for example <code>_claim_capacity_guard()</code> moved from
 <code>shakenfist/mariadb.py:28044</code> to <code>:29563</code>, and by phase 0's survey at
 <code>32de6cec7f</code> it was <code>:29927</code>). The structural facts hold —
 <code>API_CAPABILITIES</code>/<code>advertised_capabilities()</code>,
-<code>CLAIM_ENFORCEMENT_HARD = False</code>, <code>admit_instance_placement()</code>,
+<code>CLAIM_ENFORCEMENT_HARD</code>, <code>admit_instance_placement()</code>,
 <code>find_candidates()</code> and the resources summary are all present — but
 <strong>every phase plan must re-survey its own citations against current
 <code>develop</code></strong> rather than trusting the line numbers copied here from
@@ -14893,10 +14893,17 @@ this plan stands alone, but the brief has the working.</p>
   requested) / memory_max &gt; RAM_OVERCOMMIT_RATIO</code>; and the
   committed memory ledger. Two of those read live state that no
   ledger entry can promise.</li>
-<li><strong>Claim limits are advisory.</strong> <code>CLAIM_ENFORCEMENT_HARD</code> is
-  <code>False</code> (<code>shakenfist/mariadb.py</code>), so nothing stops another
-  namespace placing beyond its claim, and unclaimed instances take
-  physical room the ledger cannot hold back.</li>
+<li><strong>Claim limits were advisory when this plan was written, and
+  are now binding.</strong> <code>CLAIM_ENFORCEMENT_HARD</code> was <code>False</code>
+  (<code>shakenfist/mariadb.py</code>), so nothing stopped another namespace
+  placing beyond its claim. It is <code>True</code> as of <code>31f3350c1c</code>
+  (#5087, 2026-11-26), flipped by
+  <code>PLAN-scheduler-reservations-phase-05b-hard-ceiling.md</code>; phase
+  4's survey (<code>F1</code>) found this statement stale and corrected it
+  here. Unclaimed instances still take physical room the ledger
+  cannot hold back, so the fragmentation this plan addresses is
+  unchanged by the flip -- and <code>G6</code> is now testable rather than
+  hypothetical, because both switches are on.</li>
 <li><strong>Placement happens twice.</strong> <code>POST /instances</code> walks candidates
   through <code>place_instance()</code> and answers 507 if none admits
   (<code>shakenfist/external_api/instance.py</code>); preflight then re-runs
@@ -15037,9 +15044,18 @@ repository to find them.</p>
   (<code>docs/user_guide/affinity.md</code>), <code>prefer_*</code> / <code>require_*</code>, not the
   deprecated weighted form.</li>
 <li><strong>G5. Additive and advertised.</strong> One capability string for <code>C</code>
-  and one for <code>A</code>. No new refusal stage names: a held create's
-  refusal adds fields rather than minting stages, so callers that
-  switch on <code>stage</code> keep working.</li>
+  and one for <code>A</code>. No stage renamed or repurposed, so callers that
+  switch on <code>stage</code> keep working, and a new stage only where the
+  transient classification requires one. This requirement
+  originally read "no new refusal stage names"; phase 4's survey
+  (<code>F2</code>) found that overtaken, because scheduler-reservations
+  phase 5b minted <code>capacity_claim</code> on 2026-11-26 for exactly that
+  reason, and phase 4's <code>D4</code> mints <code>capacity_held</code> for it too --
+  <code>transient</code> is derived from the stage alone and deliberately so,
+  so a refusal no retry can clear cannot be published under a
+  stage that promises one. What <code>G5</code> protects is unchanged: no
+  existing stage changes meaning, and a caller that does not know
+  a new stage still reads the <code>transient</code> field it already reads.</li>
 <li><strong>G6. A hold binds other namespaces whatever claim enforcement
   says.</strong> The node guard becomes <code>used + held + request &lt;= limit</code>
   for every create, the holder's own unheld creates included; a
@@ -15294,13 +15310,13 @@ landed reads <code>—</code>. Phases that land in client-python record
 <tr>
 <td>3. Shape holds: schema and the node guard (<code>A</code>)</td>
 <td><a href="../PLAN-placeable-capacity-phase-03-holds-schema/">PLAN-placeable-capacity-phase-03-holds-schema.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td><code>1e323b61fc</code> (#5026)</td>
 </tr>
 <tr>
 <td>4. Shape holds: consumption, release and displacement</td>
-<td>PLAN-placeable-capacity-phase-04-holds-lifecycle.md (to be written)</td>
-<td>Not started</td>
+<td><a href="../PLAN-placeable-capacity-phase-04-holds-lifecycle/">PLAN-placeable-capacity-phase-04-holds-lifecycle.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 <tr>
@@ -15400,18 +15416,33 @@ before either admission change.</p>
   phase 4 is what makes holds reachable, by advertising <code>A</code>'s
   capability, and a refusal caused by another namespace's hold is
   not transient — no retry clears it until the claim releases it.
-  <code>capacity_guard</code> is in <code>TRANSIENT_CAPACITY_STAGES</code> today, and the
-  comment there already says that a denial which stops meaning
-  "momentary shortage" must be split out of that set rather than
-  silently inheriting it. So the split lands no later than the
-  capability: either phase 4 carries it, or phases 4 and 5 swap.
-  That choice is this plan's and is not yet made.</li>
+  <code>capacity_guard</code> is in <code>TRANSIENT_CAPACITY_STAGES</code> today, so the
+  split lands no later than the capability. <strong>That choice is now
+  made: phase 4 carries it and the phases do not swap</strong> (phase 4's
+  <code>D4</code>). Phase 4 mints one stage, <code>capacity_held</code>, classified in
+  neither stage set exactly as scheduler-reservations phase 5b's
+  <code>capacity_claim</code> is, published only when <em>every</em> candidate was
+  refused by held room alone; a mixed walk stays <code>capacity_guard</code>
+  and stays transient. Swapping was rejected because phase 5's
+  held-create refusal fields describe a create that has a hold,
+  which does not exist until phase 4 ships consumption. Phase 4
+  carries the classification and nothing else of the contract.</li>
 <li><strong>Phase 5</strong> gives claim refusals the <code>stage</code>/<code>transient</code>/
-  <code>Retry-After</code> contract (no open issue; see <code>S1</code>), adds the
-  held-create refusal fields (<code>G7</code>), and states the split of claim
-  denials out of the transient stages that <code>CLAIM_ENFORCEMENT_HARD</code>
-  flipping would require, keeping <code>G6</code>'s node-guard switch apart
-  from it.</li>
+  <code>Retry-After</code> contract (no open issue; see <code>S1</code>) and adds the
+  held-create refusal fields (<code>G7</code>). <strong>Its third task is done,
+  outside this plan.</strong> This bullet used to ask phase 5 to state
+  the split of claim denials out of the transient stages that
+  flipping <code>CLAIM_ENFORCEMENT_HARD</code> would require;
+  scheduler-reservations phase 5b did not state it but shipped it,
+  as <code>CAPACITY_CLAIM_STAGE</code> and the create path's 403, which phase
+  4's survey (<code>F2</code>) found and which phase 4's <code>D4</code> follows as
+  precedent. What remains for phase 5 is the claim 507 itself --
+  <code>_claim_refusal()</code> still folds its per-dimension detail into a
+  prose message and carries no <code>stage</code>, <code>transient</code> or
+  <code>Retry-After</code> (phase 4's <code>F4</code> re-checked it) -- and the held
+  create's own refusal fields. <code>G6</code>'s node-guard switch stays
+  apart from <code>CLAIM_ENFORCEMENT_HARD</code> throughout, which is now a
+  statement about two switches that are both on.</li>
 <li><strong>Phase 6</strong> adds the <code>sf_claim</code>/<code>sf-client</code> shape verbs and the
   affinity expression (<code>G4</code>), writes the operator and user guides,
   and fixes the stale claim-verbs documentation (<code>Q7</code>).</li>
@@ -15533,8 +15564,9 @@ instance returns its hold, booked where it last was, until the claim
 is deleted, shrunk below it or expires; a refused create consumes
 nothing; a moved instance takes its booking with it. When a node
 stops accepting placements its unconsumed holds are re-placed onto
-another node in the same transaction if they fit (most recently
-booked first), otherwise <em>displaced</em>: inside the claim's aggregate
+another node in the same transaction if they fit (largest first,
+and the one held longest first among equals), otherwise
+<em>displaced</em>: inside the claim's aggregate
 limits, booked on no node, reported, an event on the claim — never
 left on a node that cannot host them, never dropped, never re-tried
 by the server. The holder re-books. Ground-truth writers that admit
@@ -15548,10 +15580,16 @@ closed on 2026-10-29 having fixed only the instance side, so the
 requirement is live and untracked (<code>S1</code>). A held
 create refused on a live check gets that check's stage, <code>transient:
 true</code>, <code>Retry-After: 15</code>, and fields naming the hold and saying it
-was retained (<code>G7</code>). No new stage names (<code>G5</code>). State the split of
-claim denials out of the transient stages that flipping
-<code>CLAIM_ENFORCEMENT_HARD</code> would require (scheduler-reservations phase
-5's territory), so the two switches do not get conflated.</p>
+was retained (<code>G7</code>). No stage renamed or repurposed, and a new stage
+only where the transient classification requires one (<code>G5</code>, as
+restated). The third task this section used to carry -- stating the
+split of claim denials out of the transient stages that flipping
+<code>CLAIM_ENFORCEMENT_HARD</code> would require -- is <strong>done, outside this
+plan</strong>: scheduler-reservations phase 5b shipped it as
+<code>CAPACITY_CLAIM_STAGE</code> and the create path's 403, and phase 4
+followed that precedent for <code>capacity_held</code>. <code>G6</code>'s node-guard
+switch still stays apart from <code>CLAIM_ENFORCEMENT_HARD</code>, which is now
+a statement about two switches that are both on.</p>
 <h3 id="phase-6-client-modules-and-documentation">Phase 6: client, modules and documentation<a class="headerlink" href="#phase-6-client-modules-and-documentation" title="Permanent link">&para;</a></h3>
 <p>Add shape expression to <code>sf_claim</code>/<code>sf-client</code> (<code>Q7</code>, phase 0's
 <code>D11</code>) and the affinity model (<code>G4</code>, <code>prefer_*</code>/<code>require_*</code>).
@@ -15628,8 +15666,11 @@ not complete until they are resolved or declined in writing.</p>
   stays in callers.</li>
 <li><strong>Holds that promise live memory.</strong> The live checks stay; a hold
   promises the ledger, not a node's live idle memory.</li>
-<li><strong>Hard claim enforcement</strong> (<code>CLAIM_ENFORCEMENT_HARD</code>). That is
-  scheduler-reservations phase 5.</li>
+<li><strong>Hard claim enforcement</strong> (<code>CLAIM_ENFORCEMENT_HARD</code>). That was
+  scheduler-reservations phase 5, and it <strong>landed</strong> as <code>31f3350c1c</code>
+  (#5087) on 2026-11-26: the constant is <code>True</code>. Still out of scope
+  here, now as a fact rather than as a pending change, and nothing
+  in this plan touches it. See <code>S1</code> and phase 4's <code>F1</code>.</li>
 <li><strong>CI concepts in the API</strong> (<code>G1</code>). Topology, runner, job and label
   stay in the conductor.</li>
 </ul>
@@ -15662,8 +15703,14 @@ stale (see the Prompt).</p>
 <li>A hold binds other namespaces through the node guard, independent
   of <code>CLAIM_ENFORCEMENT_HARD</code>.</li>
 <li>Holds and displaced holds are inspectable per node in the claim's
-  view and <code>GET /admin/resources</code>, and <code>summarize_resources()</code> nets
-  them out.</li>
+  view and <code>GET /admin/resources</code>. <code>summarize_resources()</code> nets held
+  room out of <code>cpu_available</code> and <code>ram_available</code>, and deliberately
+  <strong>not</strong> out of <code>disk_available</code>, which is a filesystem measurement
+  with no ledger term in it (phase 3's <code>D4</code>, which declined phase 0's
+  instruction to net it, and phase 4's definition of done, which
+  asserts the negative). <code>cpu_held</code>, <code>ram_held_mb</code> and <code>disk_held_gb</code>
+  are published per node so the booked room is visible on every
+  dimension.</li>
 <li>The primitive is documented in the operator and user guides, with
   at least one non-conductor <code>G2</code> caller using it or recorded as
   checked against it.</li>
@@ -15672,6 +15719,18 @@ stale (see the Prompt).</p>
 </ul>
 <h3 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>The preflight redirect publishes the guard stage for every
+  refusal.</strong> <code>operations/node_inst_netdesc_op.py</code>'s re-placement
+  walk builds the same denials the create path does, so it could
+  tell a claim-only or a booked-only walk from a genuinely full
+  cluster, but it publishes <code>capacity_guard</code> for all three. The
+  classifiers live in the API layer, which nothing below it
+  imports -- which is why the stage sets themselves live in
+  <code>shakenfist/constants.py</code> -- so closing this means deciding
+  where the classifier belongs rather than copying it, and a
+  second copy is how two publishers come to disagree about one
+  refusal. It predates this plan for the claim stage, which phase
+  5b shipped, and phase 4 declined it for the same reason.</li>
 <li><strong>Lame-duck and evacuate</strong> (#1364) on the same per-node
   mechanism, with an admin-scoped hold (<code>Q6</code>).</li>
 <li><strong>The <code>G2</code> holders adopt holds:</strong> 33fl's <code>static-runners</code> and

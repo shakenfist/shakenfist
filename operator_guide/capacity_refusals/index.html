@@ -14057,6 +14057,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-507-for-booked-room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 507 for booked room
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-refusal-on-the-instance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14708,6 +14719,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-507-for-booked-room" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 507 for booked room
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-refusal-on-the-instance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14822,8 +14844,11 @@
 <code>POST /instances</code> request fails with an HTTP <code>507 Insufficient Storage</code> status.
 A namespace which has used all of the capacity its own
 <a href="../scheduler/#namespace-capacity-claims">claim</a> declared is refused with an
-HTTP <code>403</code> instead, described <a href="#the-403-for-a-namespace-over-its-claim">below</a>.
-This document describes both responses and what they mean.</p>
+HTTP <code>403</code> instead, described
+<a href="#the-403-for-a-namespace-over-its-claim">below</a>. A <code>507</code> whose cause is
+room that a claim has booked, rather than room which is in use, is described
+<a href="#the-507-for-booked-room">below</a>. This document describes these responses and
+what they mean.</p>
 <h2 id="which-refusals-are-transient">Which refusals are transient<a class="headerlink" href="#which-refusals-are-transient" title="Permanent link">&para;</a></h2>
 <p>Not every <code>507</code> is worth retrying, and not even every <em>scheduling</em> <code>507</code> is.
 The server says which is which, so a client does not have to guess from the
@@ -14883,6 +14908,12 @@ described <a href="#the-403-for-a-namespace-over-its-claim">below</a>. It is not
 transient, because no wait returns capacity the namespace is itself holding.
 It is not permanent in the sense of the list above either, because deleting
 the namespace's instances or growing its claim does clear it.</p>
+<p><strong>A refusal by booked room</strong> (<code>capacity_held</code>) is a fourth kind, described
+<a href="#the-507-for-booked-room">below</a>. Like <code>capacity_claim</code> it is not transient,
+and for the same shape of reason: the room is not in use by anything, so no
+instance teardown returns it, and it stays booked until its holder spends,
+releases or loses it. It is not permanent either, because that does happen. It
+is still a <code>507</code>, because the cluster really has no room for this caller.</p>
 <h2 id="is-the-refusal-queued-server-side">Is the refusal queued server-side?<a class="headerlink" href="#is-the-refusal-queued-server-side" title="Permanent link">&para;</a></h2>
 <p>No. When the scheduler cannot place an instance, the server refuses the
 request; it does not hold the create until capacity appears. A client that
@@ -14961,6 +14992,13 @@ namespace over its claim carries two more, described
   <a href="#the-403-for-a-namespace-over-its-claim">below</a>.</p>
 </li>
 <li>
+<p><strong><code>capacity_held</code></strong> -- every candidate in the scheduler's walk was refused
+  because of room a namespace capacity claim has booked as a
+  <a href="../scheduler/#shape-holds">shape hold</a>, and none of them was genuinely short
+  of room. Published as a <code>507</code>, not transient; see
+  <a href="#the-507-for-booked-room">below</a>.</p>
+</li>
+<li>
 <p><strong><code>unknown</code></strong> -- the refusal reached the API carrying no stage. This is a
   defensive value that should never appear in normal operation; if you see it,
   report it. It is never marked transient.</p>
@@ -15037,18 +15075,71 @@ both beside it.</p>
 placement recorded for an instance which is already running on a node is not
 refusable, so a claim can still be found over its limits; the
 <code>placement admitted over namespace capacity claim</code> event records that.</p>
+<h2 id="the-507-for-booked-room">The 507 for booked room<a class="headerlink" href="#the-507-for-booked-room" title="Permanent link">&para;</a></h2>
+<p>A <a href="../scheduler/#shape-holds">shape hold</a> is room a claim has booked on a node
+for instances it has not created yet. The node guard counts it as committed,
+so it refuses every other namespace's creates on that node while the hold
+stands, even though nothing is running in it. When a create is refused for that
+reason on every candidate, the response is a <code>507</code> like any capacity refusal,
+but its stage says the room is booked and not used:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="s2">"no node had capacity for this instance, 3 candidates refused it because the room they have left is booked by a capacity claim"</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">507</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nt">"stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_held"</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="nt">"transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">}</span>
+</code></pre></div>
+<p>The body is the ordinary four-field <code>507</code> body. <code>stage</code> is always
+<code>capacity_held</code> and <code>transient</code> is always <code>false</code>, and the response carries <strong>no
+<code>Retry-After</code> header</strong>: a hold is room nothing is using, so no teardown
+elsewhere returns it and no wait shortens it. A client which read
+<code>capacity_guard</code> here would retry a refusal that waiting cannot clear.</p>
+<p><code>capacity_held</code> is published only when <em>every</em> candidate refused the create,
+every refusal was a node refusal, and on each node the booked room alone made
+the difference: with the booked room taken back out, the create would have fit
+on every dimension. Any other mixture stays <code>capacity_guard</code> and transient,
+including a walk where one candidate was genuinely full, a walk where a
+candidate was refused on the <code>demand</code> term, and a walk where a claim or the
+cluster refused. That is the conservative direction on purpose: a cluster which
+is really full must not be reported as one which is merely booked, because the
+first is cleared by a teardown in seconds and the second sends an operator
+hunting for a holder who is not the problem.</p>
+<p>What to do about one, in the order which usually works:</p>
+<ul>
+<li><strong>Find the holds</strong> on the nodes concerned. <code>GET /admin/resources</code> reports
+  each node's <code>cpu_held</code>, <code>ram_held_mb</code> and <code>disk_held_gb</code>, which is what tells
+  you a node carries booked room at all. Finding <em>whose</em> it is takes two steps,
+  because there is no read from a node to the bookings on it: list the
+  cluster's claims with <code>GET /admin/claims</code>, then read each claim's
+  <code>GET /auth/namespaces/&lt;namespace&gt;/claims/&lt;claim&gt;/holds</code> and match on
+  <code>node_uuid</code>. On a cluster with many claims that is laborious, and a
+  node-scoped hold read is future work rather than a route you have missed.</li>
+<li><strong>Ask the holder to spend or release</strong> them, or release them yourself with
+  <code>DELETE</code> on the hold.</li>
+<li><strong>Add capacity</strong>, or create the instance in the namespace which holds the room,
+  where it consumes a hold instead of competing with one.</li>
+</ul>
+<p>As with the claim refusal, read <code>transient</code> rather than the stage name:
+<code>capacity_refusal_is_transient()</code> (<code>shakenfist/external_api/base.py</code>) answers
+<code>false</code> for <code>capacity_held</code>, and the stage is in neither
+<code>TRANSIENT_CAPACITY_STAGES</code> nor the permanent set in <code>shakenfist/constants.py</code>.
+The stage is published on the instance's <code>error_stage</code> field too, for a create
+which was refused after it was accepted.</p>
+<p>A create which names a hold with the <code>hold</code> parameter and cannot use it is not
+this refusal. It is a <code>404</code> or a <code>409</code> with a <code>reason</code> key, described with the
+<a href="../scheduler/#how-a-create-uses-a-hold">hold parameter</a>.</p>
 <h2 id="the-refusal-on-the-instance">The refusal on the instance<a class="headerlink" href="#the-refusal-on-the-instance" title="Permanent link">&para;</a></h2>
 <p>Not every refusal is a <code>507</code>. A create which the scheduler accepted can still
 be refused later, when the chosen node runs preflight and finds it no longer
 has room: there is no request left to answer by then, so the server errors the
 instance and queues its delete instead. The instance carries the same two
 fields in that case, beside the message:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">"error_message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Unable to find suitable node"</span><span class="p">,</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nt">"error_stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_guard"</span><span class="p">,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="nt">"error_transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">"error_message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Unable to find suitable node"</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">"error_stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_guard"</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">"error_transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>error_stage</code> and <code>error_transient</code> mean exactly what <code>stage</code> and <code>transient</code>
 mean in a <code>507</code> body, and are computed by the same helper, so the two cannot
@@ -15065,7 +15156,7 @@ falls back to matching the two historical abort messages only against a server
 which does not publish the field.</p>
 <h2 id="retry-after-header">Retry-After header<a class="headerlink" href="#retry-after-header" title="Permanent link">&para;</a></h2>
 <p>A transient <code>507</code> includes an HTTP <code>Retry-After</code> header:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Retry-After: 15
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Retry-After: 15
 </code></pre></div>
 <p>The value is <strong>always 15 seconds</strong> for all transient capacity refusals. It is not
 computed per-refusal.</p>
@@ -15110,9 +15201,9 @@ transient refusals. It is <strong>off by default</strong>.</p>
 <h3 id="enabling-the-retry">Enabling the retry<a class="headerlink" href="#enabling-the-retry" title="Permanent link">&para;</a></h3>
 <p>To enable automatic retry on transient refusals, pass the <code>retry_transient_capacity=True</code>
 flag when constructing a <code>Client</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">retry_transient_capacity</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">retry_transient_capacity</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="retry-behavior">Retry behavior<a class="headerlink" href="#retry-behavior" title="Permanent link">&para;</a></h3>
 <p>When enabled, the client will:</p>
