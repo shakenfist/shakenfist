@@ -206,7 +206,9 @@ As well as being tested as a side effect of most other tests, there is the follo
 
 ## get_namespace_key
 
-*Not tested.*
+Exercised by `cluster_ci_tests/test_oidc_login.py`, which reads back a key
+a human login minted. That lane runs weekly rather than on a merge, so this
+is covered less often than a row with no qualification.
 
 ## add_namespace_key
 

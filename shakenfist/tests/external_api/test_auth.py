@@ -10,6 +10,7 @@ from flask_jwt_extended import create_access_token
 from pydantic import SecretStr
 
 from shakenfist import exceptions
+from shakenfist import federation
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.config import config
 from shakenfist.config import SFConfig
@@ -179,6 +180,127 @@ class AuthTestCase(base.ShakenFistTestCase):
             },
             _clean_traceback(resp.get_json()))
         self.assertEqual(401, resp.status_code)
+
+
+class AuthRateLimitTestCase(AuthTestCase):
+    """POST /auth is metered, on a budget of its own.
+
+    It is public, because a caller presenting a key has no token yet,
+    and it was the only one of the four public auth routes with no
+    limit -- while being the most expensive of them per request, since
+    the handler bcrypt compares the presented secret against every live
+    key in the namespace named.
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        # Pin the clock the rate limiter sees to the middle of a window,
+        # so every request in a test lands in the same window by
+        # construction rather than by luck: on the real clock two calls
+        # straddling a minute boundary get separate counters and the
+        # limit never trips.
+        self.frozen_time = 1700000010.0  # a window boundary plus 30s
+        self.mock_time = mock.Mock(
+            time=mock.Mock(return_value=self.frozen_time))
+        patcher = mock.patch.object(federation, 'time', self.mock_time)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _limit(self, limit):
+        patcher = mock.patch.object(
+            config, 'AUTH_RATE_LIMIT_PER_MINUTE', limit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _auth(self, key='bacon'):
+        return self.client.post(
+            '/auth', data=json.dumps({'namespace': 'banana', 'key': key}))
+
+    def test_the_limit_trips_and_then_recovers(self):
+        self._limit(3)
+
+        for _ in range(3):
+            self.assertEqual(200, self._auth().status_code)
+        self.assertEqual(429, self._auth().status_code)
+
+        # A new window is a clean slate. Rather than sleep a minute,
+        # advance the frozen clock into the next window.
+        self.mock_time.time.return_value = (
+            self.frozen_time + federation.RATE_LIMIT_WINDOW_SECONDS)
+        self.assertEqual(200, self._auth().status_code)
+
+    def test_a_wrong_secret_is_counted_too(self):
+        # The comparison is what costs, and it happens whether or not
+        # the secret matches, so a limit which only applied to
+        # successful authentications would not limit anything.
+        self._limit(2)
+
+        for _ in range(2):
+            self.assertEqual(401, self._auth(key='hamster').status_code)
+        self.assertEqual(429, self._auth().status_code)
+
+    def test_it_has_its_own_budget(self):
+        # Prefixed, so that a burst of key authentication cannot
+        # throttle an exchange or a login, or the reverse.
+        self._limit(10)
+        self._auth()
+
+        [(source, window)] = self.mock_mariadb.federation_rate_limits
+        self.assertEqual('auth:127.0.0.1', source)
+        self.assertEqual(0, window % federation.RATE_LIMIT_WINDOW_SECONDS)
+
+    def test_the_federation_budget_does_not_size_it(self):
+        # One value for both would mean an operator sizing the
+        # occasional exchange had resized the path every client takes.
+        self._limit(0)
+        federation_limit = mock.patch.object(
+            config, 'FEDERATION_RATE_LIMIT_PER_MINUTE', 1)
+        federation_limit.start()
+        self.addCleanup(federation_limit.stop)
+
+        for _ in range(5):
+            self.assertEqual(200, self._auth().status_code)
+
+    def test_zero_disables_it(self):
+        self._limit(0)
+
+        for _ in range(5):
+            self.assertEqual(200, self._auth().status_code)
+        self.assertEqual({}, self.mock_mariadb.federation_rate_limits)
+
+    def test_a_limited_caller_is_told_nothing_useful(self):
+        self._limit(1)
+        self._auth()
+        resp = self._auth()
+
+        self.assertEqual(429, resp.status_code)
+        body = resp.get_data(as_text=True)
+        self.assertNotIn('banana', body)
+        self.assertNotIn('bacon', body)
+
+    def test_an_unreadable_counter_refuses_rather_than_authenticates(self):
+        # Treating an unreadable counter as "under the limit" would turn
+        # a database wobble into an open door, and authenticating needs
+        # the database anyway.
+        self._limit(10)
+
+        with mock.patch('shakenfist.mariadb.count_federated_attempt',
+                        side_effect=exceptions.DatabaseUnavailable('down')):
+            resp = self._auth()
+
+        self.assertEqual(503, resp.status_code)
+
+    def test_counting_happens_before_the_comparisons(self):
+        # The ordering is the point: a limited caller must not still
+        # reach the bcrypt loop, which is what the meter exists to
+        # bound.
+        self._limit(1)
+        self._auth()
+
+        with mock.patch('bcrypt.checkpw') as checkpw:
+            self.assertEqual(429, self._auth().status_code)
+        checkpw.assert_not_called()
 
 
 class AuthDatabaseUnavailableTestCase(base.ShakenFistTestCase):

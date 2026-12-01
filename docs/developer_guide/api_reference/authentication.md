@@ -6,6 +6,13 @@ Access to the REST API is granted via an access token. These tokens expire, so
 you may also have to request new tokens for long lived applications from time
 to time. You will receive a HTTP 401 status code if an access token has expired.
 
+`POST /auth` is unauthenticated, because a caller presenting a key does not
+have a token yet, and is rate limited per source address per minute on its
+own budget. A source over its budget is answered **429** with
+`too many authentication attempts`, and a database it cannot reach to count
+the attempt is a **503**. See
+[rate limiting key authentication](/operator_guide/authentication/#rate-limiting-key-authentication).
+
 ???+ note
     For further details of the authentication scheme, see the
     [developer guide](/developer_guide/authentication/).
@@ -385,9 +392,12 @@ decision -- so every call below requires the `system` namespace.
 
 An issuer records a `name` used to refer to it, the `issuer_url` that
 must match a token's `iss` claim exactly, the `jwks_uri` its signing keys
-are published at, and the `audience` its tokens must be minted for. The
-`jwks_uri` always comes from this record and never from the token,
-because a token naming its own key source is a token vouching for itself.
+are published at, and the `audience` a *workload's* tokens must be minted
+for. A human login checks `client_id` against the same `aud` claim and
+never reads `audience`, so an issuer used only for login still has to
+carry one. The `jwks_uri` always comes from this record and never from
+the token, because a token naming its own key source is a token vouching
+for itself.
 
 It may also record what is needed for human login: a `client_id` and
 `oidc_scopes` (a single space separated string) which an administrator
@@ -452,9 +462,9 @@ administrators configure the same provider at the same moment.
 | Field | Required | Notes |
 |-------|----------|-------|
 | `name` | Yes | Unique among live issuers |
-| `issuer_url` | Yes | Exact `iss` value. Up to 255 characters |
-| `audience` | Yes | Up to 255 characters |
-| `jwks_uri` | No | Must be `https://` when given. Up to 255 characters. When omitted, discovery supplies it |
+| `issuer_url` | Yes | Exact `iss` value. Up to 1024 characters |
+| `audience` | Yes | Up to 1024 characters |
+| `jwks_uri` | No | Must be `https://` when given. Up to 1024 characters. When omitted, discovery supplies it |
 | `client_id` | No | Up to 255 characters |
 | `oidc_scopes` | No | Space separated. Up to 255 characters. Stored as `openid` if a `client_id` is set and this is not |
 | `discover` | No | Boolean, default `true`. `false` skips the discovery fetch, and then `jwks_uri` is required |

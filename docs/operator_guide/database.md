@@ -1753,7 +1753,7 @@ dedicated attribute tables:
 | `node_attributes` | Node | uuid, last_seen, installed_version, roles, versions, metrics. Daemon registration and per-daemon state both live in `node_daemon_states` since v19 -- a registration *is* a row there -- so the legacy `daemons` and `daemon_states` JSON columns on this table are no longer read or written. Instance placement lives in `object_references` as `instance_location` rows since `object_references` schema v3; the dual-write and the union into reads have been removed. All three legacy JSON columns (`daemons`, `daemon_states`, `instances`) remain in place (nullable, unread) as a rollback fallback, and are dropped together in a later release |
 | `namespace_attributes` | Namespace | name, trust (JSON). Keys live in `namespace_keys` / `namespace_key_attributes` since the v2 `namespace_keys` migration; the legacy `keys` JSON column was dropped by this table's v3 migration |
 | `namespace_key_attributes` | NamespaceKey | uuid, key (base64 encoded bcrypt hash), nonce, expiry (nullable epoch seconds), scopes (nullable JSON list), provenance (nullable JSON dict) |
-| `trusted_issuer_attributes` | TrustedIssuer | uuid, issuer_url, jwks_uri (nullable since v2), audience, authorization_endpoint (nullable LONGTEXT), token_endpoint (nullable LONGTEXT), device_authorization_endpoint (nullable LONGTEXT), client_id (nullable), oidc_scopes (nullable, space separated), discovered_at (nullable epoch seconds) |
+| `trusted_issuer_attributes` | TrustedIssuer | uuid, issuer_url (VARCHAR(1024) since v3), jwks_uri (nullable since v2, VARCHAR(1024) since v3), audience (VARCHAR(1024) since v3), authorization_endpoint (nullable LONGTEXT), token_endpoint (nullable LONGTEXT), device_authorization_endpoint (nullable LONGTEXT), client_id (nullable), oidc_scopes (nullable, space separated), discovered_at (nullable epoch seconds) |
 | `mapping_rule_attributes` | MappingRule | uuid, issuer, bound_claims (JSON dict), scopes (JSON list), key_ttl, key_name_prefix |
 | `artifact_attributes` | Artifact | uuid, max_versions, shared, highest_index |
 | `artifact_indexes` | Artifact | artifact_uuid + index_number (composite PK), blob_uuid |
@@ -1926,13 +1926,14 @@ step further on.
 
 #### Federation Abuse Resistance Tables
 
-Two tables in the federated exchange path hold no objects at all. They
-exist to make an unauthenticated endpoint safe to expose, so they are
-plain tables with no UUID, no state and no attribute row:
+Two tables in the federated exchange and human login paths hold no
+objects at all. They exist to make unauthenticated endpoints safe to
+expose, so they are plain tables with no UUID, no state and no
+attribute row:
 
 | Table | Purpose | Fields |
 |-------|---------|--------|
-| `federation_replay` | One row per identity token exchanged through one rule, so a token cannot be exchanged twice | token_id + rule_uuid (composite PK), expires_at (indexed) |
+| `federation_replay` | One row per identity token and the thing it was spent on -- a mapping rule for an exchange, a trusted issuer for a human login -- so neither can be claimed twice | token_id + rule_uuid (composite PK, holding whichever of the two applies), expires_at (indexed) |
 | `federation_rate_limits` | Attempts per source address per minute | source + window_start (composite PK), attempts, window_start (indexed) |
 
 Both grow with traffic rather than with the size of the cluster, and

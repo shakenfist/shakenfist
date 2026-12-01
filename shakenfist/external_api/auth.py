@@ -190,7 +190,10 @@ class AuthEndpoint(api_base.Resource):
         ],
         [(200, 'An access token.', auth_token_example),
          (400, 'Missing namepsace or key in request or key is not a string.', None),
-         (404, 'Namespace not found.', None)]))
+         (404, 'Namespace not found.', None),
+         (429, 'Too many authentication attempts from this source.', None),
+         (503, 'The database is unavailable, so the attempt could not be '
+               'counted.', None)]))
     @arg_is_namespace
     def post(self, namespace=None, key=None, namespace_from_db=None):
         if not key:
@@ -198,6 +201,38 @@ class AuthEndpoint(api_base.Resource):
         if not isinstance(key, str):
             # Must be a string to encode()
             return sf_api.error(400, 'key is not a string')
+
+        # Meter it. This route is public and was the only one of the
+        # four public auth routes with no limit at all, while being the
+        # most expensive of them per request: the loop below compares
+        # the presented secret against every live key in the namespace
+        # named, because it cannot know which of them the secret is
+        # meant to match, and nothing caps how many live keys a
+        # namespace has.
+        #
+        # Its own budget, on its own prefixed key, and far larger than
+        # the federation one: this is the ordinary path every client
+        # takes, so a budget sized for an occasional exchange would
+        # refuse honest traffic. Counted after the argument checks and
+        # before the comparison loop, which is where the exchange puts
+        # its own counter and for the same reasons.
+        #
+        # Note what this does and does not bound. It bounds how often
+        # one source may ask; it does not bound what one ask costs.
+        # What keeps that cost affordable is the hash each key is
+        # stored under, which is a separate concern -- see the loop
+        # below and namespace_key.hash_secret().
+        source = flask.request.remote_addr or 'unknown'
+        try:
+            federation.enforce_rate_limit(
+                'auth:%s' % source, limit=config.AUTH_RATE_LIMIT_PER_MINUTE,
+                what='key authentication')
+        except exceptions.RateLimited as e:
+            LOG.with_fields({
+                'namespace': namespace, 'source': source
+            }).info(f'Key authentication rate limited: {e}')
+            return sf_api.error(429, 'too many authentication attempts',
+                                suppress_traceback=True)
 
         # A secret carrying the reserved prefix but failing its
         # checksum cannot match any stored key, because operator
@@ -1120,8 +1155,14 @@ def _validate_issuer_arguments(issuer_url, jwks_uri, audience,
 
     issuer_url and audience are required and there is no sensible
     default for either: an issuer missing its audience would accept
-    tokens minted for someone else. issuer_url must be https, and so
-    must jwks_uri whether it is supplied or discovered.
+    workload tokens minted for someone else. That reasoning is about
+    the exchange alone -- a human login verifies client_id against the
+    aud claim and never reads audience -- so a login-only issuer must
+    still supply an audience nothing will read. That is the price of
+    one unconditionally required field rather than two whose
+    requiredness depends on which flows the operator intends.
+    issuer_url must be https, and so must jwks_uri whether it is
+    supplied or discovered.
 
     jwks_uri is optional, because an issuer which publishes a discovery
     document says where its keys are in it, and making an operator find
@@ -1463,7 +1504,10 @@ class AuthIssuersEndpoint(api_base.Resource):
              'Optional: discovery fills it in from the issuer\'s published '
              'configuration when it is not supplied.', False),
             ('audience', 'body', 'string',
-             'The value expected in a token\'s aud claim.', True),
+             'The value a workload\'s token must carry in its aud claim. A '
+             'human login checks client_id against that claim instead, so an '
+             'issuer used only for login still needs an audience nothing '
+             'reads.', True),
             ('client_id', 'body', 'string',
              'The OAuth client identifier registered at this issuer for '
              'human login. Only needed for human login.', False),
@@ -1582,7 +1626,10 @@ class AuthIssuerEndpoint(api_base.Resource):
              'Optional: discovery fills it in from the issuer\'s published '
              'configuration when it is not supplied.', False),
             ('audience', 'body', 'string',
-             'The value expected in a token\'s aud claim.', True),
+             'The value a workload\'s token must carry in its aud claim. A '
+             'human login checks client_id against that claim instead, so an '
+             'issuer used only for login still needs an audience nothing '
+             'reads.', True),
             ('client_id', 'body', 'string',
              'The OAuth client identifier registered at this issuer for '
              'human login. Only needed for human login. Omitted or null '

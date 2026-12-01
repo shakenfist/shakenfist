@@ -38,7 +38,6 @@
 import time
 from typing import Any
 from typing import Optional
-from uuid import UUID
 from uuid import uuid4
 
 from shakenfist_utilities import logs  # noreorder
@@ -46,6 +45,7 @@ from shakenfist_utilities import logs  # noreorder
 from shakenfist import eventlog
 from shakenfist import exceptions
 from shakenfist import mariadb
+from shakenfist.baseobject import as_uuid
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -88,12 +88,6 @@ class ClaimRefused(Exception):
         super().__init__(reason)
         self.reason = reason
         self.dimensions = dimensions or []
-
-
-def _as_uuid(value: Any) -> UUID:
-    if isinstance(value, UUID):
-        return value
-    return UUID(str(value))
 
 
 def _hold_summary(hold: mariadb.NamespaceClaimHoldRow) -> dict[str, Any]:
@@ -189,7 +183,7 @@ class NamespaceClaim(dbo):
         reading build's current_version is what every claim reports.
         """
         return NamespaceClaimData(
-            uuid=_as_uuid(row['uuid']),
+            uuid=as_uuid(row['uuid']),
             namespace=row['namespace'],
             version=cls.current_version)
 
@@ -205,12 +199,12 @@ class NamespaceClaim(dbo):
         stateless-zombie shape issue 3588 was about. new() therefore
         creates the row first and calls this afterwards.
         """
-        super()._db_create(str(_as_uuid(object_uuid)), metadata)
+        super()._db_create(str(as_uuid(object_uuid)), metadata)
 
     @classmethod
     def _db_get(cls, object_uuid) -> Optional[dict[str, Any]]:
         """Get NamespaceClaim static values from MariaDB."""
-        row = mariadb.get_namespace_claim(str(_as_uuid(object_uuid)))
+        row = mariadb.get_namespace_claim(str(as_uuid(object_uuid)))
         if not row:
             return None
         return cls._static_values_to_dict(cls._static_data_from_row(row))

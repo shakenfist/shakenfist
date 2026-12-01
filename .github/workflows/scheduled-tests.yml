@@ -99,9 +99,17 @@ jobs:
     # with no failed lane reports nothing. --lanes-result is what tells the
     # reporter which of the two it is looking at; see its comment on the
     # unattributed fallback.
+    #
+    # Also on success. A lane can pass having skipped a step the tests it
+    # runs depend on -- the identity provider the human login tests need is
+    # a step in shakenfist/actions, and a skipped step leaves the job green
+    # -- so a green run is the one nothing else would ever look at. The
+    # reporter's REQUIRED_STEPS decides whether a passing run has anything
+    # to say, and a run where every required step ran reports nothing.
     if: >-
       always() && (needs.weekly_lanes.result == 'failure'
-      || needs.weekly_lanes.result == 'cancelled')
+      || needs.weekly_lanes.result == 'cancelled'
+      || needs.weekly_lanes.result == 'success')
     runs-on: [self-hosted, static]
     # A handful of GitHub API calls.
     timeout-minutes: 10
@@ -118,7 +126,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: File or update an issue per failed lane
+      - name: File or update an issue per failed or incomplete lane
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-

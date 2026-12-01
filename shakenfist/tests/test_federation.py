@@ -455,7 +455,7 @@ class JWKSCachingTestCase(FederationTestCase):
             try:
                 barrier.wait(timeout=10)
                 federation.validate_token(token, self.issuer)
-            except Exception as e:      # noqa: BLE001 - reported below
+            except Exception as e:      # reported below
                 errors.append(e)
 
         threads = [threading.Thread(target=_validate, args=(t,))
@@ -495,7 +495,7 @@ class JWKSCachingTestCase(FederationTestCase):
             try:
                 federation.validate_token(
                     self._token(issuer=AUTHENTIK), slow)
-            except Exception as e:      # noqa: BLE001 - reported below
+            except Exception as e:      # reported below
                 errors.append(e)
 
         thread = threading.Thread(target=_slow_exchange)
@@ -842,6 +842,77 @@ class JWKSRotationCooldownTestCase(FederationTestCase):
                 self.issuer)
 
         self.assertEqual([], self.fetches)
+
+
+class JWKSKeySetRefusalTestCase(FederationTestCase):
+    """What a body which is not a key set is answered with.
+
+    BoundedJWKSFetchTestCase above covers the two bounds on the fetch
+    itself. These cover the refusals a jwks_uri pointed somewhere
+    plausible but wrong produces once a body has arrived within them,
+    and the premise the bounds rest on: that a fetch which fails does
+    not arm PyJWT's rotation cooldown, so an anonymous caller gets an
+    attempt per request rather than one per window.
+    """
+
+    def _serve(self, body):
+        """Answer every fetch with these bytes, counting the fetches."""
+        def _respond(url):
+            if not url.startswith((GITHUB, AUTHENTIK)):
+                return None
+            self.fetches.append(url)
+            return body
+        fake_jwks.patch_transport(self, _respond)
+
+    def test_a_key_set_with_no_usable_keys_is_a_refusal_not_a_500(self):
+        # PyJWKSetError is a sibling of PyJWKClientError rather than a
+        # subclass, so this used to escape validate_token entirely and
+        # reach the generic handler as an opaque server error, once per
+        # attempt. The likeliest way to produce it is a jwks_uri
+        # pointed at the provider's discovery document.
+        self._serve(b'{"keys": []}')
+
+        e = self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+        self.assertIn('no usable signing keys', str(e))
+
+    def test_a_document_with_no_keys_member_is_a_refusal(self):
+        self._serve(b'{"issuer": "https://example.com"}')
+
+        self.assertRaises(
+            exceptions.TokenValidationFailed, federation.validate_token,
+            self._token(), self.issuer)
+
+    def test_a_failed_fetch_does_not_arm_the_rotation_cooldown(self):
+        """The premise of bounding the fetch, pinned rather than assumed.
+
+        FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS reads like a backstop
+        on how often an anonymous caller can force a fetch, and during
+        a provider outage it is not one: PyJWT records the cooldown's
+        timestamp after a successful fetch, so a fetch which raises
+        never starts one. An anonymous caller inventing a novel kid per
+        request therefore gets one attempt per request, which is why
+        what one attempt can cost has to be bounded instead. The
+        sibling assertion in BoundedJWKSFetchTestCase is the healthy
+        case, where a successful fetch has armed the window.
+        """
+        cooldown = mock.patch.object(
+            federation.config,
+            'FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS', 300)
+        cooldown.start()
+        self.addCleanup(cooldown.stop)
+        federation.JWKS_CACHE = federation.JWKSCache()
+        self._serve(b'<html>provider is down</html>')
+
+        for _ in range(3):
+            self.assertRaises(
+                exceptions.TokenValidationFailed, federation.validate_token,
+                self._token(), self.issuer)
+
+        # Three requests, three attempts. A cooldown which had been
+        # armed by the first failure would have suppressed the others.
+        self.assertEqual(3, len(self.fetches))
 
 
 class ClaimMatchingTestCase(base.ShakenFistTestCase):

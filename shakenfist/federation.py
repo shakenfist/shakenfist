@@ -321,6 +321,18 @@ class JWKSCache:
     reason. It is not sufficient by itself -- it bounds each socket
     operation rather than the transfer -- which is what
     BoundedPyJWKClient above adds a byte cap and a body deadline for.
+
+    One limit of all of this is worth stating, because everything
+    above reads as though it were cluster wide and it is not. sf-api
+    runs five synchronous gunicorn workers under --preload, so each
+    forks its own copy of the module level cache below. PyJWT's per
+    client lock and the per issuer lock here both serialise within one
+    worker only: a rotation produces up to one fetch per worker rather
+    than one per node, the cache lifespan is honoured once per worker
+    per window, and under one request per worker the per issuer lock is
+    never contended. forget() likewise reaches only the worker which
+    served the request, so there is no cluster wide way to force a
+    refetch after a key compromise short of restarting sf-api.
     """
 
     def __init__(self):
@@ -375,6 +387,18 @@ class JWKSCache:
                 raise exceptions.TokenValidationFailed(
                     f'no signing key for this token from issuer '
                     f'{issuer.name}: {e}') from e
+            except jwt.exceptions.PyJWKSetError as e:
+                # A sibling of PyJWKClientError rather than a subclass,
+                # and what a key set carrying no usable key raises --
+                # {"keys": []}, or a document with no keys member at
+                # all. The likeliest way to get one is a jwks_uri
+                # pointed at the provider's discovery document instead
+                # of its key set, which is an ordinary mistake and
+                # should refuse the exchange with a reason rather than
+                # escape as an opaque 500 on every attempt.
+                raise exceptions.TokenValidationFailed(
+                    f'trusted issuer {issuer.name} published no usable '
+                    f'signing keys: {e}') from e
             except jwt.exceptions.DecodeError as e:
                 raise exceptions.TokenValidationFailed(
                     f'token header could not be read: {e}') from e
@@ -818,8 +842,9 @@ def token_identity(token: str, claims: dict[str, Any]) -> str:
     return 'sha256:' + hashlib.sha256(signed.encode('utf-8')).hexdigest()
 
 
-def enforce_rate_limit(source: str) -> None:
-    """Count an exchange attempt, raising RateLimited if over the limit.
+def enforce_rate_limit(source: str, limit: Optional[int] = None,
+                       what: str = 'federated exchange') -> None:
+    """Count an attempt, raising RateLimited if over the limit.
 
     Counted before the token is verified, because verification is the
     expensive part and a limit that only applies to well formed
@@ -834,8 +859,18 @@ def enforce_rate_limit(source: str) -> None:
     limit" would turn a database wobble into an open door, and the
     exchange needs the database to complete anyway, so failing here
     costs nothing that was going to work.
+
+    Callers pass a prefixed source so that each route gets its own
+    budget rather than throttling the others, and limit where that
+    route is not sized by FEDERATION_RATE_LIMIT_PER_MINUTE. POST /auth
+    is one such caller and is not a federation route at all: it lives
+    here because this is where the counter table's accessor is, and
+    splitting the function from its table to satisfy the module name
+    would buy nothing. what is only the wording of the refusal, which
+    reaches a log rather than a caller.
     """
-    limit = config.FEDERATION_RATE_LIMIT_PER_MINUTE
+    if limit is None:
+        limit = config.FEDERATION_RATE_LIMIT_PER_MINUTE
     if limit <= 0:
         return
 
@@ -844,7 +879,7 @@ def enforce_rate_limit(source: str) -> None:
     attempts = mariadb.count_federated_attempt(source, window)
     if attempts > limit:
         raise exceptions.RateLimited(
-            f'{attempts} federated exchange attempts from {source} in this '
+            f'{attempts} {what} attempts from {source} in this '
             f'minute, limit is {limit}')
 
 

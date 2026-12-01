@@ -74,7 +74,15 @@ class RequestValidationTestCase(base.ShakenFistTestCase):
             findings.extend(out)
             return out
 
+        # The rate limit counter is mocked for the same reason the
+        # namespace lookup is: this class sets up no database at all,
+        # and what it measures is which findings validation produces.
+        # Only a request which gets past the argument checks reaches the
+        # counter, so this matters to the clean case alone -- a request
+        # validation refuses never gets that far.
         with mock.patch.object(validation, 'check', spy), \
+                mock.patch('shakenfist.mariadb.count_federated_attempt',
+                           return_value=1), \
                 mock.patch('shakenfist.namespace.Namespace.from_db',
                            return_value=self.namespace):
             response = self.client.post('/auth', json=body)

@@ -12,13 +12,13 @@
 
 from typing import Any
 from typing import Optional
-from uuid import UUID
 from uuid import uuid4
 
 from shakenfist_utilities import logs  # noreorder
 
 from shakenfist import exceptions
 from shakenfist import mariadb
+from shakenfist.baseobject import as_uuid
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -59,12 +59,6 @@ class RuleValidationError(Exception):
     Carries a message intended to reach the operator, because every one
     of these is something they can fix in the request they just made.
     """
-
-
-def _as_uuid(value: Any) -> UUID:
-    if isinstance(value, UUID):
-        return value
-    return UUID(str(value))
 
 
 def _validate_claim_value(claim: str, value: str) -> None:
@@ -277,7 +271,7 @@ class MappingRule(dbo):
 
     @classmethod
     def _db_create(cls, object_uuid, metadata):
-        _uuid = _as_uuid(object_uuid)
+        _uuid = as_uuid(object_uuid)
         super()._db_create(str(_uuid), metadata)
 
         mariadb.create_mapping_rule(MappingRuleData(
@@ -299,7 +293,7 @@ class MappingRule(dbo):
 
     @classmethod
     def _db_get(cls, object_uuid) -> Optional[dict[str, Any]]:
-        data = mariadb.get_mapping_rule(_as_uuid(object_uuid))
+        data = mariadb.get_mapping_rule(as_uuid(object_uuid))
         if not data:
             return None
         return cls._static_values_to_dict(data)
@@ -353,7 +347,7 @@ class MappingRule(dbo):
         reading as "absent", so the reconciler leaves the rule alone.
         """
         try:
-            attrs = mariadb.get_mapping_rule_attributes(_as_uuid(object_uuid))
+            attrs = mariadb.get_mapping_rule_attributes(as_uuid(object_uuid))
         except exceptions.CorruptMappingRule:
             # The attributes row exists but will not decode. Readers see
             # that rule as present and damaged, not absent: the exchange
@@ -418,7 +412,7 @@ class MappingRule(dbo):
         if not r:
             # Lost a create race: the unique index rejected our static
             # row, so clean up the orphaned attributes row.
-            mariadb.delete_mapping_rule_attributes(_as_uuid(rule_uuid))
+            mariadb.delete_mapping_rule_attributes(as_uuid(rule_uuid))
             return None
 
         r.state = cls.STATE_INITIAL
@@ -473,7 +467,7 @@ class MappingRule(dbo):
 
     # Mutable attributes
     def _attributes(self) -> Optional[MappingRuleAttributesData]:
-        return mariadb.get_mapping_rule_attributes(_as_uuid(self.uuid))
+        return mariadb.get_mapping_rule_attributes(as_uuid(self.uuid))
 
     def policy(self) -> Optional[MappingRuleAttributesData]:
         """The whole of the rule's policy in a single read.
@@ -544,7 +538,7 @@ class MappingRule(dbo):
         # keeps None reserved for creation and upgrade persistence.
         mariadb.update_mapping_rule_attributes(
             MappingRuleAttributesData(
-                uuid=_as_uuid(self.uuid),
+                uuid=as_uuid(self.uuid),
                 issuer=issuer,
                 bound_claims=bound_claims,
                 scopes=scopes,
