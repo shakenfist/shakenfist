@@ -6,6 +6,13 @@ Access to the REST API is granted via an access token. These tokens expire, so
 you may also have to request new tokens for long lived applications from time
 to time. You will receive a HTTP 401 status code if an access token has expired.
 
+`POST /auth` is unauthenticated, because a caller presenting a key does not
+have a token yet, and is rate limited per source address per minute on its
+own budget. A source over its budget is answered **429** with
+`too many authentication attempts`, and a database it cannot reach to count
+the attempt is a **503**. See
+[rate limiting key authentication](/operator_guide/authentication/#rate-limiting-key-authentication).
+
 ???+ note
     For further details of the authentication scheme, see the
     [developer guide](/developer_guide/authentication/).

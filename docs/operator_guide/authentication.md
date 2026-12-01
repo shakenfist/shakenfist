@@ -232,6 +232,42 @@ grow by itself the way the minted set does, but it is worth keeping a
 namespace's hand-made key count small, and deleting keys you have
 rotated away from rather than leaving them live.
 
+## Rate limiting key authentication
+
+`POST /auth` -- the route which trades a namespace key for an access
+token -- is unauthenticated, because a caller presenting a key has no
+token yet. Attempts are counted per source address per minute in the
+database, so the limit is cluster-wide rather than per API worker, and
+a source over its budget is answered **429**.
+
+| Setting | Default | Notes |
+|---------|---------|-------|
+| `AUTH_RATE_LIMIT_PER_MINUTE` | 600 | Attempts allowed per source address per minute at `POST /auth`. `0` disables it. Counted on its own key in the same table the federated endpoints use, so a burst here cannot throttle an exchange or a login, or the reverse |
+
+The default is ten times
+[`FEDERATION_RATE_LIMIT_PER_MINUTE`](#settings) on purpose. This is the
+ordinary authentication path that every client takes, not an occasional
+exchange, so a budget sized for the exchange would answer 429 to honest
+traffic -- and behind a reverse proxy which does not rewrite the source
+address, every client appears to be the proxy and shares one budget.
+
+**What this does and does not bound.** It bounds how often one source
+may ask. It does not bound what one ask costs: the handler cannot know
+which of a namespace's keys a presented secret is meant to match, so it
+still compares against every live key in the namespace named. What that
+comparison costs depends on how each key was made -- microseconds for a
+cluster-minted secret and about a quarter of a second for one you
+chose, which is [how key secrets are
+hashed](#how-key-secrets-are-hashed) above. The two bounds are
+complementary: the keys that accumulate without a ceiling are exactly
+the cheap ones, and the expensive ones only arrive by an authenticated
+API call.
+
+If a namespace has accumulated many live keys and authentication has
+become slow, the keys listing with `detail=true` shows each one's
+expiry and provenance, which is how to tell a credential still in use
+from one a finished workflow left behind.
+
 ## Keys and the event log
 
 Credentials are deliberately absent from Shaken Fist's events. This is worth

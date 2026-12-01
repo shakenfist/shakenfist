@@ -682,6 +682,30 @@ class SFConfig(BaseSettings):
             'certificate which chains to neither set is still refused.'
         )
     )
+    AUTH_RATE_LIMIT_PER_MINUTE: int = Field(
+        600,
+        ge=0,
+        description=(
+            'Attempts allowed per source address per minute at POST /auth, '
+            'the unauthenticated route which trades a namespace key for an '
+            'access token. 0 disables it. Separate from '
+            'FEDERATION_RATE_LIMIT_PER_MINUTE, and far larger, because this '
+            'is the ordinary authentication path every client takes rather '
+            'than an occasional exchange: a CI fleet behind one NAT address '
+            'legitimately reaches it many times a minute, and a budget '
+            'sized for the exchange would answer 429 to all of them. '
+            'Counted on its own prefixed key in the same table, so a burst '
+            'here cannot throttle an exchange or a login, or the reverse. '
+            'Size it knowing what one request costs: the handler compares '
+            'the presented secret against every live key in the namespace '
+            'named, because it cannot know which of them the secret is '
+            'meant to match. This bounds how often a source may ask, not '
+            'what one ask costs; what keeps that cost affordable is the '
+            'hash each key is stored under, which is microseconds for a '
+            'cluster minted secret and a bcrypt comparison for an operator '
+            'chosen one.'
+        )
+    )
     FEDERATION_RATE_LIMIT_PER_MINUTE: int = Field(
         60,
         description=(
