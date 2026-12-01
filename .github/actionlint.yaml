@@ -16,4 +16,6 @@ self-hosted-runner:
     - s
     - s-cloud
     - s-cluster
+    - bound-debian-13
+    - bound-s
     - m
