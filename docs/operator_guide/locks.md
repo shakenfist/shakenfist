@@ -130,7 +130,35 @@ chain:
 4. A standby `sf-cluster` steals the lock and takes over.
 
 Worst-case failover is approximately **360s** (the 300s `sf-cluster`
-watchdog timeout + 60s lease). No operator action is needed.
+watchdog timeout + 60s lease). No operator action is needed. Two
+smaller terms sit on top of that figure in practice: systemd allows the
+unit `TimeoutStopSec` (30s) between the watchdog's SIGABRT and a
+SIGKILL, and a standby waits up to `ELECTION_POLL_MAXIMUM_SECONDS`
+(7.5s) before its next acquire attempt, so an unlucky wedge takes
+closer to 400s.
+
+### How that number is checked
+
+The chain is four links long, and until issue 4964 nothing exercised
+more than one of them at a time, so the figure above was arithmetic
+rather than a measurement.
+`shakenfist/deploy/watchdogfailovertests.py` now measures it on a real
+cluster once a week, from the node lifecycle lane: it SIGSTOPs the
+elected `sf-cluster`, waits for systemd to kill and restart it, waits
+for a standby to take the lock, and prints both timings. It lives in
+that lane rather than in the per-merge suite because it spends a whole
+`WatchdogSec` doing it and leaves the cluster without an elected
+maintainer while it does. The cheap half — that every armed unit really
+is armed, and that exactly one node holds the `cluster/` lock — runs on
+every merge as
+`shakenfist/deploy/shakenfist_ci/cluster_ci_tests/test_watchdog_arming.py`.
+
+One caveat on reading those numbers: `SIGSTOP` freezes the lease
+refresher along with the main loop, so the lease lapses from the stall
+rather than from the kill and the measured steal lands well before the
+restart. A genuinely wedged main loop keeps refreshing until the kill,
+so the worst case for it is the two measurements added together, which
+is what the script reports and asserts.
 
 A tighter option — having the wedged daemon shed the lease before being
 killed, via a signal handler that calls `ClusterLock.release()` — would

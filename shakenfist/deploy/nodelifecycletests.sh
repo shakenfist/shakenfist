@@ -227,6 +227,27 @@ if ! python3 noderesourcehealthtests.py; then
 fi
 log "Node resource health checks complete"
 
+# Prove the watchdog-to-lock-failover chain on a live cluster (issue 4964).
+# A wedged elected sf-cluster is SIGSTOPped, systemd is expected to SIGABRT
+# and restart it at WatchdogSec, and a standby is expected to steal the
+# cluster lock -- and the whole thing is timed, because the worst case in
+# docs/operator_guide/locks.md was arithmetic nothing had ever measured.
+#
+# Here rather than in the stestr cluster suite for the same reason as the
+# two checks above, plus one of its own: it takes about six minutes of
+# wall clock, which is the deployed WatchdogSec and cannot be shortened
+# without measuring a timeout the cluster does not actually run. It leaves
+# the cluster with a different maintainer, which the re-election dance
+# further down already tolerates, and it must run before that dance so
+# that it is stalling an election nothing else has disturbed.
+echo
+log "=== Watchdog lock failover checks ==="
+if ! python3 watchdogfailovertests.py; then
+    log "Watchdog lock failover assertions failed"
+    exit 1
+fi
+log "Watchdog lock failover checks complete"
+
 # Launch two instances on each hypervisor, each on its own network
 echo
 for hypervisor in ${hypervisors}; do
