@@ -15491,46 +15491,51 @@ jobs that deploy through the composite action instead are not probed yet
 <a href="../ci_cloud_sizing/">CI cloud sizing and headroom</a> for the sizing
 model, the instrumentation and how to re-measure it.</p>
 <h2 id="coverage-the-functional-suite-does-not-have">Coverage the functional suite does not have<a class="headerlink" href="#coverage-the-functional-suite-does-not-have" title="Permanent link">&para;</a></h2>
-<h3 id="affinity-test-skips-are-topology-dependent">Affinity test skips are topology dependent<a class="headerlink" href="#affinity-test-skips-are-topology-dependent" title="Permanent link">&para;</a></h3>
-<p><code>cluster_ci_tests/test_scheduler.py</code>'s <code>test_affinity</code> skips rather
-than passes on two degeneracies, because in both the assertion could
-not have failed and a pass would be a false green. The two carry
-different messages, and which one is expected depends on the
-topology -- so a permanently skipping run cannot be read as a healthy
-one:</p>
+<h3 id="an-affinity-run-which-says-nothing-skips-and-names-why">An affinity run which says nothing skips, and names why<a class="headerlink" href="#an-affinity-run-which-says-nothing-skips-and-names-why" title="Permanent link">&para;</a></h3>
+<p><code>cluster_ci_tests/test_scheduler.py</code>'s <code>test_affinity</code> and
+<code>test_binary_affinity_prefers_the_tagged_node</code> cannot assert on every
+run. Two degeneracies make a run say nothing about affinity -- the
+scorer considered fewer than two candidates, or the node the test is
+affine to was ejected by an admission filter before scoring -- and in
+both the assertion could not have failed, so a pass would be a false
+green.</p>
+<p>Both used to skip unconditionally, which made a regression green
+(issue #5110). The verdict is now reached by
+<code>sizing.affinity_reading()</code>, from the scheduler's own per-stage
+<code>dropped</code> payloads rather than from the topology, and it splits the two
+by <strong>attribution</strong>:</p>
 <ul>
-<li><strong><code>only N candidates</code></strong> -- the scorer considered fewer than two
-  nodes, so affinity was never consulted. Expected on any cluster
-  with fewer than three hypervisors, where the test's own
-  <code>len(nodes) &lt; 3</code> guard usually fires first.</li>
-<li><strong><code>affine node not a candidate</code></strong> -- the node the test is affine to
-  was ejected by an admission filter (CPU, memory or disk) before
-  scoring. This is issue #3565's real mechanism and is not an
-  affinity defect. <strong>Expected on <code>slim-tier</code> until
-  <code>PLAN-ci-cloud-sizing</code> lands</strong>, since that topology runs the same
-  suite on roughly half the resources and the admission filters bind
-  there.</li>
+<li>A candidate a <em>resource</em> filter took away -- <code>cpu_max_per_instance</code>,
+  <code>sufficient_idle_cpu</code>, <code>sufficient_idle_memory</code> or
+  <code>sufficient_free_disk</code> -- is a choice the scorer never had. The run
+  <strong>skips</strong>, and the skip names every node, stage and reason involved.
+  This is issue #3565's documented mechanism and it is not an affinity
+  defect.</li>
+<li>A degeneracy no resource filter accounts for <strong>fails</strong>: an
+  <code>affinity_detail</code> payload which is absent or empty (the scheduler
+  stopped publishing it), a candidate set which collapsed to one with
+  no resource filter dropping anything, an affine node dropped at a
+  stage which is not a shortage (it hosts the instance the scored one
+  is affine to, so it is a hypervisor by construction and these tests
+  set no hard affinity constraint), or an affine node which is simply
+  absent with no stage owning the drop.</li>
 </ul>
-<p>Neither skip is expected on <code>slim-primary</code>. A <code>slim-primary</code> run
-reporting either one is a real signal: the cluster is smaller than it
-should be, or the scheduler is ejecting nodes it should not. Treat it
-as a failure to investigate rather than a pass.</p>
-<p>This expectation is <strong>documentation, not enforcement</strong>, and that is a
-deliberate trade rather than an oversight. A skip is green, so nothing
-in CI fails if <code>slim-primary</code> starts skipping too -- the "does not skip
-on a healthy three-node run" check was made once by hand. The obvious
-automation, failing rather than skipping when <code>get_nodes()</code> returns
-three or more, would fail every <code>slim-tier</code> run, and <code>slim-tier</code> is
-expected to skip until <code>PLAN-ci-cloud-sizing</code> lands. Once it does, and
-neither topology is expected to skip, that guard becomes worth adding:
-fail rather than skip on any cluster with three or more hypervisors.</p>
-<p><code>test_binary_affinity_prefers_the_tagged_node</code> shares both skips and
-reads the same way, since it asserts the binary model's soft half
-through the same helper.
-<code>test_unsatisfiable_require_with_tag_is_refused</code> shares neither: it
-asserts a refusal, needs no successful create and no candidate count,
-and so is expected to run on every topology including a single-node
-one. A skip there is a bug in the test.</p>
+<p>Attribution is used in place of a node count because the topology
+cannot answer the question: <code>slim-tier</code> runs this suite on three
+hypervisors and <code>slim-primary</code> on four, so a count-based guard either
+fails every small-cluster run or excuses every large one. The drops say,
+per run, whether the choice was taken away by scarcity.</p>
+<p>What this does not do is count skips across runs. A <code>slim-primary</code> run
+which reports the scarcity skip is still worth looking at -- that lane
+is not expected to be resource-bound -- but it is green, and nothing
+aggregates it. The lane's test step runs in <code>shakenfist/actions</code>, so
+standing cross-lane instrumentation is not an edit to this repository.
+What changed is that a regression can no longer arrive as a skip, which
+is the risk the absent census was carrying.</p>
+<p><code>test_unsatisfiable_require_with_tag_is_refused</code> shares neither
+degeneracy: it asserts a refusal, needs no successful create and no
+candidate count, and so is expected to run on every topology including a
+single-node one. A skip there is a bug in the test.</p>
 <h3 id="per-node-accounting-is-never-checked-against-libvirt">Per-node accounting is never checked against libvirt<a class="headerlink" href="#per-node-accounting-is-never-checked-against-libvirt" title="Permanent link">&para;</a></h3>
 <p><code>cluster_ci_tests/test_nodes.py</code> asserts that <code>/admin/resources</code> reports
 the nodes it should with the fields it should, but only against Shaken
