@@ -10419,6 +10419,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Occystrap Compatibility Enhancement Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-01-api-client/" class="md-nav__link">
         
   
@@ -10903,6 +10931,62 @@
     
   
     Registry Proxy Mode (dockerpush as persistent registry)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry Proxy: Future Work and Known Issues
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-static-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Static Registry Output Plan
   
 
     
@@ -17685,10 +17769,12 @@ versions without fetching any file.</p>
    <code>scripts/tests/test_source_size_ratchet.py</code> and
    <code>scripts/tests/test_ci_prune_reviews.py</code>, whose module docstring
    (line 12) explains its own design by reference to the way
-   <code>MermaidLintScriptTest</code> runs the script. That last one is prose
-   rather than a path, so it needs a rewrite rather than a
-   substitution. The count is dated because it moves: 6c re-runs the
-   grep rather than working from this list.</p>
+   <code>MermaidLintScriptTest</code> runs the script. The last two are both
+   prose rather than paths, so each needs a rewrite rather than a
+   substitution: 6c found that <code>test_source_size_ratchet.py</code> explains
+   itself the same way, which this item counted as a path hit. The
+   count is dated because it moves, and 6c's own run of the grep
+   found 24 -- 6b replaced one module with two.</p>
 </li>
 <li>
 <p><strong>6d's documentation target does not exist.</strong>
@@ -18501,6 +18587,92 @@ Enforcement table above and in Future work.</p>
   module.</code>, not the <code>into its own module.</code> the step table prescribes:
   the prescribed subject is 53 characters against the 50 the commit
   hook enforces.</li>
+<li>2026-11-30 (AEDT). Step 6c. Its three open decisions went to Mikal
+  before the step ran, each being cheap to settle then and expensive
+  to redo: by-hand linting becomes a thin discovery wrapper rather
+  than a deleted command or a second copy of the checker; the scope is
+  <code>shakenfist/actions</code> and this repository only, leaving the eight
+  other adopters to 6e's shape; and the criterion requires the caller
+  immediately rather than tolerating both shapes while the rollout
+  runs, which is what makes the audit's issues drive that rollout.
+  Permission to open both pull requests came in the same answer.</li>
+<li>The step ran at opus and high effort across two worktrees:
+  <code>development-wt-wrt-p6c</code> on branch
+  <code>workflow-ref-trust-phase-06-mermaid-lint-action</code>, cut from
+  <code>origin/main</code> at <code>e01b5fa</code>, and <code>actions-wt-mermaid-action</code> on
+  <code>mermaid-lint-composite-action</code>, cut from that repository's
+  <code>origin/main</code> at <code>2dfb670</code>. The callee lands first: until the action
+  is on <code>actions</code>' main the lane here cannot resolve it, so the
+  <code>mermaid-lint</code> job on this repository's pull request is red until
+  then, which costs nothing because that job is deliberately not a
+  required check.</li>
+<li>The six decisions 6c owed are recorded where a reader would look for
+  them rather than only here. The wrapper exits 1 naming the three
+  paths it searched. The 1,076-line module that executes the checker
+  went to <code>shakenfist/actions</code> as <code>tests/test_mermaid_lint.py</code>, run by
+  that repository's unit-test hook -- whose <code>files:</code> pattern matched
+  only Python, so editing a shell script there would not have run the
+  tests that execute it, and it now carries a <code>tools/</code> clause as this
+  repository's equivalent hook does. The image digest lives in the
+  checker alone, and the <code>diagram-conversion</code> skill names the command
+  instead of quoting a digest, with a test that fails if one
+  reappears. The criterion requires a step whose <code>uses:</code> is the action
+  at <code>@main</code>, read as steps rather than as text, and distinguishes no
+  caller from a caller pinned off <code>@main</code> from a workflow still
+  running a local copy. The path filter drops <code>tools/mermaid-lint.sh</code>
+  and says why. <code>.pre-commit-config.yaml</code>'s <code>tools/</code> clause stays
+  true, for the review-tracking and ratchet suites rather than the
+  mermaid one, and half its comment is rewritten.</li>
+<li>Measured by the management session rather than read from the step's
+  report. The id and status sequence is identical across the change at
+  72 lines, both runs with empty stderr, with no status moving
+  anywhere; <code>mermaid-lint-ci</code> passes here before and after. The suite
+  went from 2,979 tests to 2,919, 64 of them now in
+  <code>shakenfist/actions</code> (869 to 933 there) and 4 new ones here. Eight
+  repositories newly fail <code>mermaid-lint-ci</code> -- clingwrap, cloudgood,
+  hunkydory, instar, kerbside, occystrap, ryll and shakenfist -- from
+  <code>tools/audit-snapshot.sh</code> over fresh clones of all 25 matrix
+  repositories: nine differences, every one of them this criterion,
+  nothing else moving in the fleet, the ninth being the clone of this
+  repository that the converted tree fixes. An independent count
+  through the contents API confirms nine repositories carry
+  <code>mermaid-lint.yml</code>, which is what the 2026-11-29 survey found too.
+  In <code>actions</code> nothing moves at all against its own merge base:
+  <code>mermaid-lint-ci</code> stays <code>not_applicable</code> there, that repository
+  carrying no diagram, and <code>review-coverage</code> was already failing.</li>
+<li><code>review-coverage</code> here goes from 224 of 264 reviewed with 40 needing
+  review to 213 of 263 with 50. The in-scope drop is the deleted test
+  module, which was itself unreviewed; the eleven lost marks are files
+  the step edited. Measured on the commit rather than before it: an
+  uncommitted run showed 39 needing review, because staleness is
+  judged against HEAD. That is 6b's lesson holding a second time, and
+  it is why this delta belongs in the record rather than in the step's
+  commit message.</li>
+<li>Two premises in the step's brief were wrong. The brief said to model
+  the wrapper on <code>tools/review-tracking.sh</code> exactly, including its
+  <code>cd</code> to the repository root; the checker resolves a named file
+  against the directory it was invoked from on purpose, so a <code>cd</code>
+  would break the documented per-file form, and the step was right to
+  leave it out and say so in the file. The other was survey item 8's
+  path-versus-prose count, corrected above.</li>
+<li>One assertion was lost rather than moved, and it is worth naming.
+  The agreement between the checker's stateful scan and the narrow
+  line match the criterion uses was measured over files that contain
+  diagrams; <code>actions</code> carries none, so in its new home that agreement
+  is asserted over the negative, with the vacuity guard moved onto the
+  tracked-markdown listing so that an empty listing cannot pass
+  silently. The first diagram committed in <code>actions</code> restores the
+  stronger half by itself.</li>
+<li>Three corrections the management session made to the step's output:
+  a comment claiming the duplicated fence pattern was guarded by the
+  test beside it, which it is not, and two paragraphs left badly
+  wrapped where new text met old, in <code>AGENTS.md</code> and
+  <code>ARCHITECTURE.md</code>. Verified by running rather than by reading: the
+  wrapper was exercised three ways -- a per-file lint from a
+  subdirectory, which rendered and reported <code>ok</code> while pulling the
+  digest the checker pins; a typo, which exits 1 rather than passing
+  vacuously; and with no clone to find, which exits 1 listing what it
+  searched for.</li>
 </ul>
 <p><strong>Risks and mitigations.</strong></p>
 <ul>
@@ -19297,6 +19469,17 @@ intend to do aligns with that plan.</p>
   reaching it. The drift itself is a one-line re-sync; why the issue
   was never filed is the part worth chasing, because it would hide
   every finding in that repository. Outside phase 6's scope.</li>
+<li>Moving the mermaid checker into <code>shakenfist/actions</code> in 6c left
+  <code>MERMAID_FENCE_RE</code> in two repositories: the criterion keeps its copy
+  here, and the test that compares the checker's stateful scan against
+  a narrow line match keeps one there, because that repository cannot
+  import this one. Nothing compares the two copies, so the audit and
+  the checker could come to disagree about what a diagram is without
+  any test noticing; a comment beside each copy says so. Closing it
+  properly needs a criterion that compares a constant across
+  repositories, which nothing in the audit does yet, and the same
+  shape will recur for every conversion 6e makes that leaves a
+  constant on both sides.</li>
 </ul>
 <p>Related issues, as of writing:</p>
 <ul>

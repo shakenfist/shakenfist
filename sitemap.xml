@@ -1417,6 +1417,10 @@
          <lastmod>2026-12-01</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-compatibility/</loc>
+         <lastmod>2026-12-01</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/occystrap/plans/PLAN-info-check/</loc>
          <lastmod>2026-12-01</lastmod>
     </url>
@@ -1489,7 +1493,15 @@
          <lastmod>2026-12-01</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy-future/</loc>
+         <lastmod>2026-12-01</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy/</loc>
+         <lastmod>2026-12-01</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-static-registry/</loc>
          <lastmod>2026-12-01</lastmod>
     </url>
     <url>
