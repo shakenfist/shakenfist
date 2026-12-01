@@ -35,9 +35,14 @@ class TrustedIssuerAttributesData(BaseModel):
             only from this configured value. Optional because it may be
             filled in from the issuer's discovery document; a value the
             operator supplied is never overwritten by discovery.
-        audience: The value an identity token's `aud` claim must
-            contain. Prevents a token minted for some other relying
-            party being replayed at us.
+        audience: The value a *workload's* identity token must have
+            in its `aud` claim, which prevents a token minted for some
+            other relying party being replayed at us. A human login
+            checks `client_id` against that same claim instead and
+            never reads this, because an OpenID Connect identity
+            token's `aud` is the client it was issued to and the person
+            does not choose it -- so an issuer used only for login
+            still has to carry an audience nothing reads.
         authorization_endpoint: Where a browser is sent to begin an
             authorisation code login. Learned from discovery. Null when
             the issuer has not been discovered or does not publish one.

@@ -95,6 +95,7 @@ git diff $RANGE -- '*.py' | grep -nE '^\+[^+].{120,}'  # lines > 120 chars
 git diff $RANGE -- '*.py' | grep -nE '^\+[^+].*\bprint\('  # stray print()s in new code
 git diff $RANGE -- '*.py' | grep -nE '^\+[^+].*\betcd\b'  # new etcd references
 git diff $RANGE -- '*.py' | grep -nE '^\+[^+].*\bmariadb\.get_all_[a-z_]+\(' | grep -v '# nopushdown:'  # new bulk-scan pushdown violations
+git diff $RANGE -- '*.py' ':(exclude)shakenfist/deploy/collection/plugins/modules/*' | grep -nE "^\+[^+].*'''"  # triple single quotes, which the standards forbid outside Ansible modules
 ```
 
 Exit condition: wave 1 passes when pre-commit, tox, the

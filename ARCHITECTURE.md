@@ -251,12 +251,42 @@ deleted with its namespace.
 
 See `docs/developer_guide/state_machine.md` for complete documentation.
 
-## Federated Identity Exchange
+## Federated Identity
 
-`POST /auth/federated` (`shakenfist/external_api/auth.py`) trades an
-externally issued identity token for a scoped, expiring `NamespaceKey`. It is
-one of the handful of `@api_base.public` routes, because the caller by
-definition has no Shaken Fist credential yet.
+Two unauthenticated routes trade an externally issued identity token for
+Shaken Fist credentials, and a third tells a client how to obtain one. All
+are `@api_base.public`, because the caller by definition has no Shaken Fist
+credential yet.
+
+`POST /auth/federated` (`shakenfist/external_api/auth.py`) is the workload
+exchange: a token, a namespace and a mapping rule name in, one scoped,
+expiring `NamespaceKey` out.
+
+`POST /auth/login` is the human one. It takes a token and neither a namespace
+nor a rule name, matches it against every live mapping rule bound to the
+issuer that signed it, and answers with a *credential set* -- one key per
+matching rule, so one person's identity can reach several namespaces in one
+request. The expected
+`aud` differs between the two: an exchange checks the issuer's `audience`, a
+login checks its `client_id`, because an identity token's `aud` is the client
+registration it was issued to and the person does not choose it. The set is
+capped by `FEDERATION_MAX_LOGIN_CREDENTIALS`, because each key costs a bcrypt
+hash and the route is anonymous.
+
+`GET /auth/login` is the metadata a client needs before any of that: which
+issuers are login capable and where their authorisation and device endpoints
+are. An issuer is login capable only with a `client_id` and at least one of
+those endpoints, and one predicate decides it for both the listing and the
+mint, so what is advertised is what is accepted.
+
+Those endpoints are learned rather than configured.
+`shakenfist/oidc_discovery.py` fetches the provider's OpenID Connect
+discovery document when an administrator creates, updates or refreshes an
+issuer -- never on a request path and never on a timer. The document is
+attacker controlled input until one comparison proves otherwise: its own
+`issuer` member must equal the configured `issuer_url` exactly. The fetch is
+bounded by a byte cap and a deadline over the whole transfer, because a
+response at that path is not necessarily a discovery document at all.
 
 Token validation lives in `shakenfist/federation.py`, which is deliberately
 Flask-free: issuer resolution from an unverified `iss`, signature checking
@@ -293,12 +323,16 @@ above whatever is slow.
 Two plain (non-DBO) tables back the abuse resistance, both reaped by the
 cluster daemon's `reap_federation_records`:
 
-- `federation_replay`, keyed `(token_id, rule_uuid)`, makes an identity token
-  single-use per rule. The composite primary key does the arbitration, so a
+- `federation_replay` makes an identity token single-use per thing it was
+  spent on: a mapping rule for an exchange, a trusted issuer for a human
+  login. Its second key column holds whichever applies and keeps the name
+  it was created with. The composite primary key does the arbitration, so a
   failing insert *is* the replay detection.
-- `federation_rate_limits`, keyed `(source, window_start)`, counts exchange
-  attempts per source per minute in the database rather than in the worker, so
-  the limit is cluster-wide.
+- `federation_rate_limits`, keyed `(source, window_start)`, counts attempts
+  per source per minute in the database rather than in the worker, so the
+  limit is cluster-wide. The exchange, `GET /auth/login` and
+  `POST /auth/login` each count against their own prefixed key, so a burst of
+  one cannot throttle the others.
 
 Both fail closed: a database error refuses the exchange rather than being read
 as "not seen before" or "under the limit".

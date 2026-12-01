@@ -35,7 +35,11 @@
 # refuses the request outright; the mapper on the client's dedicated
 # scope is always in scope and the claim arrives anyway.
 #
-# Safe to re-run: every object is checked for before it is created.
+# Safe to re-run, though not by checking for each object first: the
+# realm, group, client and person are POSTed and a 409 is tolerated.
+# The one piece of state a 409 would otherwise leave stale is the
+# person's password, which is set unconditionally afterwards -- see the
+# comment there for the failure that caused.
 #
 #   tools/idp-lab/configure-keycloak.sh
 
@@ -46,10 +50,30 @@ source "$(dirname "${BASH_SOURCE[0]}")/lab-common.sh"
 
 lab_load_env
 
+# How every administrative request below presents the token: a curl
+# configuration file holding the whole header, rather than -H with the
+# token interpolated into it.
+#
+# The same rule tools/ci-idp-keycloak.sh states as absolute and this
+# script broke for all three of its credentials: a credential in a
+# command line is readable in ps, by anything else on the host, for the
+# life of the request. This is a developer's own machine rather than a
+# CI node, which is why it was only ever worth a note -- but the rule is
+# the rule, and the two copies of this configuration diverging on it is
+# how the duplication first showed.
+#
+# curl reads "header = ..." as the long form of -H. The file is created
+# empty at a private mode and written once the token exists, because a
+# file created by the redirection below would be world readable for as
+# long as the write took.
+AUTH_CONFIG=$(mktemp "${TMPDIR:-/tmp}/idp-lab-auth.XXXXXX")
+chmod 0600 "${AUTH_CONFIG}"
+trap 'rm -f "${AUTH_CONFIG}"' EXIT
+
 TOKEN=''
 
 kc_get() {
-    "${CURL[@]}" -H "Authorization: Bearer ${TOKEN}" "${KEYCLOAK_URL}$1"
+    "${CURL[@]}" --config "${AUTH_CONFIG}" "${KEYCLOAK_URL}$1"
 }
 
 # A write, printing the HTTP status so the caller can tell "created"
@@ -58,12 +82,26 @@ kc_get() {
 kc_write() {
     local method="$1" path="$2" body="${3:-}"
     local args=(--output /dev/null --write-out '%{http_code}' --request "${method}"
-                -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json')
+                --config "${AUTH_CONFIG}" -H 'Content-Type: application/json')
 
     if [ -n "${body}" ]; then
         args+=(--data "${body}")
     fi
     "${CURL[@]}" "${args[@]}" "${KEYCLOAK_URL}${path}"
+}
+
+# The same, with the body read from stdin rather than taken as an
+# argument, for a document carrying a credential: an argument is in this
+# process's command line and so is readable in ps for the life of the
+# request.
+kc_write_stdin() {
+    local method="$1" path="$2"
+
+    "${CURL[@]}" --output /dev/null --write-out '%{http_code}' \
+        --request "${method}" \
+        --config "${AUTH_CONFIG}" \
+        -H 'Content-Type: application/json' \
+        --data @- "${KEYCLOAK_URL}${path}"
 }
 
 # Created, or already present, and anything else is a failure. A realm
@@ -84,14 +122,40 @@ kc_expect_created() {
 # variables create a *temporary* admin, which is worth knowing before
 # anybody treats it as permanent.
 lab_log 'Getting an administrative token.'
+GRANT_FILE=$(mktemp "${TMPDIR:-/tmp}/idp-lab-grant.XXXXXX")
+chmod 0600 "${GRANT_FILE}"
+trap 'rm -f "${AUTH_CONFIG}" "${GRANT_FILE}"' EXIT
+# The whole form in a file, so the administrative password is in no
+# command line. --data-urlencode @file reads the file and encodes it,
+# which would mangle the "&" separators, so the body is encoded here and
+# sent with --data @file instead. Nothing in it needs escaping: the
+# client id and grant type are fixed, and the two credentials are
+# percent encoded by python.
+IDP_LAB_KEYCLOAK_ADMIN_USER="${IDP_LAB_KEYCLOAK_ADMIN_USER}" \
+IDP_LAB_KEYCLOAK_ADMIN_PASSWORD="${IDP_LAB_KEYCLOAK_ADMIN_PASSWORD}" \
+    python3 -I -c '
+import os
+import urllib.parse
+
+print(urllib.parse.urlencode({
+    "client_id": "admin-cli",
+    "grant_type": "password",
+    "username": os.environ["IDP_LAB_KEYCLOAK_ADMIN_USER"],
+    "password": os.environ["IDP_LAB_KEYCLOAK_ADMIN_PASSWORD"],
+}))
+' > "${GRANT_FILE}"
 TOKEN=$("${CURL[@]}" --request POST \
     "${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token" \
-    --data-urlencode 'client_id=admin-cli' \
-    --data-urlencode 'grant_type=password' \
-    --data-urlencode "username=${IDP_LAB_KEYCLOAK_ADMIN_USER}" \
-    --data-urlencode "password=${IDP_LAB_KEYCLOAK_ADMIN_PASSWORD}" | \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data "@${GRANT_FILE}" | \
     lab_json_member access_token)
+rm -f "${GRANT_FILE}"
 [ -n "${TOKEN}" ] || lab_fail 'Could not get an administrative token from Keycloak.'
+
+# Written now rather than at declaration, because there was no token to
+# write then. Quoted in the file because curl otherwise ends the value
+# at the first space, and "Bearer x" has one.
+printf 'header = "Authorization: Bearer %s"\n' "${TOKEN}" > "${AUTH_CONFIG}"
 
 lab_log "Configuring the ${KEYCLOAK_REALM} realm."
 kc_expect_created "realm ${KEYCLOAK_REALM}" \
@@ -154,24 +218,69 @@ JSON
 )")"
 fi
 
+# The document is built by python3 rather than by a heredoc because
+# IDP_LAB_PERSON_PASSWORD is documented as overridable, and a password
+# containing a double quote or a backslash makes a heredoc emit a
+# document which nearly parses -- the same reason tools/ci-idp-keycloak.sh
+# builds this one with json.dump. The values arrive in python's
+# environment rather than on its command line, because a credential in a
+# command line is readable in ps for the life of the process.
+person_document=$(
+    person="${LAB_PERSON}" email="${LAB_PERSON_EMAIL}" \
+    first="${LAB_PERSON_NAME%% *}" last="${LAB_PERSON_NAME##* }" \
+    password="${IDP_LAB_PERSON_PASSWORD}" \
+    python3 -I -c '
+import json
+import os
+import sys
+
+json.dump({"username": os.environ["person"],
+           "enabled": True,
+           "emailVerified": True,
+           "email": os.environ["email"],
+           "firstName": os.environ["first"],
+           "lastName": os.environ["last"],
+           "credentials": [{"type": "password",
+                            "value": os.environ["password"],
+                            "temporary": False}]},
+          sys.stdout)
+')
+
 kc_expect_created "person ${LAB_PERSON}" "$(kc_write POST \
-    "/admin/realms/${KEYCLOAK_REALM}/users" "$(cat <<JSON
-{
-  "username": "${LAB_PERSON}",
-  "enabled": true,
-  "emailVerified": true,
-  "email": "${LAB_PERSON_EMAIL}",
-  "firstName": "${LAB_PERSON_NAME%% *}",
-  "lastName": "${LAB_PERSON_NAME##* }",
-  "credentials": [{"type": "password",
-                   "value": "${IDP_LAB_PERSON_PASSWORD}",
-                   "temporary": false}]
-}
-JSON
-)")"
+    "/admin/realms/${KEYCLOAK_REALM}/users" "${person_document}")"
 
 USER_UUID=$(kc_get "/admin/realms/${KEYCLOAK_REALM}/users?username=${LAB_PERSON}&exact=true" | \
     python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
+
+# The password, set whether or not the person was created just now.
+#
+# kc_expect_created reads a 409 as "already there", which is right for
+# every other object here and wrong for this one: the password is part
+# of the create, so a person who already exists keeps whatever password
+# they had. Delete lab.env to get fresh credentials but leave the
+# containers up, and lab-up.sh generates a new password, this answered
+# 409, printed "already there", and the old password stood -- after
+# which capture-fixtures.py fails inside the device login with the
+# provider's own refusal, which says nothing about why.
+#
+# configure-authentik.sh never had the problem because it POSTs
+# set_password/ unconditionally, which is what this now does.
+lab_log "  setting ${LAB_PERSON}'s password"
+password_status=$(
+    password="${IDP_LAB_PERSON_PASSWORD}" python3 -I -c '
+import json
+import os
+import sys
+
+json.dump({"type": "password", "value": os.environ["password"],
+           "temporary": False}, sys.stdout)
+' | kc_write_stdin PUT \
+        "/admin/realms/${KEYCLOAK_REALM}/users/${USER_UUID}/reset-password")
+case "${password_status}" in
+    204) ;;
+    *) lab_fail "Setting ${LAB_PERSON}'s password answered HTTP" \
+                "${password_status}." ;;
+esac
 GROUP_UUID=$(kc_get "/admin/realms/${KEYCLOAK_REALM}/groups?search=${LAB_GROUP}" | \
     python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
 

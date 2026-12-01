@@ -129,17 +129,24 @@ and
 
 **identity token**{#identity-token} -- An externally-issued JWT proving
 workload or user identity, for example a GitHub Actions OIDC token or an
-Authentik-issued token. It is presented to `POST /auth/federated`, along with a
-namespace and a [mapping rule](#mapping-rule) name, and exchanged for a scoped
-[namespace key](#namespace-key). The token is verified against the
+Authentik-issued token. A workload presents it to `POST /auth/federated`
+along with a namespace and a [mapping rule](#mapping-rule) name, and gets one
+scoped [namespace key](#namespace-key) back; a person presents it to
+`POST /auth/login` with no namespace and no rule name, and gets a
+[credential set](#credential-set) of every key the cluster's rules say their
+identity may have. The token is verified against the
 [trusted issuer](#trusted-issuer) named by its `iss` claim: signature against
-that issuer's published keys, using asymmetric algorithms only, then audience,
-issuer and lifetime, then the rule's bound claims. An identity token is
-single-use *per rule*: once exchanged through a given
-[mapping rule](#mapping-rule) it cannot be exchanged through that rule again,
-though the same token may still be exchanged through a *different* rule to
-reach a second namespace. Validation is defined in `shakenfist/federation.py`
-and the exchange in `shakenfist/external_api/auth.py`.
+that issuer's published keys, using asymmetric algorithms only, then the
+expected `aud` -- the issuer's `audience` for an exchange, its `client_id` for
+a login, because a person's token names the client it was issued to rather
+than anything the person chose -- then issuer and lifetime, then the rule's
+bound claims. An identity token is
+single-use per *thing it was spent on*: a [mapping rule](#mapping-rule) for
+an exchange, so the same token may still be exchanged through a *different*
+rule to reach a second namespace; the [trusted issuer](#trusted-issuer) for a
+human login, which claims the token once for the whole login. Validation is
+defined in `shakenfist/federation.py` and the exchange in
+`shakenfist/external_api/auth.py`.
 
 **instance**{#instance} -- The virtual machine object: a running (or startable)
 VM with disks, network interfaces, and a lifecycle. Defined in

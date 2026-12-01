@@ -32,10 +32,12 @@ shakenfist_ci/idp_pages.py parse, so the parser is checked against a page
 a real provider served rather than one somebody remembered.
 
 No credential and no signed token is written anywhere: only the
-decoded claim set, with the subject replaced. The identity is an
-invented lab person, and this refuses to write a claim set which names
-anybody else, because a capture which leaks a real person's
-identifiers cannot be un-committed.
+decoded claim set, with the subject and the per-login identifiers --
+jti, sid, at_hash, nonce, session_state -- replaced by placeholders.
+The identity is an invented lab person, and this refuses to write a
+claim set which names anybody else, or which carries a claim name this
+script has not been taught about, because a capture which leaks a real
+person's identifiers cannot be un-committed.
 """
 
 import argparse
@@ -63,6 +65,49 @@ SUBJECT_PLACEHOLDER = '00000000-0000-0000-0000-000000000000'
 # capture is refused rather than written: see the module docstring.
 IDENTIFYING_CLAIMS = ['email', 'preferred_username', 'nickname', 'name',
                       'given_name', 'family_name']
+
+# Every claim name the committed captures are known to carry, which is
+# the allow-list the deny-list above is not.
+#
+# IDENTIFYING_CLAIMS is the right shape for the question it asks -- does
+# this value name the lab person -- and the wrong shape for the question
+# that matters, which is whether this claim set holds anything nobody
+# has looked at. A provider configured to emit phone_number, address,
+# middle_name, upn, profile or any custom claim passed straight through
+# it, so a lab pointed at a directory of real people (which the module
+# docstring invites) would have been refused for somebody's name and
+# written for their address.
+#
+# Inverted, an unrecognised claim refuses the capture and says so. The
+# cost is that a provider upgrade which adds a claim stops the capture
+# until somebody reads the new claim and adds it here, which is the
+# intent: these files go to a public repository.
+KNOWN_CLAIMS = {
+    # Identity, all checked against the lab person above.
+    'email', 'preferred_username', 'nickname', 'name', 'given_name',
+    'family_name', 'sub',
+    # The entitlement these captures exist to pin the shape of.
+    'groups',
+    # Registered JWT and OpenID Connect members.
+    'iss', 'aud', 'exp', 'iat', 'auth_time', 'azp', 'typ',
+    'email_verified', 'acr', 'amr',
+    # Per-login identifiers, scrubbed below rather than refused.
+    'jti', 'sid', 'at_hash', 'nonce', 'session_state',
+}
+
+# Per-login identifiers which are not credentials and not signed
+# tokens, so the module docstring's promise never covered them, and
+# which nothing reading these captures wants. A lab pointed at a real
+# directory would otherwise commit that directory's session and token
+# identifiers. Scrubbed rather than refused, because a provider is
+# right to emit them.
+PER_LOGIN_CLAIMS = {
+    'jti': 'JTI-SCRUBBED',
+    'sid': 'SID-SCRUBBED',
+    'at_hash': 'AT-HASH-SCRUBBED',
+    'nonce': 'NONCE-SCRUBBED',
+    'session_state': 'SESSION-STATE-SCRUBBED',
+}
 
 # How long to wait for a device login to be completed. The login is
 # driven from here rather than by a person, so this is a guard against
@@ -220,7 +265,9 @@ def html_form_action(page, marker=None):
 # form post, the grant code authorises the confirmation, and the
 # argument to checkAuthSession is an auth session identifier which
 # lives in a script rather than a form, which is the one a scrub of
-# the forms alone misses. The placeholders match the committed files.
+# the forms alone misses. The placeholders match the committed files,
+# so a regenerated capture differs from the committed one only where
+# the provider changed.
 PAGE_SCRUBS = [
     (re.compile(r'(session_code=)[^&"\']+'), r'\1SESSION-CODE-SCRUBBED'),
     (re.compile(r'(execution=)[^&"\']+'), r'\1EXECUTION-SCRUBBED'),
@@ -229,9 +276,82 @@ PAGE_SCRUBS = [
     (re.compile(r'(name="code" value=")[^"]*(")'), r'\1GRANT-CODE-SCRUBBED\2'),
 ]
 
+# The backstop for everything the list above enumerates and therefore
+# can miss. Every one of those patterns is written against a particular
+# spelling -- the grant code one depends on name preceding value -- and
+# a provider release which emits the attributes in the other order, or
+# puts anything between them, matches nothing. The comment on the list
+# records that this has already happened once, for the identifier which
+# lives in a script rather than a form, and the response then was to add
+# a sixth case rather than to change the shape.
+#
+# So: every hidden input's value is replaced, whatever order its
+# attributes come in, unless one of the named scrubs above has already
+# replaced it. That ordering is deliberate. The named scrubs keep their
+# own placeholders, because a regenerated capture is meant to be
+# comparable with the committed one, and this only fires on a value they
+# did not reach -- which on the pinned provider release is none of them.
+_INPUT_TAG = re.compile(r'<input\b[^>]*>', re.IGNORECASE)
+_HIDDEN_TYPE = re.compile(r'\btype\s*=\s*"hidden"', re.IGNORECASE)
+_VALUE_ATTR = re.compile(r'(\bvalue\s*=\s*")([^"]*)(")', re.IGNORECASE)
+HIDDEN_PLACEHOLDER = 'HIDDEN-INPUT-SCRUBBED'
 
-def save_page(page, path):
+
+def scrub_hidden_inputs(text):
+    """Replace the value of every hidden input not already scrubbed.
+
+    Returns the text and how many values this replaced, which the
+    caller reports: a number which is not zero on a provider release
+    where it used to be zero says the named scrubs have stopped
+    matching something.
+    """
+    replaced = 0
+
+    def _one_value(match):
+        nonlocal replaced
+        if match.group(2).endswith('SCRUBBED'):
+            return match.group(0)
+        replaced += 1
+        return match.group(1) + HIDDEN_PLACEHOLDER + match.group(3)
+
+    def _one_tag(match):
+        tag = match.group(0)
+        if not _HIDDEN_TYPE.search(tag):
+            return tag
+        return _VALUE_ATTR.sub(_one_value, tag)
+
+    return _INPUT_TAG.sub(_one_tag, text), replaced
+
+
+def hidden_input_value(text, name):
+    """The value of the hidden input of this name, or None.
+
+    Attribute order independent, which the regex this replaced was not:
+    it required name before value, so a provider release which emitted
+    them the other way round would have reported the page as carrying
+    no code at all.
+    """
+    for tag in _INPUT_TAG.findall(text):
+        if not re.search(r'\bname\s*=\s*"%s"' % re.escape(name), tag):
+            continue
+        value = _VALUE_ATTR.search(tag)
+        if value:
+            return value.group(2)
+    return None
+
+
+def save_page(page, path, secrets=()):
     """Write one provider page with its per-login identifiers scrubbed.
+
+    secrets are the per-login values this process is holding at the
+    point of the call, and none of them may appear in what is written.
+    That check is what makes this fail closed rather than fail open: a
+    scrub is a pattern, and a pattern can stop matching, but comparing
+    against the values the login actually used cannot. Anything found
+    refuses the capture instead of writing the file. Pass the grant
+    code, the device code and the person's password -- read them off
+    the page *before* calling this, not after, because a file written
+    and then abandoned by a later failure is still a file on disk.
 
     There are now two parsers for these pages in this repository, and
     they are separate on purpose. html_form_action above runs on a
@@ -245,10 +365,24 @@ def save_page(page, path):
     text = page.decode('utf-8', errors='replace')
     for pattern, replacement in PAGE_SCRUBS:
         text = pattern.sub(replacement, text)
+    text, backstopped = scrub_hidden_inputs(text)
+
+    for secret in secrets:
+        if secret and secret in text:
+            raise CaptureFailed(
+                'A per-login secret survived the scrubs and would have been '
+                'written to %s. The named scrubs are written against one '
+                'spelling of each field and this provider has changed one of '
+                'them. Read the page, fix the scrub, and do not commit the '
+                'file this would have written.' % path)
 
     with open(path, 'w') as f:
         f.write(text)
-    print('wrote %s' % path)
+    print('wrote %s%s' % (
+        path,
+        '' if not backstopped else
+        ' (%d hidden input value(s) the named scrubs did not reach)'
+        % backstopped))
 
 
 def keycloak_id_token(settings, output_dir=None):
@@ -269,10 +403,17 @@ def keycloak_id_token(settings, output_dir=None):
     codes = device_code(session, endpoints + '/auth/device',
                         settings['client_id'], settings['scopes'])
 
+    # What may not appear in a page this writes. The password and the
+    # device code are secrets of this login; the user code is what a
+    # person would have typed, and the verification URI carries it.
+    secrets = [settings['person_password'], codes['device_code'],
+               codes.get('user_code')]
+
     _, page = session.request(codes['verification_uri_complete'])
     action, _ = html_form_action(page, marker='password')
     if output_dir:
-        save_page(page, os.path.join(output_dir, 'keycloak-device-signin-page.html'))
+        save_page(page, os.path.join(output_dir, 'keycloak-device-signin-page.html'),
+                  secrets=secrets)
     _, page = session.form(action, {'username': settings['person'],
                                     'password': settings['person_password'],
                                     'credentialId': ''})
@@ -280,14 +421,20 @@ def keycloak_id_token(settings, output_dir=None):
     text = page.decode('utf-8', errors='replace')
     if 'name="accept"' in text:
         action, text = html_form_action(page, marker='accept')
-        if output_dir:
-            save_page(page, os.path.join(output_dir, 'keycloak-device-confirm-page.html'))
-        consent = re.search(r'name="code" value="([^"]*)"', text)
+        # Read the grant code out before the page is written, so that
+        # the write can be checked against it. The other way round, a
+        # provider which reordered the attributes of this one input
+        # wrote the page -- with a live grant code in it -- and only
+        # then failed on the extraction below, leaving the file behind.
+        consent = hidden_input_value(text, 'code')
         if not consent:
             raise CaptureFailed('The consent page carried no code: %s' % text[:300])
+        if output_dir:
+            save_page(page, os.path.join(output_dir, 'keycloak-device-confirm-page.html'),
+                      secrets=secrets + [consent])
         if action.startswith('/'):
             action = settings['keycloak_url'] + action
-        session.form(action, {'code': consent.group(1), 'accept': 'Yes'})
+        session.form(action, {'code': consent, 'accept': 'Yes'})
 
     return poll_for_token(session, endpoints + '/token',
                           settings['client_id'], codes['device_code'])
@@ -393,13 +540,29 @@ def id_token_claims(token):
 
 
 def redact(claims, settings):
-    """Replace the subject, and refuse a claim set naming anybody real.
+    """Replace the subject and the per-login identifiers, and refuse a
+    claim set this has not been taught about.
 
     The guard matters more than the replacement. A lab pointed at a
     directory of real people -- which is a reasonable thing to do with
     these scripts -- would otherwise write somebody's name, address and
     group memberships into a file destined for a public repository.
+
+    Two guards, in order of how much they are relied on. Any claim name
+    not in KNOWN_CLAIMS refuses the capture, because a claim nobody has
+    read is exactly the one that carries an address. Then every claim
+    which could name a person must already hold a value derived from the
+    invented lab person.
     """
+    unknown = sorted(set(claims) - KNOWN_CLAIMS)
+    if unknown:
+        raise CaptureFailed(
+            'The claim set carries %s, which this script has not been taught '
+            'about. Read what they hold -- a claim nobody has looked at is '
+            'how a real person\'s details reach a public repository -- and '
+            'then add each one to KNOWN_CLAIMS, or to PER_LOGIN_CLAIMS if it '
+            'is a per-login identifier.' % ', '.join(unknown))
+
     expected = {settings['person'], settings['person_email'],
                 settings['person_name']}
     expected |= set(settings['person_name'].split())
@@ -412,6 +575,9 @@ def redact(claims, settings):
 
     redacted = dict(claims)
     redacted['sub'] = SUBJECT_PLACEHOLDER
+    for claim, placeholder in PER_LOGIN_CLAIMS.items():
+        if claim in redacted:
+            redacted[claim] = placeholder
     return redacted
 
 
@@ -427,11 +593,14 @@ def capture(provider, settings, output_dir):
     issuer = settings['%s_issuer' % provider]
     session = Session(settings['%s_url' % provider])
 
-    # The discovery URL is the issuer with exactly one slash before the
-    # well known path, which is what the cluster builds and is the
-    # reason one provider's trailing slash has to be got right.
-    _, body = session.request(
-        issuer.rstrip('/') + '/.well-known/openid-configuration')
+    # Exactly one trailing slash removed, which is what the cluster does
+    # in oidc_discovery.discovery_url() and is the reason one provider's
+    # trailing slash has to be got right. rstrip('/') was here, which
+    # strips every one -- a difference nothing reaches today, because no
+    # issuer URL ends in two, but the comment claimed to match the
+    # cluster while not matching it, which is the part worth fixing.
+    base = issuer[:-1] if issuer.endswith('/') else issuer
+    _, body = session.request(base + '/.well-known/openid-configuration')
     document = json.loads(body)
     if document['issuer'] != issuer:
         raise CaptureFailed(
