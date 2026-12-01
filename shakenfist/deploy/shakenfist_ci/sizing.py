@@ -42,6 +42,18 @@ and the two ways of getting it wrong are a merge gate which fails on
 every cluster and a skip indistinguishable from coverage which has never
 worked. ``shakenfist/tests/test_ci_oidc_login_guard.py`` exercises it
 over every roster shape the fleet can present.
+
+A fourth thing is here for the sharpest version of it again.
+``affinity_reading()`` decides whether one affinity scoring event can be
+asserted on at all, which is what separates a run the cluster was too
+busy to say anything about -- a skip -- from a scheduler which dropped
+the affinity target for no reason a filter owns, which is a failure.
+Both used to skip (issue 5110), so a regression in the admission
+filters arrived as a green run and nothing counted how often it
+happened. The verdict is reached from the scheduler's own per-stage
+``dropped`` payloads rather than from the topology, and
+``shakenfist/tests/test_ci_affinity_reading.py`` exercises it over every
+shape those payloads can take.
 """
 
 import math
@@ -486,3 +498,147 @@ def classify_reading(per_node, nodes, previous=None):
 
     violations = structural_minimum_violations(per_node, nodes)
     return (READING_UNMET if violations else READING_MET), violations
+
+
+# A fourth thing, for the same reason: whether one affinity scoring
+# event can be asserted on at all. See the module docstring.
+
+# The filter stages ``find_candidates()`` runs before it scores
+# affinity, as of ``shakenfist/scheduler.py:1611-1733``, split by what a
+# drop at each one means for an affinity assertion. A candidate the
+# cluster momentarily had no room for is a choice the scorer never had,
+# so a run which lost its choices there carries no information about
+# affinity. A candidate dropped anywhere else did not go away through
+# scarcity, and in this test's situation it cannot have gone away
+# legitimately: the affine node hosts the instance the scored one is
+# affine to, so it is a hypervisor by construction, and these tests set
+# no hard affinity constraint for ``affinity_constraints`` to refuse.
+#
+# ``queue_state`` and ``sufficient_idle_disk`` are deliberately in
+# neither tuple. Both run *after* the scorer, so a node they dropped was
+# in ``affinity_detail`` and cannot be the reason one is missing from it.
+AFFINITY_SCARCITY_STAGES = ('cpu_max_per_instance',
+                            'sufficient_idle_cpu',
+                            'sufficient_idle_memory',
+                            'sufficient_free_disk')
+
+# What one affinity scoring event is worth. ``AFFINITY_SCORED`` is a run
+# the assertion can fail on, so it is asserted; ``AFFINITY_SCARCE`` is a
+# run which could not have failed, so it skips; ``AFFINITY_UNEXPLAINED``
+# is a degeneracy nothing accounts for, which is the shape a regression
+# arrives in and so fails.
+AFFINITY_SCORED = 'scored'
+AFFINITY_SCARCE = 'scarce'
+AFFINITY_UNEXPLAINED = 'unexplained'
+
+
+def stage_drops(events, request_id=None):
+    """Which filter stage dropped each candidate of a scheduling pass, and why.
+
+    ``events`` is the instance's ``schedule*`` audit events; the return
+    is a mapping of node name to a ``(stage, reason)`` pair, taken from
+    the ``dropped`` payload each stage publishes
+    (``Scheduler._log_and_raise_on_error()``). A node dropped at more
+    than one stage cannot happen in one pass -- the stages filter one
+    list in place -- so a later entry only ever overwrites an earlier
+    pass's.
+
+    ``request_id`` confines the reading to one pass, and should be the
+    one the affinity event carries. ``find_candidates()`` runs again for
+    preflight, in the queue daemon with no flask request and so with no
+    request id, and those passes force a single candidate: folding their
+    drops in would attribute the create pass's missing candidates to a
+    filter which never saw them. Passing None reads every pass, which is
+    the honest answer when the affinity event carries no id either.
+    """
+    drops = {}
+    for event in events or []:
+        message = str(event.get('message') or '')
+        if ' at stage ' not in message:
+            continue
+        if request_id and event.get('request_id') != request_id:
+            continue
+
+        # 'schedule at stage <stage>' and 'schedule has no candidates at
+        # stage <stage>, aborting' are the two spellings.
+        stage = message.split(' at stage ', 1)[1].split(',', 1)[0].strip()
+        dropped = (event.get('extra') or {}).get('dropped') or {}
+        for node, reason in dropped.items():
+            drops[node] = (stage, reason)
+
+    return drops
+
+
+def affinity_reading(detail, affine_node, drops):
+    """Whether an affinity scoring event can be asserted on, and why not.
+
+    Returns a ``(status, because)`` pair, where ``because`` is written to
+    be quoted verbatim into an assertion, a skip or a failure.
+
+    ``detail`` is the scorer's ``affinity_detail`` payload -- one entry
+    per node it actually considered -- ``affine_node`` the node the test
+    asked to be near or away from, and ``drops`` what
+    ``stage_drops()`` read for the same pass.
+
+    Two degeneracies make a run say nothing about affinity, and neither
+    may pass: the assertion cannot fail, so a pass would not be
+    evidence. What this decides is which of them is the cluster being
+    small and which is the scheduler misbehaving, and it decides it from
+    the drops rather than from the topology. The topology cannot answer
+    it -- ``slim-tier`` runs the same suite on three hypervisors and
+    ``slim-primary`` on four, so a count-based guard either fails every
+    small-cluster run or excuses every large one -- while the drops say,
+    per run, whether a resource filter took the choice away.
+    """
+    detail = detail or {}
+    drops = drops or {}
+
+    if not detail:
+        return AFFINITY_UNEXPLAINED, (
+            'the scorer published no affinity_detail at all, so there is '
+            'no scoring to read. A missing payload means the scheduler '
+            'stopped publishing it, not that the run was degenerate')
+
+    if affine_node not in detail:
+        if affine_node not in drops:
+            return AFFINITY_UNEXPLAINED, (
+                'affine node %s is not one of the %d candidate(s) the '
+                'scorer considered (%s), and no filter stage recorded '
+                'dropping it, so nothing accounts for its absence'
+                % (affine_node, len(detail), ', '.join(sorted(detail))))
+
+        stage, reason = drops[affine_node]
+        if stage not in AFFINITY_SCARCITY_STAGES:
+            return AFFINITY_UNEXPLAINED, (
+                'affine node %s was dropped at stage %s (%s), which is not '
+                'a resource shortage. That node hosts the instance this '
+                'one is affine to, so it is a hypervisor and satisfies '
+                'every hard constraint these tests set' % (
+                    affine_node, stage, reason))
+
+        return AFFINITY_SCARCE, (
+            'affine node %s was dropped at stage %s (%s) before affinity '
+            'was scored, so this run says nothing about affinity in '
+            'either direction' % (affine_node, stage, reason))
+
+    if len(detail) < 2:
+        scarce = sorted(
+            (node, stage, reason) for node, (stage, reason) in drops.items()
+            if stage in AFFINITY_SCARCITY_STAGES)
+        if not scarce:
+            return AFFINITY_UNEXPLAINED, (
+                'the scorer considered one candidate (%s) and no resource '
+                'filter dropped any other, so the candidate set did not '
+                'collapse through scarcity -- something else narrowed it'
+                % ', '.join(sorted(detail)))
+
+        return AFFINITY_SCARCE, (
+            'the scorer considered one candidate (%s) because %s, so '
+            'affinity was never consulted' % (
+                ', '.join(sorted(detail)),
+                '; '.join('%s was dropped at stage %s (%s)' % entry
+                          for entry in scarce)))
+
+    return AFFINITY_SCORED, (
+        'the scorer considered %d candidates (%s), affine node %s among '
+        'them' % (len(detail), ', '.join(sorted(detail)), affine_node))

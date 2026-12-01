@@ -3,6 +3,7 @@ import json
 from testtools import content
 
 from shakenfist_ci import base
+from shakenfist_ci import sizing
 from shakenfist_client import apiclient
 
 
@@ -292,36 +293,42 @@ class TestAffinity(base.BaseNamespacedTestCase):
     def _assert_affinity_tier(self, name, events, affine_node, expected):
         """Assert whether the scorer put affine_node in the winning tier.
 
-        Two degeneracies make a run say nothing about affinity, and both
-        skip rather than pass. A pass would be a false green: the
-        assertion cannot fail, so it is not evidence.
+        Two degeneracies make a run say nothing about affinity, and
+        neither may pass: the assertion cannot fail, so a pass would not
+        be evidence. Which of the two it is does not decide what happens
+        -- whether the scheduler's own filter stages account for it
+        does. A candidate a resource filter took away is a choice the
+        scorer never had and the run skips; a candidate which went away
+        with no stage owning the drop is the scheduler misbehaving and
+        the run fails. Both used to skip, so a regression in the
+        admission filters read as a green run (issue 5110).
+
+        The verdict is reached by sizing.affinity_reading(), a pure
+        function of the two payloads, so it is checked in pre-commit
+        rather than only in the merge queue. Every run reports the
+        reading it reached, passing runs included, because "which branch
+        did this take" is otherwise only answerable for the runs which
+        stopped.
         """
         event = self._unforced_affinity_event(name, events)
         extra = event.get('extra') or {}
-        detail = extra.get('affinity_detail') or {}
 
         # The candidate count comes from affinity_detail, which has one
         # entry per node the scorer actually considered. It does not come
         # from extra['candidates'], which is the *winning tier* after
         # scoring and is 1 whenever affinity works -- the trap being that
         # 'candidates' means a real candidate list in the sibling events.
-        if len(detail) < 2:
-            self.skipTest(
-                '%s: the scorer had only %d candidate(s), so affinity was '
-                'never consulted and this run carries no information about '
-                'it' % (name, len(detail)))
+        detail = extra.get('affinity_detail') or {}
+        drops = sizing.stage_drops(events, request_id=event.get('request_id'))
+        status, because = sizing.affinity_reading(detail, affine_node, drops)
+        self.addDetail(
+            '%s affinity reading' % name,
+            content.text_content('%s: %s' % (status, because)))
 
-        # The other degeneracy: the affinity target itself was ejected by
-        # an admission filter before scoring ran. The count guard does not
-        # catch this, because two or three other candidates can remain.
-        # This is issue 3565's real mechanism and it is not an affinity
-        # defect, so the run is uninformative rather than failing.
-        if affine_node not in detail:
-            self.skipTest(
-                '%s: affine node %s was not a candidate, having been '
-                'dropped by an admission filter before affinity scoring; '
-                'this run says nothing about affinity in either direction'
-                % (name, affine_node))
+        if status == sizing.AFFINITY_SCARCE:
+            self.skipTest('%s: %s' % (name, because))
+        if status != sizing.AFFINITY_SCORED:
+            self.fail('%s: %s' % (name, because))
 
         # extra['candidates'] is the winning tier, which is the wrong
         # source for the count above and the right one for this.

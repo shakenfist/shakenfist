@@ -905,49 +905,55 @@ model, the instrumentation and how to re-measure it.
 
 ## Coverage the functional suite does not have
 
-### Affinity test skips are topology dependent
+### An affinity run which says nothing skips, and names why
 
-`cluster_ci_tests/test_scheduler.py`'s `test_affinity` skips rather
-than passes on two degeneracies, because in both the assertion could
-not have failed and a pass would be a false green. The two carry
-different messages, and which one is expected depends on the
-topology -- so a permanently skipping run cannot be read as a healthy
-one:
+`cluster_ci_tests/test_scheduler.py`'s `test_affinity` and
+`test_binary_affinity_prefers_the_tagged_node` cannot assert on every
+run. Two degeneracies make a run say nothing about affinity -- the
+scorer considered fewer than two candidates, or the node the test is
+affine to was ejected by an admission filter before scoring -- and in
+both the assertion could not have failed, so a pass would be a false
+green.
 
-- **`only N candidates`** -- the scorer considered fewer than two
-  nodes, so affinity was never consulted. Expected on any cluster
-  with fewer than three hypervisors, where the test's own
-  `len(nodes) < 3` guard usually fires first.
-- **`affine node not a candidate`** -- the node the test is affine to
-  was ejected by an admission filter (CPU, memory or disk) before
-  scoring. This is issue #3565's real mechanism and is not an
-  affinity defect. **Expected on `slim-tier` until
-  `PLAN-ci-cloud-sizing` lands**, since that topology runs the same
-  suite on roughly half the resources and the admission filters bind
-  there.
+Both used to skip unconditionally, which made a regression green
+(issue #5110). The verdict is now reached by
+`sizing.affinity_reading()`, from the scheduler's own per-stage
+`dropped` payloads rather than from the topology, and it splits the two
+by **attribution**:
 
-Neither skip is expected on `slim-primary`. A `slim-primary` run
-reporting either one is a real signal: the cluster is smaller than it
-should be, or the scheduler is ejecting nodes it should not. Treat it
-as a failure to investigate rather than a pass.
+- A candidate a *resource* filter took away -- `cpu_max_per_instance`,
+  `sufficient_idle_cpu`, `sufficient_idle_memory` or
+  `sufficient_free_disk` -- is a choice the scorer never had. The run
+  **skips**, and the skip names every node, stage and reason involved.
+  This is issue #3565's documented mechanism and it is not an affinity
+  defect.
+- A degeneracy no resource filter accounts for **fails**: an
+  `affinity_detail` payload which is absent or empty (the scheduler
+  stopped publishing it), a candidate set which collapsed to one with
+  no resource filter dropping anything, an affine node dropped at a
+  stage which is not a shortage (it hosts the instance the scored one
+  is affine to, so it is a hypervisor by construction and these tests
+  set no hard affinity constraint), or an affine node which is simply
+  absent with no stage owning the drop.
 
-This expectation is **documentation, not enforcement**, and that is a
-deliberate trade rather than an oversight. A skip is green, so nothing
-in CI fails if `slim-primary` starts skipping too -- the "does not skip
-on a healthy three-node run" check was made once by hand. The obvious
-automation, failing rather than skipping when `get_nodes()` returns
-three or more, would fail every `slim-tier` run, and `slim-tier` is
-expected to skip until `PLAN-ci-cloud-sizing` lands. Once it does, and
-neither topology is expected to skip, that guard becomes worth adding:
-fail rather than skip on any cluster with three or more hypervisors.
+Attribution is used in place of a node count because the topology
+cannot answer the question: `slim-tier` runs this suite on three
+hypervisors and `slim-primary` on four, so a count-based guard either
+fails every small-cluster run or excuses every large one. The drops say,
+per run, whether the choice was taken away by scarcity.
 
-`test_binary_affinity_prefers_the_tagged_node` shares both skips and
-reads the same way, since it asserts the binary model's soft half
-through the same helper.
-`test_unsatisfiable_require_with_tag_is_refused` shares neither: it
-asserts a refusal, needs no successful create and no candidate count,
-and so is expected to run on every topology including a single-node
-one. A skip there is a bug in the test.
+What this does not do is count skips across runs. A `slim-primary` run
+which reports the scarcity skip is still worth looking at -- that lane
+is not expected to be resource-bound -- but it is green, and nothing
+aggregates it. The lane's test step runs in `shakenfist/actions`, so
+standing cross-lane instrumentation is not an edit to this repository.
+What changed is that a regression can no longer arrive as a skip, which
+is the risk the absent census was carrying.
+
+`test_unsatisfiable_require_with_tag_is_refused` shares neither
+degeneracy: it asserts a refusal, needs no successful create and no
+candidate count, and so is expected to run on every topology including a
+single-node one. A skip there is a bug in the test.
 
 ### Per-node accounting is never checked against libvirt
 
