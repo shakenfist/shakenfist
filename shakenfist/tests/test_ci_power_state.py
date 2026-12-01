@@ -294,6 +294,13 @@ class AwaitInstanceEventExtraTestCase(test_base.ShakenFistTestCase):
     only spools it locally. The helper must keep reading until the event
     arrives, and must not return early on an event which matches the
     message but lacks the field.
+
+    Issue 4934: the helper also has to say how many matching events
+    carried no field, because "nothing is visible yet" and "an event
+    arrived without the field" are different findings -- the first is
+    the eventlog spool, the second a power call libvirt was never asked
+    to make -- and while the bare events were filtered away before
+    returning, both reported as an empty list.
     """
 
     def setUp(self):
@@ -315,8 +322,10 @@ class AwaitInstanceEventExtraTestCase(test_base.ShakenFistTestCase):
              {'message': 'poweron', 'extra': {'libvirt_returned_at': 12.5}}],
         ]
 
+        # One carrier, and the bare poweron beside it counted rather
+        # than discarded.
         self.assertEqual(
-            [12.5],
+            ([12.5], 1),
             self.harness._await_instance_event_extra(
                 'uuid1', 'poweron', 'libvirt_returned_at'))
         self.assertEqual(
@@ -329,8 +338,10 @@ class AwaitInstanceEventExtraTestCase(test_base.ShakenFistTestCase):
             [{'message': 'poweron', 'extra': {'libvirt_returned_at': 2.0}}],
         ]
 
+        # The poweroff in the first read is not a bare poweron: only
+        # the events whose message matches are counted at all.
         self.assertEqual(
-            [2.0],
+            ([2.0], 0),
             self.harness._await_instance_event_extra(
                 'uuid1', 'poweron', 'libvirt_returned_at'))
 
@@ -342,7 +353,7 @@ class AwaitInstanceEventExtraTestCase(test_base.ShakenFistTestCase):
         ]
 
         self.assertEqual(
-            [1.0, 3.0],
+            ([1.0, 3.0], 1),
             self.harness._await_instance_event_extra(
                 'uuid1', 'poweroff', 'libvirt_returned_at'))
         self.sleep.assert_not_called()
@@ -359,11 +370,49 @@ class AwaitInstanceEventExtraTestCase(test_base.ShakenFistTestCase):
             None, AssertionError('slept again after the deadline')]
 
         self.assertEqual(
-            [],
+            ([], 0),
             self.harness._await_instance_event_extra(
                 'uuid1', 'poweron', 'libvirt_returned_at'))
         self.assertEqual(
             2, self.system_client.get_instance_events.call_count)
+
+    def test_bare_events_are_counted_rather_than_reported_as_nothing(self):
+        # The distinction issue 4934 is about. Both of these end the
+        # wait with no values, and a caller which is told only that
+        # cannot say whether the eventlog is behind or whether libvirt
+        # was never called -- the second being a real power_on() path,
+        # taken when the domain was already running.
+        self.system_client.get_instance_events.return_value = [
+            {'message': 'poweron', 'extra': {}},
+            {'message': 'poweron', 'extra': None},
+        ]
+        self.clock.time.side_effect = [0, 29.5, 30]
+        self.sleep.side_effect = [
+            None, AssertionError('slept again after the deadline')]
+
+        self.assertEqual(
+            ([], 2),
+            self.harness._await_instance_event_extra(
+                'uuid1', 'poweron', 'libvirt_returned_at'))
+
+    def test_a_bare_event_does_not_end_the_wait_early(self):
+        # The bare count must not become a reason to stop looking: the
+        # carrier in the third read is the one the caller wants, and a
+        # helper which returned as soon as it had counted something
+        # would never see it.
+        self.system_client.get_instance_events.side_effect = [
+            [{'message': 'poweron', 'extra': {}}],
+            [{'message': 'poweron', 'extra': {}}],
+            [{'message': 'poweron', 'extra': {}},
+             {'message': 'poweron', 'extra': {'libvirt_returned_at': 9.0}}],
+        ]
+
+        self.assertEqual(
+            ([9.0], 1),
+            self.harness._await_instance_event_extra(
+                'uuid1', 'poweron', 'libvirt_returned_at'))
+        self.assertEqual(
+            3, self.system_client.get_instance_events.call_count)
 
 
 # Realistic `virsh dominfo` output, trimmed to the lines _domain_autostart()

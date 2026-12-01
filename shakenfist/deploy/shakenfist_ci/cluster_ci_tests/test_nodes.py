@@ -740,12 +740,34 @@ class TestNodes(base.BaseNamespacedTestCase):
         drainer, so it can still be unreadable; reading once failed here
         with an empty list (issue 4919).
         """
-        returned = self._await_instance_event_extra(
+        returned, bare = self._await_instance_event_extra(
             instance_uuid, message, 'libvirt_returned_at')
+
+        # Two findings, reported separately, because until #4934 the
+        # helper filtered the bare events out before reporting and both
+        # of these read "found []".
+        #
+        # Nothing at all is the eventlog rather than the power call: the
+        # spool drainer is behind, or the spool filled and dropped the
+        # event, in which case no amount of waiting would have helped.
+        self.assertNotEqual(
+            0, len(returned) + bare,
+            'Instance %s recorded no %s event at all within %ds, so the '
+            'event is still spooled, or was dropped on a full spool'
+            % (instance_uuid, message, self.EVENT_VISIBLE_DEADLINE_SECONDS))
+
+        # A matching event which carries no libvirt_returned_at means
+        # libvirt was never called. power_on() emits exactly that when
+        # the domain was already running, so a retried power call whose
+        # first attempt started the domain lands here -- and this test
+        # cannot anchor a measurement on a start it did not cause.
         self.assertEqual(
             1, len(returned),
             'Instance %s should have exactly one %s event carrying '
-            'libvirt_returned_at, found %r' % (instance_uuid, message, returned))
+            'libvirt_returned_at, found %r, alongside %d %s event(s) '
+            'carrying none. An event without the field means libvirt was '
+            'not called: for poweron, that the domain was already running.'
+            % (instance_uuid, message, returned, bare, message))
         return returned[0]
 
     def _await_measurement_after(self, node_uuid, since, change):

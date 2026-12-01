@@ -1643,24 +1643,31 @@ class BaseTestCase(testtools.TestCase):
         """The values of ``field`` in the extra of an instance's events.
 
         Polls until at least one event whose ``message`` matches carries
-        ``field`` in its extra, then returns every such value from that
-        read, in event order. Events matching ``message`` without the
-        field are ignored, so a caller asserting how many carried it still
-        can. Unlike _await_instance_event() this does not wait for the
-        instance to be created: it is for an event whose emitter is known
-        to have run, which is the case where reading once races the
-        eventlog drainer (issue 4919). Returns an empty list if none
-        arrived by the deadline, leaving the failure message to the caller.
+        ``field`` in its extra. Unlike _await_instance_event() this does
+        not wait for the instance to be created: it is for an event whose
+        emitter is known to have run, which is the case where reading
+        once races the eventlog drainer (issue 4919).
+
+        Returns ``(values, bare)``: every value of ``field`` from the
+        matching events in event order, and how many matching events
+        carried no ``field`` at all. ``bare`` is returned rather than
+        filtered away because the two ways of arriving at no values are
+        different findings and used to report identically -- "no matching
+        event is visible yet", which is the eventlog spool, against "a
+        matching event arrived without the field", which for a poweron is
+        a real code path in Instance.power_on() (issue 4934). The failure
+        message is still the caller's: both counts are returned so it can
+        say which happened.
         """
         deadline = time.time() + self.EVENT_VISIBLE_DEADLINE_SECONDS
         while True:
-            values = [
+            matching = [
                 (e.get('extra') or {}).get(field)
                 for e in self.system_client.get_instance_events(instance_uuid)
                 if e.get('message') == message]
-            values = [v for v in values if v is not None]
+            values = [v for v in matching if v is not None]
             if values or time.time() >= deadline:
-                return values
+                return values, len(matching) - len(values)
             time.sleep(self.EVENT_VISIBLE_POLL_SECONDS)
 
     def _await_domain_xml(self, instance_uuid):
