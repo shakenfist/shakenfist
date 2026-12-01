@@ -257,7 +257,12 @@ class LoginMetadataRateLimitTestCase(LoginMetadataTestCase):
 
         for _ in range(5):
             self.assertEqual(200, self._login().status_code)
-        self.assertEqual({}, self.mock_mariadb.federation_rate_limits)
+        # This endpoint's own rows, not the table's whole contents. POST
+        # /auth is metered on an 'auth:' key of its own now, and the
+        # system token this case's setup obtains earns one of those.
+        self.assertEqual([], [source for source, _
+                              in self.mock_mariadb.federation_rate_limits
+                              if source.startswith('login:')])
 
     def test_the_counter_is_keyed_on_the_source_under_its_own_prefix(self):
         # Per source, as the exchange is, but under a key of this
@@ -265,8 +270,10 @@ class LoginMetadataRateLimitTestCase(LoginMetadataTestCase):
         self._rate_limit(10)
         self._login()
 
-        [(source, _)] = self.mock_mariadb.federation_rate_limits
-        self.assertEqual('login:127.0.0.1', source)
+        self.assertEqual(['login:127.0.0.1'],
+                         [source for source, _
+                          in self.mock_mariadb.federation_rate_limits
+                          if source.startswith('login:')])
 
     def test_exhausting_the_login_budget_does_not_refuse_an_exchange(self):
         # The point of the separate key, and the reason it is not an
