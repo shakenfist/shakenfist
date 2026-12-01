@@ -2,14 +2,36 @@
 
 ## What we check
 
-A repository whose markdown contains any `mermaid` fence carries
-`tools/mermaid-lint.sh` and runs it from a CI workflow.
+A repository whose markdown contains any `mermaid` fence runs the
+shared mermaid lint action from a CI workflow, as
+`uses: shakenfist/actions/mermaid-lint@main`.
 
 "Its markdown" is every `*.md` file in the index, which is the set the
-script lints: a diagram in a plan or under `vendor/` counts, and one in
-an ignored or untracked tree, such as a Rust registry cache, does not.
-A repository whose index git cannot list reports `error` rather than
-being called diagram-free.
+checker lints: a diagram in a plan or under `vendor/` counts, and one
+in an ignored or untracked tree, such as a Rust registry cache, does
+not. A repository whose index git cannot list reports `error` rather
+than being called diagram-free.
+
+That is the whole requirement. The container pin, the fence rules, the
+exclusion handling and the exit-status handling all live in the action,
+so there is nothing left for a repository to carry a copy of. Two
+failures get their own message rather than being reported as "no
+lint": a repository still running its own `tools/mermaid-lint.sh` from
+a workflow -- the shape every adopter had before the checker moved,
+and the reason nine of them carried four versions of it -- is told
+which workflow holds the step and what to replace it with; and one
+calling the action at a ref other than `@main` is told about the ref,
+because the fleet consumes `shakenfist/actions` at `@main` and a lane
+pinned elsewhere looks green forever while taking no fixes.
+
+The file at `tools/mermaid-lint.sh` is deliberately *not* required.
+Every adopter keeps one, as a wrapper that finds a
+`shakenfist/actions` clone and runs the checker out of it, which is
+how a developer lints a diagram by hand. But it is not what CI runs,
+so requiring it would report a repository whose diagrams are linted on
+every pull request as one whose diagrams are not, and the remedy it
+named would change nothing. The wrapper is held to the template by a
+byte comparison instead, which is where a comparison of bytes belongs.
 
 Mermaid fails at *render* time, not at commit time. A diagram with a
 syntax error commits cleanly, passes actionlint, shellcheck, flake8
@@ -18,11 +40,12 @@ at all on the mkdocs sites. Nothing else in CI reads a diagram, so
 until this check existed a broken diagram was found by whoever next
 looked at the page.
 
-Both halves are required. The script alone is a thing nobody runs, and
-a workflow step alone would mean each project inventing its own
-invocation of a container -- the point of shipping the wrapper is that
-the docker arguments, the entrypoint override and the exit-status
-handling are written once.
+One checker, not one per repository. A workflow step each project
+wrote itself would mean each inventing its own invocation of a
+container; a script each project copied meant each carrying its own
+version of the rules, which is what happened -- and the criterion that
+asked only whether the file was present could not see it. A caller
+stub is the one shape a presence check measures completely.
 
 A diagram is recognised by a ```` ```mermaid ```` fence: backticks,
 with no space before the language. That is deliberately narrower than
@@ -30,9 +53,9 @@ markdown allows, because it is what `mmdc` recognises -- a
 `~~~mermaid` block renders nothing and exits zero, so counting one
 would mark a repository covered for a diagram its linter never sees.
 
-The script draws the same line, and then goes further than the audit
+The checker draws the same line, and then goes further than the audit
 can: where the audit merely declines to count a fence `mmdc` cannot
-read, `tools/mermaid-lint.sh` refuses it. There are four such fences
+read, the checker refuses it. There are four such fences
 -- a tilde-fenced block, one written as ```` ``` mermaid ```` with a
 space before the language, one opened with four or more backticks, and
 one carrying anything after the language, as in
@@ -62,8 +85,10 @@ way is N/A here and red in the lane -- the tilde direction again.
 counted as having diagrams, told it needs the lane, and then told by
 the lane to fix the fence. Neither outcome calls a repository covered
 for a diagram nothing renders, which is the property that matters.
-`MermaidLintScriptTest` in `scripts/tests/` pins that behaviour, and
-pins the audit's narrower answer next to it.
+The checker's own tests in `shakenfist/actions` pin that behaviour by
+running it; this repository's `MermaidLintCiTest` pins the audit's
+narrower answer, case for case, so the pair that disagrees is visible
+from either side.
 
 The two therefore give deliberately different answers to the same
 input, and a repository whose only diagrams are tilde-fenced sees
@@ -144,50 +169,90 @@ egress path.
 ### What the lane runs on
 
 `pull_request` and `push` to `main` or `develop`, both filtered to
-markdown plus the script and workflow themselves. The push trigger is
-there because the lane is advisory: a commit that reaches the default
-branch without a pull request would otherwise never be linted, and
-would surface later as a failure on somebody else's markdown change.
+markdown plus the workflow and the exclusion list themselves. The push
+trigger is there because the lane is advisory: a commit that reaches
+the default branch without a pull request would otherwise never be
+linted, and would surface later as a failure on somebody else's
+markdown change.
 
-`REVIEWS.md` is excluded from that filter, and `mermaid-lint.sh`
-excludes the same file from its own tree walk. The two have to move
-together. The script lints the whole tree rather than the changed
-files, so a file the workflow never triggers on but the script still
-reads is the worst of both: a broken diagram merges green on the pull
-request that introduced it, then fails whichever unrelated markdown
-pull request comes next -- and every developer's pre-push audit --
-naming a file that author never touched. `MermaidLintDeploymentTest`
-asserts the two exclusions agree, and that the two triggers filter on
-the same paths.
+What the filter cannot name is the checker, which lives in
+`shakenfist/actions` and is called at `@main`. A change to it reaches
+an adopter's lane on the next run that some other change triggers, and
+never triggers one of its own. That is inherent to sharing at a moving
+ref and is accepted rather than worked around: the checker's own
+repository runs it against a suite of fixtures on every pull request
+there, which is a better test than any one adopter's lane, and a bad
+one surfaces in every adopter on its next markdown change. The copied
+script this replaced could be named in the filter, and the fleet held
+four versions of it instead.
+
+`REVIEWS.md` is excluded from that filter, and the checker excludes
+the same file from its own tree walk. The two have to move together.
+The checker lints the whole tree rather than the changed files, so a
+file the workflow never triggers on but the checker still reads is the
+worst of both: a broken diagram merges green on the pull request that
+introduced it, then fails whichever unrelated markdown pull request
+comes next -- and every developer's pre-push audit -- naming a file
+that author never touched.
+
+It is the only pair that is hard-coded on both sides, and the two
+sides are now in different repositories, so each holds half of the
+guard: `MermaidLintDeploymentTest` here requires that the template's
+filter adds no second hard-coded negation and that the two triggers
+filter on the same paths, and the checker's own tests require that it
+skips the file. Every other exclusion goes through the file below,
+which both sides read from the same checkout and so cannot disagree
+about.
 
 A repository with a tree of its own to leave alone -- a machine-synced
 import of somebody else's documentation is the case this exists for --
 names it in `tools/mermaid-lint-exclude`, one path per line, each
 turned into an `:(exclude,literal)` pathspec so that a line is the
-path it reads as rather than a glob or pathspec magic. The script
-reads that file and the workflow cannot, so the same move-together
-rule applies: a line added there is added to both of the workflow's
-`paths` lists as `!path/**`. A line that drops no tracked markdown
-file fails the run, and so does an exclude file that is present but
-not committed, because an exclusion that silently drops nothing
-leaves the tree linted while the file says it is not.
+path it reads as rather than a glob or pathspec magic. The checker
+reads that file out of the caller's own checkout and the workflow
+cannot read it at all, so the same move-together rule applies: a line
+added there is added to both of the workflow's `paths` lists as
+`!path/**`. A line that drops no tracked markdown file fails the run,
+and so does an exclude file that is present but not committed, because
+an exclusion that silently drops nothing leaves the tree linted while
+the file says it is not.
 
 ### The runner
 
-`[self-hosted, vm, debian-12-docker, s]`, not `static`. Static runners
+`[self-hosted, vm, debian-13-docker, s]`, not `static`. Static runners
 have no docker daemon. The label must also appear in
 `.github/actionlint.yaml`, or actionlint fails on the workflow.
+
+The runner is the caller's rather than the action's, and so are the
+timeout, the concurrency group and the `permissions:` block: a
+composite-action step cannot carry `timeout-minutes`, and a composite
+action cannot set a job-level runner or environment. That is what the
+shipped workflow is for -- it is a stub, but not an empty one.
 
 ## Template
 
 Template: `templates/mermaid-lint/`
 See: `templates/mermaid-lint/README.md`
 
-Both files copy directly with no per-project substitution. A project
-that already has a CI gate job may prefer to add the script as a step
-there instead of taking the shipped workflow; the template's README
-covers that, and why a path-filtered workflow must not simply be made
-a required status check.
+Both files copy directly with no per-project substitution: a caller
+stub for `.github/workflows/mermaid-lint.yml`, and a wrapper for
+`tools/mermaid-lint.sh` that finds a `shakenfist/actions` clone so
+that a by-hand run is the same code as the lane. A project that
+already has a CI gate job may prefer to put the action's step into a
+job that gate covers instead of taking the shipped workflow; the
+template's README covers that, why a path-filtered workflow must not
+simply be made a required status check, and why a host job for the
+step wants `contents: read` and an uncredentialed checkout -- a
+composite action runs with the calling job's token, and the shipped
+workflow gives it less than a gate job usually holds.
+
+As counted on 2026-11-30, no repository carrying this lane required
+its job as a status check: read across the fleet's effective branch
+rules, every required context was either an aggregate gate job or
+another workflow's. Nothing re-measures that, so treat it as the
+reading it was. The conversion is safe either way, because it changes
+neither the workflow's `name:` nor its job id, so no status-check
+context moved.
 
 ## Projects
 

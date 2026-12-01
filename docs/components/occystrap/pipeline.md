@@ -779,6 +779,3 @@ of bare `os.path.join()`. This resolves the joined path via
 `os.path.realpath()` and validates it stays within the
 intended base directory, raising `PathEscapeError` if
 traversal is detected.
-
-See `PLAN-header-safety.md` in the project root for full
-design rationale.
