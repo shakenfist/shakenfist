@@ -577,6 +577,40 @@ which imports nothing from the rest of the suite, for the reason
 by path and exercises it on every pull request, where the test which
 calls it runs only in the merge queue.
 
+### What a ping is allowed to prove
+
+The networking tests ping for two different reasons, and they are held
+to different standards.
+
+Inside a virtual network both ends are ours: the packets cross the
+hypervisors' bridges and the VXLAN mesh and nothing else. Every reply is
+expected there, a single drop is a defect, and those tests assert
+`' 0% packet'` on ping's own output.
+
+One ping leaves the cluster, to `8.8.8.8`, to prove the NAT path works.
+Its packets cross the nested CI cluster, the under-cloud and the real
+internet, and a merge group runs several nested clusters on the one
+under-cloud. A mid-stream drop out there is weather, so a zero-loss
+assertion over it fails jobs on clusters which are fine -- which is
+issue 4148: one reply of three lost, with the replies either side of it
+answered, reported as a broken NAT path.
+
+What "NAT works" means is that a reply came back, so that is what that
+ping asserts. The counts come from `shakenfist_ci/ping.py`, which reads
+ping's statistics line, and the delivery figure is recorded as a detail
+whether the test passes or fails, so a path which is degrading rather
+than broken is visible on a green run. It is deliberately not asserted
+from ping's exit status, which encodes the same fact -- zero replies is
+its only non-error failure -- but says nothing when it fails and cannot
+report partial loss on a pass. No statistics line at all is reported
+separately from total loss, because that is ping never running.
+
+`ping.py` imports nothing from the rest of the suite and nothing from
+`shakenfist_client`, for the reason `accounting.py` and `sizing.py` do:
+`shakenfist/tests/test_ci_ping_delivery.py` loads it by path and
+exercises it on every pull request, where the test which calls it runs
+only in the merge queue.
+
 ### Teardown is asserted on the node, not only through the API
 
 An object's delete is reported done by the API as soon as the

@@ -6,6 +6,7 @@ from concurrent import futures
 from testtools import content
 
 from shakenfist_ci import base
+from shakenfist_ci import ping
 from shakenfist_client import apiclient
 
 
@@ -322,14 +323,37 @@ class TestNetworking(base.BaseNamespacedTestCase):
         self.assertEqual('', results['stderr'])
         self.assertTrue(' 0% packet' in results['stdout'], results['stdout'])
 
-        # Ping google (prove NAT works)
+        # Ping google (prove NAT works). This is the only ping in the
+        # suite whose target is not ours: the packet crosses the nested
+        # cluster, the under-cloud and the real internet, and a merge
+        # group runs several nested clusters on the one under-cloud. A
+        # single mid-stream drop out there is not a NAT defect, but
+        # ' 0% packet' called it one and failed the job on it (#4148).
+        #
+        # What "NAT works" means is that a reply came back, so that is
+        # what is asserted. The count is read out of ping's statistics
+        # line rather than left to its exit status, which encodes the
+        # same fact ("zero replies" is its only non-error failure) far
+        # less legibly, and the loss figure is recorded whether the test
+        # passes or fails so that a path which is degrading rather than
+        # broken is still visible on a green run.
         results = self._await_command(inst1['uuid'], 'ping -c 3 8.8.8.8')
         self.addDetail(
             'nat ping results',
             content.text_content(json.dumps(results, indent=4, sort_keys=True)))
-        self.assertEqual(0, results['return-code'])
         self.assertEqual('', results['stderr'])
-        self.assertTrue(' 0% packet' in results['stdout'], results['stdout'])
+        delivery = ping.delivery(results['stdout'])
+        self.assertIsNotNone(
+            delivery,
+            'ping printed no statistics line, so it did not run at all '
+            'rather than losing packets: %s' % results['stdout'])
+        transmitted, received = delivery
+        self.addDetail('nat ping delivery', content.text_content(
+            '%d of %d packets received' % (received, transmitted)))
+        self.assertNotEqual(
+            0, received,
+            'Not one ICMP reply reached the instance from 8.8.8.8, so the '
+            'NAT path is not working: %s' % results['stdout'])
 
     def test_extraneous_network_duplicates(self):
         """A ping across the mesh gets one reply per request.
