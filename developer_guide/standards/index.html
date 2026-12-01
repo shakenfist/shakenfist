@@ -14563,7 +14563,10 @@
 <h2 id="code-style">Code Style<a class="headerlink" href="#code-style" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Single quotes for strings, double quotes for docstrings</li>
-<li>Never triple single quotes; triple double quotes instead</li>
+<li>Never triple single quotes; triple double quotes instead. The one
+  exception is the <code>DOCUMENTATION</code>, <code>EXAMPLES</code> and <code>RETURN</code> blocks of
+  the Ansible collection's modules, which <code>ansible-doc</code> reads as raw
+  YAML and which therefore use <code>r'''</code></li>
 <li>120 character line wrap</li>
 <li>Trim trailing whitespace</li>
 <li>All imports at the top of the file. A late import inside a function is

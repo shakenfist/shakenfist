@@ -14119,6 +14119,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rate-limiting-key-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rate limiting key authentication
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keys-and-the-event-log" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14986,6 +14997,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rate-limiting-key-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rate limiting key authentication
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keys-and-the-event-log" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15484,6 +15506,49 @@ Creating a key takes an authenticated API call, so that set does not
 grow by itself the way the minted set does, but it is worth keeping a
 namespace's hand-made key count small, and deleting keys you have
 rotated away from rather than leaving them live.</p>
+<h2 id="rate-limiting-key-authentication">Rate limiting key authentication<a class="headerlink" href="#rate-limiting-key-authentication" title="Permanent link">&para;</a></h2>
+<p><code>POST /auth</code> -- the route which trades a namespace key for an access
+token -- is unauthenticated, because a caller presenting a key has no
+token yet. Attempts are counted per source address per minute in the
+database, so the limit is cluster-wide rather than per API worker, and
+a source over its budget is answered <strong>429</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTH_RATE_LIMIT_PER_MINUTE</code></td>
+<td>600</td>
+<td>Attempts allowed per source address per minute at <code>POST /auth</code>. <code>0</code> disables it. Counted on its own key in the same table the federated endpoints use, so a burst here cannot throttle an exchange or a login, or the reverse</td>
+</tr>
+</tbody>
+</table>
+<p>The default is ten times
+<a href="#settings"><code>FEDERATION_RATE_LIMIT_PER_MINUTE</code></a> on purpose. This is the
+ordinary authentication path that every client takes, not an occasional
+exchange, so a budget sized for the exchange would answer 429 to honest
+traffic -- and behind a reverse proxy which does not rewrite the source
+address, every client appears to be the proxy and shares one budget.</p>
+<p><strong>What this does and does not bound.</strong> It bounds how often one source
+may ask. It does not bound what one ask costs: the handler cannot know
+which of a namespace's keys a presented secret is meant to match, so it
+still compares against every live key in the namespace named. What that
+comparison costs depends on how each key was made -- microseconds for a
+cluster-minted secret and about a quarter of a second for one you
+chose, which is <a href="#how-key-secrets-are-hashed">how key secrets are
+hashed</a> above. The two bounds are
+complementary: the keys that accumulate without a ceiling are exactly
+the cheap ones, and the expensive ones only arrive by an authenticated
+API call.</p>
+<p>If a namespace has accumulated many live keys and authentication has
+become slow, the keys listing with <code>detail=true</code> shows each one's
+expiry and provenance, which is how to tell a credential still in use
+from one a finished workflow left behind.</p>
 <h2 id="keys-and-the-event-log">Keys and the event log<a class="headerlink" href="#keys-and-the-event-log" title="Permanent link">&para;</a></h2>
 <p>Credentials are deliberately absent from Shaken Fist's events. This is worth
 knowing about because events are written to syslog <em>and</em> shipped to Loki, so
@@ -15542,32 +15607,32 @@ for the cluster rather than with an individual namespace owner.</p>
 <tr>
 <td><code>name</code></td>
 <td>Yes</td>
-<td>How rules refer to this issuer. Treat it as durable</td>
+<td>How rules refer to this issuer. Treat it as durable. Up to 255 characters</td>
 </tr>
 <tr>
 <td><code>issuer_url</code></td>
 <td>Yes</td>
-<td>Compared to a token's <code>iss</code> claim <strong>exactly</strong>: no normalisation, no trailing-slash tolerance. Must be <code>https</code></td>
+<td>Compared to a token's <code>iss</code> claim <strong>exactly</strong>: no normalisation, no trailing-slash tolerance. Must be <code>https</code>. Up to 1024 characters</td>
 </tr>
 <tr>
 <td><code>audience</code></td>
 <td>Yes</td>
-<td>Tokens must be minted for this. Usually your cluster's API URL</td>
+<td>What a <strong>workload's</strong> token must be minted for; usually your cluster's API URL. A human login verifies <code>client_id</code> against the same claim and never reads this, so an issuer used only for login still has to carry an <code>audience</code> nothing reads -- see <a href="#human-login-mints-credentials">human login mints credentials</a>. Up to 1024 characters</td>
 </tr>
 <tr>
 <td><code>jwks_uri</code></td>
 <td>No</td>
-<td>Where the signing keys are published. Always taken from here, never from the token. Must be <code>https</code>. Left out, it is <a href="#discovery">discovered</a> from the provider</td>
+<td>Where the signing keys are published. Always taken from here, never from the token. Must be <code>https</code>. Up to 1024 characters. Left out, it is <a href="#discovery">discovered</a> from the provider</td>
 </tr>
 <tr>
 <td><code>client_id</code></td>
 <td>No</td>
-<td>The OAuth client identifier you registered at the provider for human login. A workload exchange never reads it</td>
+<td>The OAuth client identifier you registered at the provider for human login. Up to 255 characters. A workload exchange never reads it</td>
 </tr>
 <tr>
 <td><code>oidc_scopes</code></td>
 <td>No</td>
-<td>The OpenID Connect scopes to request at human login, as one space separated string such as <code>openid profile</code>. What a provider needs here differs; the worked examples below show two. A workload exchange never reads it</td>
+<td>The OpenID Connect scopes to request at human login, as one space separated string such as <code>openid profile</code>. Up to 255 characters. What a provider needs here differs; the worked examples below show two. A workload exchange never reads it</td>
 </tr>
 </tbody>
 </table>
@@ -15575,14 +15640,14 @@ for the cluster rather than with an individual namespace owner.</p>
 has no client registration at its provider and never will, which is why
 <code>client_id</code> and <code>oidc_scopes</code> are optional. An issuer with a <code>client_id</code> and a
 discovered login endpoint is <a href="#human-login-metadata">login capable</a>.</p>
-<p>Every one of <code>issuer_url</code>, <code>jwks_uri</code>, <code>audience</code>, <code>client_id</code> and
-<code>oidc_scopes</code> may be up to 255 characters, which is what their columns
-hold. Discovered endpoints may be up to 1024. A longer value is
-refused with a <strong>422</strong> rather than stored, because a value between the
-limit and the column was previously accepted and then truncated by the
-database -- and a truncated <code>issuer_url</code> or <code>jwks_uri</code> means tokens
-checked against the wrong issuer, or signing keys fetched from the
-wrong place.</p>
+<p>Each field's limit is in the table above, and each is what that
+field's column holds. Discovered endpoints have the same 1024
+character limit as the <code>jwks_uri</code> you may configure by hand. A longer
+value is refused with a <strong>422</strong> rather than stored, because a value
+between the limit and the column was previously accepted and then
+truncated by the database -- and a truncated <code>issuer_url</code> or
+<code>jwks_uri</code> means tokens checked against the wrong issuer, or signing
+keys fetched from the wrong place.</p>
 <p>The exact <code>issuer_url</code> comparison is deliberate. A loose comparison
 here is a way to accept tokens from somewhere else entirely, so if
 your tokens are refused with an untrusted-issuer message, check for a
@@ -16325,19 +16390,31 @@ end, which is the device grant's own confirmation step and appears even though t
 provider's authorization flow is the implicit consent one. The same shape as
 the other provider, reached from the other direction.</p>
 <h3 id="abuse-resistance">Abuse resistance<a class="headerlink" href="#abuse-resistance" title="Permanent link">&para;</a></h3>
-<p><code>/auth/federated</code> is unauthenticated by nature, so it carries its own
-protections.</p>
-<p><strong>Replay.</strong> An identity token is single-use per rule. The same token
-may still be exchanged through a <em>different</em> rule, so a workflow can
-reach two namespaces with one identity. Seen pairs live in the
-<code>federation_replay</code> table until the token they describe expires, and
-are reaped by the cluster daemon.</p>
+<p><code>/auth/federated</code> and both <code>/auth/login</code> methods are unauthenticated
+by nature, so they carry their own protections, and they share the two
+tables these protections use.</p>
+<p><strong>Replay.</strong> An identity token is single-use per <em>thing it was spent
+on</em>: a mapping rule for a workload exchange, the trusted issuer for a
+human login.</p>
+<p>So a workflow may exchange one identity token through a <em>different</em>
+rule and reach a second namespace, which is the pattern the grain
+exists for. A human login is that same pattern performed in one
+request, so it claims the token once against the issuer and cannot be
+retried rule by rule. That is deliberate: minting is not
+transactional, so a login that failed part way would otherwise come
+back with whichever credentials the first attempt had not already
+taken, and nothing in the answer would say the set was short. One
+claim makes the retry a clean refusal instead.</p>
+<p>Seen pairs live in the <code>federation_replay</code> table until the token they
+describe expires, and are reaped by the cluster daemon.</p>
 <p><strong>Rate limiting.</strong> Attempts are counted per source address per minute
 in the database, so the limit is cluster-wide rather than per API
-worker. Note that behind a reverse proxy which does not rewrite the
-source address, every request appears to come from the proxy and the
-limit becomes a single global one -- size it accordingly, or disable
-it and rate limit at the proxy instead.</p>
+worker. The exchange, <code>GET /auth/login</code> and <code>POST /auth/login</code> each
+count against their own budget, all three sized by
+<code>FEDERATION_RATE_LIMIT_PER_MINUTE</code>. Note that behind a reverse proxy
+which does not rewrite the source address, every request appears to
+come from the proxy and the limit becomes a single global one -- size
+it accordingly, or disable it and rate limit at the proxy instead.</p>
 <p>Every attempt is counted, including ones refused for naming an issuer
 this cluster does not trust. Only the checks that read nothing but the
 request itself -- a missing field, an oversized body -- happen before
@@ -16346,7 +16423,8 @@ consumes its source's budget in the same way a wrong key does, which
 is worth knowing when a CI fleet sharing one NAT address starts
 seeing 429s.</p>
 <p>Both checks fail closed: if the database cannot be reached the
-exchange answers 503 rather than assuming the request is fine.</p>
+exchange or login answers 503 rather than assuming the request is
+fine.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

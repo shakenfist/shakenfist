@@ -14645,17 +14645,24 @@ and
 <code>docs/developer_guide/standards.md#a-guarded-update-must-be-the-transactions-first-statement</code>.</p>
 <p><strong id="identity-token">identity token</strong> -- An externally-issued JWT proving
 workload or user identity, for example a GitHub Actions OIDC token or an
-Authentik-issued token. It is presented to <code>POST /auth/federated</code>, along with a
-namespace and a <a href="#mapping-rule">mapping rule</a> name, and exchanged for a scoped
-<a href="#namespace-key">namespace key</a>. The token is verified against the
+Authentik-issued token. A workload presents it to <code>POST /auth/federated</code>
+along with a namespace and a <a href="#mapping-rule">mapping rule</a> name, and gets one
+scoped <a href="#namespace-key">namespace key</a> back; a person presents it to
+<code>POST /auth/login</code> with no namespace and no rule name, and gets a
+<a href="#credential-set">credential set</a> of every key the cluster's rules say their
+identity may have. The token is verified against the
 <a href="#trusted-issuer">trusted issuer</a> named by its <code>iss</code> claim: signature against
-that issuer's published keys, using asymmetric algorithms only, then audience,
-issuer and lifetime, then the rule's bound claims. An identity token is
-single-use <em>per rule</em>: once exchanged through a given
-<a href="#mapping-rule">mapping rule</a> it cannot be exchanged through that rule again,
-though the same token may still be exchanged through a <em>different</em> rule to
-reach a second namespace. Validation is defined in <code>shakenfist/federation.py</code>
-and the exchange in <code>shakenfist/external_api/auth.py</code>.</p>
+that issuer's published keys, using asymmetric algorithms only, then the
+expected <code>aud</code> -- the issuer's <code>audience</code> for an exchange, its <code>client_id</code> for
+a login, because a person's token names the client it was issued to rather
+than anything the person chose -- then issuer and lifetime, then the rule's
+bound claims. An identity token is
+single-use per <em>thing it was spent on</em>: a <a href="#mapping-rule">mapping rule</a> for
+an exchange, so the same token may still be exchanged through a <em>different</em>
+rule to reach a second namespace; the <a href="#trusted-issuer">trusted issuer</a> for a
+human login, which claims the token once for the whole login. Validation is
+defined in <code>shakenfist/federation.py</code> and the exchange in
+<code>shakenfist/external_api/auth.py</code>.</p>
 <p><strong id="instance">instance</strong> -- The virtual machine object: a running (or startable)
 VM with disks, network interfaces, and a lifecycle. Defined in
 <code>shakenfist/instance.py</code> and <code>docs/developer_guide/api_reference/instances.md</code>.

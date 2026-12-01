@@ -17948,7 +17948,7 @@ dedicated attribute tables:</p>
 <tr>
 <td><code>trusted_issuer_attributes</code></td>
 <td>TrustedIssuer</td>
-<td>uuid, issuer_url, jwks_uri (nullable since v2), audience, authorization_endpoint (nullable LONGTEXT), token_endpoint (nullable LONGTEXT), device_authorization_endpoint (nullable LONGTEXT), client_id (nullable), oidc_scopes (nullable, space separated), discovered_at (nullable epoch seconds)</td>
+<td>uuid, issuer_url (VARCHAR(1024) since v3), jwks_uri (nullable since v2, VARCHAR(1024) since v3), audience (VARCHAR(1024) since v3), authorization_endpoint (nullable LONGTEXT), token_endpoint (nullable LONGTEXT), device_authorization_endpoint (nullable LONGTEXT), client_id (nullable), oidc_scopes (nullable, space separated), discovered_at (nullable epoch seconds)</td>
 </tr>
 <tr>
 <td><code>mapping_rule_attributes</code></td>
@@ -18136,9 +18136,10 @@ is therefore a credential event, not an inconvenience. The blast
 radius is the same shape as the <code>node_daemon_states</code> precedent, one
 step further on.</p>
 <h4 id="federation-abuse-resistance-tables">Federation Abuse Resistance Tables<a class="headerlink" href="#federation-abuse-resistance-tables" title="Permanent link">&para;</a></h4>
-<p>Two tables in the federated exchange path hold no objects at all. They
-exist to make an unauthenticated endpoint safe to expose, so they are
-plain tables with no UUID, no state and no attribute row:</p>
+<p>Two tables in the federated exchange and human login paths hold no
+objects at all. They exist to make unauthenticated endpoints safe to
+expose, so they are plain tables with no UUID, no state and no
+attribute row:</p>
 <table>
 <thead>
 <tr>
@@ -18150,8 +18151,8 @@ plain tables with no UUID, no state and no attribute row:</p>
 <tbody>
 <tr>
 <td><code>federation_replay</code></td>
-<td>One row per identity token exchanged through one rule, so a token cannot be exchanged twice</td>
-<td>token_id + rule_uuid (composite PK), expires_at (indexed)</td>
+<td>One row per identity token and the thing it was spent on -- a mapping rule for an exchange, a trusted issuer for a human login -- so neither can be claimed twice</td>
+<td>token_id + rule_uuid (composite PK, holding whichever of the two applies), expires_at (indexed)</td>
 </tr>
 <tr>
 <td><code>federation_rate_limits</code></td>

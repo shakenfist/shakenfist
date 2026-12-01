@@ -17503,8 +17503,29 @@ derived -- which is what D3's decline of the thirty-eight non-phase
 merges rests on.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>The findings themselves</strong>, in a follow-up pull request per D8. It
-  records this phase's merge commit and marks the plan <code>Complete</code>.</li>
+<li><strong>The findings themselves</strong> landed in the follow-up pull request D8
+  describes, which is also what filled this phase's <code>Merged</code> cell and
+  marked the plan <code>Complete</code>. Nine of the twelve issues are fixed
+  there, and the client's four with them. The automated issue-fix
+  workflow took the other three while that follow-up was open: #5152,
+  which was already in flight when it opened; this phase's worst
+  finding #5141, which the workflow fixed with the same bounded-client
+  shape and the same two settings the follow-up had written, so the
+  follow-up kept <code>develop</code>'s version on its rebase and carried forward
+  only the three things that version did not cover -- the
+  <code>PyJWKSetError</code> refusal, a test pinning that a <em>failed</em> fetch leaves
+  PyJWT's rotation cooldown unarmed, and the per-worker correction to
+  <code>JWKSCache</code>'s docstring; and the half of #5146 the follow-up
+  had declined. That decline was a measurement rather than a guess, and
+  it is why the issue closed the way it did: at a quarter of a second
+  per bcrypt comparison, a live-key ceiling low enough to matter
+  refuses mints a busy namespace earns, and a lookup handle in the
+  credential format needs a migration for every key already issued.
+  The measurement also exposed a third option the issue never proposed,
+  which is the one that landed -- a cluster minted secret is roughly
+  190 bits of uniform randomness, so bcrypt's salt and work factor buy
+  nothing against it, and storing those under a fast hash bounds the
+  fan-out without refusing a mint or migrating a key.</li>
 <li><strong><code>client-python</code> should carry its own <code>PUSH-AUDIT.md</code></strong>, recorded in
   <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/client-python/issues/468" title="GitHub Issue: shakenfist/client-python #468">client-python#468</a>. The floor checklist is explicitly not a substitute
   for a runbook, and that repository's blast radius -- a credential

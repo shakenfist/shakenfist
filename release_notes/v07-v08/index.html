@@ -13053,6 +13053,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-person-can-log-in-with-their-identity-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A person can log in with their identity provider
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15420,6 +15431,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-person-can-log-in-with-their-identity-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A person can log in with their identity provider
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15468,6 +15490,11 @@
   that issuer to a set of scopes, and the job posts its token to
   <code>POST /auth/federated</code>. See the
   <a href="/operator_guide/authentication/">federated identity section of the operator guide</a>.</li>
+<li>A <strong>person</strong> can now log in with the same identity provider, with
+  <code>sf-client login</code>, and receive every namespace key their identity entitles
+  them to in one request. See
+  <a href="#a-person-can-log-in-with-their-identity-provider">a person can log in with their identity provider</a>
+  below.</li>
 </ul>
 <h2 id="rest-api">REST API<a class="headerlink" href="#rest-api" title="Permanent link">&para;</a></h2>
 <ul>
@@ -15616,6 +15643,18 @@
   <code>GET</code>/<code>PUT</code>/<code>DELETE /auth/namespaces/...namespace.../rules/...ruleref...</code>. A
   rule may not grant scopes its author does not itself hold, and may not mint
   keys under the names Shaken Fist reserves for its own service credentials.</li>
+<li><code>GET /auth/login</code> lists the issuers a person may log in through and where
+  each one's authorisation and device endpoints are, and <code>POST /auth/login</code>
+  takes a person's identity token and answers with every namespace key their
+  claims entitle them to. Both are unauthenticated, like the exchange. The
+  capability tokens are <code>human-login-metadata</code> and <code>human-login</code>, advertised
+  separately so that a client meeting only the first can still fall back to a
+  targeted exchange.</li>
+<li><code>jwks_uri</code> is now optional on issuer create and update, because an issuer
+  which publishes an OpenID Connect discovery document says where its keys
+  are in it. <code>POST /auth/issuers/...issuerref.../discover</code> refetches that
+  document for an existing issuer. The capability token is
+  <code>issuer-discovery</code>.</li>
 <li><code>POST /auth/federated</code> exchanges an external identity token for a scoped
   namespace key. It is deliberately unauthenticated -- the identity token is
   the credential -- and is rate limited per source address. An identity token
@@ -17790,6 +17829,57 @@ they write, and those events are readable by the namespace which owns the
 object. Those paths now record a fixed reason (<code>MariaDB error; the cause is
 logged where it ran</code>, or <code>database unavailable; the cause is logged</code>), with
 the cause in the log of whichever node hit it.</p>
+<h2 id="a-person-can-log-in-with-their-identity-provider">A person can log in with their identity provider<a class="headerlink" href="#a-person-can-log-in-with-their-identity-provider" title="Permanent link">&para;</a></h2>
+<p>The federated exchange was built for workloads: a job names a namespace and a
+mapping rule, presents its token, and gets one key. A person has no way to
+know which of a cluster's rules their identity satisfies, and would have to
+make one request per namespace to find out. <code>POST /auth/login</code> answers the
+question the other way around.</p>
+<p>A person presents their identity token and nothing else. The cluster matches
+it against every live mapping rule bound to the issuer that signed it, and
+answers with a <strong>credential set</strong>: one namespace key per matching rule, each
+scoped and expiring exactly as the exchange's would be. One login can
+therefore reach several namespaces, which is the point. The set is capped by
+<code>FEDERATION_MAX_LOGIN_CREDENTIALS</code> (default 16) and a login matching more
+rules than that is refused with a 507 rather than truncated, because each key
+costs a bcrypt hash on an unauthenticated route.</p>
+<p><strong>What a login is verified against differs from an exchange, and this is the
+one thing worth reading twice.</strong> An exchange checks the issuer's <code>audience</code>,
+which is what a workload asks its provider to mint a token <em>for</em>. A login
+checks the issuer's <code>client_id</code>, because an OpenID Connect identity token's
+<code>aud</code> is the client registration it was issued to and the person does not
+choose it. So an issuer which only ever verifies logins still has to be
+configured with an <code>audience</code> that nothing will read, and if every login is
+refused on an issuer whose <code>audience</code> is your API URL, the <code>client_id</code> is
+what to check.</p>
+<p><code>GET /auth/login</code> is how a client finds out any of this without a credential:
+it lists the issuers which are login capable and the endpoints each publishes.
+An issuer is login capable only with a <code>client_id</code> and at least one of an
+authorisation or a device authorisation endpoint, and one predicate decides
+that for both the listing and the mint, so what is advertised is what is
+accepted.</p>
+<p>Those endpoints are discovered rather than configured. <code>jwks_uri</code> is now
+optional when an issuer is created or updated: given an <code>issuer_url</code>, the
+cluster fetches the provider's OpenID Connect discovery document and takes
+the key set location and the login endpoints from it.
+<code>POST /auth/issuers/...issuerref.../discover</code> refetches for an existing
+issuer. The document is only believed once its own <code>issuer</code> member is found
+to equal the configured <code>issuer_url</code> exactly, because a document naming
+somebody else's endpoints would be a complete compromise of human login and
+nothing later in the flow would notice.</p>
+<p><code>sf-client login</code> drives the device code flow: it prints a URL and a code,
+waits while the person authorises it in a browser, and writes the credential
+set it receives. <code>sf-client logout</code> discards it.</p>
+<p>Two schema migrations come with this. <code>trusted_issuer_attributes</code> version 2
+adds the discovered endpoints, <code>client_id</code>, <code>oidc_scopes</code> and
+<code>discovered_at</code>; version 3 widens <code>issuer_url</code>, <code>jwks_uri</code> and <code>audience</code> to
+1024 characters, which they always declared and could not previously store.
+Both run on daemon start, as every other migration does.</p>
+<p>The whole surface is in the operator guide's
+<a href="/operator_guide/authentication/">federated identity</a> section, with worked
+walkthroughs for Keycloak and Authentik, and the API is in the developer
+guide's
+<a href="/developer_guide/api_reference/authentication/">authentication API reference</a>.</p>
 
 
 

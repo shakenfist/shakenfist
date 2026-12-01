@@ -14840,6 +14840,12 @@
 <p>Access to the REST API is granted via an access token. These tokens expire, so
 you may also have to request new tokens for long lived applications from time
 to time. You will receive a HTTP 401 status code if an access token has expired.</p>
+<p><code>POST /auth</code> is unauthenticated, because a caller presenting a key does not
+have a token yet, and is rate limited per source address per minute on its
+own budget. A source over its budget is answered <strong>429</strong> with
+<code>too many authentication attempts</code>, and a database it cannot reach to count
+the attempt is a <strong>503</strong>. See
+<a href="/operator_guide/authentication/#rate-limiting-key-authentication">rate limiting key authentication</a>.</p>
 <details class="note" open="open">
 <summary>Note</summary>
 <p>For further details of the authentication scheme, see the
@@ -15163,9 +15169,12 @@ deciding who may vouch for identities here is not a per-namespace
 decision -- so every call below requires the <code>system</code> namespace.</p>
 <p>An issuer records a <code>name</code> used to refer to it, the <code>issuer_url</code> that
 must match a token's <code>iss</code> claim exactly, the <code>jwks_uri</code> its signing keys
-are published at, and the <code>audience</code> its tokens must be minted for. The
-<code>jwks_uri</code> always comes from this record and never from the token,
-because a token naming its own key source is a token vouching for itself.</p>
+are published at, and the <code>audience</code> a <em>workload's</em> tokens must be minted
+for. A human login checks <code>client_id</code> against the same <code>aud</code> claim and
+never reads <code>audience</code>, so an issuer used only for login still has to
+carry one. The <code>jwks_uri</code> always comes from this record and never from
+the token, because a token naming its own key source is a token vouching
+for itself.</p>
 <p>It may also record what is needed for human login: a <code>client_id</code> and
 <code>oidc_scopes</code> (a single space separated string) which an administrator
 supplies, and the <code>authorization_endpoint</code>, <code>token_endpoint</code> and
@@ -15239,17 +15248,17 @@ named it, so treat the name as the durable identifier it is.</p>
 <tr>
 <td><code>issuer_url</code></td>
 <td>Yes</td>
-<td>Exact <code>iss</code> value. Up to 255 characters</td>
+<td>Exact <code>iss</code> value. Up to 1024 characters</td>
 </tr>
 <tr>
 <td><code>audience</code></td>
 <td>Yes</td>
-<td>Up to 255 characters</td>
+<td>Up to 1024 characters</td>
 </tr>
 <tr>
 <td><code>jwks_uri</code></td>
 <td>No</td>
-<td>Must be <code>https://</code> when given. Up to 255 characters. When omitted, discovery supplies it</td>
+<td>Must be <code>https://</code> when given. Up to 1024 characters. When omitted, discovery supplies it</td>
 </tr>
 <tr>
 <td><code>client_id</code></td>
