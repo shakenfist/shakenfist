@@ -9678,6 +9678,103 @@ class ClusterCapacity(_message.Message):
 Global___ClusterCapacity: _TypeAlias = ClusterCapacity  # noqa: Y015
 
 @_typing.final
+class RelocatedHold(_message.Message):
+    """One unconsumed shape hold the pass moved off a node which has just
+    lost its capacity row. A booking left there is charged to nothing, so
+    it is either re-booked onto a node that still fits it on the ledger
+    or displaced: inside its claim's aggregate limits, booked on no node,
+    reported here, never dropped and never re-tried by the server. The
+    holder re-books. There is deliberately no per-dimension shortfall for
+    a booking that fitted nowhere, because the closest candidate's figure
+    is near meaningless when no node fits at all.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLD_FIELD_NUMBER: _builtins.int
+    CLAIM_FIELD_NUMBER: _builtins.int
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    CPUS_FIELD_NUMBER: _builtins.int
+    MEMORY_MB_FIELD_NUMBER: _builtins.int
+    DISK_GB_FIELD_NUMBER: _builtins.int
+    LEFT_NODE_FIELD_NUMBER: _builtins.int
+    NODE_FIELD_NUMBER: _builtins.int
+    hold: _builtins.str
+    """Dashed uuid form"""
+    claim: _builtins.str
+    """Dashed uuid form of the claim it is room inside"""
+    namespace: _builtins.str
+    cpus: _builtins.int
+    memory_mb: _builtins.int
+    disk_gb: _builtins.int
+    left_node: _builtins.str
+    """Dashed uuid form of the node which left service. The pass that
+    moved the booking names it outright; a later reader of the holds
+    table takes it from the row's own displaced_from, which that pass
+    wrote in the same statement. Empty only for a booking displaced
+    before that column existed.
+    """
+    node: _builtins.str
+    """Dashed uuid form of the node it landed on, and empty for a
+    displaced booking, which is what its row now says too.
+    """
+    def __init__(
+        self,
+        *,
+        hold: _builtins.str = ...,
+        claim: _builtins.str = ...,
+        namespace: _builtins.str = ...,
+        cpus: _builtins.int = ...,
+        memory_mb: _builtins.int = ...,
+        disk_gb: _builtins.int = ...,
+        left_node: _builtins.str = ...,
+        node: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim", b"claim", "cpus", b"cpus", "disk_gb", b"disk_gb", "hold", b"hold", "left_node", b"left_node", "memory_mb", b"memory_mb", "namespace", b"namespace", "node", b"node"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RelocatedHold: _TypeAlias = RelocatedHold  # noqa: Y015
+
+@_typing.final
+class OverbookedNode(_message.Message):
+    """One node whose counters say it has committed past a limit --
+    used_* + held_* > limit_* on the named dimensions. Ground truth
+    wins, so this is recorded rather than corrected: a guard cannot
+    refuse a libvirt domain which already exists, and no booking is
+    displaced for it. The overbooking resolves itself as the instances
+    which caused it are deleted.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NODE_UUID_FIELD_NUMBER: _builtins.int
+    DIMENSIONS_FIELD_NUMBER: _builtins.int
+    node_uuid: _builtins.str
+    """Dashed uuid form"""
+    @_builtins.property
+    def dimensions(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """The dimensions over the limit, named as the capacity counters
+        name them: cpus, memory_mb, disk_gb. Never empty.
+        """
+
+    def __init__(
+        self,
+        *,
+        node_uuid: _builtins.str = ...,
+        dimensions: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["dimensions", b"dimensions", "node_uuid", b"node_uuid"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OverbookedNode: _TypeAlias = OverbookedNode  # noqa: Y015
+
+@_typing.final
 class ReconcileSchedulerCapacityReply(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -9687,6 +9784,9 @@ class ReconcileSchedulerCapacityReply(_message.Message):
     CLAIMS_EXPIRED_FIELD_NUMBER: _builtins.int
     NODES_FIELD_NUMBER: _builtins.int
     CLUSTER_FIELD_NUMBER: _builtins.int
+    REPLACED_HOLDS_FIELD_NUMBER: _builtins.int
+    DISPLACED_HOLDS_FIELD_NUMBER: _builtins.int
+    OVERBOOKED_NODES_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     nodes_added: _builtins.int
     nodes_removed: _builtins.int
@@ -9695,6 +9795,21 @@ class ReconcileSchedulerCapacityReply(_message.Message):
     def nodes(self) -> _containers.RepeatedCompositeFieldContainer[Global___NodeCapacity]: ...
     @_builtins.property
     def cluster(self) -> Global___ClusterCapacity: ...
+    @_builtins.property
+    def replaced_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]:
+        """Audit events are emitted by the caller from these fields;
+        sf-database emits none.
+        """
+
+    @_builtins.property
+    def displaced_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]: ...
+    @_builtins.property
+    def overbooked_nodes(self) -> _containers.RepeatedCompositeFieldContainer[Global___OverbookedNode]:
+        """Nodes the pass found committed past a limit, one entry per node
+        however many dimensions are over. Evented and counted by the
+        caller, like the two above.
+        """
+
     def __init__(
         self,
         *,
@@ -9704,10 +9819,13 @@ class ReconcileSchedulerCapacityReply(_message.Message):
         claims_expired: _builtins.int = ...,
         nodes: _abc.Iterable[Global___NodeCapacity] | None = ...,
         cluster: Global___ClusterCapacity | None = ...,
+        replaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+        displaced_holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+        overbooked_nodes: _abc.Iterable[Global___OverbookedNode] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["cluster", b"cluster"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "success", b"success"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claims_expired", b"claims_expired", "cluster", b"cluster", "displaced_holds", b"displaced_holds", "nodes", b"nodes", "nodes_added", b"nodes_added", "nodes_removed", b"nodes_removed", "overbooked_nodes", b"overbooked_nodes", "replaced_holds", b"replaced_holds", "success", b"success"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -9735,6 +9853,7 @@ class AdmitInstancePlacementRequest(_message.Message):
     TARGET_LOAD_FIELD_NUMBER: _builtins.int
     ENFORCE_FIELD_NUMBER: _builtins.int
     PLACEMENT_JSON_FIELD_NUMBER: _builtins.int
+    HOLD_UUID_FIELD_NUMBER: _builtins.int
     instance_uuid: _builtins.str
     """Dashed uuid form"""
     namespace: _builtins.str
@@ -9744,7 +9863,10 @@ class AdmitInstancePlacementRequest(_message.Message):
     old_node_uuid: _builtins.str
     """Dashed uuid form of the node the instance is moving off, empty for a
     first placement. A move never changes namespace, so the cluster and
-    claim rows are untouched by the old node's decrement.
+    claim rows are untouched by the old node's decrement. A booking the
+    instance consumed on that node travels with it: see carried_holds
+    on the reply, or unconsumed_holds when this placement also consumes
+    a booking on the node it is arriving on.
     """
     cpus: _builtins.int
     memory_mb: _builtins.int
@@ -9769,6 +9891,20 @@ class AdmitInstancePlacementRequest(_message.Message):
     """The JSON written to instance_attributes.placement, masked to that
     one column exactly as the generic attribute write path does.
     """
+    hold_uuid: _builtins.str
+    """A shape the namespace's claim has already booked on node_uuid,
+    which this placement is consuming; empty for an ordinary create.
+    The room moves from the node's held_* counters to its used_* ones
+    and the hold row records the consuming instance, in the same
+    transaction, so the node's total charge does not change. A
+    consuming placement is therefore not refusable by an allocation
+    dimension on that node -- the room was booked -- while the demand
+    clause still applies, because a booking promises room and says
+    nothing about load. A reply with failing_stage 'hold' means the
+    shape was gone (taken, moved to another node, shrunk below this
+    request, or released with its claim): not a capacity refusal, and
+    the caller's next move is this same node with no hold.
+    """
     def __init__(
         self,
         *,
@@ -9783,10 +9919,11 @@ class AdmitInstancePlacementRequest(_message.Message):
         target_load: _builtins.float = ...,
         enforce: _builtins.bool = ...,
         placement_json: _builtins.str = ...,
+        hold_uuid: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "demand_add", b"demand_add", "disk_gb", b"disk_gb", "enforce", b"enforce", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "old_node_uuid", b"old_node_uuid", "placement_json", b"placement_json", "target_load", b"target_load"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "demand_add", b"demand_add", "disk_gb", b"disk_gb", "enforce", b"enforce", "hold_uuid", b"hold_uuid", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "old_node_uuid", b"old_node_uuid", "placement_json", b"placement_json", "target_load", b"target_load"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -9914,6 +10051,12 @@ class CapacityClampDetail(_message.Message):
     SHORTFALL_MEMORY_MB_FIELD_NUMBER: _builtins.int
     SHORTFALL_DISK_GB_FIELD_NUMBER: _builtins.int
     counter: _builtins.str
+    """Which ledger drifted: 'namespace_claim', 'cluster_unclaimed', a
+    node's dashed uuid for its used_* counters, or '<uuid>:held' for
+    the same node's held_* counters. A node row carries two drawdown
+    ledgers and one reply can report a clamp of each, so the node name
+    is two names.
+    """
     shortfall_cpus: _builtins.int
     shortfall_memory_mb: _builtins.int
     shortfall_disk_gb: _builtins.int
@@ -9953,6 +10096,8 @@ class AdmitInstancePlacementReply(_message.Message):
     CLAIM_UUID_FIELD_NUMBER: _builtins.int
     UNGUARDED_REASON_FIELD_NUMBER: _builtins.int
     CLAMPS_FIELD_NUMBER: _builtins.int
+    CARRIED_HOLDS_FIELD_NUMBER: _builtins.int
+    UNCONSUMED_HOLDS_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     """The RPC ran; false means an error, see error"""
     error: _builtins.str
@@ -9968,7 +10113,12 @@ class AdmitInstancePlacementReply(_message.Message):
     counters are still correct after the next reconcile pass.
     """
     failing_stage: _builtins.str
-    """'', 'cluster', 'claim' or 'node'"""
+    """'', 'cluster', 'claim', 'node' or 'hold'. The first four are
+    capacity refusals and the caller walks to its next candidate.
+    'hold' is not a capacity refusal at all and carries no dimensions:
+    the shape this create was told to consume was gone, and the
+    caller's next move is the same node with no hold.
+    """
     node_used_cpus: _builtins.int
     """The target node's counters after a successful admission, read back
     by PK SELECT inside the transaction (MariaDB has no UPDATE ...
@@ -10042,8 +10192,47 @@ class AdmitInstancePlacementReply(_message.Message):
     @_builtins.property
     def clamps(self) -> _containers.RepeatedCompositeFieldContainer[Global___CapacityClampDetail]:
         """Which counter(s) clamped behind the clamped flag above, and by how
-        much (issue 4050). On this reply the only possible clamp site is
-        the old node's decrement during a move.
+        much (issue 4050). On this reply the only clamp sites are a move's
+        decrements of the node it is leaving: the placement's own used_*,
+        and the held_* residue of any booking it is carrying off that node.
+        One move can clamp both, so the same node can appear twice -- told
+        apart by 'counter', which is the node's dashed uuid for used_* and
+        '<uuid>:held' for held_*, and not by the order, which is not part
+        of this contract.
+        """
+
+    @_builtins.property
+    def carried_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]:
+        """The bookings this move carried to the target node, as they stand
+        after it: the node is the new one, and the consuming instance is
+        unchanged, because a move does not end a consumption. The booking's
+        node follows its instance so that neither node is left charged for
+        a shape it is not hosting; the room beyond the instance's own
+        request travels with it, between the two nodes' held_* counters, in
+        the same transaction.
+
+        Empty for every create, held or not, and for a move of an instance
+        which had consumed nothing -- which is also what a reply from an
+        sf-database predating this field reads as.
+        """
+
+    @_builtins.property
+    def unconsumed_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]:
+        """The bookings this placement returned to unconsumed instead of
+        carrying them: still booked on the node the instance was on, with
+        no consuming instance, which is the shape and the vocabulary a
+        release reports the same movement in.
+
+        Populated only for a placement which is both a move and a
+        consumption. Exactly one booking may end up consumed by one
+        instance -- two leave the pair of nodes charged one request short
+        for the life of the instance, in a state the reconciler's own fold
+        agrees with -- so the booking taken on the node being arrived on
+        stays consumed and the one on the node being left goes back to its
+        holder, where it was booked.
+
+        Empty for every create, for a move that consumes nothing, and in a
+        reply from an sf-database predating this field.
         """
 
     def __init__(
@@ -10065,10 +10254,12 @@ class AdmitInstancePlacementReply(_message.Message):
         claim_uuid: _builtins.str = ...,
         unguarded_reason: _builtins.str = ...,
         clamps: _abc.Iterable[Global___CapacityClampDetail] | None = ...,
+        carried_holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
+        unconsumed_holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["admitted", b"admitted", "claim_dimensions", b"claim_dimensions", "claim_over_limit", b"claim_over_limit", "claim_uuid", b"claim_uuid", "clamped", b"clamped", "clamps", b"clamps", "dimensions", b"dimensions", "error", b"error", "failing_stage", b"failing_stage", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "success", b"success", "unguarded", b"unguarded", "unguarded_reason", b"unguarded_reason"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["admitted", b"admitted", "carried_holds", b"carried_holds", "claim_dimensions", b"claim_dimensions", "claim_over_limit", b"claim_over_limit", "claim_uuid", b"claim_uuid", "clamped", b"clamped", "clamps", b"clamps", "dimensions", b"dimensions", "error", b"error", "failing_stage", b"failing_stage", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "success", b"success", "unconsumed_holds", b"unconsumed_holds", "unguarded", b"unguarded", "unguarded_reason", b"unguarded_reason"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -10127,6 +10318,7 @@ class ReleaseInstancePlacementReply(_message.Message):
     NODE_EXPECTED_DEMAND_FIELD_NUMBER: _builtins.int
     COUNTERS_NODE_UUID_FIELD_NUMBER: _builtins.int
     CLAMPS_FIELD_NUMBER: _builtins.int
+    UNCONSUMED_HOLDS_FIELD_NUMBER: _builtins.int
     success: _builtins.bool
     """The RPC ran; false means an error, see error"""
     released: _builtins.bool
@@ -10167,6 +10359,25 @@ class ReleaseInstancePlacementReply(_message.Message):
         the audit event it fed could not say what actually drifted.
         """
 
+    @_builtins.property
+    def unconsumed_holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]:
+        """The bookings this release returned to unconsumed, as they stand
+        after it: still booked on the node the instance was on, still the
+        claim's, and with no consuming instance. A delete does not release
+        a booking -- that is what makes a delete-and-recreate under one
+        claim take the same booking back rather than race for it -- so
+        these say which bookings are available again, not which room went
+        back to the cluster. The instance's own request moved from used_*
+        to held_* on that node, so its used + held did not change, and the
+        booking's residue never left held_* and is not credited twice.
+
+        Empty for an unheld instance, for a release which released nothing,
+        and for one in a namespace whose claim is no longer active (whose
+        bookings the expiry sweep collects instead). That is also what a
+        reply from an sf-database predating this field reads as, which is
+        the same "not reported" every other additive field here has.
+        """
+
     def __init__(
         self,
         *,
@@ -10180,10 +10391,11 @@ class ReleaseInstancePlacementReply(_message.Message):
         node_expected_demand: _builtins.float = ...,
         counters_node_uuid: _builtins.str = ...,
         clamps: _abc.Iterable[Global___CapacityClampDetail] | None = ...,
+        unconsumed_holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["clamped", b"clamped", "clamps", b"clamps", "counters_node_uuid", b"counters_node_uuid", "error", b"error", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "released", b"released", "success", b"success"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["clamped", b"clamped", "clamps", b"clamps", "counters_node_uuid", b"counters_node_uuid", "error", b"error", "node_expected_demand", b"node_expected_demand", "node_used_cpus", b"node_used_cpus", "node_used_disk_gb", b"node_used_disk_gb", "node_used_memory_mb", b"node_used_memory_mb", "released", b"released", "success", b"success", "unconsumed_holds", b"unconsumed_holds"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -10803,11 +11015,11 @@ class NamespaceClaimHold(_message.Message):
     epoch seconds computed server side with UNIX_TIMESTAMP(), for the same
     reason NamespaceClaim's are.
 
-    ``node_uuid`` and ``instance_uuid`` are nullable in the table and an
-    empty string here means NULL. An empty node is a hold that is owed but
-    unplaced because its hypervisor left service; an empty instance is a
-    hold nothing has consumed yet, and a set one is the whole of the
-    consumption state.
+    ``node_uuid``, ``displaced_from`` and ``instance_uuid`` are nullable
+    in the table and an empty string here means NULL. An empty node is a
+    hold that is owed but unplaced because its hypervisor left service;
+    an empty instance is a hold nothing has consumed yet, and a set one
+    is the whole of the consumption state.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -10822,6 +11034,7 @@ class NamespaceClaimHold(_message.Message):
     INSTANCE_UUID_FIELD_NUMBER: _builtins.int
     CREATED_AT_FIELD_NUMBER: _builtins.int
     UPDATED_AT_FIELD_NUMBER: _builtins.int
+    DISPLACED_FROM_FIELD_NUMBER: _builtins.int
     uuid: _builtins.str
     """Dashed uuid form"""
     claim_uuid: _builtins.str
@@ -10836,6 +11049,13 @@ class NamespaceClaimHold(_message.Message):
     """Dashed uuid form, or empty for unconsumed"""
     created_at: _builtins.float
     updated_at: _builtins.float
+    displaced_from: _builtins.str
+    """The node a displaced booking was on, dashed uuid form, and empty
+    on a booking that is on a node. Also empty on one displaced before
+    the column existed, where the fact was lost rather than never
+    true. The statement that clears node_uuid sets this, and the one
+    that re-books the row clears it, so it is never stale.
+    """
     def __init__(
         self,
         *,
@@ -10849,10 +11069,11 @@ class NamespaceClaimHold(_message.Message):
         instance_uuid: _builtins.str = ...,
         created_at: _builtins.float = ...,
         updated_at: _builtins.float = ...,
+        displaced_from: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim_uuid", b"claim_uuid", "cpus", b"cpus", "created_at", b"created_at", "disk_gb", b"disk_gb", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "updated_at", b"updated_at", "uuid", b"uuid"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["claim_uuid", b"claim_uuid", "cpus", b"cpus", "created_at", b"created_at", "disk_gb", b"disk_gb", "displaced_from", b"displaced_from", "instance_uuid", b"instance_uuid", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuid", b"node_uuid", "updated_at", b"updated_at", "uuid", b"uuid"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -10994,6 +11215,130 @@ class GetNamespaceClaimHoldsReply(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GetNamespaceClaimHoldsReply: _TypeAlias = GetNamespaceClaimHoldsReply  # noqa: Y015
+
+@_typing.final
+class GetConsumableNamespaceClaimHoldsRequest(_message.Message):
+    """Which of a namespace's booked shapes a create could consume: the
+    unconsumed holds of its active claim, on the nodes the scheduler has
+    already shortlisted, that the create fits inside on all three
+    dimensions. Every test is pushed into SQL rather than sieved by the
+    caller, which is what keeps a claim's bookings on other nodes, and
+    the ones this create does not fit inside, off the wire. Every fitting
+    booking on the shortlist does cross it: the caller keeps the best fit
+    per node and discards the rest -- see
+    _direct_get_consumable_claim_holds().
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAMESPACE_FIELD_NUMBER: _builtins.int
+    NODE_UUIDS_FIELD_NUMBER: _builtins.int
+    CPUS_FIELD_NUMBER: _builtins.int
+    MEMORY_MB_FIELD_NUMBER: _builtins.int
+    DISK_GB_FIELD_NUMBER: _builtins.int
+    namespace: _builtins.str
+    cpus: _builtins.int
+    memory_mb: _builtins.int
+    disk_gb: _builtins.int
+    """Virtual size summed from disk_spec"""
+    @_builtins.property
+    def node_uuids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """The candidate nodes, dashed uuid form. Restricting the answer to
+        the shortlist is what makes a held create obey the filters an
+        unheld one obeys: every node in it has already satisfied the
+        create's hard affinity and the live pre-filters.
+        """
+
+    def __init__(
+        self,
+        *,
+        namespace: _builtins.str = ...,
+        node_uuids: _abc.Iterable[_builtins.str] | None = ...,
+        cpus: _builtins.int = ...,
+        memory_mb: _builtins.int = ...,
+        disk_gb: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cpus", b"cpus", "disk_gb", b"disk_gb", "memory_mb", b"memory_mb", "namespace", b"namespace", "node_uuids", b"node_uuids"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetConsumableNamespaceClaimHoldsRequest: _TypeAlias = GetConsumableNamespaceClaimHoldsRequest  # noqa: Y015
+
+@_typing.final
+class GetConsumableNamespaceClaimHoldsReply(_message.Message):
+    """Smallest first by memory, then vCPUs, then disk, then oldest by
+    created_at, then by uuid, so the first row for a node is that node's
+    best fit and the caller needs no second sort. Empty means this create
+    is an unheld one, which is the answer for most creates.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___NamespaceClaimHold]: ...
+    def __init__(
+        self,
+        *,
+        holds: _abc.Iterable[Global___NamespaceClaimHold] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["holds", b"holds"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetConsumableNamespaceClaimHoldsReply: _TypeAlias = GetConsumableNamespaceClaimHoldsReply  # noqa: Y015
+
+@_typing.final
+class GetDisplacedNamespaceClaimHoldsRequest(_message.Message):
+    """Every booking charged to no node, cluster wide. The request carries
+    no filter: the summary which asks publishes a cluster-level figure,
+    because a booking on no node cannot be reported under one.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetDisplacedNamespaceClaimHoldsRequest: _TypeAlias = GetDisplacedNamespaceClaimHoldsRequest  # noqa: Y015
+
+@_typing.final
+class GetDisplacedNamespaceClaimHoldsReply(_message.Message):
+    """RelocatedHold rather than NamespaceClaimHold, deliberately: this is
+    the same shape the reconcile pass reports a displacement in, so the
+    standing report and the pass's own outcome agree without a
+    translation between them. ``node`` is always empty here, because
+    every row in this reply is on no node; ``left_node`` comes from the
+    row's displaced_from and names the node whose departure displaced it.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    HOLDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def holds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RelocatedHold]: ...
+    def __init__(
+        self,
+        *,
+        holds: _abc.Iterable[Global___RelocatedHold] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["holds", b"holds"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GetDisplacedNamespaceClaimHoldsReply: _TypeAlias = GetDisplacedNamespaceClaimHoldsReply  # noqa: Y015
 
 @_typing.final
 class ReleaseNamespaceClaimHoldsRequest(_message.Message):

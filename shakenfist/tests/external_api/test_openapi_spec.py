@@ -452,6 +452,55 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
                             'maximum': api_base.MAX_PLACEMENT_SHAPES},
                   'affinity': {'type': 'object'},
               }}}),
+        # The shapes a claim books a hold for, in the same vocabulary
+        # the placement query asks about them, so a holder can book the
+        # shape it just asked about and a caller holding an instance
+        # create body can book that. Written out here rather than
+        # shared with the entry above because this table's value is
+        # that each entry was read off its own handler. The two
+        # declarations cannot drift from each other for a different
+        # reason: both name one schema constant in ARGTYPES, which is
+        # what swagger_helper() renders at each site.
+        #
+        # Two published keys this handler does not accept, and both are
+        # deliberate. affinity is refused with a 400: a hold is booked
+        # on a node, and the affinity a create is filtered against is
+        # the create's own, evaluated when it consumes the hold, so a
+        # booking which took a document would promise a rule it cannot
+        # keep. count is accepted and means that many identical holds,
+        # with its maximum the bound on the whole booking, enforced by
+        # the handler on the sum of every count as the placement query
+        # enforces it.
+        ('/auth/namespaces/{namespace}/claims/{claim_ref}/holds', 'post',
+         'shapes',
+         {'type': 'array',
+          'items': {
+              'type': 'object',
+              'additionalProperties': False,
+              'required': ['cpus', 'memory'],
+              'properties': {
+                  'cpus': {'type': 'integer', 'minimum': 0},
+                  'memory': {'type': 'integer', 'minimum': 0},
+                  'disk': {'type': 'integer', 'minimum': 0},
+                  'disk_spec': {
+                      'type': 'array',
+                      'items': {
+                          'type': 'object',
+                          'additionalProperties': False,
+                          'properties': {
+                              'size': {'type': 'integer',
+                                       'format': 'int64', 'minimum': 0},
+                              'base': {'type': 'string'},
+                              'bus': {'type': 'string',
+                                      'enum': ['sata', 'scsi', 'usb',
+                                               'virtio', 'nvme']},
+                              'type': {'type': 'string',
+                                       'enum': ['disk', 'cdrom']},
+                          }}},
+                  'count': {'type': 'integer', 'minimum': 1,
+                            'maximum': api_base.MAX_PLACEMENT_SHAPES},
+                  'affinity': {'type': 'object'},
+              }}}),
         ('/auth/namespaces/{namespace}/rules', 'post', 'scopes',
          {'type': 'array', 'items': {'type': 'string'}}),
         ('/auth/namespaces/{namespace}/rules', 'post', 'bound_claims',

@@ -163,7 +163,29 @@ admin_resources_get_example = """{
         "unallocated_cpus": 128,
         "unallocated_memory_mb": 671744,
         "unallocated_disk_gb": 1700
-    }
+    },
+    "displaced_holds": {
+        "count": 1,
+        "degraded": false,
+        "holds": [
+            {
+                "hold": "11111111-1111-4111-8111-111111111111",
+                "claim": "22222222-2222-4222-8222-222222222222",
+                "namespace": "banana",
+                "cpus": 4,
+                "memory_mb": 8192,
+                "disk_gb": 50,
+                "left_node": "00000000-0000-4000-8000-000000000004",
+                "node": ""
+            }
+        ]
+    },
+    "overbooked_nodes": [
+        {
+            "node_uuid": "00000000-0000-4000-8000-000000000003",
+            "dimensions": ["memory_mb"]
+        }
+    ]
 }"""
 
 

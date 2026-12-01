@@ -17,6 +17,8 @@ import json
 import logging
 from unittest import mock
 
+from shakenfist.config import SFConfig
+from shakenfist.constants import GiB
 from shakenfist.external_api import admin as api_admin
 from shakenfist.external_api import app as external_api
 from shakenfist.external_api import auth as api_auth
@@ -909,3 +911,446 @@ class ClaimExampleTestCase(ClaimEndpointTestCase):
         self.assertEqual(
             set(json.loads(api_auth.claim_example)),
             set(json.loads(api_admin.admin_claims_get_example)[0]))
+
+
+# The scheduler's own test fixture configuration, as the placement
+# query's tests use it: four schedulable threads and an overcommit ratio
+# of 16 cap each node at 64 vCPUs, so a booking can ask for real room
+# without a vCPU ceiling refusing it first.
+scheduler_config = SFConfig(
+    NODE_NAME='node01',
+    SCHEDULER_CACHE_TIMEOUT=30,
+    CPU_OVERCOMMIT_RATIO=16.0,
+    RAM_OVERCOMMIT_RATIO=1.5,
+    NODE_RAM_RESERVATION_GB=5.0,
+    NODE_CPU_RESERVATION_THREADS=2,
+    NETWORK_NODE_IP='10.0.0.1',
+)
+
+
+class ClaimHoldsTestCase(ClaimEndpointTestCase):
+    """Booking, listing and releasing a claim's shape holds.
+
+    A hold is a slot for one shape on one node, booked inside a claim's
+    aggregate room, so these tests care about the things which make that
+    a different resource from the claim: that booking is all or nothing
+    and charges the node it chose, that a refusal says which dimension
+    was short, that a claim holding nothing is not a claim which is
+    missing, and that one booking can be given back without disturbing
+    the others.
+
+    The scheduler runs for real here rather than being faked. Which node
+    a shape lands on is its decision, and a booking which chose its own
+    node would be a second, disagreeing scheduler -- so what the tests
+    assert about placement is that the hold landed on a node the
+    scheduler could have chosen, never on a particular one.
+    """
+
+    def setUp(self):
+        super().setUp()
+
+        self.mock_config = mock.patch(
+            'shakenfist.scheduler.config', scheduler_config)
+        self.mock_config.start()
+        self.addCleanup(self.mock_config.stop)
+
+        # Every node measuring plenty of room, and a capacity row on
+        # each: a booking is a promise, so the database tier refuses to
+        # book one against a node the reconciler has not sized.
+        self.mock_mariadb.set_node_metrics_same({
+            'cpu_max_per_instance': 16,
+            'cpu_max': 4,
+            'cpu_schedulable': 4,
+            'cpu_total_instance_vcpus': 0,
+            'cpu_load_1': 0,
+            'memory_available': 32768,
+            'memory_reserved_mb': 0,
+            'memory_max': 65536,
+            'memory_total_instance_actual': 0,
+            'disk_free_instances': 1000 * GiB,
+            'disk_reservation_gb': 0,
+        })
+        for node_uuid in self._hypervisors():
+            self.mock_mariadb.set_node_capacity(
+                node_uuid, limit_cpus=64, limit_memory_mb=49152,
+                limit_disk_gb=1000)
+
+        self.claim_uuid = self._created()
+
+    def _hypervisors(self):
+        return [self.mock_mariadb.node_uuids[name]
+                for name in self.mock_mariadb.node_names
+                if name != 'node1_net']
+
+    def _url(self, claim_uuid=None, namespace='ci', hold_uuid=None):
+        url = '/auth/namespaces/%s/claims/%s/holds' % (
+            namespace, claim_uuid or self.claim_uuid)
+        if hold_uuid:
+            url = '%s/%s' % (url, hold_uuid)
+        return url
+
+    def _book(self, shapes, token=None, claim_uuid=None, namespace='ci'):
+        return self.client.post(
+            self._url(claim_uuid=claim_uuid, namespace=namespace),
+            headers={'Authorization': token or self.admin},
+            content_type='application/json',
+            data=json.dumps({'shapes': shapes}))
+
+    def _booked(self, shapes, **kwargs):
+        resp = self._book(shapes, **kwargs)
+        self.assertEqual(200, resp.status_code, resp.get_data(as_text=True))
+        return resp.get_json()
+
+    def _list(self, token=None, claim_uuid=None, namespace='ci'):
+        return self.client.get(
+            self._url(claim_uuid=claim_uuid, namespace=namespace),
+            headers={'Authorization': token or self.admin})
+
+    def _release(self, hold_uuid, token=None, claim_uuid=None,
+                 namespace='ci'):
+        return self.client.delete(
+            self._url(claim_uuid=claim_uuid, namespace=namespace,
+                      hold_uuid=hold_uuid),
+            headers={'Authorization': token or self.admin})
+
+    def _held(self, node_uuid):
+        """What a node's capacity row says is booked on it."""
+        row = self.mock_mariadb.node_capacity[str(node_uuid)]
+        return (row['held_cpus'], row['held_memory_mb'], row['held_disk_gb'])
+
+
+class ClaimHoldRoutesTestCase(ClaimHoldsTestCase):
+    def test_the_three_hold_routes_are_registered(self):
+        # The sub-resource is three verbs on two paths, and a client
+        # cannot feature-detect a route which is not mounted.
+        rules = {}
+        for rule in external_api.app.url_map.iter_rules():
+            rules.setdefault(str(rule), set()).update(rule.methods)
+
+        holds = '/auth/namespaces/<namespace>/claims/<claim_ref>/holds'
+        self.assertIn(holds, rules)
+        self.assertIn('POST', rules[holds])
+        self.assertIn('GET', rules[holds])
+
+        hold = holds + '/<hold_ref>'
+        self.assertIn(hold, rules)
+        self.assertIn('DELETE', rules[hold])
+
+
+class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
+    def test_booking_writes_the_holds_and_returns_them(self):
+        booked = self._booked([{'cpus': 2, 'memory': 4096,
+                                'disk': 20}])
+
+        self.assertEqual(1, len(booked))
+        hold = booked[0]
+        self.assertEqual(str(self.claim_uuid), hold['claim_uuid'])
+        self.assertEqual('ci', hold['namespace'])
+        self.assertEqual(2, hold['cpus'])
+        self.assertEqual(4096, hold['memory_mb'])
+        self.assertEqual(20, hold['disk_gb'])
+
+        # A hold is a slot on a node, so it names one, and it is a node
+        # the scheduler could have chosen rather than a node this test
+        # picked. Nothing has consumed it yet.
+        self.assertIn(hold['node_uuid'], self._hypervisors())
+        self.assertEqual('', hold['instance_uuid'])
+
+        # The booking is in the table, not merely in the response, and
+        # the room it promised is charged to the node it chose.
+        self.assertEqual(booked, self._list().get_json())
+        self.assertEqual((2, 4096, 20), self._held(hold['node_uuid']))
+
+    def test_a_disk_spec_is_summed_by_the_one_summing_helper(self):
+        # The two denominations an instance create takes. A caller
+        # holding a create body books with the disks it already has
+        # rather than summing them itself, and the server sums them with
+        # the helper the create path's own ledger claim uses.
+        booked = self._booked([
+            {'cpus': 1, 'memory': 1024,
+             'disk_spec': [{'size': 8}, {'size': 12}]}])
+        self.assertEqual(20, booked[0]['disk_gb'])
+
+    def test_a_count_books_that_many_holds(self):
+        booked = self._booked([{'cpus': 1, 'memory': 1024,
+                                'disk': 5, 'count': 3}])
+        self.assertEqual(3, len(booked))
+        self.assertEqual(3, len({hold['uuid'] for hold in booked}))
+
+    def test_booking_past_the_claims_limits_is_insufficient_storage(self):
+        # The claim is the ceiling on what a namespace may book, and a
+        # booking which would cross it is refused with nothing written:
+        # 507 because the room is not there, naming the dimension that
+        # did not fit so a holder knows what to grow.
+        #
+        # Three shapes rather than one oversized shape: a shape larger
+        # than cpu_max_per_instance is refused by the scheduler before
+        # the claim is ever asked, and what is under test here is the
+        # claim's own ceiling on the sum of its bookings.
+        resp = self._book([{'cpus': 16, 'memory': 4096, 'disk': 20,
+                            'count': 3}])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        error = resp.get_json()['error']
+        self.assertIn('cpus', error)
+        self.assertIn('limit 40', error)
+        self.assertIn('requested 48', error)
+        # Memory and disk had room, so they are not reported as the
+        # dimension to grow.
+        self.assertNotIn('memory_mb', error)
+
+        # All or nothing: nothing was written and no node was charged.
+        self.assertEqual([], self._list().get_json())
+        for node_uuid in self._hypervisors():
+            self.assertEqual((0, 0, 0), self._held(node_uuid))
+
+    def test_a_booking_no_node_can_host_is_insufficient_storage(self):
+        # The other half of the refusal: the claim has the room but no
+        # node measures enough of it. The stage the pipeline refused at
+        # travels, as it does on a create refused the same way.
+        resp = self._book([{'cpus': 2, 'memory': 40960, 'disk': 20}])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('sufficient_idle_memory', body['stage'])
+        self.assertEqual([], self._list().get_json())
+
+    def test_no_shapes_at_all_is_refused_before_the_booking(self):
+        # An empty list is a caller defect rather than a request to book
+        # nothing, and it is answered here rather than below the API,
+        # where it raises instead.
+        resp = self.client.post(
+            self._url(), headers={'Authorization': self.admin},
+            content_type='application/json',
+            data=json.dumps({'shapes': []}))
+        self.assertEqual(400, resp.status_code)
+        self.assertIn('no shapes specified', resp.get_json()['error'])
+
+        # A body which does not say what to book at all is refused by
+        # the published declaration before the handler, an explicit null
+        # included: the same 400 with a different message. The handler's
+        # own guard against both still answers when request validation
+        # is not enforced, exactly as the claim handlers' guards do.
+        for body in [{}, {'shapes': None}]:
+            resp = self.client.post(
+                self._url(), headers={'Authorization': self.admin},
+                content_type='application/json', data=json.dumps(body))
+            self.assertEqual(400, resp.status_code, body)
+            self.assertIn('shapes', resp.get_json()['error'])
+
+    def test_a_shape_which_does_not_say_how_large_it_is_refused(self):
+        for shape in [{'memory': 1024}, {'cpus': 1},
+                      {'cpus': 1, 'memory': None}]:
+            resp = self._book([shape])
+            self.assertEqual(400, resp.status_code, shape)
+
+    def test_a_negative_disk_spec_size_is_refused_by_the_handler(self):
+        """Both disk denominations are bounded at the handler.
+
+        The published declaration refuses a negative size ahead of the
+        handler at ``enforce``, but validation is check-only and warn
+        and off are the operator's rollback -- so the bound is pinned at
+        the mode where the handler is the only thing left. Without it
+        the negative shape is placed and then refused deep in the object
+        layer by an exception this handler does not catch, which is a
+        500 for a caller's mistake that the ``disk`` denomination
+        answers as a 400.
+        """
+        self.set_validation_mode('warn')
+
+        for shape in [{'cpus': 1, 'memory': 1024,
+                       'disk_spec': [{'size': -100}]},
+                      {'cpus': 1, 'memory': 1024,
+                       'disk_spec': [{'size': 8}, {'size': -100}]}]:
+            resp = self._book([shape])
+            self.assertEqual(400, resp.status_code,
+                             resp.get_data(as_text=True))
+            self.assertIn('cannot be negative', resp.get_json()['error'])
+
+        # Nothing was booked on the way to either refusal.
+        self.assertEqual([], self._list().get_json())
+
+    def test_both_disk_denominations_at_once_are_refused(self):
+        resp = self._book([{'cpus': 1, 'memory': 1024, 'disk': 8,
+                            'disk_spec': [{'size': 8}]}])
+        self.assertEqual(400, resp.status_code)
+        self.assertIn('alternatives', resp.get_json()['error'])
+
+    def test_an_affinity_document_is_refused(self):
+        # A hold is booked on a node. The affinity a create is filtered
+        # against is the create's own, evaluated when it consumes the
+        # hold, so a booking which accepted a document would be
+        # promising a placement rule it cannot keep.
+        resp = self._book([{'cpus': 1, 'memory': 1024,
+                            'affinity': {'require_with_tag': ['db']}}])
+        self.assertEqual(400, resp.status_code)
+        self.assertIn('affinity', resp.get_json()['error'])
+
+    def test_an_unknown_shape_key_is_refused(self):
+        resp = self._book([{'cpus': 1, 'memory': 1024, 'siz': 8}])
+        self.assertEqual(400, resp.status_code)
+        self.assertIn('siz', resp.get_json()['error'])
+
+    def test_booking_against_an_inactive_claim_is_a_conflict(self):
+        self._row(self.claim_uuid)['state'] = 'expired'
+        resp = self._book([{'cpus': 1, 'memory': 1024}])
+        self.assertEqual(409, resp.status_code, resp.get_data(as_text=True))
+
+    def test_the_claim_records_who_asked_for_the_booking(self):
+        with mock.patch.object(NamespaceClaim, 'add_event') as events:
+            self._booked([{'cpus': 1, 'memory': 1024}])
+        messages = [call.args[1] for call in events.call_args_list]
+        self.assertIn('book shape holds request from REST API', messages)
+
+
+class ClaimHoldListingTestCase(ClaimHoldsTestCase):
+    def test_a_claim_with_no_holds_is_an_empty_list(self):
+        # Not a 404: the claim exists and holds nothing, which is a
+        # different fact from a claim which is not there, and a caller
+        # polling its bookings has to be able to tell them apart.
+        resp = self._list()
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual([], resp.get_json())
+
+    def test_the_listing_is_scoped_to_the_claim_in_the_url(self):
+        # A second namespace with a claim and a booking of its own. The
+        # listing is the claim's holds and nobody else's.
+        self.mock_mariadb.create_namespace('two', 'key1', 'eggs')
+        other_claim = self._created(namespace='two')
+        mine = self._booked([{'cpus': 1, 'memory': 1024}])
+        theirs = self._booked([{'cpus': 2, 'memory': 2048}],
+                              claim_uuid=other_claim, namespace='two')
+
+        self.assertEqual(
+            [hold['uuid'] for hold in mine],
+            [hold['uuid'] for hold in self._list().get_json()])
+        self.assertEqual(
+            [hold['uuid'] for hold in theirs],
+            [hold['uuid'] for hold in self._list(
+                claim_uuid=other_claim, namespace='two').get_json()])
+
+    def test_a_claim_is_not_readable_through_another_namespace(self):
+        # The namespace segment is load bearing here exactly as it is on
+        # the claim verbs themselves.
+        self._booked([{'cpus': 1, 'memory': 1024}])
+        self.assertEqual(404, self._list(namespace='other').status_code)
+
+    def test_an_unknown_claim_is_not_found(self):
+        self.assertEqual(404, self._list(
+            claim_uuid='1e1a4c4a-0f0e-4c4b-9a9b-0d0c0b0a0908').status_code)
+
+
+class ClaimHoldReleaseTestCase(ClaimHoldsTestCase):
+    def test_releasing_one_hold_leaves_the_others(self):
+        booked = self._booked([{'cpus': 1, 'memory': 1024, 'disk': 5},
+                               {'cpus': 2, 'memory': 2048, 'disk': 10}])
+        going, staying = booked
+
+        resp = self._release(going['uuid'])
+        self.assertEqual(200, resp.status_code, resp.get_data(as_text=True))
+        # The hold as it was immediately before release, so a caller can
+        # report what it gave back.
+        self.assertEqual(going, resp.get_json())
+
+        self.assertEqual([staying], self._list().get_json())
+
+    def test_releasing_a_hold_gives_its_room_back_to_its_node(self):
+        hold = self._booked([{'cpus': 3, 'memory': 3072,
+                              'disk': 30}])[0]
+        self.assertEqual((3, 3072, 30), self._held(hold['node_uuid']))
+
+        self.assertEqual(200, self._release(hold['uuid']).status_code)
+        self.assertEqual((0, 0, 0), self._held(hold['node_uuid']))
+
+    def test_a_hold_is_released_however_its_reference_is_spelled(self):
+        # This surface has always taken a reference in any spelling
+        # uuid.UUID() accepts: the route checks it with valid_uuid4()
+        # and the database layer normalises below that. It is asserted
+        # now because POST /instances did not -- it compared the
+        # caller's spelling against the row as a string, so the two
+        # surfaces disagreed about one reference (review round two,
+        # item 1) -- and because the double has to normalise wherever
+        # the real layer does, or a caller-side test cannot tell a
+        # reference the server would take from one it would refuse.
+        booked = self._booked([{'cpus': 1, 'memory': 1024, 'disk': 5}] * 4)
+        spellings = (
+            ('uppercase', str.upper),
+            ('undashed', lambda u: u.replace('-', '')),
+            ('braced', lambda u: '{%s}' % u),
+            ('urn', lambda u: 'urn:uuid:%s' % u),
+        )
+
+        for hold, (label, spell) in zip(booked, spellings):
+            with self.subTest(spelling=label):
+                named = spell(hold['uuid'])
+                self.assertNotEqual(hold['uuid'], named)
+
+                resp = self._release(named)
+
+                self.assertEqual(200, resp.status_code,
+                                 resp.get_data(as_text=True))
+                # The row that came back is the row named, canonically
+                # spelled: the reference was resolved, not echoed.
+                self.assertEqual(hold, resp.get_json())
+
+        # All four gone, and the room they held given back.
+        self.assertEqual([], self._list().get_json())
+        self.assertEqual(
+            (0, 0, 0), self._held(booked[0]['node_uuid']))
+
+    def test_releasing_the_same_hold_twice_is_a_not_found(self):
+        hold = self._booked([{'cpus': 1, 'memory': 1024}])[0]
+        self.assertEqual(200, self._release(hold['uuid']).status_code)
+        self.assertEqual(404, self._release(hold['uuid']).status_code)
+
+    def test_a_hold_of_another_claim_is_not_found(self):
+        # Scoped to the claim in the URL, and answered as absent rather
+        # than as forbidden: the URL must not disclose which holds exist
+        # in claims the caller was not asking about.
+        self.mock_mariadb.create_namespace('two', 'key1', 'eggs')
+        other_claim = self._created(namespace='two')
+        theirs = self._booked([{'cpus': 1, 'memory': 1024}],
+                              claim_uuid=other_claim, namespace='two')[0]
+
+        resp = self._release(theirs['uuid'])
+        self.assertEqual(404, resp.status_code)
+        self.assertNotIn('two', resp.get_json()['error'])
+
+        # And it is still there, booked and charged to its node.
+        self.assertEqual(
+            [theirs['uuid']],
+            [hold['uuid'] for hold in self._list(
+                claim_uuid=other_claim, namespace='two').get_json()])
+
+    def test_a_reference_which_cannot_name_a_hold_is_not_found(self):
+        self.assertEqual(404, self._release('not-a-uuid').status_code)
+
+    def test_the_claim_records_who_asked_for_the_release(self):
+        hold = self._booked([{'cpus': 1, 'memory': 1024}])[0]
+        with mock.patch.object(NamespaceClaim, 'add_event') as events:
+            self._release(hold['uuid'])
+        messages = [call.args[1] for call in events.call_args_list]
+        self.assertIn('release shape hold request from REST API', messages)
+
+
+class ClaimHoldAdminGatingTestCase(ClaimHoldsTestCase):
+    def test_holds_are_admin_only(self):
+        # Room booked for one namespace on a particular node is room
+        # refused to every other one, so booking is a cluster
+        # administration operation even though the resource hangs off a
+        # namespace -- including against the owner of that namespace.
+        hold = self._booked([{'cpus': 1, 'memory': 1024}])[0]
+        for token in [self.owner, self.stranger]:
+            self.assertEqual(401, self._list(token=token).status_code)
+            self.assertEqual(
+                401, self._book([{'cpus': 1, 'memory': 1024}],
+                                token=token).status_code)
+            self.assertEqual(
+                401, self._release(hold['uuid'], token=token).status_code)
+
+    def test_an_unauthenticated_caller_is_refused(self):
+        self.assertEqual(401, self.client.get(self._url()).status_code)
+        self.assertEqual(401, self.client.post(
+            self._url(), content_type='application/json',
+            data=json.dumps({'shapes': [{'cpus': 1, 'memory': 1024}]})
+        ).status_code)

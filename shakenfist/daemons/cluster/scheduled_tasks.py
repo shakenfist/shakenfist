@@ -36,6 +36,7 @@ from shakenfist.ipam import IPAMs
 from shakenfist.namespace import Namespaces
 from shakenfist.namespace import revoke_trusts_naming_missing_namespaces
 from shakenfist.namespace import usable_key_counts
+from shakenfist.namespace_claim import NamespaceClaim
 from shakenfist.namespace_key import keys_with_attributes
 from shakenfist.namespace_key import NamespaceKey
 from shakenfist.network.network import Network
@@ -526,6 +527,33 @@ SCHEDULER_CAPACITY_FORCED = Counter(
     'scheduler_capacity_reconcile_forced_total',
     'Scheduler capacity reconcile passes forced because one or more nodes '
     'were admitting placements unguarded.')
+# The two outcomes for a shape hold which was booked on a node that has
+# left service. Counters rather than gauges because each is an event in
+# a booking's life and not a level: a displaced booking stays displaced
+# until its holder re-books, so what an operator needs is that it
+# happened and how often, which a gauge the next pass resets cannot
+# say. Displacement is counted apart from re-placement because it is
+# the one a holder has to act on -- a re-placement costs nobody
+# anything.
+SCHEDULER_CAPACITY_HOLDS_REPLACED = Counter(
+    'scheduler_capacity_holds_replaced_total',
+    'Shape holds re-booked onto another node because the node they were '
+    'booked on lost its capacity row.')
+SCHEDULER_CAPACITY_HOLDS_DISPLACED = Counter(
+    'scheduler_capacity_holds_displaced_total',
+    'Shape holds left booked on no node because the node they were booked '
+    'on lost its capacity row and no surviving node had room for them.')
+# Nodes the pass found committed past a limit on at least one
+# dimension. A counter and not a gauge, deliberately: it counts the
+# times a pass found a node overbooked rather than how many nodes are
+# overbooked now, which is what GET /admin/resources publishes. One
+# increment per node per pass, however many dimensions are over, so a
+# node overbooked on all three does not read as three nodes.
+SCHEDULER_CAPACITY_NODES_OVERBOOKED = Counter(
+    'scheduler_capacity_nodes_overbooked_total',
+    'Times a reconcile pass found a node whose used plus held counters '
+    'exceed one of its limits, which a ground-truth write can do because '
+    'it is admitted without the guards.')
 SCHEDULER_CAPACITY_LAST_SUCCESS = Gauge(
     'scheduler_capacity_reconcile_last_success_timestamp',
     'Unix timestamp of the last successful scheduler capacity reconcile '
@@ -2038,6 +2066,133 @@ def clear_scheduler_capacity_metrics() -> None:
                 pass
 
 
+def _event_relocated_holds(message: str, holds: list[dict[str, Any]]) -> None:
+    """Record on each claim which of its bookings the pass just moved.
+
+    The reconcile pass runs inside sf-database, which emits no events of
+    its own: it reports what it did in the reply and the caller writes
+    the history, which is the convention the placement admission
+    already follows. Without this a holder whose booking was displaced
+    has no way to find out from the claim it paid for.
+
+    Grouped by claim, so a claim that lost several bookings gets one
+    event naming them all rather than a burst a reader has to
+    correlate -- the same shape a release events in, and for the same
+    reason.
+
+    A claim whose object has gone between the pass and here is logged
+    and skipped. It cannot be evented, and failing the whole task for
+    it would cost the pass's metrics and log line as well.
+    """
+    by_claim: dict[str, list[dict[str, Any]]] = {}
+    for hold in holds:
+        by_claim.setdefault(hold['claim'], []).append(hold)
+
+    for claim_uuid, claim_holds in by_claim.items():
+        claim = NamespaceClaim.from_db(claim_uuid, suppress_failure_audit=True)
+        if not claim:
+            LOG.with_fields({
+                'namespace_claim': claim_uuid,
+                'holds': [hold['hold'] for hold in claim_holds]
+            }).warning('Cannot record moved shape holds: the claim has gone')
+            continue
+        claim.event_relocated_holds(message, claim_holds)
+
+
+# Which nodes this process has already evented as overbooked, and on
+# which dimensions. Overbooking is a standing condition rather than an
+# occurrence: nothing corrects it, and it clears only as the instances
+# which caused it are deleted. An event is a durable, queryable record
+# (AGENTS.md: events and logs are different channels), so eventing it
+# per pass would put roughly 288 identical rows a day on a node's own
+# history until somebody deleted an instance, and drown the history an
+# operator reads it for. This is the same once-per-distinct-condition
+# memory _force_capacity_reconcile() keeps, for the same reason.
+#
+# Process-local and deliberately not persisted. It is rebuilt from the
+# first pass after a restart or a change of elected node, which events
+# the standing condition once more -- the news is cheap to repeat once
+# and a new process has no reason to trust the previous holder's
+# observations. _event_overbooked_nodes() is what maintains it.
+_OVERBOOKED_EVENTED: dict[str, frozenset[str]] = {}
+
+
+def _event_overbooked_nodes(nodes: list[dict[str, Any]]) -> None:
+    """Record on each node that its counters stand over one of its limits.
+
+    One event per node, however many dimensions are over: the news is
+    that this node has been committed past what it has, and the
+    dimensions are detail inside that. Three events for one node would
+    read as three problems.
+
+    One event per *transition*, not per pass. The event is written the
+    first pass which finds a node overbooked, and again when the set of
+    dimensions over it changes -- which is a different piece of news --
+    and not again while the same condition simply persists. The warning
+    log and the counter stay unconditional: the log is the right channel
+    for a repeated finding, the counter answers "how often", and
+    ``GET /admin/resources``' ``overbooked_nodes`` answers "is it true
+    now". The event answers "when did this start", which is what it can
+    answer honestly. See _OVERBOOKED_EVENTED above for why the memory is
+    process-local.
+
+    **Called on every pass, including one which found nothing**, because
+    the memory is what this prunes: a node that stops being overbooked
+    is forgotten here, so that becoming overbooked again is a transition
+    and events again rather than being swallowed as "already said".
+
+    Nothing is corrected. A ground-truth writer -- the cleaner
+    recording a libvirt domain that already exists -- is admitted
+    without the guards, so it can book past whatever a holder had
+    reserved, and a guard cannot refuse a domain which is already
+    running. Displacing a holder's booking for it would punish the
+    holder for somebody else's domain, and the condition clears itself
+    as the instances which caused it are deleted. So this is history
+    for whoever asks why a node refused a create, and nothing more.
+
+    A node whose object has gone between the pass and here is logged
+    and skipped, for the reason _event_relocated_holds() skips a
+    vanished claim -- and is left out of the memory, so the next pass
+    tries again rather than counting an event it could not write as
+    said.
+    """
+    evented: dict[str, frozenset[str]] = {}
+    for node in nodes:
+        node_uuid = node['node_uuid']
+        dimensions = node['dimensions']
+        over = frozenset(dimensions)
+        LOG.with_fields({
+            'node': node_uuid,
+            'dimensions': dimensions,
+        }).warning('Node capacity counters exceed its limits')
+
+        if _OVERBOOKED_EVENTED.get(node_uuid) == over:
+            # The same condition as last pass, already in the node's
+            # history. Remembered, not re-evented.
+            evented[node_uuid] = over
+            continue
+
+        node_obj = Node.from_db(node_uuid, suppress_failure_audit=True)
+        if not node_obj:
+            LOG.with_fields({'node': node_uuid}).warning(
+                'Cannot record an overbooked node: the node has gone')
+            continue
+        node_obj.add_event(
+            EVENT_TYPE_AUDIT,
+            'node capacity counters exceed its limits on '
+            f'{", ".join(dimensions)}; a ground-truth write has booked past '
+            'what this node has, which clears as its instances are deleted',
+            extra={'dimensions': dimensions})
+        evented[node_uuid] = over
+
+    # Replaced rather than updated, so a node absent from this pass is
+    # forgotten. Reached only if nothing above raised: a failed write
+    # leaves the whole memory as it was and the next pass says it all
+    # again, which is the direction that cannot lose an event.
+    _OVERBOOKED_EVENTED.clear()
+    _OVERBOOKED_EVENTED.update(evented)
+
+
 @util_general.recorded_method
 def reconcile_scheduler_capacity() -> None:
     """Run the scheduler capacity reconciler cadence.
@@ -2045,15 +2200,22 @@ def reconcile_scheduler_capacity() -> None:
     Runs only on the elected cluster node. One pass is a single
     mariadb.reconcile_scheduler_capacity() RPC which expires stale
     claims, refreshes the node capacity rows from node_metrics,
-    recomputes usage and expected demand, and recomputes the cluster
-    singleton row. Placement admits against the counters in those
-    tables, and a counter is only as good as its last recompute from
-    ground truth, so this task's job is to keep the tables fresh and
-    export what it saw as prometheus metrics and one structured log
-    line per pass. It is a reconciler rather than a reaper: there are
-    no abandoned rows to steal, only counters to correct, and any
-    drift it corrects indicates a bug. See
+    recomputes usage and expected demand, re-places or displaces the
+    shape holds of any node which has just lost its capacity row, and
+    recomputes the cluster singleton row. Placement admits against the
+    counters in those tables, and a counter is only as good as its last
+    recompute from ground truth, so this task's job is to keep the
+    tables fresh and export what it saw as prometheus metrics and one
+    structured log line per pass. It is a reconciler rather than a
+    reaper: there are no abandoned rows to steal, only counters to
+    correct, and any drift it corrects indicates a bug. See
     docs/plans/PLAN-scheduler-reservations-phase-02-capacity-tables.md.
+
+    The one thing it writes that is not a counter is a claim's event
+    history, for the bookings the pass moved: sf-database reports those
+    and emits no events, so this is where a holder's record of them is
+    made. That writing is best effort and happens after the pass has
+    been counted, for the reasons set out where it is done.
     """
     SCHEDULER_CAPACITY_PASSES.inc()
 
@@ -2136,6 +2298,37 @@ def reconcile_scheduler_capacity() -> None:
         SCHEDULER_CAPACITY_CLUSTER_UNCLAIMED_USED.labels(
             resource=resource).set(cluster[f'unclaimed_used_{resource}'])
 
+    # The bookings this pass moved off a node which left service. Read
+    # with a default because a reply from an sf-database that predates
+    # the fields carries neither, and a pass that cannot report them is
+    # still a pass worth counting.
+    replaced_holds = reply.get('replaced_holds') or []
+    displaced_holds = reply.get('displaced_holds') or []
+    SCHEDULER_CAPACITY_HOLDS_REPLACED.inc(len(replaced_holds))
+    SCHEDULER_CAPACITY_HOLDS_DISPLACED.inc(len(displaced_holds))
+    if displaced_holds:
+        # Named individually as well, because this is the outcome an
+        # operator or a holder has to act on: the server never re-books
+        # a displaced booking, so it defends nothing until its holder
+        # books again.
+        for hold in displaced_holds:
+            LOG.with_fields({
+                'namespace_claim': hold['claim'],
+                'namespace': hold['namespace'],
+                'hold': hold['hold'],
+                'left_node': hold['left_node'],
+                'cpus': hold['cpus'],
+                'memory_mb': hold['memory_mb'],
+                'disk_gb': hold['disk_gb'],
+            }).warning('Shape hold displaced: no node had room for it')
+
+    # Nodes this pass found committed past a limit. Read with a default
+    # for the same reason the two hold lists are: an sf-database that
+    # predates the field reports no overbooking rather than failing the
+    # pass.
+    overbooked_nodes = reply.get('overbooked_nodes') or []
+    SCHEDULER_CAPACITY_NODES_OVERBOOKED.inc(len(overbooked_nodes))
+
     SCHEDULER_CAPACITY_LAST_SUCCESS.set(time.time())
 
     LOG.with_fields({
@@ -2145,5 +2338,45 @@ def reconcile_scheduler_capacity() -> None:
         'claims_expired': reply['claims_expired'],
         'drifted_nodes': drifted_nodes,
         **{'drift_%s' % r: m for r, m in drift_magnitude.items()},
+        'holds_replaced': len(replaced_holds),
+        'holds_displaced': len(displaced_holds),
+        'nodes_overbooked': len(overbooked_nodes),
         'duration': duration
     }).info('Scheduler capacity reconcile pass complete')
+
+    # The event history for what this pass did, written after the pass
+    # has been counted and declared complete, and guarded in its own
+    # right. Both of these read objects and write events, so unlike
+    # everything else between the reply and the success gauge -- which
+    # is metric setting and logging -- they can raise when the database
+    # has gone away since the pass committed.
+    #
+    # Two things turn on that. The pass has already committed, so the
+    # counters are corrected and the bookings moved whatever happens
+    # here; letting it raise would leave SCHEDULER_CAPACITY_LAST_SUCCESS
+    # stale and emit no completion line, which is exactly what alerting
+    # reads as a reconciler that has stopped working. And an exception
+    # escaping a scheduled job ends the whole maintenance batch
+    # (_run_due_scheduled_jobs(): a job that raises skips the rest of
+    # the batch and stays due), so an unwritten event would also cost
+    # every job sorted after this one its turn. A lost event history is
+    # worth neither. _event_relocated_holds() already says as much
+    # about a claim which has gone; this is the same judgement extended
+    # to the database being unreachable rather than the object being
+    # absent.
+    try:
+        if replaced_holds:
+            _event_relocated_holds(
+                'shape holds re-placed because their node left service',
+                replaced_holds)
+        if displaced_holds:
+            _event_relocated_holds(
+                'shape holds displaced because their node left service and '
+                'no node had room for them', displaced_holds)
+        # Unconditional, unlike the two above: this one prunes its own
+        # memory of what it has already evented, and a pass which found
+        # nothing is exactly the pass that has to forget.
+        _event_overbooked_nodes(overbooked_nodes)
+    except Exception as e:
+        util_exceptions.ignore_exception(
+            'scheduler capacity reconcile eventing', e)

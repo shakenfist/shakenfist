@@ -70,6 +70,7 @@ def _hold_row(uuid='hold-uuid'):
         'memory_mb': 512,
         'disk_gb': 10,
         'node_uuid': 'node',
+        'displaced_from': None,
         'instance_uuid': None,
         'created_at': 0.0,
         'updated_at': 0.0

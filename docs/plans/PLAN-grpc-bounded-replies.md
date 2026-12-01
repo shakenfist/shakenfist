@@ -257,6 +257,25 @@ should be recorded per caller, which is what the taxonomy in Q2 is for.
 set, but a node whose instance list reads empty during an outage is a
 node the scheduler believes is idle.
 
+The shape-hold replies the placeable-capacity plan's phase 4 added
+belong in the same scope, named here rather than left to phase 1 to
+find: `GetDisplacedNamespaceClaimHoldsReply.holds` returns every
+booking charged to no node cluster-wide, and
+`ReconcileSchedulerCapacityReply.replaced_holds` and `.displaced_holds`
+carry one entry per booking a reconcile pass moved, so a large node
+leaving service produces a reply proportional to its bookings inside
+the reconcile RPC's bounded budget. `_read_departing_node_holds()` is
+unbounded on the server side for the same reason. Capping them was
+weighed and declined in that phase's review on the grounds that this
+plan is where the cap gets designed once; holds do not exist in
+production yet, so there is nothing to repair first. A per-pass bound
+is safe for the two reconcile lists *because* the trigger became the
+standing condition rather than the removal set: a bounded pass leaves
+the remainder for the next one, which the widened read finds again.
+That property is what phase 2's "next N, oldest first" conversion needs
+and it is not true of every sweep in this inventory, so it is recorded
+with the fields rather than assumed.
+
 `DatabaseBackedObjectIterator._find()` belongs in the same audit, and
 is the widest instance of the pattern in the tree. A tier-wide
 `DatabaseUnavailable` propagates out of it deliberately — catching it

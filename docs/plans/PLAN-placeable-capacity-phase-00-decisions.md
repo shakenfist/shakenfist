@@ -1088,10 +1088,19 @@ It is not one: it stops the conductor creating namespaces, so it
 books no holds, which is the brief's `D8` and unchanged by this.
 
 *Left to phase 4.* The re-place-or-displace transaction itself, the
-most-recently-booked-first ordering, the event names on the claim,
+ordering re-bookings are applied in, the event names on the claim,
 the metric, and the displaced-hold fields in the claim's view and
 in `GET /admin/resources`. Phase 3 owes it only the `held_*`
 recompute in the pass whose `removals` list it reuses.
+
+Phase 4 settled that ordering as **largest first, oldest first
+among equals** rather than the most-recently-booked-first this
+decision assumed. Newest-first contradicts the reasoning the
+shrink release uses at the other end of the same question: a
+shrink gives back the newest precisely because the bookings a
+holder has had longest are the ones it is most likely relying on,
+so saving the newest first would displace the ones that matter
+most. See that phase's `D7`.
 
 #### `D10` (`Q6`): the admin-scoped hold for evacuate
 

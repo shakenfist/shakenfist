@@ -35,6 +35,7 @@
 # slower and the exact shape this codebase has been burned by. Do not
 # "simplify" this into one state.
 
+import time
 from typing import Any
 from typing import Optional
 from uuid import UUID
@@ -102,12 +103,39 @@ def _hold_summary(hold: mariadb.NamespaceClaimHoldRow) -> dict[str, Any]:
     so they say it the same way -- a reader following a hold's life
     through a claim's history should not have to translate between two
     spellings of the same row. The claim's own uuid is left out because
-    the event is already on the claim, and the consuming instance
-    because nothing consumes a hold yet.
+    the event is already on the claim.
+
+    The consuming instance is left out too, which was true by
+    construction until a create could draw on a booking and is now a
+    deliberate omission. This shape is not only an event: the claim
+    update's reply carries it as well, so a key added here is a wire
+    change rather than a log change. Which instance is drawing on a
+    booking is what the claim's holds listing answers, and these events
+    are about the booking's own life.
     """
     return {'uuid': hold['uuid'], 'node': hold['node_uuid'],
             'cpus': hold['cpus'], 'memory_mb': hold['memory_mb'],
             'disk_gb': hold['disk_gb']}
+
+
+def _relocated_hold_summary(hold: dict[str, Any]) -> dict[str, Any]:
+    """One re-placed or displaced booking as an event records it.
+
+    The reconcile pass's own spelling of a hold, which is not the hold
+    row -- it carries the node the booking left as well as the node it
+    is on now, because that is the fact a holder reading its claim's
+    history is trying to establish and the row itself can no longer
+    say. Everything else is _hold_summary()'s vocabulary, so following
+    a booking from its creation through its release does not mean
+    translating between two spellings of the same thing.
+
+    ``node`` is empty for a displaced booking. That is deliberately the
+    same emptiness the hold row now carries, rather than a word like
+    'none' that a reader would have to learn.
+    """
+    return {'uuid': hold['hold'], 'node': hold['node'],
+            'left_node': hold['left_node'], 'cpus': hold['cpus'],
+            'memory_mb': hold['memory_mb'], 'disk_gb': hold['disk_gb']}
 
 
 class NamespaceClaim(dbo):
@@ -380,6 +408,28 @@ class NamespaceClaim(dbo):
             EVENT_TYPE_MUTATE, message,
             extra={'holds': [_hold_summary(hold) for hold in released]})
 
+    def event_relocated_holds(
+            self, message: str, holds: list[dict[str, Any]]) -> None:
+        """Record bookings the reconciler moved off a node, and why.
+
+        Called by the elected cluster daemon from the reconcile reply,
+        not from inside this claim's own mutation: the pass runs in
+        sf-database, which emits no events, so the only record a holder
+        can read is the one made here. Public for that reason, where
+        _event_released_holds() is not.
+
+        One event naming the whole set, like a release, because they
+        move together in one transaction and a reader wants the set and
+        the reason rather than a burst to correlate. A re-placement and
+        a displacement are separate calls, because they are different
+        news: one costs the holder nothing and the other means the
+        booking defends nothing until the holder books again.
+        """
+        self.add_event(
+            EVENT_TYPE_MUTATE, message,
+            extra={'holds': [_relocated_hold_summary(hold)
+                             for hold in holds]})
+
     def book_holds(
             self, shapes: list[dict[str, int]], scheduler: Any = None
     ) -> list[mariadb.NamespaceClaimHoldRow]:
@@ -407,10 +457,12 @@ class NamespaceClaim(dbo):
 
         Raises ClaimRefused when the booking itself is declined: a claim
         cannot book past its own limits, and a node cannot be booked
-        past the room its placements have left. Those two reasons are
-        not in the API layer's claim refusal table, because nothing a
-        REST caller can reach books a hold yet; whatever adds that route
-        adds them there too.
+        past the room its placements have left. Both reasons are in the
+        API layer's claim refusal table as 507s, where the holds
+        sub-resource (``AuthNamespaceClaimHoldsEndpoint``) translates
+        them; a set no node can host is the other outcome above, and
+        raises the refusing scheduling stage's own exception for that
+        handler to translate instead.
         """
         # Imported here rather than at module scope because the
         # scheduler reaches instances, which reach artifacts, which
@@ -696,3 +748,85 @@ def claims_in_namespace(namespace: str) -> list[NamespaceClaim]:
         NamespaceClaim.from_row(row)
         for row in mariadb.get_namespace_claims(namespace)
     ]
+
+
+def active_claim_hold(
+        namespace: str,
+        hold_uuid: str) -> Optional[mariadb.NamespaceClaimHoldRow]:
+    """The named booking of a namespace's active claim, or None.
+
+    None covers every way a reference can fail to resolve and
+    deliberately does not say which: the namespace holds no active
+    claim, the uuid names a booking of some other namespace's claim, or
+    it names nothing at all. A caller which could tell those apart
+    could learn about bookings in namespaces it was not asking about,
+    which is the reasoning ``arg_is_claim_ref()`` records for a claim
+    uuid.
+
+    The claim is resolved the way an admission resolves it -- active
+    coverage, not past its expiry, and the lowest uuid when a namespace
+    somehow holds two -- so a reference is answered against the same
+    claim the placement would charge. The one difference is that the
+    expiry is compared against this node's clock rather than the
+    database's, which the database layer deliberately does not do.
+    Getting that wrong inside the expiry sweep's window costs a
+    reference its answer here and leaves the admission to refuse it; it
+    cannot admit anything an active claim does not cover, because the
+    guarded take inside the transaction resolves the claim itself.
+
+    Both reads this is built from raise rather than reading as empty
+    when the database cannot be reached, and that propagates for their
+    own reason: a booking reported absent because the database was
+    briefly unwell is a holder's room handed to the next create along.
+
+    The cost is bounded by one claim's bookings, not the cluster's, and
+    that is the bound to judge this against: resolving a reference
+    reads every claim of the namespace with active coverage and then
+    every booking of the winning claim, and compares uuids here rather
+    than in SQL. A named create on a fleet-sized claim therefore
+    carries that claim's whole booking set over the tier boundary to
+    answer "is this one row mine", which is the one hold read on the
+    instance-create path that the candidate shortlist does not already
+    bound. Pushing the predicate into SQL was weighed and declined:
+    ``GetNamespaceClaimHoldsRequest`` carries only ``claim_uuid``, so it
+    needs a ``hold_uuid`` filter on that request -- the predicate the
+    guarded take inside the admission transaction already compiles --
+    rather than a new RPC, plus both tier implementations, the servicer
+    and the double. If it is taken up later, that is the shape.
+
+    The reference is parsed rather than compared as a string, because
+    the two sides are not in the same spelling. The ``uuid`` format the
+    parameter is declared with accepts every spelling uuid.UUID()
+    does -- undashed, braced, urn:uuid: and uppercase -- and returns
+    the caller's own, since that layer is check-only (D14). The rows
+    carry str(uuid4()). Comparing those directly answered a 404 for a
+    booking that exists, while DELETE of the same reference worked,
+    because the delete path normalises below this layer. Everything
+    else in this phase compares uuids as UUIDs -- _as_uuid() on the
+    object layer, UUID() in every SQL predicate -- and this is the one
+    place that did not.
+
+    A reference which is not a uuid at all resolves to None rather than
+    raising, for the same reason the three resolution failures above
+    share an answer, and because API_VALIDATION_MODE can be set to
+    warn or off: the format refuses that string today but is the
+    operator's to turn off, so the handler cannot rest on it.
+    """
+    try:
+        key = _as_uuid(hold_uuid)
+    except ValueError:
+        return None
+
+    now = time.time()
+    active = sorted(
+        (row for row in mariadb.get_namespace_claims(
+            namespace, COVERAGE_ACTIVE)
+         if row['expires_at'] > now),
+        key=lambda row: row['uuid'])
+    if not active:
+        return None
+
+    for hold in mariadb.get_namespace_claim_holds(active[0]['uuid']):
+        if _as_uuid(hold['uuid']) == key:
+            return hold
+    return None

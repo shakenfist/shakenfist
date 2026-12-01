@@ -79,6 +79,7 @@ EXPECTED_COLUMNS = {
         'memory_mb',
         'disk_gb',
         'node_uuid',
+        'displaced_from',
         'instance_uuid',
         'created_at',
         'updated_at',
@@ -248,23 +249,29 @@ class CapacityTableDefinitionTestCase(base.ShakenFistTestCase):
     def test_namespace_claim_holds_types(self):
         table = mariadb._get_namespace_claim_holds_table()
 
-        # Every uuid column is a CHAR(32) Uuid, including the two
+        # Every uuid column is a CHAR(32) Uuid, including the three
         # nullable ones: the per-node fold and the release paths join
         # and filter on them, and a column stored in the other uuid
         # spelling matches nothing rather than failing.
         self.assertIsInstance(table.c['uuid'].type, sa.Uuid)
         self.assertTrue(table.c['uuid'].primary_key)
-        for name in ('claim_uuid', 'node_uuid', 'instance_uuid'):
+        for name in ('claim_uuid', 'node_uuid', 'displaced_from',
+                     'instance_uuid'):
             self.assertIsInstance(table.c[name].type, sa.Uuid, name)
 
         # The claim is required, because a hold without one belongs to
-        # nothing and could never be released. The node and the instance
-        # are not: a NULL node is a displaced hold, and a NULL instance
-        # is an unconsumed one, which is the whole of the consumption
-        # state.
+        # nothing and could never be released. The node, the node it
+        # left and the instance are not: a NULL node is a displaced
+        # hold, a NULL displaced_from is a booking which is on a node,
+        # and a NULL instance is an unconsumed one, which is the whole
+        # of the consumption state.
         self.assertFalse(table.c['claim_uuid'].nullable)
         self.assertTrue(table.c['node_uuid'].nullable)
+        self.assertTrue(table.c['displaced_from'].nullable)
         self.assertTrue(table.c['instance_uuid'].nullable)
+        # And no default: the ordinary state is NULL, so a default
+        # would have to be NULL as well and would say nothing.
+        self.assertIsNone(table.c['displaced_from'].server_default)
 
         # The namespace column matches the namespaces table's name
         # primary key exactly, as the claim table's copy of it does.
@@ -331,12 +338,15 @@ class CapacitySchemaVersionsTestCase(base.ShakenFistTestCase):
         # deliberate edit here as well as in mariadb.py -- which is the
         # only thing that makes the migration branch tests below mean
         # anything. namespace_claims is at 2 because v2 added the used_*
-        # high-water mark, and scheduler_node_capacity is at 2 because
-        # v2 added the held_* booked-room counters.
+        # high-water mark, scheduler_node_capacity is at 2 because v2
+        # added the held_* booked-room counters, and
+        # namespace_claim_holds is at 2 because v2 added
+        # displaced_from -- the node a displaced booking was on, which
+        # clearing node_uuid otherwise loses.
         self.assertEqual(2, mariadb.SCHEDULER_NODE_CAPACITY_VERSION)
         self.assertEqual(2, mariadb.NAMESPACE_CLAIMS_VERSION)
         self.assertEqual(1, mariadb.CLUSTER_CAPACITY_VERSION)
-        self.assertEqual(1, mariadb.NAMESPACE_CLAIM_HOLDS_VERSION)
+        self.assertEqual(2, mariadb.NAMESPACE_CLAIM_HOLDS_VERSION)
 
     def test_versions_wired_into_expected_schema_versions(self):
         for table_name, _, _, version in CAPACITY_TABLES:

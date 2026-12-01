@@ -3500,11 +3500,28 @@ def _capacity_node(node_uuid, limit_cpus=16, limit_memory_mb=32768,
     }
 
 
-def _capacity_reply(nodes, nodes_added=0, nodes_removed=0, claims_expired=0):
+def _relocated_hold(hold, claim, node='', left_node='node-gone',
+                    namespace='ns1', cpus=4, memory_mb=4096, disk_gb=40):
+    """One booking the reconcile pass moved, as the reply carries it.
+
+    ``node`` empty is a displaced booking: it is booked on no node at
+    all, which is also what its row now says.
+    """
+    return {'hold': hold, 'claim': claim, 'namespace': namespace,
+            'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb,
+            'left_node': left_node, 'node': node}
+
+
+def _capacity_reply(nodes, nodes_added=0, nodes_removed=0, claims_expired=0,
+                    replaced_holds=None, displaced_holds=None,
+                    overbooked_nodes=None):
     return {
         'success': True,
         'nodes_added': nodes_added,
         'nodes_removed': nodes_removed,
+        'replaced_holds': replaced_holds or [],
+        'displaced_holds': displaced_holds or [],
+        'overbooked_nodes': overbooked_nodes or [],
         'claims_expired': claims_expired,
         'nodes': nodes,
         'cluster': {
@@ -3813,6 +3830,426 @@ class ReconcileSchedulerCapacityTaskTestCase(base.ShakenFistTestCase):
         # never elected or has just restarted.
         st.clear_scheduler_capacity_metrics()
         st.clear_scheduler_capacity_metrics()
+
+
+class ReconcileRelocatedHoldsTestCase(base.ShakenFistTestCase):
+    """What the task does with the bookings a pass moved.
+
+    The pass runs inside sf-database, which emits no events of its own,
+    so the claim's history and these counters are made here or not at
+    all -- and a holder whose booking was displaced has nothing else to
+    read.
+    """
+
+    CLAIM_A = 'cccc1111-cccc-4ccc-8ccc-cccccccccccc'
+    CLAIM_B = 'cccc2222-cccc-4ccc-8ccc-cccccccccccc'
+
+    def _run(self, replaced=None, displaced=None):
+        claims = {}
+
+        def _from_db(claim_uuid, suppress_failure_audit=False):
+            return claims.setdefault(claim_uuid, mock.MagicMock())
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    replaced_holds=replaced, displaced_holds=displaced)), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db', side_effect=_from_db), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+        return claims, with_fields
+
+    def _events(self, claim):
+        return [call.args for call in claim.event_relocated_holds.call_args_list]
+
+    def test_each_outcome_is_counted(self):
+        replaced_before = _sample(
+            'scheduler_capacity_holds_replaced_total') or 0.0
+        displaced_before = _sample(
+            'scheduler_capacity_holds_displaced_total') or 0.0
+
+        self._run(replaced=[_relocated_hold('h1', self.CLAIM_A),
+                            _relocated_hold('h2', self.CLAIM_A)],
+                  displaced=[_relocated_hold('h3', self.CLAIM_A)])
+
+        self.assertEqual(
+            replaced_before + 2,
+            _sample('scheduler_capacity_holds_replaced_total'))
+        self.assertEqual(
+            displaced_before + 1,
+            _sample('scheduler_capacity_holds_displaced_total'))
+
+    def test_a_claims_bookings_are_one_event_naming_them_all(self):
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new'),
+                      _relocated_hold('h2', self.CLAIM_A, node='node-new')])
+
+        [(message, holds)] = self._events(claims[self.CLAIM_A])
+        self.assertIn('re-placed', message)
+        self.assertEqual(['h1', 'h2'], [hold['hold'] for hold in holds])
+
+    def test_two_claims_are_evented_separately(self):
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new'),
+                      _relocated_hold('h2', self.CLAIM_B, node='node-new')])
+
+        self.assertEqual({self.CLAIM_A, self.CLAIM_B}, set(claims))
+        for claim_uuid in (self.CLAIM_A, self.CLAIM_B):
+            [(_, holds)] = self._events(claims[claim_uuid])
+            self.assertEqual(1, len(holds))
+
+    def test_re_placement_and_displacement_are_different_news(self):
+        # Two events on one claim, not one: a re-placement costs the
+        # holder nothing and a displacement means the booking defends
+        # nothing until the holder books again.
+        claims, _ = self._run(
+            replaced=[_relocated_hold('h1', self.CLAIM_A, node='node-new')],
+            displaced=[_relocated_hold('h2', self.CLAIM_A)])
+
+        messages = [message for message, _ in
+                    self._events(claims[self.CLAIM_A])]
+        self.assertEqual(2, len(messages))
+        self.assertIn('re-placed', messages[0])
+        self.assertIn('displaced', messages[1])
+
+    def test_a_displaced_booking_is_also_logged_individually(self):
+        _, with_fields = self._run(
+            displaced=[_relocated_hold('h1', self.CLAIM_A)])
+        warned = [call[0][0] for call in with_fields.call_args_list
+                  if 'hold' in call[0][0]]
+        self.assertEqual(1, len(warned))
+        self.assertEqual('h1', warned[0]['hold'])
+        self.assertEqual('node-gone', warned[0]['left_node'])
+
+    def test_a_pass_that_moved_nothing_events_nothing(self):
+        claims, with_fields = self._run()
+        self.assertEqual({}, claims)
+        fields = with_fields.call_args[0][0]
+        self.assertEqual(0, fields['holds_replaced'])
+        self.assertEqual(0, fields['holds_displaced'])
+
+    def test_a_claim_that_has_gone_is_logged_and_skipped(self):
+        # The claim object can be deleted between the pass and here.
+        # There is nothing to event, and failing the task for it would
+        # cost the pass's metrics and summary too.
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    displaced_holds=[
+                        _relocated_hold('h1', self.CLAIM_A)])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db', return_value=None), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        gone = [call[0][0] for call in with_fields.call_args_list
+                if 'namespace_claim' in call[0][0]
+                and 'holds' in call[0][0]]
+        self.assertEqual([self.CLAIM_A], [f['namespace_claim'] for f in gone])
+        self.assertIsNotNone(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'))
+
+    def test_a_reply_without_the_fields_is_still_a_pass(self):
+        # An sf-database that predates the fields reports neither, and
+        # a pass that cannot report them is still a pass worth counting.
+        reply = _capacity_reply([_capacity_node(NODE_UUID_1)])
+        del reply['replaced_holds']
+        del reply['displaced_holds']
+        del reply['overbooked_nodes']
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=reply), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        fields = with_fields.call_args[0][0]
+        self.assertEqual(0, fields['holds_replaced'])
+        self.assertEqual(0, fields['holds_displaced'])
+        self.assertEqual(0, fields['nodes_overbooked'])
+
+    def test_a_committed_pass_survives_eventing_it_cannot_write(self):
+        # The pass has committed by the time the eventing runs --
+        # counters corrected, bookings moved -- so an event write which
+        # cannot reach the database has to cost the pass nothing. Two
+        # things turn on that, and neither is the event history itself.
+        #
+        # A stale last-success gauge and no completion line is what
+        # alerting reads as a reconciler that has stopped working, and
+        # this would be the one pass where it had just done the most
+        # work. And an exception out of a scheduled job ends the whole
+        # maintenance batch -- _run_due_scheduled_jobs() in the cluster
+        # daemon skips the rest of the batch and leaves the raising job
+        # due -- so an unwritten event would cost every job sorted after
+        # this one its turn as well.
+        st.SCHEDULER_CAPACITY_LAST_SUCCESS.set(0)
+        failures_before = _sample(
+            'scheduler_capacity_reconcile_failures_total') or 0.0
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    replaced_holds=[_relocated_hold('h1', self.CLAIM_A)])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'NamespaceClaim.from_db',
+                side_effect=DatabaseUnavailable(
+                    'the database has gone')) as from_db, \
+                mock.patch.object(st, 'LOG') as mock_log:
+            # Raising out of here is the regression: there is no caller
+            # above this one which can retry a scheduled job.
+            st.reconcile_scheduler_capacity()
+
+        # The write was attempted rather than skipped, which is what
+        # makes the rest of this test about the guard and not about a
+        # pass which quietly did nothing.
+        self.assertEqual(1, from_db.call_count)
+
+        # Counted as the success it was.
+        self.assertGreater(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'), 0)
+        self.assertEqual(
+            failures_before,
+            _sample('scheduler_capacity_reconcile_failures_total') or 0.0)
+
+        # And the completion line is still emitted, carrying the pass's
+        # own figures: an operator reading the log sees a pass which
+        # re-placed one booking, which is what happened.
+        completions = [
+            call[0][0] for call in mock_log.with_fields.call_args_list
+            if 'holds_replaced' in call[0][0]]
+        self.assertEqual(1, len(completions))
+        self.assertEqual(1, completions[0]['holds_replaced'])
+
+
+class ReconcileOverbookedNodesTestCase(base.ShakenFistTestCase):
+    """What the task does with the nodes a pass found over a limit.
+
+    The pass records the condition and corrects nothing: a guard cannot
+    refuse a libvirt domain which already exists, and displacing a
+    holder's booking for somebody else's domain would punish the
+    holder. So the node's history and this counter are the whole of
+    what an operator gets, and they are made here because sf-database
+    emits no events of its own.
+
+    The event is written on transition and the warning log on every
+    pass, so these tests run passes in sequence rather than one at a
+    time: what matters is what the second pass over the same condition
+    does.
+    """
+
+    def setUp(self):
+        super().setUp()
+        # Process-local module state, so a test which leaves a node
+        # remembered would suppress the next test's event.
+        st._OVERBOOKED_EVENTED.clear()
+        self.addCleanup(st._OVERBOOKED_EVENTED.clear)
+
+    def _run(self, overbooked=None, nodes=None):
+        nodes = {} if nodes is None else nodes
+
+        def _from_db(node_uuid, suppress_failure_audit=False):
+            return nodes.setdefault(node_uuid, mock.MagicMock())
+
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    overbooked_nodes=overbooked)), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                side_effect=_from_db), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+        return nodes, with_fields
+
+    def test_one_event_per_node_whatever_is_over(self):
+        # Three dimensions over is one piece of news about one node,
+        # not three problems.
+        nodes, _ = self._run([{
+            'node_uuid': NODE_UUID_1,
+            'dimensions': ['cpus', 'memory_mb', 'disk_gb']}])
+
+        [call] = nodes[NODE_UUID_1].add_event.call_args_list
+        self.assertIn('exceed its limits', call.args[1])
+        self.assertIn('cpus, memory_mb, disk_gb', call.args[1])
+        self.assertEqual(['cpus', 'memory_mb', 'disk_gb'],
+                         call.kwargs['extra']['dimensions'])
+
+    def test_two_overbooked_nodes_are_evented_separately(self):
+        nodes, _ = self._run([
+            {'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}])
+
+        self.assertEqual({NODE_UUID_1, NODE_UUID_2}, set(nodes))
+        for node_uuid in (NODE_UUID_1, NODE_UUID_2):
+            self.assertEqual(1, nodes[node_uuid].add_event.call_count)
+
+    def test_each_overbooked_node_is_counted_once(self):
+        before = _sample('scheduler_capacity_nodes_overbooked_total') or 0.0
+
+        self._run([
+            {'node_uuid': NODE_UUID_1,
+             'dimensions': ['cpus', 'memory_mb']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}])
+
+        self.assertEqual(
+            before + 2,
+            _sample('scheduler_capacity_nodes_overbooked_total'))
+
+    def test_a_pass_that_found_nothing_events_nothing(self):
+        nodes, with_fields = self._run()
+        self.assertEqual({}, nodes)
+        self.assertEqual(0, with_fields.call_args[0][0]['nodes_overbooked'])
+
+    def test_a_node_that_has_gone_is_logged_and_skipped(self):
+        # The node object can be deleted between the pass and here.
+        # Failing the task for it would cost the pass's metrics and
+        # summary as well.
+        with mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.'
+                'mariadb.reconcile_scheduler_capacity',
+                return_value=_capacity_reply(
+                    [_capacity_node(NODE_UUID_1)],
+                    overbooked_nodes=[{'node_uuid': NODE_UUID_1,
+                                       'dimensions': ['cpus']}])), \
+            mock.patch(
+                'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                return_value=None), \
+                mock.patch.object(st.LOG, 'with_fields') as with_fields:
+            st.reconcile_scheduler_capacity()
+
+        warned = [call[0][0] for call in with_fields.call_args_list
+                  if 'node' in call[0][0] and 'dimensions' not in call[0][0]]
+        self.assertEqual([NODE_UUID_1], [f['node'] for f in warned])
+        self.assertIsNotNone(
+            _sample('scheduler_capacity_reconcile_last_success_timestamp'))
+
+    def test_a_standing_condition_is_evented_once_and_logged_every_pass(self):
+        # The defect this guards: the condition is never corrected, so a
+        # per-pass event put roughly 288 identical durable rows a day on
+        # one node's history for as long as it stayed over.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+
+        _, first = self._run(over, nodes=nodes)
+        _, second = self._run(over, nodes=nodes)
+        _, third = self._run(over, nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+        for with_fields in (first, second, third):
+            warned = [call[0][0] for call in with_fields.call_args_list
+                      if 'dimensions' in call[0][0]]
+            self.assertEqual([['cpus']],
+                             [f['dimensions'] for f in warned])
+
+    def test_a_changed_set_of_dimensions_is_new_news(self):
+        # A node which was over on cpus and is now also over on memory
+        # has had something happen to it, and that is worth a row.
+        nodes = {}
+        self._run([{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}],
+                  nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['cpus', 'memory_mb']}], nodes=nodes)
+
+        calls = nodes[NODE_UUID_1].add_event.call_args_list
+        self.assertEqual(2, len(calls))
+        self.assertEqual(['cpus'], calls[0].kwargs['extra']['dimensions'])
+        self.assertEqual(['cpus', 'memory_mb'],
+                         calls[1].kwargs['extra']['dimensions'])
+
+    def test_the_order_of_the_dimensions_is_not_a_transition(self):
+        # The memory is a set, because the reply's list order is not a
+        # promise and a re-ordered list is the same condition.
+        nodes = {}
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['cpus', 'memory_mb']}], nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1,
+                    'dimensions': ['memory_mb', 'cpus']}], nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+
+    def test_a_condition_which_clears_and_returns_events_again(self):
+        # The pruning half. A node forgotten by the clean pass in the
+        # middle is a transition when it comes back, not a repeat.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+
+        self._run(over, nodes=nodes)
+        self._run(nodes=nodes)
+        self._run(over, nodes=nodes)
+
+        self.assertEqual(2, nodes[NODE_UUID_1].add_event.call_count)
+
+    def test_one_node_clearing_does_not_re_event_another(self):
+        # The prune is per node, so the memory of a node still over must
+        # survive a pass which dropped a different one.
+        nodes = {}
+        self._run([
+            {'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']},
+            {'node_uuid': NODE_UUID_2, 'dimensions': ['disk_gb']}],
+            nodes=nodes)
+        self._run([{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}],
+                  nodes=nodes)
+
+        self.assertEqual(1, nodes[NODE_UUID_1].add_event.call_count)
+        self.assertEqual(1, nodes[NODE_UUID_2].add_event.call_count)
+
+    def test_an_event_that_could_not_be_written_is_not_remembered(self):
+        # A node whose object has gone is skipped, and must not be
+        # recorded as evented: the object can come back, and the pass
+        # after that is the one which has to write the row.
+        gone = [None]
+
+        def _from_db(node_uuid, suppress_failure_audit=False):
+            return gone[0]
+
+        def _pass():
+            with mock.patch(
+                    'shakenfist.daemons.cluster.scheduled_tasks.'
+                    'mariadb.reconcile_scheduler_capacity',
+                    return_value=_capacity_reply(
+                        [_capacity_node(NODE_UUID_1)],
+                        overbooked_nodes=[{'node_uuid': NODE_UUID_1,
+                                           'dimensions': ['cpus']}])), \
+                mock.patch(
+                    'shakenfist.daemons.cluster.scheduled_tasks.Node.from_db',
+                    side_effect=_from_db), \
+                    mock.patch.object(st.LOG, 'with_fields'):
+                st.reconcile_scheduler_capacity()
+
+        _pass()
+        self.assertEqual({}, dict(st._OVERBOOKED_EVENTED))
+
+        gone[0] = mock.MagicMock()
+        _pass()
+        self.assertEqual(1, gone[0].add_event.call_count)
+
+    def test_the_counter_still_counts_every_pass(self):
+        # The counter is findings per pass and is deliberately not
+        # de-duplicated: it is how an operator reads "how often", which
+        # the transition-only event can no longer answer.
+        nodes = {}
+        over = [{'node_uuid': NODE_UUID_1, 'dimensions': ['cpus']}]
+        before = _sample('scheduler_capacity_nodes_overbooked_total') or 0.0
+
+        self._run(over, nodes=nodes)
+        self._run(over, nodes=nodes)
+
+        self.assertEqual(
+            before + 2,
+            _sample('scheduler_capacity_nodes_overbooked_total'))
 
 
 class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):

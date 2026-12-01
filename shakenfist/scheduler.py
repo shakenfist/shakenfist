@@ -710,6 +710,75 @@ def _cluster_capacity():
     return published
 
 
+def _displaced_holds():
+    """The bookings currently charged to no node, as the summary publishes them.
+
+    A booking whose node left service and which no surviving node had
+    room for is left inside its claim's aggregate limits with no node
+    holding it open, and the server never re-books it. So it defends
+    nothing until its holder books again, which is the whole reason it
+    has to be visible here rather than quietly retained as a claim
+    total.
+
+    Cluster level, with no per-node home anywhere in this summary: a
+    booking on no node cannot be reported under one. Each entry is the
+    shape the reconcile pass reports a displacement in, built by the
+    same helper, so a reader of the summary and a reader of the pass's
+    log need one parser. ``node`` is empty, because the booking is on
+    no node, and ``left_node`` names the node whose departure displaced
+    it, read from the row's own ``displaced_from``.
+
+    Always carries ``count``, ``holds`` and ``degraded``. A failed read
+    publishes no holds and ``degraded`` True rather than raising,
+    because this endpoint already answers through a failed capacity
+    read and a summary that 500s tells an operator less than one that
+    says which of its parts it could not fetch. Without the flag a
+    count of zero would mean either "nothing is displaced" or "nobody
+    knows", which is exactly the ambiguity capacity_degraded exists to
+    resolve for the counters.
+    """
+    try:
+        holds = mariadb.get_displaced_claim_holds()
+    except exceptions.DatabaseUnavailable as e:
+        LOG.warning(f'Could not read displaced shape holds: {e}')
+        return {'count': 0, 'holds': [], 'degraded': True}
+    return {'count': len(holds), 'holds': holds, 'degraded': False}
+
+
+def _overbooked_nodes(capacity):
+    """The nodes whose counters describe more than the node has.
+
+    ``used_* + held_* > limit_*`` on at least one dimension, tested by
+    mariadb.overbooked_dimensions() so this and the reconcile pass
+    which records the same condition cannot come to disagree about the
+    boundary -- in particular that a node exactly at its limit is not
+    overbooked, because nothing has been committed twice there.
+
+    Read from the capacity rows and not from the per-node loop below,
+    for two reasons. A node excluded from that loop for queue depth or
+    stale metrics still has a capacity row and can still be
+    overbooked, and this is a property of the ledger rather than of the
+    measurements. One entry per node however many dimensions are over,
+    which is also how the pass events it.
+
+    An empty list is an ordinary answer and the usual one. It is also
+    what a degraded capacity read gives, which total.capacity_degraded
+    already says: there is no second flag here, because these entries
+    are derived from the rows that flag describes.
+    """
+    overbooked = []
+    for node_uuid, row in sorted(capacity.items()):
+        dimensions = mariadb.overbooked_dimensions([
+            row['limit_cpus'] - row['used_cpus'] - row['held_cpus'],
+            row['limit_memory_mb'] - row['used_memory_mb'] -
+            row['held_memory_mb'],
+            row['limit_disk_gb'] - row['used_disk_gb'] - row['held_disk_gb']])
+        if dimensions:
+            overbooked.append(
+                {'node_uuid': node_uuid, 'dimensions': dimensions})
+    return overbooked
+
+
 def _summarize_resources(metrics, metrics_unavailable):
     # The capacity counters are what admission actually draws down,
     # so they are read once here rather than recomputed per node --
@@ -753,8 +822,19 @@ def _summarize_resources(metrics, metrics_unavailable):
     # neither state means: before the first reconcile unclaimed
     # placements are not guarded at all. row_present and degraded
     # say which of the two a None is.
+    #
+    # displaced_holds and overbooked_nodes are both cluster level and
+    # neither has a per-node home. A displaced booking is on no node,
+    # so there is no node to report it under; an overbooked node is a
+    # property of the ledger rather than of the measurements, and the
+    # node it names may be one this summary excludes from per_node
+    # altogether. Nothing a per-node field already publishes changes
+    # for either of them -- in particular disk_available stays the
+    # filesystem measurement it is, with no booking netted out of it.
     capacity, capacity_degraded = _capacity_by_node()
     cluster_capacity = _cluster_capacity()
+    displaced_holds = _displaced_holds()
+    overbooked_nodes = _overbooked_nodes(capacity)
 
     # Only hypervisors with reasonable queue lengths are candidates.
     #
@@ -782,6 +862,8 @@ def _summarize_resources(metrics, metrics_unavailable):
             n: dict(reason)
             for n, reason in metrics_unavailable.items()},
         'cluster_capacity': cluster_capacity,
+        'displaced_holds': displaced_holds,
+        'overbooked_nodes': overbooked_nodes,
     }
 
     for n in metrics.keys():

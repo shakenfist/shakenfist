@@ -71,6 +71,7 @@ from shakenfist.external_api import instance as instance_api
 from shakenfist.external_api import placement as placement_api
 from shakenfist.instance import Instance
 from shakenfist.mapping_rule import MappingRule
+from shakenfist.namespace_claim import NamespaceClaim
 from shakenfist.operations.agentoperation import AgentOperation
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.tests.external_api.test_request_validation import (
@@ -291,6 +292,19 @@ RECIPES = {
         'body': {'limit_cpus': 1, 'limit_memory_mb': 1024,
                  'limit_disk_gb': 10, 'expires_in_seconds': 3600},
         'control': 200,
+    },
+    ('AuthNamespaceClaimHoldsEndpoint', 'post'): {
+        # A 507, and the control for this endpoint rather than an
+        # accident: the fixture seeds no node metrics, so the scheduler
+        # finds no hypervisor to book the shape on and the booking is
+        # refused where a create of the same shape would be. What the
+        # control establishes is that the request reached the booking at
+        # all, which the 400 an omission answers is visibly different
+        # from.
+        'reset': 'seed_namespace_claim',
+        'url': '/auth/namespaces/scratch/claims/{claim}/holds',
+        'body': {'shapes': [{'cpus': 1, 'memory': 1024}]},
+        'control': 507,
     },
     ('AuthNamespaceKeyEndpoint', 'put'): {
         'url': '/auth/namespaces/scratch/keys/key1',
@@ -543,6 +557,11 @@ SWEEP = {
     ('AuthMetadatasEndpoint', 'post', 'key'):
         (400, False, 'guarded'),
     ('AuthMetadatasEndpoint', 'post', 'value'):
+        (400, False, 'guarded'),
+    # A booking with no shapes in it books nothing, which is a caller
+    # defect rather than a request, so the handler refuses it rather
+    # than passing it down to the layer which raises.
+    ('AuthNamespaceClaimHoldsEndpoint', 'post', 'shapes'):
         (400, False, 'guarded'),
     ('AuthNamespaceClaimsEndpoint', 'post', 'expires_in_seconds'):
         (400, False, 'guarded'),
@@ -873,6 +892,12 @@ class SweepFixtureTestCase(AuthenticatedStackTestCase):
             'node': self.node_name,
             'blob': self.blob_uuid,
             'upload': self.upload_uuid,
+            # Seeded per request by seed_namespace_claim(), because the
+            # claim create recipe clears every claim to make its own
+            # request valid. Present here so a recipe which names it
+            # without asking for the reset fails as a missing claim
+            # rather than as a KeyError in the substitution.
+            'claim': '',
         }
 
         # Several recipes create an object whose name or URL is unique
@@ -885,6 +910,19 @@ class SweepFixtureTestCase(AuthenticatedStackTestCase):
     def clear_namespace_claims(self):
         """Forget every capacity claim, so a create can be valid again."""
         self.mock_mariadb.namespace_claims.clear()
+
+    def seed_namespace_claim(self):
+        """A fresh active claim for the hold routes to hang off.
+
+        Built per request rather than once in setUp, because the claim
+        create recipe clears every claim to make its own request valid
+        and the recipes are not ordered against each other. Created
+        through the object so it has the object row arg_is_claim_ref()
+        resolves, which a seeded table row alone would not give it.
+        """
+        self.mock_mariadb.namespace_claims.clear()
+        claim = NamespaceClaim.new('scratch', 40, 81920, 2000, 3600)
+        self.fixtures['claim'] = str(claim.uuid)
 
     def _resolve(self, value):
         """Substitute fixture uuids into a recipe value."""
@@ -1008,7 +1046,7 @@ class RequiredSweepTestCase(SweepFixtureTestCase):
             set(), set(RECIPES) - declared,
             'a recipe names a handler which declares nothing required')
 
-    def test_the_census_still_finds_seventy_six(self):
+    def test_the_census_still_finds_seventy_seven(self):
         """The census's premise, re-asked here.
 
         D32 and D35 both rest on the shape of this census rather than
@@ -1031,10 +1069,13 @@ class RequiredSweepTestCase(SweepFixtureTestCase):
         the two rows it took with it are commented where they were in
         the table above. It is back to 76 with the arrival of human
         login, whose one required body parameter is the identity token.
+        It is 77 with the arrival of shape holds, whose booking route
+        takes a required list of shapes -- the same obligation the
+        placement query's shape list created, for the same reason.
         """
         rows = required_declarations()
-        self.assertEqual(76, len(rows))
-        self.assertEqual(75, len([r for r in rows if r[4]]))
+        self.assertEqual(77, len(rows))
+        self.assertEqual(76, len([r for r in rows if r[4]]))
         self.assertEqual(0, len([r for r in rows if not r[4] and r[5]]))
         self.assertEqual(1, len([r for r in rows if not r[5]]))
         self.assertEqual(

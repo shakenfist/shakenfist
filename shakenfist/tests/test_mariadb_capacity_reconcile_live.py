@@ -55,6 +55,7 @@ import os
 import time
 import unittest
 from unittest import mock
+from uuid import UUID
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -767,15 +768,21 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
 
         self.assertEqual((2, 2048, 20), self._held(self.node_a))
 
-    def test_a_hold_on_a_node_without_a_capacity_row_is_left_alone(self):
+    def test_a_consumed_hold_on_a_node_without_a_capacity_row_is_left(self):
         # node_f is an errored hypervisor, so it ends the pass with no
-        # capacity row. Its booking contributes to no node's counters,
-        # and the room is still owed to the claim: the pass may neither
-        # delete the row nor null its node to make the accounting
-        # tidier.
+        # capacity row. A booking an instance is drawing on is never
+        # moved by a pass whatever its node's state -- the instance's
+        # own fate is what moves it -- so this one stays where it is,
+        # contributing to no node's counters, with the room still owed
+        # to the claim: the fold may neither delete the row nor null its
+        # node to make the accounting tidier.
+        #
+        # The unconsumed case is the opposite and is at the end of this
+        # class: a booking nothing is drawing on may not be left naming
+        # a node with no counter to charge.
         claim = self._active_claim()
         hold = self._add_hold(claim, self.node_f, cpus=8, memory_mb=8192,
-                              disk_gb=80)
+                              disk_gb=80, instance=self.instances['i1'])
         self._add_hold(claim, self.node_a, cpus=2, memory_mb=2048,
                        disk_gb=20)
 
@@ -786,6 +793,7 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
         row = self._hold_rows()[hold]
         self.assertEqual(self.node_f, row.node_uuid)
         self.assertEqual(8, row.cpus)
+        self.assertEqual(str(self.instances['i1']), str(row.instance_uuid))
 
     def test_a_pass_does_not_zero_the_counters_of_a_node_with_holds(self):
         # The failure this suite exists for. A join that compares the
@@ -981,3 +989,471 @@ class CapacityReconcileLiveTestCase(base.ShakenFistTestCase):
         self.assertEqual([self.node_b], [r.node_uuid for r in rows])
         # And its capacity is out of the cluster totals.
         self.assertEqual(96, result['cluster']['total_cpus'])
+
+    # Bookings on a node which loses its capacity row.
+    #
+    # A booking on a node that has left service is charged to nothing,
+    # because the fold only asks about the nodes the pass writes.
+    # Either it moves to a node that can still keep the promise or it
+    # is displaced -- booked on no node, still room inside its claim,
+    # reported, and never re-tried by the server.
+    #
+    # A mocked connection cannot show the parts that matter here. It
+    # answers the read with whatever rows the test handed it whatever
+    # the predicate says, so it cannot show that the NULL instance_uuid
+    # filter and the guarded move really do leave a consumed booking
+    # alone; it reports whatever rowcount the fixture chose, so it
+    # cannot show that the move matched a real row; and it cannot show
+    # that the counters the pass writes and the counters the next pass
+    # recomputes from the moved rows agree, which is the only thing
+    # that makes the arithmetic trustworthy.
+
+    def _leave_service(self, node):
+        """Take a node out of service as the node-health cascade would."""
+        states_t = mariadb._get_object_states_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(states_t).where(sa.and_(
+                states_t.c.object_type == ObjectType.NODE,
+                states_t.c.object_uuid == str(node)
+            )).values(state_value='error', update_time=time.time()))
+            conn.commit()
+
+    def _age_metrics(self, node, seconds):
+        """Make a node's metrics row this many seconds old."""
+        metrics_t = mariadb._get_node_metrics_table()
+        with self.engine.connect() as conn:
+            conn.execute(sa.update(metrics_t).where(
+                metrics_t.c.node_uuid == node).values(
+                    timestamp=self.now - seconds))
+            conn.commit()
+
+    def _holds_on_nodes_without_a_capacity_row(self):
+        """The invariant this step exists to create, as a set difference.
+
+        A property of the result rather than of the algorithm: whatever
+        route a booking took, no hold row may name a node that has no
+        capacity row once a pass has finished.
+        """
+        booked = {row.node_uuid for row in self._hold_rows().values()
+                  if row.node_uuid is not None}
+        return booked - set(self._capacity_rows())
+
+    def test_a_departing_nodes_booking_is_re_placed_and_credited(self):
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+        self.assertEqual((4, 4096, 40), self._held(self.node_a))
+        self.assertEqual((0, 0, 0), self._held(self.node_b))
+
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([], result['displaced_holds'])
+        self.assertEqual([{
+            'hold': str(hold), 'claim': str(claim), 'namespace': 'ci-1',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+            'left_node': str(self.node_a), 'node': str(self.node_b),
+        }], result['replaced_holds'])
+
+        self.assertEqual(self.node_b, self._hold_rows()[hold].node_uuid)
+        # The destination's counters rise by exactly the booking's
+        # size, and the node that left has no row to carry it.
+        self.assertEqual((4, 4096, 40), self._held(self.node_b))
+        self.assertNotIn(self.node_a, self._capacity_rows())
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_a_re_placement_agrees_with_the_next_passs_own_fold(self):
+        # The credit is an increment on a counter the same pass has
+        # just stated from the fold, and the fold still groups the
+        # booking under the node it is leaving. If the two disagree the
+        # next pass silently corrects it, which is how a wrong credit
+        # hides -- so the pass after is where the arithmetic is proved.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        self._reconcile()
+
+        second = self._reconcile()
+        self.assertEqual([], second['replaced_holds'])
+        self.assertEqual([], second['displaced_holds'])
+        self.assertEqual((4, 4096, 40), self._held(self.node_b))
+
+    def test_a_booking_that_fits_nowhere_is_displaced(self):
+        claim = self._active_claim()
+        before = self._claims_by_namespace()['ci-1']
+        hold = self._add_hold(claim, self.node_a, cpus=1000,
+                              memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([], result['replaced_holds'])
+        self.assertEqual([str(hold)],
+                         [h['hold'] for h in result['displaced_holds']])
+        self.assertEqual('', result['displaced_holds'][0]['node'])
+        self.assertEqual(str(self.node_a),
+                         result['displaced_holds'][0]['left_node'])
+
+        # Booked on no node, and still room inside its claim: the
+        # holder is owed it until the holder gives it back.
+        row = self._hold_rows()[hold]
+        self.assertIsNone(row.node_uuid)
+        self.assertEqual(1000, row.cpus)
+        after = self._claims_by_namespace()['ci-1']
+        self.assertEqual(
+            (before.limit_cpus, before.limit_memory_mb, before.limit_disk_gb),
+            (after.limit_cpus, after.limit_memory_mb, after.limit_disk_gb))
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_no_booking_names_a_node_without_a_capacity_row(self):
+        # One pass that both re-places and displaces, which is the case
+        # the invariant has to survive: it is a property of the result,
+        # so it holds whichever route each booking took.
+        claim = self._active_claim()
+        fits = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        does_not = self._add_hold(claim, self.node_a, cpus=1000,
+                                  memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(fits)],
+                         [h['hold'] for h in result['replaced_holds']])
+        self.assertEqual([str(does_not)],
+                         [h['hold'] for h in result['displaced_holds']])
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+        # And the pass that follows has nothing left to do.
+        again = self._reconcile()
+        self.assertEqual([], again['replaced_holds'])
+        self.assertEqual([], again['displaced_holds'])
+
+    def test_a_booking_stranded_on_an_unsized_node_is_re_placed(self):
+        # The state a guarded move that loses its race leaves behind:
+        # the booking stays on the departing node and the same
+        # transaction deletes that node's capacity row, so a trigger
+        # that only asked about this pass's removal set would never look
+        # at it again -- the node cannot appear in a removal set
+        # computed from rows that no longer exist. node_f is an errored
+        # hypervisor and so never holds a capacity row, which is that
+        # state exactly.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_f, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self.assertNotIn(self.node_f, self._capacity_rows())
+
+        result = self._reconcile()
+
+        [replaced] = result['replaced_holds']
+        self.assertEqual(
+            {'hold': str(hold), 'claim': str(claim), 'namespace': 'ci-1',
+             'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+             'left_node': str(self.node_f), 'node': replaced['node']},
+            replaced)
+        # The destination is whichever surviving node the ledger chose,
+        # read out of the reply rather than predicted here: which node
+        # has the most room is _hold_replacement_destination()'s own
+        # arithmetic over limits this pass derived from the metrics, and
+        # a test that named one would be asserting against its own copy
+        # of that derivation. What this test is about is that the
+        # booking moved at all, and onto a node that has a row.
+        destination = UUID(replaced['node'])
+        self.assertIn(destination, self._capacity_rows())
+        self.assertEqual(destination, self._hold_rows()[hold].node_uuid)
+        self.assertEqual((4, 4096, 40), self._held(destination))
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_a_stranded_booking_that_fits_nowhere_is_displaced(self):
+        # And becomes visible: a booking on a node with no capacity row
+        # is invisible to the standing displaced read, because that asks
+        # for bookings on *no* node. Displacing it is what puts it in
+        # front of the holder who has to act on it.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_f, cpus=1000,
+                              memory_mb=4096, disk_gb=40)
+
+        result = self._reconcile()
+
+        self.assertEqual([], result['replaced_holds'])
+        self.assertEqual([str(hold)],
+                         [h['hold'] for h in result['displaced_holds']])
+        self.assertEqual(str(self.node_f),
+                         result['displaced_holds'][0]['left_node'])
+        row = self._hold_rows()[hold]
+        self.assertIsNone(row.node_uuid)
+        self.assertEqual(self.node_f, row.displaced_from)
+        [standing] = mariadb._direct_get_displaced_claim_holds()
+        self.assertEqual(str(hold), standing['hold'])
+        self.assertEqual(str(self.node_f), standing['left_node'])
+
+    def test_an_ordinary_pass_moves_nothing_and_repeats_nothing(self):
+        # The repair asks a standing question on every pass rather than
+        # only on one with removals, so the pass every cluster runs all
+        # day has to answer it with silence: every booking is on a node
+        # that has a capacity row, including one this pass has just
+        # created the row for.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+
+        first = self._reconcile()
+        second = self._reconcile()
+
+        for result in (first, second):
+            self.assertEqual([], result['replaced_holds'])
+            self.assertEqual([], result['displaced_holds'])
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_a_consumed_booking_on_a_departing_node_is_untouched(self):
+        # Its request is in that node's used_* and its instance is
+        # still on the node. Moving the booking out from under the
+        # instance would decouple the two; the instance's own fate --
+        # the cleaner, a restore, a delete -- is what moves it.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=8, memory_mb=8192,
+                              disk_gb=80, instance=self.instances['i1'])
+        self._reconcile()
+        before = dict(self._hold_rows()[hold]._mapping)
+
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([], result['replaced_holds'])
+        self.assertEqual([], result['displaced_holds'])
+        self.assertEqual(before, dict(self._hold_rows()[hold]._mapping))
+
+    def test_the_largest_booking_is_re_placed_first(self):
+        # node_b has 88 vCPUs free (96 less i3's 8), so it has room for
+        # one of these and not both. Largest first means the larger one
+        # gets the room: a first-fit-decreasing walk loses the fewest
+        # bookings. Any other order -- smallest first, newest first --
+        # hands the last slot to the booking that needed it least and
+        # displaces the one that is hardest to place again.
+        claim = self._active_claim()
+        smaller = self._add_hold(claim, self.node_a, cpus=50,
+                                 memory_mb=4096, disk_gb=40)
+        larger = self._add_hold(claim, self.node_a, cpus=60,
+                                memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(larger)],
+                         [h['hold'] for h in result['replaced_holds']])
+        self.assertEqual([str(smaller)],
+                         [h['hold'] for h in result['displaced_holds']])
+        self.assertEqual(self.node_b, self._hold_rows()[larger].node_uuid)
+        self.assertIsNone(self._hold_rows()[smaller].node_uuid)
+
+    def test_two_equal_bookings_are_re_placed_oldest_first(self):
+        # The same single slot, contested by two bookings of one size.
+        # It goes to the one held longest, which is the mirror of the
+        # shrink rule: a shrink gives back the newest and a
+        # re-placement saves the oldest.
+        claim = self._active_claim()
+        older = self._add_hold(claim, self.node_a, cpus=60,
+                               memory_mb=4096, disk_gb=40)
+        newer = self._add_hold(claim, self.node_a, cpus=60,
+                               memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self.assertLess(self._hold_rows()[older].created_at,
+                        self._hold_rows()[newer].created_at,
+                        'the fixture did not produce two distinct '
+                        'microsecond timestamps')
+
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(older)],
+                         [h['hold'] for h in result['replaced_holds']])
+        self.assertEqual([str(newer)],
+                         [h['hold'] for h in result['displaced_holds']])
+
+    def test_metrics_stale_for_one_cadence_move_nothing(self):
+        # The freshness window is fifteen minutes and the pass runs
+        # every five, so a node that misses a metrics upsert or two has
+        # not left service and its holder's bookings must not move. A
+        # window tightened to one cadence would displace a holder's
+        # bookings for a momentary gap.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+
+        self._age_metrics(
+            self.node_a, mariadb.RECONCILE_METRICS_MAX_AGE_SECONDS - 300)
+        result = self._reconcile()
+
+        self.assertEqual([], result['replaced_holds'])
+        self.assertEqual([], result['displaced_holds'])
+        self.assertIn(self.node_a, self._capacity_rows())
+        self.assertEqual(self.node_a, self._hold_rows()[hold].node_uuid)
+        self.assertEqual((4, 4096, 40), self._held(self.node_a))
+
+    def test_metrics_stale_past_the_window_move_the_bookings(self):
+        # The other side of the same threshold, so the pair says what
+        # the window is for rather than only that it exists.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+
+        self._age_metrics(
+            self.node_a, mariadb.RECONCILE_METRICS_MAX_AGE_SECONDS + 300)
+        result = self._reconcile()
+
+        self.assertEqual([str(self.node_b)],
+                         [h['node'] for h in result['replaced_holds']])
+        self.assertEqual(self.node_b, self._hold_rows()[hold].node_uuid)
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    def test_a_node_with_no_capacity_row_is_not_a_destination(self):
+        # node_g is degraded -- which is an active state -- with stale
+        # metrics, so it never holds a capacity row at all. On the
+        # ledger it looks like the roomiest node in the cluster, and a
+        # booking moved onto it would be charged to nothing: the very
+        # condition this pass exists to end. So the booking goes to
+        # node_b, which has a row and less room.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+        self.assertNotIn(self.node_g, self._capacity_rows())
+
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(self.node_b)],
+                         [h['node'] for h in result['replaced_holds']])
+        self.assertEqual(self.node_b, self._hold_rows()[hold].node_uuid)
+        self.assertEqual(set(), self._holds_on_nodes_without_a_capacity_row())
+
+    # Overbooking, and the standing report of what is displaced.
+    #
+    # Both are read off the counters a pass computes from ground truth,
+    # so a mocked fixture can only show what the pass does with figures
+    # a test chose. What has to be proved against a real server is that
+    # the fold and the limit arithmetic really do produce the condition
+    # these report -- in particular where the boundary falls, since a
+    # node exactly at its limit is not overbooked and the difference is
+    # one character in the comparison.
+
+    def _room_for_one_more_vcpu(self):
+        """What is free in node_a's vCPU dimension, after a pass.
+
+        Derived from the row the pass has just written rather than from
+        the fixture's own arithmetic: the limits come from the metrics
+        through the overcommit ratios, so a test that hardcoded them
+        would be asserting against its own copy of that derivation.
+        """
+        self._reconcile()
+        row = self._capacity_rows()[self.node_a]
+        return row.limit_cpus - row.used_cpus - row.held_cpus
+
+    def test_a_node_exactly_at_its_vcpu_limit_is_not_overbooked(self):
+        # The guard admits used + held + request <= limit, so a node
+        # with nothing free refuses the next create without anything
+        # having been committed twice.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=self._room_for_one_more_vcpu(),
+                       memory_mb=0, disk_gb=0)
+        result = self._reconcile()
+
+        row = self._capacity_rows()[self.node_a]
+        self.assertEqual(row.limit_cpus, row.used_cpus + row.held_cpus)
+        self.assertEqual([], result['overbooked_nodes'])
+
+    def test_one_vcpu_past_the_limit_is_reported(self):
+        # The other side of the same threshold, so the pair says where
+        # the boundary is rather than only that a figure over it is
+        # reported.
+        claim = self._active_claim()
+        self._add_hold(
+            claim, self.node_a, cpus=self._room_for_one_more_vcpu() + 1,
+            memory_mb=0, disk_gb=0)
+        result = self._reconcile()
+
+        self.assertEqual(
+            [{'node_uuid': str(self.node_a), 'dimensions': ['cpus']}],
+            result['overbooked_nodes'])
+
+    def test_an_overbooking_is_recorded_and_not_corrected(self):
+        # Ground truth wins: the counters say what the fold says, so
+        # the next read sees the overbooking rather than a figure
+        # clamped to make the ledger look consistent -- and no booking
+        # is displaced for it, because that would punish a holder for
+        # somebody else's domain.
+        claim = self._active_claim()
+        over = self._room_for_one_more_vcpu() + 10
+        hold = self._add_hold(claim, self.node_a, cpus=over, memory_mb=0,
+                              disk_gb=0)
+        result = self._reconcile()
+
+        self.assertEqual(1, len(result['overbooked_nodes']))
+        self.assertEqual([], result['displaced_holds'])
+        self.assertEqual([], result['replaced_holds'])
+        row = self._capacity_rows()[self.node_a]
+        self.assertEqual(over, row.held_cpus)
+        self.assertLess(row.limit_cpus, row.used_cpus + row.held_cpus)
+        self.assertEqual(self.node_a, self._hold_rows()[hold].node_uuid)
+        # And it is still reported on the pass after, because nothing
+        # has changed to clear it.
+        self.assertEqual(1, len(self._reconcile()['overbooked_nodes']))
+
+    def test_a_displaced_booking_is_reported_by_the_standing_read(self):
+        # The report GET /admin/resources publishes, held against the
+        # pass that produced the state: a displacement is standing
+        # state until its holder books again, so it is asked of the
+        # table rather than read out of one pass's reply, and the two
+        # are deliberately one shape.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=1000,
+                              memory_mb=4096, disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        [displaced] = result['displaced_holds']
+        standing = mariadb._direct_get_displaced_claim_holds()
+        self.assertEqual(1, len(standing))
+        # Identical, field for field, including the node the booking
+        # left: the pass names it from what it is doing, the standing
+        # read from the displaced_from that same statement wrote, and a
+        # report an operator acts on must not depend on which of the
+        # two they happened to read.
+        self.assertEqual(str(self.node_a), displaced['left_node'])
+        self.assertEqual(displaced, standing[0])
+        self.assertEqual(str(hold), standing[0]['hold'])
+        self.assertEqual(self.node_a, self._hold_rows()[hold].displaced_from)
+
+    def test_a_re_placement_leaves_no_node_it_had_left(self):
+        # The other half of the pair. A booking re-booked onto a node
+        # with room must not go on naming a node it left: the same
+        # statement that sets node_uuid clears displaced_from, so a
+        # booking displaced, re-booked onto a returning node and
+        # displaced again names the node it left most recently.
+        claim = self._active_claim()
+        hold = self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                              disk_gb=40)
+        self._reconcile()
+        self._leave_service(self.node_a)
+        result = self._reconcile()
+
+        self.assertEqual([str(hold)],
+                         [h['hold'] for h in result['replaced_holds']])
+        row = self._hold_rows()[hold]
+        self.assertEqual(self.node_b, row.node_uuid)
+        self.assertIsNone(row.displaced_from)
+        self.assertEqual([], mariadb._direct_get_displaced_claim_holds())
+
+    def test_a_booking_still_on_a_node_is_not_displaced(self):
+        # The read's whole predicate, asserted negatively: a booking
+        # with a node is defending a slot and is nobody's problem.
+        claim = self._active_claim()
+        self._add_hold(claim, self.node_a, cpus=4, memory_mb=4096,
+                       disk_gb=40)
+        self._reconcile()
+        self.assertEqual([], mariadb._direct_get_displaced_claim_holds())

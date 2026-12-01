@@ -404,14 +404,29 @@ def _format_url(value: Any) -> Any:
 def _format_uuid(value: Any) -> Any:
     """A UUID, in any spelling uuid.UUID() accepts.
 
-    The five declarations are blob_uuid on the label, artifact upload
-    and agent put routes, upload_uuid on the artifact upload route, and
-    target_uuid on the cluster operations query. Every uuid the server
-    can answer with is `str(uuid.uuid4())`, and uuid.UUID() takes that
-    plus the undashed, braced and urn:uuid: spellings -- so this is
-    wider than anything the API hands out.
+    The six declarations are blob_uuid on the label, artifact upload
+    and agent put routes, upload_uuid on the artifact upload route,
+    target_uuid on the cluster operations query, and hold on
+    InstancesEndpoint.post. Every uuid the server can answer with is
+    `str(uuid.uuid4())`, and uuid.UUID() takes that plus the undashed,
+    braced and urn:uuid: spellings -- so this is wider than anything
+    the API hands out. The path parameters spelled `uuid` are not among
+    these: the compiler leaves a path parameter to werkzeug, so a route
+    taking a uuid in its path checks it in the handler instead
+    (`valid_uuid4()`), which is why the claim and hold routes do.
 
-    Three of the five go straight into a from_db() whose miss is a 404,
+    hold falls in the same category as three of the other five -- it
+    feeds a lookup whose miss is a 404 -- so for a string which could
+    never have named a booking this converts that 404 into a 400. It is
+    the one where the breadth is load-bearing rather than incidental,
+    because the value reaches a comparison against a stored uuid:
+    active_claim_hold() therefore parses it rather than comparing
+    spellings, which is what it did when this format first accepted an
+    uppercase reference for a booking the server had answered with in
+    lowercase (review round two, item 1). A format that normalised
+    would have hidden that; this layer deliberately does not (D14).
+
+    Three of the six go straight into a from_db() whose miss is a 404,
     so for those this converts a 404 into a 400 for a string which
     could never have named an object. LabelEndpoint.post is the one
     which checks nothing at all: it hands blob_uuid to

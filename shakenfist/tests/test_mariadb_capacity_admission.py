@@ -43,6 +43,7 @@ NODE1 = UUID('11111111-1111-1111-1111-111111111111')
 NODE2 = UUID('22222222-2222-2222-2222-222222222222')
 INST1 = UUID('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
 CLAIM1 = UUID('cccccccc-cccc-cccc-cccc-cccccccccccc')
+HOLD1 = UUID('dddddddd-dddd-dddd-dddd-dddddddddddd')
 
 PLACEMENT_JSON = '{"node": "11111111-1111-1111-1111-111111111111", ' \
                  '"placement_attempts": 1}'
@@ -113,11 +114,14 @@ class _PlacementRouter:
 
     def __init__(self, claim=None, node_row=_capacity_row(),
                  cluster_row=_cluster_row(), rowcounts=None,
-                 reference_nodes=None):
+                 reference_nodes=None, holds=None):
         self.claim = claim
         self.node_row = node_row
         self.cluster_row = cluster_row
         self.reference_nodes = reference_nodes or []
+        # The hold rows the probe read: what this instance has already
+        # consumed, which only a release and a move look for.
+        self.holds = holds or []
         self.context = 'autocommit'
         self.transactional = []
         self.autocommit = []
@@ -131,6 +135,17 @@ class _PlacementRouter:
             'namespace_clamp': 1,
             'attributes': 1,
             'references': 1,
+            # The guarded take of a hold a consuming create is drawing
+            # on. Zero is the lost race: another create got there first,
+            # or the row moved, shrank or went.
+            'hold_take': 1,
+            # The two statements that end a consumption: a release
+            # returning the hold to unconsumed, and a move carrying it
+            # to the node its instance is arriving on. Zero means the
+            # booking ended under us between the probe and the
+            # transaction, which credits no counter.
+            'hold_clear': 1,
+            'hold_carry': 1,
         }
         self.rowcounts.update(rowcounts or {})
         self.executed = []
@@ -158,6 +173,8 @@ class _PlacementRouter:
             self.autocommit.append(text)
 
         if text.startswith('SELECT'):
+            if 'FROM namespace_claim_holds' in text:
+                return self._result(rows=self.holds)
             if 'FROM namespace_claims' in text:
                 return self._result(
                     rows=[self.claim] if self.claim else [])
@@ -199,11 +216,30 @@ class _PlacementRouter:
                          else 'namespace_decrement'))
             return self._result(rowcount=self.rowcounts[key])
         if 'UPDATE scheduler_node_capacity' in text:
-            if 'greatest' in text.lower():
-                return self._result(rowcount=self.rowcounts['node_clamp'])
+            # expected_demand is tested before GREATEST, and the order
+            # is load bearing: only the drawdown charges demand, and a
+            # consuming create's drawdown now also carries GREATEST on
+            # its held_* decrement. Asking about GREATEST first would
+            # route that statement to the release path's clamp.
             if 'expected_demand=' in text:
                 return self._result(rowcount=self.rowcounts['node_claim'])
+            if 'greatest' in text.lower():
+                return self._result(rowcount=self.rowcounts['node_clamp'])
             return self._result(rowcount=self.rowcounts['node_decrement'])
+        if 'UPDATE namespace_claim_holds' in text:
+            # Three writers compile against this table and the SET
+            # clause is what tells them apart: a take names the
+            # consuming instance, a release nulls it, and a move's carry
+            # writes the node instead. The WHERE renders its
+            # comparisons with spaces, so a SET-clause test cannot
+            # match one of those by accident.
+            if 'instance_uuid=NULL' in text:
+                key = 'hold_clear'
+            elif 'node_uuid=%s' in text:
+                key = 'hold_carry'
+            else:
+                key = 'hold_take'
+            return self._result(rowcount=self.rowcounts[key])
         if 'UPDATE instance_attributes' in text:
             return self._result(rowcount=self.rowcounts['attributes'])
         if 'object_references' in text:
@@ -212,6 +248,11 @@ class _PlacementRouter:
 
     def statements(self, prefix):
         return [text for text, _ in self.executed if text.startswith(prefix)]
+
+    def of(self, prefix):
+        """Every executed statement object whose text starts with prefix."""
+        return [stmt for text, stmt in self.executed
+                if text.startswith(prefix)]
 
 
 class _PlacementMixin:
@@ -542,11 +583,13 @@ class AdmitGuardTestCase(_PlacementMixin, base.ShakenFistTestCase):
                 f'<= scheduler_node_capacity.limit_{dimension}', where)
 
     def test_the_guard_charges_booked_room_and_moves_none_of_it(self):
-        # An admission records an instance arriving, which charges the
-        # used counters. Nothing in it consumes a hold -- a create that
-        # does is a different statement which does not exist yet -- so a
+        # An unheld admission records an instance arriving, which
+        # charges the used counters, and draws on nobody's booking. A
         # held counter which moved here would hand the same room out
         # twice, once to this instance and once to whoever booked it.
+        # The one statement that does move a held counter is the
+        # consuming create's, which names the hold it is drawing on;
+        # AdmitConsumingHoldTestCase covers it.
         router = _PlacementRouter()
         self._run(router)
         sets = self._node_update(router).split('SET', 1)[1].split(
@@ -724,6 +767,407 @@ class AdmitGuardTestCase(_PlacementMixin, base.ShakenFistTestCase):
         self.assertEqual(10240, result['node_used_memory_mb'])
         self.assertEqual(53, result['node_used_disk_gb'])
         self.assertEqual(18.5, result['node_expected_demand'])
+
+
+# The guard an unheld create's admission compiles to, pinned as a
+# literal rather than described by assertions about its parts.
+#
+# Every instance create in the cluster goes through this statement, and
+# consumption added a second rendering of it beside this one. A pinned
+# literal is the only assertion that notices a refactor which moved a
+# term, reordered the SET or made the consuming form leak into the
+# ordinary path: the per-part assertions above all pass for a statement
+# that has quietly grown a held_* decrement or lost its request term.
+# If this fails, the question is not "fix the string" but "which path
+# changed, and was it the unheld one".
+UNHELD_NODE_GUARD = (
+    'UPDATE scheduler_node_capacity SET '
+    'used_cpus=(scheduler_node_capacity.used_cpus + %s), '
+    'used_memory_mb=(scheduler_node_capacity.used_memory_mb + %s), '
+    'used_disk_gb=(scheduler_node_capacity.used_disk_gb + %s), '
+    'expected_demand=(scheduler_node_capacity.expected_demand + %s), '
+    'updated_at=now() '
+    'WHERE scheduler_node_capacity.node_uuid = %s '
+    'AND scheduler_node_capacity.used_cpus + '
+    'scheduler_node_capacity.held_cpus + %s '
+    '<= scheduler_node_capacity.limit_cpus '
+    'AND scheduler_node_capacity.used_memory_mb + '
+    'scheduler_node_capacity.held_memory_mb + %s '
+    '<= scheduler_node_capacity.limit_memory_mb '
+    'AND scheduler_node_capacity.used_disk_gb + '
+    'scheduler_node_capacity.held_disk_gb + %s '
+    '<= scheduler_node_capacity.limit_disk_gb '
+    'AND ((SELECT node_metrics.cpu_schedulable FROM node_metrics '
+    'WHERE node_metrics.node_uuid = %s) IS NULL '
+    'OR coalesce((SELECT node_metrics.cpu_load_1 FROM node_metrics '
+    'WHERE node_metrics.node_uuid = %s), %s) + '
+    'scheduler_node_capacity.expected_demand '
+    '<= %s * (SELECT node_metrics.cpu_schedulable FROM node_metrics '
+    'WHERE node_metrics.node_uuid = %s))')
+
+
+class AdmitConsumingHoldTestCase(_PlacementMixin, base.ShakenFistTestCase):
+    """A create drawing on a shape its namespace's claim already booked.
+
+    Three statement-level facts, which is all a mocked connection can
+    say: the node guard stops charging the request it is no longer
+    paying for, the SET moves that request from held_* to used_*, and
+    the hold row is taken by a guarded UPDATE that runs last. That the
+    arithmetic actually balances, that the guards bind, and that two
+    creates cannot take one hold are
+    test_mariadb_capacity_holds_live.py's.
+    """
+
+    def _call(self, **kwargs):
+        args = {
+            'instance_uuid': str(INST1), 'namespace': 'ci-1',
+            'node_uuid': str(NODE1), 'old_node_uuid': '', 'cpus': 4,
+            'memory_mb': 4096, 'disk_gb': 20, 'demand_add': 10.0,
+            'target_load': 0.75, 'enforce': True,
+            'placement_json': PLACEMENT_JSON, 'hold_uuid': str(HOLD1),
+        }
+        args.update(kwargs)
+        return mariadb._direct_admit_instance_placement(**args)
+
+    def _router(self, **kwargs):
+        kwargs.setdefault('claim', _claim_row())
+        return _PlacementRouter(**kwargs)
+
+    def _node_update(self, router):
+        return [text for text in router.statements('UPDATE')
+                if 'UPDATE scheduler_node_capacity' in text][0]
+
+    def _take(self, router):
+        return [text for text in router.statements('UPDATE')
+                if 'UPDATE namespace_claim_holds' in text][0]
+
+    def test_an_unheld_creates_guard_is_what_it_has_always_been(self):
+        # The path every create in the cluster takes, asserted as a
+        # whole statement. See UNHELD_NODE_GUARD above for why this is
+        # a pinned literal and not a set of assertions about its parts.
+        router = _PlacementRouter(claim=_claim_row())
+        self._run(router, hold_uuid='')
+        self.assertEqual(
+            UNHELD_NODE_GUARD, ' '.join(self._node_update(router).split()))
+
+    def test_an_unheld_create_touches_no_hold_row(self):
+        # The read is the create path's, and this tier is handed a hold
+        # or it is not. A statement against the holds table on a create
+        # that named none would be taking somebody's booking by
+        # accident.
+        router = _PlacementRouter(claim=_claim_row())
+        self._run(router, hold_uuid='')
+        self.assertEqual([], [text for text, _ in router.executed
+                              if 'namespace_claim_holds' in text])
+
+    def test_the_consuming_guard_drops_the_requests_own_term(self):
+        # The whole promise of a hold: the room is already booked on
+        # this node, so charging it again here would let an allocation
+        # dimension refuse a create on the one node its holder reserved
+        # for it. The clause still asserts the node's existing
+        # commitments fit, so an overbooked row cannot be drawn on.
+        router = self._router()
+        self._run(router)
+        where = ' '.join(
+            self._node_update(router).split('WHERE', 1)[1].split())
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(
+                f'scheduler_node_capacity.used_{dimension} + '
+                f'scheduler_node_capacity.held_{dimension} '
+                f'<= scheduler_node_capacity.limit_{dimension}', where)
+            self.assertNotIn(
+                f'scheduler_node_capacity.held_{dimension} + %s', where)
+
+    def test_the_consuming_set_moves_the_request_between_the_counters(self):
+        # used_* += request and held_* -= request in the one statement,
+        # which is what leaves used_* + held_* where it was. The
+        # decrement is floored for the reason every other decrement of
+        # these counters is: the reconciler recomputes held_* from the
+        # hold rows on a cycle, and a counter it has not yet corrected
+        # must not be driven negative from here.
+        router = self._router()
+        self._run(router)
+        sets = ' '.join(self._node_update(router).split(
+            'SET', 1)[1].split('WHERE', 1)[0].split())
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(
+                f'used_{dimension}=(scheduler_node_capacity.'
+                f'used_{dimension} + %s)', sets)
+            self.assertIn(
+                f'held_{dimension}=greatest(%s, scheduler_node_capacity.'
+                f'held_{dimension} - %s)', sets)
+
+    def test_the_amounts_moved_are_the_requests_and_not_the_holds(self):
+        # The hold may be larger than the create -- best fit does not
+        # promise an exact match -- and moving the hold's size would
+        # drop used_* + held_* by the difference on every consumption.
+        # Nothing in this statement reads the hold row, which is what
+        # makes that unproducible; the binds are the proof.
+        router = self._router()
+        self._run(router, cpus=4, memory_mb=4096, disk_gb=20)
+        [stmt] = router.of('UPDATE scheduler_node_capacity')
+        _, params = _compiled(stmt)
+        amounts = sorted(v for v in params.values() if isinstance(v, int))
+        # Three zero floors, and each of the three requests twice --
+        # once into used_* and once out of held_*.
+        self.assertEqual([0, 0, 0, 4, 4, 20, 20, 4096, 4096], amounts)
+
+    def test_the_demand_clause_is_untouched_by_a_hold(self):
+        # A hold books room; it promises nothing about load. The shape
+        # was booked when the node was quiet and is consumed whenever
+        # its holder gets round to it, so the feedforward clause has to
+        # ask the same question it asks every other create.
+        router = self._router()
+        self._run(router)
+        update = self._node_update(router)
+        self.assertIn('node_metrics.cpu_load_1', update)
+        self.assertIn('node_metrics.cpu_schedulable', update)
+        self.assertIn('IS NULL', update)
+
+    def test_the_take_names_the_hold_the_claim_the_node_and_the_sizes(self):
+        # Seven terms, and each of them is load bearing. uuid and
+        # claim_uuid together are the ownership test -- the tier that
+        # resolved the reference did so namespace-scoped and this must
+        # not depend on it. instance_uuid IS NULL is what stops two
+        # creates taking one hold. node_uuid pins the booking to the
+        # node being charged. The three sizes are the proof the floored
+        # decrement above relies on.
+        router = self._router()
+        self._run(router)
+        where = ' '.join(self._take(router).split('WHERE', 1)[1].split())
+        self.assertIn('namespace_claim_holds.uuid = %s', where)
+        self.assertIn('namespace_claim_holds.claim_uuid = %s', where)
+        self.assertIn('namespace_claim_holds.instance_uuid IS NULL', where)
+        self.assertIn('namespace_claim_holds.node_uuid = %s', where)
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(
+                f'namespace_claim_holds.{dimension} >= %s', where)
+
+    def test_the_take_records_the_instance_and_stamps_microseconds(self):
+        # NOW(6) and not NOW(): the column is DATETIME(6) and a plain
+        # NOW() into one stores whole seconds, which coarsens the
+        # booking order a shrink acts on without anything looking wrong.
+        router = self._router()
+        self._run(router)
+        sets = self._take(router).split('SET', 1)[1].split('WHERE', 1)[0]
+        self.assertIn('instance_uuid=%s', sets)
+        self.assertIn('updated_at=now(6)', sets)
+        _, params = _compiled(router.of('UPDATE namespace_claim_holds')[0])
+        self.assertIn(INST1, params.values())
+        self.assertIn(HOLD1, params.values())
+        self.assertIn(CLAIM1, params.values())
+        self.assertIn(NODE1, params.values())
+
+    def test_the_take_is_the_last_write_of_the_capacity_family(self):
+        # namespace_claim_holds is last in the canonical table order, so
+        # a consumption takes the capacity row and then the hold row --
+        # the same order a booking takes them in. Taking the hold first
+        # would hold the two locks in the opposite order from a
+        # concurrent booking of the same claim and node, and the two
+        # could deadlock rather than queue. There is no data dependency
+        # pulling the other way: the SET above moves the request, which
+        # this caller already has.
+        router = self._router()
+        self._run(router)
+        order = [text.split(' SET')[0] for text in router.transactional
+                 if text.startswith('UPDATE')]
+        self.assertEqual(
+            ['UPDATE namespace_claims', 'UPDATE scheduler_node_capacity',
+             'UPDATE namespace_claim_holds', 'UPDATE instance_attributes'],
+            order)
+
+    def test_a_move_takes_both_node_rows_before_the_hold(self):
+        # Two node rows in uuid order and then the hold, so the
+        # intra-table discipline and the inter-table one both hold on
+        # the path that touches the most rows.
+        router = self._router(reference_nodes=[NODE2])
+        self._run(router, old_node_uuid=str(NODE2))
+        order = [text.split(' SET')[0] for text in router.transactional
+                 if text.startswith('UPDATE')]
+        self.assertEqual(
+            ['UPDATE scheduler_node_capacity',
+             'UPDATE scheduler_node_capacity',
+             'UPDATE namespace_claim_holds', 'UPDATE instance_attributes'],
+            order)
+
+    def test_a_lost_take_denies_at_its_own_stage_and_not_a_capacity_one(self):
+        # The caller's next move is this same node without a hold --
+        # there may well be ordinary room on it -- rather than the next
+        # candidate, so the two denials cannot wear one name.
+        router = self._router(rowcounts={'hold_take': 0})
+        result = self._run(router)
+
+        self.assertTrue(result['success'])
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertEqual([], result['dimensions'])
+
+    def test_a_lost_take_rolls_the_node_charge_back_with_it(self):
+        # Which is why the take can afford to run last: the transaction
+        # has already charged the node and the claim when the take
+        # fails, and aborting undoes both. Nothing is left charged for
+        # an instance that was not placed.
+        router = self._router(rowcounts={'hold_take': 0})
+        self._run(router)
+        # The attribute write is the statement after the take, so its
+        # absence is the abort.
+        self.assertEqual(
+            [], [text for text in router.transactional
+                 if text.startswith('UPDATE instance_attributes')])
+
+    def test_a_namespace_with_no_active_claim_cannot_consume(self):
+        # A hold lives inside a claim. A caller holding a hold uuid
+        # whose claim has lapsed is told the hold is gone, which is what
+        # it is: the expiry sweep has released the row or is about to.
+        router = _PlacementRouter(claim=None)
+        result = self._run(router)
+
+        self.assertFalse(result['admitted'])
+        self.assertEqual('hold', result['failing_stage'])
+        self.assertEqual(
+            [], [text for text, _ in router.executed
+                 if 'namespace_claim_holds' in text])
+
+    def test_a_malformed_hold_uuid_is_an_error_and_not_a_denial(self):
+        router = self._router()
+        result = self._run(router, hold_uuid='not-a-uuid')
+
+        self.assertFalse(result['success'])
+        self.assertIn('malformed uuid', result['error'])
+        self.assertEqual([], router.executed)
+
+
+class ConsumingDenialDetailTestCase(_PlacementMixin,
+                                    base.ShakenFistTestCase):
+    """What a refused consuming create publishes per dimension.
+
+    The published detail is not only diagnostic: the walkers read
+    ``exceeded`` back through ``CapacityAdmissionDenied.demand_only`` to
+    decide whether to re-walk with the demand clause waived. So the
+    detail has to recompute the comparison the guard actually made, and
+    for a consuming create that comparison has no request term. Getting
+    it wrong is silent in the dangerous direction -- a node booked
+    exactly to its limit is the normal state for a held create, so every
+    such create would report three exceeded allocation dimensions, lose
+    the waiver, and be refused on a node its own holder had reserved.
+    """
+
+    def _call(self, **kwargs):
+        args = {
+            'instance_uuid': str(INST1), 'namespace': 'ci-1',
+            'node_uuid': str(NODE1), 'old_node_uuid': '', 'cpus': 4,
+            'memory_mb': 4096, 'disk_gb': 40, 'demand_add': 10.0,
+            'target_load': 0.75, 'enforce': True,
+            'placement_json': PLACEMENT_JSON, 'hold_uuid': str(HOLD1),
+        }
+        args.update(kwargs)
+        return mariadb._direct_admit_instance_placement(**args)
+
+    def _router(self, over=0, rowcounts=None):
+        """A node booked to its limit on all three dimensions.
+
+        ``used + held`` equals ``limit`` exactly, which is what a node
+        whose spare room is entirely booked looks like, and ``over``
+        pushes it past -- the state a ground-truth write can leave
+        behind, where the consuming clause really does refuse.
+        ``expected_demand`` is above the bound the router's metrics row
+        implies (0.75 x 16 schedulable threads, less a measured load of
+        4.0), so the demand clause is what refused.
+        """
+        return _PlacementRouter(
+            claim=_claim_row(),
+            node_row=_capacity_row(
+                limit_cpus=16, used_cpus=12 + over, held_cpus=4,
+                limit_memory_mb=16384, used_memory_mb=12288 + over,
+                held_memory_mb=4096,
+                limit_disk_gb=200, used_disk_gb=160 + over,
+                held_disk_gb=40,
+                expected_demand=8.5),
+            rowcounts=rowcounts or {'node_claim': 0})
+
+    def _by_dimension(self, result):
+        return {d['dimension']: d for d in result['dimensions']}
+
+    def _exceeded(self, result):
+        return {d['dimension'] for d in result['dimensions']
+                if d['exceeded']}
+
+    def test_a_demand_refusal_on_a_fully_booked_node_is_demand_only(self):
+        result = self._run(self._router())
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'demand'}, self._exceeded(result))
+        # The property is what gates the waiver, so assert the property
+        # and not only the dimension list it is derived from.
+        self.assertTrue(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+
+    def test_the_unexceeded_dimensions_still_report_what_was_asked(self):
+        # charged=False changes which comparison is recomputed, not what
+        # is published: an operator reading the event still needs the
+        # request this placement would have added and how much of used
+        # is somebody's booking.
+        details = self._by_dimension(self._run(self._router()))
+
+        for dimension, requested, held in (('cpus', 4.0, 4.0),
+                                           ('memory_mb', 4096.0, 4096.0),
+                                           ('disk_gb', 40.0, 40.0)):
+            detail = details[dimension]
+            self.assertFalse(detail['exceeded'], dimension)
+            self.assertEqual(requested, detail['requested'], dimension)
+            self.assertEqual(held, detail['held'], dimension)
+            # used carries the sum the guard compared, and shortfall is
+            # derived from the same effective value as exceeded, so the
+            # two never disagree about which dimensions are over.
+            self.assertEqual(detail['limit'], detail['used'], dimension)
+            self.assertEqual(0.0, detail['shortfall'], dimension)
+
+    def test_an_unheld_create_on_the_same_row_is_not_demand_only(self):
+        # The regression guard for the other direction. This row has no
+        # room for an unheld create, so its allocation dimensions must
+        # still report exceeded and the waiver must stay shut -- the fix
+        # must not make every node denial look demand-only.
+        result = self._run(self._router(), hold_uuid='')
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb', 'demand'},
+                         self._exceeded(result))
+        self.assertFalse(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+
+    def test_an_overbooked_row_still_names_its_allocation_dimensions(self):
+        # charged=False must not hide a refusal the consuming clause
+        # really made. A ground-truth write admits past the guard, so
+        # used + held can sit above limit; a consuming create is then
+        # refused on the allocation clause, and the denial has to say so
+        # rather than claim a waivable demand refusal.
+        result = self._run(self._router(over=1))
+
+        self.assertEqual('node', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb', 'demand'},
+                         self._exceeded(result))
+        self.assertFalse(exceptions.CapacityAdmissionDenied(
+            result['failing_stage'], result['dimensions']).demand_only)
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            detail = self._by_dimension(result)[dimension]
+            self.assertEqual(1.0, detail['shortfall'], dimension)
+
+    def test_a_claim_denial_is_unaffected_by_the_hold(self):
+        # A hold sits inside the claim's own limits, so the claim side
+        # is blind to it and its detail still charges the request. The
+        # claim here holds nothing yet, so these dimensions are over
+        # only *because* the request is charged -- which is what makes
+        # this the discriminating case rather than an incidental one.
+        router = self._router(rowcounts={'claim_update': 0,
+                                         'node_claim': 0})
+        result = self._run(router, cpus=20, memory_mb=20000, disk_gb=140)
+
+        self.assertEqual('claim', result['failing_stage'])
+        self.assertEqual({'cpus', 'memory_mb', 'disk_gb'},
+                         self._exceeded(result))
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(0.0, self._by_dimension(result)[dimension][
+                'used'], dimension)
 
 
 class AdmitDenialTestCase(_PlacementMixin, base.ShakenFistTestCase):
@@ -1898,10 +2342,12 @@ class DimensionDetailTestCase(base.ShakenFistTestCase):
         self.assertTrue(detail['exceeded'])
 
     def test_an_uncharged_dimension_reports_state_not_state_plus_request(self):
-        # The demand dimension is the one caller: its clause tests the node's existing state alone, so the detail
-        # has to as well or it names refusals the guard did not make.
-        # requested is still reported, because an operator wants to
-        # know what the placement would have added.
+        # Two clauses test the row's existing state alone and add no
+        # request: the demand clause, and a consuming create's three
+        # allocation clauses. The detail has to do the same or it names
+        # refusals the guard did not make. requested is still reported,
+        # because an operator wants to know what the placement would
+        # have added.
         for used, requested, limit, charged, expected in (
                 (11.0, 10.0, 12.0, True, True),
                 (11.0, 10.0, 12.0, False, False),
@@ -2016,9 +2462,15 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'clamped': True,
         # A move whose old-node decrement clamped: the detail behind the
         # boolean, which is what the caller's audit event records
-        # (issue 4050).
+        # (issue 4050). Both of that node's ledgers clamped here -- the
+        # placement's own used_* charge and the held_* residue of the
+        # booking it carried off -- which is the one reply shape where
+        # the same node appears twice, so the two labels travel through
+        # the proto and come back distinguishable.
         'clamps': [{'counter': str(NODE2), 'shortfall_cpus': 2,
-                    'shortfall_memory_mb': 0, 'shortfall_disk_gb': 7}],
+                    'shortfall_memory_mb': 0, 'shortfall_disk_gb': 7},
+                   {'counter': '%s:held' % NODE2, 'shortfall_cpus': 6,
+                    'shortfall_memory_mb': 6144, 'shortfall_disk_gb': 60}],
         'failing_stage': '', 'dimensions': [],
         'node_used_cpus': 10, 'node_used_memory_mb': 10240,
         'node_used_disk_gb': 53, 'node_expected_demand': 18.5,
@@ -2028,6 +2480,22 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'claim_uuid': '',
         # Guarded, so there is no fail-open to give a reason for.
         'unguarded_reason': '',
+        # The same move carrying a booking it had consumed on the node
+        # it left: the row comes back naming the node it now stands on,
+        # and still naming the instance consuming it, because a move
+        # does not end a consumption.
+        'carried_holds': [
+            {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+             'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+             'disk_gb': 80, 'node_uuid': str(NODE1),
+             'displaced_from': '',
+             'instance_uuid': str(INST1), 'created_at': 1799000000.5,
+             'updated_at': 1799000001.25},
+        ],
+        # This move consumed nothing on the node it arrived on, so it
+        # carried its booking instead of returning it. CONSUMING_MOVE
+        # below is the other way round.
+        'unconsumed_holds': [],
     }
     DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2054,6 +2522,9 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # to name. See CLAIM_DENIED for the stage that does name one.
         'claim_uuid': '',
         'unguarded_reason': '',
+        # A create, so there is no booking to carry or return.
+        'carried_holds': [],
+        'unconsumed_holds': [],
     }
     CLAIM_DENIED = {
         'success': True, 'error': '', 'admitted': False, 'unguarded': False,
@@ -2070,6 +2541,9 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         'claim_over_limit': False, 'claim_dimensions': [],
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
+        # A create, so there is no booking to carry or return.
+        'carried_holds': [],
+        'unconsumed_holds': [],
     }
     OVER_CLAIM = {
         'success': True, 'error': '', 'admitted': True, 'unguarded': False,
@@ -2086,6 +2560,31 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
         # name it after the claim itself has been deleted and recreated.
         'claim_uuid': str(CLAIM1),
         'unguarded_reason': '',
+        # A create, so there is no booking to carry or return.
+        'carried_holds': [],
+        'unconsumed_holds': [],
+    }
+    CONSUMING_MOVE = {
+        'success': True, 'error': '', 'admitted': True, 'unguarded': False,
+        'clamped': False, 'clamps': [], 'failing_stage': '',
+        'dimensions': [],
+        'node_used_cpus': 10, 'node_used_memory_mb': 10240,
+        'node_used_disk_gb': 53, 'node_expected_demand': 18.5,
+        'claim_over_limit': False, 'claim_dimensions': [],
+        'claim_uuid': '',
+        'unguarded_reason': '',
+        # A move which also consumed a booking on the node it arrived
+        # on: exactly one booking may end up consumed, so the one on the
+        # node it left went back to its holder rather than travelling.
+        'carried_holds': [],
+        'unconsumed_holds': [
+            {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+             'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+             'disk_gb': 80, 'node_uuid': str(NODE2),
+             'displaced_from': '',
+             'instance_uuid': '', 'created_at': 1799000000.5,
+             'updated_at': 1799000001.25},
+        ],
     }
 
     def _servicer(self):
@@ -2120,6 +2619,43 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
     def test_admitted_round_trip_preserves_every_field(self):
         unpacked, _ = self._unpack(self._admit_reply(self.ADMITTED))
         self.assertEqual(self.ADMITTED, unpacked)
+
+    def test_a_named_hold_crosses_the_tier_boundary(self):
+        # Both halves of the new request field: the client puts it on
+        # the wire and the servicer hands it to the direct function. A
+        # servicer that dropped it would turn every consuming create
+        # into an ordinary one, charging the room twice until the next
+        # reconcile pass, with nothing failing.
+        request = database_pb2.AdmitInstancePlacementRequest(
+            instance_uuid=str(INST1), namespace='ci-1',
+            node_uuid=str(NODE1), cpus=4, memory_mb=4096, disk_gb=20,
+            demand_add=10.0, target_load=0.75, enforce=True,
+            placement_json=PLACEMENT_JSON, hold_uuid=str(HOLD1))
+        with mock.patch(
+                'shakenfist.mariadb._direct_admit_instance_placement',
+                return_value=self.ADMITTED) as direct:
+            self._servicer().AdmitInstancePlacement(
+                request, mock.MagicMock())
+        self.assertEqual(str(HOLD1), direct.call_args[0][-1])
+
+        stub = mock.MagicMock()
+        with mock.patch('shakenfist.mariadb._get_database_stub',
+                        return_value=stub), \
+                mock.patch('shakenfist.mariadb._grpc_call') as call:
+            call.return_value = database_pb2.AdmitInstancePlacementReply(
+                success=True, admitted=True)
+            mariadb._grpc_admit_instance_placement(
+                str(INST1), 'ci-1', str(NODE1), '', 4, 4096, 20, 10.0,
+                0.75, True, PLACEMENT_JSON, str(HOLD1))
+        self.assertEqual(str(HOLD1), call.call_args[0][1].hold_uuid)
+
+    def test_a_returned_booking_round_trips(self):
+        # The reply field a consuming move reports its returned booking
+        # in, both halves of it: a servicer that dropped it, or a client
+        # that did not unpack it, would leave the caller unable to event
+        # a booking which is on offer again.
+        unpacked, _ = self._unpack(self._admit_reply(self.CONSUMING_MOVE))
+        self.assertEqual(self.CONSUMING_MOVE, unpacked)
 
     def test_denied_round_trip_preserves_the_dimension_detail(self):
         unpacked, _ = self._unpack(self._admit_reply(self.DENIED))
@@ -2239,7 +2775,12 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
                     ],
                     'counters_node_uuid': str(NODE1),
                     'node_used_cpus': 6, 'node_used_memory_mb': 8192,
-                    'node_used_disk_gb': 40, 'node_expected_demand': 1.5}
+                    'node_used_disk_gb': 40, 'node_expected_demand': 1.5,
+                    # The counter that clamped is the cluster's
+                    # unclaimed sums, so this is an unclaimed namespace
+                    # and it can hold no booking at all. The held
+                    # release is its own round trip below.
+                    'unconsumed_holds': []}
         request = database_pb2.ReleaseInstancePlacementRequest(
             instance_uuid=str(INST1), namespace='ci-1', cpus=4,
             memory_mb=4096, disk_gb=20)
@@ -2257,6 +2798,44 @@ class ServicerRoundTripTestCase(base.ShakenFistTestCase):
             unpacked = mariadb._grpc_release_instance_placement(
                 str(INST1), 'ci-1', '', 4, 4096, 20)
         self.assertEqual(released, unpacked)
+
+    def test_a_freed_booking_round_trip_keeps_its_node_and_size(self):
+        # The release of a held instance. The booking is the thing a
+        # caller events, and it is the whole row rather than a uuid
+        # because an event naming only a uuid cannot say what came back
+        # or where. An empty instance_uuid is what says it is available
+        # again, and the node and the three dimensions are unchanged by
+        # the delete -- the row is not released, only unconsumed.
+        freed = {'success': True, 'error': '', 'released': True,
+                 'clamped': False, 'clamps': [],
+                 'counters_node_uuid': str(NODE1),
+                 'node_used_cpus': 6, 'node_used_memory_mb': 8192,
+                 'node_used_disk_gb': 40, 'node_expected_demand': 1.5,
+                 'unconsumed_holds': [
+                     {'uuid': str(HOLD1), 'claim_uuid': str(CLAIM1),
+                      'namespace': 'ci-1', 'cpus': 8, 'memory_mb': 8192,
+                      'disk_gb': 80, 'node_uuid': str(NODE1),
+                      'displaced_from': '',
+                      'instance_uuid': '', 'created_at': 1799000000.5,
+                      'updated_at': 1799000002.75},
+                 ]}
+        request = database_pb2.ReleaseInstancePlacementRequest(
+            instance_uuid=str(INST1), namespace='ci-1', cpus=2,
+            memory_mb=2048, disk_gb=20)
+        with mock.patch(
+                'shakenfist.mariadb._direct_release_instance_placement',
+                return_value=freed):
+            reply = self._servicer().ReleaseInstancePlacement(
+                request, mock.MagicMock())
+
+        stub = mock.MagicMock()
+        with mock.patch('shakenfist.mariadb._get_database_stub',
+                        return_value=stub), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           return_value=reply):
+            unpacked = mariadb._grpc_release_instance_placement(
+                str(INST1), 'ci-1', '', 2, 2048, 20)
+        self.assertEqual(freed, unpacked)
 
     def test_a_reply_without_clamp_detail_reads_as_not_reported(self):
         # Mixed-version window: an sf-database predating the clamps
@@ -2330,7 +2909,7 @@ class PublicRoutingTestCase(base.ShakenFistTestCase):
                 PLACEMENT_JSON)
         mock_grpc.assert_called_once_with(
             str(INST1), 'ci-1', str(NODE1), '', 4, 4096, 20, 10.0, 0.75,
-            True, PLACEMENT_JSON)
+            True, PLACEMENT_JSON, '')
 
     @mock.patch('shakenfist.mariadb._direct_admit_instance_placement')
     @mock.patch('shakenfist.mariadb._use_database_service',
@@ -2345,7 +2924,7 @@ class PublicRoutingTestCase(base.ShakenFistTestCase):
                 PLACEMENT_JSON, old_node_uuid=str(NODE2), enforce=False)
         mock_direct.assert_called_once_with(
             str(INST1), 'ci-1', str(NODE1), str(NODE2), 4, 4096, 20, 10.0,
-            0.75, False, PLACEMENT_JSON)
+            0.75, False, PLACEMENT_JSON, '')
 
     @mock.patch('shakenfist.mariadb._grpc_admit_instance_placement')
     @mock.patch('shakenfist.mariadb._use_database_service',
@@ -2365,7 +2944,25 @@ class PublicRoutingTestCase(base.ShakenFistTestCase):
                 PLACEMENT_JSON, enforce_demand=False)
         mock_grpc.assert_called_once_with(
             str(INST1), 'ci-1', str(NODE1), '', 4, 4096, 20, 10.0, 0.0,
-            True, PLACEMENT_JSON)
+            True, PLACEMENT_JSON, '')
+
+    @mock.patch('shakenfist.mariadb._grpc_admit_instance_placement')
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=True)
+    def test_a_named_hold_reaches_the_grpc_tier(self, _use, mock_grpc):
+        mariadb.admit_instance_placement(
+            str(INST1), 'ci-1', str(NODE1), 4, 4096, 20, PLACEMENT_JSON,
+            hold_uuid=str(HOLD1))
+        self.assertEqual(str(HOLD1), mock_grpc.call_args[0][-1])
+
+    @mock.patch('shakenfist.mariadb._direct_admit_instance_placement')
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=False)
+    def test_a_named_hold_reaches_the_direct_tier(self, _use, mock_direct):
+        mariadb.admit_instance_placement(
+            str(INST1), 'ci-1', str(NODE1), 4, 4096, 20, PLACEMENT_JSON,
+            hold_uuid=str(HOLD1))
+        self.assertEqual(str(HOLD1), mock_direct.call_args[0][-1])
 
     @mock.patch('shakenfist.mariadb._grpc_release_instance_placement')
     @mock.patch('shakenfist.mariadb._use_database_service',
@@ -2702,8 +3299,10 @@ class HoldRpcTestCase(base.ShakenFistTestCase):
         message = database_main.DatabaseService._hold_message({
             'uuid': 'h', 'claim_uuid': 'c', 'namespace': 'ns', 'cpus': 1,
             'memory_mb': 2, 'disk_gb': 3, 'node_uuid': None,
+            'displaced_from': None,
             'instance_uuid': None, 'created_at': 1.0, 'updated_at': 2.0})
         self.assertEqual('', message.node_uuid)
+        self.assertEqual('', message.displaced_from)
         self.assertEqual('', message.instance_uuid)
 
 

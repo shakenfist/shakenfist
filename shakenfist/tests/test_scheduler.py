@@ -1585,6 +1585,143 @@ class CapacityCounterTestCase(SchedulerTestCase):
         self.assertEqual(40, node2['disk_held_gb'])
         self.assertEqual(2000 - 20, node2['disk_available'])
 
+    def _displace(self, node, cpus=4, memory_mb=4096, disk_gb=40):
+        """Book a shape and then take its node away, as a pass would.
+
+        A displacement is the reconcile pass clearing a booking's node
+        when the node it was on lost its capacity row and no surviving
+        node had room. Reached here by booking and then clearing the
+        column, because the summary's job is to publish the state the
+        rows are left in, whatever produced it.
+        """
+        self.mock_mariadb.set_namespace_claim(
+            'banana', limit_cpus=64, limit_memory_mb=65536,
+            limit_disk_gb=2000)
+        claim = self.mock_mariadb._claim_for_namespace('banana')
+        result = mariadb.book_claim_holds(
+            claim['uuid'],
+            [{'node_uuid': str(node), 'cpus': cpus, 'memory_mb': memory_mb,
+              'disk_gb': disk_gb}])
+        self.assertTrue(result['booked'], result)
+        hold_uuid = result['holds'][0]['uuid']
+        row = self.mock_mariadb.namespace_claim_holds[hold_uuid]
+        row['displaced_from'] = row['node_uuid']
+        row['node_uuid'] = ''
+        return claim['uuid'], hold_uuid
+
+    def test_summarize_resources_publishes_an_empty_displaced_list(self):
+        # The field is always there, so a reader does not have to tell
+        # "nothing is displaced" from "this cluster does not report it".
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=100000)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual({'count': 0, 'holds': [], 'degraded': False},
+                         resources['displaced_holds'])
+
+    def test_summarize_resources_publishes_a_displaced_hold(self):
+        # Cluster level and not under a node: a displaced booking is on
+        # no node, so there is no node to report it under. The entry is
+        # the shape the reconcile pass reports a displacement in, with
+        # node empty because the booking is on none and left_node
+        # naming the node whose departure cost the holder its slot.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        node2 = self._node_uuid('node2')
+        self.mock_mariadb.set_node_capacity(
+            node2, limit_cpus=16, limit_memory_mb=100000, limit_disk_gb=500)
+        claim_uuid, hold_uuid = self._displace(node2)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual(1, resources['displaced_holds']['count'])
+        self.assertEqual([{
+            'hold': hold_uuid, 'claim': claim_uuid, 'namespace': 'banana',
+            'cpus': 4, 'memory_mb': 4096, 'disk_gb': 40,
+            'left_node': node2, 'node': '',
+        }], resources['displaced_holds']['holds'])
+        # Nothing names it per node, including the node it was booked
+        # on before it was displaced.
+        self.assertNotIn(
+            'displaced_holds', resources['per_node'][node2])
+
+    def test_summarize_resources_reports_a_failed_displaced_read(self):
+        # A summary that 500s tells an operator less than one which
+        # says which of its parts it could not fetch -- and without the
+        # flag a count of zero would mean either "nothing is displaced"
+        # or "nobody knows".
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        with mock.patch('shakenfist.mariadb.get_displaced_claim_holds',
+                        side_effect=exceptions.DatabaseUnavailable('nope')):
+            resources = scheduler.Scheduler().summarize_resources()
+
+        self.assertEqual({'count': 0, 'holds': [], 'degraded': True},
+                         resources['displaced_holds'])
+
+    def test_summarize_resources_names_an_overbooked_node(self):
+        # used + held above a limit, which a ground-truth write can do
+        # because it is admitted without the guards. Recorded here and
+        # nowhere corrected.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=30000,
+            limit_disk_gb=500, used_cpus=10, used_memory_mb=20000,
+            used_disk_gb=100, held_cpus=12)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual(
+            [{'node_uuid': self._node_uuid('node2'), 'dimensions': ['cpus']}],
+            resources['overbooked_nodes'])
+
+    def test_summarize_resources_names_every_overbooked_dimension(self):
+        # One entry per node however many dimensions are over, which is
+        # also how the reconcile pass events it.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=30000,
+            limit_disk_gb=500, used_cpus=10, used_memory_mb=20000,
+            used_disk_gb=100, held_cpus=12, held_memory_mb=20000,
+            held_disk_gb=500)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual(
+            [{'node_uuid': self._node_uuid('node2'),
+              'dimensions': ['cpus', 'memory_mb', 'disk_gb']}],
+            resources['overbooked_nodes'])
+
+    def test_summarize_resources_does_not_call_a_node_at_its_limit_overbooked(self):
+        # The boundary. The guard admits used + held + request <=
+        # limit, so a node with nothing free refuses the next create
+        # without anything having been committed twice: 10 + 6 is
+        # exactly 16, and 20000 + 10000 exactly 30000.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=30000,
+            limit_disk_gb=500, used_cpus=10, used_memory_mb=20000,
+            used_disk_gb=100, held_cpus=6, held_memory_mb=10000,
+            held_disk_gb=400)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual([], resources['overbooked_nodes'])
+
+    def test_summarize_resources_totals_do_not_go_negative(self):
+        # An overbooked node's own headroom is honest about being
+        # negative, but it must not eat into the room other nodes
+        # provide, so the cluster totals stay at or above zero.
+        self.mock_mariadb.set_node_metrics_same(self._baseline())
+        self.mock_mariadb.set_node_capacity(
+            self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=30000,
+            used_cpus=10, used_memory_mb=20000, held_cpus=12,
+            held_memory_mb=20000)
+        for node in ('node3', 'node4'):
+            self.mock_mariadb.set_node_capacity(
+                self._node_uuid(node), limit_cpus=1, limit_memory_mb=1,
+                used_cpus=2, used_memory_mb=2)
+
+        resources = scheduler.Scheduler().summarize_resources()
+        self.assertEqual(3, len(resources['overbooked_nodes']))
+        self.assertLessEqual(0, resources['total']['cpu_available'])
+        self.assertLessEqual(0, resources['total']['ram_available'])
+
     def test_summarize_resources_cluster_totals_floor_held_overshoot(self):
         # A node whose holds exceed its headroom reports negative
         # per-node figures, which must not eat into the totals other

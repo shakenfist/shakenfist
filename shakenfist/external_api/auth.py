@@ -2148,8 +2148,20 @@ claim_example = """{
 # * 'not_found' is 404, and is only reachable as a race: the claim
 #   resolved through arg_is_claim_ref and was deleted before the
 #   mutation reached it.
+# * 'claim_capacity' and 'node_capacity' are the two refusals a shape
+#   hold booking adds, and both are 507 for the reason 'capacity' is:
+#   the booking is a promise of room, the guard found the room is not
+#   there, and nothing about the request can be corrected to make it
+#   appear. They are told apart rather than merged because the room is
+#   missing in two different places and an operator acts on each
+#   differently -- the claim's own limits are too small for what it has
+#   already booked plus this, or the claim has the room but no node has
+#   the space left to book it on. The per-dimension detail says which
+#   dimension bound in either case.
 CLAIM_REFUSAL_STATUS = {
     'capacity': 507,
+    'claim_capacity': 507,
+    'node_capacity': 507,
     'no_cluster_capacity': 503,
     'conflict': 503,
     'exists': 409,
@@ -2160,6 +2172,10 @@ CLAIM_REFUSAL_STATUS = {
 
 CLAIM_REFUSAL_MESSAGE = {
     'capacity': 'the cluster does not have the capacity to promise this claim',
+    'claim_capacity': (
+        'this claim does not have the room to book these shapes'),
+    'node_capacity': (
+        'no node has the room left to book one of these shapes'),
     'no_cluster_capacity': (
         'the cluster capacity accounting is not available yet, please retry'),
     'conflict': (
@@ -2572,6 +2588,384 @@ class AuthNamespaceClaimEventsEndpoint(api_base.Resource):
         # read through AuthNamespaceEventsEndpoint.
         return api_base.object_events_response(
             'namespace_claim', claim_from_db.uuid, limit, event_type)
+
+
+# Shape holds, a sub-resource of a claim.
+#
+# A claim is aggregate room: so many vCPUs, so much memory and so much
+# disk, somewhere in the cluster. A hold is a slot for one shape on one
+# named node, booked inside that room, so that a later create of that
+# shape has somewhere to go which no other placement can take first.
+# The two are different promises and the second is not expressible as a
+# field on the first.
+#
+# Holds hang off the claim rather than riding on claim create and
+# update because a booking is its own guarded transaction below this
+# layer: the holds table is written last in the canonical write order,
+# and the booking carries an invariant of its own. A claim create which
+# also booked shapes would therefore either leave a claim with no holds
+# when the second transaction failed, or have to fold the booking into
+# the claim's transaction, which the write order deliberately does not
+# allow. Nothing about a hold's *lifetime* changes by hanging it off
+# the claim: a hold still ends when its claim does.
+#
+# Admin-scoped and namespace-owned for the reason the claim verbs are,
+# and carrying the same decorator stack: room booked for one namespace
+# on a particular node is room refused to every other one, so booking
+# is a cluster administration operation even though the resource hangs
+# off a namespace.
+
+# ``displaced_from`` is published here and not only on the admin
+# resources summary because the two reads answer different questions,
+# not because they have different audiences: both are admin-only, as
+# the paragraph above says, so there is no holder who can read one and
+# not the other. The summary is cluster-wide and is what an operator
+# triaging a node departure reads -- how much was displaced, and from
+# where. This listing is one claim's, and re-booking is decided one
+# claim at a time: the server never re-books a displaced hold, so
+# whoever acts on it has to know which node owed the room before they
+# can judge where to ask for it again. It is empty on a booking which
+# is on a node.
+hold_example = """{
+    "uuid": "9c4b6e51-7a3e-4a52-9b2a-2d1f4c7e8a90",
+    "claim_uuid": "0b2b4f76-0a1b-4d0f-8b3f-6f1a2c4d5e6f",
+    "namespace": "ci",
+    "cpus": 4,
+    "memory_mb": 8192,
+    "disk_gb": 50,
+    "node_uuid": "3f6b1c22-5d44-4a9e-8c1b-7e2a9f0d4b61",
+    "displaced_from": "",
+    "instance_uuid": "",
+    "created_at": 1755213600.0,
+    "updated_at": 1755213600.0
+}
+"""
+
+
+def _hold_shape_disk_gb(label, shape):
+    """How much disk one booked shape asks for, in gigabytes.
+
+    The two denominations an instance create takes: ``disk``, already
+    summed, or ``disk_spec``, the list a create body carries. Both at
+    once is refused rather than reconciled, because either choice
+    silently discards half of what the caller asked for.
+
+    The list form is summed by ``mariadb.disk_spec_virtual_gb()``,
+    which is the one implementation of "how large is this disk claim",
+    and the same helper ``PlacementShape.from_instance()`` delegates
+    to. Its docstring is the reason: a second sum written here would be
+    a second chance to disagree about how large a request is, and a
+    hold booked for one size while the create that consumes it is
+    measured as another is a booking which cannot be drawn down.
+
+    It is summed strictly, as that factory sums it and for the same
+    reason: a booking is a request rather than a stored row, so a size
+    nothing can read fails here instead of being counted as a claim of
+    zero gigabytes and booking the wrong amount of room.
+
+    Both denominations end at the same bound, because the handler must
+    not rest on the published schema: validation is check-only, and
+    ``warn`` and ``off`` are the operator's rollback. A negative sum
+    handed past here is placed, then refused deep in the object layer
+    by an exception this handler does not catch, which answers a
+    caller's mistake with a 500.
+    """
+    disk = shape.get('disk')
+    disk_spec = shape.get('disk_spec')
+
+    if disk is not None and disk_spec is not None:
+        return None, sf_api.error(
+            400, '%s: disk and disk_spec are alternatives, not both' % label)
+
+    if disk_spec is not None:
+        if not isinstance(disk_spec, list):
+            return None, sf_api.error(
+                400, '%s: disk_spec is not a list of disks' % label)
+        try:
+            total = mariadb.disk_spec_virtual_gb(disk_spec, strict=True)
+        except ValueError as e:
+            return None, sf_api.error(
+                400, '%s: disk_spec cannot be sized: %s' % (label, e),
+                suppress_traceback=True)
+        return _claim_limit('%s: disk_spec' % label, total)
+
+    if disk is None:
+        # A shape which asks for no disk is a legitimate booking, and
+        # the ledger charges a disk of zero without complaint.
+        return 0, None
+    return _claim_limit('%s: disk' % label, disk)
+
+
+def _hold_shapes(shapes):
+    """The request body as the shapes a claim books, or an error response.
+
+    Returns (shapes, error), exactly one of which is None. Each shape
+    comes back in the vocabulary the object layer books in -- ``cpus``,
+    ``memory_mb`` and ``disk_gb`` -- whichever of the two disk
+    denominations the caller sent.
+
+    ``count`` is expanded here into that many identical shapes, because
+    a hold is one slot for one shape: three of a shape is three holds,
+    each booked on the node the scheduler would have placed it on with
+    the ones before it already sitting on theirs. The expanded total
+    carries the same bound a placement query does, because a short body
+    can otherwise ask for a very long walk.
+
+    An empty list is refused here rather than passed down, where it
+    raises rather than booking nothing: a list which went missing on the
+    way here is a caller defect and must be answered as one.
+
+    ``affinity`` is refused. The shape vocabulary is shared with the
+    placement query, which does evaluate one, but a booking has nowhere
+    to keep it: the hold records a node and three figures, and the
+    affinity a create is actually filtered against is the create's own,
+    evaluated when the hold is consumed. Accepting a document which
+    then bound nothing would promise a placement rule the booking
+    cannot keep.
+    """
+    # Type before falsiness, so a body sending 0 or "" for shapes is
+    # told what is wrong with it rather than that it supplied nothing.
+    # None is the one falsy value which really does mean "not
+    # supplied", and it is the handler's own default.
+    if shapes is None:
+        return None, sf_api.error(400, 'no shapes specified')
+    if not isinstance(shapes, list):
+        return None, sf_api.error(400, 'shapes is not a list of shapes')
+    if not shapes:
+        return None, sf_api.error(400, 'no shapes specified')
+
+    booked = []
+    total = 0
+    for index, shape in enumerate(shapes):
+        label = 'shape %d' % index
+        if not isinstance(shape, dict):
+            return None, sf_api.error(400, '%s is not an object' % label)
+
+        # The published vocabulary, read off the schema rather than
+        # retyped, so a key added to one is refused or accepted by the
+        # other without anybody remembering to look here.
+        unknown = set(shape) - set(api_base.SHAPESPEC_SCHEMA['properties'])
+        if unknown:
+            return None, sf_api.error(
+                400, '%s has unknown keys %s'
+                % (label, ', '.join(sorted(unknown))))
+
+        if shape.get('affinity') is not None:
+            return None, sf_api.error(
+                400, '%s: a hold is booked on a node rather than against '
+                'an affinity rule, so affinity cannot be booked. The '
+                'affinity a create is filtered against is its own, '
+                'evaluated when it consumes the hold.' % label)
+
+        for name in api_base.SHAPESPEC_SCHEMA['required']:
+            # A null and an omission are one fact from here: the shape
+            # did not say how large it is.
+            if shape.get(name) is None:
+                return None, sf_api.error(
+                    400, '%s: no %s specified' % (label, name))
+
+        cpus, err = _claim_limit('%s: cpus' % label, shape['cpus'])
+        if err:
+            return None, err
+        memory_mb, err = _claim_limit('%s: memory' % label, shape['memory'])
+        if err:
+            return None, err
+        disk_gb, err = _hold_shape_disk_gb(label, shape)
+        if err:
+            return None, err
+
+        count = shape.get('count')
+        if count is None:
+            count = 1
+        else:
+            count, err = _claim_limit('%s: count' % label, count)
+            if err:
+                return None, err
+            if count < 1:
+                return None, sf_api.error(
+                    400, '%s: count must be at least 1' % label)
+
+        total += count
+        if total > api_base.MAX_PLACEMENT_SHAPES:
+            return None, sf_api.error(
+                400, 'a booking may ask for at most %d holds, counting '
+                'each shape\'s count' % api_base.MAX_PLACEMENT_SHAPES)
+
+        # A fresh dict per hold rather than one repeated reference: a
+        # hold is its own row, and nothing downstream should be able to
+        # change all of them by writing to one.
+        booked.extend({'cpus': cpus, 'memory_mb': memory_mb,
+                       'disk_gb': disk_gb} for _ in range(count))
+
+    return booked, None
+
+
+def _hold_placement_refusal(error):
+    """A booking the cluster could not place, as a response.
+
+    All or nothing: nothing was booked, and the refusal carries the
+    pipeline stage which emptied a shape's candidate list plus that
+    shape's index in the expanded request. Both travel, because a stage
+    on its own says that something did not fit and not what, which a
+    caller booking several shapes cannot act on.
+
+    Published through ``capacity_error()``, which is what every other
+    507 raised by the scheduling pipeline goes through, so whether this
+    refusal is worth retrying is decided from the stage in the one place
+    that decision lives rather than here. A missing or empty stage falls
+    back to 'unknown' for the reason the create path's does: a 507 which
+    fails to be produced is worse than one with a vague stage.
+    """
+    message = str(error)
+    shape = getattr(error, 'shape', None)
+    if shape is not None:
+        message = '%s (shape %s)' % (message, shape)
+    return api_base.capacity_error(
+        message, getattr(error, 'stage', '') or 'unknown')
+
+
+class AuthNamespaceClaimHoldsEndpoint(api_base.Resource):
+    @swag_from(api_base.swagger_helper(
+        'auth', 'List the shape holds booked against a capacity claim.',
+        [('namespace', 'path', 'string', 'The namespace.', True),
+         ('claim_ref', 'path', 'uuid', 'The claim UUID.', True)],
+        [(200, 'The claim\'s shape holds, oldest first. A hold with an '
+               'empty <code>node_uuid</code> is booked on no node and '
+               'defends nothing; a hold with an empty '
+               '<code>instance_uuid</code> has not been consumed.',
+          '[%s]' % hold_example),
+         (401, 'The caller is not a cluster administrator.', None),
+         (404, 'Namespace or claim not found.', None)],
+        requires_admin=True))
+    @api_base.caller_is_admin
+    @requires_namespace_ownership
+    @arg_is_namespace
+    @arg_is_claim_ref
+    @api_base.log_token_use
+    def get(self, namespace=None, claim_ref=None, namespace_from_db=None,
+            claim_from_db=None):
+        # A claim which has booked nothing is an empty list, not a 404.
+        # The claim exists and holds nothing, which is a different fact
+        # from a claim which is not there, and a caller polling its
+        # bookings has to be able to tell the two apart.
+        return claim_from_db.holds()
+
+    @swag_from(api_base.swagger_helper(
+        'auth', 'Book room inside a capacity claim for a set of shapes, '
+                'one hold each. Each shape is placed on the node the '
+                'scheduler would have chosen for it had it been a create, '
+                'and the room is booked there, so that a later create of '
+                'that shape has somewhere to go which no other placement '
+                'can take first. Booking is all or nothing: a set the '
+                'cluster or the claim cannot take books nothing at all.',
+        [('namespace', 'path', 'string', 'The namespace.', True),
+         ('claim_ref', 'path', 'uuid', 'The claim UUID.', True),
+         ('shapes', 'body', 'arrayofshapespec',
+          'The shapes to book, one hold each. A shape says how many '
+          'vCPUs and how much memory it needs, and its disk either as '
+          '<code>disk</code> already summed in gigabytes or as '
+          '<code>disk_spec</code> in the form an instance create takes '
+          'it, which the server sums. <code>count</code> books that many '
+          'identical holds. <code>affinity</code> is refused: a hold is '
+          'booked on a node, and the affinity a create is filtered '
+          'against is its own, evaluated when it consumes the hold. At '
+          'most %d holds once each shape\'s count has been expanded.'
+          % api_base.MAX_PLACEMENT_SHAPES, True)],
+        [(200, 'The holds as booked, in the order the shapes were given.',
+          '[%s]' % hold_example),
+         (400, 'The request does not describe a set of shapes: no shapes '
+               'at all, a shape without a vCPU or memory figure, a shape '
+               'giving both disk and disk_spec, a shape carrying an '
+               'affinity document, or more holds than the published bound '
+               'allows.', None),
+         (401, 'The caller is not a cluster administrator.', None),
+         (404, 'Namespace or claim not found.', None),
+         (409, 'The claim is no longer active and cannot be booked '
+               'against.', None),
+         (507, 'The claim does not have the room to book these shapes, or '
+               'no node in the cluster can host one of them.', None)],
+        requires_admin=True))
+    @api_base.caller_is_admin
+    @requires_namespace_ownership
+    @arg_is_namespace
+    @arg_is_claim_ref
+    @api_base.log_token_use
+    def post(self, namespace=None, claim_ref=None, shapes=None,
+             namespace_from_db=None, claim_from_db=None):
+        requested, err = _hold_shapes(shapes)
+        if err:
+            return err
+
+        # Recorded against the claim rather than the namespace, which is
+        # the opposite of what claim create and delete do, and for their
+        # own reason: those two destroy or have not yet made the claim's
+        # own event history, and a booking leaves it standing. "Who
+        # asked for this room to be booked" therefore belongs beside the
+        # booking it explains.
+        claim_from_db.add_event(
+            EVENT_TYPE_AUDIT, 'book shape holds request from REST API',
+            extra={'shapes': requested})
+
+        try:
+            return claim_from_db.book_holds(requested)
+        except ClaimRefused as e:
+            return _claim_refusal(e)
+        except exceptions.LowResourceException as e:
+            return _hold_placement_refusal(e)
+
+
+class AuthNamespaceClaimHoldEndpoint(api_base.Resource):
+    @swag_from(api_base.swagger_helper(
+        'auth', 'Release one shape hold, returning its booked room to the '
+                'node it was booked on and to the claim.',
+        [('namespace', 'path', 'string', 'The namespace.', True),
+         ('claim_ref', 'path', 'uuid', 'The claim UUID.', True),
+         ('hold_ref', 'path', 'uuid', 'The hold UUID.', True)],
+        [(200, 'The hold as it was immediately before release.',
+          hold_example),
+         (400, 'No hold was named.', None),
+         (401, 'The caller is not a cluster administrator.', None),
+         (404, 'Namespace, claim or hold not found.', None)],
+        requires_admin=True))
+    @api_base.caller_is_admin
+    @requires_namespace_ownership
+    @arg_is_namespace
+    @arg_is_claim_ref
+    @api_base.log_token_use
+    def delete(self, namespace=None, claim_ref=None, hold_ref=None,
+               namespace_from_db=None, claim_from_db=None):
+        if not hold_ref:
+            return sf_api.error(400, 'missing hold in request')
+        if not util_general.valid_uuid4(hold_ref):
+            # A hold has no name, so this cannot name a hold at all.
+            # Answered as a missing hold rather than as a malformed
+            # request for the reason arg_is_claim_ref() answers a
+            # malformed claim reference that way.
+            return sf_api.error(404, 'namespace claim hold not found')
+
+        claim_from_db.add_event(
+            EVENT_TYPE_AUDIT, 'release shape hold request from REST API',
+            extra={'hold': hold_ref})
+
+        try:
+            released = claim_from_db.release_holds(hold_uuids=[hold_ref])
+        except exceptions.NoHoldsNamed as e:
+            # Unreachable through this route, which cannot match without
+            # a hold segment, and answered rather than left to become a
+            # 500 because the guard below the API is what releasing
+            # everything a caller did not ask for is prevented by, and a
+            # caller which reached it asked for nothing.
+            return sf_api.error(400, str(e), suppress_traceback=True)
+
+        if not released:
+            # Scoped to this claim in SQL, so a hold of another claim
+            # releases nothing and is reported as absent -- the URL does
+            # not disclose which holds exist elsewhere, which is the
+            # reasoning arg_is_claim_ref() records for a claim. A hold
+            # already released reads the same way, as a repeat delete
+            # does everywhere else in this API.
+            return sf_api.error(404, 'namespace claim hold not found')
+        return released[0]
 
 
 federated_example = """{

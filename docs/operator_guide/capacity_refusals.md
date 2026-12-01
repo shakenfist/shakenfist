@@ -4,8 +4,11 @@ When the scheduler cannot place an instance because the cluster is full, the
 `POST /instances` request fails with an HTTP `507 Insufficient Storage` status.
 A namespace which has used all of the capacity its own
 [claim](scheduler.md#namespace-capacity-claims) declared is refused with an
-HTTP `403` instead, described [below](#the-403-for-a-namespace-over-its-claim).
-This document describes both responses and what they mean.
+HTTP `403` instead, described
+[below](#the-403-for-a-namespace-over-its-claim). A `507` whose cause is
+room that a claim has booked, rather than room which is in use, is described
+[below](#the-507-for-booked-room). This document describes these responses and
+what they mean.
 
 ## Which refusals are transient
 
@@ -60,6 +63,13 @@ described [below](#the-403-for-a-namespace-over-its-claim). It is not
 transient, because no wait returns capacity the namespace is itself holding.
 It is not permanent in the sense of the list above either, because deleting
 the namespace's instances or growing its claim does clear it.
+
+**A refusal by booked room** (`capacity_held`) is a fourth kind, described
+[below](#the-507-for-booked-room). Like `capacity_claim` it is not transient,
+and for the same shape of reason: the room is not in use by anything, so no
+instance teardown returns it, and it stays booked until its holder spends,
+releases or loses it. It is not permanent either, because that does happen. It
+is still a `507`, because the cluster really has no room for this caller.
 
 ## Is the refusal queued server-side?
 
@@ -140,6 +150,12 @@ The `stage` field names where the refusal happened:
   declared, and every candidate in the scheduler's walk was refused for that
   reason. This is the one stage published with a `403` rather than a `507`; see
   [below](#the-403-for-a-namespace-over-its-claim).
+
+- **`capacity_held`** -- every candidate in the scheduler's walk was refused
+  because of room a namespace capacity claim has booked as a
+  [shape hold](scheduler.md#shape-holds), and none of them was genuinely short
+  of room. Published as a `507`, not transient; see
+  [below](#the-507-for-booked-room).
 
 - **`unknown`** -- the refusal reached the API carrying no stage. This is a
   defensive value that should never appear in normal operation; if you see it,
@@ -225,6 +241,67 @@ Only an admission which counts against the claim can be refused this way. A
 placement recorded for an instance which is already running on a node is not
 refusable, so a claim can still be found over its limits; the
 `placement admitted over namespace capacity claim` event records that.
+
+## The 507 for booked room
+
+A [shape hold](scheduler.md#shape-holds) is room a claim has booked on a node
+for instances it has not created yet. The node guard counts it as committed,
+so it refuses every other namespace's creates on that node while the hold
+stands, even though nothing is running in it. When a create is refused for that
+reason on every candidate, the response is a `507` like any capacity refusal,
+but its stage says the room is booked and not used:
+
+```json
+{
+  "error": "no node had capacity for this instance, 3 candidates refused it because the room they have left is booked by a capacity claim",
+  "status": 507,
+  "stage": "capacity_held",
+  "transient": false
+}
+```
+
+The body is the ordinary four-field `507` body. `stage` is always
+`capacity_held` and `transient` is always `false`, and the response carries **no
+`Retry-After` header**: a hold is room nothing is using, so no teardown
+elsewhere returns it and no wait shortens it. A client which read
+`capacity_guard` here would retry a refusal that waiting cannot clear.
+
+`capacity_held` is published only when *every* candidate refused the create,
+every refusal was a node refusal, and on each node the booked room alone made
+the difference: with the booked room taken back out, the create would have fit
+on every dimension. Any other mixture stays `capacity_guard` and transient,
+including a walk where one candidate was genuinely full, a walk where a
+candidate was refused on the `demand` term, and a walk where a claim or the
+cluster refused. That is the conservative direction on purpose: a cluster which
+is really full must not be reported as one which is merely booked, because the
+first is cleared by a teardown in seconds and the second sends an operator
+hunting for a holder who is not the problem.
+
+What to do about one, in the order which usually works:
+
+- **Find the holds** on the nodes concerned. `GET /admin/resources` reports
+  each node's `cpu_held`, `ram_held_mb` and `disk_held_gb`, which is what tells
+  you a node carries booked room at all. Finding *whose* it is takes two steps,
+  because there is no read from a node to the bookings on it: list the
+  cluster's claims with `GET /admin/claims`, then read each claim's
+  `GET /auth/namespaces/<namespace>/claims/<claim>/holds` and match on
+  `node_uuid`. On a cluster with many claims that is laborious, and a
+  node-scoped hold read is future work rather than a route you have missed.
+- **Ask the holder to spend or release** them, or release them yourself with
+  `DELETE` on the hold.
+- **Add capacity**, or create the instance in the namespace which holds the room,
+  where it consumes a hold instead of competing with one.
+
+As with the claim refusal, read `transient` rather than the stage name:
+`capacity_refusal_is_transient()` (`shakenfist/external_api/base.py`) answers
+`false` for `capacity_held`, and the stage is in neither
+`TRANSIENT_CAPACITY_STAGES` nor the permanent set in `shakenfist/constants.py`.
+The stage is published on the instance's `error_stage` field too, for a create
+which was refused after it was accepted.
+
+A create which names a hold with the `hold` parameter and cannot use it is not
+this refusal. It is a `404` or a `409` with a `reason` key, described with the
+[hold parameter](scheduler.md#how-a-create-uses-a-hold).
 
 ## The refusal on the instance
 

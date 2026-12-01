@@ -32,7 +32,7 @@ import random
 import time
 import threading
 from typing import (Any, Callable, cast, Dict, Iterator, List, Literal, NamedTuple, NotRequired,
-                    Optional, TypedDict, TypeVar)
+                    Optional, Sequence, TypedDict, TypeVar)
 from uuid import UUID
 from uuid import uuid4
 
@@ -697,8 +697,9 @@ SCHEDULER_NODE_CAPACITY_VERSION = 2
 NAMESPACE_CLAIMS_VERSION = 2
 CLUSTER_CAPACITY_VERSION = 1
 # One row per booked shape, the ground truth the held_* counters above
-# are recomputed from. v1: schema creation.
-NAMESPACE_CLAIM_HOLDS_VERSION = 1
+# are recomputed from. v1: schema creation. v2: displaced_from, the node
+# a displaced booking was on, which clearing node_uuid used to lose.
+NAMESPACE_CLAIM_HOLDS_VERSION = 2
 
 
 # Minimum supported MariaDB version. Originally 10.6.0, to align with Ubuntu
@@ -4490,6 +4491,11 @@ def _get_namespace_claim_holds_table() -> sa.Table:
     booked on. When a hypervisor leaves service the room is still owed
     to the claim, and a NULL node is how a hold says it is owed but
     currently unplaced; such a hold contributes to no node's counters.
+    ``displaced_from`` is the other half of that: clearing ``node_uuid``
+    is what loses the node, so the same statement records it there, and
+    the statement that re-books the row onto a node clears it again. It
+    is reporting only -- nothing reads it to decide anything, because
+    the server never re-books a displaced booking.
 
     ``instance_uuid`` is the whole of the consumption state. A separate
     boolean beside it would be a second ledger that agrees with the
@@ -4543,6 +4549,19 @@ def _get_namespace_claim_holds_table() -> sa.Table:
                 sa.Column('disk_gb', sa.BigInteger(), nullable=False),
                 # Nullable, and NULL means displaced: see the docstring.
                 sa.Column('node_uuid', uuid_column_type(), nullable=True),
+                # The node a displaced booking was on, which clearing
+                # node_uuid would otherwise lose outright. Only ever
+                # set by the statement that cleared node_uuid in the
+                # same breath, and cleared again by the statement that
+                # re-books the row onto a node, so a booking that is
+                # displaced, re-booked onto a returning node and
+                # displaced again names the node it left most recently
+                # and never a stale one. Nothing reads it to make a
+                # decision -- the server never re-books a displaced
+                # booking -- so it is reporting alone: which node's
+                # departure cost this holder its slot.
+                sa.Column('displaced_from', uuid_column_type(),
+                          nullable=True),
                 sa.Column('instance_uuid', uuid_column_type(),
                           nullable=True),
                 # Microsecond precision, and it is load bearing rather
@@ -4801,14 +4820,48 @@ def _ensure_namespace_claim_holds_schema(engine: sa.Engine) -> dict[str, Any]:
 
     # Version 0 or -1 means the table doesn't exist yet - create it at
     # the current schema version. A table that does not exist has no
-    # prior shape to migrate, and at version 1 there is no prior shape
-    # to migrate from either: the three indexes are part of the table
-    # definition and are created by create_all alongside the table.
+    # prior shape to migrate: the three indexes are part of the table
+    # definition and are created by create_all alongside the table, so
+    # a fresh install lands at the current version directly and never
+    # passes through the step below.
     if current_ver <= 0:
         LOG.info(f'Creating {table_name} table '
                  f'(version {NAMESPACE_CLAIM_HOLDS_VERSION})')
         table.metadata.create_all(engine, tables=[table], checkfirst=True)
         current_ver = NAMESPACE_CLAIM_HOLDS_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    if current_ver < 2:
+        # v1 -> v2 adds displaced_from, which records the node a
+        # displaced booking was on. The type is taken from the table
+        # definition so the DDL cannot drift from it, and ADD COLUMN IF
+        # NOT EXISTS makes a re-run -- or a crash between the ALTER and
+        # _set_table_version below -- a no-op. Nullable with no
+        # default, because NULL is the ordinary state: a booking on a
+        # node has no node it left.
+        #
+        # No backfill, and none is possible: the column exists because
+        # clearing node_uuid is what loses the node, so for any row
+        # already displaced before this upgrade the fact is simply
+        # gone. Those rows read as "displaced, origin not recorded",
+        # and the next displacement records one. Metadata-only on
+        # MariaDB 10.3 and later, so instant whatever the table holds.
+        #
+        # AFTER node_uuid so a migrated table has the same column order
+        # as one created from the definition above. Nothing reads these
+        # rows positionally, but a schema comparison between an
+        # upgraded cluster and a fresh one is a thing an operator does,
+        # and it should come back empty.
+        column_type = table.c.displaced_from.type.compile(
+            dialect=sa.dialects.mysql.dialect())
+        LOG.info(
+            f'Upgrading {table_name} from v{current_ver} to v2: adding '
+            'displaced_from.')
+        with engine.begin() as conn:
+            conn.execute(sa.text(
+                f'ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS '
+                f'displaced_from {column_type} NULL AFTER node_uuid'))
+        current_ver = 2
         _set_table_version(engine, table_name, current_ver)
 
     return {
@@ -28795,6 +28848,324 @@ def _read_expired_claim_holds(
     return [_hold_row_to_dict(row) for row in rows]
 
 
+def _read_departing_node_holds(
+        conn: sa.Connection,
+        departing: list[UUID]) -> list['NamespaceClaimHoldRow']:
+    """The unconsumed bookings which no longer have a node to be charged to.
+
+    Two sets, in one statement. ``departing`` is the reconcile pass's
+    removal set -- the rows this pass is about to delete, which are
+    still there to be read against -- and the other is every unconsumed
+    booking whose node has no ``scheduler_node_capacity`` row *now*,
+    after the loop above has written every surviving node's.
+
+    The second set is what makes the invariant true by construction
+    rather than by an argument about who deletes a capacity row. A
+    guarded move that matches nothing -- the booking was consumed or
+    released between the read and the write -- leaves its row where it
+    is, and the pass deletes that node's capacity row a few statements
+    later: asking only about ``departing`` would then never look at
+    that booking again, because the node it names can never appear in a
+    removal set computed from existing rows. It would contribute to no
+    counter, bind nothing, and stay invisible to
+    get_displaced_claim_holds(), which asks for bookings on *no* node.
+    Asking the standing question instead repairs it on the next pass,
+    along with anything an earlier version of this code stranded.
+
+    It is deliberately the standing condition and not a repair of this
+    pass's own failures: a booking that landed on a node during the
+    window before the reconciler had sized it is in exactly the same
+    position -- charged to nothing -- and the answer for it is the same.
+    The read runs after the capacity rows are written, so a node this
+    pass has just sized is not in the set.
+
+    Only unconsumed bookings. A booking an instance is drawing on has
+    its request in that node's ``used_*`` and its instance still on the
+    node: moving the booking out from under the instance would decouple
+    the two, and the instance's own fate is what moves it. The predicate
+    is in the statement rather than in a Python filter so a consumption
+    that landed after this pass started cannot be read as unconsumed.
+    A booking already displaced carries a NULL ``node_uuid`` and is
+    excluded explicitly: there is no node to leave, and the server never
+    re-books a displaced booking.
+
+    No claim-state filter, deliberately: the pass releases every expired
+    claim's bookings a few statements above this, in this same
+    transaction, so a lapsed claim has no rows left here to find.
+
+    Ordered oldest first, like every other hold read, so a pass's log
+    reads in booking order. The order re-placement is *applied* in is
+    _hold_replacement_order(), which is not this one.
+    """
+    holds = _get_namespace_claim_holds_table()
+    capacity = _get_scheduler_node_capacity_table()
+    sized = sa.select(capacity.c.node_uuid).scalar_subquery()
+    rows = conn.execute(_hold_select().where(sa.and_(
+        holds.c.node_uuid.is_not(None),
+        holds.c.instance_uuid.is_(None),
+        sa.or_(holds.c.node_uuid.in_(departing),
+               holds.c.node_uuid.not_in(sized)))).order_by(
+            holds.c.created_at, holds.c.uuid)).fetchall()
+    return [_hold_row_to_dict(row) for row in rows]
+
+
+def _hold_replacement_order(row: 'NamespaceClaimHoldRow') -> tuple[Any, ...]:
+    """The order re-placed bookings are tried in: largest first.
+
+    A first-fit-decreasing walk. Re-placement's job is to lose as few
+    bookings as possible, and the standard way to do that is to try the
+    hardest one to fit while the room left on the surviving nodes is
+    least fragmented. Size descends over disk, then memory, then vCPUs:
+    scarcest first on a hypervisor, where the disk ledger is what runs
+    out before either of the others.
+
+    Ties go to the booking held longest -- created_at ascending, then
+    the uuid, which is only reached when two bookings share a timestamp
+    to the microsecond. That is the mirror of the order a claim's shrink
+    releases bookings in, which gives back the *newest* precisely
+    because the ones a holder has had longest are the ones it is most
+    likely to be relying on. So one rule governs both ends of a
+    booking's life: a shrink gives back the newest and a re-placement
+    saves the oldest.
+    """
+    return (-int(row['disk_gb']), -int(row['memory_mb']), -int(row['cpus']),
+            float(row['created_at']), str(row['uuid']))
+
+
+def _hold_replacement_destination(
+        free_room: dict[UUID, list[int]],
+        size: dict[str, int]) -> Optional[UUID]:
+    """Which surviving node a booking is re-placed onto, or None for nowhere.
+
+    **A ledger fit, not a scheduling decision.** A node fits when
+    ``used_* + held_* + size <= limit_*`` on all three dimensions, which
+    is the one subtraction ``free_room`` carries. There is no live
+    check, no affinity test, no ranking and no call out of sf-database,
+    which cannot reach the scheduler and has capacity rows and nothing
+    else. That is a narrower test than a create's candidate walk makes,
+    and it is the honest one: a hold promises the ledger, so a hold
+    re-placed on the ledger promises exactly what it promised before.
+
+    Among the nodes that fit, the one with the most room left is chosen
+    -- most free disk, then memory, then vCPUs, the same scarcest-first
+    order the bookings themselves are tried in -- so a batch of
+    re-placements spreads across the surviving nodes instead of piling
+    onto whichever row the pass happened to read first. The node uuid is
+    the final tie-break, so two nodes with identical room answer the
+    same way on every pass rather than following dictionary order.
+
+    A dimension's free figure can be negative, on a row a ground-truth
+    writer has left over its limit. Such a node fits nothing, which is
+    the right answer: it is already overbooked and a booking moved onto
+    it would be room promised twice.
+    """
+    wanted = [size[dimension] for dimension in CAPACITY_DIMENSIONS]
+    fitting = [node_key for node_key, room in free_room.items()
+               if all(room[index] >= wanted[index]
+                      for index in range(len(wanted)))]
+    if not fitting:
+        return None
+    return min(fitting, key=lambda key: (
+        -free_room[key][2], -free_room[key][1], -free_room[key][0], key.int))
+
+
+def _relocated_hold_reply(
+        row: 'NamespaceClaimHoldRow', left_node: Optional[UUID],
+        destination: Optional[UUID]) -> dict[str, Any]:
+    """One re-placed or displaced booking, as the reconcile reply carries it.
+
+    Enough for the caller to event it on the right claim without reading
+    anything back -- the booking's identity, its namespace, its size, the
+    node it left and the node it landed on -- and deliberately the same
+    shape the displaced-holds report publishes, so the two agree without
+    a translation between them. ``node`` is empty for a displaced
+    booking, which is also what the row itself now says.
+
+    ``left_node`` is None where the caller is reading a row rather than
+    moving one, and the node then comes from the row's own
+    ``displaced_from``. The pass passes it explicitly because at that
+    moment the column has not been written yet; a later reader has the
+    column, so the two sources agree by construction and the field is
+    the same fact in both reports.
+
+    There is deliberately no per-dimension shortfall for a booking that
+    fitted nowhere. The closest candidate's figure is near meaningless
+    when no node fits at all, and an operator would read it as
+    authoritative -- as though adding that much to that node would have
+    kept the booking.
+    """
+    return {
+        'hold': row['uuid'],
+        'claim': row['claim_uuid'],
+        'namespace': row['namespace'],
+        'cpus': int(row['cpus']),
+        'memory_mb': int(row['memory_mb']),
+        'disk_gb': int(row['disk_gb']),
+        'left_node': (str(left_node) if left_node is not None
+                      else row['displaced_from']),
+        'node': str(destination) if destination is not None else '',
+    }
+
+
+def _relocated_hold_from_proto(hold: Any) -> dict[str, Any]:
+    """One RelocatedHold message back into the dict a caller reads.
+
+    The other half of _relocated_hold_reply(), hand-copied like every
+    other field of this reply: the servicer splats the dict into the
+    message, which raises on an unknown field name, and a round-trip
+    test holds the two halves against each other.
+    """
+    return {
+        'hold': hold.hold,
+        'claim': hold.claim,
+        'namespace': hold.namespace,
+        'cpus': int(hold.cpus),
+        'memory_mb': int(hold.memory_mb),
+        'disk_gb': int(hold.disk_gb),
+        'left_node': hold.left_node,
+        'node': hold.node,
+    }
+
+
+def _reconcile_replace_holds(
+        conn: sa.Connection, departing: list[UUID],
+        free_room: dict[UUID, list[int]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Re-place or displace the bookings of nodes which have left service.
+
+    A booking on a node that loses its capacity row is charged to
+    nothing: the pass's fold only asks about the nodes it writes, so the
+    room stays owed to the claim while no node accounts for it, and the
+    claim's own limits still carry it. Either it moves to a node that
+    can keep the promise, or it is displaced -- booked on no node,
+    inside its claim's aggregate limits, reported, never dropped and
+    never re-tried by the server. The holder re-books.
+
+    ``departing`` is this pass's removal set, but it is not the whole
+    question: the read also finds every unconsumed booking already
+    standing on a node with no capacity row, so a booking this pass's
+    own guarded move failed to shift is looked at again by the next one
+    instead of being stranded there for good. See
+    _read_departing_node_holds(). That is why this runs on every pass
+    rather than only on one with removals.
+
+    Called from inside the pass's transaction, after the surviving
+    capacity rows have been written and before the departing ones are
+    deleted. **The locks this relies on are already held.** Every
+    destination is a node this transaction has just upserted, so the
+    credit below takes no new lock and cannot reorder anything against
+    the canonical table order (cluster_capacity, namespace_claims,
+    scheduler_node_capacity, namespace_claim_holds); the departing nodes
+    need no decrement at all, because their rows are deleted a few
+    statements later. The hold statements are the first thing in the
+    pass to lock these rows, and they are guarded rather than trusting
+    the read: a create consuming a booking on a departing node could
+    have taken it between the read and the write, and the guard is what
+    makes "a consumed booking is never moved" true against that race
+    rather than only against the read.
+
+    ``free_room`` is a **running tally**, read from the counters this
+    pass has just written and decremented as each booking lands. It has
+    to advance, because a booking re-placed onto a node changes what the
+    next booking sees; it is not re-read between bookings, because this
+    transaction holds those rows' locks and is their only writer, so a
+    re-read could only return what the tally already knows at the price
+    of a round trip per booking inside a transaction holding
+    capacity-row locks across the cluster.
+
+    Returns (re-placed, displaced) in the reply's own shape. Events are
+    the caller's: sf-database emits none, which is the convention
+    _direct_admit_instance_placement()'s docstring states.
+
+    Both lists are one entry per booking moved and are not capped, so a
+    large node leaving service makes them proportional to its bookings;
+    the read behind them is unbounded for the same reason. That is
+    deliberate for now and recorded in
+    docs/plans/PLAN-grpc-bounded-replies.md's audit scope, where the cap
+    gets designed once for every list-shaped reply rather than here. The
+    note worth leaving at this end is why a per-pass bound is safe to
+    add later: the trigger is the standing condition and not just this
+    pass's removal set, so a pass which handled only the first N
+    bookings leaves the remainder standing on nodes with no capacity
+    row, and the read above finds them again on the next pass. A bound
+    written against the removal set alone would have stranded them.
+    """
+    if not departing and not free_room:
+        # A pass that sized no node at all has nowhere to re-place a
+        # booking to, so the standing question below could only answer
+        # "displace everything in the cluster" -- on the strength of a
+        # capacity view which found no node, which is the opposite of
+        # the conservative direction. Nothing is owed by waiting: the
+        # room is still inside its claim's limits, and the next pass
+        # that sizes a node decides. A pass *with* removals still runs:
+        # those nodes are going whatever else is true.
+        return [], []
+
+    rows = _read_departing_node_holds(conn, departing)
+    if not rows:
+        return [], []
+
+    holds = _get_namespace_claim_holds_table()
+    replaced: list[dict[str, Any]] = []
+    displaced: list[dict[str, Any]] = []
+    pending_credits: dict[UUID, list[int]] = {}
+
+    for row in sorted(rows, key=_hold_replacement_order):
+        left_node = UUID(row['node_uuid'])
+        # Unconsumed by construction -- the read says so and the guard
+        # below holds it to that -- so the node-side residue of this
+        # booking is the whole of its size. Asked for as the residue
+        # rather than as the size because what is being moved is a
+        # held_* figure, and that quantity has exactly one definition.
+        size = _hold_residue(row, None)
+        destination = _hold_replacement_destination(free_room, size)
+
+        # displaced_from is written by the same statement that clears
+        # node_uuid, because clearing it is what loses the node -- and
+        # cleared again by the one that re-books the row, so a booking
+        # displaced, re-booked onto a returning node and displaced
+        # again names the node it left most recently rather than the
+        # first node it ever left.
+        moved = int(conn.execute(sa.update(holds).where(sa.and_(
+            holds.c.uuid == UUID(row['uuid']),
+            holds.c.node_uuid == left_node,
+            holds.c.instance_uuid.is_(None))).values(
+                node_uuid=destination,
+                displaced_from=None if destination is not None else left_node,
+                updated_at=_now_microseconds())).rowcount)
+        if moved != 1:
+            # The row moved, was consumed or was released underneath
+            # this pass. Left exactly as it is found, with the tally
+            # untouched because nothing landed: the next pass sees
+            # whatever it has become, and if what it has become is a
+            # booking still on a node whose capacity row this pass then
+            # deleted, the read's standing condition finds it there.
+            LOG.warning(
+                f'Shape hold {row["uuid"]} was not re-placed off node '
+                f'{left_node}: it changed during the reconcile pass')
+            continue
+
+        if destination is None:
+            displaced.append(_relocated_hold_reply(row, left_node, None))
+            continue
+
+        room = free_room[destination]
+        credit = pending_credits.setdefault(destination, [0, 0, 0])
+        for index, dimension in enumerate(CAPACITY_DIMENSIONS):
+            room[index] -= size[dimension]
+            credit[index] += size[dimension]
+        replaced.append(_relocated_hold_reply(row, left_node, destination))
+
+    # One credit per destination rather than one per booking, in node
+    # uuid order: the intra-table discipline every other writer of this
+    # table keeps, asserted here rather than depended on because this
+    # transaction already holds all of these rows.
+    for node_key in sorted(pending_credits, key=lambda key: key.int):
+        _node_hold_increment(conn, node_key, *pending_credits[node_key])
+
+    return replaced, displaced
+
+
 def _direct_reconcile_scheduler_capacity(
         demand_per_vcpu: float,
         demand_decay_seconds: int,
@@ -28834,9 +29205,11 @@ def _reconcile_scheduler_capacity_pass(
 
     One pass, in order: expire stale namespace claims; refresh node
     limit rows from node_metrics; recompute usage from placement ground
-    truth; recompute expected_demand; rebuild the cluster_capacity
-    singleton. Usage is computed before limits are written because
-    limit_disk_gb depends on the recomputed used_disk_gb.
+    truth; recompute expected_demand; re-place or displace the shape
+    holds of nodes which have just lost their capacity row; rebuild the
+    cluster_capacity singleton. Usage is computed before limits are
+    written because limit_disk_gb depends on the recomputed
+    used_disk_gb.
 
     CPU_OVERCOMMIT_RATIO and RAM_OVERCOMMIT_RATIO come from this
     process's config: they are cluster-wide settings the database daemon
@@ -28858,9 +29231,11 @@ def _reconcile_scheduler_capacity_pass(
     -- rather than isolating the pass from those other writers.
 
     Returns the summary dict the reply is built from (counts, per-node
-    rows with previous-vs-new used deltas, the cluster row), or None on
-    error. Transient contention is retried by the caller rather than
-    here, so a single attempt is all this function makes.
+    rows with previous-vs-new used deltas, the cluster row, the
+    bookings this pass re-placed or displaced, and the nodes whose
+    recomputed counters stand over a limit), or None on error.
+    Transient contention is retried by the caller rather than here, so
+    a single attempt is all this function makes.
     """
     engine = _get_engine()
     capacity = _get_scheduler_node_capacity_table()
@@ -28901,7 +29276,17 @@ def _reconcile_scheduler_capacity_pass(
             # that the UPDATE above is holding.
             expired_holds = _read_expired_claim_holds(conn)
             if expired_holds:
-                released, clamps = _release_hold_rows(conn, expired_holds)
+                # The consuming instances' allocations, which the
+                # credit below is net of, read on this pass's own
+                # connection: it has no probe connection outside a write
+                # transaction to use instead, and by here it has written
+                # -- which is the only thing the ER_CHECKREAD invariant
+                # constrains. Reading inside also means the answer
+                # cannot be stale, because this pass holds the lapsed
+                # claims' row locks from the UPDATE above.
+                released, clamps = _release_hold_rows(
+                    conn, expired_holds,
+                    _read_hold_consumption(expired_holds, conn))
                 LOG.warning(
                     f'Released {released} shape hold(s) belonging to '
                     f'expired namespace claims, with {len(clamps)} node '
@@ -29063,6 +29448,22 @@ def _reconcile_scheduler_capacity_pass(
             reply_nodes = []
             total_limits = [0, 0, 0]
             capacity_nodes = set()
+            # What each surviving node has left, from the counters this
+            # loop writes, for the re-placement below to spend. Built
+            # here rather than read back afterwards because these are
+            # the figures the pass has just computed from ground truth:
+            # re-reading the rows would only return them again, and
+            # deciding from the previous pass's row would place a
+            # booking against limits this pass has already superseded.
+            free_room: dict[UUID, list[int]] = {}
+            # Nodes whose recomputed counters describe more than the
+            # node has. Collected from the same figures free_room is
+            # built from, so what is reported is what this pass has
+            # just written, and before the re-placement below -- which
+            # cannot create an overbooking, because it only ever books
+            # onto a node that fits the booking on all three
+            # dimensions.
+            overbooked_nodes: list[dict[str, Any]] = []
             for node_uuid in sorted(candidates, key=lambda u: u.hex):
                 prev_row = previous.get(node_uuid)
                 metrics_row = metrics_rows.get(node_uuid)
@@ -29143,6 +29544,21 @@ def _reconcile_scheduler_capacity_pass(
                 total_limits[1] += limit_memory_mb
                 total_limits[2] += limit_disk_gb
                 capacity_nodes.add(node_uuid)
+                free_room[node_uuid] = [
+                    limit_cpus - used[0] - held[0],
+                    limit_memory_mb - used[1] - held[1],
+                    limit_disk_gb - used[2] - held[2]]
+                # One entry per node however many dimensions are over,
+                # so a node that is overbooked on all three is one
+                # piece of news rather than three: the caller events
+                # and counts from this list, and an operator acts on
+                # the node.
+                over = overbooked_dimensions(free_room[node_uuid])
+                if over:
+                    overbooked_nodes.append({
+                        'node_uuid': str(node_uuid),
+                        'dimensions': over,
+                    })
                 # The reply reports the used deltas and not the booked
                 # counters, because the NodeCapacity message this dict
                 # is marshalled into has no field for them: every key
@@ -29168,6 +29584,22 @@ def _reconcile_scheduler_capacity_pass(
                         prev_row.used_disk_gb
                         if prev_row is not None else 0),
                 })
+
+            # Bookings on a node that is losing its row, re-placed onto
+            # a node that can still keep the promise or displaced.
+            # Before the delete below, so the departing rows are still
+            # there to be read against, and after the loop above, so
+            # every destination is a node this transaction has already
+            # written, the room each one has is the room this pass has
+            # just recomputed for it, and a node this pass has just
+            # sized does not read as one with no capacity row.
+            #
+            # Unconditional, including on a pass with no removals: it
+            # also repairs a booking left standing on a node that has
+            # no capacity row, which is where a guarded move that lost
+            # its race on an earlier pass leaves one.
+            replaced_holds, displaced_holds = _reconcile_replace_holds(
+                conn, removals, free_room)
 
             nodes_removed = 0
             if removals:
@@ -29257,6 +29689,9 @@ def _reconcile_scheduler_capacity_pass(
                 'claims_expired': claims_expired,
                 'nodes': reply_nodes,
                 'cluster': cluster_values,
+                'replaced_holds': replaced_holds,
+                'displaced_holds': displaced_holds,
+                'overbooked_nodes': overbooked_nodes,
             }
     # OperationalError is deliberately not caught here. The whole pass
     # runs under _retry_transaction() in
@@ -29328,6 +29763,16 @@ def _grpc_reconcile_scheduler_capacity(
                 'unclaimed_used_disk_gb': int(
                     reply.cluster.unclaimed_used_disk_gb),
             },
+            'replaced_holds': [
+                _relocated_hold_from_proto(hold)
+                for hold in reply.replaced_holds],
+            'displaced_holds': [
+                _relocated_hold_from_proto(hold)
+                for hold in reply.displaced_holds],
+            'overbooked_nodes': [
+                {'node_uuid': node.node_uuid,
+                 'dimensions': list(node.dimensions)}
+                for node in reply.overbooked_nodes],
         }
     except exceptions.DatabaseUnavailable as e:
         # The bounded budget above makes this the *expected* outcome of a
@@ -29369,9 +29814,27 @@ def reconcile_scheduler_capacity() -> Optional[dict[str, Any]]:
                      'claimed_memory_mb': int, 'claimed_disk_gb': int,
                      'unclaimed_used_cpus': int,
                      'unclaimed_used_memory_mb': int,
-                     'unclaimed_used_disk_gb': int}}
+                     'unclaimed_used_disk_gb': int},
+         'replaced_holds': [{'hold': str, 'claim': str, 'namespace': str,
+                             'cpus': int, 'memory_mb': int,
+                             'disk_gb': int, 'left_node': str,
+                             'node': str}, ...],
+         'displaced_holds': [...the same, with an empty 'node'...],
+         'overbooked_nodes': [{'node_uuid': str,
+                               'dimensions': [str, ...]}, ...]}
 
     or None on error.
+
+    The two hold lists are the bookings this pass moved off a node
+    which has left service, and the caller is what events them on their
+    claims: sf-database emits no events of its own.
+
+    ``overbooked_nodes`` names the nodes whose recomputed counters
+    describe more than the node has, one entry per node however many
+    dimensions are over. It is a recording and not a correction: a
+    guard cannot refuse a domain which already exists, so nothing is
+    displaced for it and it clears as the instances which caused it are
+    deleted. The caller events and counts it, as it does the holds.
     """
     if _use_database_service():
         return _grpc_reconcile_scheduler_capacity(
@@ -29427,6 +29890,38 @@ _TRANSACTION_BASE_DELAY = 0.005
 # detail. 'demand' (D13) is reported alongside them when the node's
 # demand clause is what refused.
 CAPACITY_DIMENSIONS = ('cpus', 'memory_mb', 'disk_gb')
+
+
+def overbooked_dimensions(free_room: Sequence[int]) -> list[str]:
+    """Which of a node's dimensions are committed past its limit.
+
+    ``free_room`` is ``limit_* - used_* - held_*`` per dimension, in
+    CAPACITY_DIMENSIONS order, which is what the reconcile pass already
+    computes to decide where a booking can be re-placed. An empty list
+    is a node inside its limits.
+
+    **A node exactly at its limit is not overbooked.** The node guard
+    admits ``used + held + request <= limit``, so a node with nothing
+    free refuses the next request without anything having been
+    committed twice; only a negative figure says the counters describe
+    more than the node has. The test is strict for that reason, and one
+    definition serves both the reconcile pass which records the
+    condition and the resources summary which publishes it, so the two
+    cannot come to disagree about the boundary.
+
+    How a node gets there: a ground-truth writer admits with the guards
+    off, which reduces each guard's WHERE to its key equality, so a
+    cleaner recording a libvirt domain that already exists books past
+    whatever a holder had reserved. Ground truth wins -- refusing to
+    record a domain which exists would leave the ledger wrong, which is
+    worse -- so this is reported and never corrected, and no booking is
+    displaced for it. It resolves itself as the instances which caused
+    it are deleted.
+    """
+    return [dimension
+            for dimension, free in zip(CAPACITY_DIMENSIONS, free_room)
+            if free < 0]
+
 
 # Is a namespace claim's ceiling enforced, or merely recorded? It is
 # enforced: an admission which would push a claim's used_* past its
@@ -29538,6 +30033,12 @@ class AdmitPlacementResult(TypedDict):
     # -- empty when nothing clamped, or when the reply came from an
     # sf-database predating the field (issue 4050).
     clamps: list[CapacityClampDetailDict]
+    # '', 'cluster', 'claim', 'node' or 'hold'. The first four are
+    # capacity: a ledger refused this placement and the caller walks to
+    # its next candidate. 'hold' is not -- the shape this create was
+    # told to consume was gone, and the caller's next move is the same
+    # node with no hold, where ordinary room may well admit it. It
+    # carries no dimensions, because nothing was measured.
     failing_stage: str
     dimensions: list[CapacityDimensionDetailDict]
     node_used_cpus: int
@@ -29573,6 +30074,25 @@ class AdmitPlacementResult(TypedDict):
     # for the reason; the two conditions wear the same missing row and
     # only one of them is the ordinary mid-upgrade state.
     unguarded_reason: str
+    # The bookings this move carried to the target node, as they stand
+    # after it: the node is the new one, and the consuming instance is
+    # unchanged, because a move does not end a consumption. Empty for
+    # every create, and for a move of an instance which consumed
+    # nothing, and for a move which is also a consumption -- that one
+    # returns its booking instead of carrying it, and reports it in
+    # unconsumed_holds below. Reported so the caller can event a booking
+    # that has travelled; sf-database emits no events.
+    carried_holds: list['NamespaceClaimHoldRow']
+    # The bookings this placement returned to unconsumed, as they stand
+    # after it: still booked on the node the instance was on, with no
+    # consuming instance -- the same vocabulary a release reports its
+    # own in. Populated only for a placement which is both a move and a
+    # consumption, where the booking taken on the node being arrived on
+    # is the one that stays consumed and the one on the node being left
+    # goes back to its holder (see _carry_holds()). Empty for every
+    # create, for a move that consumes nothing, and in a reply from an
+    # sf-database predating the field.
+    unconsumed_holds: list['NamespaceClaimHoldRow']
 
 
 class ReleasePlacementResult(TypedDict):
@@ -29601,6 +30121,16 @@ class ReleasePlacementResult(TypedDict):
     node_used_memory_mb: int
     node_used_disk_gb: int
     node_expected_demand: float
+    # The bookings this release returned to unconsumed, as they stand
+    # after it: still booked on the node the instance was on, with no
+    # consuming instance. The hold row is not deleted by a delete --
+    # that is what makes a delete-and-recreate under one claim safe --
+    # so this says which bookings are available again rather than which
+    # room went back to the cluster. Empty for an unheld instance, for a
+    # release that released nothing, and for one in a namespace whose
+    # claim is not active. Reported so the caller can event it;
+    # sf-database emits no events.
+    unconsumed_holds: list['NamespaceClaimHoldRow']
 
 
 class SchedulerNodeCapacityRow(TypedDict):
@@ -29766,11 +30296,19 @@ def _cluster_capacity_dict(
 class _AdmissionDenied(Exception):
     """A guarded UPDATE matched no row, so the transaction must abort.
 
-    Carries the stage that refused ('cluster', 'claim' or 'node') so the
-    caller's walk to the next candidate and the D9 diagnostics both know
-    why. Raised inside the ``engine.begin()`` block, which rolls the
-    transaction back on the way out; the per-dimension detail is then
-    assembled from a fresh read.
+    Carries the stage that refused ('cluster', 'claim', 'node' or
+    'hold') so the caller's walk to the next candidate and the D9
+    diagnostics both know why. Raised inside the ``engine.begin()``
+    block, which rolls the transaction back on the way out; the
+    per-dimension detail is then assembled from a fresh read.
+
+    'hold' is the odd one out and is deliberately a stage of its own:
+    it says the shape this create was told to consume is no longer
+    there to consume -- taken by another create, moved to another node,
+    shrunk below the request, or released with its claim -- and not
+    that anything is short of room. There are no dimensions to report
+    for it, and the caller's next move is this same node without a
+    hold rather than the next candidate.
 
     A claim refusal also carries the uuid of the claim it was refused
     against, which is an *identity* and not a measurement -- so unlike
@@ -29873,19 +30411,35 @@ def _capacity_dimension(
     dimensions that actually failed rather than reporting every
     dimension of the failing stage as suspect.
 
-    ``charged`` says whether this request is part of the comparison, and
-    exists for exactly one caller: the D13 demand dimension. It is
-    keyword-only because it cannot be got wrong quietly -- the value
+    ``charged`` says whether this request is part of the comparison. It
+    is keyword-only because it cannot be got wrong quietly -- the value
     decides which dimensions report ``exceeded``, and a wrong one there
     changes whether the demand-only waiver fires (below), so it must
     never be supplied by landing in the right argument position by
-    accident. The three allocation dimensions are guarded as
-    ``used + requested <= limit``, but the demand clause compares only
-    the node's existing state (``cpu_load_1 + expected_demand <= target_load x
-    cpu_schedulable``) and does not charge the incoming placement --
-    that is what makes it satisfiable at every node size. Reporting
-    demand as ``used + requested > limit`` anyway would mark a denial
-    the clause did not make, and because
+    accident.
+
+    Two callers pass it False, for different reasons, and both are
+    recomputing a comparison their guard really made rather than the
+    one an allocation clause usually makes.
+
+    The first is the demand dimension. The three allocation
+    dimensions are guarded as ``used + requested <= limit``, but the
+    demand clause compares only the node's existing state
+    (``cpu_load_1 + expected_demand <= target_load x cpu_schedulable``)
+    and does not charge the incoming placement -- that is what makes it
+    satisfiable at every node size.
+
+    The second is a node-stage allocation dimension for a placement
+    *consuming* a hold. Those clauses drop the request term too, because
+    the room is already booked in ``held_*`` on the row being guarded,
+    and that omission is the whole promise a hold makes: the node its
+    holder reserved cannot refuse the create it reserved for. A node
+    booked exactly to its limit is the normal state for such a create,
+    so charging the request here would report all three dimensions as
+    exceeded on every one of them.
+
+    Reporting either case as ``used + requested > limit`` anyway would
+    mark a denial the clause did not make, and because
     ``CapacityAdmissionDenied.demand_only`` is derived from the
     ``exceeded`` set, that would in turn change whether the demand-only
     waiver fires. ``requested`` is still reported, because an operator
@@ -29984,6 +30538,12 @@ def _capacity_clamp_detail(
         amounts: tuple[int, int, int]) -> CapacityClampDetailDict:
     """The observed drift a floored decrement is about to clamp away.
 
+    ``counter`` names which ledger drifted, and is what makes one reply
+    carrying several clamps readable. The literal names are
+    ``namespace_claim`` and ``cluster_unclaimed``; the node-scoped name
+    is two names rather than one, because a node row carries two
+    drawdown ledgers -- see _node_clamp_counter().
+
     ``row`` is the counter row as it stood before the clamp, so each
     shortfall is ``max(0, released - pre_clamp_used)`` -- the amount the
     ledger was short of the allocation being returned, which is the
@@ -30001,6 +30561,34 @@ def _capacity_clamp_detail(
         'shortfall_memory_mb': shortfalls[1],
         'shortfall_disk_gb': shortfalls[2],
     }
+
+
+def _node_clamp_counter(node_key: UUID, columns: tuple[str, str, str]) -> str:
+    """The clamp label for one of a node capacity row's counter triples.
+
+    A node row carries two drawdown ledgers -- ``used_*`` for the
+    placements it hosts and ``held_*`` for the shapes booked on it --
+    and one move can clamp both: the placement's own charge on the node
+    it leaves, and the ``held_*`` residue of a booking it carries off
+    the same node. Labelling both with the bare node uuid left two
+    ``clamps`` entries a reader could only tell apart by their
+    shortfall figures, which is the ambiguity issue 4050 exists to
+    remove. So the node-scoped counter name is two names: the bare
+    dashed uuid for ``used_*``, and ``<uuid>:held`` for ``held_*``.
+
+    Derived from the columns being moved rather than passed in, so the
+    label cannot drift from the ledger it names: a third triple added to
+    this row shows up here as an assertion rather than as a silently
+    reused uuid.
+    """
+    family = columns[0].split('_')[0]
+    if family == 'used':
+        return str(node_key)
+    if family == 'held':
+        return '%s:held' % node_key
+    raise ValueError(
+        'No clamp label is defined for the %s_* counters of a node '
+        'capacity row' % family)
 
 
 def _empty_admit_result() -> AdmitPlacementResult:
@@ -30022,6 +30610,8 @@ def _empty_admit_result() -> AdmitPlacementResult:
         'claim_dimensions': [],
         'claim_uuid': '',
         'unguarded_reason': '',
+        'carried_holds': [],
+        'unconsumed_holds': [],
     }
 
 
@@ -30038,6 +30628,7 @@ def _empty_release_result() -> ReleasePlacementResult:
         'node_used_memory_mb': 0,
         'node_used_disk_gb': 0,
         'node_expected_demand': 0.0,
+        'unconsumed_holds': [],
     }
 
 
@@ -30128,8 +30719,10 @@ def _floored_node_counter_decrement(
 
     Returns ``(touched, clamp_detail)``. ``touched`` is False when there
     is no capacity row for the node at all, which is the unguarded
-    fail-open rather than a clamp. ``clamp_detail`` names this node and carries
-    the per-dimension drift when the clamp form had to run, and is None
+    fail-open rather than a clamp. ``clamp_detail`` names this node's
+    counter for the triple being moved -- see _node_clamp_counter(),
+    because the two ledgers get two labels -- and carries the
+    per-dimension drift when the clamp form had to run, and is None
     on a clean decrement -- so the caller can report *which* counter
     drifted and by how much rather than a bare boolean (issue 4050).
     """
@@ -30162,7 +30755,7 @@ def _floored_node_counter_decrement(
     })
     if conn.execute(clamp).rowcount > 0:
         detail = _capacity_clamp_detail(
-            str(node_key), row, columns, amounts)
+            _node_clamp_counter(node_key, columns), row, columns, amounts)
         LOG.warning(
             f'Clamped capacity decrement of {columns[0]} and its siblings '
             f'on node {node_key}: counters were below the released '
@@ -30198,6 +30791,148 @@ def _floored_node_hold_decrement(
     return _floored_node_counter_decrement(
         conn, node_key, ('held_cpus', 'held_memory_mb', 'held_disk_gb'),
         (cpus, memory_mb, disk_gb))
+
+
+def _node_hold_increment(
+        conn: sa.Connection, node_key: UUID, cpus: int, memory_mb: int,
+        disk_gb: int) -> None:
+    """Book room back onto a node's held_* counters.
+
+    The inverse of a consuming admission's ``held_*`` move, in the two
+    places a consumption ends: the room a hold lent to the instance it
+    was consumed by comes back to the booking when that instance goes,
+    and the residue a consumed hold kept is booked onto the node a move
+    takes it to. Both are this statement with different amounts.
+
+    Unguarded, and not floored, because neither has anything to assert
+    here. An increment cannot drive a counter negative, which is the
+    only thing the floored form exists to stop, and there is no ceiling
+    to clamp against either: ``held_*`` may legitimately stand above
+    ``limit_*`` on a row the reconciler has recomputed into an
+    overbooked state, and clamping at a limit would hide that rather
+    than report it. Erring upward is the safe direction regardless -- a
+    node carrying more booked room refuses work rather than handing the
+    same room out twice.
+
+    What does need asserting is that there is a booking to credit at
+    all, and that is the caller's guarded statement against the hold row
+    rather than anything this one could test: a caller runs this only
+    when that statement matched, so the credit and the row always move
+    together. A node with no capacity row matches nothing and is
+    credited nowhere, which is the fail-open every other counter here
+    takes for the same missing row.
+    """
+    capacity = _get_scheduler_node_capacity_table()
+    conn.execute(sa.update(capacity).where(
+        capacity.c.node_uuid == node_key).values(
+            held_cpus=capacity.c.held_cpus + cpus,
+            held_memory_mb=capacity.c.held_memory_mb + memory_mb,
+            held_disk_gb=capacity.c.held_disk_gb + disk_gb,
+            updated_at=sa.func.now()))
+
+
+def _carry_hold_residue(
+        conn: sa.Connection, old_node_key: UUID,
+        new_node_key: Optional[UUID],
+        residue: tuple[int, int, int]) -> Optional[CapacityClampDetailDict]:
+    """Move a consumed hold's residue between two nodes' held_* counters.
+
+    The booked-room half of a move. The request itself travels in the
+    pair of guarded node UPDATEs the move already issues; what is left
+    of the booking beyond it sits in ``held_*`` on the node the
+    instance is leaving, and has to arrive on the node it is landing on
+    or the room is owed to a claim and charged to nobody.
+
+    The two statements are issued in node-uuid order, which is the
+    intra-table discipline the move's own pair of UPDATEs keeps and for
+    the same deadlock reason -- although here both rows are already
+    locked by that pair, so the order costs nothing and asserts the rule
+    rather than depending on it. ``new_node_key`` is None for a target
+    with no capacity row: there is nothing to credit, and the hold row
+    still moves.
+
+    Returns the clamp detail if the old node's counters were already
+    below the residue, for the caller to report as any other clamp.
+    """
+    def _off() -> Optional[CapacityClampDetailDict]:
+        _, clamp_detail = _floored_node_hold_decrement(
+            conn, old_node_key, *residue)
+        return clamp_detail
+
+    def _on() -> None:
+        if new_node_key is not None:
+            _node_hold_increment(conn, new_node_key, *residue)
+
+    if new_node_key is not None and new_node_key.int < old_node_key.int:
+        _on()
+        return _off()
+    clamp_detail = _off()
+    _on()
+    return clamp_detail
+
+
+def _consumed_hold_rows(
+        conn: sa.Connection, instance_uuid: str,
+        nodes: list[UUID]) -> list['NamespaceClaimHoldRow']:
+    """The holds this instance has consumed, booked on one of these nodes.
+
+    Read on the probe connection, outside the write transaction, for the
+    reason every other input to a placement transaction is -- see the
+    block comment above _probe_admission_rows(). A release credits these
+    bookings back and a move carries them, and both need the rows' sizes
+    and nodes before their own first guarded UPDATE.
+
+    ``nodes`` is a filter and not decoration: the counter a hold's room
+    is credited to is a counter this transaction is already moving for
+    that node, so a hold booked somewhere else is left to the release or
+    move of the placement that is actually there. A malformed instance
+    uuid holds nothing, which is the tolerance _instance_location_nodes()
+    shows one for the same reason: nothing can be charged to a uuid the
+    column cannot store, so there is nothing to credit back either.
+    """
+    if not nodes:
+        return []
+    try:
+        instance_key = UUID(instance_uuid)
+    except ValueError:
+        LOG.warning(
+            f'Not looking for holds consumed by {instance_uuid!r}: it is '
+            f'not a uuid')
+        return []
+
+    holds = _get_namespace_claim_holds_table()
+    rows = conn.execute(_hold_select().where(sa.and_(
+        holds.c.instance_uuid == instance_key,
+        holds.c.node_uuid.in_(nodes)))).fetchall()
+    return [_hold_row_to_dict(row) for row in rows]
+
+
+def _consumed_hold_guard(
+        hold: 'NamespaceClaimHoldRow',
+        instance_key: UUID) -> sa.ColumnElement[bool]:
+    """``this row, still consumed by this instance, still on this node``.
+
+    The WHERE shared by the two statements that end a consumption -- a
+    release's clear and a move's carry -- so the two cannot drift apart
+    about what they are allowed to act on. Every term is an identity
+    test rather than a capacity one, exactly as the take's predicate is.
+
+    It is also the whole of the protection the ``held_*`` credit those
+    two statements make has, and it is enough. A hold's booked room can
+    only be taken off a node by a writer which updates that node's
+    capacity row first (see _release_hold_rows()), and this transaction
+    holds that row's lock from its own first decrement onward, so
+    between taking that lock and getting here nothing can have ended
+    this booking. What can have happened is that it ended *before* the
+    lock, after the probe read it: then this guard matches no row, the
+    caller credits nothing, and the writer which ended it has already
+    taken the room off the node itself.
+    """
+    holds = _get_namespace_claim_holds_table()
+    return sa.and_(
+        holds.c.uuid == UUID(hold['uuid']),
+        holds.c.instance_uuid == instance_key,
+        holds.c.node_uuid == UUID(hold['node_uuid']))
 
 
 def _floored_namespace_decrement(
@@ -30359,9 +31094,15 @@ class _AdmissionProbe(NamedTuple):
     claim_uuid: Optional[UUID]
     node_present: bool
     cluster_present: bool
+    # The bookings a move has to carry off the old node, which is the
+    # only form of admission that can have any: empty for every create,
+    # held or not.
+    holds: list['NamespaceClaimHoldRow']
 
 
-def _probe_admission_rows(namespace: str, node_key: UUID) -> _AdmissionProbe:
+def _probe_admission_rows(
+        namespace: str, node_key: UUID, instance_uuid: str = '',
+        old_node_key: Optional[UUID] = None) -> _AdmissionProbe:
     """Read an admission's branch select and presence probes.
 
     Runs on its own connection, outside the write transaction, for the
@@ -30392,6 +31133,17 @@ def _probe_admission_rows(namespace: str, node_key: UUID) -> _AdmissionProbe:
     None of the three can over-admit past a guard that was actually
     evaluated, and none can leave a counter the reconciler will not
     repair. That is the trade the invariant is worth.
+
+    ``old_node_key`` makes this a move's probe and adds a fourth read:
+    the bookings the moving instance has consumed on the node it is
+    leaving, which the transaction carries to the node it is arriving
+    on. It is read here rather than inside the transaction for the same
+    reason as the other three, and it is read only for a move in a
+    namespace whose claim is active -- a create has nothing to carry,
+    and a booking cannot be consumed except under an active claim, so an
+    ordinary create pays nothing for this. A claim that has lapsed is
+    left to the expiry sweep, which releases its holds and takes their
+    room off whichever node they are booked on.
     """
     engine = _get_engine()
     capacity = _get_scheduler_node_capacity_table()
@@ -30403,10 +31155,14 @@ def _probe_admission_rows(namespace: str, node_key: UUID) -> _AdmissionProbe:
             capacity.c.node_uuid == node_key)).first() is not None
         cluster_present = conn.execute(sa.select(cluster.c.id).where(
             cluster.c.id == 1)).first() is not None
+        holds: list['NamespaceClaimHoldRow'] = []
+        if old_node_key is not None and claim is not None:
+            holds = _consumed_hold_rows(conn, instance_uuid, [old_node_key])
 
     return _AdmissionProbe(
         claim_uuid=claim.uuid if claim is not None else None,
-        node_present=node_present, cluster_present=cluster_present)
+        node_present=node_present, cluster_present=cluster_present,
+        holds=holds)
 
 
 class _ReleaseProbe(NamedTuple):
@@ -30414,6 +31170,9 @@ class _ReleaseProbe(NamedTuple):
 
     nodes: list[UUID]
     claim_uuid: Optional[UUID]
+    # The bookings this instance consumed on the nodes above, which the
+    # release returns to unconsumed where they stand.
+    holds: list['NamespaceClaimHoldRow']
 
 
 def _probe_release_rows(
@@ -30453,6 +31212,14 @@ def _probe_release_rows(
     Moving it out widens that window by one round trip and changes
     nothing else; in production the instance's attribute lock serialises
     the callers anyway.
+
+    The hold read is the third input, and it runs only for a namespace
+    whose claim is active: a booking can only be consumed under one, so
+    a release in an unclaimed namespace -- which is nearly all of them
+    -- issues exactly the statements it always has. A claim that has
+    lapsed is left to the expiry sweep, which releases its holds and
+    takes their room off whichever node they stand on, so a delete in
+    that window simply has no booking to credit.
     """
     engine = _get_engine()
     with engine.connect() as conn:
@@ -30462,11 +31229,15 @@ def _probe_release_rows(
         if not nodes:
             # Nothing is held, so there is no transaction to open and no
             # branch to select.
-            return _ReleaseProbe(nodes=[], claim_uuid=None)
+            return _ReleaseProbe(nodes=[], claim_uuid=None, holds=[])
         claim = _active_claim_for_namespace(conn, namespace)
+        holds: list['NamespaceClaimHoldRow'] = []
+        if claim is not None:
+            holds = _consumed_hold_rows(conn, instance_uuid, nodes)
 
     return _ReleaseProbe(
-        nodes=nodes, claim_uuid=claim.uuid if claim is not None else None)
+        nodes=nodes, claim_uuid=claim.uuid if claim is not None else None,
+        holds=holds)
 
 
 def _delete_instance_location_rows(
@@ -30507,7 +31278,8 @@ def _delete_instance_location_rows(
 def _admission_denial_dimensions(
         stage: str, namespace: str, node_key: UUID, cpus: int,
         memory_mb: int, disk_gb: int, demand_add: float,
-        target_load: float) -> list[CapacityDimensionDetailDict]:
+        target_load: float, *,
+        consuming: bool) -> list[CapacityDimensionDetailDict]:
     """Per-dimension detail for a denial, read fresh after the rollback.
 
     MariaDB has no way to report which of an UPDATE's WHERE clauses was
@@ -30518,6 +31290,17 @@ def _admission_denial_dimensions(
     from what was read rather than asserted: the reply says what is true
     now, at the depth the scheduler's Python rejection reasons have
     always carried.
+
+    ``consuming`` says the placement is drawing on a shape its claim has
+    already booked on this node, which is what decides whether the node
+    stage's allocation dimensions charge the request. It is keyword-only
+    and has no default for the reason ``_capacity_dimension()``'s
+    ``charged`` is keyword-only: getting it wrong changes which
+    dimensions report ``exceeded`` and so whether the demand-only waiver
+    fires, and a bare bool at the end of eight positional arguments is
+    exactly the value that lands in the wrong place quietly. A new
+    caller has to say which kind of create it is rather than inherit the
+    unheld arithmetic by omission.
     """
     requested = {'cpus': cpus, 'memory_mb': memory_mb, 'disk_gb': disk_gb}
 
@@ -30562,12 +31345,31 @@ def _admission_denial_dimensions(
                         # refusal arrives with no dimension named. The
                         # booked part travels separately as well, so a
                         # reader can tell which term bound.
+                        #
+                        # charged=not consuming for the same reason, on
+                        # the other half of the comparison: a consuming
+                        # create's allocation clauses do not add the
+                        # request, because the room is already sitting
+                        # in held_* on this very row. Charging it here
+                        # would report all three dimensions as exceeded
+                        # on a node booked exactly to its limit -- the
+                        # case a hold exists for -- and because
+                        # demand_only is read off the exceeded set, a
+                        # held create refused on demand alone would then
+                        # lose the waiver re-pass and be refused
+                        # outright -- the single-node lockout the waiver
+                        # exists to prevent, reintroduced for exactly
+                        # the creates a hold was meant to protect. The
+                        # request is still reported: an operator reading
+                        # the event wants to know what the placement
+                        # would have added.
                         held = float(getattr(row, f'held_{dimension}'))
                         dimensions.append(_capacity_dimension(
                             dimension,
                             getattr(row, f'limit_{dimension}'),
                             getattr(row, f'used_{dimension}') + held,
-                            requested[dimension], held=held))
+                            requested[dimension],
+                            charged=not consuming, held=held))
 
                     # The D13 demand clause is the other way the node
                     # guard can refuse, and a denial with no exceeded
@@ -30605,15 +31407,38 @@ def _direct_admit_instance_placement(
         instance_uuid: str, namespace: str, node_uuid: str,
         old_node_uuid: str, cpus: int, memory_mb: int, disk_gb: int,
         demand_add: float, target_load: float, enforce: bool,
-        placement_json: str) -> AdmitPlacementResult:
+        placement_json: str,
+        hold_uuid: str = '') -> AdmitPlacementResult:
     """Draw down capacity and write a placement, atomically (D1, D3).
 
     One transaction, statements in D1's canonical order --
     ``cluster_capacity``, then ``namespace_claims``, then
-    ``scheduler_node_capacity`` -- retried as a whole on transient
-    contention. The order matters because it is the order every writer
-    of these tables uses, which is what keeps concurrent admissions from
-    deadlocking against each other rather than merely recovering from it.
+    ``scheduler_node_capacity``, then ``namespace_claim_holds`` --
+    retried as a whole on transient contention. The order matters
+    because it is the order every writer of these tables uses, which is
+    what keeps concurrent admissions from deadlocking against each
+    other rather than merely recovering from it.
+
+    ``hold_uuid`` names a shape the namespace's claim has already booked
+    on this node, which this placement is consuming. It moves the
+    request's room from the node's ``held_*`` counters to its ``used_*``
+    ones and marks the hold row with the consuming instance, so the
+    node's total charge does not move: see _take_hold() and
+    _claim_node() below. Empty is the ordinary create, whose statements
+    are unchanged.
+
+    A **move** carries any booking the instance has already consumed on
+    the node it is leaving: the hold row's node follows the placement
+    and the room still booked beyond the instance's own request follows
+    the request, so neither node is left charged for a shape it is not
+    hosting. The bookings carried are named in the reply for the caller
+    to event; nothing is evented here.
+
+    A move which also consumes a booking on the node it is arriving on
+    carries nothing: exactly one booking may end up consumed by one
+    instance, and the take is the one that wins, so the booking on the
+    node being left is returned to unconsumed and reported in
+    ``unconsumed_holds`` instead. See _carry_holds() for why.
 
     The steps are:
 
@@ -30629,10 +31454,17 @@ def _direct_admit_instance_placement(
     3. The target node's guarded UPDATE, including the D13 demand clause.
     4. On a move, the old node's floored decrement. A move never
        changes namespace, so there is no cluster-row wash to do.
-    5. The placement attribute write, masked to that one column.
-    6. The placement reference rewrite: delete every instance_location
+    5. The hold row: for a consuming create, its guarded take; for a
+       move, the guarded carry of whatever this instance had already
+       consumed on the old node, followed by that booking's residue
+       moving between the two nodes' ``held_*`` counters. Last of the
+       ledger statements, which is the canonical table order and is
+       what keeps either from deadlocking against a concurrent booking
+       of the same claim and node.
+    6. The placement attribute write, masked to that one column.
+    7. The placement reference rewrite: delete every instance_location
        row for the instance, then insert the new one.
-    7. Read-back of the rows this transaction wrote: the target node's
+    8. Read-back of the rows this transaction wrote: the target node's
        counters, and (when a claim was charged) the claim's advisory
        over-limit detail. Both are reads *after* our own writes, which
        the ER_CHECKREAD invariant permits.
@@ -30646,7 +31478,7 @@ def _direct_admit_instance_placement(
 
     The three guards are flagged independently. The claim guard refuses
     an admission which would push a namespace past the limits its own
-    claim declared (CLAIM_ENFORCEMENT_HARD). Step 7 still re-reads the
+    claim declared (CLAIM_ENFORCEMENT_HARD). Step 8 still re-reads the
     claim row on an *admitted* placement and returns
     ``claim_over_limit`` with the offending dimensions in
     ``claim_dimensions``: an unguarded ground-truth write charges a
@@ -30681,6 +31513,7 @@ def _direct_admit_instance_placement(
         instance_key = UUID(instance_uuid)
         node_key = UUID(node_uuid)
         old_node_key = UUID(old_node_uuid) if old_node_uuid else None
+        hold_key = UUID(hold_uuid) if hold_uuid else None
     except ValueError as e:
         LOG.warning(f'admit_instance_placement given a malformed uuid: {e}')
         result['success'] = False
@@ -30709,6 +31542,14 @@ def _direct_admit_instance_placement(
 
     now = time.time()
 
+    # Whether this placement is drawing on a shape its namespace's claim
+    # has already booked, which changes the node guard's arithmetic, adds
+    # one statement at the end, and changes which comparison the denial
+    # detail recomputes. Named once at function scope so those three
+    # cannot disagree about which kind of create this is -- the denial
+    # detail is assembled in the except handler below, outside _admit().
+    consuming = hold_key is not None
+
     def _admit() -> AdmitPlacementResult:
         outcome = _empty_admit_result()
 
@@ -30717,8 +31558,12 @@ def _direct_admit_instance_placement(
         # block comment above _probe_admission_rows(): the first statement
         # inside the transaction must be a guarded UPDATE or every
         # admission that loses a race dies of ER_CHECKREAD instead of
-        # blocking and re-evaluating its guard.
-        probe = _probe_admission_rows(namespace, node_key)
+        # blocking and re-evaluating its guard. For a move it also reads
+        # the bookings the instance has consumed on the node it is
+        # leaving, which is the only kind of admission that has any to
+        # carry.
+        probe = _probe_admission_rows(
+            namespace, node_key, instance_uuid, old_node_key)
         claim_uuid = probe.claim_uuid
         node_present = probe.node_present
 
@@ -30877,34 +31722,103 @@ def _direct_admit_instance_placement(
                     # Room booked on this node by a capacity claim is
                     # charged alongside room instances already occupy,
                     # so a booking binds every other namespace's creates
-                    # and not only the holder's own. The SET below
-                    # deliberately moves nothing out of held_*: an
-                    # admission records an instance arriving, which
-                    # charges used_*, and a create that is *consuming* a
-                    # hold -- the one case where room moves from one
-                    # counter to the other -- does not exist yet. Until
-                    # it does, decrementing held_* here would hand the
-                    # same room out twice.
-                    where += [
-                        (capacity.c.used_cpus + capacity.c.held_cpus + cpus
-                         <= capacity.c.limit_cpus),
-                        (capacity.c.used_memory_mb + capacity.c.held_memory_mb
-                         + memory_mb <= capacity.c.limit_memory_mb),
-                        (capacity.c.used_disk_gb + capacity.c.held_disk_gb
-                         + disk_gb <= capacity.c.limit_disk_gb),
-                    ]
+                    # and not only the holder's own.
+                    #
+                    # An ordinary create adds its own request to that
+                    # sum; a create consuming a hold does not, and that
+                    # omission is the whole promise a hold makes. The
+                    # room is already booked -- it is sitting in
+                    # held_* on this very row -- so charging it again
+                    # here would let an allocation dimension refuse a
+                    # create on the one node its holder reserved for
+                    # it. What the clause still asserts is that the
+                    # node's existing commitments fit inside its
+                    # limits, so a row the reconciler has recomputed
+                    # into an overbooked state cannot be drawn on
+                    # further.
+                    if consuming:
+                        where += [
+                            (capacity.c.used_cpus + capacity.c.held_cpus
+                             <= capacity.c.limit_cpus),
+                            (capacity.c.used_memory_mb
+                             + capacity.c.held_memory_mb
+                             <= capacity.c.limit_memory_mb),
+                            (capacity.c.used_disk_gb
+                             + capacity.c.held_disk_gb
+                             <= capacity.c.limit_disk_gb),
+                        ]
+                    else:
+                        where += [
+                            (capacity.c.used_cpus + capacity.c.held_cpus
+                             + cpus <= capacity.c.limit_cpus),
+                            (capacity.c.used_memory_mb
+                             + capacity.c.held_memory_mb
+                             + memory_mb <= capacity.c.limit_memory_mb),
+                            (capacity.c.used_disk_gb
+                             + capacity.c.held_disk_gb
+                             + disk_gb <= capacity.c.limit_disk_gb),
+                        ]
+                    # The demand clause is the same for both, because a
+                    # hold books room and promises nothing about load:
+                    # the shape was booked when the node was quiet and
+                    # is consumed whenever its holder gets round to it.
                     demand = _demand_guard_clause(node_key, target_load)
                     if demand is not None:
                         where.append(demand)
+                values: dict[str, Any] = {
+                    'used_cpus': capacity.c.used_cpus + cpus,
+                    'used_memory_mb': capacity.c.used_memory_mb + memory_mb,
+                    'used_disk_gb': capacity.c.used_disk_gb + disk_gb,
+                    'expected_demand': (capacity.c.expected_demand
+                                        + demand_add),
+                    'updated_at': sa.func.now(),
+                }
+                if consuming:
+                    # The other half of the identity: the request moves
+                    # out of held_* as it moves into used_*, so this
+                    # node's used_* + held_* is the same number after
+                    # the admission as before it. The hold's residue --
+                    # whatever it was booked for beyond this create --
+                    # stays in held_* and keeps binding, which is what
+                    # the reconciler's own fold recomputes.
+                    #
+                    # Floored for the reason _floored_node_decrement()
+                    # is, not because it can happen: the take below
+                    # proves the hold is at least this request and the
+                    # hold's whole size is in held_*, so a clean
+                    # subtraction is the only arithmetic there is. But
+                    # held_* is a fold the reconciler recomputes on a
+                    # cycle, and a counter it has not yet corrected
+                    # must not be driven negative by this statement. The
+                    # floor is wrong in the safe direction: used_* +
+                    # held_* rises, so the node refuses more work and
+                    # admits less.
+                    #
+                    # A clamp here is deliberately **not** reported in
+                    # ``clamps``, which is the one floored write in this
+                    # module that is not (issue 4050). Saying by how
+                    # much a counter could not subtract needs its value
+                    # before the write, and this decrement rides inside
+                    # the guarded UPDATE that charges used_* rather than
+                    # standing alone like _floored_node_counter_decrement():
+                    # reading the row first would read a row this
+                    # transaction has not locked yet, which is the
+                    # ER_CHECKREAD discipline the block comment above
+                    # _probe_admission_rows() sets out, and splitting
+                    # the statement to detect it would give up the
+                    # atomicity of the guard. The next reconcile pass
+                    # recomputes held_* from the hold rows regardless,
+                    # which is the repair the report would be asking
+                    # for.
+                    values['held_cpus'] = sa.func.greatest(
+                        0, capacity.c.held_cpus - cpus)
+                    values['held_memory_mb'] = sa.func.greatest(
+                        0, capacity.c.held_memory_mb - memory_mb)
+                    values['held_disk_gb'] = sa.func.greatest(
+                        0, capacity.c.held_disk_gb - disk_gb)
                 if conn.execute(sa.update(capacity).where(
                         sa.and_(*where)).values(
-                            used_cpus=capacity.c.used_cpus + cpus,
-                            used_memory_mb=(capacity.c.used_memory_mb
-                                            + memory_mb),
-                            used_disk_gb=capacity.c.used_disk_gb + disk_gb,
-                            expected_demand=(capacity.c.expected_demand
-                                             + demand_add),
-                            updated_at=sa.func.now())).rowcount == 0:
+                            **values)).rowcount == 0:
                     raise _AdmissionDenied('node')
 
             def _release_old_node() -> None:
@@ -30916,14 +31830,179 @@ def _direct_admit_instance_placement(
                     outcome['clamped'] = True
                     outcome['clamps'].append(clamp_detail)
 
+            # (5) The hold take, for a consuming create only. It goes
+            # **after** both node rows because namespace_claim_holds is
+            # last in the canonical table order: a booking takes the
+            # capacity row and then the hold row, so a consumption that
+            # took the hold row first would hold the two locks in the
+            # opposite order and the two could deadlock on the same
+            # claim and node rather than queue. Nothing here needs the
+            # hold row's contents -- the SET above moves the *request*,
+            # which this caller already has -- so there is no data
+            # dependency to invert the order for, and a zero rowcount
+            # still aborts the whole transaction and rolls the node
+            # charge back with it.
+            def _take_hold() -> None:
+                if hold_key is None:
+                    return
+                if claim_uuid is None:
+                    # A hold lives inside a claim, so a namespace with
+                    # no active claim has nothing to consume: the claim
+                    # lapsed between the caller resolving the hold and
+                    # this transaction, and the expiry sweep has
+                    # released the row or is about to.
+                    raise _AdmissionDenied('hold')
+                holds = _get_namespace_claim_holds_table()
+
+                # Every term is an identity or ownership test rather
+                # than a capacity one, which is why ``enforce`` does
+                # not reduce it the way it reduces the three guards
+                # above: a ground-truth writer records where a domain
+                # already is, and recording that must not be able to
+                # take a hold which has moved, shrunk or belongs to
+                # somebody else.
+                #
+                # claim_uuid is defence in depth. The tier that
+                # resolves a hold reference does so namespace-scoped,
+                # and this statement must not depend on its having
+                # done so. instance_uuid IS NULL is what makes two
+                # creates unable to take one hold: the loser matches no
+                # row. node_uuid pins the hold to the node being
+                # charged, because a hold defends a shape *on a node*
+                # and consuming it anywhere else would move room the
+                # other node never booked. The three size tests are the
+                # proof the floored decrement above relies on.
+                if conn.execute(sa.update(holds).where(sa.and_(
+                        holds.c.uuid == hold_key,
+                        holds.c.claim_uuid == claim_uuid,
+                        holds.c.instance_uuid.is_(None),
+                        holds.c.node_uuid == node_key,
+                        holds.c.cpus >= cpus,
+                        holds.c.memory_mb >= memory_mb,
+                        holds.c.disk_gb >= disk_gb)).values(
+                            instance_uuid=instance_key,
+                            updated_at=_now_microseconds())).rowcount == 0:
+                    # Its own stage, not a capacity one, because the
+                    # caller's next move is different: a node denial
+                    # sends it to the next candidate, and this sends it
+                    # back to the same node without a hold, where there
+                    # may well be ordinary room.
+                    raise _AdmissionDenied('hold')
+
+            # The move's hold carry, which is statement 5's other form
+            # and sits in the same place for the same reason: a booking
+            # travels with the instance that consumed it, so the hold
+            # row's node follows the placement and the residue it kept
+            # while consumed follows the request the two node rows
+            # already moved. A move is not a consumption, so there is
+            # nothing to deny here -- a booking that ended under us
+            # simply has no room left to carry, and the rowcount is what
+            # says so, which is why the two counter statements come
+            # after this one rather than riding in the node pair above.
+            # Both rows are already locked by that pair, so these take
+            # no new lock and cannot reorder anything; they are still
+            # issued in uuid order, because the discipline is the
+            # table's and not this statement's.
+            #
+            # A placement which is *both* a move and a consumption has
+            # two bookings in play and may end only one of them
+            # consumed, or the pair of nodes is charged the request
+            # twice over and stands under-charged by it for the life of
+            # the instance -- the fold computes ``size - request`` for
+            # each of the two rows, which is why no reconcile-agreement
+            # test can see it. The take wins, because it is the one the
+            # placement attribute records and the one whose room the
+            # node guard has just declined to charge: the booking on the
+            # node being left is returned to unconsumed where it stands,
+            # exactly as a release returns it, rather than carried onto
+            # a node its holder never booked it on. A redirect of a held
+            # create is the ordinary way here (the preflight walk in
+            # operations/node_inst_netdesc_op.py resolves this
+            # namespace's bookings against its own candidate list), and
+            # the loop is over every booking the probe found, so an
+            # instance an older release left naming two is repaired by
+            # the next move it makes.
+            def _carry_holds() -> None:
+                holds = _get_namespace_claim_holds_table()
+                for hold in probe.holds:
+                    booked_node_key = UUID(hold['node_uuid'])
+                    if consuming:
+                        # The release path's two statements, for the
+                        # same reason in the same order: the clear is
+                        # guarded, and the credit is conditional on it
+                        # having matched. The amount is the instance's
+                        # own request and not the booking's size,
+                        # because the residue never left held_* -- see
+                        # _direct_release_instance_placement().
+                        if conn.execute(sa.update(holds).where(
+                                _consumed_hold_guard(hold, instance_key)
+                                ).values(
+                                    instance_uuid=sa.null(),
+                                    updated_at=_now_microseconds())
+                                ).rowcount == 0:
+                            LOG.info(
+                                f'Not returning booking {hold["uuid"]} to '
+                                f'unconsumed: it is no longer booked on '
+                                f'{hold["node_uuid"]} for instance '
+                                f'{instance_uuid}')
+                            continue
+                        _node_hold_increment(
+                            conn, booked_node_key, cpus, memory_mb, disk_gb)
+                        unconsumed = hold.copy()
+                        unconsumed['instance_uuid'] = ''
+                        outcome['unconsumed_holds'].append(unconsumed)
+                        continue
+                    if conn.execute(sa.update(holds).where(
+                            _consumed_hold_guard(hold, instance_key)).values(
+                                node_uuid=node_key,
+                                updated_at=_now_microseconds())
+                            ).rowcount == 0:
+                        LOG.warning(
+                            f'Not carrying booking {hold["uuid"]} to node '
+                            f'{node_uuid}: it is no longer booked on '
+                            f'{hold["node_uuid"]} for instance '
+                            f'{instance_uuid}')
+                        continue
+
+                    # What the booking still holds beyond the request
+                    # the node pair moved, which is the only part of it
+                    # that is in held_* at all. The request is this
+                    # instance's, which this transaction was handed, so
+                    # there is nothing to read for it. A booking the
+                    # instance exactly fills has no residue and so no
+                    # counter to move.
+                    residue = _hold_residue(hold, {
+                        'cpus': cpus, 'memory_mb': memory_mb,
+                        'disk_gb': disk_gb})
+                    if any(residue.values()):
+                        # A node with no capacity row is credited
+                        # nowhere, as it is charged nowhere: the hold row
+                        # still moves, and a hold on a node the
+                        # reconciler has not sized contributes to no
+                        # counter until it has one.
+                        clamp_detail = _carry_hold_residue(
+                            conn, booked_node_key,
+                            node_key if node_present else None,
+                            (residue['cpus'], residue['memory_mb'],
+                             residue['disk_gb']))
+                        if clamp_detail is not None:
+                            outcome['clamped'] = True
+                            outcome['clamps'].append(clamp_detail)
+
+                    carried = hold.copy()
+                    carried['node_uuid'] = node_uuid
+                    outcome['carried_holds'].append(carried)
+
             if old_node_key is not None and old_node_key.int < node_key.int:
                 _release_old_node()
                 _claim_node()
             else:
                 _claim_node()
                 _release_old_node()
+            _take_hold()
+            _carry_holds()
 
-            # (5) The placement attribute, masked to the one column
+            # (6) The placement attribute, masked to the one column
             # exactly as the generic attribute write path does.
             if conn.execute(sa.update(attributes).where(
                     attributes.c.uuid == instance_key).values(
@@ -30931,7 +32010,7 @@ def _direct_admit_instance_placement(
                 raise _PlacementRowMissing(
                     f'instance {instance_uuid} has no instance_attributes row')
 
-            # (6) The placement references. This delete is deliberately
+            # (7) The placement references. This delete is deliberately
             # unfiltered: an admission owns the invariant that exactly
             # one row survives it, so a historical duplicate on a node
             # the caller never named is swept here *without* crediting
@@ -31051,7 +32130,7 @@ def _direct_admit_instance_placement(
         result['claim_uuid'] = denial.claim_uuid
         result['dimensions'] = _admission_denial_dimensions(
             denial.stage, namespace, node_key, cpus, memory_mb, disk_gb,
-            demand_add, target_load)
+            demand_add, target_load, consuming=consuming)
         return result
     except _PlacementRowMissing as e:
         LOG.warning(f'MariaDB admit_instance_placement refused: {e}')
@@ -31083,12 +32162,29 @@ def _direct_release_instance_placement(
     _probe_admission_rows() for the ER_CHECKREAD invariant that requires
     it, and for what the resulting races resolve as.
 
+    A booking this instance consumed is returned to **unconsumed**
+    rather than released: its row keeps its claim, its size and the node
+    the instance was last on, and the instance's own request goes back
+    into that node's ``held_*`` counters as it comes out of ``used_*``,
+    so the node's ``used + held`` does not move and the booking binds
+    other namespaces without a gap. Deleting the row instead would turn
+    every delete-and-recreate into a race the holder can lose, which is
+    the thing a booking exists to prevent. The booking's residue is not
+    credited here at all: it never left ``held_*``. The bookings freed
+    are named in the reply for the caller to event; nothing is evented
+    here.
+
     Idempotent by construction, in both call forms: the
     instance_location rows are the only record of what is charged, and
     the rows deleted are exactly the rows credited back (the delete is
     filtered to the probe's nodes, matching the decrement loop), so a
     second call -- whether it names a node or not -- finds nothing left
-    to release, touches no counter and returns ``released=False``. A
+    to release, touches no counter and returns ``released=False``. The
+    booking credit is idempotent the same way and then once more over:
+    the second call opens no transaction at all, and a concurrent second
+    call -- which does, because both probes saw the reference rows --
+    finds the hold row already unconsumed and so matches nothing and
+    credits nothing. A
     named node is a filter over those rows rather than an assertion
     that they exist (see _probe_release_rows()), and a named release
     leaves any row on *another* node alone, charge and all: the row and
@@ -31159,6 +32255,49 @@ def _direct_release_instance_placement(
                     outcome['clamps'].append(clamp_detail)
                 if touched:
                     decremented.append(node_key)
+
+            # The bookings this instance consumed, returned to
+            # unconsumed where they stand. The hold row is not deleted:
+            # the room is still the claim's, still booked on the node
+            # the instance was last on, and still binding every other
+            # namespace's creates there -- which is what makes a
+            # delete-and-recreate under one claim take the same booking
+            # back instead of racing for it.
+            #
+            # The amount that goes back into held_* is the instance's
+            # own request and not the booking's size: the booking's
+            # residue never left held_*, and crediting the size would
+            # charge the node that residue twice. The clear comes after
+            # the node decrements above, which is the canonical table
+            # order, and the credit after the clear, which is what makes
+            # it conditional on it -- see _consumed_hold_guard(). The
+            # credited row is already locked by the decrement above, so
+            # that second statement takes no new lock.
+            if probe.holds:
+                holds = _get_namespace_claim_holds_table()
+                instance_key = UUID(instance_uuid)
+                for hold in probe.holds:
+                    if conn.execute(sa.update(holds).where(
+                            _consumed_hold_guard(hold, instance_key)).values(
+                                instance_uuid=sa.null(),
+                                updated_at=_now_microseconds())
+                            ).rowcount == 0:
+                        # The booking ended under us, between the probe
+                        # and this transaction's first lock: whoever
+                        # ended it has already taken its room off the
+                        # node, so there is nothing here to credit.
+                        LOG.info(
+                            f'Not returning booking {hold["uuid"]} to '
+                            f'unconsumed: it is no longer booked on '
+                            f'{hold["node_uuid"]} for instance '
+                            f'{instance_uuid}')
+                        continue
+                    _node_hold_increment(
+                        conn, UUID(hold['node_uuid']), cpus, memory_mb,
+                        disk_gb)
+                    unconsumed = hold.copy()
+                    unconsumed['instance_uuid'] = ''
+                    outcome['unconsumed_holds'].append(unconsumed)
 
             # MariaDB has no UPDATE ... RETURNING, so the post-release
             # counters are a follow-up PK SELECT inside the transaction,
@@ -31286,7 +32425,8 @@ def _grpc_admit_instance_placement(
         instance_uuid: str, namespace: str, node_uuid: str,
         old_node_uuid: str, cpus: int, memory_mb: int, disk_gb: int,
         demand_add: float, target_load: float, enforce: bool,
-        placement_json: str) -> AdmitPlacementResult:
+        placement_json: str,
+        hold_uuid: str = '') -> AdmitPlacementResult:
     """Admit a placement via the database microservice.
 
     This sits on the instance-create hot path, upstream of an API
@@ -31296,6 +32436,14 @@ def _grpc_admit_instance_placement(
     atomic, so it either committed (and the reconciler will agree with
     the counters) or it did not, and the caller retries or walks to the
     next candidate.
+
+    ``hold_uuid`` is an additive request field, so an sf-database
+    predating it reads an empty one and admits an ordinary create. That
+    is the wrong answer for a caller which meant to consume a hold --
+    the room is charged twice until the next reconcile pass -- but it is
+    the mixed-version window the UNIMPLEMENTED branch below already
+    describes, and this RPC has no Python fallback to arrive at the
+    right one from.
     """
     result = _empty_admit_result()
     try:
@@ -31311,7 +32459,8 @@ def _grpc_admit_instance_placement(
             demand_add=demand_add,
             target_load=target_load,
             enforce=enforce,
-            placement_json=placement_json)
+            placement_json=placement_json,
+            hold_uuid=hold_uuid)
         reply = _grpc_call(
             stub.AdmitInstancePlacement, request,
             timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
@@ -31336,6 +32485,15 @@ def _grpc_admit_instance_placement(
         result['claim_dimensions'] = [
             _dimension_from_proto(d) for d in reply.claim_dimensions]
         result['claim_uuid'] = reply.claim_uuid
+        # Additive reply field, so a reply from an sf-database predating
+        # it unpacks as an empty list -- which is also the truth for
+        # every move that carried nothing.
+        result['carried_holds'] = [
+            _hold_from_proto(h) for h in reply.carried_holds]
+        # Likewise additive, and empty for every placement but the one
+        # that is both a move and a consumption.
+        result['unconsumed_holds'] = [
+            _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
     except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
         LOG.error(f'gRPC AdmitInstancePlacement failed: {e}')
@@ -31389,6 +32547,10 @@ def _grpc_release_instance_placement(
         result['node_used_memory_mb'] = int(reply.node_used_memory_mb)
         result['node_used_disk_gb'] = int(reply.node_used_disk_gb)
         result['node_expected_demand'] = float(reply.node_expected_demand)
+        # Likewise additive: an empty list is both what an older
+        # sf-database sends and the truth for an unheld instance.
+        result['unconsumed_holds'] = [
+            _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
     except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
         LOG.error(f'gRPC ReleaseInstancePlacement failed: {e}')
@@ -31480,12 +32642,25 @@ def admit_instance_placement(
         memory_mb: int, disk_gb: int, placement_json: str,
         old_node_uuid: str = '',
         enforce: bool = True,
-        enforce_demand: bool = True) -> AdmitPlacementResult:
+        enforce_demand: bool = True,
+        hold_uuid: str = '') -> AdmitPlacementResult:
     """Atomically claim capacity for an instance and place it.
 
     The D13 demand parameters come from this process's config, like the
     reconciler's, so the database daemon needs no copy of the scheduler
     configuration.
+
+    ``hold_uuid`` names a shape the namespace's claim has already booked
+    on ``node_uuid``, which this placement consumes. The room moves from
+    the node's ``held_*`` counters to its ``used_*`` ones, so the node's
+    total charge does not change and the create cannot be refused by an
+    allocation dimension on the node its holder reserved. It can still
+    be refused on the demand clause, which a booking says nothing about.
+    A ``failing_stage`` of ``'hold'`` means the shape was gone -- taken,
+    moved, shrunk or released -- and is not a capacity refusal: the
+    caller's next move is this same node with no hold, where ordinary
+    room may admit it. Callers resolve the hold with
+    get_consumable_claim_holds() before they choose a node.
 
     ``enforce_demand=False`` waives the D13 demand clause for this
     admission (by sending a zero target load, which the guard treats as
@@ -31504,14 +32679,16 @@ def admit_instance_placement(
          'clamps': [{'counter': str, 'shortfall_cpus': int,
                      'shortfall_memory_mb': int,
                      'shortfall_disk_gb': int}, ...],
-         'failing_stage': '' | 'cluster' | 'claim' | 'node',
+         'failing_stage': '' | 'cluster' | 'claim' | 'node' | 'hold',
          'dimensions': [{'dimension': str, 'limit': float, 'used': float,
                          'requested': float, 'exceeded': bool,
                          'shortfall': float}, ...],
          'node_used_cpus': int, 'node_used_memory_mb': int,
          'node_used_disk_gb': int, 'node_expected_demand': float,
          'claim_over_limit': bool, 'claim_dimensions': [...],
-         'claim_uuid': str}
+         'claim_uuid': str,
+         'carried_holds': [{hold row}, ...],
+         'unconsumed_holds': [{hold row}, ...]}
 
     ``claim_over_limit`` and ``claim_dimensions`` are the over-limit
     accounting: the placement *was* admitted -- which, now that a claim
@@ -31528,6 +32705,19 @@ def admit_instance_placement(
     rolled back with the transaction and the claim was not the
     constraint, rather than no claim having been consulted.
 
+    ``carried_holds`` is the bookings a **move** carried to the target
+    node, as they stand after it: their node is the new one, their
+    consuming instance unchanged, because a move does not end a
+    consumption. The room beyond the instance's own request travels with
+    them, between the two nodes' booked counters, so neither node is
+    left charged for a shape it is not hosting. Empty for every create,
+    and for a move which also consumes a booking on the node it is
+    arriving on: that one ends with exactly one booking consumed -- the
+    one it took -- and returns the other, reporting it in
+    ``unconsumed_holds`` in the vocabulary a release uses for the same
+    movement. Both lists are reported so the caller can event a booking
+    whose state has changed; this tier emits no events.
+
     ``success`` says the RPC ran; ``admitted`` says what it decided.
     A caller that treats a failed RPC as a denial would walk to the next
     candidate on a database blip and eventually 507 a create that had
@@ -31539,11 +32729,11 @@ def admit_instance_placement(
         return _grpc_admit_instance_placement(
             instance_uuid, namespace, node_uuid, old_node_uuid, cpus,
             memory_mb, disk_gb, demand_add, target_load,
-            enforce, placement_json)
+            enforce, placement_json, hold_uuid)
     return _direct_admit_instance_placement(
         instance_uuid, namespace, node_uuid, old_node_uuid, cpus, memory_mb,
         disk_gb, demand_add, target_load, enforce,
-        placement_json)
+        placement_json, hold_uuid)
 
 
 def release_instance_placement(
@@ -31568,7 +32758,8 @@ def release_instance_placement(
                      'shortfall_disk_gb': int}, ...],
          'counters_node_uuid': str,
          'node_used_cpus': int, 'node_used_memory_mb': int,
-         'node_used_disk_gb': int, 'node_expected_demand': float}
+         'node_used_disk_gb': int, 'node_expected_demand': float,
+         'unconsumed_holds': [{hold row}, ...]}
 
     ``clamps`` says which counter(s) a True ``clamped`` is about --
     ``namespace_claim``, ``cluster_unclaimed``, or a node's dashed uuid
@@ -31589,6 +32780,16 @@ def release_instance_placement(
     when they were not reported -- nothing released, no capacity row, or
     a release spanning more than one node. Test that name rather than a
     zero counter.
+
+    ``unconsumed_holds`` is the bookings this release returned to
+    unconsumed: still the claim's, still booked on the node the instance
+    was on, and with no consuming instance. A delete does not release a
+    booking, so these say which bookings are available again rather than
+    which room went back to the cluster, and a delete-and-recreate under
+    one claim takes the same booking back instead of racing for it.
+    Empty for an unheld instance and for a release which released
+    nothing. It is reported so the caller can event it; this tier emits
+    no events.
     """
     if _use_database_service():
         return _grpc_release_instance_placement(
@@ -32472,6 +33673,14 @@ def _direct_update_namespace_claim(
             _read_hold_rows(claim_key), new_limits,
             shrinking) if shrinking else []
         released_keys = [UUID(row['uuid']) for row in releasing]
+        # What the instances consuming those bookings are drawing on
+        # them, so the credit inside the transaction is net of it. On a
+        # probe connection of its own, beside the rows themselves and
+        # for the same reason: this transaction's first statement has to
+        # be a guarded UPDATE. A shrink which releases nothing, and the
+        # common case where nothing it releases has been consumed, read
+        # nothing here at all.
+        consumed = _read_hold_consumption(releasing)
 
         with engine.begin() as conn:
             # INVARIANT: the first statement executed on this connection
@@ -32563,7 +33772,8 @@ def _direct_update_namespace_claim(
                 # change, and a drifted node counter is neither
                 # something the operator asked about nor something they
                 # can act on -- the next reconcile pass recomputes it.
-                deleted, _clamped = _release_hold_rows(conn, releasing)
+                deleted, _clamped = _release_hold_rows(
+                    conn, releasing, consumed)
                 if deleted != len(releasing):
                     raise _ClaimRowStale()
                 outcome['released_holds'] = releasing
@@ -32693,11 +33903,16 @@ def _direct_update_namespace_claim(
 class NamespaceClaimHoldRow(TypedDict):
     """One namespace_claim_holds row, as readers of the holds API see it.
 
-    ``node_uuid`` and ``instance_uuid`` are the empty string rather than
-    None when the column is NULL, matching how the rest of this tier's
-    wire surface spells an absent uuid. An empty node is a hold that is
-    owed but currently unplaced; an empty instance is a hold nothing has
-    consumed.
+    ``node_uuid``, ``displaced_from`` and ``instance_uuid`` are the
+    empty string rather than None when the column is NULL, matching how
+    the rest of this tier's wire surface spells an absent uuid. An empty
+    node is a hold that is owed but currently unplaced; an empty
+    instance is a hold nothing has consumed.
+
+    ``displaced_from`` names the node a displaced booking was on, and
+    is empty on a booking that is on a node. It is also empty on a
+    booking displaced before the column existed, where the fact was
+    lost rather than never true -- there was nothing to migrate from.
     """
 
     uuid: str
@@ -32707,6 +33922,7 @@ class NamespaceClaimHoldRow(TypedDict):
     memory_mb: int
     disk_gb: int
     node_uuid: str
+    displaced_from: str
     instance_uuid: str
     created_at: float
     updated_at: float
@@ -32905,7 +34121,7 @@ def _hold_select() -> sa.Select[Any]:
     return sa.select(
         holds.c.uuid, holds.c.claim_uuid, holds.c.namespace, holds.c.cpus,
         holds.c.memory_mb, holds.c.disk_gb, holds.c.node_uuid,
-        holds.c.instance_uuid,
+        holds.c.displaced_from, holds.c.instance_uuid,
         sa.func.unix_timestamp(holds.c.created_at).label('created_at'),
         sa.func.unix_timestamp(holds.c.updated_at).label('updated_at'))
 
@@ -32920,6 +34136,8 @@ def _hold_row_to_dict(row: sa.Row[Any]) -> NamespaceClaimHoldRow:
         'memory_mb': int(row.memory_mb),
         'disk_gb': int(row.disk_gb),
         'node_uuid': str(row.node_uuid) if row.node_uuid else '',
+        'displaced_from': (
+            str(row.displaced_from) if row.displaced_from else ''),
         'instance_uuid': str(row.instance_uuid) if row.instance_uuid else '',
         'created_at': float(row.created_at or 0),
         'updated_at': float(row.updated_at or 0),
@@ -32933,9 +34151,133 @@ def _hold_size(row: NamespaceClaimHoldRow) -> dict[str, int]:
     the whole row *is* the holding, so there is no prefix to strip -- and
     this is the one place that turns them into the dimension-keyed form
     the rest of the capacity arithmetic is written in.
+
+    This is the *claim*-side figure, and the whole of it: a booking is
+    room inside its claim's limits for its whole life, whether or not an
+    instance is drawing on it, which is what the claim's own hold-sum
+    guard asserts (_claim_hold_sum_guard) and what decides which
+    bookings a shrink has to give back. The node-side figure is smaller
+    once a hold has been consumed, and is _hold_residue().
     """
     return {'cpus': int(row['cpus']), 'memory_mb': int(row['memory_mb']),
             'disk_gb': int(row['disk_gb'])}
+
+
+def _hold_residue(row: NamespaceClaimHoldRow,
+                  request: Optional[dict[str, int]]) -> dict[str, int]:
+    """How much of one hold's booking is in its node's held_* counters.
+
+    A hold charges its node its whole size while nothing has consumed
+    it. A consumption moves the consuming instance's own request out of
+    ``held_*`` and into ``used_*``, so what is left booked on the node
+    is the difference -- and a writer which gives a node back anything
+    else leaves a counter the next reconcile pass contradicts.
+    ``request`` is that instance's allocation, and None for a hold
+    nothing has consumed, whose residue is the whole of _hold_size().
+
+    A hold whose instance has gone is None here too, and holds its whole
+    size again: the release of a placement returns its booking to
+    unconsumed rather than ending it, and a row whose instance has
+    vanished some other way is a booking charged to a node with nothing
+    drawing on it.
+
+    Floored per dimension, for an instance which has grown past the
+    booking it consumed: that booking then contributes nothing, rather
+    than cancelling out another hold's genuine room, and ``used_*``
+    already counts the grown instance in full.
+
+    **This is the Python dialect of one definition, and the other half
+    of it is SQL.** _RECONCILE_HELD_SQL recomputes exactly this quantity
+    in bulk -- ``GREATEST(0, h.cpus - COALESCE(i.cpus, 0))`` and the
+    JSON_TABLE disk subquery beside it -- and the reconciler is the
+    authority on ``held_*``. The two have to move together: an
+    incremental writer which disagrees with that fold is wrong by
+    construction, because the fold is what the counter is restated from
+    on the next pass.
+    """
+    size = _hold_size(row)
+    if request is None:
+        return size
+    return {dimension: max(0, size[dimension] - request[dimension])
+            for dimension in CAPACITY_DIMENSIONS}
+
+
+def _read_hold_consumption(
+        rows: list[NamespaceClaimHoldRow],
+        conn: Optional[sa.Connection] = None) -> dict[str, dict[str, int]]:
+    """The allocation of every instance consuming one of these holds.
+
+    Keyed by instance uuid in the spelling the hold rows carry, which is
+    what _hold_residue() subtracts a booking's consumer by. A set with
+    no consumed hold in it reads nothing at all and costs no statement,
+    so an ordinary release is exactly the statements it has always been.
+
+    The allocation comes from the instances table rather than from a
+    copy on the hold row, for the reason the reconciler's fold reads it
+    there: that table is the ground truth ``used_*`` is summed from, so
+    the room a consumption took out of ``held_*`` and the room it put
+    into ``used_*`` cannot disagree about one instance. The disk figure
+    goes through disk_spec_virtual_gb(), which is the executable
+    specification of the JSON_TABLE aggregation that fold uses, so the
+    two dialects agree on one instance's disks as well.
+
+    ``conn`` is the connection to read on, and None asks for one of its
+    own. A caller which already probes outside its write transaction
+    passes nothing and reads there, for the reason _read_hold_rows()
+    does: that transaction's first statement has to be a guarded UPDATE.
+    The expiry sweep inside a reconcile pass has no probe connection of
+    its own, reads on the pass's, and passes it -- legal because the
+    pass has already written by then, and the first statement is the
+    only one the ER_CHECKREAD invariant constrains.
+
+    A probing caller carries the staleness every other probe here does,
+    and it resolves the same three ways. A consumption landing between
+    the probe and the transaction makes the decrement too large by that
+    instance's request; the decrement is floored, so it cannot drive a
+    counter negative; and the next reconcile pass restates the counter
+    from the fold. The claim delete does better than that and catches it
+    outright, because its own guard asserts the claim's ``used_*`` is
+    still what the probe read, and a consumption moves it.
+    """
+    wanted = sorted({row['instance_uuid'] for row in rows
+                     if row['instance_uuid']})
+    if not wanted:
+        return {}
+
+    instances = _get_instances_table()
+    statement = sa.select(
+        instances.c.uuid, instances.c.cpus, instances.c.memory,
+        instances.c.disk_spec).where(
+            instances.c.uuid.in_([UUID(key) for key in wanted]))
+    if conn is None:
+        with _get_engine().connect() as probe:
+            fetched = probe.execute(statement).fetchall()
+    else:
+        fetched = conn.execute(statement).fetchall()
+
+    consumed: dict[str, dict[str, int]] = {}
+    for row in fetched:
+        # disk_spec is a LONGTEXT of JSON text, so it arrives as that
+        # text and the sum needs it decoded first. Text the decoder
+        # cannot read counts as no disk, which is what the fold's own
+        # arithmetic gives it: its JSON_TYPE guard skips a spec that is
+        # not an array, and the COALESCE turns the missing row into
+        # zero. The booking then keeps its whole disk in held_*, which
+        # errs towards a node holding more room than it needs to.
+        spec: Any = row.disk_spec
+        if isinstance(spec, str):
+            try:
+                spec = json.loads(spec)
+            except ValueError:
+                LOG.warning(
+                    f'Instance {row.uuid} has an unreadable disk_spec, so '
+                    f'the booking it consumed is credited no disk')
+                spec = []
+        consumed[str(row.uuid)] = {
+            'cpus': int(row.cpus), 'memory_mb': int(row.memory),
+            'disk_gb': disk_spec_virtual_gb(spec),
+        }
+    return consumed
 
 
 def _parse_hold_shapes(
@@ -33238,6 +34580,10 @@ def _direct_book_claim_holds(
                     'memory_mb': wanted['memory_mb'],
                     'disk_gb': wanted['disk_gb'],
                     'node_uuid': node_key,
+                    # A fresh booking is on a node, so there is no node
+                    # it left. Stated rather than left to the column
+                    # default, like instance_uuid beside it.
+                    'displaced_from': None,
                     'instance_uuid': None,
                     'created_at': _now_microseconds(),
                     'updated_at': _now_microseconds(),
@@ -33323,6 +34669,146 @@ def _direct_get_namespace_claim_holds(
             f'{e}') from e
 
 
+def _direct_get_consumable_claim_holds(
+        namespace: str, node_uuids: list[str], cpus: int, memory_mb: int,
+        disk_gb: int) -> list[NamespaceClaimHoldRow]:
+    """The holds a create of this shape could consume, best fit first.
+
+    The unconsumed holds of the namespace's active claim which sit on
+    one of ``node_uuids`` and which a request of this size fits inside
+    on all three dimensions. This is a read and not part of the
+    admission transaction, deliberately: a create has to know which
+    candidates carry a usable hold *before* it picks one, and the
+    admission transaction is told which node to charge rather than
+    asked.
+
+    Every test is pushed into SQL, served by the claim index. A reader
+    which fetched the claim's holds and sieved them in Python would
+    carry a whole fleet's bookings across the tier boundary on every
+    create, which is the cost the per-node counters exist to avoid.
+
+    What crosses it is still every *fitting* booking on the shortlist,
+    not one per node: the caller keeps the first row it sees for each
+    node and discards the rest, so a holder with a fleet of identically
+    shaped bookings on the candidates ships all of them to pick at most
+    one each. Bounded by the claim's own bookings on those nodes rather
+    than by the shortlist, and correctness does not depend on it, so it
+    is stated here rather than solved: one row per node is a
+    ``ROW_NUMBER() OVER (PARTITION BY node_uuid ...)`` over this filter
+    and ordering, which MariaDB 10.11 -- the floor -- has.
+
+    Ordered smallest first by memory, then by vCPUs, then by disk, then
+    oldest first by ``created_at``, then by uuid, so the first row a
+    caller sees for a node is that node's best fit and nothing has to
+    sort again. Smallest-fitting-first leaves the larger bookings for
+    the larger creates they were taken for. Oldest-first is the mirror
+    of the shrink rule's newest-first, so one ordering key governs both
+    ends of a hold's life and a reader who knows one knows the other;
+    the uuid is the final tie-break, reached only when two bookings
+    share a timestamp to the microsecond.
+
+    An empty list is an ordinary answer and means this create is an
+    unheld one: the namespace holds no active claim, its claim has
+    booked nothing on these candidates, or every booking on them is
+    smaller than the request. A namespace without a claim costs the one
+    indexed claim read and no hold read at all.
+
+    A failed read raises rather than reading as empty, for the reason
+    _direct_get_namespace_claim_holds() records at greater length: the
+    two are indistinguishable to a caller, and a booking silently lost
+    to a database blip is a hold that stopped defending anything without
+    saying so.
+    """
+    holds = _get_namespace_claim_holds_table()
+
+    node_keys = []
+    for node_uuid in node_uuids:
+        try:
+            node_keys.append(UUID(node_uuid))
+        except ValueError:
+            # A candidate list is node uuids by construction, so this
+            # is a programming error rather than a user's. Skipped
+            # loudly rather than raised: the worst it can cost is a
+            # create that is unheld when it could have been held, and
+            # refusing the create outright would be a worse answer to
+            # the same defect.
+            LOG.warning(
+                f'get_consumable_claim_holds given a malformed node uuid: '
+                f'{node_uuid}')
+    if not node_keys:
+        return []
+
+    try:
+        engine = _get_engine()
+        with engine.connect() as conn:
+            claim = _active_claim_for_namespace(conn, namespace)
+            if claim is None:
+                return []
+            rows = conn.execute(_hold_select().where(sa.and_(
+                holds.c.claim_uuid == claim.uuid,
+                holds.c.instance_uuid.is_(None),
+                holds.c.node_uuid.in_(node_keys),
+                holds.c.cpus >= cpus,
+                holds.c.memory_mb >= memory_mb,
+                holds.c.disk_gb >= disk_gb,
+            )).order_by(
+                holds.c.memory_mb, holds.c.cpus, holds.c.disk_gb,
+                holds.c.created_at, holds.c.uuid)).fetchall()
+        return [_hold_row_to_dict(row) for row in rows]
+    except OperationalError as e:
+        LOG.warning(f'MariaDB query failed for namespace_claim_holds: {e}')
+        raise exceptions.DatabaseUnavailable(
+            f'consumable holds for namespace {namespace} could not be '
+            f'read: {e}') from e
+
+
+def _direct_get_displaced_claim_holds() -> list[dict[str, Any]]:
+    """Every booking charged to no node, cluster wide, oldest first.
+
+    A displaced booking is one whose node lost its capacity row and
+    which no surviving node had room for, so the reconcile pass set its
+    ``node_uuid`` to NULL: it is still room inside its claim's
+    aggregate limits, but it defends nothing on any node until its
+    holder books again, and the server never re-books it. That is why
+    it has to be reported rather than quietly retained, and why the
+    question is asked of every claim at once: a booking on no node
+    cannot be reported under one.
+
+    The rows are returned in _relocated_hold_reply()'s shape rather
+    than the hold row's, deliberately: that is the shape the reconcile
+    pass reports a displacement in, so the standing report and the
+    pass's own outcome are one shape and nothing has to translate
+    between them. ``node`` is empty on every row here, because every
+    row here is on no node; ``left_node`` comes from the row's own
+    ``displaced_from``, written by the statement that displaced it, so
+    this report names the same node the pass reported at the time.
+
+    No consumption filter is needed. A booking is taken on the node it
+    sits on, with ``node_uuid`` in the take's WHERE, so a booking on no
+    node cannot be consumed; and a consumed booking is never displaced
+    in the first place.
+
+    An empty list means nothing is displaced. It never means the read
+    failed: a database failure raises, as it does for every other hold
+    read, so a caller publishing "nothing is displaced" is saying
+    something it has actually established.
+    """
+    holds = _get_namespace_claim_holds_table()
+
+    try:
+        engine = _get_engine()
+        with engine.connect() as conn:
+            rows = conn.execute(_hold_select().where(
+                holds.c.node_uuid.is_(None)).order_by(
+                    holds.c.created_at, holds.c.uuid)).fetchall()
+        return [_relocated_hold_reply(_hold_row_to_dict(row), None, None)
+                for row in rows]
+    except OperationalError as e:
+        LOG.warning(f'MariaDB query failed for namespace_claim_holds: {e}')
+        raise exceptions.DatabaseUnavailable(
+            f'displaced shape holds could not be read: {e}') from e
+
+
 def _read_hold_rows(
         claim_key: UUID, hold_keys: Optional[list[UUID]] = None
 ) -> list[NamespaceClaimHoldRow]:
@@ -33355,7 +34841,8 @@ def _read_hold_rows(
 
 
 def _release_hold_rows(
-        conn: sa.Connection, rows: list[NamespaceClaimHoldRow]
+        conn: sa.Connection, rows: list[NamespaceClaimHoldRow],
+        consumed: dict[str, dict[str, int]]
 ) -> tuple[int, list[CapacityClampDetailDict]]:
     """Give these holds' booked room back and delete their rows.
 
@@ -33364,6 +34851,22 @@ def _release_hold_rows(
     the rows, which is the canonical table order (and, within the node
     table, the fixed intra-table order that keeps two releases touching
     the same pair of nodes queueing rather than deadlocking).
+
+    What each node gets back is the hold's *residue* and not its size,
+    which for an unconsumed hold is the same number and for a consumed
+    one is not: the consuming instance's request left ``held_*`` when it
+    was admitted and is in ``used_*``, where this release does not touch
+    it, so crediting the size would take room off the node that the
+    booking is no longer charging it. ``consumed`` is the allocation of
+    each consuming instance, from _read_hold_consumption() -- every
+    caller reaches here with consumed rows in the set, because none of
+    them filters those out and a hold ends with its claim whether an
+    instance is drawing on it or not.
+
+    A node whose holds are all fully consumed is still decremented, by
+    nothing: the statement is what takes that node's capacity row lock,
+    and the two statements which end a consumption rely on a release
+    holding it before the hold row moves (see _consumed_hold_guard()).
 
     A hold with no node is booked on nothing, so there is no counter to
     credit -- only its row goes.
@@ -33385,7 +34888,8 @@ def _release_hold_rows(
             continue
         node_total = per_node.setdefault(
             UUID(row['node_uuid']), {d: 0 for d in CAPACITY_DIMENSIONS})
-        for dimension, booked in _hold_size(row).items():
+        for dimension, booked in _hold_residue(
+                row, consumed.get(row['instance_uuid'])).items():
             node_total[dimension] += booked
 
     for node_key in sorted(per_node, key=lambda key: key.int):
@@ -33483,6 +34987,11 @@ def _direct_release_claim_holds(
             # holding any more.
             return outcome
         claim_present = _read_claim_row(claim_key) is not None
+        # On the probe connection, like the rows above: a consumed hold
+        # is released by this route exactly as any other is -- nothing
+        # above the database tier refuses one -- and the node credit
+        # below has to be net of what its instance took.
+        consumed = _read_hold_consumption(rows)
 
         with engine.begin() as conn:
             # INVARIANT: the first statement executed on this connection
@@ -33501,7 +35010,7 @@ def _direct_release_claim_holds(
                             updated_at=sa.func.now())).rowcount == 0:
                     raise _HoldReleaseStale()
 
-            deleted, clamps = _release_hold_rows(conn, rows)
+            deleted, clamps = _release_hold_rows(conn, rows, consumed)
             if deleted != len(rows):
                 raise _HoldReleaseStale()
 
@@ -33581,6 +35090,12 @@ def _direct_delete_namespace_claim(
         if current is None:
             return outcome
         held = _read_hold_rows(claim_key)
+        # On the probe connection, beside the rows: a claim's holds go
+        # with it whether an instance is drawing on them or not, so the
+        # credit below has to be net of what those instances took. The
+        # claim DELETE's own guard on used_* is what notices a
+        # consumption which landed since this read.
+        consumed = _read_hold_consumption(held)
 
         active = current.state == CLAIM_STATE_ACTIVE
         limits = {d: int(getattr(current, f'limit_{d}'))
@@ -33661,7 +35176,7 @@ def _direct_delete_namespace_claim(
             # the claim's own capacity, and a hold whose instance has
             # been deleted is deliberately not what ends a hold -- only
             # its claim going away, lapsing, or shrinking under it is.
-            deleted, clamps = _release_hold_rows(conn, held)
+            deleted, clamps = _release_hold_rows(conn, held, consumed)
             if deleted != len(held):
                 raise _ClaimRowStale()
             outcome['released_holds'] = held
@@ -33962,9 +35477,9 @@ def _grpc_get_namespace_claims(
 def _hold_from_proto(hold: Any) -> NamespaceClaimHoldRow:
     """Convert a NamespaceClaimHold proto message into the dict form.
 
-    The two nullable uuids are empty strings on the wire and stay empty
-    strings here, so a caller tests one field rather than two spellings
-    of absent.
+    The three nullable uuids are empty strings on the wire and stay
+    empty strings here, so a caller tests one field rather than two
+    spellings of absent.
     """
     return {
         'uuid': hold.uuid,
@@ -33974,6 +35489,7 @@ def _hold_from_proto(hold: Any) -> NamespaceClaimHoldRow:
         'memory_mb': int(hold.memory_mb),
         'disk_gb': int(hold.disk_gb),
         'node_uuid': hold.node_uuid,
+        'displaced_from': hold.displaced_from,
         'instance_uuid': hold.instance_uuid,
         'created_at': float(hold.created_at),
         'updated_at': float(hold.updated_at),
@@ -34033,6 +35549,61 @@ def _grpc_get_namespace_claim_holds(
         LOG.error(f'gRPC GetNamespaceClaimHolds failed: {e}')
         raise exceptions.DatabaseUnavailable(str(e)) from e
     return [_hold_from_proto(hold) for hold in reply.holds]
+
+
+def _grpc_get_consumable_claim_holds(
+        namespace: str, node_uuids: list[str], cpus: int, memory_mb: int,
+        disk_gb: int) -> list[NamespaceClaimHoldRow]:
+    """Read the holds a create could consume via the database microservice.
+
+    This runs on the instance-create hot path with a user waiting on the
+    request behind it, so it takes the bounded budget rather than the
+    default worst case, exactly as the admission it precedes does.
+
+    An unreachable database raises rather than returning an empty list,
+    for the reason _grpc_get_namespace_claim_holds() records: a reply
+    whose only payload is a repeated field has nowhere to say "the read
+    failed", so an empty list has to mean "nothing to consume" and
+    nothing else. The servicer holds up the other end of that bargain by
+    setting INTERNAL on a failed read.
+    """
+    stub = _get_database_stub()
+    request = database_pb2.GetConsumableNamespaceClaimHoldsRequest(
+        namespace=namespace, node_uuids=node_uuids, cpus=cpus,
+        memory_mb=memory_mb, disk_gb=disk_gb)
+    try:
+        reply = _grpc_call(
+            stub.GetConsumableNamespaceClaimHolds, request,
+            timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
+    except grpc.RpcError as e:
+        LOG.error(f'gRPC GetConsumableNamespaceClaimHolds failed: {e}')
+        raise exceptions.DatabaseUnavailable(str(e)) from e
+    return [_hold_from_proto(hold) for hold in reply.holds]
+
+
+def _grpc_get_displaced_claim_holds() -> list[dict[str, Any]]:
+    """Read every booking charged to no node via the database microservice.
+
+    Unmarshalled with _relocated_hold_from_proto(), the same half of
+    the reconcile reply's own hold shape, because the servicer fills
+    the same RelocatedHold message: there is one definition of a
+    displaced booking on the wire and one reader of it.
+
+    An unreachable database raises rather than returning an empty list,
+    for the reason _grpc_get_namespace_claim_holds() records: a reply
+    whose only payload is a repeated field has nowhere to say "the read
+    failed", so an empty list has to mean "nothing is displaced" and
+    nothing else. The servicer holds up the other end of that bargain
+    by setting INTERNAL on a failed read.
+    """
+    stub = _get_database_stub()
+    request = database_pb2.GetDisplacedNamespaceClaimHoldsRequest()
+    try:
+        reply = _grpc_call(stub.GetDisplacedNamespaceClaimHolds, request)
+    except grpc.RpcError as e:
+        LOG.error(f'gRPC GetDisplacedNamespaceClaimHolds failed: {e}')
+        raise exceptions.DatabaseUnavailable(str(e)) from e
+    return [_relocated_hold_from_proto(hold) for hold in reply.holds]
 
 
 def _grpc_release_claim_holds(
@@ -34232,6 +35803,64 @@ def get_namespace_claim_holds(claim_uuid: str) -> list[NamespaceClaimHoldRow]:
     if _use_database_service():
         return _grpc_get_namespace_claim_holds(claim_uuid)
     return _direct_get_namespace_claim_holds(claim_uuid)
+
+
+def get_consumable_claim_holds(
+        namespace: str, node_uuids: list[str], cpus: int, memory_mb: int,
+        disk_gb: int) -> list[NamespaceClaimHoldRow]:
+    """The holds a create of this shape could consume, best fit first.
+
+    The unconsumed holds of ``namespace``'s active claim which sit on
+    one of the candidate nodes in ``node_uuids`` and which a request of
+    this size fits inside on all three dimensions. Restricting the
+    answer to the candidate list is what makes a held create obey the
+    filters an unheld one obeys: every node in that list has already
+    satisfied the create's hard affinity and the live pre-filters, so a
+    hold is matched against a node this placement would have been
+    willing to use anyway.
+
+    Ordered smallest first by memory, then by vCPUs, then by disk, then
+    oldest first, then by uuid -- so the first row for a node is that
+    node's best fit and the caller needs no second sort.
+
+    An empty list means this create is an unheld one, which is the
+    answer for most creates: no active claim, nothing booked on these
+    candidates, or every booking on them smaller than the request. A
+    failed read raises rather than reading as empty, on both sides of
+    the tier boundary, because a caller cannot tell the two apart and
+    the difference is whether a holder's booking was honoured.
+    """
+    if _use_database_service():
+        return _grpc_get_consumable_claim_holds(
+            namespace, node_uuids, cpus, memory_mb, disk_gb)
+    return _direct_get_consumable_claim_holds(
+        namespace, node_uuids, cpus, memory_mb, disk_gb)
+
+
+def get_displaced_claim_holds() -> list[dict[str, Any]]:
+    """Every shape hold charged to no node, cluster wide, oldest first.
+
+    A displaced booking is room inside its claim's limits which no node
+    is holding open: its node left service and no surviving node had
+    room for it, so the reconcile pass cleared the booking's node
+    rather than dropping it. The server never re-books one, so until
+    its holder books again it defends nothing, which is why the
+    resources summary publishes them.
+
+    Each entry is the same shape the reconcile pass reports a
+    displacement in -- ``hold``, ``claim``, ``namespace``, the three
+    dimensions, ``left_node`` and ``node`` -- so a reader of either
+    source needs one parser. ``node`` is empty, because these bookings
+    are on no node; ``left_node`` names the node whose departure
+    displaced each one.
+
+    A failed read raises rather than reading as empty, on both sides of
+    the tier boundary, because "nothing is displaced" is a claim about
+    the cluster a caller should only make when it has established it.
+    """
+    if _use_database_service():
+        return _grpc_get_displaced_claim_holds()
+    return _direct_get_displaced_claim_holds()
 
 
 def release_claim_holds(

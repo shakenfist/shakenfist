@@ -222,13 +222,15 @@ def retryable_error(httpcode: int, message: str) -> flask.Response:
 # 4568): shakenfist/instance.py cannot import the API layer, and a
 # second copy of the classification is how the API and the instance come
 # to disagree about one refusal. Anybody adding a stage, or moving one
-# between the sets, edits constants.py and not here. The claim stage is
-# what that looks like in practice: it is in neither set, because a
-# refusal against the quota a namespace declared for itself is not one
-# a wait clears, and that reasoning lives beside its definition there
+# between the sets, edits constants.py and not here. The claim and held
+# stages are what that looks like in practice: both are in neither set,
+# because neither a refusal against the quota a namespace declared for
+# itself nor one against room another claim has booked is a refusal a
+# wait clears, and that reasoning lives beside their definitions there
 # rather than at this re-export.
 CAPACITY_GUARD_STAGE = constants.CAPACITY_GUARD_STAGE
 CAPACITY_CLAIM_STAGE = constants.CAPACITY_CLAIM_STAGE
+CAPACITY_HELD_STAGE = constants.CAPACITY_HELD_STAGE
 TRANSIENT_CAPACITY_STAGES = constants.TRANSIENT_CAPACITY_STAGES
 PERMANENT_CAPACITY_STAGES = constants.PERMANENT_CAPACITY_STAGES
 

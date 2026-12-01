@@ -16,6 +16,9 @@ from shakenfist import exceptions
 from shakenfist.config import BaseSettings
 from shakenfist.config import SFConfig
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import instance as api_instance
+from shakenfist import instance
+from shakenfist import mariadb
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
@@ -826,20 +829,26 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         self.mock_mariadb.set_node_capacity(
             node, limit_cpus=16, limit_memory_mb=65536, limit_disk_gb=500)
 
-    def _post(self, name, cpus=1):
+    def _post(self, name, cpus=1, hold=None):
         # A sizeless-base disk, so no artifact fetch is enqueued and the
         # create is entirely about placement.
+        body = {
+            'name': name,
+            'cpus': cpus,
+            'memory': 1024,
+            'network': [],
+            'disk': [{'size': 8}],
+            'namespace': 'system',
+        }
+        # The key is absent unless a test names a hold, so every test
+        # which does not is posting the body it posted before the
+        # parameter existed.
+        if hold is not None:
+            body['hold'] = hold
         return self.client.post(
             '/instances',
             headers={'Authorization': self.auth_token},
-            data=json.dumps({
-                'name': name,
-                'cpus': cpus,
-                'memory': 1024,
-                'network': [],
-                'disk': [{'size': 8}],
-                'namespace': 'system',
-            }))
+            data=json.dumps(body))
 
     def _exhaustion_events(self, events, message):
         """The extras of every set level exhaustion event recorded.
@@ -1043,6 +1052,36 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
         # NODE_B the same unanswerable question.
         self.assertEqual(1, place.call_count)
         delete.assert_called_once_with('placement write failed')
+
+    def test_an_unreadable_hold_select_is_not_a_full_cluster(self):
+        # The walk reads the namespace's shape bookings before it picks
+        # a node, and raises rather than placing the instance as though
+        # there were none -- a booking is a promise the cluster made,
+        # and discarding it silently is worse than refusing the create.
+        # The same reasoning as the failed placement write above
+        # therefore applies to the answer: a 503 with a Retry-After and
+        # an error-deleted instance, not the catch-all 500 with the
+        # half-built instance abandoned in 'initial' (issue 4246).
+        self._roomy(self.NODE_A)
+
+        with self._candidates(self.NODE_A, self.NODE_B):
+            with mock.patch(
+                    'shakenfist.mariadb.get_consumable_claim_holds',
+                    side_effect=exceptions.DatabaseUnavailable(
+                        'database gone')):
+                with mock.patch(
+                        'shakenfist.instance.Instance.place_instance') as place:
+                    with mock.patch('shakenfist.instance.Instance.'
+                                    'enqueue_delete_due_error') as delete:
+                        resp = self._post('holds-unreadable')
+
+        self.assertEqual(503, resp.status_code, resp.get_json())
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        self.assertIn(
+            'could not read capacity holds', resp.get_json()['error'])
+        # Nothing was placed: the read happens before the walk.
+        self.assertFalse(place.called)
+        delete.assert_called_once_with('placement hold read failed')
 
     def test_a_database_failure_with_failed_cleanup_is_still_a_503(self):
         # The cleanup is itself a database write, so on the exact
@@ -1470,6 +1509,724 @@ class ExternalApiClaimCeilingTestCase(ExternalApiCreateAdmissionWalkTestCase):
         self.assertEqual(200, resp.status_code, resp.get_json())
         self.assertEqual(self.NODE_A, resp.get_json()['node'])
         self.assertEqual(4, claim['used_cpus'])
+
+
+class ExternalApiBookedRoomRefusalTestCase(
+        ExternalApiCreateAdmissionWalkTestCase):
+    """``POST /instances`` says when booked room is what refused it.
+
+    The node guard charges room a capacity claim has booked on a node
+    alongside room its instances are using, so a node can refuse a
+    create while standing well inside its real usage. That refusal is a
+    507 like any other -- there is nowhere to put the instance -- but it
+    is not one a wait clears: nothing is using the room, so no teardown
+    returns it, and a booking stands until its holder spends or releases
+    it. Its own stage is the only way to say so, because ``transient``
+    is derived from the stage alone.
+
+    The discriminator is the whole walk, exactly as the claim branch's
+    is, and the mixtures below are what pin it rather than the positive
+    case alone. Reporting a genuinely full cluster as merely booked
+    tells a client not to retry something an instance teardown would
+    clear in seconds, and sends an operator hunting for a holder who is
+    not the problem.
+    """
+
+    CLAIM = 'd2c4e5a6-0f1b-4c3d-9e8f-7a6b5c4d3e2f'
+
+    def _booked(self, node):
+        # Four vCPUs of room, all of it booked by somebody's claim and
+        # none of it in use. A one-vCPU create is refused -- used + held
+        # + 1 is 5 against a limit of 4 -- and would have been admitted
+        # with the booking taken out, which is the whole of the test the
+        # published stage rests on. Memory and disk are roomy and
+        # unbooked, so only the vCPU dimension carries the refusal.
+        return self.mock_mariadb.set_node_capacity(
+            node, limit_cpus=4, limit_memory_mb=65536, limit_disk_gb=500,
+            held_cpus=4)
+
+    def _booked_denial(self):
+        # The denial a booked-only node reports: over the limit with the
+        # booked part counted, inside it without. Raised directly where
+        # a test needs a mixture the guard cannot produce by itself.
+        return exceptions.CapacityAdmissionDenied(
+            'node',
+            [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+              'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+              'held': 4.0}])
+
+    def test_a_booked_refusal_on_every_candidate_is_a_held_507(self):
+        self._booked(self.NODE_A)
+        self._booked(self.NODE_B)
+
+        with self._candidates(self.NODE_A, self.NODE_B):
+            resp = self._post('all-booked')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        # No wait returns room that nothing is using.
+        self.assertNotIn('Retry-After', resp.headers)
+        body = resp.get_json()
+        self.assertEqual('capacity_held', body['stage'])
+        self.assertIs(False, body['transient'])
+        self.assertIn('2 candidates', body['error'])
+        # Nothing was charged on the way to the refusal.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_A]['used_cpus'])
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+
+    def test_the_instance_records_the_stage_the_client_was_told(self):
+        # The refusal a client reads and the refusal left on the
+        # instance have to be the same fact (issue 4568), so the stage
+        # recorded before the error-delete is asserted beside the one in
+        # the body rather than on its own.
+        self._booked(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A):
+                resp = self._post('records-the-held-stage')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        self.assertEqual('capacity_held', resp.get_json()['stage'])
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_held')
+
+    def test_a_booked_node_beside_a_full_one_is_still_the_guard_stage(self):
+        # One candidate refused because its room is booked, the next
+        # because it has none at all. The walk as a whole is a cluster
+        # with no room for this instance, which a delete elsewhere can
+        # clear -- so it stays transient, and the presence of a booked
+        # refusal is not what decides the stage.
+        self._booked(self.NODE_A)
+        self._full(self.NODE_B)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A, self.NODE_B):
+                resp = self._post('booked-and-full')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertIn('Retry-After', resp.headers)
+        # The stage recorded on the instance, asserted here as the held
+        # case asserts its own: the branch derives both from one value,
+        # but the two did once disagree (issue 4568) and the identity is
+        # cheaper to assert than to re-derive.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_guard')
+
+    def test_a_booked_node_beside_a_claim_refusal_is_the_guard_stage(self):
+        # Neither branch may claim a mixture. The claim branch requires
+        # *every* denial to be a claim denial and this must not weaken
+        # it, and the held branch requires every denial to be a booked
+        # node denial -- so a walk carrying one of each is answered by
+        # neither and falls through to the guard stage. Raised directly
+        # because the admission primitive cannot produce this mixture:
+        # the claim guard is namespace-denominated and gives the same
+        # answer at every candidate.
+        with mock.patch(
+                'shakenfist.instance.Instance.place_instance',
+                side_effect=[self._booked_denial(),
+                             exceptions.CapacityAdmissionDenied(
+                                 'claim',
+                                 [{'dimension': 'cpus', 'limit': 2.0,
+                                   'used': 2.0, 'requested': 1.0,
+                                   'exceeded': True, 'shortfall': 1.0}],
+                                 self.CLAIM)]):
+            with mock.patch('shakenfist.instance.Instance.'
+                            'enqueue_delete_due_error') as delete:
+                with self._candidates(self.NODE_A, self.NODE_B):
+                    resp = self._post('booked-and-over-claim')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertNotIn('claim', body)
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_guard')
+
+    def test_a_booked_node_is_not_the_held_stage_when_it_admits(self):
+        # The other half: a booking does not make a node refuse. One
+        # vCPU of the four is booked, so a one-vCPU create fits and is
+        # placed, and a guard which refused every booked node would pass
+        # the tests above.
+        self.mock_mariadb.set_node_capacity(
+            self.NODE_A, limit_cpus=4, limit_memory_mb=65536,
+            limit_disk_gb=500, held_cpus=1)
+
+        with self._candidates(self.NODE_A):
+            resp = self._post('room-to-spare')
+
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(self.NODE_A, resp.get_json()['node'])
+
+
+class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
+    """``_held_only_denial()`` on the denial shapes a walk can produce.
+
+    The end-to-end tests above go through the guard, which can only
+    produce the mixtures the guard itself produces. These are the
+    shapes it cannot: a dimension-less denial from a lost booking, a
+    denial whose detail read-back failed, and a demand refusal on a
+    booked node.
+    """
+
+    def _node(self, dimensions):
+        return {'failing_stage': 'node', 'dimensions': dimensions,
+                'claim': '', 'demand_only': False}
+
+    def _booked_cpus(self):
+        # Over the limit with the booking counted, inside it without.
+        return {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+                'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+                'held': 4.0}
+
+    def test_an_empty_walk_is_not_held_only(self):
+        self.assertIsNone(api_instance._held_only_denial({}))
+
+    def test_a_booked_walk_returns_its_denial(self):
+        denial = self._node([self._booked_cpus()])
+
+        self.assertIs(denial, api_instance._held_only_denial({'a': denial}))
+
+    def test_a_lost_booking_entry_is_not_held_only(self):
+        # A create which named a booking that had gone by the time the
+        # admission ran is denied at the database tier's own 'hold'
+        # stage: nothing was measured and the next thing to try is the
+        # same node without the booking, so a retry can clear it. It
+        # carries no dimensions either, so this also asserts that the
+        # function tolerates an entry which is not a capacity denial
+        # rather than reaching into dimensions it does not have.
+        lost = {'failing_stage': instance.HOLD_DENIAL_STAGE,
+                'dimensions': [], 'claim': '', 'demand_only': False}
+
+        self.assertIsNone(api_instance._held_only_denial(
+            {'a': self._node([self._booked_cpus()]), 'b': lost}))
+        self.assertIsNone(api_instance._held_only_denial({'b': lost}))
+
+    def test_a_cluster_entry_is_not_held_only(self):
+        self.assertIsNone(api_instance._held_only_denial({
+            'a': self._node([self._booked_cpus()]),
+            'b': {'failing_stage': 'cluster', 'dimensions': [],
+                  'claim': '', 'demand_only': False}}))
+
+    def test_a_denial_with_no_dimensions_is_not_held_only(self):
+        # The detail is read back after the guard's transaction rolled
+        # back and that read is allowed to fail, because the denial is
+        # already decided. An empty list therefore means the numbers are
+        # unknown, which is not evidence that a booking refused
+        # anything.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([])}))
+
+    def test_a_real_shortage_under_the_booking_is_not_held_only(self):
+        # Three of the four vCPUs are in use and the fourth is booked.
+        # Taking the booking out still leaves the node one short, so the
+        # refusal is a genuine shortage and a delete elsewhere can clear
+        # it.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+             'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+             'held': 1.0}])}))
+
+    def test_a_booked_node_beside_a_short_one_is_not_held_only(self):
+        # Every candidate, or none. Both entries are node denials, so
+        # neither is rejected by the stage test above, and the walk
+        # reaches the dimension test as a genuine mixture: one node
+        # refused by booked room alone, one with a real shortage under
+        # it. The cluster had nowhere to put this instance, which a
+        # delete elsewhere can clear, so the walk stays at the guard
+        # stage. Asserted here and not only end to end because the
+        # guard cannot be made to emit this pair on demand, and a walk
+        # of one node cannot tell "every" from "any".
+        self.assertIsNone(api_instance._held_only_denial({
+            'a': self._node([self._booked_cpus()]),
+            'b': self._node([
+                {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+                 'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+                 'held': 1.0}])}))
+
+    def test_a_shortage_on_another_dimension_is_not_held_only(self):
+        # One dimension booked-only, another genuinely short. The node
+        # would have refused this create with every booking on it
+        # released, so the booking is not what refused.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            self._booked_cpus(),
+            {'dimension': 'memory_mb', 'limit': 2048.0, 'used': 2048.0,
+             'requested': 1024.0, 'exceeded': True, 'shortfall': 1024.0,
+             'held': 0.0}])}))
+
+    def _consuming_allocation(self, limit, used, held, requested):
+        # Built with the producer rather than hand-written, so this
+        # suite and _capacity_dimension()'s charged handling are pinned
+        # against each other: the node guard drops the request from its
+        # allocation clauses for a consuming create, because the room is
+        # already sitting in held_* on that row, so the detail reports
+        # charged=False -- 'exceeded' recomputes used > limit while
+        # 'requested' is still reported. A change to that flag has to
+        # fail here rather than silently re-classify a refusal.
+        return mariadb._capacity_dimension(
+            'cpus', float(limit), float(used), float(requested),
+            charged=False, held=float(held))
+
+    def test_a_consuming_denial_refused_on_demand_is_not_held_only(self):
+        # The direction the implicit walk can reach and nothing named:
+        # a create consuming a booking on a node booked exactly to its
+        # limit, refused by the demand clause. The allocation dimension
+        # is *not* exceeded -- that is the whole point of dropping the
+        # request for a consumption -- yet booked room still makes
+        # 'limit < used + requested' true of it, so the second test
+        # alone would read this as booked-only and answer a refusal no
+        # wait can clear with a permanent stage. The demand dimension
+        # carries no 'held' figure and is exceeded, which is what
+        # answers no, and a booking has nothing to do with a node's
+        # measured load.
+        allocation = self._consuming_allocation(
+            limit=4, used=4, held=1, requested=1)
+        self.assertFalse(allocation['exceeded'])
+        self.assertEqual(1.0, allocation['requested'])
+
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            allocation,
+            {'dimension': 'demand', 'limit': 12.0, 'used': 12.5,
+             'requested': 10.0, 'exceeded': True, 'shortfall': 0.5,
+             'cpu_load_1': 4.0, 'expected_demand': 8.5}])}))
+
+    def test_a_consuming_denial_on_a_really_overbooked_row_is_not_held_only(
+            self):
+        # The other consuming shape: a ground-truth write has booked
+        # this node past its limit, so even a create whose room is
+        # already held is refused -- the allocation clause is
+        # used + held <= limit with no request added, and that is what
+        # fails. Taking the booked part back out still leaves the node
+        # over, so the overbooking is real usage rather than booked
+        # room, and a delete elsewhere clears it.
+        allocation = self._consuming_allocation(
+            limit=4, used=6, held=1, requested=1)
+        self.assertTrue(allocation['exceeded'])
+
+        self.assertIsNone(
+            api_instance._held_only_denial({'a': self._node([allocation])}))
+
+    def test_a_demand_refusal_on_a_booked_node_is_not_held_only(self):
+        # The demand clause compares measured load and a feedforward
+        # estimate, and carries no held figure because a booking has
+        # nothing to do with either. Its exceeding is a refusal booked
+        # room cannot explain, and it is one the walk's own waiver
+        # re-pass exists for, so it must not be published as a booking's
+        # doing.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            self._booked_cpus(),
+            {'dimension': 'demand', 'limit': 6.0, 'used': 9.2,
+             'requested': 1.0, 'exceeded': True, 'shortfall': 3.2,
+             'cpu_load_1': 0.2, 'expected_demand': 9.0}])}))
+
+    def test_an_unreported_held_figure_is_not_read_as_zero(self):
+        # A reply from an sf-database predating the held wire field
+        # carries no held key at all, and absent means "not reported"
+        # rather than "nothing booked". Read as zero, every ordinary
+        # full node would be published as a booked one.
+        self.assertIsNone(api_instance._held_only_denial({'a': self._node([
+            {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+             'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}])}))
+
+
+class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase):
+    """``POST /instances`` consuming a capacity hold the caller names.
+
+    A create may name one of its namespace's capacity holds, and that
+    reference is answered rather than treated as a hint. Five ways it
+    can fail to be honourable, and where each is answered, is the whole
+    contract:
+
+    * A uuid which is not a hold of this namespace's active claim is a
+      404 whose body says neither whose hold it is nor whether the uuid
+      exists at all.
+    * A hold which exists but cannot be used is a 409 carrying a token
+      in its own ``reason`` key -- ``consumed``, ``displaced``,
+      ``too_small`` or ``node_not_a_candidate``. None of them is a
+      capacity refusal, so none is a 507 and none carries a
+      ``Retry-After``: no wait makes a taken hold untaken.
+    * Four of those five need only the hold's row and the requested
+      shape, so they are answered before anything is created. The fifth
+      needs the candidate list, which needs the instance, so it is
+      answered after it with the half-built instance torn down exactly
+      as the capacity refusals on that path tear it down.
+
+    A reference which does resolve pins the create to that hold's node
+    and that hold alone. There is no fallback to another hold, no other
+    candidate, and a capacity refusal there is the ordinary refusal that
+    node would give -- which is what makes the pin worth testing against
+    a roomy second candidate rather than against an empty cluster.
+    """
+
+    CLAIM = 'f1e2d3c4-0f1b-4c3d-9e8f-7a6b5c4d3e2f'
+    OTHER_CLAIM = 'a9b8c7d6-0f1b-4c3d-9e8f-7a6b5c4d3e2f'
+
+    def setUp(self):
+        super().setUp()
+        # Room to spare, so nothing in this suite is refused by the
+        # namespace's own ceiling: these tests are about the booking.
+        self.claim = self.mock_mariadb.set_namespace_claim(
+            'system', claim_uuid=self.CLAIM, limit_cpus=16,
+            limit_memory_mb=65536, limit_disk_gb=500)
+
+    def _exactly_one(self, node):
+        """A node sized to exactly the instance ``_post()`` creates."""
+        return self.mock_mariadb.set_node_capacity(
+            node, limit_cpus=1, limit_memory_mb=1024, limit_disk_gb=8)
+
+    def _book(self, node, claim_uuid=None, cpus=1, memory_mb=1024,
+              disk_gb=8):
+        """Book one shape onto a node and return its hold uuid."""
+        result = mariadb.book_claim_holds(
+            claim_uuid or self.CLAIM,
+            [{'node_uuid': node, 'cpus': cpus, 'memory_mb': memory_mb,
+              'disk_gb': disk_gb}])
+        self.assertTrue(result['booked'], result)
+        return result['holds'][0]['uuid']
+
+    def _hold(self, hold_uuid):
+        return self.mock_mariadb.namespace_claim_holds[hold_uuid]
+
+    def test_another_namespaces_hold_is_not_found(self):
+        # Asserted on the body as well as the status, because the status
+        # alone is satisfied by a message which names the owner -- and a
+        # hold uuid is addressable without a namespace in the URL, so a
+        # refusal which distinguished "not yours" from "not there" would
+        # hand a caller a probe for other namespaces' bookings.
+        self.mock_mariadb.set_namespace_claim(
+            'two', claim_uuid=self.OTHER_CLAIM, limit_cpus=16,
+            limit_memory_mb=65536, limit_disk_gb=500)
+        self._roomy(self.NODE_A)
+        theirs = self._book(self.NODE_A, claim_uuid=self.OTHER_CLAIM)
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('not-my-hold', hold=theirs)
+
+        self.assertEqual(404, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('namespace claim hold not found', body['error'])
+        serialised = json.dumps(body)
+        self.assertNotIn('two', serialised)
+        self.assertNotIn(self.OTHER_CLAIM, serialised)
+        self.assertNotIn(theirs, serialised)
+        # A refused reference creates nothing.
+        self.assertFalse(new.called)
+        self.assertEqual('', self._hold(theirs)['instance_uuid'])
+
+    def test_an_unknown_hold_is_not_found(self):
+        # The same answer for a uuid which is nobody's hold, which is
+        # what makes the refusal above say nothing: the two are
+        # indistinguishable to the caller.
+        self._roomy(self.NODE_A)
+
+        with self._candidates(self.NODE_A):
+            resp = self._post('no-such-hold', hold=str(uuid4()))
+
+        self.assertEqual(404, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'namespace claim hold not found', resp.get_json()['error'])
+
+    def test_a_consumed_hold_is_a_409(self):
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+        # Another create got there first and the row says whose.
+        self._hold(hold)['instance_uuid'] = str(uuid4())
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('already-spent', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual('consumed', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertFalse(new.called)
+
+    def test_a_displaced_hold_is_a_409(self):
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+        # Booked on no node, so it defends nothing and has nowhere to
+        # place this instance.
+        self._hold(hold)['node_uuid'] = ''
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('nowhere-booked', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual('displaced', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertFalse(new.called)
+
+    def test_a_hold_smaller_than_the_request_is_a_409(self):
+        # Short on one dimension only, and one is enough: the create
+        # asks for 1024MB and the booking covers half of it.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A, memory_mb=512)
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('too-big-for-it', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual('too_small', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertFalse(new.called)
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_hold_on_a_node_the_filters_dropped_is_not_a_507(self):
+        # The one refusal which cannot be answered before the instance
+        # exists, because candidacy is evaluated against the instance's
+        # own attributes. It is still not a capacity refusal: the other
+        # candidate has ample room and would have taken this create, and
+        # answering 507 would tell a client to wait for capacity that is
+        # already free.
+        self._roomy(self.NODE_A)
+        self._roomy(self.NODE_B)
+        hold = self._book(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_B):
+                resp = self._post('dropped-by-the-filters', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'node_not_a_candidate', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        # The half-built instance is torn down, exactly as the other
+        # refusals on this path tear theirs down (issue 4568).
+        delete.assert_called_once_with('scheduling failed')
+        # Nothing was placed on the candidate that did have room, and
+        # the booking is still there for a create which can use it.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_resolvable_hold_places_on_its_node_and_consumes_it(self):
+        # The pin is what this asserts, so the cluster is arranged so
+        # that an unpinned create would land somewhere else: both nodes
+        # are sized to exactly this instance and both carry a booking it
+        # fits, and NODE_B leads the candidate list, so the walk's own
+        # resolution would place on NODE_B. Naming NODE_A's booking has
+        # to beat that, and nothing else about the request says NODE_A.
+        self._exactly_one(self.NODE_A)
+        self._exactly_one(self.NODE_B)
+        mine = self._book(self.NODE_A)
+        other = self._book(self.NODE_B)
+
+        with self._candidates(self.NODE_B, self.NODE_A):
+            resp = self._post('on-my-own-booking', hold=mine)
+
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(self.NODE_A, resp.get_json()['node'])
+        # The named booking is consumed by this instance...
+        self.assertEqual(
+            resp.get_json()['uuid'], self._hold(mine)['instance_uuid'])
+        # ... the room moved rather than being charged twice ...
+        row = self.mock_mariadb.node_capacity[self.NODE_A]
+        self.assertEqual(1, row['used_cpus'])
+        self.assertEqual(0, row['held_cpus'])
+        # ... and the node the walk would have chosen for itself was
+        # neither placed on nor drawn down.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(other)['instance_uuid'])
+
+    def test_a_booking_named_in_another_spelling_is_still_found(self):
+        # The ``hold`` parameter is declared with the uuid format, which
+        # takes every spelling uuid.UUID() takes and hands the handler
+        # the caller's own, because that layer is check-only (D14). The
+        # rows carry str(uuid4()), so a raw string comparison answered
+        # 404 for a booking which exists and is consumable -- while
+        # DELETE of the very same reference worked, since the delete
+        # path normalises below this layer. Every other test in this
+        # class spells a reference exactly as the server answered with
+        # it, which is why none of them could see it (review round two,
+        # item 1).
+        self._roomy(self.NODE_A)
+        spellings = {
+            'uppercase': str.upper,
+            'undashed': lambda u: u.replace('-', ''),
+            'braced': lambda u: '{%s}' % u,
+            'urn': lambda u: 'urn:uuid:%s' % u,
+        }
+
+        for label, spell in spellings.items():
+            with self.subTest(spelling=label):
+                hold = self._book(self.NODE_A)
+                named = spell(hold)
+                # Guards the test itself: a spelling which came out
+                # canonical would pass whatever the handler did.
+                self.assertNotEqual(hold, named)
+
+                with self._candidates(self.NODE_A):
+                    resp = self._post('spelled-%s' % label, hold=named)
+
+                self.assertEqual(200, resp.status_code, resp.get_json())
+                # Resolved, pinned to the booking's node, and the row
+                # the caller named is the row that was consumed.
+                self.assertEqual(self.NODE_A, resp.get_json()['node'])
+                self.assertEqual(
+                    resp.get_json()['uuid'],
+                    self._hold(hold)['instance_uuid'])
+
+    def test_a_reference_which_is_not_a_uuid_at_all_is_not_found(self):
+        # Pinned at 'warn' because the format refuses this string when
+        # validation is enforced: this is the answer once an operator
+        # has rolled API_VALIDATION_MODE back, which is the whole reason
+        # a handler may not rest on a check-only layer. Parsing the
+        # reference is what makes it the undisclosing 404 the three
+        # other resolution failures get, rather than the 500 an
+        # unhandled ValueError would be.
+        self.set_validation_mode('warn')
+        self._roomy(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.new') as new:
+            with self._candidates(self.NODE_A):
+                resp = self._post('not-even-a-uuid', hold='definitely-not')
+
+        self.assertEqual(404, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'namespace claim hold not found', resp.get_json()['error'])
+        self.assertFalse(new.called)
+
+    def test_a_booking_cannot_be_spent_past_its_claims_own_ceiling(self):
+        # A hold is room on a node, not room inside the claim's
+        # aggregate, and the two guards are written to different terms:
+        # booking is SUM(holds) + requested <= limit and ignores used_*,
+        # while the create which consumes the booking is charged used_*
+        # + request <= limit like any other create. Both halves are
+        # reachable at once, so a claim whose aggregate is already spent
+        # books successfully and then cannot spend what it booked.
+        #
+        # The holder-visible end of that is what this asserts; the
+        # database tier's half is ConsumingDenialDetailTestCase. It is
+        # the non-promise documented under "What a hold promises, and
+        # what it does not" in docs/operator_guide/scheduler.md, and the
+        # test is here so the behaviour is pinned where it is described.
+        self.mock_mariadb.set_namespace_claim(
+            'system', claim_uuid=self.CLAIM, limit_cpus=1,
+            limit_memory_mb=65536, limit_disk_gb=500, used_cpus=1)
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        with mock.patch('shakenfist.instance.Instance.'
+                        'enqueue_delete_due_error') as delete:
+            with self._candidates(self.NODE_A):
+                resp = self._post('claim-already-spent', hold=hold)
+
+        self.assertEqual(403, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('capacity_claim', body['stage'])
+        self.assertIs(False, body['transient'])
+        # The refusal says nothing about the booking, because the claim
+        # stage is not where a hold is considered -- which is exactly
+        # why the operator guide has to say this happens.
+        self.assertNotIn(hold, json.dumps(body))
+        delete.assert_called_once_with(
+            'scheduling failed', stage='capacity_claim')
+        # And the room stays booked on the node: the refusal consumed
+        # nothing and released nothing.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+        self.assertEqual(
+            1, self.mock_mariadb.node_capacity[self.NODE_A]['held_cpus'])
+
+    def test_a_hold_taken_between_the_guard_and_the_admission_is_a_409(self):
+        # The race the guard above cannot close: the booking was there
+        # when the reference was resolved and gone when the transaction
+        # ran. The node said nothing about its room -- it has plenty --
+        # so this is not a 507, and the create is not quietly placed
+        # without the booking it asked for either.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        def _taken(*args, **kwargs):
+            self._hold(hold)['instance_uuid'] = str(uuid4())
+            raise exceptions.CapacityAdmissionDenied('hold', [])
+
+        with mock.patch('shakenfist.instance.Instance.place_instance',
+                        side_effect=_taken) as place:
+            with mock.patch('shakenfist.instance.Instance.'
+                            'enqueue_delete_due_error') as delete:
+                with self._candidates(self.NODE_A):
+                    resp = self._post('lost-the-race', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        # The token is read off the row as it stands now rather than
+        # guessed at, so it says what actually became of the booking.
+        self.assertEqual('consumed', resp.get_json()['reason'])
+        # One attempt, and no unheld retry of the same node.
+        self.assertEqual(1, place.call_count)
+        delete.assert_called_once_with('scheduling failed')
+
+    def test_a_hold_released_between_the_guard_and_the_admission_is_404(self):
+        # The same race the other way: the booking is gone rather than
+        # spent, so there is no row left to refuse against and the
+        # answer is the one a reference that never resolved gets.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        def _released(*args, **kwargs):
+            del self.mock_mariadb.namespace_claim_holds[hold]
+            raise exceptions.CapacityAdmissionDenied('hold', [])
+
+        with mock.patch('shakenfist.instance.Instance.place_instance',
+                        side_effect=_released):
+            with mock.patch('shakenfist.instance.Instance.'
+                            'enqueue_delete_due_error') as delete:
+                with self._candidates(self.NODE_A):
+                    resp = self._post('released-mid-create', hold=hold)
+
+        self.assertEqual(404, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'namespace claim hold not found', resp.get_json()['error'])
+        delete.assert_called_once_with('scheduling failed')
+
+    def test_a_create_with_no_hold_key_takes_the_path_it_took_before(self):
+        # The regression guard for every create in the cluster. With the
+        # key absent nothing resolves a reference, the walk is handed
+        # the whole candidate list, and it is handed no booking to pin
+        # itself to -- which is what the implicit resolution inside the
+        # walk relies on.
+        self._roomy(self.NODE_A)
+        self._roomy(self.NODE_B)
+
+        with mock.patch('shakenfist.namespace_claim.'
+                        'active_claim_hold') as resolve:
+            with mock.patch('shakenfist.instance.Instance.'
+                            'place_on_candidates',
+                            return_value=(self.NODE_A, {})) as walk:
+                with self._candidates(self.NODE_A, self.NODE_B):
+                    resp = self._post('no-hold-key')
+
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertFalse(resolve.called)
+        args, kwargs = walk.call_args
+        self.assertEqual([self.NODE_A, self.NODE_B], args[0])
+        self.assertEqual('', kwargs['hold'])
+
+    def test_a_create_with_no_hold_key_still_consumes_the_best_fit(self):
+        # And the implicit consumption itself still works, which the
+        # seam assertion above cannot show. NODE_A is sized to exactly
+        # this instance and wholly booked and NODE_B is full, so the
+        # only way this create is placed at all is the booking the walk
+        # resolved for itself.
+        self._exactly_one(self.NODE_A)
+        self._full(self.NODE_B)
+        hold = self._book(self.NODE_A)
+
+        with self._candidates(self.NODE_B, self.NODE_A):
+            resp = self._post('implicit-best-fit')
+
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(self.NODE_A, resp.get_json()['node'])
+        self.assertEqual(
+            resp.get_json()['uuid'], self._hold(hold)['instance_uuid'])
 
 
 class ExternalApiExceptionRecordingTestCase(ExternalApiTestCase):

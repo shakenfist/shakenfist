@@ -455,6 +455,16 @@ service DatabaseService {
   // counters back.
   rpc BookNamespaceClaimHolds (BookNamespaceClaimHoldsRequest) returns (BookNamespaceClaimHoldsReply) {}
   rpc GetNamespaceClaimHolds (GetNamespaceClaimHoldsRequest) returns (GetNamespaceClaimHoldsReply) {}
+  // Which of a namespace's bookings a create could draw on, asked by
+  // the create before it chooses a node. A read rather than part of
+  // the admission, because the admission is told which node to charge.
+  rpc GetConsumableNamespaceClaimHolds (GetConsumableNamespaceClaimHoldsRequest) returns (GetConsumableNamespaceClaimHoldsReply) {}
+  // Every booking currently charged to no node, cluster wide, for the
+  // resources summary to publish. Standing state rather than a pass's
+  // outcome, so it is asked of the table rather than read out of a
+  // reconcile reply: a displaced booking stays displaced until its
+  // holder books again.
+  rpc GetDisplacedNamespaceClaimHolds (GetDisplacedNamespaceClaimHoldsRequest) returns (GetDisplacedNamespaceClaimHoldsReply) {}
   rpc ReleaseNamespaceClaimHolds (ReleaseNamespaceClaimHoldsRequest) returns (ReleaseNamespaceClaimHoldsReply) {}
 }
 
@@ -2958,6 +2968,45 @@ message ClusterCapacity {
   int64 unclaimed_used_disk_gb = 9;
 }
 
+// One unconsumed shape hold the pass moved off a node which has just
+// lost its capacity row. A booking left there is charged to nothing, so
+// it is either re-booked onto a node that still fits it on the ledger
+// or displaced: inside its claim's aggregate limits, booked on no node,
+// reported here, never dropped and never re-tried by the server. The
+// holder re-books. There is deliberately no per-dimension shortfall for
+// a booking that fitted nowhere, because the closest candidate's figure
+// is near meaningless when no node fits at all.
+message RelocatedHold {
+  string hold = 1;        // Dashed uuid form
+  string claim = 2;       // Dashed uuid form of the claim it is room inside
+  string namespace = 3;
+  int64 cpus = 4;
+  int64 memory_mb = 5;
+  int64 disk_gb = 6;
+  // Dashed uuid form of the node which left service. The pass that
+  // moved the booking names it outright; a later reader of the holds
+  // table takes it from the row's own displaced_from, which that pass
+  // wrote in the same statement. Empty only for a booking displaced
+  // before that column existed.
+  string left_node = 7;
+  // Dashed uuid form of the node it landed on, and empty for a
+  // displaced booking, which is what its row now says too.
+  string node = 8;
+}
+
+// One node whose counters say it has committed past a limit --
+// used_* + held_* > limit_* on the named dimensions. Ground truth
+// wins, so this is recorded rather than corrected: a guard cannot
+// refuse a libvirt domain which already exists, and no booking is
+// displaced for it. The overbooking resolves itself as the instances
+// which caused it are deleted.
+message OverbookedNode {
+  string node_uuid = 1;   // Dashed uuid form
+  // The dimensions over the limit, named as the capacity counters
+  // name them: cpus, memory_mb, disk_gb. Never empty.
+  repeated string dimensions = 2;
+}
+
 message ReconcileSchedulerCapacityReply {
   bool success = 1;
   int64 nodes_added = 2;
@@ -2965,6 +3014,14 @@ message ReconcileSchedulerCapacityReply {
   int64 claims_expired = 4;
   repeated NodeCapacity nodes = 5;
   ClusterCapacity cluster = 6;
+  // Audit events are emitted by the caller from these fields;
+  // sf-database emits none.
+  repeated RelocatedHold replaced_holds = 7;
+  repeated RelocatedHold displaced_holds = 8;
+  // Nodes the pass found committed past a limit, one entry per node
+  // however many dimensions are over. Evented and counted by the
+  // caller, like the two above.
+  repeated OverbookedNode overbooked_nodes = 9;
 }
 
 // Scheduler placement admission and release (MariaDB)
@@ -2979,7 +3036,10 @@ message AdmitInstancePlacementRequest {
   string node_uuid = 3;       // Dashed uuid form, the node being claimed
   // Dashed uuid form of the node the instance is moving off, empty for a
   // first placement. A move never changes namespace, so the cluster and
-  // claim rows are untouched by the old node's decrement.
+  // claim rows are untouched by the old node's decrement. A booking the
+  // instance consumed on that node travels with it: see carried_holds
+  // on the reply, or unconsumed_holds when this placement also consumes
+  // a booking on the node it is arriving on.
   string old_node_uuid = 4;
   int64 cpus = 5;
   int64 memory_mb = 6;
@@ -3000,6 +3060,19 @@ message AdmitInstancePlacementRequest {
   // The JSON written to instance_attributes.placement, masked to that
   // one column exactly as the generic attribute write path does.
   string placement_json = 11;
+  // A shape the namespace's claim has already booked on node_uuid,
+  // which this placement is consuming; empty for an ordinary create.
+  // The room moves from the node's held_* counters to its used_* ones
+  // and the hold row records the consuming instance, in the same
+  // transaction, so the node's total charge does not change. A
+  // consuming placement is therefore not refusable by an allocation
+  // dimension on that node -- the room was booked -- while the demand
+  // clause still applies, because a booking promises room and says
+  // nothing about load. A reply with failing_stage 'hold' means the
+  // shape was gone (taken, moved to another node, shrunk below this
+  // request, or released with its claim): not a capacity refusal, and
+  // the caller's next move is this same node with no hold.
+  string hold_uuid = 12;
 }
 
 // One dimension's numbers at the moment a guard refused, assembled from
@@ -3061,6 +3134,11 @@ message CapacityDimensionDetail {
 // no clamps is one from an sf-database predating this message: read it
 // as "detail not reported", never as "nothing drifted".
 message CapacityClampDetail {
+  // Which ledger drifted: 'namespace_claim', 'cluster_unclaimed', a
+  // node's dashed uuid for its used_* counters, or '<uuid>:held' for
+  // the same node's held_* counters. A node row carries two drawdown
+  // ledgers and one reply can report a clamp of each, so the node name
+  // is two names.
   string counter = 1;
   int64 shortfall_cpus = 2;
   int64 shortfall_memory_mb = 3;
@@ -3079,7 +3157,12 @@ message AdmitInstancePlacementReply {
   // subtracting cleanly -- a release racing the reconciler. The
   // counters are still correct after the next reconcile pass.
   bool clamped = 5;
-  string failing_stage = 6;   // '', 'cluster', 'claim' or 'node'
+  // '', 'cluster', 'claim', 'node' or 'hold'. The first four are
+  // capacity refusals and the caller walks to its next candidate.
+  // 'hold' is not a capacity refusal at all and carries no dimensions:
+  // the shape this create was told to consume was gone, and the
+  // caller's next move is the same node with no hold.
+  string failing_stage = 6;
   repeated CapacityDimensionDetail dimensions = 7;
   // The target node's counters after a successful admission, read back
   // by PK SELECT inside the transaction (MariaDB has no UPDATE ...
@@ -3144,9 +3227,42 @@ message AdmitInstancePlacementReply {
   // this field reads as "not reported" rather than as a condition.
   string unguarded_reason = 15;
   // Which counter(s) clamped behind the clamped flag above, and by how
-  // much (issue 4050). On this reply the only possible clamp site is
-  // the old node's decrement during a move.
+  // much (issue 4050). On this reply the only clamp sites are a move's
+  // decrements of the node it is leaving: the placement's own used_*,
+  // and the held_* residue of any booking it is carrying off that node.
+  // One move can clamp both, so the same node can appear twice -- told
+  // apart by 'counter', which is the node's dashed uuid for used_* and
+  // '<uuid>:held' for held_*, and not by the order, which is not part
+  // of this contract.
   repeated CapacityClampDetail clamps = 16;
+  // The bookings this move carried to the target node, as they stand
+  // after it: the node is the new one, and the consuming instance is
+  // unchanged, because a move does not end a consumption. The booking's
+  // node follows its instance so that neither node is left charged for
+  // a shape it is not hosting; the room beyond the instance's own
+  // request travels with it, between the two nodes' held_* counters, in
+  // the same transaction.
+  //
+  // Empty for every create, held or not, and for a move of an instance
+  // which had consumed nothing -- which is also what a reply from an
+  // sf-database predating this field reads as.
+  repeated NamespaceClaimHold carried_holds = 17;
+  // The bookings this placement returned to unconsumed instead of
+  // carrying them: still booked on the node the instance was on, with
+  // no consuming instance, which is the shape and the vocabulary a
+  // release reports the same movement in.
+  //
+  // Populated only for a placement which is both a move and a
+  // consumption. Exactly one booking may end up consumed by one
+  // instance -- two leave the pair of nodes charged one request short
+  // for the life of the instance, in a state the reconciler's own fold
+  // agrees with -- so the booking taken on the node being arrived on
+  // stays consumed and the one on the node being left goes back to its
+  // holder, where it was booked.
+  //
+  // Empty for every create, for a move that consumes nothing, and in a
+  // reply from an sf-database predating this field.
+  repeated NamespaceClaimHold unconsumed_holds = 18;
 }
 
 message ReleaseInstancePlacementRequest {
@@ -3195,6 +3311,22 @@ message ReleaseInstancePlacementReply {
   // namespace side and every node this release touched, which is why
   // the audit event it fed could not say what actually drifted.
   repeated CapacityClampDetail clamps = 10;
+  // The bookings this release returned to unconsumed, as they stand
+  // after it: still booked on the node the instance was on, still the
+  // claim's, and with no consuming instance. A delete does not release
+  // a booking -- that is what makes a delete-and-recreate under one
+  // claim take the same booking back rather than race for it -- so
+  // these say which bookings are available again, not which room went
+  // back to the cluster. The instance's own request moved from used_*
+  // to held_* on that node, so its used + held did not change, and the
+  // booking's residue never left held_* and is not credited twice.
+  //
+  // Empty for an unheld instance, for a release which released nothing,
+  // and for one in a namespace whose claim is no longer active (whose
+  // bookings the expiry sweep collects instead). That is also what a
+  // reply from an sf-database predating this field reads as, which is
+  // the same "not reported" every other additive field here has.
+  repeated NamespaceClaimHold unconsumed_holds = 11;
 }
 
 message GetSchedulerNodeCapacityRequest {}
@@ -3413,11 +3545,11 @@ message DeleteNamespaceClaimReply {
 // epoch seconds computed server side with UNIX_TIMESTAMP(), for the same
 // reason NamespaceClaim's are.
 //
-// ``node_uuid`` and ``instance_uuid`` are nullable in the table and an
-// empty string here means NULL. An empty node is a hold that is owed but
-// unplaced because its hypervisor left service; an empty instance is a
-// hold nothing has consumed yet, and a set one is the whole of the
-// consumption state.
+// ``node_uuid``, ``displaced_from`` and ``instance_uuid`` are nullable
+// in the table and an empty string here means NULL. An empty node is a
+// hold that is owed but unplaced because its hypervisor left service;
+// an empty instance is a hold nothing has consumed yet, and a set one
+// is the whole of the consumption state.
 message NamespaceClaimHold {
   string uuid = 1;           // Dashed uuid form
   string claim_uuid = 2;     // Dashed uuid form
@@ -3429,6 +3561,12 @@ message NamespaceClaimHold {
   string instance_uuid = 8;  // Dashed uuid form, or empty for unconsumed
   double created_at = 9;
   double updated_at = 10;
+  // The node a displaced booking was on, dashed uuid form, and empty
+  // on a booking that is on a node. Also empty on one displaced before
+  // the column existed, where the fact was lost rather than never
+  // true. The statement that clears node_uuid sets this, and the one
+  // that re-books the row clears it, so it is never stale.
+  string displaced_from = 11;
 }
 
 // A shape and the node it is to be booked on. Choosing the node is the
@@ -3462,6 +3600,51 @@ message GetNamespaceClaimHoldsRequest {
 
 message GetNamespaceClaimHoldsReply {
   repeated NamespaceClaimHold holds = 1;
+}
+
+// Which of a namespace's booked shapes a create could consume: the
+// unconsumed holds of its active claim, on the nodes the scheduler has
+// already shortlisted, that the create fits inside on all three
+// dimensions. Every test is pushed into SQL rather than sieved by the
+// caller, which is what keeps a claim's bookings on other nodes, and
+// the ones this create does not fit inside, off the wire. Every fitting
+// booking on the shortlist does cross it: the caller keeps the best fit
+// per node and discards the rest -- see
+// _direct_get_consumable_claim_holds().
+message GetConsumableNamespaceClaimHoldsRequest {
+  string namespace = 1;
+  // The candidate nodes, dashed uuid form. Restricting the answer to
+  // the shortlist is what makes a held create obey the filters an
+  // unheld one obeys: every node in it has already satisfied the
+  // create's hard affinity and the live pre-filters.
+  repeated string node_uuids = 2;
+  int64 cpus = 3;
+  int64 memory_mb = 4;
+  int64 disk_gb = 5;          // Virtual size summed from disk_spec
+}
+
+// Smallest first by memory, then vCPUs, then disk, then oldest by
+// created_at, then by uuid, so the first row for a node is that node's
+// best fit and the caller needs no second sort. Empty means this create
+// is an unheld one, which is the answer for most creates.
+message GetConsumableNamespaceClaimHoldsReply {
+  repeated NamespaceClaimHold holds = 1;
+}
+
+// Every booking charged to no node, cluster wide. The request carries
+// no filter: the summary which asks publishes a cluster-level figure,
+// because a booking on no node cannot be reported under one.
+message GetDisplacedNamespaceClaimHoldsRequest {
+}
+
+// RelocatedHold rather than NamespaceClaimHold, deliberately: this is
+// the same shape the reconcile pass reports a displacement in, so the
+// standing report and the pass's own outcome agree without a
+// translation between them. ``node`` is always empty here, because
+// every row in this reply is on no node; ``left_node`` comes from the
+// row's displaced_from and names the node whose departure displaced it.
+message GetDisplacedNamespaceClaimHoldsReply {
+  repeated RelocatedHold holds = 1;
 }
 
 message ReleaseNamespaceClaimHoldsRequest {

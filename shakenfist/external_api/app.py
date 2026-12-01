@@ -514,6 +514,19 @@ API_CAPABILITIES = {
         # the server-side advertisement is an obligation regardless of
         # whether a client has caught up yet.
         'namespace-claims',
+        # claim-shape-holds advertises shape holds: the holds
+        # sub-resource of a claim (POST and GET on
+        # .../claims/<claim_ref>/holds, DELETE on .../holds/<hold_ref>),
+        # the optional hold parameter on POST /instances and its 404 and
+        # 409 refusals, and the capacity_held refusal stage a create can
+        # be answered with once held room is what refused it. One token
+        # for all three, because a client with no holds has no reason to
+        # send a hold and a client that checks this before booking has
+        # checked everything it needs. A client that does not see it
+        # degrades to today's aggregate-claim behaviour: a claim is room
+        # somewhere in the cluster, a create is placed wherever the
+        # scheduler chooses, and no refusal carries the held stage.
+        'claim-shape-holds',
         # namespace-events and namespace-claim-events are the two
         # per-object events endpoints this family serves. They are
         # advertised separately because they are separate reads: a
@@ -756,6 +769,11 @@ api.add_resource(api_auth.AuthNamespaceClaimEndpoint,
                  '/auth/namespaces/<namespace>/claims/<claim_ref>')
 api.add_resource(api_auth.AuthNamespaceClaimEventsEndpoint,
                  '/auth/namespaces/<namespace>/claims/<claim_ref>/events')
+api.add_resource(api_auth.AuthNamespaceClaimHoldsEndpoint,
+                 '/auth/namespaces/<namespace>/claims/<claim_ref>/holds')
+api.add_resource(api_auth.AuthNamespaceClaimHoldEndpoint,
+                 '/auth/namespaces/<namespace>/claims/<claim_ref>/holds/'
+                 '<hold_ref>')
 api.add_resource(api_auth.AuthMetadatasEndpoint,
                  '/auth/namespaces/<namespace>/metadata')
 api.add_resource(api_auth.AuthMetadataEndpoint,

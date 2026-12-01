@@ -280,8 +280,16 @@ class NodeInstNetdescOp(BaseClusterOperation):
             # alone). Exhausting the list is the same outcome as the
             # scheduler finding no candidates at all, so it is raised as
             # one.
+            #
+            # The namespace and the request's size are handed to the
+            # walk rather than read from the instance inside it, so this
+            # redirect resolves the namespace's shape bookings against
+            # its own candidate list exactly as a create does -- a
+            # booking defends a shape on a node whichever placement
+            # decision arrives at it.
             target, denials = inst.place_on_candidates(
                 candidates, 'reschedule candidate refused by capacity guard',
+                namespace=inst.namespace, shape=inst._capacity_claim,
                 log_targets=[self, inst])
 
             if target is None:

@@ -3618,7 +3618,9 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             with mock.patch('shakenfist.instance.add_event_multi'):
                 chosen, denials = self.inst.place_on_candidates(
                     [self.node2],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
         self.assertIsNone(chosen)
         # One walk only -- the enforced pass. The real-dimension denial
@@ -3651,7 +3653,9 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             with mock.patch('shakenfist.instance.add_event_multi'):
                 chosen, denials = self.inst.place_on_candidates(
                     [self.node2],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
         self.assertEqual(self.node2, chosen)
         # Two walks -- the enforced pass refused, the waived pass admitted.
@@ -3676,7 +3680,9 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             with mock.patch('shakenfist.instance.add_event_multi'):
                 chosen, denials = self.inst.place_on_candidates(
                     [self.node2, self.node3],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
         self.assertEqual(self.node2, chosen)
         self.assertEqual([self.node2], tried)
@@ -3699,7 +3705,9 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
                     exceptions.WriteException,
                     self.inst.place_on_candidates,
                     [self.node2, self.node3],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
     def test_unchanged_placement_is_not_rewritten(self):
         self.inst.place_instance(self.node2)
@@ -5160,7 +5168,9 @@ class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
             with mock.patch('shakenfist.instance.add_event_multi') as events:
                 chosen, denials = self.inst.place_on_candidates(
                     [self.node2],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
         self.assertIsNone(chosen)
 
@@ -5212,7 +5222,9 @@ class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
             with mock.patch('shakenfist.instance.add_event_multi') as events:
                 chosen, _ = self.inst.place_on_candidates(
                     [self.node2],
-                    'schedule candidate refused by capacity guard')
+                    'schedule candidate refused by capacity guard',
+                    namespace=self.inst.namespace,
+                    shape=self.inst._capacity_claim)
 
         self.assertEqual(self.node2, chosen)
         waivers = [
@@ -5223,6 +5235,750 @@ class CapacityDenialEventTargetsTestCase(base.ShakenFistTestCase):
             {'candidates_refused': 1, 'failing_stages': ['node'],
              'claims': [], 'claim_dimensions': []},
             waivers[0].kwargs['extra'])
+
+
+class InstanceHoldConsumingWalkTestCase(base.ShakenFistTestCase):
+    """The candidate walk consumes a shape its namespace has booked.
+
+    The walk resolves the namespace's unconsumed bookings against the
+    candidate list it was given, brings the candidates carrying one to
+    the front, and threads the chosen booking into the admission. The
+    reorder is a preference like the list itself: the guarded UPDATE is
+    still the decision, and a booking taken by another create between
+    the two is not a capacity refusal.
+
+    These tests run the real walk against the mocked database, so the
+    counters and the hold rows they assert over are the ones the
+    admission actually moved.
+
+    The tests from ``_pinned()`` down are the other way into the same
+    walk: a booking the caller has already resolved and asked for by
+    name. That is not the implicit walk with a head start. It consumes
+    the booking it names on the node that booking sits on or it does not
+    place at all -- nothing else on the node is a fallback, there is no
+    second candidate, and a booking which has gone by the time the
+    transaction runs is reported rather than quietly replaced with an
+    unheld placement.
+    """
+
+    def setUp(self):
+        super().setUp()
+        fake_config = SFConfig(
+            STORAGE_PATH='/a/b/c',
+            DISK_BUS='virtio',
+            ZONE='sfzone',
+            NODE_NAME='node01',
+        )
+
+        self.config = mock.patch('shakenfist.instance.config', fake_config)
+        self.mock_config = self.config.start()
+        self.addCleanup(self.config.stop)
+
+        self.gmov = mock.patch(
+            'shakenfist.baseobject.get_minimum_object_version', return_value=6)
+        self.mock_gmov = self.gmov.start()
+        self.addCleanup(self.gmov.stop)
+
+        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb.setup()
+
+        self.instance_uuid = str(uuid.uuid4())
+        self.mock_mariadb.create_instance(
+            'cirros', self.instance_uuid, cpus=2, memory=2048,
+            disk_spec=[{'base': 'cirros', 'size': 8}],
+            set_state=instance.Instance.STATE_CREATED)
+        self.inst = instance.Instance.from_db(self.instance_uuid)
+
+        self.node2 = self.mock_mariadb.node_uuids['node2']
+        self.node3 = self.mock_mariadb.node_uuids['node3']
+        self.node4 = self.mock_mariadb.node_uuids['node4']
+        self.candidates = [self.node2, self.node3, self.node4]
+
+        # A claim with room to spare, so nothing here is refused by the
+        # namespace's own ceiling -- a booking binds a node, and this
+        # suite is about that and not about the claim guard.
+        self.claim = self.mock_mariadb.set_namespace_claim(
+            'unittest', limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+
+    def _walk(self, candidates=None, refusal='refused'):
+        return self.inst.place_on_candidates(
+            candidates if candidates is not None else self.candidates,
+            refusal, namespace=self.inst.namespace,
+            shape=self.inst._capacity_claim)
+
+    def _sized(self, node, cpus=2, memory_mb=2048, disk_gb=8):
+        """A node whose limits are exactly one instance of this shape."""
+        return self.mock_mariadb.set_node_capacity(
+            node, limit_cpus=cpus, limit_memory_mb=memory_mb,
+            limit_disk_gb=disk_gb)
+
+    def _full(self, node):
+        return self.mock_mariadb.set_node_capacity(node)
+
+    def _book(self, node, cpus=2, memory_mb=2048, disk_gb=8):
+        """Book one shape onto a node and return its hold uuid."""
+        result = mariadb.book_claim_holds(
+            self.claim['uuid'], [{'node_uuid': node, 'cpus': cpus,
+                                  'memory_mb': memory_mb,
+                                  'disk_gb': disk_gb}])
+        self.assertTrue(result['booked'], result)
+        return result['holds'][0]['uuid']
+
+    def _hold(self, hold_uuid):
+        return self.mock_mariadb.namespace_claim_holds[hold_uuid]
+
+    def test_a_matching_hold_promotes_its_candidate_and_is_consumed(self):
+        """A booking on the third candidate places the create there.
+
+        Every node is sized to exactly this instance and the third is
+        wholly booked, so an unheld create fits nowhere and the only way
+        this create is placed at all is by consuming the booking on the
+        node its holder reserved. That is also the case the guard's
+        dropped request term exists for: the node's used + held already
+        equals its limit.
+        """
+        for node in self.candidates:
+            self._sized(node)
+        hold = self._book(self.node4)
+        row = self.mock_mariadb.node_capacity[self.node4]
+        self.assertEqual(
+            (row['limit_cpus'], row['limit_memory_mb'],
+             row['limit_disk_gb']),
+            (row['used_cpus'] + row['held_cpus'],
+             row['used_memory_mb'] + row['held_memory_mb'],
+             row['used_disk_gb'] + row['held_disk_gb']))
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=_watch):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._walk()
+
+        self.assertEqual(self.node4, chosen)
+        # The booking-bearing candidate was tried first and nothing
+        # else was tried at all, with the booking threaded into it.
+        self.assertEqual([(self.node4, hold)], attempts)
+        self.assertEqual({}, denials)
+        # The booking is consumed by this instance...
+        self.assertEqual(self.instance_uuid, self._hold(hold)['instance_uuid'])
+        # ... the room moved rather than being charged twice ...
+        self.assertEqual(2, row['used_cpus'])
+        self.assertEqual(0, row['held_cpus'])
+        self.assertEqual(2, row['used_cpus'] + row['held_cpus'])
+        # ... and a reader of the instance can see which booking it took.
+        self.assertEqual(hold, self.inst.placement['hold'])
+        self.assertEqual(self.node4, self.inst.placement['node'])
+
+    def test_a_consuming_move_leaves_exactly_one_booking_consumed(self):
+        """The redirect of a held create onto a node which carries one.
+
+        Both halves of the admission have something to act on -- a
+        booking to take on the node being arrived at and one this
+        instance already consumed on the node being left -- and only one
+        of them may act. Two hold rows naming one instance leave the
+        pair of nodes charged one request short for the life of the
+        instance, in a state the reconciler's own fold agrees with, so
+        the sum over the pair is the only thing that can say so.
+
+        Driven through the double because the double mirrors both
+        statements: this is the caller-level reach of the same fact the
+        live suite asserts against real columns.
+        """
+        self._sized(self.node2)
+        self._sized(self.node3)
+        leaving = self._book(self.node2)
+        arriving = self._book(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk([self.node2])
+        self.assertEqual(self.node2, chosen)
+        self.assertEqual({}, denials)
+        self.assertEqual(self.instance_uuid,
+                         self._hold(leaving)['instance_uuid'])
+
+        def charge(node):
+            row = self.mock_mariadb.node_capacity[node]
+            return (row['used_cpus'] + row['held_cpus'],
+                    row['used_memory_mb'] + row['held_memory_mb'],
+                    row['used_disk_gb'] + row['held_disk_gb'])
+
+        before = (charge(self.node2), charge(self.node3))
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk([self.node3])
+        self.assertEqual(self.node3, chosen)
+        self.assertEqual({}, denials)
+
+        # Exactly one booking is consumed, and it is the one on the node
+        # the instance is now on.
+        self.assertEqual(self.instance_uuid,
+                         self._hold(arriving)['instance_uuid'])
+        self.assertEqual('', self._hold(leaving)['instance_uuid'])
+        # The booking it gave up stayed on the node its holder booked
+        # it on, where the next create in this namespace can take it.
+        self.assertEqual(self.node2, self._hold(leaving)['node_uuid'])
+        self.assertEqual(arriving, self.inst.placement['hold'])
+        # Nothing moved off the pair, and each node's counters moved
+        # the way they were meant to rather than netting out.
+        self.assertEqual(before, (charge(self.node2), charge(self.node3)))
+        self.assertEqual(
+            (0, 2), (self.mock_mariadb.node_capacity[self.node2]['used_cpus'],
+                     self.mock_mariadb.node_capacity[self.node2]['held_cpus']))
+        self.assertEqual(
+            (2, 0), (self.mock_mariadb.node_capacity[self.node3]['used_cpus'],
+                     self.mock_mariadb.node_capacity[self.node3]['held_cpus']))
+
+    def test_the_same_create_with_no_holds_takes_the_first_candidate(self):
+        """The contrast case: nothing booked, so the ranking decides."""
+        for node in self.candidates:
+            self._sized(node)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk()
+
+        self.assertEqual(self.node2, chosen)
+        self.assertEqual({}, denials)
+        self.assertNotIn('hold', self.inst.placement)
+
+    def test_a_namespace_with_no_holds_walks_an_identical_list(self):
+        """The regression guard for every create in the cluster.
+
+        A namespace which has booked nothing must see the candidate
+        list it was given, element for element and in order. Asserted
+        on the walk itself rather than on where the create landed: a
+        reorder which happened to leave the winner unchanged would
+        still have defeated the scheduler's deliberate spread
+        (shakenfist#3937) for every create in the cluster, and nothing
+        would fail.
+        """
+        attempts = []
+
+        def refuse_on_cpus(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            raise exceptions.CapacityAdmissionDenied(
+                'node',
+                [{'dimension': 'cpus', 'limit': 16.0, 'used': 16.0,
+                  'requested': 2.0, 'exceeded': True}])
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=refuse_on_cpus):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._walk()
+
+        self.assertIsNone(chosen)
+        self.assertEqual(
+            [(node, '') for node in self.candidates], attempts)
+        self.assertEqual(3, len(denials))
+
+    def test_an_unclaimed_namespace_walks_an_identical_list(self):
+        """And so does a namespace with no claim at all.
+
+        The same assertion with the claim removed, because the two are
+        different reads: a namespace with an active claim and nothing
+        booked is answered by the hold select, and one with no claim is
+        answered before the holds table is consulted at all.
+        """
+        self.mock_mariadb.namespace_claims.clear()
+        attempts = []
+
+        def refuse_on_cpus(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            raise exceptions.CapacityAdmissionDenied(
+                'node',
+                [{'dimension': 'cpus', 'limit': 16.0, 'used': 16.0,
+                  'requested': 2.0, 'exceeded': True}])
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=refuse_on_cpus):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._walk()
+
+        self.assertIsNone(chosen)
+        self.assertEqual(
+            [(node, '') for node in self.candidates], attempts)
+
+    def test_the_reorder_preserves_the_list_when_nothing_is_booked(self):
+        """The reorder itself, asserted directly on the two groups.
+
+        The walk above proves the list it took; this proves the
+        function cannot reorder what it has no reason to, and that the
+        reordered list is a permutation with every candidate on it
+        exactly once when it does.
+        """
+        self.assertEqual(
+            self.candidates,
+            instance.hold_ordered_candidates(self.candidates, {}))
+
+        reordered = instance.hold_ordered_candidates(
+            self.candidates, {self.node4: 'a-hold'})
+        self.assertEqual([self.node4, self.node2, self.node3], reordered)
+        self.assertEqual(sorted(self.candidates), sorted(reordered))
+
+    def test_a_create_larger_than_every_hold_is_an_unheld_create(self):
+        """A booking smaller than the request is not a match.
+
+        It stays unconsumed, its node keeps its booked room, and the
+        create is placed as any unheld create is -- on the first
+        candidate with room.
+        """
+        for node in self.candidates:
+            self.mock_mariadb.set_node_capacity(
+                node, limit_cpus=16, limit_memory_mb=65536,
+                limit_disk_gb=500)
+        # One vCPU short on the node this create would otherwise have
+        # been promoted to.
+        hold = self._book(self.node4, cpus=1, memory_mb=4096, disk_gb=50)
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=_watch):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._walk()
+
+        self.assertEqual(self.node2, chosen)
+        self.assertEqual([(self.node2, '')], attempts)
+        self.assertNotIn('hold', self.inst.placement)
+        # The booking is untouched: still unconsumed, still booked.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+        self.assertEqual(
+            1, self.mock_mariadb.node_capacity[self.node4]['held_cpus'])
+
+    def test_the_smallest_fitting_hold_on_a_node_is_the_one_taken(self):
+        """Best fit: the first row the read returns for a node.
+
+        The read is ordered smallest first, so the walk takes the first
+        booking it sees for a node and never sorts again. Booked
+        largest first here, so an implementation which took the last
+        row -- or the first *booked* row -- would take the wrong one and
+        leave the large booking spent on a small create.
+        """
+        self._sized(self.node2, cpus=10, memory_mb=20480, disk_gb=100)
+        big = self._book(self.node2, cpus=8, memory_mb=16384, disk_gb=80)
+        small = self._book(self.node2, cpus=2, memory_mb=2048, disk_gb=8)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, _ = self._walk(candidates=[self.node2])
+
+        self.assertEqual(self.node2, chosen)
+        self.assertEqual(small, self.inst.placement['hold'])
+        self.assertEqual(
+            self.instance_uuid, self._hold(small)['instance_uuid'])
+        self.assertEqual('', self._hold(big)['instance_uuid'])
+
+    def _lose_the_race(self, node):
+        """Resolve a booking on ``node`` which is gone by admission time.
+
+        The resolution answers with a hold uuid the holds table does
+        not have, which is what the guarded take sees when another
+        create got there first: it matches no row, the transaction
+        aborts, and the reply carries the hold stage rather than a
+        capacity one.
+        """
+        lost = str(uuid.uuid4())
+        rows = [{'uuid': lost, 'claim_uuid': self.claim['uuid'],
+                 'namespace': 'unittest', 'cpus': 2, 'memory_mb': 2048,
+                 'disk_gb': 8, 'node_uuid': node, 'instance_uuid': '',
+                 'created_at': 1.0, 'updated_at': 1.0}]
+        return lost, mock.patch(
+            'shakenfist.mariadb.get_consumable_claim_holds',
+            return_value=rows)
+
+    def test_a_lost_race_falls_through_to_a_preferred_candidate(self):
+        """A lost booking does not strand the create on its node.
+
+        The create still gets its node's ordinary room, but only after
+        every candidate the ranker preferred -- so when one of those
+        admits, that is where the instance lands.
+        """
+        for node in self.candidates:
+            self.mock_mariadb.set_node_capacity(
+                node, limit_cpus=16, limit_memory_mb=65536,
+                limit_disk_gb=500)
+        lost, patcher = self._lose_the_race(self.node4)
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with patcher:
+            with mock.patch.object(self.inst, 'place_instance',
+                                   side_effect=_watch):
+                with mock.patch('shakenfist.instance.add_event_multi'):
+                    chosen, denials = self._walk()
+
+        self.assertEqual(self.node2, chosen)
+        # The promoted node was tried with its booking, and the walk
+        # then carried on in the ranker's own order rather than
+        # retrying it immediately.
+        self.assertEqual(
+            [(self.node4, lost), (self.node2, '')], attempts)
+        # And the lost booking is not a refusal: nothing was said about
+        # node4's room, so there is nothing to report about it.
+        self.assertEqual({}, denials)
+
+    def test_a_lost_race_retries_its_candidate_last_without_the_hold(self):
+        """The retry is appended, not inserted.
+
+        With every node the ranker preferred full, the promoted node is
+        reached again at the end of the walk -- once, and with no
+        booking -- and its ordinary room admits the create there.
+        """
+        self._full(self.node2)
+        self._full(self.node3)
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        lost, patcher = self._lose_the_race(self.node4)
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with patcher:
+            with mock.patch.object(self.inst, 'place_instance',
+                                   side_effect=_watch):
+                with mock.patch('shakenfist.instance.add_event_multi'):
+                    chosen, denials = self._walk()
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual(
+            [(self.node4, lost), (self.node2, ''), (self.node3, ''),
+             (self.node4, '')], attempts)
+        # The two full nodes refused it; the lost booking still did not.
+        self.assertEqual({self.node2, self.node3}, set(denials))
+        self.assertNotIn('hold', self.inst.placement)
+
+    def test_a_refused_unheld_retry_is_the_only_denial_recorded(self):
+        """One entry per candidate, and only for a real refusal.
+
+        The lost booking contributes nothing to ``denials`` -- its
+        length is the refused count a 507 publishes -- but the unheld
+        retry which follows it is an ordinary attempt, so when that is
+        refused the candidate is recorded exactly once, at the stage
+        which actually refused it.
+        """
+        for node in self.candidates:
+            self._full(node)
+        lost, patcher = self._lose_the_race(self.node4)
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with patcher:
+            with mock.patch.object(self.inst, 'place_instance',
+                                   side_effect=_watch):
+                with mock.patch('shakenfist.instance.add_event_multi'):
+                    chosen, denials = self._walk()
+
+        self.assertIsNone(chosen)
+        self.assertEqual(
+            [(self.node4, lost), (self.node2, ''), (self.node3, ''),
+             (self.node4, '')], attempts)
+        self.assertEqual(3, len(denials))
+        self.assertEqual('node', denials[self.node4]['failing_stage'])
+
+    def test_an_unreadable_hold_select_propagates(self):
+        """The read raises rather than making this an unheld create.
+
+        Proceeding without the bookings would silently discard the
+        guarantee a holder paid for, and an unreachable database is not
+        a full cluster -- so it propagates, and the walk places nothing
+        in the meantime.
+        """
+        for node in self.candidates:
+            self._sized(node)
+
+        with mock.patch(
+                'shakenfist.mariadb.get_consumable_claim_holds',
+                side_effect=exceptions.DatabaseUnavailable('no answer')):
+            with mock.patch.object(self.inst, 'place_instance') as placed:
+                with mock.patch('shakenfist.instance.add_event_multi'):
+                    self.assertRaises(
+                        exceptions.DatabaseUnavailable, self._walk)
+
+        self.assertFalse(placed.called)
+
+    def test_an_empty_candidate_list_asks_nothing(self):
+        """No candidates, no question worth asking the database for."""
+        with mock.patch(
+                'shakenfist.mariadb.get_consumable_claim_holds') as read:
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._walk(candidates=[])
+
+        self.assertIsNone(chosen)
+        self.assertEqual({}, denials)
+        self.assertFalse(read.called)
+
+    def test_the_holds_are_resolved_once_for_both_passes(self):
+        """One read, whichever pass places the instance.
+
+        The demand waiver changes nothing about which bookings exist or
+        which nodes carry them, so resolving again for the second pass
+        would be a second read for no new information -- and both
+        passes walk the same reordered list, or a held create could be
+        placed on a booking-free node while its own booking sat unused.
+        """
+        # The booking-bearing node is refused on the demand clause
+        # alone, and the node the ranker preferred is genuinely full --
+        # which is the mixture the waiver exists for.
+        self._full(self.node2)
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500, expected_demand=9.2, demand_limit=6.0)
+        hold = self._book(self.node4)
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append(
+                (node, kwargs.get('hold_uuid', ''), enforce_demand))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        reads = []
+        real_read = mariadb.get_consumable_claim_holds
+
+        def _watch_read(*args, **kwargs):
+            rows = real_read(*args, **kwargs)
+            reads.append(rows)
+            return rows
+
+        with mock.patch('shakenfist.mariadb.get_consumable_claim_holds',
+                        side_effect=_watch_read):
+            with mock.patch.object(self.inst, 'place_instance',
+                                   side_effect=_watch):
+                with mock.patch('shakenfist.instance.add_event_multi'):
+                    chosen, _ = self._walk(
+                        candidates=[self.node2, self.node4])
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual(1, len(reads))
+        # The second pass walked the same reordered list -- the booking
+        # first -- and consumed the booking the single read resolved.
+        self.assertEqual(
+            [(self.node4, hold, True), (self.node2, '', True),
+             (self.node4, hold, False)], attempts)
+
+    def test_a_wholly_booked_node_refused_on_demand_keeps_the_waiver(self):
+        """The waiver survives on the node a hold matters most on.
+
+        A node whose spare room is entirely booked has ``used + held``
+        equal to its limits -- which is the normal state for a held
+        create, not an edge case. The allocation clauses pass there
+        because a consuming create charges no request, so if the
+        published detail charged one anyway all three dimensions would
+        report exceeded, ``demand_only`` would read False, and a create
+        the waiver would have placed on its own holder's node would be
+        refused instead. That is the single-node lockout the waiver
+        exists to prevent, arriving by the back door.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=2, limit_memory_mb=2048,
+            limit_disk_gb=8, expected_demand=9.2, demand_limit=6.0)
+        hold = self._book(self.node4)
+        # used + held is now exactly the node's limits on all three.
+        row = self.mock_mariadb.node_capacity[self.node4]
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(row['limit_' + dimension],
+                             row['used_' + dimension]
+                             + row['held_' + dimension], dimension)
+        self._full(self.node2)
+        self._full(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk()
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual(self.instance_uuid,
+                         self._hold(hold)['instance_uuid'])
+        # The first pass's refusal of that node named demand and
+        # nothing else, which is what let the waiver fire.
+        self.assertEqual('node', denials[self.node4]['failing_stage'])
+        self.assertEqual(
+            {'demand'},
+            {d['dimension'] for d in denials[self.node4]['dimensions']
+             if d['exceeded']})
+        self.assertTrue(denials[self.node4]['demand_only'])
+        # And the consumption moved room rather than adding it.
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertEqual(row['limit_' + dimension],
+                             row['used_' + dimension]
+                             + row['held_' + dimension], dimension)
+
+    def test_an_unheld_create_on_a_booked_out_node_gets_no_waiver(self):
+        """The other direction, through the same double.
+
+        The same node and the same demand state, with no booking for
+        this create to draw on. Its allocation clauses do charge the
+        request, so they are exceeded, the refusal is not demand-only,
+        and waiving demand would not have helped -- the room genuinely
+        belongs to somebody else.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=2, limit_memory_mb=2048,
+            limit_disk_gb=8, expected_demand=9.2, demand_limit=6.0)
+        # Booked by somebody else's claim, so this namespace resolves no
+        # hold on it.
+        other = self.mock_mariadb.set_namespace_claim(
+            'someone-else', limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        self.assertTrue(mariadb.book_claim_holds(
+            other['uuid'], [{'node_uuid': self.node4, 'cpus': 2,
+                             'memory_mb': 2048, 'disk_gb': 8}])['booked'])
+        self._full(self.node2)
+        self._full(self.node3)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._walk()
+
+        self.assertIsNone(chosen)
+        self.assertEqual(
+            {'cpus', 'memory_mb', 'disk_gb', 'demand'},
+            {d['dimension'] for d in denials[self.node4]['dimensions']
+             if d['exceeded']})
+        self.assertFalse(denials[self.node4]['demand_only'])
+
+    def _pinned(self, node, hold, refusal='refused'):
+        return self.inst.place_on_candidates(
+            [node], refusal, namespace=self.inst.namespace,
+            shape=self.inst._capacity_claim, hold=hold)
+
+    def test_the_named_booking_is_the_one_consumed(self):
+        """Not the node's best fit, which is a different booking.
+
+        The node carries two bookings this create fits inside, and the
+        implicit walk would take the smaller of them. A caller which
+        named the larger one gets the larger one: the resolution the
+        implicit walk does is not run at all.
+        """
+        self._sized(self.node4, cpus=8, memory_mb=16384, disk_gb=100)
+        small = self._book(self.node4)
+        big = self._book(self.node4, cpus=4, memory_mb=8192, disk_gb=50)
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._pinned(self.node4, big)
+
+        self.assertEqual(self.node4, chosen)
+        self.assertEqual({}, denials)
+        self.assertEqual(big, self.inst.placement['hold'])
+        self.assertEqual(self.instance_uuid, self._hold(big)['instance_uuid'])
+        # The booking the implicit walk would have preferred is untouched.
+        self.assertEqual('', self._hold(small)['instance_uuid'])
+
+    def test_no_bookings_are_resolved_for_a_pinned_walk(self):
+        """The read the implicit walk opens with does not happen.
+
+        The caller has resolved the reference already, and a second
+        resolution here could only disagree with it.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+
+        with mock.patch('shakenfist.mariadb.get_consumable_claim_holds') as r:
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, _ = self._pinned(self.node4, hold)
+
+        self.assertEqual(self.node4, chosen)
+        self.assertFalse(r.called)
+
+    def test_a_capacity_refusal_on_the_pinned_node_is_an_ordinary_denial(self):
+        """A booking is not a waiver of the node's other arithmetic.
+
+        The node's own ledger is over its limit here -- a ground-truth
+        write recorded a guest the guard never admitted -- so the
+        allocation clauses refuse without ever charging this request,
+        booking or no booking. What comes back is the refusal that node
+        would give, at the stage which gave it, and that is the whole
+        answer: a pinned walk has nowhere else to go.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+        self.mock_mariadb.node_capacity[self.node4]['used_cpus'] = 2
+
+        with mock.patch('shakenfist.instance.add_event_multi'):
+            chosen, denials = self._pinned(self.node4, hold)
+
+        self.assertIsNone(chosen)
+        self.assertEqual([self.node4], list(denials))
+        self.assertEqual('node', denials[self.node4]['failing_stage'])
+        # The booking is still there to be used when the ledger is
+        # repaired: a refusal moves nothing.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_lost_pinned_booking_is_recorded_and_not_retried_unheld(self):
+        """The whole point of naming a booking.
+
+        The node has room to spare, so an unheld attempt would be
+        admitted -- and that is exactly what must not happen: a caller
+        which named a booking did not ask to be placed without it. The
+        walk makes one attempt, reports the lost take at its own stage
+        so the caller can tell it from a node that was short of room,
+        and places nothing.
+        """
+        self.mock_mariadb.set_node_capacity(
+            self.node4, limit_cpus=16, limit_memory_mb=65536,
+            limit_disk_gb=500)
+        gone = str(uuid.uuid4())
+
+        attempts = []
+        real = self.inst.place_instance
+
+        def _watch(node, enforce_demand=True, **kwargs):
+            attempts.append((node, kwargs.get('hold_uuid', '')))
+            return real(node, enforce_demand=enforce_demand, **kwargs)
+
+        with mock.patch.object(self.inst, 'place_instance',
+                               side_effect=_watch):
+            with mock.patch('shakenfist.instance.add_event_multi'):
+                chosen, denials = self._pinned(self.node4, gone)
+
+        self.assertIsNone(chosen)
+        self.assertEqual([(self.node4, gone)], attempts)
+        self.assertEqual(
+            instance.HOLD_DENIAL_STAGE,
+            denials[self.node4]['failing_stage'])
+        # Nothing was placed and nothing was charged.
+        self.assertNotIn('node', self.inst.placement)
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.node4]['used_cpus'])
+
+    def test_more_than_one_candidate_with_a_named_booking_raises(self):
+        """A booking promises a shape on a node, so there is one node.
+
+        Raised rather than resolved to the first or to the booking's own
+        node: both are guesses, and one of them would ask a node to
+        consume a booking that was never made on it.
+        """
+        self._sized(self.node4)
+        hold = self._book(self.node4)
+
+        self.assertRaises(
+            ValueError, self.inst.place_on_candidates,
+            self.candidates, 'refused', namespace=self.inst.namespace,
+            shape=self.inst._capacity_claim, hold=hold)
 
 
 class InstancePortAllocationTestCase(base.ShakenFistTestCase):

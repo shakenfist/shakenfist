@@ -7,6 +7,7 @@
 #        - and include examples: yes
 #   - Has complete CI coverage:
 import ipaddress
+import json
 import os
 import uuid
 from functools import partial
@@ -61,6 +62,7 @@ from shakenfist.external_api import base as api_base
 from shakenfist.external_api import util as api_util
 from shakenfist.external_api import validation
 from shakenfist.namespace import namespace_is_trusted
+from shakenfist import namespace_claim
 from shakenfist.network.interface import NetworkInterface
 from shakenfist.node import Node
 from shakenfist.util.access_tokens import request_namespace
@@ -722,6 +724,198 @@ instances_get_example = """[
 VALID_SIDE_CHANNELS = ['sf-agent', 'sf-agent2']
 
 
+def _held_only_dimensions(dimensions):
+    """Whether booked room alone is what made one node refuse.
+
+    The node guard charges room a claim has booked on the node
+    alongside room an instance is occupying, and the denial detail
+    reports the sum as ``used`` with the booked part again as ``held``,
+    so the question can be asked of the numbers rather than guessed at.
+    Two things have to be true of the same denial:
+
+    * nothing was genuinely short. With the booked part taken back out,
+      every dimension would have been inside its limit:
+      ``used - held + requested <= limit``.
+    * something was nevertheless refused. At least one dimension is over
+      with the booked part left in: ``limit < used + requested``.
+
+    A dimension carrying no ``held`` figure at all cannot be explained
+    by booked room, so one of those flagged ``exceeded`` is enough to
+    answer no. The demand clause is the everyday case -- a node refused
+    on demand was refused by its own measured load and a feedforward
+    estimate, which a booking has nothing to do with -- and a reply from
+    an sf-database predating the held wire field is the other, where
+    absent means "not reported" and never "nothing booked". Reading an
+    absent field as zero there would turn every ordinary full node into
+    a booked one.
+
+    A denial reporting no dimensions answers no as well, by the second
+    test finding nothing over. That detail is read back after the
+    guard's transaction has rolled back and the read is allowed to fail,
+    because the denial itself is already decided -- so an empty list
+    means the numbers are unknown, and unknown is not evidence that a
+    booking refused anything.
+    """
+    for dimension in dimensions:
+        if 'held' not in dimension:
+            if dimension['exceeded']:
+                return False
+            continue
+        if (dimension['used'] - dimension['held'] + dimension['requested']
+                > dimension['limit']):
+            return False
+
+    return any(
+        dimension['limit'] < dimension['used'] + dimension['requested']
+        for dimension in dimensions if 'held' in dimension)
+
+
+def _held_only_denial(denials):
+    """The one denial to publish when booked room refused the whole walk.
+
+    A node can refuse a create while standing well inside the room its
+    instances are using, because the guard charges room a capacity claim
+    has booked on it too. That is a different fact from a full cluster
+    and a client acts on it differently: no delete anywhere returns the
+    room, because nothing is using it, and no wait returns it either,
+    because a booking stands until its holder spends or releases it. So
+    the refusal is a 507 -- there is nowhere to put this instance -- and
+    it is not a transient one. Returns the denial to publish, or None if
+    the walk was anything else.
+
+    "Every candidate, or none", exactly as the claim branch requires,
+    and the mixtures are why. One genuinely full node in the walk means
+    the cluster had no room for this instance, which is a 507 a delete
+    elsewhere can clear, and reporting that as merely booked would send
+    an operator hunting for a holder who is not the problem while
+    telling the client not to retry something a teardown would have
+    fixed in seconds. Being wrong in that direction is worse than being
+    wrong in the other, so a mixture stays at the guard stage.
+
+    This is also where a 'hold' entry is answered, and it is answered by
+    the stage test below rather than by anything upstream of here. A
+    create which named a booking that had gone by the time the admission
+    ran is denied at the database tier's own 'hold' stage: nothing was
+    measured, no dimension is reported, and the next thing to try is the
+    same node with no booking. A retry really can clear that, so a walk
+    carrying one is not a walk booked room refused, and the same test
+    which rejects a 'claim' or a 'cluster' entry rejects it. The create
+    handler does intercept that denial before this function is reached,
+    but correctness here does not rest on it having done so.
+
+    The denial is returned rather than True, mirroring
+    ``instance.claim_only_denial()`` so that a caller which needs the
+    figures has them. The 507 published today names only how many candidates
+    refused: each node denial's dimensions describe a different node, so
+    one candidate's numbers are not a statement about the walk.
+
+    The preflight redirect in ``operations/node_inst_netdesc_op.py``
+    walks the same candidates and could ask the same question of its own
+    denials, but it publishes the guard stage for a booked-only walk,
+    exactly as it does for a claim-only one. This classifier lives here,
+    in the API layer, which nothing below it imports -- that is why the
+    stage sets themselves live in ``shakenfist.constants`` -- and a
+    second copy of the reasoning is how two publishers come to disagree
+    about one refusal.
+    """
+    if not denials:
+        return None
+    walk = list(denials.values())
+    if any(denial['failing_stage'] != 'node' for denial in walk):
+        return None
+    if not all(_held_only_dimensions(denial['dimensions'])
+               for denial in walk):
+        return None
+    return walk[0]
+
+
+# The reasons a booking a create named cannot be the booking it
+# consumes. Each is a token a client matches on, published in its own
+# 'reason' key beside the message rather than folded into the prose --
+# the claim refusal's per-dimension detail is prose and a later reader
+# now has to unpick it to get at the facts, which is the cost of
+# folding paid once already.
+#
+# Only four, and that is deliberate. There is no 'affinity' token
+# because the only question this handler can ask is whether the booked
+# node is in the candidate list it built, and a node is absent from
+# that list for affinity, for a live check, for queue depth or because
+# it left service -- a token saying 'affinity' when it was idle memory
+# would be a lie a caller would act on. There is no 'expired' token
+# because the holds of an expired claim are released by the
+# reconciler's sweep, so there is no row left to refuse and the honest
+# answer is that the booking is not found.
+HOLD_CONSUMED = 'consumed'
+HOLD_DISPLACED = 'displaced'
+HOLD_TOO_SMALL = 'too_small'
+HOLD_NODE_NOT_A_CANDIDATE = 'node_not_a_candidate'
+
+HOLD_REFUSAL_MESSAGE = {
+    HOLD_CONSUMED: (
+        'that capacity hold has already been consumed by an instance'),
+    HOLD_DISPLACED: (
+        'that capacity hold is booked on no node and defends nothing, so '
+        'there is nowhere for it to place this instance'),
+    HOLD_TOO_SMALL: (
+        'this instance does not fit inside that capacity hold'),
+    HOLD_NODE_NOT_A_CANDIDATE: (
+        'the node that capacity hold is booked on is not a candidate for '
+        'this instance'),
+}
+
+# What a booking which cannot be found is answered with, wherever that
+# is answered: a hold has no name, so a reference which is not a uuid
+# cannot name one either and reads the same way. The message says
+# neither whose booking it is nor whether the uuid exists at all, which
+# is arg_is_claim_ref()'s reasoning for a claim and the same wording the
+# hold release route already answers with.
+HOLD_NOT_FOUND_MESSAGE = 'namespace claim hold not found'
+
+
+def _hold_reference_refusal(hold, shape):
+    """Why this booking cannot be consumed by this request, or None.
+
+    Every question here is asked of the booking's own row and the
+    request's shape, which is what lets them be asked before anything is
+    created. Whether the booked node is a candidate cannot be: candidacy
+    is evaluated against the instance's own placement and affinity
+    attributes, so it is asked once there is an instance to ask it of.
+    """
+    cpus, memory_mb, disk_gb = shape
+    if hold['instance_uuid']:
+        return HOLD_CONSUMED
+    if not hold['node_uuid']:
+        return HOLD_DISPLACED
+    if (cpus > hold['cpus'] or memory_mb > hold['memory_mb']
+            or disk_gb > hold['disk_gb']):
+        return HOLD_TOO_SMALL
+    return None
+
+
+def _hold_refusal(reason):
+    """A 409 naming why a booking a create asked for cannot be used.
+
+    A 409 because the request conflicts with durable state: no wait
+    makes that booking usable, so this is neither a 507 nor transient
+    and it carries no Retry-After.
+
+    The body is a superset of sf_api.error()'s own shape -- 'error' and
+    'status', plus the token in 'reason' -- assembled by replacing the
+    response's data for the reason capacity_error() records at length:
+    sf_api.error() is third-party and pinned, so fields cannot be passed
+    into it, and adding them there would give its several hundred other
+    call sites a key that only means something here.
+    """
+    message = HOLD_REFUSAL_MESSAGE[reason]
+    resp = sf_api.error(409, message, suppress_traceback=True)
+    resp.set_data(json.dumps({
+        'error': message,
+        'status': 409,
+        'reason': reason,
+    }))
+    return resp
+
+
 class InstancesEndpoint(api_base.Resource):
     @swag_from(api_base.swagger_helper(
         'instances', 'Get all instances visible to the currently '
@@ -811,6 +1005,19 @@ class InstancesEndpoint(api_base.Resource):
             ('secure_boot', 'body', 'boolean',
              'True if you would like to boot this instance with secure boot. '
              'Note that secure boot requires that UEFI also be True.', False),
+            ('hold', 'body', 'uuid',
+             'A capacity hold this namespace has booked, which this '
+             'instance consumes: it is placed on the node that hold is '
+             'booked on, taking the room the hold reserved there rather '
+             'than competing for room with every other placement. The '
+             'hold must belong to the active capacity claim of the '
+             'namespace the instance is created in, must not already have '
+             'been consumed, must still be booked on a node, and must be '
+             'at least as large as this instance on every dimension. '
+             'Naming a hold places on its node or not at all -- there is '
+             'no fallback to another hold or another node. Omitting this '
+             'leaves a create to consume whichever of the namespace\'s '
+             'holds fits it best, if any.', False),
             ('side_channels', 'body', 'arrayofstring',
              'Either None, or an array of strings listing side channels to '
              'connect to the instance. The only currently supported side channel '
@@ -835,23 +1042,38 @@ class InstancesEndpoint(api_base.Resource):
                 'treats it as detail rather than as a required field. Grow '
                 'the claim, or delete instances in the namespace.',
                 instance_post_403_example),
-            (404, 'Namespace, network, node, blob, snapshot, or label not found.', None),
+            (404, 'Namespace, network, node, blob, snapshot, or label not '
+                'found. A `hold` which is not a hold of this namespace\'s '
+                'active capacity claim is also not found, and the body '
+                'says neither whose hold it is nor whether that UUID '
+                'exists at all.', None),
             (406, 'Network not ready.', None),
             (409, 'Network address or MAC address in use, or no node '
-                'satisfies a hard affinity constraint.', None),
+                'satisfies a hard affinity constraint. A `hold` which '
+                'exists but cannot be used also answers here, and that '
+                'body carries a `reason` key naming which: `consumed`, '
+                '`displaced` (the hold is booked on no node), '
+                '`too_small`, or `node_not_a_candidate`. No wait makes a '
+                'refused hold usable, so none of these is transient and '
+                'none carries a `Retry-After`.', None),
             (503, 'The database could not be reached while recording the '
                 'placement or a network interface. The half-built '
                 'instance is torn down and the error body names its '
                 'uuid.', None),
             (507, 'Unable to allocate resources for the instance. A refusal '
                 'from scheduling carries `stage` (the scheduler filter that '
-                'refused, or `capacity_guard`) and a boolean `transient` in '
-                'the body. When `transient` is true the response also '
-                'carries a `Retry-After` header naming the number of seconds '
-                'to wait before trying again. A refusal no wait can clear -- '
-                'a structural filter stage such as `cpu_max_per_instance`, '
-                'or a congested network -- is not transient and carries no '
-                '`Retry-After`.', instance_post_507_example,
+                'refused, `capacity_guard`, `capacity_claim` or '
+                '`capacity_held`) and a boolean `transient` in the body. '
+                'When `transient` is true the response also carries a '
+                '`Retry-After` header naming the number of seconds to wait '
+                'before trying again. A refusal no wait can clear -- a '
+                'structural filter stage such as `cpu_max_per_instance`, or '
+                'a congested network -- is not transient and carries no '
+                '`Retry-After`. `capacity_held` is also not transient: every '
+                'candidate node had the room, but it is booked by a capacity '
+                'claim and no teardown elsewhere returns it. `capacity_claim` '
+                'is published as the `403` above, not as a `507`.',
+                instance_post_507_example,
                 {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})
          ]))
     @api_base.requires_namespace_exist_if_specified
@@ -859,7 +1081,8 @@ class InstancesEndpoint(api_base.Resource):
     def post(self, name=None, cpus=None, memory=None, network=None, disk=None,
              ssh_key=None, user_data=None, placed_on=None, namespace=None,
              video=None, uefi=False, configdrive=None, metadata=None,
-             nvram_template=None, secure_boot=False, side_channels=None):
+             nvram_template=None, secure_boot=False, side_channels=None,
+             hold=None):
         # NOTE(mikal): if we cleaned this up to have less business logic in it,
         # then that would also mean that we could reduce the amount of duplicated
         # logic in mock_mariadb.create_instance().
@@ -1328,6 +1551,34 @@ class InstancesEndpoint(api_base.Resource):
             return sf_api.error(400, 'memory must be an integer',
                                 suppress_traceback=True)
 
+        # A named capacity hold, answered here beside the three
+        # parameters its answer is made of rather than at the end of the
+        # chain: the questions a booking can be asked without an
+        # instance are all asked of the requested shape, which is cpus
+        # and memory as just read plus the disk spec transformed above.
+        # Four of the five refusals are therefore answered before
+        # anything is created. The fifth -- whether the booked node is a
+        # candidate -- is not answerable here at all: candidacy is
+        # evaluated against the instance's own placement and affinity
+        # attributes, and the scheduler addresses its audit events to
+        # the instance, so it is asked below once there is one.
+        #
+        # A database the resolution cannot reach is left to
+        # handle_database_unavailable, which answers 503 for every
+        # endpoint: nothing is created yet, so there is nothing for this
+        # handler to clean up and nothing it could say that the generic
+        # answer does not.
+        hold_node = ''
+        if hold:
+            held = namespace_claim.active_claim_hold(namespace, hold)
+            if held is None:
+                return sf_api.error(404, HOLD_NOT_FOUND_MESSAGE)
+            refusal = _hold_reference_refusal(
+                held, instance.requested_capacity(cpus, memory, disk))
+            if refusal:
+                return _hold_refusal(refusal)
+            hold_node = held['node_uuid']
+
         # Create instance object
         inst = instance.Instance.new(
             instance_uuid=instance_uuid,
@@ -1432,6 +1683,28 @@ class InstancesEndpoint(api_base.Resource):
             inst.enqueue_delete_due_error('scheduling failed')
             return sf_api.error(404, 'node not found: %s' % e, suppress_traceback=True)
 
+        # The fifth refusal a named hold can get, and the only one which
+        # needs the candidate list. A booking promises a shape on a
+        # node, so a booking whose node this instance cannot be placed
+        # on cannot be honoured -- and the walk below must not quietly
+        # place the instance somewhere else instead. Answered 409 with
+        # the instance torn down, exactly as the refusals above it on
+        # this path are.
+        #
+        # The token says the node is not a candidate and nothing more
+        # specific, because nothing more specific is known here: the
+        # filters drop a node for affinity, for a live check, for queue
+        # depth or because it has left service, and the list is what
+        # survived all of them.
+        if hold and hold_node not in candidates:
+            inst.add_event(
+                EVENT_TYPE_AUDIT,
+                'schedule failed, held node is not a candidate',
+                extra={'hold': hold, 'node': hold_node,
+                       'candidates': candidates})
+            inst.enqueue_delete_due_error('scheduling failed')
+            return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE)
+
         # Record placement, by claiming the capacity to do so. The
         # scheduler's filters run against a metrics snapshot up to a
         # minute stale, so its ordered candidate list is a preference,
@@ -1447,9 +1720,46 @@ class InstancesEndpoint(api_base.Resource):
         # it becomes a 503 with cleanup rather than unwinding into the
         # catch-all 500 with the half-built instance abandoned in
         # 'initial' (issue 4246).
+        #
+        # The namespace and the request's size are passed in rather than
+        # read off the instance inside the walk, which is what lets the
+        # walk resolve this namespace's shape bookings against the
+        # candidate list. The triple is the one the admission itself
+        # charges, so a booking cannot be matched against one size and
+        # drawn down against another.
+        #
+        # A named hold pins the walk to the node that booking sits on
+        # and to that booking alone: one candidate, no resolution of the
+        # namespace's other bookings, and no fallback. A capacity
+        # refusal there is the ordinary refusal that node would give,
+        # which is why this goes through the same walk rather than
+        # placing by hand.
         try:
             placement, denials = inst.place_on_candidates(
-                candidates, 'schedule candidate refused by capacity guard')
+                [hold_node] if hold else candidates,
+                'schedule candidate refused by capacity guard',
+                namespace=inst.namespace, shape=inst._capacity_claim,
+                hold=hold or '')
+
+        except exceptions.DatabaseUnavailable as e:
+            # The walk could not read this namespace's shape bookings. A
+            # booking is a promise the cluster made to a holder, so the
+            # walk raises rather than placing the instance as though
+            # there were none -- and the answer is the 503 with
+            # best-effort cleanup that a failed placement write below
+            # gets, for the same reasons. Caught here rather than left
+            # to the 503 decorator every handler carries, because that
+            # one would abandon this half-built instance in 'initial'
+            # with no response naming it (issue 4246).
+            try:
+                inst.enqueue_delete_due_error('placement hold read failed')
+            except exceptions.DatabaseException as cleanup_error:
+                LOG.with_fields({'instance': inst.uuid}).error(
+                    'Could not clean up instance after failed capacity '
+                    f'hold read: {cleanup_error}')
+            return api_base.retryable_error(
+                503, f'could not read capacity holds for instance '
+                f'{inst.uuid}: {e}')
 
         except exceptions.WriteException as e:
             # The placement write could not reach the database. This is
@@ -1472,6 +1782,38 @@ class InstancesEndpoint(api_base.Resource):
                 f'{e}')
 
         if placement is None:
+            # A named booking which was taken, moved or released between
+            # the guard above and the guarded take inside the admission.
+            # The node said nothing about its room, so this is not a
+            # capacity refusal and must not be published as one -- and
+            # the pinned walk does not retry it unheld, because an
+            # unheld placement is not what naming a booking asked for.
+            # Answered by resolving the reference a second time, so the
+            # token published is what is true of the booking now rather
+            # than a guess about which way the race went.
+            if (hold and denials.get(hold_node, {}).get('failing_stage')
+                    == instance.HOLD_DENIAL_STAGE):
+                inst.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'schedule failed, held shape was gone by admission',
+                    extra={'hold': hold, 'node': hold_node})
+                inst.enqueue_delete_due_error('scheduling failed')
+                held = namespace_claim.active_claim_hold(namespace, hold)
+                if held is None:
+                    # Released, or its claim expired and the sweep
+                    # released it: there is no row left to refuse
+                    # against, which is the same answer as a reference
+                    # that never resolved at all.
+                    return sf_api.error(404, HOLD_NOT_FOUND_MESSAGE)
+                # A booking which reads as consumable again did not
+                # refuse the take for any reason this handler can name
+                # from its row, which leaves what the take itself saw:
+                # something else held the booking at the moment the
+                # transaction ran.
+                return _hold_refusal(
+                    _hold_reference_refusal(held, inst._capacity_claim)
+                    or HOLD_CONSUMED)
+
             # Set level. The denials dict carries each candidate's
             # capacity figures and the cluster's own totals, and this
             # event lands on the instance, whose event log its namespace
@@ -1496,6 +1838,28 @@ class InstancesEndpoint(api_base.Resource):
                     stage=api_base.CAPACITY_CLAIM_STAGE)
                 return api_base.claim_capacity_error(
                     claim_denial['claim'], claim_denial['dimensions'])
+
+            # A walk in which every candidate was refused by room some
+            # claim has booked, and none of them was genuinely short, is
+            # a cluster with the room but not for this caller. Still a
+            # 507 -- there is nowhere to put the instance -- but not a
+            # transient one, because a booking is room nothing is using,
+            # so no teardown returns it and no wait shortens it. Its own
+            # stage is the only way to say that: transient is derived
+            # from the stage alone, deliberately, so a guard refusal
+            # cannot be made conditionally non-transient. Recorded under
+            # the same stage the client is told (issue 4568), and
+            # capacity_error() reads transient off it, so there is
+            # nothing further to pass.
+            if _held_only_denial(denials) is not None:
+                inst.enqueue_delete_due_error(
+                    'scheduling failed',
+                    stage=api_base.CAPACITY_HELD_STAGE)
+                return api_base.capacity_error(
+                    'no node had capacity for this instance, %d candidates '
+                    'refused it because the room they have left is booked '
+                    'by a capacity claim' % len(denials),
+                    api_base.CAPACITY_HELD_STAGE)
 
             inst.enqueue_delete_due_error(
                 'scheduling failed', stage=api_base.CAPACITY_GUARD_STAGE)

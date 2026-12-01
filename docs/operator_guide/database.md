@@ -876,6 +876,7 @@ constraints. These get dedicated tables optimized for their access patterns:
 | `scheduler_node_capacity` | One row per schedulable hypervisor: limits derived from the typed `node_metrics` columns, materialised usage counters, and a decaying expected-demand signal |
 | `namespace_claims` | One row per namespace capacity claim: limits, usage counters, coverage state and server-side expiry. Also the static-values table for the `NamespaceClaim` object |
 | `cluster_capacity` | A singleton row (id always 1): cluster-wide totals, capacity claimed by active claims, and usage by namespaces without a claim |
+| `namespace_claim_holds` | One row per shape a claim has booked on a node: the three dimensions, the claim and namespace, the node (`node_uuid`, null while the hold is displaced), the node a displaced hold left (`displaced_from`) and the consuming instance (`instance_uuid`, null while unconsumed). Schema version 2 added `displaced_from`; `sf-ctl ensure-mariadb-schema` upgrades an existing table with a metadata-only `ALTER`, and a hold displaced before the upgrade reads with no origin recorded. See [shape holds](scheduler.md#shape-holds) |
 
 IPAM reservations are stored separately because:
 
@@ -905,7 +906,8 @@ on a node whose instances are changing — no backfill needed for a
 table whose rows are ephemeral by design.
 
 The three capacity tables (`scheduler_node_capacity`, `namespace_claims` and
-`cluster_capacity`) are recomputed wholesale from ground truth by a
+`cluster_capacity`, with the held counters of the first recomputed from
+`namespace_claim_holds`) are recomputed wholesale from ground truth by a
 reconciler that runs every five minutes on the elected cluster node, and —
 as described below — are also drawn down and released incrementally by
 the placement admission and release RPCs between those passes. The
@@ -914,7 +916,9 @@ writer. Each pass is a single `ReconcileSchedulerCapacity`
 RPC which expires stale claims, re-derives each hypervisor's limits from
 the typed `node_metrics` columns (deliberately mirroring the scheduler's
 admission arithmetic), recomputes usage counters from placed instances,
-recomputes the decaying expected-demand signal, and rebuilds the
+recomputes the decaying expected-demand signal, re-places or displaces any
+[shape holds](scheduler.md#when-a-node-with-holds-leaves) booked on a node
+whose capacity row it removes, and rebuilds the
 `cluster_capacity` singleton. The tables are created by `sf-ctl
 ensure-mariadb-schema` (run it before rolling the daemons after an
 upgrade, as always).
@@ -983,7 +987,12 @@ prometheus metrics (per-node limit/used/expected-demand gauges, cluster-row
 gauges, and reconcile pass/failure counters, last-success timestamp and
 duration, plus `scheduler_capacity_reconcile_forced_total` counting
 passes the elected node forced because a hypervisor had no capacity
-row) exported from the cluster daemon's metrics port
+row, `scheduler_capacity_holds_replaced_total` and
+`scheduler_capacity_holds_displaced_total` counting the shape holds a
+pass moved to another node or left booked on none, and
+`scheduler_capacity_nodes_overbooked_total`, a counter of findings per
+pass and not a gauge of the nodes currently over) exported from the
+cluster daemon's metrics port
 (`CLUSTER_METRICS_PORT`, default `13007`), plus one structured log line
 per reconcile pass.
 

@@ -418,6 +418,91 @@ def tenant_denial_extra(denials):
     }
 
 
+# The failing stage a placement admission reports when the shape it was
+# told to consume was no longer there to consume. It is not one of the
+# capacity stages: nothing was short of room, the booking had simply
+# gone, and the next thing to try is the same node with no booking at
+# all. mariadb owns the value; this is the walker-side spelling of it,
+# and it is named here because the walk below acts on it rather than
+# recording it.
+HOLD_DENIAL_STAGE = 'hold'
+
+
+def requested_capacity(cpus, memory_mb, disk_spec):
+    """The capacity triple a create of this shape charges.
+
+    The one arithmetic for it, so a caller which has a request but not
+    yet an instance -- the create handler, deciding whether a booking is
+    big enough for what was asked -- asks the same question of the same
+    numbers that ``Instance._capacity_claim`` asks of the instance it
+    builds. Two spellings of this would be two answers to "does this
+    fit", one of them deciding a refusal and the other deciding a
+    drawdown.
+    """
+    return (cpus, memory_mb, mariadb.disk_spec_virtual_gb(disk_spec))
+
+
+def best_fit_holds(namespace, shape, candidates):
+    """The booking each candidate node would give this request, if any.
+
+    A mapping of node uuid to hold uuid covering only the candidates
+    which carry a booking this request fits inside. A namespace with no
+    active claim, no booking on any of these candidates, or nothing
+    booked large enough maps nothing, which is the answer for almost
+    every create.
+
+    ``shape`` is the (cpus, memory_mb, disk_gb) triple the admission
+    will charge -- Instance._capacity_claim -- rather than three figures
+    recomputed here, so a booking cannot be matched against a different
+    size from the one drawn down against it.
+
+    The read is ordered best fit first, so the first row returned for a
+    node is that node's best fit and nothing has to sort again: smallest
+    by memory, then vCPUs, then disk, then the oldest booking, which
+    leaves the larger bookings for the larger creates they were taken
+    for.
+
+    An empty candidate list is answered without asking the database. A
+    failed read is deliberately not caught: turning a held create into
+    an unheld one would quietly discard the guarantee a holder paid for,
+    and the create path answers an unreachable database as a retryable
+    condition rather than as a full cluster.
+    """
+    if not candidates:
+        return {}
+
+    cpus, memory_mb, disk_gb = shape
+    best = {}
+    for hold in mariadb.get_consumable_claim_holds(
+            namespace, list(candidates), cpus, memory_mb, disk_gb):
+        best.setdefault(hold['node_uuid'], hold['uuid'])
+    return best
+
+
+def hold_ordered_candidates(candidates, holds):
+    """``candidates`` with the booking-bearing ones brought to the front.
+
+    Each candidate appears exactly once, and the two groups keep the
+    scheduler's own ranking inside themselves. A candidate carrying a
+    booking is tried before one which does not because the ranker
+    deliberately spreads allocation away from the most committed nodes
+    (shakenfist#3937), and a booking the ranker's own preference routes
+    the create past defends nothing -- a hold promises a shape *on a
+    node*.
+
+    With nothing booked the list is returned in its original order,
+    which is the case every create in a namespace that holds no
+    bookings takes: this must not reorder a walk to serve a feature the
+    namespace is not using.
+    """
+    if not holds:
+        return list(candidates)
+
+    return ([candidate for candidate in candidates if candidate in holds]
+            + [candidate for candidate in candidates
+               if candidate not in holds])
+
+
 class Instance(dbowo):
     object_type = ObjectType.INSTANCE
     initial_version = 19
@@ -519,6 +604,14 @@ class Instance(dbowo):
     # refusal enqueues and is still there when a client reads the
     # errored instance.
     REFUSAL_STAGE_KEY = 'refusal_stage'
+
+    # The key on the placement attribute naming the capacity claim's
+    # shape booking this placement consumed, written beside the node it
+    # was consumed on because that is the pair which means anything: a
+    # booking defends a shape on a node, so a reader asking which
+    # booking an instance took is also asking where. Absent on a
+    # placement which consumed nothing, which is almost all of them.
+    CONSUMED_HOLD_KEY = 'hold'
 
     # Metadata - Reserved Keys
     METADATA_KEY_TAGS = 'tags'
@@ -1381,12 +1474,15 @@ class Instance(dbowo):
         of the disk spec, computed by the reconciler's own reference
         implementation so acquire and release cannot drift from the
         counters the reconciler recomputes from ground truth.
+
+        Through requested_capacity() rather than computed here, so the
+        triple an instance charges and the triple a request is measured
+        against before there is an instance are one arithmetic.
         """
-        return (self.cpus, self.memory,
-                mariadb.disk_spec_virtual_gb(self.disk_spec))
+        return requested_capacity(self.cpus, self.memory, self.disk_spec)
 
     def _admit_placement(self, location, old_location, placement, enforce,
-                         enforce_demand):
+                         enforce_demand, hold_uuid=''):
         """Draw down capacity for a placement and write it, atomically.
 
         One RPC performs the guarded counter updates, the placement
@@ -1417,6 +1513,12 @@ class Instance(dbowo):
         ground-truth writes and cost each one a second RPC. (When
         ``enforce`` is True this same call is the admission rather than
         a probe, and ``enforce_demand`` is honoured as passed.)
+
+        ``hold_uuid`` is passed through to both calls, so a consuming
+        placement consumes the same booking whichever of them records
+        it. Only the scheduler-driven walk sets it, and that walk always
+        enforces, so the second call never actually carries one; passing
+        it anyway is what keeps the two calls the same statement.
         """
         cpus, memory_mb, disk_gb = self._capacity_claim
         # NOTE(mikal): the RPC writes the placement column itself, so the
@@ -1429,14 +1531,16 @@ class Instance(dbowo):
             str(self.uuid), self.namespace, location, cpus, memory_mb,
             disk_gb, placement_json, old_node_uuid=old_location,
             enforce=True,
-            enforce_demand=(enforce_demand and enforce))
+            enforce_demand=(enforce_demand and enforce),
+            hold_uuid=hold_uuid)
 
         if not enforce and result['success'] and not result['admitted']:
             denial = result
             result = mariadb.admit_instance_placement(
                 str(self.uuid), self.namespace, location, cpus, memory_mb,
                 disk_gb, placement_json, old_node_uuid=old_location,
-                enforce=False, enforce_demand=enforce_demand)
+                enforce=False, enforce_demand=enforce_demand,
+                hold_uuid=hold_uuid)
             if result['success']:
                 self._event_admission_over_limit(location, denial)
 
@@ -1628,7 +1732,8 @@ class Instance(dbowo):
                 'claim_dimensions': result['claim_dimensions']
             }, suppress_event_logging=True)
 
-    def place_instance(self, location, enforce=True, enforce_demand=True):
+    def place_instance(self, location, enforce=True, enforce_demand=True,
+                       hold_uuid=''):
         """Place this instance on a node, claiming its capacity to do so.
 
         The placement attribute, the capacity counters and the
@@ -1653,6 +1758,18 @@ class Instance(dbowo):
         bursts across nodes, and when there is no quieter node to
         spread to it must not refuse a cluster whose real capacity is
         free (the smoke CI single-node lockout of 2026-08-14).
+
+        ``hold_uuid`` names a shape this instance's namespace has
+        already booked on ``location``, which this placement consumes:
+        the room moves out of the node's booked counters as it moves
+        into its used ones rather than being charged twice, so an
+        allocation dimension cannot refuse the create on the one node
+        its holder reserved for it. A denial carrying the ``hold``
+        failing stage means the booking was gone by the time the
+        transaction ran -- taken by another create, moved, shrunk or
+        released with its claim. That is not a capacity refusal, and the
+        caller's next move is this same node with no booking, where
+        ordinary room may well admit it.
         """
         with self.get_lock_attr('placement', 'Instance placement'):
             # We don't write unchanged things to the database
@@ -1681,10 +1798,21 @@ class Instance(dbowo):
             # A placement which is admitted is no longer refused, so the
             # stage of the refusal before it does not outlive it.
             placement.pop(self.REFUSAL_STAGE_KEY, None)
+            if hold_uuid:
+                # Recorded before the admission rather than after it,
+                # because the RPC writes this attribute itself from the
+                # bytes handed to it below. A denial writes nothing --
+                # the dict is a copy for exactly that reason -- so a
+                # refused consumption leaves no claim to have consumed
+                # anything. A placement which consumed nothing leaves
+                # any value already there alone: moving an instance does
+                # not hand its booking back, so the booking it holds
+                # stays recorded against it.
+                placement[self.CONSUMED_HOLD_KEY] = hold_uuid
 
             result = self._admit_placement(
                 location, old_location or '', placement, enforce,
-                enforce_demand)
+                enforce_demand, hold_uuid=hold_uuid)
 
             if not result['success']:
                 # The database could not be reached, or refused the
@@ -1836,7 +1964,7 @@ class Instance(dbowo):
                            'clamps': result['clamps']})
 
     def place_on_candidates(self, candidates, refusal_message, *,
-                            log_targets=None):
+                            namespace, shape, log_targets=None, hold=''):
         """Walk an ordered candidate list, claiming the first that admits.
 
         ``find_candidates()`` filters against a metrics snapshot up to a
@@ -1870,12 +1998,53 @@ class Instance(dbowo):
 
         Only ``self.place_instance()`` and ``self.uuid`` are read from
         ``self`` here, which a preflight test double relies on; reading
-        any other attribute would break that double.
+        any other attribute would break that double. ``namespace`` and
+        ``shape`` are therefore arguments and not reads: they are what
+        resolving this namespace's bookings needs, and ``shape`` is the
+        ``_capacity_claim`` triple the admission itself charges, so a
+        booking cannot be matched against one size and drawn down
+        against another.
+
+        Before the walk, the namespace's unconsumed bookings are
+        resolved against the candidate list and the list is reordered so
+        the candidates carrying one are walked first (see
+        ``hold_ordered_candidates()``). The resolution happens once and
+        both passes walk the same reordered list: the demand waiver
+        changes nothing about which bookings exist or which nodes carry
+        them, and walking the original order on the second pass would
+        place a held create on a booking-free node while its own booking
+        sat unused on a node that had only been refused on demand. A
+        namespace with nothing booked walks the list it was given, in
+        the order it was given.
+
+        A candidate whose booking was taken between the resolution and
+        the guarded UPDATE is **appended to the end of the walk** and
+        the walk carries on. It still gets an attempt with no booking,
+        but only after every node the ranker preferred: the reorder
+        promoted it above that preference on the strength of a booking
+        which has now gone, and the ranker's spread away from the most
+        committed nodes is deliberate (shakenfist#3937). It is appended
+        at most once, which an attempt carrying no booking cannot need
+        anyway -- with nothing to take there is no race to lose.
+
+        Such a lost booking is deliberately **not** recorded in
+        ``denials``: that dict means "why this candidate refused the
+        instance", its callers decide the published refusal by
+        inspecting every entry, and its length is the refused count a
+        507 reports. A lost booking is a retry signal rather than a
+        refusal, and the admission gives it a failing stage of its own
+        so the two can be told apart. A capacity denial on an attempt
+        which did carry a booking is an ordinary denial and is recorded
+        like any other.
 
         ``WriteException`` is deliberately not caught here: an
         unreachable database is not a full cluster, and asking the next
         node would only get the same unanswerable question, so it
-        propagates to the caller, which tells the two apart.
+        propagates to the caller, which tells the two apart. The
+        bookings read above is not caught either, and for a stronger
+        reason: proceeding without it would silently turn a held create
+        into an unheld one and discard the guarantee its holder paid
+        for.
 
         If the first pass admits nowhere and at least one candidate was
         refused on the demand feedforward alone, a second pass re-walks
@@ -1884,18 +2053,89 @@ class Instance(dbowo):
         bound, so when there is no quieter node to spread to it must not
         fail a placement the cluster has real capacity for (the smoke CI
         single-node lockout of 2026-08-14).
+
+        ``hold`` is a booking the caller has already resolved and asked
+        for by name, and it changes three things about the walk. No
+        bookings are resolved here, so the one named is the only one this
+        placement can consume and another booking on the same node is
+        not a fallback. Exactly one candidate may be given -- the node
+        that booking sits on, which the caller has checked is a
+        candidate -- because a booking promises a shape on a node and
+        there is nowhere else to walk to. And a lost take is **not**
+        retried without the booking: an unheld placement is not what a
+        caller naming a booking asked for, and falling back to one
+        silently is precisely what naming it exists to refuse. So the
+        lost take is recorded in ``denials`` under the stage the
+        admission gave it, which is the exception to the paragraph
+        above: with no retry to absorb it, the caller is the only thing
+        left that can answer it, and the stage is what tells it apart
+        from a node that was genuinely short of room.
         """
         if log_targets is None:
             log_targets = [self]
         denials = {}
 
+        if hold:
+            if len(candidates) != 1:
+                # A caller which pinned the walk to a booking and then
+                # offered several nodes has lost track of which node the
+                # booking is on. Raised rather than taking the first,
+                # because every answer here is a guess and one of them
+                # would try to consume the same booking on a node it was
+                # never booked on.
+                raise ValueError(
+                    'a named hold pins the walk to the one node it is '
+                    'booked on, so exactly one candidate may be given')
+            holds = {candidates[0]: hold}
+        else:
+            holds = best_fit_holds(namespace, shape, candidates)
+        walk_order = hold_ordered_candidates(candidates, holds)
+
         def walk(enforce_demand):
-            for candidate in candidates:
+            # A queue rather than a for loop, because a lost booking
+            # appends to it mid-walk. Each entry carries the booking its
+            # attempt will try to consume, so an appended retry is
+            # recognisably the unheld one and cannot be sent round again
+            # to take a booking that has already gone.
+            queue = [(candidate, holds.get(candidate, ''))
+                     for candidate in walk_order]
+            requeued = set()
+            index = 0
+            while index < len(queue):
+                candidate, hold_uuid = queue[index]
+                index += 1
                 try:
+                    # An attempt with no booking makes the call it has
+                    # always made: the keyword is passed only when there
+                    # is something to consume, so nothing about the walk
+                    # a namespace without bookings takes has changed.
+                    consuming = {'hold_uuid': hold_uuid} if hold_uuid else {}
                     self.place_instance(
-                        candidate, enforce_demand=enforce_demand)
+                        candidate, enforce_demand=enforce_demand,
+                        **consuming)
                     return candidate
                 except exceptions.CapacityAdmissionDenied as e:
+                    if e.failing_stage == HOLD_DENIAL_STAGE and not hold:
+                        # Not a refusal, so not a denial: the node said
+                        # nothing about its room. Queued for one attempt
+                        # without the booking, behind every candidate
+                        # the ranker preferred. A booking the caller
+                        # named is the other case and falls through to
+                        # be recorded, because there is no unheld retry
+                        # for it to be a retry signal for.
+                        if candidate not in requeued:
+                            requeued.add(candidate)
+                            queue.append((candidate, ''))
+                        add_event_multi(
+                            EVENT_TYPE_AUDIT, log_targets,
+                            'candidate shape hold was already taken, '
+                            'retrying the candidate last without it',
+                            extra={
+                                'node': candidate,
+                                'hold': hold_uuid,
+                                'enforce_demand': enforce_demand,
+                            })
+                        continue
                     denials[candidate] = {
                         'failing_stage': e.failing_stage,
                         'dimensions': e.dimensions,

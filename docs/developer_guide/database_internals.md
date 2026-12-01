@@ -385,7 +385,7 @@ Four tables: `scheduler_node_capacity` (a row per schedulable
 hypervisor), `namespace_claims` (a row per claim), `cluster_capacity`
 (a singleton of totals, claimed and unclaimed-used counters) and
 `namespace_claim_holds` (a row per shape a claim has booked on a node,
-schema version 1; see [shape
+schema version 2, which added `displaced_from`; see [shape
 holds](subsystem_internals.md#shape-holds-and-the-held-counters)). The
 canonical order of the first three is `cluster_capacity`, then
 `namespace_claims`, then `scheduler_node_capacity`, and
@@ -961,8 +961,14 @@ One pass is a single
 `ReconcileSchedulerCapacity` RPC which expires stale namespace
 claims, re-derives per-hypervisor limits from the typed
 `node_metrics` columns, recomputes usage counters from placed
-instances and the decaying expected-demand signal, and rebuilds
-the `cluster_capacity` singleton. The reconciler recomputes the
+instances and the decaying expected-demand signal, re-places or
+displaces the unconsumed shape holds booked on any node whose capacity
+row it removes (`_reconcile_replace_holds()`, in the same transaction and
+before the row is deleted; see
+[shape holds](subsystem_internals.md#shape-holds-and-the-held-counters)),
+and rebuilds the `cluster_capacity` singleton. The pass also reports any
+node it has just recomputed as committed past a limit, and corrects
+nothing. The reconciler recomputes the
 three capacity tables (`scheduler_node_capacity`,
 `namespace_claims`, `cluster_capacity`) wholesale; the atomic
 admission and release RPCs also write them incrementally, and are
