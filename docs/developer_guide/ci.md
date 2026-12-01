@@ -1239,6 +1239,54 @@ it has been tidied out of sight. Write down which credential, and what
 was done. A unit test enforces that every entry is well formed and
 carries a comment.
 
+## Source size ratchet
+
+The `source_size_ratchet` job in `functional-tests.yml` runs
+`tools/source-size-ratchet.py`, which measures every tracked source
+file against `tools/source-size-baseline`. The baseline lists each file
+over 1,500 lines with its current length. A listed file may stay that
+long for ever; it may not grow, and no new file may cross the line,
+unless the same change raises or adds its entry.
+
+That is the whole mechanism, and it exists because a file that is
+already too long never got there in one pull request. It grows a few
+dozen lines at a time, each landing reviewable on its own merits, and a
+review scoped to a diff cannot see growth that only shows up across
+fifty of them. Editing the baseline turns that growth into a one-line
+diff a reviewer cannot scroll past.
+
+When a change has a good reason to make an oversize file longer, raise
+that file's entry by hand to the new length and say in the pull request
+description why the file should grow rather than split. A new file
+crossing the threshold is the same: add its line, sorted by path.
+Shrinking needs nothing -- an entry higher than its file is not a
+failure -- and `tools/source-size-ratchet.py --update` tightens the
+baseline when you want it tightened, lowering entries and dropping
+files that fell under the threshold, but never raising one. Do not run
+`--init` after adoption: it silently accepts whatever has grown since.
+
+Nothing here forces a split. The baseline in the adopting change is the
+list of files that already owe a stated reason to stay whole, not an
+endorsement of their length, and splitting them is planned work of its
+own; the ratchet only stops the numbers getting worse while it waits.
+
+The job is in both `can_enqueue`'s and `can_merge`'s dependencies, and
+it is fork-guarded, because it executes a script from the checkout on
+self-hosted runners. A fork pull request therefore reports no ratchet
+verdict and `can_enqueue` counts the skip as success, which is the same
+trade `smoke_collection` makes; the merge queue runs the job, so the
+tree that lands is measured. `.pre-commit-config.yaml` declares the
+same check as a hook, which catches it earlier for anyone who has run
+`pre-commit install`.
+
+`tools/source-size-ratchet.py` is copied byte for byte from
+`templates/source-size-ratchet/` in `shakenfist/development`, and its
+threshold is a constant rather than a flag so that one review of the
+template is a review of every copy. Change it there and re-sync; the
+[audit specification](../components/development/audits/source-size-ratchet.md)
+describes what the script counts, which extensions it reads, and the
+optional `tools/source-size-exclude` for generated or vendored trees.
+
 ## Automated CI Jobs
 
 `functional-tests.yml` carries three jobs which act on the pull request

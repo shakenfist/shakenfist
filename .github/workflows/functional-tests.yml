@@ -230,6 +230,56 @@ jobs:
       - name: Scan history for credentials
         run: tools/gitleaks-scan.sh --gitleaks /tmp/gitleaks
 
+  # The source size ratchet, from shakenfist/development's
+  # templates/source-size-ratchet/. A job of its own rather than a step
+  # in sanity_checks: the check is stdlib Python over `git ls-files` and
+  # needs none of that job's venv, tox or built shakenfist, so it
+  # reports under its own name and finishes in seconds.
+  #
+  # .pre-commit-config.yaml declares the same check as a hook, but that
+  # hook gates only a commit made with hooks installed. This lane is
+  # what gates a merge, and a branch pushed with --no-verify, because CI
+  # here runs hooks one at a time rather than with a single
+  # `pre-commit run --all-files`.
+  source_size_ratchet:
+    name: "Source size ratchet"
+    # Fork-guarded, because the job runs tools/source-size-ratchet.py
+    # from the checkout, which a fork can edit, and these runners are
+    # self-hosted: running a fork's version of the script would be
+    # arbitrary code execution on our own infrastructure. The
+    # consequence is deliberate -- a fork pull request reports no
+    # ratchet verdict, and can_enqueue counts the skip as success --
+    # and the fix for it is not dropping the guard but running the
+    # ratchet from a trusted workflow against a pinned copy of the
+    # script. On the merge queue the event is merge_group, so the job
+    # runs and measures the tree that is about to land.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, static]
+    # A checkout and a few seconds of stdlib Python. This is the
+    # backstop for the checkout.
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-source-size-ratchet
+      cancel-in-progress: true
+    steps:
+      # Nothing here pushes, and the script below would otherwise find
+      # the token in the checkout's git config.
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # -I (isolated mode) keeps tools/ off sys.path, so a module a pull
+      # request plants there, such as tools/fnmatch.py, cannot shadow
+      # the standard library and run inside the check. No path filter,
+      # for the same reason the hook is `always_run`: a source file
+      # anywhere, the baseline or the exclude file can change the
+      # verdict, and the job takes seconds.
+      - name: Check source files against the baseline
+        run: python3 -I tools/source-size-ratchet.py
+
   # These sanity checks used to be three separate jobs, but are now combined
   # to save a little time and reduce CI runner churn.
   #
@@ -738,6 +788,10 @@ jobs:
       - check_paths
       - credential_scan
       - issue_link_check
+      # Skipped on a fork pull request, which the outcome check below
+      # counts as success; see the job's own note for why that trade is
+      # deliberate.
+      - source_size_ratchet
       # Skipped on a pull request which does not touch what the live
       # MariaDB tests cover, and the outcome check below counts skipped as
       # success. Without it here the job's pull request run could go red
@@ -767,6 +821,7 @@ jobs:
       - check_paths
       - credential_scan
       - sanity_checks
+      - source_size_ratchet
     if: always() && github.event_name == 'merge_group'
     permissions:
       actions: read
