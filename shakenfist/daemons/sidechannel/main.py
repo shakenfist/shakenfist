@@ -1209,16 +1209,29 @@ class SideChannelExecutorJob(SideChannelJob):
             expected = (self._stat_result or {}).get('size')
             mode = (self._stat_result or {}).get('mode')
 
-            if expected is None:
+            # Both guards test the type as well as the value. A size
+            # or mode which is not a number is a stat this code cannot
+            # interpret just as surely as a missing one, and the
+            # difference matters because of where the failure would
+            # land: a non-empty string mode passes a bare `not mode`
+            # and then raises TypeError inside stat.S_ISREG(), which
+            # is not the GetException the arms below are built to turn
+            # into a failed-but-cleaned-up operation. The protobuf
+            # path cannot deliver either today, which is why this is
+            # two words in an existing condition rather than a new
+            # one.
+            if not isinstance(expected, int):
                 self.log.with_fields({
                     'transferred': transferred,
+                    'stat_size': expected,
                     'path': self._agent_path_for_get
-                }).error('Agent file transfer carried no stat')
+                }).error('Agent file transfer carried no usable stat size')
                 raise GetException(
-                    f'agent sent no stat for {self._agent_path_for_get}, '
-                    f'so the transfer cannot be verified')
+                    f'agent sent no usable stat size for '
+                    f'{self._agent_path_for_get}, so the transfer cannot '
+                    f'be verified')
 
-            if not mode:
+            if not isinstance(mode, int) or not mode:
                 # A real st_mode always carries file type bits, so a
                 # zero or absent mode is a stat we cannot interpret
                 # rather than one describing a file of no type. Refuse
@@ -1228,10 +1241,11 @@ class SideChannelExecutorJob(SideChannelJob):
                 self.log.with_fields({
                     'transferred': transferred,
                     'expected': expected,
+                    'mode': mode,
                     'path': self._agent_path_for_get
-                }).error('Agent file transfer carried no file mode')
+                }).error('Agent file transfer carried no usable file mode')
                 raise GetException(
-                    f'agent sent no file mode for '
+                    f'agent sent no usable file mode for '
                     f'{self._agent_path_for_get}, so the transfer cannot '
                     f'be verified')
 
@@ -1242,10 +1256,31 @@ class SideChannelExecutorJob(SideChannelJob):
             # /proc/meminfo` -- which worked, and which neither the API
             # nor the operator guide restricts -- into a terminal
             # error. For those the transfer is registered as it was
-            # before this check existed, and the log line says the
-            # size was not verified rather than leaving a reader to
-            # infer that it was.
-            if not stat.S_ISREG(mode):
+            # before this check existed, and the two log lines below
+            # say which property went unchecked rather than leaving a
+            # reader to infer that nothing did.
+            if not stat.S_ISREG(mode) and transferred == 0:
+                # The one shape of issue #2240 which survives this
+                # check: a non-regular path which delivered nothing.
+                # There is no stat'd size to compare against, so this
+                # cannot be refused the way a short regular-file
+                # transfer is -- a FIFO with no writer and an empty
+                # /proc entry are both legitimate -- but it is not the
+                # same thing as a length which merely went unverified,
+                # and the journal should not read as though it were.
+                # The operation still completes, with a stat and no
+                # content_blob, which the operator guide now says so
+                # that a caller knows to check for content_blob.
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'stat_size': expected,
+                    'mode': mode,
+                    'path': self._agent_path_for_get
+                }).warning('Agent file transfer of a non-regular file '
+                           'delivered nothing, and its stat cannot say '
+                           'whether that is correct')
+
+            elif not stat.S_ISREG(mode):
                 self.log.with_fields({
                     'transferred': transferred,
                     'stat_size': expected,
@@ -1267,9 +1302,12 @@ class SideChannelExecutorJob(SideChannelJob):
             self._blob_partial_file.close()
 
             if transferred == 0:
-                # A genuinely empty file, agreed on by both ends. There
-                # is nothing to register, and the transfer code refuses
-                # an empty blob anyway.
+                # Nothing to register, and the transfer code refuses an
+                # empty blob anyway. For a regular file this is an
+                # empty file both ends agree about, because the
+                # comparison above has already passed. For a
+                # non-regular path it is the unverifiable case the
+                # warning above names.
                 os.unlink(blob.Blob.filepath(self._blob_uuid) + '.partial')
                 result = {
                     'stat_result': self._stat_result

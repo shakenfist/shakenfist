@@ -127,10 +127,11 @@ The failure is terminal rather than retried: the retry path is for an
 attempt which stalled, not one which failed, so a caller which still
 wants the file asks again.
 
-A stat which carries no size, or a mode of zero, is also a terminal
-error: a stat the hypervisor cannot interpret is not a file of no type
-and no length, and skipping the comparison for one would quietly
-restore the behaviour this check removes. That is safe to fail closed
+A stat which carries no size, a mode of zero, or either of them as
+something other than a number is also a terminal error: a stat the
+hypervisor cannot interpret is not a file of no type and no length,
+and skipping the comparison for one would quietly restore the
+behaviour this check removes. That is safe to fail closed
 on because no agent build has ever omitted either. The agent has sent
 the file's full `st_mode` and `st_size` from `os.stat`/`os.fstat` in
 every release which implemented `agent/get` at all, from v0.1.6 (April
@@ -151,6 +152,18 @@ against the stat rather than leaving a reader to assume it did. The
 blob's recorded stat is then the agent's real one, so for such a path
 it describes the file's type and permissions but not the length of the
 content stored beside it.
+
+One shape of the old behaviour therefore survives for those paths, and
+only for those paths: a non-regular path which delivers **nothing**
+still ends `complete`, with a `stat_result` and no `content_blob`. A
+FIFO with no writer and an empty `/proc` entry are both legitimate and
+there is no stat'd size to refuse them against, so the server cannot
+tell that case from a correct empty read. **A client must check for
+`content_blob` rather than treating `complete` as meaning content
+arrived.** The sidechannel daemon logs this one at warning rather than
+info, and says the transfer delivered nothing, so the journal
+distinguishes "the length went unchecked" from "nothing arrived at
+all".
 
 *Which* budget expired an operation is the `expiry_reason` field on
 the operation's external view: `deadline` for the wall clock,

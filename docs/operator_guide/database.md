@@ -1189,8 +1189,8 @@ act on here.
   alert on its rate. A row is counted on the pass which first sees it
   cross, and the page that pass reads is bounded (20 rows) and
   oldest-first, so once there are more than a page of rows already
-  older than the threshold plus one minute, no newly crossed row is
-  inside the page to be counted. The counter then goes quiet during
+  older than the threshold plus the gap since the previous pass, no
+  newly crossed row is inside the page to be counted. The counter then goes quiet during
   exactly the deep backlog it exists to report, which makes
   `rate(cluster_op_unclaimed_total[5m]) == 0` mean either "nothing is
   waiting" or "everything is". The gauge above tells those apart; this
@@ -1203,10 +1203,14 @@ readable on the artifact or instance a client is waiting for, which is
 where someone looks first, and it survives the operation being swept.
 The event is written on the pass which first sees a row cross rather
 than on every pass, so a backlog does not re-event the same rows every
-minute. That makes the events a convenience and not a census: a pass
-which does not run on time, or a cluster daemon re-elected elsewhere,
-can leave a row unevented, and during a large backlog the bounded page
-can crowd a newly crossed row out. The gauge and the warning in the
+minute. "Since the previous pass" is measured rather than assumed to
+be a minute, because a schedule fires at or after its period and the
+maintenance batch adds its own latency, so a row whose age lands in
+that drift would otherwise go unevented on every pass rather than
+only on a slow one. That still makes the events a convenience and not
+a census: during a large backlog the bounded page can crowd a newly
+crossed row out, and a cluster daemon re-elected elsewhere measures
+from its own last pass rather than the previous leader's. The gauge and the warning in the
 cluster daemon's log (which names the queues, the count, and whether
 there were more rows than the page held) are the complete statement.
 

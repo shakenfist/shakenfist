@@ -204,8 +204,8 @@ REAPER_ORPHANED = Counter(
 # the difference matters to whoever writes the alert. A row is counted
 # on the pass which first sees it cross the threshold, and the page the
 # pass reads is bounded and oldest-first, so once the page is full of
-# rows already older than the threshold plus this pass's period no
-# newly crossed row is visible to count. The counter therefore goes
+# rows already older than the threshold plus the gap since the previous
+# pass no newly crossed row is visible to count. The counter therefore goes
 # quiet during precisely the deep backlog it exists to report, which
 # makes rate(cluster_op_unclaimed_total[5m]) == 0 ambiguous between
 # "nothing is waiting" and "everything is". UNCLAIMED_OLDEST is the
@@ -224,9 +224,22 @@ UNCLAIMED_OLDEST = Gauge(
 
 # How often report_unclaimed_cluster_operation_jobs() runs. The
 # registration in daemons/cluster/main.py reads this rather than
-# repeating the number, because the pass uses its own period to decide
-# which rows crossed the threshold since the last one.
+# repeating the number, because the pass needs its nominal period as
+# the width of the event window on the first pass, before it has two
+# passes to measure a real gap between.
 UNCLAIMED_REPORT_INTERVAL = 60
+
+# When the previous pass read its page, on the monotonic clock, or None
+# on a node which has not run one since it was last demoted. The event
+# window is measured from this rather than assumed to be
+# UNCLAIMED_REPORT_INTERVAL: schedule.every(60).seconds fires at or
+# after 60 seconds and the maintenance batch adds its own latency, so
+# the real gap between passes is always a little more than the nominal
+# period, and a window of exactly the period drops every row whose age
+# lands in that drift. That is a systematic under-report on every pass
+# rather than a degradation under load, which is what review round
+# three called it.
+_UNCLAIMED_LAST_PASS: Optional[float] = None
 
 # At most this many rows are read, and so at most this many events are
 # written, per pass. A queue which nothing is draining is exactly where
@@ -530,8 +543,18 @@ def clear_unclaimed_metrics() -> None:
 
     UNCLAIMED_SEEN is deliberately left alone: it is a counter, so it
     is monotonic and aggregates correctly across nodes.
+
+    The event window's stamp is dropped with the gauge. The window is
+    the gap since this node's own previous pass, and across a demotion
+    that gap is not a window in which this node could have missed
+    anything -- the elected node was reporting. Carrying the stamp
+    would make the first pass after a re-election event every row the
+    other node already evented.
     """
+    global _UNCLAIMED_LAST_PASS
+
     UNCLAIMED_OLDEST.set(0)
+    _UNCLAIMED_LAST_PASS = None
 
 
 def clear_deleted_object_metrics() -> None:
@@ -901,18 +924,32 @@ def report_unclaimed_cluster_operation_jobs():
 
     An event is written for each row which crossed the threshold since
     the previous pass -- an age between the threshold and the threshold
-    plus this pass's own period -- so a row is evented about once
-    rather than on every pass for as long as it sits there, which is
-    how a 15 minute loop over 4,151 rows became two thirds of a
-    cluster's events once before. The imprecision that buys is worth
-    naming: a pass which does not run on time, or a cluster daemon
-    which was re-elected elsewhere, can leave a row unevented, and the
-    oldest-first page can crowd out a newly crossed row during a
-    backlog. The gauge and the log line are the complete statement;
-    the events are the convenience.
+    plus the *measured* gap since that pass -- so a row is evented
+    about once rather than on every pass for as long as it sits there,
+    which is how a 15 minute loop over 4,151 rows became two thirds of
+    a cluster's events once before. The gap is measured rather than
+    assumed to be ``UNCLAIMED_REPORT_INTERVAL`` because a schedule
+    fires at or after its period and the maintenance batch adds its
+    own latency, so a window of exactly the period drops every row
+    whose age lands in that drift, on every pass. Widening it costs
+    nothing: ``UNCLAIMED_REPORT_LIMIT`` already bounds the events a
+    pass can write, whatever the window.
+
+    The imprecision which remains is worth naming: the oldest-first
+    page can crowd out a newly crossed row during a backlog, and a
+    cluster daemon re-elected elsewhere reports from a node whose last
+    pass is its own. The gauge and the log line are the complete
+    statement; the events are the convenience.
     """
+    global _UNCLAIMED_LAST_PASS
+
     threshold = config.CLUSTER_OP_UNCLAIMED_THRESHOLD
     if threshold <= 0:
+        # The stamp is kept fresh while the pass is turned off, so
+        # turning it back on reports the rows which crossed in the
+        # following minute rather than every row which crossed while
+        # it was disabled.
+        _UNCLAIMED_LAST_PASS = time.monotonic()
         return
 
     # A failed read is not a drained queue. The gauge below is what
@@ -929,7 +966,26 @@ def report_unclaimed_cluster_operation_jobs():
             threshold, UNCLAIMED_REPORT_LIMIT),
         lambda read: read[0])
     if page is None:
+        # The stamp is deliberately not advanced. No row was examined,
+        # so the rows which crossed during this window have not been
+        # evented, and leaving the stamp where it is makes the next
+        # pass which does read cover the whole gap rather than only
+        # its own minute.
         return
+
+    # Measured from the previous pass's read to this one's, which is
+    # the interval over which a row could have crossed the threshold
+    # unseen. There is no previous read on the first pass after a
+    # start or a promotion, so the nominal period stands in: it is the
+    # width the next pass would have had, and the alternative --
+    # treating "unknown" as unbounded -- would re-event a standing
+    # backlog on every election.
+    now = time.monotonic()
+    if _UNCLAIMED_LAST_PASS is None:
+        window = float(UNCLAIMED_REPORT_INTERVAL)
+    else:
+        window = max(now - _UNCLAIMED_LAST_PASS, 0.0)
+    _UNCLAIMED_LAST_PASS = now
 
     rows, more_available = page
     if not rows:
@@ -949,7 +1005,7 @@ def report_unclaimed_cluster_operation_jobs():
 
     for row in rows:
         age = row['age_seconds']
-        if age >= threshold + UNCLAIMED_REPORT_INTERVAL:
+        if age >= threshold + window:
             # Reported on the pass which first saw it cross.
             continue
 

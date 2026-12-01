@@ -13,14 +13,13 @@ import time
 from unittest import mock
 from uuid import UUID
 
-from sqlalchemy.exc import OperationalError
-
 import grpc
+from sqlalchemy.exc import OperationalError
 
 from shakenfist import exceptions
 from shakenfist import mariadb
-from shakenfist.protos import database_pb2
 from shakenfist.config import BaseSettings
+from shakenfist.protos import database_pb2
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
 
@@ -1059,3 +1058,22 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_work_queue_list_unclaimed, 300.0, 20)
+
+    def test_the_public_boundary_reports_a_mixed_version_read_as_failed(self):
+        # The tests above drive the private gRPC wrapper. This one goes
+        # through list_unclaimed_work_queue_rows(), which is the
+        # function the caller and any future caller actually reads, and
+        # whose docstring is where this contract is stated. Round three
+        # of review found that docstring asserting the opposite of the
+        # code -- that UNIMPLEMENTED was the one failure reported as an
+        # empty page -- months of prose after the behaviour changed. A
+        # test at the boundary is what makes the contract derivable
+        # rather than something a reader has to trust the comment for.
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=True), \
+                mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           side_effect=FakeRpcError(
+                               grpc.StatusCode.UNIMPLEMENTED)):
+            self.assertIsNone(
+                mariadb.list_unclaimed_work_queue_rows(300.0, 20))

@@ -417,8 +417,16 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
         self.mock_mariadb = MockMariaDB(self, node_count=1)
         self.mock_mariadb.setup()
 
+        # The event window is the measured gap since this node's
+        # previous pass, which is module state. Each test starts from
+        # "no previous pass", both so that one test's stamp cannot
+        # narrow another's window to microseconds and so that the
+        # width under test is the nominal period unless a test sets
+        # the stamp itself.
         for p in [mock.patch.object(
-                config, 'CLUSTER_OP_UNCLAIMED_THRESHOLD', 300)]:
+                    config, 'CLUSTER_OP_UNCLAIMED_THRESHOLD', 300),
+                  mock.patch.object(
+                    scheduled_tasks, '_UNCLAIMED_LAST_PASS', None)]:
             p.start()
             self.addCleanup(p.stop)
 
@@ -518,6 +526,91 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
         self.mock_events.assert_not_called()
         # But the queue's state is still reported.
         self.assertGreater(self._gauge(), 4999)
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_a_row_which_crossed_during_schedule_drift_is_evented(
+            self, mock_get_class):
+        # schedule.every(60).seconds fires at or *after* 60 seconds and
+        # the maintenance batch adds its own latency, so the real gap
+        # between passes is always a little more than the nominal
+        # period. A window of exactly the period therefore dropped
+        # every row whose age landed in that drift -- on every pass,
+        # not under load -- which is what review round three called a
+        # systematic under-report. This row is 362s old against a 300s
+        # threshold and a measured 65s gap: inside the real window,
+        # outside a 60s one.
+        mock_get_class.return_value.from_db.return_value = mock.MagicMock()
+        scheduled_tasks._UNCLAIMED_LAST_PASS = time.monotonic() - 65.0
+        self._add_row(1, age=362.0, payload={
+            'operation_type': 'artifact_op',
+            'operation_uuid': 'op-uuid',
+        })
+
+        self._run()
+
+        self.assertEqual(1, self._seen_delta())
+        self.mock_events.assert_called_once()
+
+    @mock.patch(
+        'shakenfist.daemons.cluster.scheduled_tasks.get_object_class')
+    def test_the_window_reaches_no_further_than_the_previous_pass(
+            self, mock_get_class):
+        # The control for the above: widening is not the same as
+        # unbounding. A pass which ran ten seconds ago reports the rows
+        # which crossed in those ten seconds, so a row which crossed
+        # fifteen seconds ago was the previous pass's to event and is
+        # not evented again.
+        mock_get_class.return_value.from_db.return_value = mock.MagicMock()
+        scheduled_tasks._UNCLAIMED_LAST_PASS = time.monotonic() - 10.0
+        self._add_row(1, age=315.0, payload={
+            'operation_type': 'artifact_op',
+            'operation_uuid': 'op-uuid',
+        })
+
+        self._run()
+
+        self.assertEqual(0, self._seen_delta())
+        self.mock_events.assert_not_called()
+
+    def test_a_failed_read_leaves_the_window_open(self):
+        # No row was examined, so the rows which crossed during this
+        # window have not been evented. Advancing the stamp would make
+        # the next pass report only its own minute and lose them for
+        # good; leaving it makes that pass cover the whole gap.
+        stamp = time.monotonic() - 65.0
+        scheduled_tasks._UNCLAIMED_LAST_PASS = stamp
+        with mock.patch.object(
+                scheduled_tasks.mariadb, 'list_unclaimed_work_queue_rows',
+                return_value=None):
+            self._run()
+
+        self.assertEqual(stamp, scheduled_tasks._UNCLAIMED_LAST_PASS)
+
+    def test_a_disabled_pass_keeps_the_window_fresh(self):
+        # Turning the pass back on should report the rows which cross
+        # in the following minute, not every row which crossed while it
+        # was off, so the disabled arm still stamps.
+        scheduled_tasks._UNCLAIMED_LAST_PASS = time.monotonic() - 86400.0
+        with mock.patch.object(config, 'CLUSTER_OP_UNCLAIMED_THRESHOLD', 0):
+            self._run()
+
+        self.assertLess(
+            time.monotonic() - scheduled_tasks._UNCLAIMED_LAST_PASS, 10.0)
+
+    def test_demotion_drops_the_event_window_with_the_gauge(self):
+        # The window is the gap since this node's own previous pass.
+        # Across a demotion that gap is not a window in which this node
+        # could have missed anything -- the elected node was reporting
+        # -- so carrying the stamp would make the first pass after a
+        # re-election event every row the other node already evented.
+        self._add_row(1, age=5000.0)
+        self._run()
+        self.assertIsNotNone(scheduled_tasks._UNCLAIMED_LAST_PASS)
+
+        scheduled_tasks.clear_unclaimed_metrics()
+
+        self.assertIsNone(scheduled_tasks._UNCLAIMED_LAST_PASS)
 
     def test_the_gauge_returns_to_zero_once_the_queue_drains(self):
         # A gauge which is only ever set upwards alarms forever after

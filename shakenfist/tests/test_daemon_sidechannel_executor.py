@@ -2384,7 +2384,7 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         e = self.assertRaises(
             sidechannel.GetException, job._handle_file_chunk,
             mock.MagicMock(), self._termination(100))
-        self.assertIn('no stat', str(e))
+        self.assertIn('no usable stat size', str(e))
 
     def test_a_complete_transfer_registers_its_blob(self):
         """The control which keeps the check from being a refusal: the
@@ -2461,7 +2461,7 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         e = self.assertRaises(
             sidechannel.GetException, job._handle_file_chunk,
             mock.MagicMock(), self._termination(100))
-        self.assertIn('no file mode', str(e))
+        self.assertIn('no usable file mode', str(e))
 
     def test_a_genuinely_empty_file_registers_no_blob(self):
         """Both ends agree the file is empty, which is not a failure --
@@ -2480,3 +2480,85 @@ class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):
         self.assertNotIn('content_blob', result)
         self.assertEqual(0, result['stat_result']['size'])
         self.assertFalse(os.path.exists(self.partial))
+
+    def test_a_non_numeric_stat_size_fails_the_operation(self):
+        """A size which is not a number is a stat we cannot interpret
+        just as surely as a missing one. The protobuf path cannot
+        deliver one today; the guard is typed anyway because "cannot
+        tell" must not become "do not check" by a route the None test
+        above does not cover."""
+        job = self._make_executor(written=100, stat_size='567')
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+        self.assertIn('no usable stat size', str(e))
+
+    def test_a_non_numeric_file_mode_fails_the_operation(self):
+        """And the mode, where getting this wrong is worse than a
+        missed check: a non-empty string mode passes a bare `not mode`
+        and then raises TypeError inside stat.S_ISREG(), which is not
+        the GetException _abort_commands_if_terminal() turns into a
+        failed-and-cleaned-up operation."""
+        job = self._make_executor(
+            written=100, stat_size=567, mode='0o100640')
+        e = self.assertRaises(
+            sidechannel.GetException, job._handle_file_chunk,
+            mock.MagicMock(), self._termination(100))
+        self.assertIn('no usable file mode', str(e))
+
+    def test_a_non_regular_path_which_delivers_nothing_is_warned_about(self):
+        """The one shape of issue #2240 which survives this check. A
+        FIFO with no writer and an empty /proc entry are both
+        legitimate and there is no stat'd size to refuse them against,
+        so the operation still completes with a stat and no
+        content_blob -- but the journal says nothing arrived, rather
+        than the 'size could not be checked' line a path which did
+        deliver content gets."""
+        job = self._make_executor(
+            written=0, stat_size=0, mode=stat.S_IFIFO | 0o640)
+
+        with mock.patch.object(
+                sidechannel.blob.Blob, 'filepath',
+                return_value=os.path.join(self.blob_dir, self.blob_uuid)), \
+                mock.patch.object(sidechannel.blob.Blob, 'new') as blob_new:
+            job._handle_file_chunk(mock.MagicMock(), self._termination(0))
+
+        warned = ' '.join(
+            str(c)
+            for c in job.log.with_fields.return_value.warning.call_args_list)
+        self.assertIn('delivered nothing', warned)
+
+        # Not the unverified-length line, which would read as though
+        # the only thing in doubt were how much arrived.
+        said = ' '.join(
+            str(c)
+            for c in job.log.with_fields.return_value.info.call_args_list)
+        self.assertNotIn('not a regular file', said)
+
+        # The behaviour itself is unchanged, and is what the operator
+        # guide now documents: a complete operation with no blob.
+        blob_new.assert_not_called()
+        result = job.agentop.add_result.call_args[0][1]
+        self.assertNotIn('content_blob', result)
+        self.assertEqual(0, result['stat_result']['size'])
+        self.assertTrue(job.ready)
+
+    def test_a_non_regular_path_which_delivers_content_is_not_warned_about(
+            self):
+        """The control for the above: a path which delivered something
+        has only its length in doubt, and gets the info line."""
+        job = self._make_executor(
+            written=2048, stat_size=0, mode=stat.S_IFIFO | 0o640)
+
+        with mock.patch.object(sidechannel.blob.Blob, 'new'), \
+                mock.patch.object(sidechannel, 'add_event_multi'):
+            job._handle_file_chunk(mock.MagicMock(), self._termination(2048))
+
+        warned = ' '.join(
+            str(c)
+            for c in job.log.with_fields.return_value.warning.call_args_list)
+        self.assertNotIn('delivered nothing', warned)
+        said = ' '.join(
+            str(c)
+            for c in job.log.with_fields.return_value.info.call_args_list)
+        self.assertIn('not a regular file', said)

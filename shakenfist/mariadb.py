@@ -27748,9 +27748,11 @@ def list_unclaimed_work_queue_rows(
     Returns None when the read failed, and raises DatabaseUnavailable
     when the tier is gone, both of which the caller accounts against
     its failure streak rather than publishing as an empty queue. An
-    sf-database too old to answer at all is the one failure reported as
-    an empty page, because during a rolling upgrade that genuinely is
-    all this pass can say.
+    sf-database too old to answer at all returns None like every other
+    failure -- it is logged separately, because the remedy is to finish
+    the rolling upgrade rather than to look at the database tier, but a
+    mixed-version read is still a read which did not happen and must
+    not reach the gauge as a drained queue.
     """
     if _use_database_service():
         return _grpc_work_queue_list_unclaimed(threshold_seconds, limit)
