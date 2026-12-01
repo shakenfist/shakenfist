@@ -2720,10 +2720,12 @@ versions without fetching any file.
    `scripts/tests/test_source_size_ratchet.py` and
    `scripts/tests/test_ci_prune_reviews.py`, whose module docstring
    (line 12) explains its own design by reference to the way
-   `MermaidLintScriptTest` runs the script. That last one is prose
-   rather than a path, so it needs a rewrite rather than a
-   substitution. The count is dated because it moves: 6c re-runs the
-   grep rather than working from this list.
+   `MermaidLintScriptTest` runs the script. The last two are both
+   prose rather than paths, so each needs a rewrite rather than a
+   substitution: 6c found that `test_source_size_ratchet.py` explains
+   itself the same way, which this item counted as a path hit. The
+   count is dated because it moves, and 6c's own run of the grep
+   found 24 -- 6b replaced one module with two.
 
 9. **6d's documentation target does not exist.**
    `docs/consistency-audits.md` has no description of `templates/` to
@@ -3367,6 +3369,92 @@ Enforcement table above and in Future work.
   module.`, not the `into its own module.` the step table prescribes:
   the prescribed subject is 53 characters against the 50 the commit
   hook enforces.
+- 2026-11-30 (AEDT). Step 6c. Its three open decisions went to Mikal
+  before the step ran, each being cheap to settle then and expensive
+  to redo: by-hand linting becomes a thin discovery wrapper rather
+  than a deleted command or a second copy of the checker; the scope is
+  `shakenfist/actions` and this repository only, leaving the eight
+  other adopters to 6e's shape; and the criterion requires the caller
+  immediately rather than tolerating both shapes while the rollout
+  runs, which is what makes the audit's issues drive that rollout.
+  Permission to open both pull requests came in the same answer.
+- The step ran at opus and high effort across two worktrees:
+  `development-wt-wrt-p6c` on branch
+  `workflow-ref-trust-phase-06-mermaid-lint-action`, cut from
+  `origin/main` at `e01b5fa`, and `actions-wt-mermaid-action` on
+  `mermaid-lint-composite-action`, cut from that repository's
+  `origin/main` at `2dfb670`. The callee lands first: until the action
+  is on `actions`' main the lane here cannot resolve it, so the
+  `mermaid-lint` job on this repository's pull request is red until
+  then, which costs nothing because that job is deliberately not a
+  required check.
+- The six decisions 6c owed are recorded where a reader would look for
+  them rather than only here. The wrapper exits 1 naming the three
+  paths it searched. The 1,076-line module that executes the checker
+  went to `shakenfist/actions` as `tests/test_mermaid_lint.py`, run by
+  that repository's unit-test hook -- whose `files:` pattern matched
+  only Python, so editing a shell script there would not have run the
+  tests that execute it, and it now carries a `tools/` clause as this
+  repository's equivalent hook does. The image digest lives in the
+  checker alone, and the `diagram-conversion` skill names the command
+  instead of quoting a digest, with a test that fails if one
+  reappears. The criterion requires a step whose `uses:` is the action
+  at `@main`, read as steps rather than as text, and distinguishes no
+  caller from a caller pinned off `@main` from a workflow still
+  running a local copy. The path filter drops `tools/mermaid-lint.sh`
+  and says why. `.pre-commit-config.yaml`'s `tools/` clause stays
+  true, for the review-tracking and ratchet suites rather than the
+  mermaid one, and half its comment is rewritten.
+- Measured by the management session rather than read from the step's
+  report. The id and status sequence is identical across the change at
+  72 lines, both runs with empty stderr, with no status moving
+  anywhere; `mermaid-lint-ci` passes here before and after. The suite
+  went from 2,979 tests to 2,919, 64 of them now in
+  `shakenfist/actions` (869 to 933 there) and 4 new ones here. Eight
+  repositories newly fail `mermaid-lint-ci` -- clingwrap, cloudgood,
+  hunkydory, instar, kerbside, occystrap, ryll and shakenfist -- from
+  `tools/audit-snapshot.sh` over fresh clones of all 25 matrix
+  repositories: nine differences, every one of them this criterion,
+  nothing else moving in the fleet, the ninth being the clone of this
+  repository that the converted tree fixes. An independent count
+  through the contents API confirms nine repositories carry
+  `mermaid-lint.yml`, which is what the 2026-11-29 survey found too.
+  In `actions` nothing moves at all against its own merge base:
+  `mermaid-lint-ci` stays `not_applicable` there, that repository
+  carrying no diagram, and `review-coverage` was already failing.
+- `review-coverage` here goes from 224 of 264 reviewed with 40 needing
+  review to 213 of 263 with 50. The in-scope drop is the deleted test
+  module, which was itself unreviewed; the eleven lost marks are files
+  the step edited. Measured on the commit rather than before it: an
+  uncommitted run showed 39 needing review, because staleness is
+  judged against HEAD. That is 6b's lesson holding a second time, and
+  it is why this delta belongs in the record rather than in the step's
+  commit message.
+- Two premises in the step's brief were wrong. The brief said to model
+  the wrapper on `tools/review-tracking.sh` exactly, including its
+  `cd` to the repository root; the checker resolves a named file
+  against the directory it was invoked from on purpose, so a `cd`
+  would break the documented per-file form, and the step was right to
+  leave it out and say so in the file. The other was survey item 8's
+  path-versus-prose count, corrected above.
+- One assertion was lost rather than moved, and it is worth naming.
+  The agreement between the checker's stateful scan and the narrow
+  line match the criterion uses was measured over files that contain
+  diagrams; `actions` carries none, so in its new home that agreement
+  is asserted over the negative, with the vacuity guard moved onto the
+  tracked-markdown listing so that an empty listing cannot pass
+  silently. The first diagram committed in `actions` restores the
+  stronger half by itself.
+- Three corrections the management session made to the step's output:
+  a comment claiming the duplicated fence pattern was guarded by the
+  test beside it, which it is not, and two paragraphs left badly
+  wrapped where new text met old, in `AGENTS.md` and
+  `ARCHITECTURE.md`. Verified by running rather than by reading: the
+  wrapper was exercised three ways -- a per-file lint from a
+  subdirectory, which rendered and reported `ok` while pulling the
+  digest the checker pins; a typo, which exits 1 rather than passing
+  vacuously; and with no clone to find, which exits 1 listing what it
+  searched for.
 
 **Risks and mitigations.**
 
@@ -4179,6 +4267,17 @@ intend to do aligns with that plan.
   reaching it. The drift itself is a one-line re-sync; why the issue
   was never filed is the part worth chasing, because it would hide
   every finding in that repository. Outside phase 6's scope.
+- Moving the mermaid checker into `shakenfist/actions` in 6c left
+  `MERMAID_FENCE_RE` in two repositories: the criterion keeps its copy
+  here, and the test that compares the checker's stateful scan against
+  a narrow line match keeps one there, because that repository cannot
+  import this one. Nothing compares the two copies, so the audit and
+  the checker could come to disagree about what a diagram is without
+  any test noticing; a comment beside each copy says so. Closing it
+  properly needs a criterion that compares a constant across
+  repositories, which nothing in the audit does yet, and the same
+  shape will recur for every conversion 6e makes that leaves a
+  constant on both sides.
 
 Related issues, as of writing:
 

@@ -24,6 +24,8 @@ The hooks run:
   malformed frontmatter, smuggled unicode and pasted secrets
 - `actionlint` - GitHub Actions workflow validation
 - `shellcheck` - Shell script linting
+- `source-size-ratchet` - Stops a source file that is already over
+  1,500 lines from growing silently (see below)
 - `check-log-levels` - Enforces max LOG.info() calls per file
 - `tox -eflake8` - Python code style checks
 - `tox -epy3` - Unit tests
@@ -33,6 +35,43 @@ To run the hooks manually:
 ```
 pre-commit run --all-files
 ```
+
+## Source size ratchet
+
+`tools/source-size-ratchet.py` lists every tracked source file longer
+than 1,500 lines in `tools/source-size-baseline`, with its current
+length, and fails when one of those files grows past its entry or when
+a new file crosses the threshold with no entry. It never asks for a
+file to be split: a listed file may stay exactly as long as it is for
+ever.
+
+The point is growth a review cannot see. A file that is too long rarely
+got there in one pull request; it grows a few dozen lines at a time,
+each change reasonable on its own, and no single diff is the one that
+made it large. The baseline turns that into a one-line diff a reviewer
+cannot scroll past.
+
+So raising an entry is a deliberate hand edit, made in the pull request
+that grows the file, with the reason in the pull request description.
+Shrinking needs no edit by hand:
+
+```
+python3 -I tools/source-size-ratchet.py --update
+```
+
+lowers entries and drops files that fell back under the threshold, and
+never raises one. `--init` is for adopting the ratchet, not for
+clearing a failure: run it later and it silently accepts whatever has
+grown since, which is the drift the tool exists to stop.
+
+The hook gates commits made by somebody who has pre-commit installed.
+The `Source size ratchet` job in `python-unit-tests.yml` is what gates
+merges, since CI here runs tox and skillsaw rather than `pre-commit run
+--all-files`. That job is fork-guarded, because it runs a script from
+the checkout on self-hosted runners, so a pull request from a fork
+reports no ratchet verdict and `Can enqueue: unit` counts the skipped
+job as passed; the ratchet is enforced on the push to `develop`
+instead.
 
 ## Running tests
 
@@ -269,7 +308,7 @@ change.
 
 ## Workflows taken from the fleet templates
 
-Five files here are byte-identical copies of templates in
+Six files here are byte-identical copies of templates in
 [shakenfist/development](https://github.com/shakenfist/development),
 kept that way so that drift is a `diff` rather than a judgement:
 
@@ -280,6 +319,7 @@ kept that way so that drift is a `diff` rather than a judgement:
 | `.github/workflows/pr-fix-tests.yml` | `templates/test-drift-fix/pr-fix-tests.yml` | `aec16db` |
 | `.github/workflows/mermaid-lint.yml` | `templates/mermaid-lint/mermaid-lint.yml` | `a0dcf84` |
 | `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `5279ac3` |
+| `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `756c82e` |
 
 Fix them upstream and re-copy, rather than editing them here: the
 comments they carry are the template's, and the reason the bot trigger

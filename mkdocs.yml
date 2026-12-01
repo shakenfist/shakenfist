@@ -401,6 +401,7 @@ nav:
                 - "A more structured and less verbose approach to logging": components/occystrap/plans/PLAN-structured-logging.md
                 - "Implementing `info` and `check` subcommands for occystrap": components/occystrap/plans/PLAN-info-check.md
                 - "Make the speed: occystrap performance overhaul": components/occystrap/plans/PLAN-make-the-speed.md
+                - "Occystrap Compatibility Enhancement Plan": components/occystrap/plans/PLAN-compatibility.md
                 - "Phase 1: Quay.io API client": components/occystrap/plans/PLAN-quay-label-search-phase-01-api-client.md
                 - "Phase 1: Replace requests with httpx": components/occystrap/plans/PLAN-make-the-speed-phase-01-httpx.md
                 - "Phase 1: Verification framework and DirWriter verifier": components/occystrap/plans/PLAN-post-write-verification-phase-01-framework.md
@@ -419,6 +420,8 @@ nav:
                 - "Post-write verification for output integrity": components/occystrap/plans/PLAN-post-write-verification.md
                 - "Quay.io tag-based bulk image discovery and download": components/occystrap/plans/PLAN-quay-label-search.md
                 - "Registry Proxy Mode (dockerpush as persistent registry)": components/occystrap/plans/PLAN-registry-proxy.md
+                - "Registry Proxy: Future Work and Known Issues": components/occystrap/plans/PLAN-registry-proxy-future.md
+                - "Static Registry Output Plan": components/occystrap/plans/PLAN-static-registry.md
         - Ryll:
             - "Introduction": components/ryll/index.md
             - "Binary Portability": components/ryll/portability.md
