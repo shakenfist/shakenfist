@@ -796,7 +796,7 @@ def active_claim_hold(
     carry str(uuid4()). Comparing those directly answered a 404 for a
     booking that exists, while DELETE of the same reference worked,
     because the delete path normalises below this layer. Everything
-    else in this phase compares uuids as UUIDs -- _as_uuid() on the
+    else in this phase compares uuids as UUIDs -- as_uuid() on the
     object layer, UUID() in every SQL predicate -- and this is the one
     place that did not.
 
@@ -807,7 +807,7 @@ def active_claim_hold(
     operator's to turn off, so the handler cannot rest on it.
     """
     try:
-        key = _as_uuid(hold_uuid)
+        key = as_uuid(hold_uuid)
     except ValueError:
         return None
 
@@ -821,6 +821,6 @@ def active_claim_hold(
         return None
 
     for hold in mariadb.get_namespace_claim_holds(active[0]['uuid']):
-        if _as_uuid(hold['uuid']) == key:
+        if as_uuid(hold['uuid']) == key:
             return hold
     return None
