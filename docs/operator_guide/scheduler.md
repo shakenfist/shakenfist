@@ -975,12 +975,12 @@ A booking is refused with:
 - **`507`**, in one of three forms. `this claim does not have the room to book
   these shapes` means the claim's own limits are too small for what it has
   already booked plus this, and the message names each dimension; its stage is
-  `capacity_claim` and it is not transient. `no node has
-  the room left to book one of these shapes` means the claim has the room but a
-  node did not when the booking reached it; its stage is `capacity_held` where
-  booked room alone refused the node and `capacity_guard` otherwise. And a shape which no node in the
-  cluster can host at all is refused by the scheduling stage that emptied its
-  candidate list, with that stage's `stage` and `transient` fields and the
+  `capacity_claim` and it is not transient. `no node has the room left to book
+  one of these shapes` means the claim has the room but a node did not when the
+  booking reached it; its stage is `capacity_held` where booked room alone
+  refused the node and `capacity_guard` otherwise. And a shape which no node in
+  the cluster can host at all is refused by the scheduling stage that emptied
+  its candidate list, with that stage's `stage` and `transient` fields and the
   index of the shape which did not fit; see [capacity
   refusals](capacity_refusals.md#the-response-body).
 
