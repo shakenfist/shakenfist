@@ -587,7 +587,47 @@ support to.
   (`deploy/collection/roles/node/templates/sf-api.service:40`), so a
   conversion that genuinely needed twenty minutes is killed mid-request
   today. It belongs to neither plan and is not `D7`'s to carry either.
-- **Steps `0c` to `0f` have not started.**
+- **`0c` found no wrong citation, which is the first step that can say
+  so.** Every `file:line` the management session's brief handed it
+  resolved, including the two it was asked to weigh: `artifact_data.py`
+  really does declare `name` with no `max_length`
+  (`schema/artifact_data.py:57`), and the cross-namespace disclosure
+  through `references_to` is real. The brief's "seven wrong citations
+  in two days" count therefore stands at seven.
+- **`0c` overturned a sketch leaning rather than confirming it.**
+  Sketch point 5 puts the entries listing on `GET /blobs/<uuid>`;
+  `D17` gives it its own endpoint instead, because that view is
+  rendered once per blob by the admin `GET /blobs` and already carries
+  two unbounded lists. `0f` amends sketch point 5.
+- **`0c` could not declare the name rules the way its brief expected.**
+  The brief says to declare them "where `external_api/validation.py`
+  can compile them, as `external_api/base.py:1616`'s
+  `_validated_constraints` does". That mechanism supports exactly three
+  constraint keys — `minimum`, `maximum` and `pattern`
+  (`external_api/base.py:987`) — and **no `maxLength`**, so the length
+  bound had to go inside the pattern, and the structural rules had to go
+  in the handler because a schema check is rolled back by
+  `API_VALIDATION_MODE=warn/off`. `D21` records both, with
+  `external_api/auth.py:350-363` as the precedent for declaring and
+  enforcing the same rule twice.
+- **One finding recorded and left alone:** the cross-namespace
+  disclosure on `GET /blobs/<uuid>` is wider than the master plan's
+  `OQ5` says. Beyond `references_to`/`references_from`, the `instances`
+  field (`external_api/blob.py:196`) is an unfiltered, cluster-wide
+  walk of every healthy instance using the blob
+  (`instance.py:4136-4173`), returned to any authenticated caller.
+  Recorded under `OQ5`; not this plan's to fix.
+- **Two notes on `0c` from the management session.** Its own notes
+  bullets above are its work and are kept as written. The one
+  correction made here is that the REST side's missing size limit is
+  explicit rather than absent — the example load balancer sets
+  `client_max_body_size 0` (`examples/nginx-loadbalancer.conf:74-76`),
+  which is unlimited — so `D18`'s conclusion stands and is slightly
+  stronger. `D20`'s rule 3 was re-run here rather than read:
+  `json.loads('"\\ud800"')` does yield a one-character `str`, and
+  encoding it raises `UnicodeEncodeError`, so that rule is guarding a
+  reachable 500.
+- **Steps `0d` to `0f` have not started.**
 
 ## Results
 
@@ -1422,3 +1462,632 @@ Noted as constraints, not answered:
   extraction operation type is added beside it.
 - **Numbering.** This step produced `D13`, `D14`, `D15` and `D16`. The
   next step's decisions start at `D17`.
+
+### `OQ5`: what the API shows, and how it pages
+
+Citations in these three answers were re-checked against this worktree
+on 2026-12-03. Every commit on this branch touches `docs/` only, so
+the code read is still `develop` at `1e4deca8aa` and
+`git diff --stat develop -- shakenfist/` is empty.
+
+**`D17`. Entries are not a field of a blob's view. They are two new
+endpoints of their own: `GET /blobs/<uuid>/entries`, the entries of
+this container in the caller's namespace, and
+`GET /blobs/<uuid>/contained_by`, the containers holding this member in
+the caller's namespace. `Blob.external_view()` gains nothing except the
+`reference_count` change `0a` and `0e` already require.** This
+overturns sketch point 5's "probably an `entries` listing on
+`GET /blobs/<uuid>`".
+
+#### Why not a field of the blob view
+
+The blob view is rendered in a loop. `GET /blobs` is admin-only
+(`external_api/blob.py:332-333`) and calls `external_view()` once per
+active blob (`:335-346`), so any list added to that view is multiplied
+by the cluster's blob count. The view is also already the wrong place
+to put an unbounded list, twice over, which is the argument rather than
+an analogy:
+
+- `references_to` and `references_from` are already unbounded there
+  (`blob.py:311-315`). A blob used by ten thousand instances renders
+  ten thousand reference dicts.
+- `instances` is worse. `BlobEndpoint.get` adds it for every caller
+  (`external_api/blob.py:196`), and `instance_usage_for_blob_uuid`
+  (`instance.py:4176-4177`) calls `instance_blob_usage`
+  (`instance.py:4136-4173`), which walks every healthy instance and
+  every disk's dependency chain — per blob, which is the N+1 its own
+  docstring warns about (issues 3502 and 3876).
+
+Embedding entries would add a third such list, and would make it
+impossible to page, because a page inside a composite object has no
+cursor to carry. Separate endpoints page, cost nothing when they are
+not called, and keep `GET /blobs` the same size it is today.
+
+The same reasoning rules out an `entry_count` on the view: it would be
+one more query per blob rendered in the admin listing. The only view
+change this plan makes is that `reference_count` (`blob.py:296`) starts
+summing entries, because `Blob.ref_count` must
+(`blob.py:453-465`, and `0a`'s constraint to `0e`). That integer is
+namespace-blind on purpose — it is a storage-lifetime count, not a
+visibility statement — and it already counts other namespaces'
+artifact references, so it discloses no new class of thing.
+
+#### What the listing is actually for
+
+`0b`'s `D13` took away the reason to make this cheap to poll: a caller
+waits for an extraction on `GET /blobs/<member_uuid>`, not by listing
+entries. What is left is four uses, and all four are lookups rather
+than scans:
+
+1. **A re-import deciding what it still has to do.** `OQ9` and `0d`
+   give the client a way to find an existing container; the entries
+   listing is how it then learns which members are already extracted,
+   so that the master plan's "extracts nothing" success criterion is
+   reachable.
+2. **Resuming a client that lost its own record** of the member uuids
+   an earlier import returned.
+3. **An operator asking why a blob is alive.** `contained_by` plus
+   `reference_count` answers it; today a member kept alive only by an
+   entry would look unreferenced in the view.
+4. **The master plan's future "boot this stored appliance" path**,
+   which reads a container somebody else extracted.
+
+So the shape to optimise is "the entry named `n`, or the entries under
+prefix `p`, in this container and namespace" — which is exactly a left
+prefix of `0a`'s primary key `(container_blob_uuid, namespace, name)`,
+index-served with no sort. A full listing is the degenerate case of an
+empty prefix, and for an OVA it is one page.
+
+**`D18`. Both endpoints are keyset-paged from their first commit.
+`limit` defaults to 100 and is capped at 1,000; the cursor is
+`after_name` (`after_container_blob_uuid` for `contained_by`); the
+reply carries `more_available`; and the server stops a page early once
+the names it has accumulated exceed 1 MiB, always returning at least
+one row. There is no unbounded mode.**
+
+The parameters are body parameters on a GET, as the events endpoints'
+`limit` is (`external_api/blob.py:362-378`), and `limit` is declared
+with the one constraint form the validation layer supports for an
+integer, `{'minimum': 1, 'maximum': 1000}` (`:370-371`,
+`external_api/base.py:987`). 100 and 1,000 are that endpoint's
+published pair, adopted rather than invented.
+
+Three details that are the whole contract:
+
+- **The row limit is the published bound; the byte budget is the
+  guarantee.** A row is variable-width by a factor of nineteen (see the
+  arithmetic below), so a row count alone does not bound a reply. The
+  budget lives in the `_direct_` accessor, not in the servicer, because
+  on a node with direct MariaDB access `_use_database_service()` is
+  false and no gRPC frame is involved at all
+  (`mariadb.py:5880-5886` is the branch). A page whose first row's name
+  exceeds the whole budget returns that row anyway; otherwise a walk
+  could never advance past it.
+- **No looping wrapper.** The public accessor returns one page, as
+  `get_objects_by_state_page` does (`mariadb.py:5842-5885`), including
+  its `ValueError` for a `page_size` below 1 (`:5876-5879`) and its
+  docstring's "a page is never a complete answer" contract
+  (`:5848-5859`). A wrapper that looped would be N round trips behind a
+  caller who thinks it made one call, which is the watchdog-budget
+  hazard the bounded-replies plan names
+  (`docs/plans/PLAN-grpc-bounded-replies.md`, its *Mission* section).
+  client-python exposes a single-page method and an explicit generator
+  the caller opts into; that work is in the sibling repository, in the
+  master plan's phase 4.
+- **The cursor needs no token, and that is a property of this table.**
+  Under `0a`'s `utf8mb4_nopad_bin` (`D12`) the `name > :after_name`
+  comparison is a byte comparison, so the order is total and stable
+  across pages whatever the deployment's default collation. And entries
+  are append-only while the container exists (sketch point 2), so a
+  walk can gain rows behind the cursor but can never skip a row that
+  existed when it started. That is stronger than the general
+  rows-change-between-pages contract, and it is why an opaque cursor
+  buys nothing here.
+
+The prefix filter is a half-open range, `name >= :prefix AND
+name < :successor`, not a `LIKE`. Two reasons: a `LIKE` needs the
+caller's `%` and `_` escaped, and a missed escape on `_` makes a prefix
+match quietly *wrong* rather than merely wide; and the range form is
+guaranteed to use the primary key. If the implementing phase prefers
+`LIKE` for the successor arithmetic, the escaping is mandatory and a
+test must cover a prefix containing both wildcards.
+
+#### The reply-size arithmetic
+
+This is the failure the bounded-replies plan exists for, so it is
+costed rather than asserted. One entry in a protobuf reply, with
+`container_blob_uuid` omitted because it is the request's own
+parameter:
+
+| Field | Worst case | Typical |
+|---|---|---|
+| `name` (tag, length, bytes) | 1 + 2 + 2,048 | 1 + 1 + 50 |
+| `member_blob_uuid` | 1 + 1 + 32 | 34 |
+| `namespace` | 1 + 1 + 63 | 1 + 1 + 8 |
+| `offset`, `length` (uint64) | 2 + 20 | 2 + 8 |
+| `created_at` (double) | 1 + 8 | 9 |
+| repeated field framing | 1 + 2 | 1 + 1 |
+| **per row** | **2,184** | **117** |
+
+Worst case is `0a`'s column at its limit: 512 characters all outside
+the BMP, so 2,048 bytes of UTF-8. Typical is a 50-character ASCII tar
+member name in an 8-character namespace.
+
+- 1,000 typical rows: 117,000 bytes, ~114 KiB.
+- 1,000 worst-case rows would be ~2.08 MiB, so the 1 MiB name budget
+  stops that page at 512 rows (1,048,576 / 2,048) and 1,118,208 bytes,
+  ~1.07 MiB.
+
+Against the caps that exist: the client receive cap is 32 MiB
+(`util/grpc_channel.py:58`), so 30x headroom; against the 4 MiB gRPC
+default that the bounded-replies plan's phase 5 wants to return to,
+3.7x; against a 2 MiB cap, 1.9x. **1 MiB is the floor this bound is
+compatible with**, and that is the one number that plan's phase 5 has
+to check against this one. For scale, the largest reply that has
+actually failed on sfcbr was 6,940,655 bytes of `GetObjectEvents`
+(issue 3638, recorded in that plan's *Situation*), so a bounded entries
+page is about a sixth of a reply this cluster has already survived.
+
+The REST side has no size limit at all, and that is explicit rather
+than accidental: nothing in the tree sets `MAX_CONTENT_LENGTH`, and the
+example load balancer configuration sets `client_max_body_size 0` with
+`proxy_buffering off` (`examples/nginx-loadbalancer.conf:74-76`), where
+0 means unlimited. So the gRPC bound above is the only ceiling in the
+system. That is the reason it has
+to be a real bound and not a convention.
+
+#### Where paging comes from, and what this waits on
+
+The master plan says paging "should follow the API query batching
+roadmap". It cannot, and the roadmap is not where to look anyway: it is
+about N+1 `external_view()` batching and has landed no phase
+(`docs/plans/api-query-batching-roadmap.md`). The sources that do
+exist:
+
+- **Keyset paging over gRPC is already in the tree**, landed by the
+  deleted-object sweep plan: `page_size`, `after_uuid` and
+  `more_available` on `GetObjectsByState`
+  (`protos/database.proto:860-878`), `_direct_get_objects_by_state_page`
+  with its `LIMIT page_size + 1` and its index-order docstring
+  (`mariadb.py:5247-5289`), the public accessor at `mariadb.py:5842`,
+  and a sweep consuming it at
+  `daemons/cluster/scheduled_tasks.py:399-421` with
+  `DELETED_OBJECT_PAGE_SIZE = 500` (`:124`). `D18` is that pattern with
+  a name as the cursor instead of a uuid. Nothing new is invented.
+- **A published REST row bound is already in the tree**: the events
+  endpoints' `limit`, default 100 and capped 1,000.
+
+What this plan does *not* wait on:
+
+- **Issue #1974** (open; "Add pagination to artifact (and object)
+  listing endpoints", filed 2023-06-08) is about retrofitting paging
+  onto listings that shipped without it. A new endpoint can be born
+  paged, which is cheaper than being retrofitted, so this plan neither
+  waits on #1974 nor adds to it. The risk accepted is that #1974
+  eventually standardises a different cursor spelling; `after_name` is a
+  parameter name rather than a schema, so a generic cursor can be added
+  beside it.
+- **The bounded gRPC replies plan** (not started) is not a dependency
+  either, because `D18` *is* that plan's own phase 2 answer —
+  "next N, oldest first, with an explicit more-available signal",
+  bounded by construction, which its Q1 calls the cheapest option. The
+  obligation runs the other way: shipping an unbounded `GetBlobEntries`
+  would add a new row to that plan's phase 3 inventory, and `D18` is
+  what stops that. Its phase 4 enforcement should find these replies
+  already registered.
+- **The batching roadmap** is avoided rather than deferred, and the
+  decision that avoids it is `D17` plus the row shape: an entry row is
+  `(name, member_blob_uuid, offset, length, created_at)` read from one
+  table, and the listing renders **no member blob's `external_view()`**.
+  Rendering them would be the worst N+1 in the tree, because each would
+  add a checksum read, two reference reads and — through
+  `BlobEndpoint.get`'s `instances` — a walk of every healthy instance.
+  A client that wants a member's view fetches `GET /blobs/<uuid>` for
+  the members it cares about.
+
+**`D19`. Both endpoints filter to the caller's namespace. A system
+caller sees every namespace's rows and may narrow with a `namespace`
+body parameter. This is new work, not inherited.**
+
+For `entries` the filter is free: `namespace` is the second column of
+the primary key, so the filtered read is a key prefix. For
+`contained_by` it is not, and the requirement this hands phase 2 is a
+secondary index on
+`(member_blob_uuid, namespace, container_blob_uuid)` — 128 + 252 + 128
+= 508 of `MAX_INDEX_KEY_BYTES`'s 3,072 (`schema/sqlalchemy.py:328`),
+which is no problem beside `0d`'s 144-byte reuse index.
+
+The filter is what makes these two endpoints disclosure-free by
+construction, which matters because there is no read authorisation on a
+blob at all: `GET /blobs/<uuid>` is open to any authenticated caller
+(`external_api/blob.py:187-198`, and `arg_is_blob_uuid` only 404s,
+`:116-126`), so `GET /blobs/<uuid>/entries` will be too. A caller can
+therefore name any blob — but can only ever be shown rows its own
+namespace wrote, so the endpoint tells it nothing it did not already
+know. Sketch point 5's reasoning is what this rests on: a namespace can
+only claim a name in its own view, so a namespace-scoped listing is the
+complete truth about that view.
+
+`OQ5` as written says this uses "the existing visibility rules". There
+are none to inherit for a blob. `references_to_grouped_dict`
+(`schema/object_reference.py:157-204`) is the nearest thing and its own
+docstring says what it does and does not do: references with a Node
+endpoint are system-only, and "all other references link objects
+reachable via the object whose `external_view()` is being rendered,
+which the caller has already been authorised to see"
+(`:160-171`) — an authorisation that, for a blob, nothing performed.
+
+#### The pre-existing disclosure, recorded and not fixed
+
+Confirmed, and it is wider than the master plan's `OQ5` implies.
+`GET /blobs/<uuid>`, open to any authenticated caller, returns:
+
+- `references_to` and `references_from` (`blob.py:311-315`), filtered
+  only for Node endpoints, so an `artifact_index` reference discloses
+  other namespaces' artifact uuids;
+- `instances` (`external_api/blob.py:196`), every healthy instance
+  cluster-wide using the blob, with no namespace filter anywhere in
+  `instance_blob_usage()` (`instance.py:4136-4173`).
+
+So a caller who learns a blob uuid learns who else uses it. This is not
+`D19`'s to fix and this plan does not fix it: it is pre-existing,
+unrelated to entries, and a fix is an API behaviour change for every
+existing consumer of that view. It is recorded here because the
+*reason* `D19` filters is not "to match the blob view" — the blob view
+would be the wrong thing to match.
+
+#### What would falsify these three
+
+- **`D17`.** A consumer that genuinely needs the entries of many
+  containers in one call, which an endpoint per container cannot serve
+  and a field on a batched blob listing could. The answer then is a
+  listing keyed on the containers, not a field on the view.
+- **`D18`.** Measuring a real reply whose per-row cost is far from both
+  columns of the table above — names averaging over 500 bytes would
+  make 1,000 rows unreachable in practice and the row limit decorative.
+  Also, the bounded-replies plan's phase 5 lowering the client cap below
+  1 MiB, which would make the name budget the thing that has to move.
+- **`D19`.** A client that needs to see entries a *different* namespace
+  extracted — the "boot this stored appliance" path, if appliances are
+  published by one namespace and booted by others. That is a sharing
+  model this plan does not have, and it would need an explicit grant
+  rather than a relaxed filter.
+
+### `OQ6`: name rules
+
+`0a` fixed the column: `VARCHAR(512)` utf8mb4, `utf8mb4_nopad_bin`,
+in the primary key (`D11`, `D12`). These are the rules on top of it.
+
+**`D20`. The bound is 512 *characters*, not bytes, and it is one
+constant: `BLOB_ENTRY_NAME_MAX_LENGTH = 512` in
+`shakenfist/constants.py`, read by both the column declaration and the
+published pattern. An empty name is refused, so the range is 1 to 512.**
+
+Characters because that is the unit the column counts: a utf8mb4
+`VARCHAR(512)` holds 512 characters whatever they cost in bytes, and
+Python's `len()` counts code points, so the two agree exactly with no
+conversion anywhere. Stating the bound in bytes would be *safe* —
+512 bytes always fits a 512-character column — but it would be a second
+number that is not the column's, and two numbers is the defect this
+rule exists to avoid.
+
+One constant, because the published ceiling and the column width
+disagreeing is a defect this tree has already shipped and fixed.
+`NAMESPACE_NAME_MAX_LENGTH` exists in `constants.py:30` precisely for
+that: the create handler published and enforced 63 while
+`object_states.object_uuid` was `VARCHAR(36)`, so every name between 37
+and 63 characters was accepted by the API and refused by MariaDB with
+error 1406 — an opaque 500 leaving a namespace row with no state
+(issue 4856, and the comment at `constants.py:20-29`). The constant
+lives in `constants.py` for the reason that comment gives, so that
+`shakenfist.mariadb` and `shakenfist.external_api.blob` can both read
+it without importing each other. The guard is a copy of
+`test_the_published_name_ceiling_is_the_column_width`
+(`tests/test_mariadb_object_key_width.py:153-168`), which reads the
+ceiling back out of the pattern with a regex and asserts it equals the
+constant.
+
+**`D21`. The character set is a deny-list, not an allow-list. The
+length and the control-character refusal are declared as a `pattern`
+constraint; the structural refusals are enforced in the handler. Both,
+not either.**
+
+A deny-list because an allow-list refuses real archive members. A
+namespace name may be `[a-zA-Z0-9_-]` (`external_api/auth.py:83-84`)
+because namespaces are chosen by operators and travel into dnsmasq
+configuration; an entry name is a filename inside somebody's OVA, and
+spaces, accents and CJK are all ordinary there. An allow-list would
+make the driving case fail on a legitimate archive.
+
+Declared *and* enforced because a declaration is not enforcement. The
+pattern is compiled by the validation layer
+(`external_api/validation.py:573-591`, with `re.fullmatch`), but that
+whole layer is rolled back by `API_VALIDATION_MODE=warn` or `off`,
+which is the operator's documented escape hatch (`config.py:339-352`).
+`external_api/auth.py:350-363` is the precedent and states the rule in
+terms: the namespace pattern is published, and the handler re-checks it
+with `re.fullmatch` anyway, because what it refuses is injection and a
+schema check "is rolled back by `API_VALIDATION_MODE=warn/off`". The
+same applies here, for the same class of input.
+
+Two mechanical constraints shape where each rule lands:
+
+- **There is no `maxLength` constraint key.** `CONSTRAINT_KEYS` is
+  `frozenset(['minimum', 'maximum', 'pattern'])`
+  (`external_api/base.py:987`) and `_validated_constraints` refuses
+  anything else (`:1616-1633`). So the length bound goes *inside* the
+  pattern as `{1,512}`, exactly as `NAMESPACE_NAME_PATTERN` does.
+  Adding `maxLength` to the vocabulary was the alternative and is
+  rejected: it is a change to the validation layer for one parameter,
+  and the pattern already expresses it.
+- **The pattern must be ECMA-262 clean.** `_validated_constraints`
+  requires `^...$` anchoring (`external_api/base.py:1717-1723`) and
+  refuses Python-only escapes and group extensions (`:1746-1844`).
+  `\x` and `\u` are both in `ECMA_262_ESCAPE_LETTERS` (`:997`), so a
+  control-character class is expressible; lookaheads are permitted
+  (`:1824-1825`), so the structural rules *could* go in the pattern
+  too. They are not, because a single lookahead-heavy regex gives one
+  message — "String does not match expected pattern" — for six
+  different refusals, and a 400 naming the rule is worth more.
+
+#### The rules, as a list a validator could be written from
+
+Given `name`, a `str` decoded from the request body:
+
+1. **Length.** `1 <= len(name) <= BLOB_ENTRY_NAME_MAX_LENGTH` (512),
+   counted in Unicode code points. *Declared* in the pattern.
+2. **No C0 controls, DEL, or C1 controls.** No character in
+   `U+0000`-`U+001F`, `U+007F`, or `U+0080`-`U+009F`. *Declared* in the
+   pattern, as a negated class. This is the rule that covers NUL —
+   which cannot appear in a tar member name at all and truncates in
+   every C string context — and the newline, which breaks a log line
+   and an event message, the same class of injection as issue 4250.
+   The published pattern is therefore
+   `'^[^\\x00-\\x1f\\x7f-\\x9f]{1,%d}$' % BLOB_ENTRY_NAME_MAX_LENGTH`,
+   built from the constant as `external_api/auth.py:83-84` builds its
+   own.
+3. **No lone surrogate.** No character in `U+D800`-`U+DFFF`. *Handler.*
+   This is reachable and today would be a 500: `json.loads('"\\ud800"')`
+   yields a `str` Python holds happily, and the UTF-8 encode inside the
+   MariaDB driver or the protobuf serialiser then raises
+   `UnicodeEncodeError`. Checked in the handler rather than the pattern
+   because ECMA-262 outside unicode mode matches code units, so the two
+   dialects would not read a surrogate class the same way.
+4. **No leading or trailing whitespace.** `name == name.strip()`.
+   *Handler.* `str.strip()` removes exactly the characters for which
+   `str.isspace()` is true, so this covers NBSP and the other
+   `Zs` characters, not just the ASCII space. This is a judgement and
+   it is the one rule here with a real cost: see below.
+5. **No leading `/`.** *Handler.* An entry name is a relative name.
+6. **No trailing `/`, and no empty path segment.** `'//' not in name`
+   and `not name.endswith('/')`. *Handler.*
+7. **No `.` or `..` as a whole path segment.** `'.' not in
+   name.split('/')` and `'..' not in name.split('/')`, which also
+   refuses the bare names `.` and `..`. *Handler.*
+8. **Internal spaces, `/`, `:`, `\`, unicode, mixed case: all legal.**
+   Nothing is normalised, case-folded, percent-decoded or
+   NFC-normalised. The bytes the client sent are the key, which is what
+   `0a`'s `utf8mb4_nopad_bin` means.
+
+Rules 5 to 7 are about *consumers*, not about the database — the column
+stores any string. The consumers are the ones `OQ6` itself names: a
+future S3 gateway, a blob-backed filesystem, and more immediately any
+client that writes a member to disk under its entry name. Accepting
+`../../etc/passwd` now means every one of those has to re-derive the
+refusal, and one of them will not. Refusing it where names enter the
+system is the one place it is cheap.
+
+The cost of that is honest: an S3 key legitimately permits `..` and a
+leading `/`, so these rules narrow what a future gateway could store
+here. That is accepted, because `0a` already concluded a bucket design
+needs a different key, `(bucket, version, key)`, and so brings its own
+table. The master plan's non-goal is not to *preclude* mutable
+containers, not to serve them from this table.
+
+Rule 4 is the judgement. `utf8mb4_nopad_bin` makes `'x '` and `'x'`
+distinct primary keys (`0a`'s `D12`), so accepting a trailing space
+gives two entries that render identically in every listing, log line
+and event, and makes sketch point 3's "same name and range returns the
+existing entry" behave surprisingly for a client that trimmed.
+Stripping silently is worse than either, because the client's manifest
+then does not match the name the server stored. So: refuse, with a 400
+that says so. What it costs is the ability to record an archive member
+whose name genuinely has leading or trailing whitespace. For the
+driving case — OVA members named in a manifest — that case does not
+arise, and it is recorded as the falsifier.
+
+A 512-character name in a failure message is safe: `clip_state_message`
+clips a state message to the 255-character column with an ellipsis
+(`schema/object_state.py:33-45`), which is the guard put there after an
+over-long instance error message escaped as a `DataError` and skipped
+cleanup entirely (issue 4112).
+
+**`D22`. `/` is an ordinary character with no server-side meaning. It
+is not a delimiter, it creates no parent entries, and the prefix filter
+is a byte prefix over the whole name. An entry name is never a URL path
+parameter.**
+
+No meaning now, because the server does not understand container
+formats — the master plan's first non-goal — so it cannot be the thing
+that decides what a path means. `vmdisks/disk1.vmdk` must be storable
+verbatim or the OVA case fails.
+
+Not precluded later, and this is why a byte prefix is the right
+primitive rather than a weak one: S3's own model is prefix plus
+delimiter, and prefix-only is its subset. A `delimiter` parameter can
+be added to `D18`'s listing later without changing the key, the column
+or any stored name. A filesystem layer likewise derives directories
+from names; it does not need the server to have stored them.
+
+Never a path parameter, because this tree has already shown what that
+costs. `/label/<path:label_name>` (`external_api/app.py:859`) accepts a
+`/` in the path and then has to refuse more than one of them, because
+there `/` is a structural separator between a namespace and a label:
+"label names may contain at most one /" (`external_api/label.py:68-72`,
+`_label_url` at `:30-47`). An entry name containing `/` is a path
+inside an archive, not a namespace reference, so the two meanings would
+collide. The name therefore travels in the request body on
+`POST /blobs/<uuid>/extract`, and as the `prefix` body parameter on the
+listing; a member is addressed by uuid, never by name in a URL.
+
+#### A name the API accepts that a tar member could not carry
+
+Nothing happens, by design. The server validates what storage and the
+consumers above need; it does not validate representability in a format
+it has explicitly decided not to understand. A 512-character name, or a
+name with a character `ustar` cannot encode, is accepted and stored, and
+a client that must round-trip the name through an archive applies its
+own format limit before it asks.
+
+For the driving case the asymmetry only ever runs the safe way. A
+`ustar` path is at most 256 bytes (`name` 100, `prefix` 155, and a
+separator), and bytes are never fewer than characters, so every legal
+`ustar` path is at most 256 characters and always fits in 512. The one
+name this loses is a GNU or pax long name over 512 characters, which is
+already the falsifier `0a` recorded for the column width.
+
+#### What would falsify these three
+
+- **`D20`.** A member name over 512 characters from a real archive,
+  which is `0a`'s falsifier and a key restructure, not a rule change.
+- **`D21` rule 4.** A real container whose member names carry leading or
+  trailing whitespace — at which point refusing them is the thing
+  blocking a faithful import, and the answer becomes accepting them and
+  rendering them unambiguously (quoted) in every listing and log line.
+- **`D21` rules 5 to 7.** A consumer that wants `..` or an absolute name
+  stored verbatim and resolves paths safely itself. An S3 gateway is the
+  candidate, and `0a` already routes it to its own table.
+- **`D22`.** A client that needs the server to enumerate "directories"
+  within a container — a filesystem layer that cannot derive them
+  itself. That is a `delimiter` parameter on the listing, not a change
+  to what is stored.
+
+### `OQ8`: does a container need to be marked complete
+
+**`D23`. Deferred. No completeness marker is built, and in exchange the
+listing is required never to imply completeness: no field named
+`complete`, no total, and `more_available` means "more rows in this
+walk" and nothing else. Four observations bring it back, named below.**
+
+`D9` expected this deferral and the evidence supports it. Deferring is
+genuinely cheap here, which is the test a deferral has to pass:
+
+- **It is additive.** The marker is a new row in a new place, not a
+  column on an entry, so adding it later migrates nothing. Entries are
+  append-only (sketch point 2), so no existing row's meaning changes.
+- **No client needs it yet.** `0b`'s `D13` has the extracting client
+  poll each member blob, so it learns when *its own* extractions
+  finished with no container-level concept at all. The OVA plugin reads
+  the archive's manifest locally (the master plan's mission), so it
+  knows what it asked for; nothing else reads entries in phases 1 to 5.
+- **Nothing in the tree has a "view complete" concept** to copy or to
+  be consistent with. An object has a state; a `(container, namespace)`
+  pair is not an object.
+
+The guard costs nothing and is what makes the deferral safe rather than
+merely cheap. The hazard of deferring is not the absent marker, it is a
+listing that *reads* as complete: a client that sees ten entries and no
+`more_available` would reasonably conclude the container has ten
+members. So `D18`'s reply and the endpoint's documentation say what the
+rows are — "the entries this namespace has extracted from this
+container so far" — and `more_available` is documented as a statement
+about the page, never about the extraction. Two different facts that a
+loosely named field would merge.
+
+#### What brings it back
+
+Any one of these, and the fourth is the likely one:
+
+1. **Any consumer other than the extracting client makes a decision
+   from the entry list's completeness.** The master plan's "boot this
+   stored appliance" path is the named candidate: it would need to know
+   that the disks it can see are all the disks.
+2. **One extraction request creates more than one entry.** Then a
+   partial set means a *failed request* rather than an unfinished
+   client, and the distinction becomes server-side state that only the
+   server can record.
+3. **Entries become visible across namespaces** (`D19`'s falsifier), so
+   that a reader did not write the rows it is reading and cannot know
+   what is missing.
+4. **Phase 5 finds it cannot resume an interrupted import.** This is
+   the concrete, observable one, and it follows from `0b`'s `D15`: a
+   failed extraction leaves the member in `error` with no entry, and
+   the per-blob sweep deletes an error blob after `BLOB_ERROR_RETENTION`
+   of 3,600 seconds (`daemons/cluster/scheduled_tasks.py:83`,
+   `:636-645`). So for one hour a failed member is distinguishable from
+   a never-attempted one, and after that hour the two look identical.
+   A plugin resuming a day-old import cannot tell "this member was
+   never extracted" from "this member's extraction failed and was swept"
+   — and it does not need a *completeness* marker to fix that, it needs
+   to re-extract, which is idempotent by `0a`'s `D11` key and `0d`'s
+   reuse rule. If phase 5 finds re-extraction is not an acceptable
+   answer, that is the observation that reopens this question.
+
+#### What it would look like if it came back
+
+Recorded so a later phase does not redesign it: a second table
+`blob_entry_sets`, keyed `(container_blob_uuid, namespace)`, carrying
+`complete_at` and nothing else. A table rather than a column on
+`blob_entries`, because the fact is about the pair and not about any
+one entry — there is no row to hang it on when a namespace has
+extracted nothing — and because `0a`'s argument against overloading one
+table with two meanings applies again. Its key is 128 + 252 = 380 of
+3,072 bytes. Marking it would be a `PUT`, and it would be advisory: it
+says "this namespace has stopped extracting", never "these are all the
+container's members", which only the client's own manifest can say.
+
+#### What would falsify this deferral
+
+Finding that a marker is *not* additive after all — a design in which a
+client's correctness depends on the marker having existed from the
+first entry, so that containers extracted before the marker landed are
+permanently ambiguous. The audit to run before building it is whether
+any already-extracted container would need backfilling, and if the
+answer is yes, the deferral cost more than it saved.
+
+#### Constraints these answers put on later steps
+
+Noted as constraints, not answered:
+
+- **`0d` (`OQ4`).** `D18`'s listing is how a client discovers that a
+  range is already extracted, so the reuse rule and the listing are
+  each other's clients. Mandatory exact-range reuse also means a
+  caller can learn, from a reuse that returns somebody else's member
+  blob, that *some* namespace extracted that range — an existence fact,
+  not a name or a namespace. `D19`'s filter does not cover it, because
+  it is in the extract response rather than in a listing. `0d` should
+  say whether that is acceptable; the alternative is that reuse is
+  invisible and the second extractor pays for a copy.
+- **`0d` (`OQ9`).** Neither endpoint is a discovery mechanism, and
+  `OQ9` must not be answered as though it were. `D18`'s listing is
+  keyed on a container blob uuid the caller already has, and there is
+  no reverse index from a name to a container: `0a`'s key starts with
+  the container, so "which container holds an entry named `x`" is a
+  full scan and this plan does not offer it. So `OQ9`'s re-import has
+  to find its container by artifact name, by label or by checksum
+  before the entries listing is reachable at all, and the listing is
+  the step *after* discovery rather than the discovery itself.
+- **`0d` (`OQ11`).** `D18` bounds what a listing *returns*, not how many
+  entries a container may hold. Nothing in `OQ5`'s answer limits a
+  caller to one page's worth of extractions, so the entries per
+  `(container, namespace)` cap that `OQ11` lists as an option is still
+  entirely `0d`'s to decide. If `0d` picks a cap, it should be a number
+  a single page can show.
+- **`0e` (`OQ7`).** `D17` makes `reference_count` in
+  `Blob.external_view()` (`blob.py:296`) the only user-visible effect of
+  entries on an existing surface. An old sf-api rendering that field
+  against an upgraded gateway shows a count that includes entries,
+  which is correct and harmless; the hazard `0e` works is the reverse
+  direction, and this answer adds nothing to it.
+- **Phase 2 and 4 work this implies.** Phase 2 adds the
+  `(member_blob_uuid, namespace, container_blob_uuid)` secondary index
+  of `D19` and a paged `_direct_` accessor carrying `D18`'s byte
+  budget, with `get_objects_by_state_page` (`mariadb.py:5842-5885`) as
+  the exemplar for the public accessor's contract and its `ValueError`.
+  Phase 4 adds the two endpoints, `BLOB_ENTRY_NAME_MAX_LENGTH` in
+  `constants.py`, `BLOB_ENTRY_NAME_PATTERN` in `external_api/blob.py`,
+  the handler checks of `D21` rules 3 to 7, the ceiling-equals-column
+  test copied from `tests/test_mariadb_object_key_width.py:153-168`,
+  and the client-python accessors in the sibling repository.
+- **Numbering.** This step produced `D17` through `D23`. The next
+  step's decisions start at `D24`.
