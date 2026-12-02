@@ -25273,6 +25273,57 @@ def _coalescible_key_clause(
     return key_column == value
 
 
+def _coalescible_candidates_stmt(
+        cluster_ops_table: sa.Table,
+        states_table: sa.Table,
+        state_object_type: Any,
+        operation_type: str,
+        coerced_keys: 'list[tuple[str, Any]]') -> Any:
+    """The SELECT both coalescing queries start from.
+
+    One statement selecting candidate operation uuids: of this type, in
+    state ``queued``, carrying exactly one task, matching every pair in
+    the coalescing key. Each caller then adds what only it needs -- the
+    task name (one, or one of several), the survivor exclusion, the
+    work_queue reference, the priority filter, the ordering, the row
+    lock.
+
+    These predicates were written out twice, once in each query
+    (#4644). Every one of them is load-bearing, and a pair which must
+    agree and is written twice drifts as a pair rather than being
+    cross-checked -- which is how both copies of the ``object_states``
+    join came to be wrong in the same two ways for three months
+    (#3878). ``_coalescible_preflight()`` and
+    ``_coalescible_states_join()`` already hold the argument coercion
+    and that join once each, for the same reason; this holds the rest.
+
+    ``json_length(metadata_json, '$.tasks') == 1`` is the guard worth
+    naming here, because it is the one a reader is most likely to think
+    belongs to the caller: only an operation whose entire task list is
+    one task may be folded, since a multi-task sibling could carry
+    non-coalescible work which would be dropped with it.
+    """
+    stmt = (
+        sa.select(cluster_ops_table.c.uuid)
+        .select_from(
+            cluster_ops_table.join(
+                states_table,
+                _coalescible_states_join(
+                    cluster_ops_table, states_table, state_object_type)))
+        .where(cluster_ops_table.c.operation_type == operation_type)
+        .where(states_table.c.state_value == 'queued')
+        .where(
+            sa.func.json_length(
+                cluster_ops_table.c.metadata_json, '$.tasks') == 1)
+    )
+    # One equality (or IS NULL) per key pair -- see
+    # _coalescible_key_clause.
+    for column, value in coerced_keys:
+        stmt = stmt.where(
+            _coalescible_key_clause(cluster_ops_table, column, value))
+    return stmt
+
+
 def _work_queue_references_op_clause(
         dashed_op_uuid: Any, due_by: Optional[float] = None) -> Any:
     """An EXISTS predicate: some work_queue row references this op.
@@ -25365,10 +25416,12 @@ def _direct_find_existing_coalescible_op(
     most one extra row gets inserted per race window either way,
     never an unbounded fan-out.
 
-    Argument validation and the ``object_states`` join are shared with
+    Argument validation, the ``object_states`` join and the candidate
+    SELECT this adds to are shared with
     ``_direct_claim_coalescible_siblings`` -- see
-    ``_coalescible_preflight`` and ``_coalescible_states_join``, and
-    issue #3878 for what those two exist to prevent.
+    ``_coalescible_preflight``, ``_coalescible_states_join`` and
+    ``_coalescible_candidates_stmt``, and issue #3878 for what the first
+    two exist to prevent.
     """
     preflight = _coalescible_preflight(
         'find_existing_coalescible_op', operation_type, keys)
@@ -25383,19 +25436,9 @@ def _direct_find_existing_coalescible_op(
     try:
         with engine.connect() as conn:
             stmt = (
-                sa.select(cluster_ops_table.c.uuid)
-                .select_from(
-                    cluster_ops_table.join(
-                        states_table,
-                        _coalescible_states_join(
-                            cluster_ops_table, states_table,
-                            state_object_type)))
-                .where(cluster_ops_table.c.operation_type == operation_type)
-                .where(states_table.c.state_value == 'queued')
-                .where(
-                    sa.func.json_length(
-                        cluster_ops_table.c.metadata_json,
-                        '$.tasks') == 1)
+                _coalescible_candidates_stmt(
+                    cluster_ops_table, states_table, state_object_type,
+                    operation_type, coerced_keys)
                 .where(
                     sa.func.json_unquote(
                         sa.func.json_extract(
@@ -25421,12 +25464,6 @@ def _direct_find_existing_coalescible_op(
                 .order_by(cluster_ops_table.c.created_at.asc())
                 .limit(1)
             )
-            # One equality (or IS NULL) per key pair -- see
-            # _coalescible_key_clause.
-            for column, value in coerced_keys:
-                stmt = stmt.where(
-                    _coalescible_key_clause(
-                        cluster_ops_table, column, value))
             # cluster_operations.priority is a String(32) holding the
             # PRIORITY member name, so this is an IN over bound
             # strings rather than an ordering comparison. The caller
@@ -25520,10 +25557,12 @@ def _direct_claim_coalescible_siblings(
     ``shakenfist/daemons/network/workitem.py``, which also says why it
     does not extend to ``sf-queues``.
 
-    Argument validation and the ``object_states`` join are shared with
+    Argument validation, the ``object_states`` join and the candidate
+    SELECT this adds to are shared with
     ``_direct_find_existing_coalescible_op`` -- see
-    ``_coalescible_preflight`` and ``_coalescible_states_join``. Every
-    other value in the statement is bound by SQLAlchemy.
+    ``_coalescible_preflight``, ``_coalescible_states_join`` and
+    ``_coalescible_candidates_stmt``. Every other value in the statement
+    is bound by SQLAlchemy.
     """
     if folded_state not in ('complete', 'executing'):
         raise ValueError(f'cannot fold coalescible siblings to {folded_state!r}')
@@ -25547,20 +25586,10 @@ def _direct_claim_coalescible_siblings(
     try:
         with engine.connect() as conn:
             select_stmt = (
-                sa.select(cluster_ops_table.c.uuid)
-                .select_from(
-                    cluster_ops_table.join(
-                        states_table,
-                        _coalescible_states_join(
-                            cluster_ops_table, states_table,
-                            state_object_type)))
-                .where(cluster_ops_table.c.operation_type == operation_type)
+                _coalescible_candidates_stmt(
+                    cluster_ops_table, states_table, state_object_type,
+                    operation_type, coerced_keys)
                 .where(cluster_ops_table.c.uuid != exclude_op_uuid_val)
-                .where(states_table.c.state_value == 'queued')
-                .where(
-                    sa.func.json_length(
-                        cluster_ops_table.c.metadata_json,
-                        '$.tasks') == 1)
                 .where(
                     sa.func.json_unquote(
                         sa.func.json_extract(
@@ -25568,12 +25597,6 @@ def _direct_claim_coalescible_siblings(
                             '$.tasks[0]')).in_(task_names))
                 .with_for_update()
             )
-            # One equality (or IS NULL) per key pair -- see
-            # _coalescible_key_clause.
-            for column, value in coerced_keys:
-                select_stmt = select_stmt.where(
-                    _coalescible_key_clause(
-                        cluster_ops_table, column, value))
             rows = conn.execute(select_stmt).fetchall()
             if not rows:
                 return []

@@ -95,7 +95,8 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
     def _insert_op(self, conn, op_uuid, tasks=(TASK,), state='queued',
                    created_at=100.0, node_uuid=None,
                    priority='user_facing', with_work_queue_row=True,
-                   scheduled_at=None):
+                   scheduled_at=None, operation_type='net_op',
+                   state_object_type=None):
         """Insert one cluster operation and its state row.
 
         The two rows deliberately go in the way production writes them:
@@ -114,12 +115,18 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
         ``scheduled_at`` defaults to ``created_at``, which is what the
         enqueue writes; a defer writes a later time, which is the shape
         the backing-off tests need.
+
+        ``state_object_type`` defaults to ``operation_type``, which is
+        the only combination production can write. Passing them
+        separately manufactures a row whose two tables disagree about
+        what it is, which is the one shape that tells the candidate
+        SELECT's type filter apart from the type condition in its join.
         """
         ops = mariadb._get_cluster_operations_table()
         states = mariadb._get_object_states_table()
         conn.execute(sa.insert(ops).values(
             uuid=uuid.UUID(op_uuid),
-            operation_type='net_op',
+            operation_type=operation_type,
             created_at=created_at,
             network_uuid=uuid.UUID(NETWORK_UUID),
             node_uuid=uuid.UUID(node_uuid) if node_uuid is not None else None,
@@ -127,7 +134,8 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
             metadata_json={'tasks': list(tasks)}))
         conn.execute(sa.insert(states).values(
             object_uuid=op_uuid,
-            object_type='net_op',
+            object_type=(operation_type if state_object_type is None
+                         else state_object_type),
             state_value=state,
             update_time=created_at,
             message=None))
@@ -327,6 +335,50 @@ class CoalescingSQLTestCase(CoalescingTables, base.ShakenFistTestCase):
         self.assertIsNone(
             mariadb._direct_find_existing_coalescible_op(
                 'net_op', [('network_uuid', NETWORK_UUID)], TASK))
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_find_existing_ignores_an_op_of_another_type(
+            self, mock_get_engine):
+        # The candidate SELECT filters cluster_operations.operation_type
+        # as well as joining object_states.object_type, and for a row
+        # production can write those are the same filter twice -- which
+        # is why removing the first one broke no test until this one.
+        #
+        # It is not redundant. The two rows are written by different
+        # code and a row whose static type and state type disagree is
+        # exactly what the second filter cannot catch: the join would
+        # match it, and without the first filter a net_op fold would
+        # claim an operation which is not a net_op and mark it complete
+        # with its own work undone.
+        engine = self._build_engine()
+        mock_get_engine.return_value = engine
+        with engine.connect() as conn:
+            self._insert_op(
+                conn, SIBLING_UUID, operation_type='artifact_fetch_op',
+                state_object_type='net_op')
+            conn.commit()
+
+        self.assertIsNone(
+            mariadb._direct_find_existing_coalescible_op(
+                'net_op', [('network_uuid', NETWORK_UUID)], TASK))
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_claim_siblings_ignores_an_op_of_another_type(
+            self, mock_get_engine):
+        # The fold half of the same guard, which is the half that writes.
+        engine = self._build_engine()
+        mock_get_engine.return_value = engine
+        with engine.connect() as conn:
+            self._insert_op(conn, SURVIVOR_UUID)
+            self._insert_op(
+                conn, SIBLING_UUID, operation_type='artifact_fetch_op',
+                state_object_type='net_op')
+            conn.commit()
+
+        self.assertEqual(
+            [], mariadb._direct_claim_coalescible_siblings(
+                'net_op', [('network_uuid', NETWORK_UUID)], [TASK],
+                SURVIVOR_UUID))
 
     @mock.patch('shakenfist.mariadb._get_engine')
     def test_claim_siblings_folds_and_excludes_the_survivor(
