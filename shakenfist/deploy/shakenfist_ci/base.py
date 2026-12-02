@@ -1657,7 +1657,9 @@ class BaseTestCase(testtools.TestCase):
         matching event arrived without the field", which for a poweron is
         a real code path in Instance.power_on() (issue 4934). The failure
         message is still the caller's: both counts are returned so it can
-        say which happened.
+        say which happened. ``bare`` is counted in the read which ended
+        the wait rather than accumulated across polls, so it describes
+        the eventlog as the caller sees it.
         """
         deadline = time.time() + self.EVENT_VISIBLE_DEADLINE_SECONDS
         while True:

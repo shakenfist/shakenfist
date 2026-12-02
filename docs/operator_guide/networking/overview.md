@@ -1105,11 +1105,12 @@ is emitted by the enqueuing process, not by the dispatcher:
   surviving op, *and on the op's coalescing target*, when one or
   more *other* pending ops on the same target with the same single
   coalescible task were folded into this one's execution. It lands
-  on the target as well because an operation is hard deleted thirty
-  seconds after it reaches a final state and takes its events with
-  it (issue #3864), so an event recorded only against the survivor
-  is unreadable within a minute of the fold; the network outlives
-  it. For a `net_op` the target is the network, so this event is
+  on the target as well because an operation is hard deleted
+  `CLUSTER_OPERATION_RETENTION` seconds after it reaches a final
+  state and takes its events with it (issue #3864), so an event
+  recorded only against the survivor stops being readable while the
+  network it describes is still there; the network outlives it. For
+  a `net_op` the target is the network, so this event is
   queryable through `GET /networks/<uuid>/events`. Carries three
   fields in `extra`:
     * `sibling_count` — how many siblings were folded.

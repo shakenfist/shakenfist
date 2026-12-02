@@ -1,4 +1,4 @@
-# Copyright 2019 Michael Still and contributors
+# Copyright 2026 Michael Still and contributors
 """Read delivery out of ping's statistics line, rather than out of its text.
 
 The networking tests prove two different things with ``ping``, and the
@@ -35,18 +35,26 @@ networking job passes is worth checking somewhere cheaper than there.
 import re
 
 
-# ping's own summary line, from iputils. The counts are read rather than
-# the percentage because the percentage is what the test used to assert
-# and is a derived figure: "33.3333% packet loss" and "0 received" need
+# ping's own summary line. The counts are read rather than the
+# percentage because the percentage is what the test used to assert and
+# is a derived figure: "33.3333% packet loss" and "0 received" need
 # different verdicts, and the counts say which is which without parsing
 # a float. Tolerant of the ``+N errors`` field iputils inserts between
 # the received count and the loss percentage when a reply came back as
 # an ICMP error, because that run still delivered what it delivered.
+#
+# The received count's "packets" is optional because busybox and toybox
+# print "3 packets received" where iputils prints "3 received", and the
+# CI guest image is not a thing this module should have an opinion
+# about. The assertion this replaced ("' 0% packet'") was portable
+# across both by accident, and losing that portability silently would
+# report "ping did not run at all" on a run where NAT worked.
 STATISTICS_RE = re.compile(
-    r'(?P<transmitted>\d+) packets transmitted, (?P<received>\d+) received')
+    r'(?P<transmitted>\d+) packets transmitted, '
+    r'(?P<received>\d+) (?:packets )?received')
 
 
-def delivery(stdout):
+def delivery(output):
     """How many packets a ping transmitted and how many came back.
 
     Returns ``(transmitted, received)``, or ``None`` when there is no
@@ -55,8 +63,13 @@ def delivery(stdout):
     command which never started. A caller has to tell that from total
     loss, because they need different failure messages and only one of
     them is about the network under test.
+
+    ``output`` is both of the command's streams, because ping writes the
+    diagnostics behind that ``None`` to stderr and the statistics line
+    to stdout. A caller passing stdout alone would have a ``None`` arm
+    it could never reach for the reasons it documents.
     """
-    found = STATISTICS_RE.search(stdout or '')
+    found = STATISTICS_RE.search(output or '')
     if not found:
         return None
     return (int(found.group('transmitted')), int(found.group('received')))

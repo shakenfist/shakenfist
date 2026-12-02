@@ -341,12 +341,20 @@ class TestNetworking(base.BaseNamespacedTestCase):
         self.addDetail(
             'nat ping results',
             content.text_content(json.dumps(results, indent=4, sort_keys=True)))
-        self.assertEqual('', results['stderr'])
-        delivery = ping.delivery(results['stdout'])
+
+        # Both streams are read, and the did-not-run check comes before
+        # the empty-stderr assertion: the cases that check is worded for
+        # (an unreachable network, an unresolvable name) are what ping
+        # writes to stderr, so asserting stderr first would answer every
+        # one of them with "'' != 'ping: connect: ...'" and never reach
+        # the message written to explain them.
+        delivery = ping.delivery(
+            (results['stdout'] or '') + (results['stderr'] or ''))
         self.assertIsNotNone(
             delivery,
             'ping printed no statistics line, so it did not run at all '
-            'rather than losing packets: %s' % results['stdout'])
+            'rather than losing packets: %s' % results)
+        self.assertEqual('', results['stderr'])
         transmitted, received = delivery
         self.addDetail('nat ping delivery', content.text_content(
             '%d of %d packets received' % (received, transmitted)))

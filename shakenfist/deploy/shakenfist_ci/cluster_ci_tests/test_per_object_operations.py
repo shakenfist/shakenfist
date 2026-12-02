@@ -136,17 +136,33 @@ class TestPerObjectClusterOperations(base.BaseNamespacedTestCase):
         # Creating the instance enqueued at least one cluster operation
         # and every one of them has now completed, so all=True reveals
         # completed operations and the default listing hides them --
-        # unless the deleted-object sweep got there first. A terminal
-        # operation becomes eligible for hard delete 30 seconds after it
-        # goes terminal and per_deleted_object_checks() sweeps every
-        # fifteen minutes, on a phase which is arbitrary relative to this
-        # test, so a sweep pass landing between the create's operations
-        # completing and this read legitimately leaves nothing at all to
-        # read. Asserting over it anyway is what failed in #4759.
+        # unless the deleted-object sweep got there first. An operation
+        # is eligible for hard delete CLUSTER_OPERATION_RETENTION seconds
+        # after it goes terminal (the figure is deliberately not repeated
+        # here; the comment which did repeat it had it the wrong way
+        # around), and per_deleted_object_checks() gets a pass on a phase
+        # which is arbitrary relative to this test.
+        #
+        # The gap being raced is not the moment between
+        # _await_instance_operations_complete() returning and this read.
+        # The create's operations go terminal early, and
+        # _await_instance_ready() above then waits for the agent and for
+        # cloud-init -- AGENT_STATE_CEILING alone allows half an hour. A
+        # boot which spends longer getting there than the retention
+        # window legitimately leaves nothing at all to read. That is
+        # #4759, captured when the window was a fixed thirty seconds;
+        # CLUSTER_OPERATION_RETENTION has widened the default since, so
+        # this is now rare rather than routine, not impossible.
+        #
+        # Observational operations do not count towards there being
+        # something to assert over: the cleaner enqueues them on its own
+        # cadence, so one arriving after a sweep makes the listing
+        # non-empty without bringing back any of the operations this test
+        # is about.
         every = self.test_client.get_instance_clusteroperations(
             inst['uuid'], all=True)
         self._record('every', every)
-        if every:
+        if [op for op in every if not op.get('observational')]:
             completed = [op['uuid'] for op in every
                          if op['state'] in TERMINAL_STATES]
             self.assertNotEqual(
@@ -188,8 +204,8 @@ class TestPerObjectClusterOperations(base.BaseNamespacedTestCase):
             # this read should be visible from the traces rather than
             # only from a subunit stream nobody opens. Everything below
             # is still assertable and still runs.
-            reason = ('every cluster operation of this instance had '
-                      'already been hard deleted when the all=True '
+            reason = ('every mutating cluster operation of this instance '
+                      'had already been hard deleted when the all=True '
                       'listing was read')
             self._emit_tracing_event({
                 'msg': 'Completed operation listing not asserted',
@@ -219,6 +235,13 @@ class TestPerObjectClusterOperations(base.BaseNamespacedTestCase):
     def test_network_listing_refuses_a_stranger(self):
         # The network's own listing is read by test_api.py; what was
         # missing is that another namespace cannot read it.
+        #
+        # This read needs no equivalent of the sweep guard in
+        # test_instance_listing_and_pending_flag: the network is
+        # allocated in setUp and read here seconds later, so nothing in
+        # between waits anywhere near CLUSTER_OPERATION_RETENTION. It is
+        # the instance-ready wait which makes that gap long enough to
+        # matter, and there is no such wait here.
         self.assertNotEqual(
             [], self.test_client.get_network_clusteroperations(
                 self.net['uuid'], all=True))
