@@ -7,7 +7,9 @@ A namespace which has used all of the capacity its own
 HTTP `403` instead, described
 [below](#the-403-for-a-namespace-over-its-claim). A `507` whose cause is
 room that a claim has booked, rather than room which is in use, is described
-[below](#the-507-for-booked-room). This document describes these responses and
+[below](#the-507-for-booked-room). The requests which make claims and book
+holds are refused with the same contract, described
+[below](#refusals-of-a-claim-request). This document describes these responses and
 what they mean.
 
 ## Which refusals are transient
@@ -148,8 +150,10 @@ The `stage` field names where the refusal happened:
 
 - **`capacity_claim`** -- the namespace has used the capacity its own claim
   declared, and every candidate in the scheduler's walk was refused for that
-  reason. This is the one stage published with a `403` rather than a `507`; see
-  [below](#the-403-for-a-namespace-over-its-claim).
+  reason. On a create this is the one stage published with a `403` rather than
+  a `507`; see [below](#the-403-for-a-namespace-over-its-claim). A shape hold
+  booking refused by the claim's own limits publishes it as a `507`; see
+  [claim refusals](#refusals-of-a-claim-request).
 
 - **`capacity_held`** -- every candidate in the scheduler's walk was refused
   because of room a namespace capacity claim has booked as a
@@ -303,6 +307,121 @@ A create which names a hold with the `hold` parameter and cannot use it is not
 this refusal. It is a `404` or a `409` with a `reason` key, described with the
 [hold parameter](scheduler.md#how-a-create-uses-a-hold).
 
+## Refusals of a claim request
+
+Everything above is about a create. The requests which make and change a
+[claim](scheduler.md#namespace-capacity-claims) and its
+[shape holds](scheduler.md#shape-holds) are refused with the same contract
+where the refusal is a capacity refusal. A capacity refusal of a
+claim request carries `error`, `status`, `stage`, `transient` and a
+`dimensions` array, and a transient one carries a `Retry-After` header:
+
+```json
+{
+  "error": "the cluster does not have the capacity to promise this claim: cpus (limit 4096, used 4090, requested 16)",
+  "status": 507,
+  "stage": "capacity_guard",
+  "transient": true,
+  "dimensions": [
+    {"dimension": "cpus", "limit": 4096.0, "used": 4090.0, "requested": 16.0}
+  ]
+}
+```
+
+| Refusal | Status | `stage` | `transient` | `Retry-After` |
+|---|---|---|---|---|
+| The cluster cannot promise a claim being created or grown | `507` | `capacity_guard` | `true` | yes |
+| The claim's own limits are too small to book a shape | `507` | `capacity_claim` | `false` | no |
+| No node has the room left to book a shape, and booked room alone refused the node | `507` | `capacity_held` | `false` | no |
+| No node has the room left to book a shape, otherwise | `507` | `capacity_guard` | `true` | yes |
+| The cluster capacity accounting is not available yet | `503` | none | not published | yes |
+| The claim was changed concurrently and the update gave up | `503` | none | not published | yes |
+| The namespace already holds an active claim | `409` | none | not published | no |
+| The claim cannot shrink below what it is using | `409` | none | not published | no |
+| The claim is no longer active | `409` | none | not published | no |
+| The claim was deleted before the request reached it | `404` | none | not published | no |
+
+A refusal with no `stage` is not a capacity refusal, and its body is the
+ordinary `error` and `status` and nothing else. The two `503`s say "please
+retry" in their message and carry a `Retry-After` for the same reason, without
+a stage: the first means the accounting is not built yet, which is normal for a
+cluster's first few minutes, and the second means a concurrent update beat the
+request, and neither refused anywhere in a capacity walk. As everywhere in this
+API, read `transient` rather than the status code or the stage name.
+
+**Why the claim's own ceiling is a `507` here and a `403` for a create.** A
+create refused by the namespace's own ceiling is a
+[`403`](#the-403-for-a-namespace-over-its-claim), and the reasoning for that
+status applies to a booking too: the cluster could have served the request, and
+the ceiling the namespace set for itself is what said no. A booking which hits
+the claim's ceiling is nevertheless still a `507`. That is deliberate and is
+not an oversight. The status is the one part of this response which existing
+callers already switch on, and the field which tells a caller what to do is
+`transient`, which is now published and is `false` here, so a caller does not
+wait for room that is not coming. A non-transient `507` is also not a novelty:
+`capacity_held` is exactly that. If you are writing a client, do not infer
+anything from the status beyond the class of the failure; read `stage` and
+`transient`.
+
+**`dimensions` and the sentence agree by construction.** Each entry in
+`dimensions` carries `dimension` and, where the refusal could report them,
+`limit`, `used`, `requested` and `shortfall`. Which dimensions are listed is
+decided in one place for every capacity refusal in the API: only the
+dimensions which actually failed, when the refusal says which, and all of them
+otherwise. The sentence in `error` is rendered from that array, so it names
+exactly the dimensions the array lists and no others. An empty array means no
+detail was reported, never that nothing was over.
+
+### A create which names a hold
+
+A create which names a hold with the `hold` parameter is placed on the node
+that hold is booked on, or not at all. If the placement walk dropped that node
+before the create could use it, the answer depends on why, and it is one of two
+responses:
+
+- **A `507` naming the filter stage which dropped the node**, with
+  `transient: true` and a `Retry-After`, when a wait would clear it: the
+  stages `sufficient_idle_cpu`, `sufficient_idle_memory`,
+  `sufficient_free_disk`, `sufficient_idle_disk` and `queue_state`. This is
+  the same momentary shortage any other create would be refused with on that
+  node, and it is classified by the same function, so a client which retries
+  transient refusals retries this one without knowing a hold was involved.
+- **A `409` with `reason: node_not_a_candidate`**, not transient and with no
+  `Retry-After`, when no wait would clear it, because the node was dropped at
+  `pre_schedule`, `is_hypervisor` or `cpu_max_per_instance`; or when the walk
+  recorded no stage against that node at all.
+
+The second condition needs explaining, because absence is an answer here and
+not a gap. Only the scheduler's filter stages record a node they drop. The
+narrowing which keeps only the highest-scoring affinity group is not a filter
+stage: it sets nodes aside because of the company they would keep, and records
+nothing against them. So for a node set aside that way there is no stage which
+could honestly be named, and publishing one would be a guess presented as a
+fact. The `409` is the truthful answer, and it is why `node_not_a_candidate`
+is wider than any one cause. Waiting does not help there either, because the
+instance's own affinity is what excluded the node.
+
+### The retained hold fields
+
+A refused create which named a hold also carries `hold`, the uuid it named, and
+`hold_retained: true`, saying the room is still booked. It always is: nothing on
+a refusal path releases or consumes a hold, so a caller which was refused does
+not need a second request to find out whether it still has its room.
+
+This applies to the `507`s above, to a `507` from the walk emptying, and to the
+`409` with `reason: node_not_a_candidate`. It does not apply to the other
+`409` reasons, which are answered before the instance exists: `consumed` is
+precisely a hold which did not survive for this caller, and reporting it as
+retained would be untrue.
+
+**The fields appear only where the caller named a hold.** A create which
+named nothing can still consume a hold: the placement walk resolves whichever
+of the namespace's holds fits best, and the request handler is never told that
+one was involved. So a refusal of such a create carries no `hold` field even
+when a hold was in play. What a caller needs in order to decide whether to
+come back is the `stage` and `transient`, and both paths publish those. Do not
+read the absence of `hold` as meaning no hold was booked.
+
 ## The refusal on the instance
 
 Not every refusal is a `507`. A create which the scheduler accepted can still
@@ -349,7 +468,8 @@ computed per-refusal.
 The same header, with the same figure, is also sent on the `503` the API
 answers when the database tier or a node's lock service cannot be reached, so
 a `Retry-After` in a client's log is not by itself evidence of a capacity
-refusal -- read the status code with it. Those two conditions are retryable for
+refusal -- read the status code with it. The two `503`s a claim request can be
+answered with carry it too, for the same reason. Those two conditions are retryable for
 their own reasons, and share the figure rather than inventing a second one; see
 [writing an endpoint](../developer_guide/writing_an_endpoint.md).
 

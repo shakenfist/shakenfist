@@ -888,9 +888,11 @@ status code says which kind of no it was:
 
 - **507** -- the cluster does not have the capacity to promise this
   claim. The message names each dimension that did not fit, with its
-  limit, its current use and what was asked for. Nothing but releasing
-  capacity will help.
-- **503** -- retry. Either the reconciler has not built the
+  limit, its current use and what was asked for, and the body publishes the
+  same figures as a `dimensions` array beside a `stage` and `transient`. This
+  one is `capacity_guard` and transient, with a `Retry-After`, because a
+  sibling namespace's delete returns the room.
+- **503** -- retry, and the response carries a `Retry-After` and no stage. Either the reconciler has not built the
   `cluster_capacity` singleton yet (which is normal for the first few
   minutes of a cluster's life), or the claim was being changed
   concurrently and the optimistic retry gave up.
@@ -922,7 +924,9 @@ and what it does not* below, which is where that bites.
 
 A client learns that a cluster has holds from the `claim-shape-holds`
 capability. It covers all of this section: the holds routes, the `hold`
-parameter on `POST /instances`, and the `capacity_held` refusal stage. A
+parameter on `POST /instances`, and the `capacity_held` refusal stage, and
+it also means claim and booking refusals carry the same `stage`, `transient`
+and `dimensions` contract a create's refusal does. A
 client which does not see it has the aggregate claim and nothing else, which is
 how a cluster that predates holds behaves.
 
@@ -970,9 +974,11 @@ A booking is refused with:
   booked against.
 - **`507`**, in one of three forms. `this claim does not have the room to book
   these shapes` means the claim's own limits are too small for what it has
-  already booked plus this, and the message names each dimension. `no node has
+  already booked plus this, and the message names each dimension; its stage is
+  `capacity_claim` and it is not transient. `no node has
   the room left to book one of these shapes` means the claim has the room but a
-  node did not when the booking reached it. And a shape which no node in the
+  node did not when the booking reached it; its stage is `capacity_held` where
+  booked room alone refused the node and `capacity_guard` otherwise. And a shape which no node in the
   cluster can host at all is refused by the scheduling stage that emptied its
   candidate list, with that stage's `stage` and `transient` fields and the
   index of the shape which did not fit; see [capacity
@@ -1047,7 +1053,9 @@ A create may instead **name** its hold with the `hold` body parameter on
 `POST /instances`, which takes a hold's uuid. It is placed on the node that
 hold is booked on, or not at all: there is no fallback to another hold or
 another node. A named hold which cannot be used is refused before anything else
-happens, and none of these refusals is transient or carries a `Retry-After`:
+happens, and none of these refusals is transient or carries a `Retry-After`
+(the one refusal which can be, a hold's node dropped by a momentary shortage,
+is described under `node_not_a_candidate` below):
 
 - **`404`** if the uuid is not a hold of the active claim of the namespace the
   instance is created in. The body does not say whose hold it is or whether
@@ -1056,11 +1064,16 @@ happens, and none of these refusals is transient or carries a `Retry-After`:
 - **`409`** with a `reason` key beside `error`, one of `consumed` (an instance
   already uses it), `displaced` (it is booked on no node), `too_small` (the
   instance is larger than it on some dimension) or `node_not_a_candidate`. The
-  last is wider than affinity, on purpose: the hold's node can be missing from
-  the create's candidate list for affinity, a live check, queue depth or having
-  left service, and the server does not say which. It is the one refusal that
+  last means the hold's node is not a candidate for the create and no wait
+  will make it one: the scheduler dropped it at a stage no wait clears, or the
+  affinity narrowing set it aside, which records no stage. A node dropped by a
+  momentary shortage (idle CPU, idle memory, free or idle disk, queue depth) is
+  not this refusal: it is a transient `507` naming that stage, with a
+  `Retry-After`. Either way the body carries `hold` and `hold_retained`, because
+  the hold still stands. It is the one refusal that
   cannot be answered before the instance record exists, so it leaves an errored
-  instance queued for deletion, as other placement refusals do.
+  instance queued for deletion, as other placement refusals do. See
+  [capacity refusals](capacity_refusals.md#a-create-which-names-a-hold).
 
 A named hold's node can still refuse the create for the reasons above. That
 is an ordinary capacity refusal, not a hold refusal.

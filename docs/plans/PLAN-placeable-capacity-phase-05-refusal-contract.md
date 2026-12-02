@@ -719,3 +719,70 @@ of scope here:
   ledger can refuse disk where the filter passed, with no concurrency
   involved. This is a pre-existing gap between two guards rather than
   anything this phase introduced.
+
+### `5e`: the held-create split
+
+`D5`'s three cases collapse into one expression rather than three
+branches, and deliberately: a stage in neither classified set is not
+transient, and a node absent from `dropped_at` yields the empty string,
+which the classifier also answers False for. So "no wait clears this"
+and "no stage can honestly be named" reach the same 409 by
+construction instead of by a second test that could drift apart from
+the first. No stage list is written at the site and no transience is
+decided there.
+
+`capacity_error()` gained an `extra` parameter for the retained-hold
+fields, merged **under** the four fields it owns, so a caller cannot
+shadow the body's shape or contradict the classification with a key of
+its own.
+
+The retained-hold fields are `hold` and `hold_retained`. `hold_retained`
+is always `true` where it appears, which is honest rather than
+vacuous: the test asserts the hold row is genuinely untouched after
+each of the three refusals, and the fields are left off the refusals
+answered before the instance exists -- a hold another create has
+already consumed is the one case where "retained" would be false.
+
+No pre-existing hold test needed changing.
+
+### `5f`: the retryable 503s, and why they stayed wrong
+
+The two headers were the small half. The reason the gap survived is
+that the response-header audit walks the places a header is *set*, and
+a claim refusal's status is read from a mapping rather than written as
+a literal, so the walk found one site and could say nothing about which
+refusals reached it. The test recorded that as a known blind spot.
+
+The audit now walks `CLAIM_REFUSAL_STATUS` itself, and finds the
+operations to hold to the rule by AST -- any handler which can answer
+`_claim_refusal()` -- rather than from a list someone has to remember
+to extend. It was proved by breaking it three ways and watching the
+right test fail each time: a new 503 reason whose prose says to retry,
+a removed 507 declaration on the holds endpoint, and a reason dropped
+from the retryable set.
+
+Book holds had no 503 declared at all although a claim refusal can
+answer one there, so that gained a declaration too.
+
+### `5g`: documentation
+
+The per-reason table in `docs/operator_guide/capacity_refusals.md` was
+checked against the code by reading the three mappings and the
+classifier rather than against this plan, and it matches row for row.
+
+Three documentation statements elsewhere had to be reconciled rather
+than left to disagree, which is Definition of done item 13 doing its
+job:
+
+- `capacity_refusals.md` said `capacity_claim` is "the one stage
+  published with a 403". That holds for a create and not for a
+  booking, which publishes it as a 507.
+- `docs/operator_guide/scheduler.md` said none of the named-hold
+  refusals is transient and that `node_not_a_candidate` does not say
+  which cause applied. Both were made false by `5e`.
+- `docs/developer_guide/subsystem_internals.md` named
+  `_held_only_dimensions()` in its old home; `5d` moved the decision
+  behind `held_only_walk()`.
+
+The repository has no `releasenotes/` directory and no changelog, so
+the contract change is recorded in `docs/` alone.
