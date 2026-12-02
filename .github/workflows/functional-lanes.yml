@@ -234,14 +234,17 @@ jobs:
     # demand is ~2.5-2.7 GB against 1927 MB usable and no swap. See
     # shakenfist/shakenfist#3696.
     #
-    # The size is s-cluster rather than s: the same footprint as s (the
-    # runner is still an orchestrator), but a pending pool of its own
-    # for jobs that build a multi-node cluster, so this job does not set
-    # the capacity claim of every lint runner on s. This builds the
-    # five-node slim-primary topology, which smoke-cluster.yml also
-    # routes to s-cluster. See shakenfist/private-ci
-    # docs/capacity-claims.md, "Cloud-building jobs".
-    runs-on: [self-hosted, vm, debian-13, s-cluster]
+    # The job is bound to its own runner, so no size token applies. The
+    # runner is created for this job alone and claimed at the size the
+    # job is observed to need, so the s-cluster token this job used to
+    # carry is gone. The labels are prefixed "bound-" so that no unbound
+    # job's labels can be a subset of the runner's (an unbound
+    # [self-hosted, debian-13, s] job could otherwise take it), and the
+    # "bind-" token is unique per run and attempt. A bound job names no
+    # plain image, no plain size and no "vm" label. See
+    # shakenfist/private-ci docs/capacity-claims.md, "Binding a job to
+    # its runner".
+    runs-on: [self-hosted, bound-debian-13, bound-s, "bind-${{ github.run_id }}-${{ github.run_attempt }}-node-lifecycle"]
     # The deploy and test steps below are capped at 90 and 60 minutes;
     # this is the backstop for the setup and teardown around them, and
     # is still far short of GitHub's six hour default.
