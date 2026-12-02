@@ -754,7 +754,10 @@ support to.
   (`:905`) before any other node (`:916`), the node role states the
   contract (`deploy/collection/roles/node/tasks/register.yml:11-18`),
   and within a node the gateway starts and is waited on before sf-api
-  (`register.yml:72`, `:90`, `:108`, `:129`, `:169-199`).
+  (`:72`, `:90`, `:108`, `:129`, `:169-199`), which is why a repeated
+  basename is written as a bare `:line` here: the Definition of done's
+  citation check resolves a `path:line` against this repository, so a
+  shorthand that looks like a path reports a miss it should not.
 - **The four fail-as-zero sites were verified here before anything was
   posted.** `D7` named two and `0e` found four, which is the kind of
   escalation a review has to confirm rather than relay, because the two
@@ -767,7 +770,113 @@ support to.
   too, including the `get_active_blob_uuids()` docstring quoted as the
   precedent and the `DEPENDS_ON` hazard behind rejecting a second
   lifetime anchor. The drafts were posted unchanged.
-- **Step `0f` has not started.**
+- **`0f`'s cross-check passed, with one inconsistency and two stray
+  citations.** The counts: each of `OQ1` to `OQ11` has exactly one
+  `###` heading in Results, and each of `D10` to `D30` is defined
+  exactly once there — the further bold `D`*n* mentions are all
+  falsifier-list entries, which is what a naive grep counts twice.
+  `D1` to `D9` remain the how-the-phase-runs set and are each stated
+  once. The three pairs `0f`'s brief names all agree: `0c`'s name
+  rules sit on top of `0a`'s column rather than beside it (512
+  characters, one constant, `/` left meaningless to the key as `0a`
+  said it was), `0d`'s mandatory reuse is consistent with `0b`'s
+  lifecycle in its externals (`D24` keeps the 202 and puts the
+  completion fact in the body, where `D13` already had it), and `0e`'s
+  count location is `0a`'s constraint adopted verbatim. The
+  inconsistency and the citations are the next three notes.
+- **One real inconsistency, recorded as a gap and not decided.** `D24`
+  said the exact-range reuse lookup "is part of `D16`'s single
+  transaction" — a claim the management session has since removed from
+  `D24`, since it was false rather than unspecified — and `D16`'s
+  transaction is the one that moves the
+  member from `initial` to `created` *after* the copy. But `D24` also
+  requires that a reuse copies nothing and that the extract response
+  body already carries `state: created`, which can only be true if the
+  match is found at admission, before a member is created and an
+  operation enqueued. Both cannot hold as written. The decisions
+  themselves do not conflict — reuse is mandatory, no copy is made, the
+  status stays 202 and the body carries the state — so `0f` has not
+  touched them; what is unsettled is *where* the lookup runs, and the
+  likely answer is both places, as `D26` already does for its caps
+  (cheap refusal at admission, authoritative check under the lock).
+  Phase 2 decides it, and `D31` onwards is where that goes.
+- **The leaning `0c` overturned was in `OQ5`, not in sketch point 5.**
+  `0c`'s own note, and this plan's step table, both say sketch point 5
+  put the entries listing on `GET /blobs/<uuid>`. It does not; it is
+  about namespace keying. The "probably an `entries` listing on
+  `GET /blobs/<uuid>`" sentence is in the master plan's open question
+  5. `0f` amended both places, since `D17` bears on each.
+- **Two wrong citations found in the blob storage roadmap, and one
+  conflated range in the master plan.** The roadmap's costing paragraph
+  cited `mariadb.py:9684` and `:9738` for the
+  `RelationshipType(row.relationship)` sites; those lines are a
+  `sa.select` and an `if`, and the real sites are `:9690`, `:9746` and
+  `:9933`, as this plan already records. Corrected, with the third site
+  added. The master plan cited `external_api/artifact.py:666-690` for
+  the upload conversion, which spans the conversion and the
+  `blob_uuid` `else:` branch `0b` separated; narrowed to `:665-686`.
+  The count of *wrong* citations in this plan still stands at nine:
+  these two were in a different document, and neither moved a claim.
+- **The citation check's one expected miss was its only miss.** 445
+  `path:line` citations across the three files resolve to a file and a
+  line inside it, with paths tried bare and then under `shakenfist/`
+  and the abbreviated prefixes the plans use. The one unresolvable
+  citation is the deliberate `shakenfist_client/apiclient.py:1657-1658`
+  into the sibling `client-python`, which an earlier note predicted; it
+  is reported three times because this file now talks about it twice as
+  well as citing it once;
+  `get_blob_by_sha512` is at those lines at `0095058`, checked by hand
+  again here. A path-and-length check is not a content check, which is
+  why the roadmap's two wrong line numbers above were found by reading
+  rather than by the script.
+- **The roadmap's blocker is cleared and its progress notes retired.**
+  `plan-blockers resolve b1 --plan blob-storage-roadmap --repo
+  shakenfist/shakenfist` resolves it, and the plan then reports
+  `READY` with nothing outstanding. Note `n2` said the failed-count
+  bug was "filed nowhere yet", which is now false, so it is superseded
+  by one note saying what the next reader starts from. **The `--force`
+  gotcha `n2` records is real but does not reach `resolve`**, which is
+  worth recording because this step was told the flag was required:
+  `resolve` accepts only `--plan` and `--repo`, and refuses `--force`
+  as an unrecognised argument. `block` and `note` do need it for this
+  plan, for the reason `n2` gives — the file is
+  `blob-storage-roadmap.md` with no `PLAN-` prefix and the existence
+  check only tries the prefixed form — and the replacement note was
+  written with it, restating the gotcha with this correction.
+- **`pre-commit run --all-files` is green, and two hooks cry wolf on a
+  cold cache.** `Test the Kerbside wiring` and `Style check with
+  flake8` both reported "files were modified by this hook" on the
+  first full run — while also reporting "14 of 14 cases passed" and
+  "No python files in change" respectively — because the run rebuilt
+  the `.tox` environment and the wiring test's work tree. Both pass on
+  a second run with nothing else changed, the working tree is clean
+  apart from the four staged plan files, and neither hook looks at
+  `docs/` at all. Noted so the next step does not chase it.
+- **`0f` made no decisions and wrote no code.** The next phase of
+  either plan starts at `D31`. `git diff --stat develop -- shakenfist/`
+  is empty, and the only files this step touched are the three plan
+  documents and `docs/plans/index.md`.
+- **The contradiction `0f` found is corrected at source as well as
+  recorded as a gap.** `D24`'s claim that the reuse lookup runs inside
+  `D16`'s transaction is removed, because it was false rather than
+  merely unspecified: a reuse performs no copy, so it cannot be decided
+  by the transaction that closes one. The decision `D24` makes is
+  untouched and no `D` number moved. A cross-check step that had found
+  nothing would have been the weaker result, which is the argument for
+  having had one.
+- **The two hook warnings were checked here, not taken on report.** A
+  hook that rewrites a file during a verification run would invalidate
+  the verification, so the management session confirmed independently
+  that the worktree matches the index exactly, that nothing is
+  untracked, and that `git diff --stat develop -- shakenfist/` is
+  empty. It is cold-cache noise.
+- **The Definition of done is run by the management session**, after
+  the last step rather than inside one, and its results are recorded in
+  the commit that closes the phase. Its citation check has **exactly
+  one** expected miss, the `client-python` line above; `0f` reported one
+  and there were two, the second being a repeated basename now written
+  as a bare `:line`. A later reader who sees any second miss has found
+  something real.
 
 ## Results
 
@@ -2294,11 +2403,16 @@ whole of its value as `OQ11`'s first mitigation.
   pass and the first extraction has finished. Reuse therefore costs no
   hashing either, which is `0b`'s constraint restated.
 - **A matched entry whose member is not usable falls through to a real
-  copy.** The lookup is part of `D16`'s single transaction, not a
-  separate read: it matches the entry, then tests the member's state
-  row for `created` under the same lock. A member in `error`,
-  `deleted`, or gone (hard deleted, with its entry row removed by the
-  same pass) is not reused.
+  copy.** The match tests the member's state row for `created` under
+  the container's lock, so a member in `error`, `deleted`, or gone
+  (hard deleted, with its entry row removed by the same pass) is not
+  reused. This bullet first said the lookup "is part of `D16`'s single
+  transaction", and the cross-check showed that cannot hold: `D16`'s
+  transaction runs *after* the copy, and the point of reuse is that
+  there is no copy. What `D24` decides is unaffected — reuse is
+  mandatory, copies nothing, and answers with a `created` member — but
+  *where* the lookup runs is not settled here. It is the first item
+  under *What the eleven answers do not settle*.
 
 #### Why the existence disclosure is acceptable
 
@@ -3501,3 +3615,96 @@ Noted as constraints, not answered:
   is not fixed by then, phase 2's first commit is that fix.
 - **Numbering.** This step produced `D27`, `D28`, `D29` and `D30`.
   `0f` makes no new decisions; the next phase starts at `D31`.
+
+## Cross-check and handover
+
+`0f`'s own output. It makes no decisions; `D31` is the next number
+either plan may use.
+
+### The cross-check
+
+| Check | Result |
+|---|---|
+| `OQ1` to `OQ11` each answered or deferred exactly once | Yes, one `###` heading each |
+| `D10` to `D30` each defined exactly once | Yes; later bold mentions are falsifier entries |
+| `0c`'s name rules against `0a`'s column | Agree: 512 characters, one constant, `/` meaningless to the key |
+| `0d`'s mandatory reuse against `0b`'s lifecycle | Agree in externals; one gap in where the lookup runs (below) |
+| `0e`'s count location against `0a`'s tables | Agree: `0a`'s constraint adopted verbatim as `D27` |
+| Answers against the master plan's non-goals | No answer serves a non-goal; two narrow one, knowingly |
+| Answers against the roadmap's phase 2 | Consistent; `blob_chunks` is written into its own section |
+| Citations resolve | 445 checked, one expected miss into `client-python` |
+
+Two narrowings of a non-goal, recorded because "must not preclude" is
+weaker than "must serve" and the difference is where a reader is most
+likely to think a decision overreached. `D11`'s 512-character name
+cannot hold a 1,024-byte S3 key, and `D21`'s rules 5 to 7 refuse a
+leading `/` and a `..` segment, which S3 permits. Both are consistent
+with the master plan's non-goal, because `0a` routes a bucket design to
+its own `(bucket, version, key)` table rather than to `blob_entries`.
+Neither precludes mutable containers; both mean they will not be served
+from this table.
+
+### What `0f` amended
+
+In `PLAN-blob-containers.md`: the status banner; the survey's
+failed-count bullet and its chunk-list bullet; sketch points 1 to 8,
+each now marked confirmed, narrowed or overturned, with points 1, 3, 5,
+7 and 8 substantially rewritten; an answer under every one of the eleven
+open questions, including the two whose *framing* was wrong (`OQ7`'s
+account of an old daemon counting references, and `OQ9`'s assumption
+that only a checksum lookup could find an earlier container) and the one
+whose premise was wrong (`OQ5`'s paging and its "existing visibility
+rules"); the Execution decomposition, where phase 1 now dissolves into
+phase 2 and phases 2 to 5 carry the work the answers hand them; three
+success criteria; and the bug list, with #5181 and #5182 substituted
+wherever the plan previously said "phase 0 records the number".
+
+In `blob-storage-roadmap.md`: phase 2's `Status` and `Prerequisites`;
+its *Chunk Storage* section, which now leads with the decided
+`blob_chunks` table and keeps the `object_references` sketch as the
+argument against itself; the by-hash deduplication note under *How
+Deduplication Works*; the ownership-model paragraph's exposure, now
+#5181; the "Why Store Chunks in object_references?" decision, marked
+superseded; the ownership open question, which the table-shape decision
+deliberately did not answer; and the *Future work* entries, one of which
+is now a pointer to #5181 and one of which is new for #5182.
+
+In `docs/plans/index.md`: the roadmap's row, `Blocked` to `In progress`
+with a description that says what was decided rather than what is
+outstanding, and the containers row's description. Both keep their
+`Phases` arithmetic: the roadmap is hand-counted at 1 of 4 and its phase
+count did not change, and this plan's table is a placeholder, so it
+publishes none.
+
+### What the eleven answers do not settle
+
+For `D31` onwards, in the phase that needs them:
+
+1. **Where the exact-range reuse lookup runs.** `D24` places it inside
+   `D16`'s post-copy transaction and simultaneously requires that a
+   reuse copies nothing and answers with a `created` member. Phase 2
+   settles it; `D26`'s pattern of a cheap admission check plus an
+   authoritative check under the container's lock is the obvious
+   candidate and is not chosen here.
+2. **What removes a namespace's entries when the namespace is
+   deleted.** Sketch point 6 requires it and no decision covers the
+   path. `D10`'s conventions list registers the entries removal under
+   `ObjectType.BLOB` only, so namespace deletion has no hook today.
+3. **The `stage` token string for `D26`'s 403**, and the three config
+   values' final names. The numbers are decided; the published
+   vocabulary is not.
+4. **Whether `NodeBlobOp` gains static fields or extraction gets its
+   own operation type.** `D13` names the choice and leaves it to phase
+   3 deliberately.
+5. **Everything about the chunk list except its key.** `D10` decided
+   `(blob_uuid, offset)` and nothing else: the blob `type`
+   discriminator, chunk sizing, whether `length` is stored or derived,
+   and whether a duplicate-detection pass requires inter-node agreement
+   are all the roadmap's phase 2.
+6. **Whether a blob needs an owner.** The roadmap expected that answer
+   to come with the table shape. It did not have to, because neither
+   table needs one, so the question is now standalone and is recorded
+   in the roadmap rather than here.
+7. **One number another plan has to agree to.** `D18`'s 1 MiB name
+   budget is the floor these replies are compatible with; the bounded
+   gRPC replies plan's phase 5 has to check its own cap against it.

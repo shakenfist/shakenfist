@@ -121,14 +121,19 @@ The migration command is idempotent and can be run multiple times safely.
 
 **Goal**: Enable storage deduplication by converting duplicate blobs to composites that reference shared content.
 
-**Status**: Blocked
+**Status**: Not started
 
 **Merged**: —
 
-**Prerequisites**: Phase 1 (the `blob_hashes` table and its `(algorithm, hash_value)` index), and
-the decision named in the warning box at the end of this section, which belongs to
-[blobs as containers](PLAN-blob-containers.md) open question 1. That plan's phase 0 decisions pass
-has not run, so this phase cannot be planned. It is `Blocked` on that pass, not merely unstarted.
+**Prerequisites**: Phase 1 (the `blob_hashes` table and its `(algorithm, hash_value)` index). The
+parts-table shape this phase was blocked on has been decided: it belonged to
+[blobs as containers](PLAN-blob-containers.md) open question 1, that plan's phase 0 decisions pass
+ran on 2026-12-03, and the answer is written into *Chunk Storage* below. Chunks get their own
+`blob_chunks` table rather than `object_references` rows, so this phase can now be planned. Two
+things it should settle before it is: the ownership question under *Open Questions*, which the
+decisions pass deliberately did not answer, and whether it still wants
+[#5181](https://github.com/shakenfist/shakenfist/issues/5181) fixed first — the containers plan
+treats that fix as a hard prerequisite of its own table for the same reason this phase should.
 
 **What it enables**:
 - Storage savings when identical content is uploaded multiple times
@@ -184,12 +189,17 @@ The intent is to separate user identity and permissions (on composite blobs) fro
 (`blob.py:454-465`) is computed live from `object_references` and excludes only `BLOB_LOCATION`, so
 a new reference type counts towards it without further change, and a blob's transition to
 `STATE_DELETED` calls `_remove_references_held()` (`blob.py:703-712`), which drops every reference
-it held. One exposure remains: `count_references_to` returns 0 on a database error
+it held. Note that a `blob_chunks` table is not a reference type, so this phase has to add a chunk
+term to the count itself — in `_direct_count_references_to` (`mariadb.py:9768`) and nowhere else,
+which is the containers plan's own rule and the whole of its rolling-upgrade answer.
+
+One exposure remains: `count_references_to` returns 0 on a database error
 (`mariadb.py:10914`), and a content blob referenced only by chunks has no artifact refreshing its
 `last_used`, so a single failed count followed by the 300 second grace period would delete it. The
 two reapers are `daemons/cluster/main.py:451-466` and
-`daemons/cluster/scheduled_tasks.py:647-662`. [Blobs as containers](PLAN-blob-containers.md) raises
-the same hazard as its sketch point 7; it is unfixed, and it applies to both plans.
+`daemons/cluster/scheduled_tasks.py:647-662`. That is now filed as
+[#5181](https://github.com/shakenfist/shakenfist/issues/5181), which found four sites rather than
+two, and it is fixed outside both plans precisely so that neither has to land before it is safe.
 
 #### How Deduplication Works
 
@@ -210,23 +220,102 @@ before it will collapse two blobs into one. The lookup is also single-row: `find
 verification_status='valid' LIMIT 1`, with one caller, the `/blob_checksums/<algorithm>/<hash>`
 endpoint (`external_api/blob.py:437`). Finding *all* blobs sharing a hash is a new query.
 
+That new query is also what the containers plan's server-side extraction would have needed, and it
+is why that plan declined by-hash reuse rather than deferring it: extraction reuses a member blob
+only when the request matches an existing `(container, offset, length)` exactly, which needs no
+hash at all, and it will not grow a by-hash path. So this phase should design lazy deduplication
+without assuming an extraction path has pre-empted any of it. If this phase lands a working "every
+blob with this hash" query with an agreement rule, extraction becomes a caller of that machinery
+rather than a second implementation of it.
+
 #### Chunk Storage
 
-Chunk references stored in `object_references` table:
+**Decided on 2026-12-03, jointly with [blobs as containers](PLAN-blob-containers.md), whose open
+question 1 this was. Chunks get a table of their own, `blob_chunks`, and not `object_references`
+rows — and not a shared "blob parts" table with the containers plan's named entries either. Two
+tables, which share an arithmetic and nothing else.**
 
 ```sql
--- RelationshipType.CHUNK added to enum
-source_type=BLOB, source_uuid=composite_blob,
-relationship=CHUNK, relationship_value="0",
-target_type=BLOB, target_uuid=content_blob
+CREATE TABLE blob_chunks (
+    blob_uuid CHAR(32) NOT NULL,       -- the composite
+    `offset` BIGINT NOT NULL,          -- where this chunk starts in the composite
+    length BIGINT NOT NULL,
+    chunk_blob_uuid CHAR(32) NOT NULL, -- the content blob holding the bytes
+    PRIMARY KEY (blob_uuid, `offset`),
+    INDEX (chunk_blob_uuid)            -- the reverse lookup
+);
+-- The index names are generated idx_{table}_{columns}, as the phase 1 note
+-- above records, so do not write one into a comment.
 ```
 
-This provides:
-- "What chunks make up blob X?" → `get_references_from(BLOB, X, relationship=CHUNK)`
-- "What blobs use chunk C?" → `get_references_to(BLOB, C, relationship=CHUNK)`
-- Ref counting works naturally - chunk can't be deleted while referenced
+The key costs 128 + 8 = 136 bytes of InnoDB's 3,072 (`MAX_INDEX_KEY_BYTES`,
+`schema/sqlalchemy.py:328`), confirmed by running the schema builder's own `_check_table_limits()`
+over a throwaway model rather than by arithmetic alone. The reasons that bear on *this* phase
+rather than on the containers plan:
 
-!!! warning "This shape cannot record a repeated chunk"
+- **A repeated chunk records correctly.** Each position is its own row, so a composite holding the
+  same content blob at two offsets — which disk images do constantly, in runs of zeros — stores
+  both. That is the failure the warning box below describes, and it is the whole reason this
+  decision was needed.
+- **Keyed on the byte offset, deliberately, not on an abstract position.** The offset *is* the
+  position and it is monotonic, so a read at byte N is one backwards index seek
+  (`WHERE blob_uuid=? AND offset <= N ORDER BY offset DESC LIMIT 1`) rather than a prefix sum over
+  the whole list. This also kills the two smaller complaints in the warning box outright: the list
+  needs no sorting by the caller because the key orders it, and the `"10"` sorts before `"2"`
+  problem cannot arise because the column is a `BIGINT`.
+- **The tiling invariant becomes checkable in SQL.** "The rows of X cover X exactly, once" is
+  expressible against offsets and lengths; it is not expressible against an abstract position
+  without a prefix sum, and it would be meaningless against the containers plan's sparse, named
+  entries — which is one of the arguments against sharing a table with them.
+- **No new `RelationshipType` member is needed**, which removes a rolling-upgrade hazard rather
+  than managing one. The three sites that read a relationship back with
+  `RelationshipType(row.relationship)` catch only `OperationalError` (`mariadb.py:9690`, `:9746`,
+  `:9933`), and the servicer answers `[]` or INTERNAL for a type it does not know
+  (`daemons/database/main.py:1749-1753`, `:1803-1812`); an old daemon never sees a `blob_chunks`
+  row at all, because it does not know the table exists. The cost of that, stated plainly, is the
+  other direction: a table only new code declares is absent from an old gateway's
+  `EXPECTED_SCHEMA_VERSIONS`, so an old gateway starts happily against a forward-migrated
+  database. The hazard that remains is a count served by a gateway that does not know about
+  chunks, which is why the chunk term belongs in `_direct_count_references_to` and nowhere else.
+- **It can be a plain builder-made Pydantic model**, because it has no text column and therefore
+  no collation question, so `_check_table_limits()` keeps running over it in the unit suite. The
+  containers plan's `blob_entries` has to be hand-built for its collation and loses that guard; a
+  shared table would have dragged this one into hand-building for a collation it does not need.
+- **This phase creates it at version 1.** A shared table would have meant a hand-written
+  `ALTER TABLE ... ADD COLUMN` migration against every populated production cluster, bought for
+  nothing, because the two plans land at different times.
+- **The shape already exists in this tree.** `artifact_indexes` is an `(artifact_uuid,
+  index_number)` compound key over a uuid and an integer with a reverse index on `blob_uuid`
+  (`mariadb.py:4178-4186`); `blob_chunks` is that table with byte offsets instead of version
+  numbers. Its three-layer accessors are the pattern to copy — with one caveat this phase must
+  honour: the public `get_references_from` collapses a failed read to `[]`
+  (`mariadb.py:10911`), and a chunk-list reader must not, because an empty chunk list is a
+  different blob.
+
+Still this phase's to decide, and not decided here: the blob `type` discriminator, chunk sizing,
+whether `length` is stored or derived, and whether a duplicate-detection pass requires agreement
+between nodes before it collapses two blobs.
+
+What the table gives the queries this section originally wanted:
+
+- "What chunks make up blob X?" → the rows of `blob_chunks` for X, in key order, no sort needed
+- "What blobs use chunk C?" → the reverse index on `chunk_blob_uuid`
+- Ref counting still works, but not for free: the chunk term is added to
+  `_direct_count_references_to`, in that one function, so that every reader of an upgraded gateway
+  counts chunks whatever version the reader is
+
+!!! warning "Why not `object_references`: that shape cannot record a repeated chunk"
+
+    This is the design that was planned until 2026-12-03, kept because it is the argument for the
+    table above. Chunk references were to be `object_references` rows with the position as
+    `relationship_value`:
+
+    ```sql
+    -- RelationshipType.CHUNK added to enum
+    source_type=BLOB, source_uuid=composite_blob,
+    relationship=CHUNK, relationship_value="0",
+    target_type=BLOB, target_uuid=content_blob
+    ```
 
     `object_references` is keyed on `(source_object_type, source_uuid, relationship,
     target_object_type, target_uuid)`, and `relationship_value` is not part of that key
@@ -237,24 +326,27 @@ This provides:
     the second is dropped silently, with no error for a caller to notice. So a composite that
     holds the same chunk at two positions, which disk images do constantly, can record only one of
     them. [Blobs as containers](PLAN-blob-containers.md) found the same limitation for named
-    entries, and its open question 1 asks whether the two should share one positional parts table.
-    Settle that before this phase is planned.
+    entries, and its open question 1 asked whether the two should share one positional parts
+    table. They should not, and the section above is the answer.
 
-    Two smaller consequences of the same shape, found by the survey below. A reference row carries
-    no ordering, so a chunk list read through `get_references_from` must be sorted by the caller,
-    and `relationship_value` is a string (`String(64)` column, capped at 255 characters by
-    `RELATIONSHIP_VALUE_MAX_LENGTH`, `schema/object_reference.py:29`), so `"10"` sorts before
-    `"2"` unless positions are zero-padded or the column is given a type. And
-    `object_references` has nowhere to put an offset and a length, which a byte-range member
-    needs — the gap that led the containers plan to propose a table of its own.
+    Two smaller consequences of the same shape, found by the survey below, and both removed by
+    that answer. A reference row carries no ordering, so a chunk list read through
+    `get_references_from` must be sorted by the caller, and `relationship_value` is a string
+    (`String(64)` column, capped at 255 characters by `RELATIONSHIP_VALUE_MAX_LENGTH`,
+    `schema/object_reference.py:29`), so `"10"` sorts before `"2"` unless positions are
+    zero-padded or the column is given a type. And `object_references` has nowhere to put an
+    offset and a length, which a byte-range member needs — the gap that led the containers plan to
+    propose a table of its own.
 
 #### What the survey found
 
 This section was written in January 2026 and surveyed against `develop` at `1e4deca8aa` on
-2026-12-02, when an attempt was made to plan the phase. The attempt stopped: the warning box's
-instruction is unmet, and the decision it defers to belongs to another plan. The false claims the
-survey found have been corrected in place above, so this is a record of what changed and what was
-checked, not a list of outstanding edits.
+2026-12-02, when an attempt was made to plan the phase. The attempt stopped, because the warning
+box's instruction was unmet and the decision it deferred to belonged to another plan. That
+decision has since been taken — see *Chunk Storage* above, decided 2026-12-03 — so the survey
+below is the state of the tree a planning run starts from rather than a reason it cannot start.
+The false claims the survey found have been corrected in place above, so this is a record of what
+changed and what was checked, not a list of outstanding edits.
 
 Still true: no part of this phase has shipped anywhere. Blobs have no `type` field or any other
 discriminator (`Blob` is at `current_version = 11`, `blob.py:97`, with states
@@ -276,11 +368,21 @@ migration, because the column is a plain `String(64)` written as a string
 `protos/shakenfist_enums.proto` beside `RELATIONSHIP_TYPE_INSTANCE_LOCATION = 8` (`:81`), a
 `tox -e genprotos` run, and an extension to the hard-coded expected list in
 `tests/schema/test_object_reference.py:36`. Adding a blob `type` field does need a schema version
-bump and a migration. There is a rolling-upgrade hazard either way: reads do
-`RelationshipType(row.relationship)` and catch only `OperationalError` (`mariadb.py:9684`,
-`:9738`), so an old node meeting a new member raises `ValueError`. The containers plan raises the
-same concern as its open question 7, with a worse case attached — an old reaper deleting a member
-kept alive only by a new reference type.
+bump and a migration. The `RelationshipType` route carries a rolling-upgrade hazard that the
+`blob_chunks` table of *Chunk Storage* avoids: reads do `RelationshipType(row.relationship)` and
+catch only `OperationalError` (`mariadb.py:9690`, `:9746`, `:9933`), so an old node meeting a new
+member raises `ValueError`. Those two line numbers were wrong when this paragraph was written —
+they named a `sa.select` and an `if` — and are corrected here, with the third site added.
+
+The containers plan raised the same concern as its open question 7 and attached a worse case, an
+old reaper deleting a member kept alive only by a new reference type. Its phase 0 found that
+worse case cannot happen as described: no reaper and no daemon computes a reference count, because
+the `COUNT(*)` executes inside `sf-database`. The hazard that survives is a mixed tier of
+`sf-database` gateways part way through its own `serial: 1` roll, where one gateway commits a row
+the other does not count, and that applies to a chunk exactly as it does to an entry. A blob
+`type` discriminator adds a second shape of the same problem, because no code reads a blob's bytes
+through a discriminator today, there being none to read. Both are this phase's to work through
+when it is planned, in the three directions the containers plan's phase 0 uses.
 
 Documentation that would need to change if composites landed:
 `docs/developer_guide/subsystem_internals.md:1089-1130` (the `object_references` section),
@@ -393,6 +495,15 @@ We considered three options for chunk list storage:
 
 This avoids creating another "two storage locations" problem and leverages infrastructure already built for PLAN-reference-counts.md.
 
+**Superseded on 2026-12-03.** A fourth option was not considered here and is the one taken: a
+`blob_chunks` table of its own, decided jointly with
+[blobs as containers](PLAN-blob-containers.md) and recorded under *Chunk Storage*. This decision
+does not survive because `object_references` cannot record a repeated chunk at all — its primary
+key excludes `relationship_value`, so a second position is dropped silently — which the "Cons"
+column above did not know. The "two storage locations" objection does not reach a purpose-built
+table in the same database, read through the same three-layer accessors and registered in the same
+hard-delete batch.
+
 ### Why VARCHAR Instead of ENUM for Status?
 
 The `verification_status` column uses `VARCHAR(16)` instead of `ENUM('valid', 'invalid', 'pending')` because ENUMs are painful to modify in MySQL. Using VARCHAR allows adding states like `'quarantined'` or `'verifying'` without schema migration.
@@ -421,8 +532,17 @@ For content-defined chunking, what's the optimal target chunk size?
 Phase 2's ownership model gives blobs their first owner. The alternative is that it does not need
 to: blobs are already shared between namespaces today, through artifacts that reference the same
 blob, and the thing a user holds is the artifact. A deduplication design that leaves blobs
-ownerless would be a smaller change and would not touch the authentication model. Whichever way it
-goes, the answer belongs with the table-shape decision, since both are about what a blob is.
+ownerless would be a smaller change and would not touch the authentication model.
+
+This was recorded as belonging with the table-shape decision, since both are about what a blob is.
+The table-shape decision has now been taken and did **not** answer it, which is a result rather
+than an omission: `blob_chunks` is namespace-free because chunks are machine-made, and the
+containers plan's `blob_entries` keys the namespace that *asked* for an entry rather than one that
+owns a blob. So neither table needs a blob owner, and the question is now standalone and entirely
+this phase's. Two things it inherits. The containers plan rejected charging extracted bytes to a
+namespace quota partly because there is no owner to charge, so if this phase invents one, that
+rejection is worth revisiting. And a member blob can be shared by entries in several namespaces,
+so an owner would have to say what happens to a blob two namespaces have a claim on.
 
 ---
 
@@ -433,11 +553,20 @@ goes, the answer belongs with the table-shape decision, since both are about wha
   `external_api/blob.py:437`). The index they mean is
   `idx_blob_hashes_algorithm_hash_value`. A comment-only fix, worth doing the next time any of
   those files is touched rather than on its own.
-- **A failed reference count reads as zero.** `count_references_to` returns 0 on a database error
-  (`mariadb.py:10914`), and the reapers delete at `ref_count < 1` after a 300 second grace period
-  on `last_used`. Today every blob that matters is kept warm by an artifact; a content blob
-  referenced only by chunks would not be, so this becomes a data-loss path exactly when this
-  roadmap's phase 2 lands. [Blobs as containers](PLAN-blob-containers.md) records the same hazard
-  as its sketch point 7. It wants fixing before either plan ships member blobs, and it is worth
-  fixing on its own merits regardless.
+- **A failed reference count reads as zero.** Now filed as
+  [#5181](https://github.com/shakenfist/shakenfist/issues/5181), so this entry is a pointer rather
+  than a finding. `count_references_to` returns 0 on a database error (`mariadb.py:10914`), and
+  the reapers delete at `ref_count < 1` after a 300 second grace period on `last_used`. Today
+  every blob that matters is kept warm by an artifact; a content blob referenced only by chunks
+  would not be, so this becomes a data-loss path exactly when this roadmap's phase 2 lands. The
+  issue carries four sites rather than the two recorded here: two inside the `CountReferencesTo`
+  servicer flatten the same failure over an OK gRPC status, so a caller cannot tell them from a
+  genuine zero, and that is the path every node without direct MariaDB access uses. It is fixed
+  outside both plans, on its own merits, and phase 2 should treat it as a prerequisite.
+- **The reapers delete a blob with an operation pending against it.** Filed as
+  [#5182](https://github.com/shakenfist/shakenfist/issues/5182), found by the same decisions pass.
+  Neither reaper consults a blob's cluster operations, so any work that creates a blob and takes
+  longer than the 300 second grace period to attach a reference can have it deleted mid-write.
+  `http_fetch()` is protected by a hand-written `last_used` heartbeat; nothing else is. It matters
+  to this phase for the same reason as #5181: a chunk-producing pass is exactly such work.
 
