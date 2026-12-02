@@ -280,7 +280,7 @@ sf_client = apiclient.Client(async_strategy=apiclient.ASYNC_CONTINUE)
 # reference's instance upload example shows how a local file becomes
 # one.
 put = sf_client.instance_put_blob(
-    instance_ref, blob_uuid, '/tmp/collect.sh', 0o755, await_seconds=0)
+    instance_ref, blob_uuid, '/tmp/collect.sh', '755', await_seconds=0)
 
 run = sf_client.instance_execute(
     instance_ref, '/tmp/collect.sh > /tmp/report.txt',

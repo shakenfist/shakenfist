@@ -42,7 +42,8 @@ EXPECTED_CAPABILITIES = {
         'cluster-capacity', 'cluster-resources-excluded', 'cluster-claims'],
     'agent-operations': [
         'agentoperations-crud', 'instance-agentoperations',
-        'instance-agentoperations-all', 'agentoperations-put-with-mode'],
+        'instance-agentoperations-all', 'agentoperations-put-with-mode',
+        'agentoperations-octal-mode'],
     'artifacts': [
         'artifact-metadata', 'artifact-upload-types',
         'artifact-clusteroperations'],

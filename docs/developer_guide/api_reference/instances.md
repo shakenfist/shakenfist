@@ -805,6 +805,27 @@ following operations via the agent:
     * [POST ​/instances​/{instance_ref}​/agent​/execute](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_execute): execute a command within an instance and return results.
     * [POST /instances/{instance_ref}/agent/put](https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_put): copy a blob into an instance at the specified location with the specified permissions.
 
+### The mode an `agent/put` writes
+
+`agent/put`'s `mode` is a string, and it is either octal digits or a
+symbolic mode. `644`, `0644` and `0o644` all ask for `0o644`, exactly as
+`chmod 644` does; `ugo+r`, `u=rw,go=r` and `+x` are evaluated the way
+`chmod` evaluates them. One to four octal digits are accepted, because a
+mode is twelve bits and there is nothing above `0o7777` to ask for.
+
+Anything else is refused with a 406 rather than interpreted, including
+`str(os.stat(path).st_mode)` -- which carries the file type bits as well
+as the permissions, and whose decimal digits are usually not octal ones
+at all -- and any digit string containing an `8` or a `9`.
+
+A server which reads a digit string as octal advertises the
+`agentoperations-octal-mode` capability. Before it, both the API and the
+hypervisor read one as **base ten**, so `644` asked for `0o1204`: the
+sticky bit and permissions nobody named, and no refusal to say so. A
+client which has to work against both reads the capability and sends the
+decimal spelling of the mode it wants when the token is absent, or sends
+a symbolic mode, which means the same thing to every version.
+
 ### Bounding how long an agent operation may take
 
 All three creating calls accept an optional `deadline_seconds`, and
@@ -939,6 +960,7 @@ is meaningful.
 
     ```python
     import os
+    import stat
     from shakenfist_client import apiclient
     from shakenfist_client import util
 
@@ -960,9 +982,13 @@ is meaningful.
             'upload-to-instnace', blob['uuid'], source_url=None)
     print('Created artifact %s' % artifact['uuid'])
 
+    # The mode is octal digits or a symbolic mode, so a mode read off a
+    # local file is spelled the way chmod spells it: 644, not the 420
+    # which is the same number in base ten, and not the whole st_mode.
     st = os.stat('README.md')
     sf_client.instance_put_blob(
-            '...instance_ref...', artifact['blob_uuid'], '/tmp/README.md', st.st_mode)
+            '...instance_ref...', artifact['blob_uuid'], '/tmp/README.md',
+            oct(stat.S_IMODE(st.st_mode))[2:])
     ```
 
     Which would return something along the lines of:
