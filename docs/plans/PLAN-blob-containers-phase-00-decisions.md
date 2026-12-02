@@ -20,7 +20,10 @@ warning box. **That phase is recorded as `Blocked` on this phase**, so
 this is not a plan that only serves its own master plan.
 
 **Numbering.** In this file a bare `D`*n* is a decision of this phase
-plan, about how the phase runs. A question of the master plan is written
+plan. `D1` to `D9` are decisions about how the phase runs, and the
+answers the phase produces continue the same sequence from `D10`, so
+that later phases of either plan can cite any of them as "phase 0's
+`D`*n*". A question of the master plan is written
 "`OQ1`" through "`OQ11`", numbered as that plan numbers them. A sketch
 leaning of the master plan is written "sketch point 3". A decision of the
 blob storage roadmap is written "the roadmap's" and named.
@@ -261,16 +264,20 @@ claim, the mission, the non-goals and the success criteria all stand.
      companion columns at all, and 673 with a `CHAR(32)` container and a
      `VARCHAR(63)` namespace, which itself needs a hand-built table
      because the builder floors a `str` at `VARCHAR(255)`;
-  2. hand-build the table, which is the only route to a key costed
-     in bytes rather than characters: `sa.LargeBinary(1024)` renders as
-     `VARBINARY(1024)` and costs 1,024 bytes rather than 4,096, which
-     gives byte-exact, case-sensitive, no-PAD comparison matching S3's
-     "1,024 bytes of UTF-8" and a key of 1,404 bytes beside a
-     `CHAR(32)` container and a `VARCHAR(63)` namespace. Nothing in the
-     tree uses `VARBINARY` today, and the builder maps a `bytes` field
-     to an unbounded `sa.LargeBinary()` (`schema/sqlalchemy.py:292`),
-     which is a `BLOB` and is listed as an off-page type (`:344`), so
-     this is new ground rather than a precedent to follow. What
+  2. hand-build the table **and extend the builder**, which is what a
+     name costed in bytes rather than characters actually takes, there
+     being no route to a `VARBINARY` today. `sa.LargeBinary(1024)`
+     compiles to `BLOB(1024)` rather than `VARBINARY(1024)`, and
+     `_column_bytes()` returns `(None, 12)` for any `sa.LargeBinary`
+     because `OFF_PAGE_COLUMN_TYPES` is matched before the length is
+     read (`schema/sqlalchemy.py:344`, `:515`), so
+     `_check_table_limits()` refuses it in *any* index.
+     `mysql.VARBINARY` does render `VARBINARY(1024)`, but it is a
+     sibling of `sa.LargeBinary` rather than a subclass and is no kind
+     of `sa.String`, so the same function refuses to cost it at all.
+     This shape therefore means a change to the builder, plus a binary
+     name carried through the model, the REST API, the proto and
+     client-python, and a rule for a name that is not valid UTF-8. What
      `federation_replay` is the precedent for is the *other* half of
      the problem: a hand-built table whose text column names its
      collation, `sa.String(128, collation='utf8mb4_nopad_bin')`
@@ -509,6 +516,42 @@ are written on top of it, because it is the reading the master plan's own
 open question 1 leans towards and the one the survey gives the least
 support to.
 
+## Execution notes
+
+- **2026-12-02.** The phase runs on branch
+  `blob-containers-phase-00-decisions`, which carries the blob storage
+  roadmap's corrections commit (`e2c7eb0dab`) as its own first commit
+  rather than leaving it on a branch of its own. The *Risks* entry above
+  expected two branches landing in a stated order; folding them turned
+  out to be necessary rather than merely tidy, because the roadmap's
+  `Status: Blocked` line that step `0f` and the Definition of done's
+  item 2 exist to clear was only ever on that branch. Branch
+  `blob-storage-survey-2026-12-02` and its worktree are retired.
+- **Five citations in this plan were wrong when it was written**, and
+  were corrected in the same commit that added it: `_check_table_limits`
+  is at `schema/sqlalchemy.py:533-582` and not `:323-420` (cited twice),
+  the per-blob sweep is `daemons/cluster/scheduled_tasks.py:599-600`,
+  and `_validated_constraints` is in `external_api/base.py`, there being
+  three files named `base.py` in the tree.
+- **`D4`'s shape 2 was wrong on both halves and is corrected above.**
+  Step `0a`'s probe is what established it: `sa.LargeBinary(1024)`
+  compiles to `BLOB(1024)` and is refused in any index, and
+  `mysql.VARBINARY` cannot be costed by the builder at all. No decision
+  changes, because shape 2 was already the shape not taken — but that
+  paragraph has now been wrong twice, which is the argument for `D4`
+  requiring a probe rather than arithmetic better than anything the
+  paragraph itself says.
+- **`D4` asked for one collation decision and `0a` made two**, one per
+  column, on the grounds that `name` is data while `namespace` is a
+  reference to another table's key under the database default collation.
+  Recorded as `D12`.
+- **`D3` requires the `OQ1` answer in three places and `0a` wrote one.**
+  The master plan's sketch point 1 and the roadmap's phase 2 section are
+  left to `0f`, which owns both edits, so they are written once the
+  shape is agreed rather than written twice.
+- **Steps `0b` to `0f` have not started.** The back brief's gate is
+  open: `0a`'s answer is with Michael.
+
 ## Results
 
 Every citation in this section was re-checked against this worktree on
@@ -673,10 +716,11 @@ key.
 
 What the other two shapes cost:
 
-- **Shape 2, a byte-costed `VARBINARY` name.** `D4` describes this as
-  "`sa.LargeBinary(1024)` renders as `VARBINARY(1024)` and costs 1,024
-  bytes rather than 4,096", giving a 1,404-byte key. **Both halves of
-  that are wrong, and the probe shows it.** `sa.LargeBinary(1024)`
+- **Shape 2, a byte-costed `VARBINARY` name.** `D4` as first written
+  described this as "`sa.LargeBinary(1024)` renders as `VARBINARY(1024)`
+  and costs 1,024 bytes rather than 4,096", giving a 1,404-byte key.
+  **Both halves of that were wrong, the probe is what showed it, and
+  `D4` above now says so.** `sa.LargeBinary(1024)`
   compiles to `BLOB(1024)` under the MariaDB dialect, not
   `VARBINARY(1024)`; and `_column_bytes()` returns `(None, 12)` for any
   `sa.LargeBinary`, because it is matched by `OFF_PAGE_COLUMN_TYPES`
