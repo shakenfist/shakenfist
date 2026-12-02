@@ -5,6 +5,7 @@ import functools
 import json
 import os
 import socket
+import stat
 import threading
 import time
 from uuid import UUID
@@ -1180,9 +1181,133 @@ class SideChannelExecutorJob(SideChannelJob):
             self._blob_partial_file.write(d)
             self.log.debug(f'... wrote {len(d)} bytes to partial blob')
         else:
+            # The agent fstat()s the file it opened and sends that stat
+            # before the first chunk, so for a regular file a complete
+            # transfer delivers exactly stat_result['size'] bytes --
+            # see the S_ISREG gate below for why that qualification
+            # matters. Nothing downstream can tell whether it did: the
+            # terminating chunk is empty whether the agent sent the
+            # whole file, part of it, or none of it. Without this
+            # comparison a short transfer
+            # registers a blob whose own recorded stat_result claims
+            # the size the file had, and a transfer which delivered
+            # nothing at all answers with a stat_result and no
+            # content_blob -- a success for a file we never fetched,
+            # which is how issue #2240 presented.
+            #
+            # The count compared is the one we wrote to the partial
+            # file rather than the offset the agent claims, because the
+            # bytes on disk are what a blob would be registered over.
+            # Raising leaves the partial file open and unregistered:
+            # the GetException arm fails the operation and
+            # _abort_commands_if_terminal() reaches
+            # _abandon_get_file_transfer(), which closes and unlinks
+            # it. A caller then sees a failed operation it can retry,
+            # rather than content we already know is not the file it
+            # asked for.
+            transferred = self._blob_partial_file.tell()
+            expected = (self._stat_result or {}).get('size')
+            mode = (self._stat_result or {}).get('mode')
+
+            # Both guards test the type as well as the value. A size
+            # or mode which is not a number is a stat this code cannot
+            # interpret just as surely as a missing one, and the
+            # difference matters because of where the failure would
+            # land: a non-empty string mode passes a bare `not mode`
+            # and then raises TypeError inside stat.S_ISREG(), which
+            # is not the GetException the arms below are built to turn
+            # into a failed-but-cleaned-up operation. The protobuf
+            # path cannot deliver either today, which is why this is
+            # two words in an existing condition rather than a new
+            # one.
+            if not isinstance(expected, int):
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'stat_size': expected,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer carried no usable stat size')
+                raise GetException(
+                    f'agent sent no usable stat size for '
+                    f'{self._agent_path_for_get}, so the transfer cannot '
+                    f'be verified')
+
+            if not isinstance(mode, int) or not mode:
+                # A real st_mode always carries file type bits, so a
+                # zero or absent mode is a stat we cannot interpret
+                # rather than one describing a file of no type. Refuse
+                # it rather than skipping the comparison below, which
+                # would quietly restore the behaviour this check
+                # exists to remove.
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'expected': expected,
+                    'mode': mode,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer carried no usable file mode')
+                raise GetException(
+                    f'agent sent no usable file mode for '
+                    f'{self._agent_path_for_get}, so the transfer cannot '
+                    f'be verified')
+
+            # st_size only predicts how many bytes a read produces for
+            # a regular file. A FIFO, a character device and anything
+            # under /proc or /sys stat at zero while delivering
+            # content, so comparing would turn `agent/get
+            # /proc/meminfo` -- which worked, and which neither the API
+            # nor the operator guide restricts -- into a terminal
+            # error. For those the transfer is registered as it was
+            # before this check existed, and the two log lines below
+            # say which property went unchecked rather than leaving a
+            # reader to infer that nothing did.
+            if not stat.S_ISREG(mode) and transferred == 0:
+                # The one shape of issue #2240 which survives this
+                # check: a non-regular path which delivered nothing.
+                # There is no stat'd size to compare against, so this
+                # cannot be refused the way a short regular-file
+                # transfer is -- a FIFO with no writer and an empty
+                # /proc entry are both legitimate -- but it is not the
+                # same thing as a length which merely went unverified,
+                # and the journal should not read as though it were.
+                # The operation still completes, with a stat and no
+                # content_blob, which the operator guide now says so
+                # that a caller knows to check for content_blob.
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'stat_size': expected,
+                    'mode': mode,
+                    'path': self._agent_path_for_get
+                }).warning('Agent file transfer of a non-regular file '
+                           'delivered nothing, and its stat cannot say '
+                           'whether that is correct')
+
+            elif not stat.S_ISREG(mode):
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'stat_size': expected,
+                    'mode': mode,
+                    'path': self._agent_path_for_get
+                }).info('Agent file transfer is not a regular file, so its '
+                        'delivered size cannot be checked against its stat')
+
+            elif transferred != expected:
+                self.log.with_fields({
+                    'transferred': transferred,
+                    'expected': expected,
+                    'path': self._agent_path_for_get
+                }).error('Agent file transfer is incomplete')
+                raise GetException(
+                    f'agent delivered {transferred} of {expected} bytes '
+                    f'for {self._agent_path_for_get}')
+
             self._blob_partial_file.close()
 
-            if chunk.offset == 0:
+            if transferred == 0:
+                # Nothing to register, and the transfer code refuses an
+                # empty blob anyway. For a regular file this is an
+                # empty file both ends agree about, because the
+                # comparison above has already passed. For a
+                # non-regular path it is the unverifiable case the
+                # warning above names.
                 os.unlink(blob.Blob.filepath(self._blob_uuid) + '.partial')
                 result = {
                     'stat_result': self._stat_result
@@ -1196,7 +1321,7 @@ class SideChannelExecutorJob(SideChannelJob):
                     EVENT_TYPE_STATUS, ao, 'fetched content from instance',
                     extra={
                         'remote_stat_result': self._stat_result,
-                        'transferred': chunk.offset,
+                        'transferred': transferred,
                         'content_blob': b.uuid,
                         'instance_uuid': self.instance.uuid
                     })
@@ -1214,7 +1339,7 @@ class SideChannelExecutorJob(SideChannelJob):
             # INFO so the successful completion of this known-flaky path is
             # visible in the journal at the default log level (issue #3516).
             self.log.with_fields({
-                'transferred': chunk.offset,
+                'transferred': transferred,
                 'content_blob': result.get('content_blob')
             }).info('Completed file transfer from agent')
 

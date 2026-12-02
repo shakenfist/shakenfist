@@ -16,7 +16,10 @@ either ran the operation concurrently or resolved its row and stranded
 it until the reaper's orphan pass 30 minutes later.
 """
 
+import json
 from unittest import mock
+
+import grpc
 
 from shakenfist.daemons.database import main as daemons_database_main
 from shakenfist.protos import database_pb2
@@ -60,6 +63,71 @@ class DequeueWorkerAttributionTestCase(base.ShakenFistTestCase):
 
         mock_dequeue.assert_called_once_with(
             ['any-clusteroperation-user_facing'], 'sf-database-1', 1)
+
+
+class ListUnclaimedWorkQueueRowsTestCase(base.ShakenFistTestCase):
+    """The reply which says a queue is not being drained (#3493)."""
+
+    def setUp(self):
+        super().setUp()
+        self.servicer = daemons_database_main.DatabaseService(
+            mock.MagicMock())
+
+    @mock.patch('shakenfist.mariadb._direct_work_queue_list_unclaimed')
+    def test_the_page_and_the_more_flag_are_answered(self, mock_list):
+        mock_list.return_value = ([
+            {'id': 42, 'queue_name': 'a-queue', 'scheduled_at': 1000.0,
+             'age_seconds': 900.0,
+             'payload': {'operation_type': 'artifact_op'}},
+        ], True)
+
+        reply = self.servicer.ListUnclaimedWorkQueueRows(
+            database_pb2.ListUnclaimedWorkQueueRowsRequest(
+                threshold_seconds=300.0, limit=20),
+            mock.MagicMock())
+
+        mock_list.assert_called_once_with(300.0, 20)
+        self.assertTrue(reply.more_available)
+        self.assertEqual(1, len(reply.rows))
+        row = reply.rows[0]
+        self.assertEqual(42, row.id)
+        self.assertEqual(900.0, row.age_seconds)
+        self.assertEqual({'operation_type': 'artifact_op'},
+                         json.loads(row.payload_json))
+
+    @mock.patch('shakenfist.mariadb._direct_work_queue_list_unclaimed')
+    def test_a_transient_failure_sets_unavailable(self, mock_list):
+        # The reply's only payload is a repeated field and a flag, so an
+        # empty page answered for a failed read is indistinguishable
+        # from a drained queue -- and the caller publishes the oldest
+        # age as the gauge operators alert on.
+        mock_list.return_value = None
+        context = mock.MagicMock()
+
+        reply = self.servicer.ListUnclaimedWorkQueueRows(
+            database_pb2.ListUnclaimedWorkQueueRowsRequest(
+                threshold_seconds=300.0, limit=20),
+            context)
+
+        self.assertEqual([], list(reply.rows))
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.UNAVAILABLE)
+
+    @mock.patch('shakenfist.mariadb._direct_work_queue_list_unclaimed')
+    def test_an_unexpected_exception_sets_internal(self, mock_list):
+        # INTERNAL rather than UNAVAILABLE: a handler which raised is a
+        # bug, and retrying it only spends the caller's budget.
+        mock_list.side_effect = Exception('boom')
+        context = mock.MagicMock()
+
+        reply = self.servicer.ListUnclaimedWorkQueueRows(
+            database_pb2.ListUnclaimedWorkQueueRowsRequest(
+                threshold_seconds=300.0, limit=20),
+            context)
+
+        self.assertEqual([], list(reply.rows))
+        self.assertFalse(reply.more_available)
+        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
 
 
 class RestartQueueScopeTestCase(base.ShakenFistTestCase):

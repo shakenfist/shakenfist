@@ -1534,6 +1534,17 @@ class ExecutionDurationExtraTestCase(base.ShakenFistTestCase):
         self.assertEqual(3, extra['defer_count'])
         self.assertEqual('a-queue', extra['queue_name'])
 
+    def test_event_references_name_the_op_and_its_targets(self):
+        # An event about an operation has to be readable once the
+        # operation has been swept, and the object an operator looks at
+        # is the target.
+        op = self._make_op()
+
+        references = op.event_references()
+
+        self.assertIn((str(op.object_type), str(op.uuid)), references)
+        self.assertIn(('network', str(op.network_uuid)), references)
+
     def test_the_wait_splits_into_queue_sit_and_dispatch_time(self):
         """``wait_seconds`` conflated two different things: time the row
         sat in the database queue unclaimed, and time this daemon held

@@ -27,6 +27,7 @@ which cannot be subdivided any further are all covered here.
 """
 
 import contextlib
+import csv
 import importlib.util
 import io
 import json
@@ -93,8 +94,22 @@ def defer_line(timestamp, uuid=OP_UUID, operation_type='node_inst_netdesc_op',
 def execution_line(timestamp, uuid=OP_UUID,
                    operation_type='node_inst_netdesc_op', wait=1.0,
                    seconds=0.5, defer_count=0, queue_name=QUEUE,
-                   program='sf-queues'):
-    """Build an 'execution duration' echo the way eventlog.py ships one."""
+                   program='sf-queues', dequeued_at=None, deliveries=None):
+    """Build an 'execution duration' echo the way eventlog.py ships one.
+
+    ``dequeued_at`` and ``deliveries`` are omitted entirely when None,
+    which is how an sf-database too old to stamp the claim reads.
+    """
+    extra = {
+        'seconds': seconds,
+        'wait_seconds': wait,
+        'defer_count': defer_count,
+        'queue_name': queue_name,
+    }
+    if dequeued_at is not None:
+        extra['dequeued_at'] = dequeued_at
+    if deliveries is not None:
+        extra['deliveries'] = deliveries
     record = {
         'logger_name': 'shakenfist.eventlog',
         'ts': timestamp,
@@ -104,12 +119,7 @@ def execution_line(timestamp, uuid=OP_UUID,
         'message': 'execution duration',
         'event_type': 'usage',
         'duration': None,
-        'extra': {
-            'seconds': seconds,
-            'wait_seconds': wait,
-            'defer_count': defer_count,
-            'queue_name': queue_name,
-        },
+        'extra': extra,
         operation_type: uuid,
         'program': program,
     }
@@ -684,3 +694,64 @@ class TimelineMainTestCase(base.ShakenFistTestCase):
             content = f.read()
         self.assertIn('created_to_first_dequeue', content)
         self.assertIn(OP_UUID, content)
+
+    def test_the_csv_exports_the_queue_sit_split(self):
+        # The CSV is the machine-readable path, and the queue-sit /
+        # in-daemon split is what the stamp exists for -- for the
+        # operations which never deferred, which are most long waits,
+        # it is the only thing in the row which says whether nobody
+        # asked for the queue or a daemon had the item and sat on it.
+        # Exporting those rows with the new columns absent would leave
+        # the export answering a question the terminal output answers.
+        lines = entries(
+            execution_line('2026-08-29T00:00:04.000Z', wait=10.0,
+                           seconds=0.5, dequeued_at=1756425594.0,
+                           deliveries=2))
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory)
+        path = os.path.join(directory, 'timeline.csv')
+        code, _ = self._run(
+            StubLoki(lines),
+            ['--start', '2026-08-29T00:00:00Z',
+             '--end', '2026-08-29T00:30:00Z', '--csv', path])
+        self.assertEqual(0, code)
+
+        with open(path) as f:
+            row = list(csv.DictReader(f))[0]
+
+        for column in ('dequeued_at', 'deliveries', 'queue_sit',
+                       'in_daemon'):
+            self.assertIn(column, row)
+
+        self.assertEqual('2', row['deliveries'])
+        self.assertEqual('1756425594.000', row['dequeued_at'])
+        # created_at is the execution event's timestamp less the wait
+        # and the execution, and the two halves have to add back up to
+        # the whole wait whatever those absolute stamps are.
+        self.assertAlmostEqual(
+            float(row['wait_seconds']),
+            float(row['queue_sit']) + float(row['in_daemon']), places=2)
+
+    def test_the_csv_leaves_the_split_blank_without_a_stamp(self):
+        # An sf-database too old to stamp the claim sends no
+        # dequeued_at, and a blank is what the other optional columns
+        # do. A zero would read as "claimed at the epoch" and make
+        # queue_sit a 57 year sit.
+        lines = entries(
+            execution_line('2026-08-29T00:00:04.000Z', wait=10.0))
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory)
+        path = os.path.join(directory, 'timeline.csv')
+        code, _ = self._run(
+            StubLoki(lines),
+            ['--start', '2026-08-29T00:00:00Z',
+             '--end', '2026-08-29T00:30:00Z', '--csv', path])
+        self.assertEqual(0, code)
+
+        with open(path) as f:
+            row = list(csv.DictReader(f))[0]
+
+        self.assertEqual('', row['dequeued_at'])
+        self.assertEqual('', row['deliveries'])
+        self.assertEqual('', row['queue_sit'])
+        self.assertEqual('', row['in_daemon'])

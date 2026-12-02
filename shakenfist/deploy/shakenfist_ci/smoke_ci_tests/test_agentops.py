@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 import time
 import uuid
 
@@ -311,6 +312,27 @@ class TestAgentOperations(instance_hotplug.InstanceHotplugTestsMixin,
         self.assertTrue(
             'content_blob' in aop['results']['0'],
             f'Agent operation results lacks stat results: {aop}')
+
+        # The hypervisor only compares delivered bytes against the
+        # agent's stat when stat.S_ISREG(mode) is true, so a real agent
+        # which sent permission bits instead of the full st_mode would
+        # make that check inert in production while every unit test
+        # still passed -- they synthesise the mode themselves. Assert
+        # the encoding here, against a real agent, so an agent-side
+        # change fails loudly instead of silently disabling the check
+        # (issue 2240). The guest suite's copy of this test asserts the
+        # same thing.
+        mode = aop['results']['0']['stat_result'].get('mode')
+        self.assertTrue(
+            isinstance(mode, int) and stat.S_ISREG(mode),
+            f'Agent stat mode {mode!r} for a regular file does not carry '
+            f'S_IFREG, so the delivered-size check cannot run: {aop}')
+        self.assertEqual(
+            os.path.getsize('%s/files/fibonacci.py' % test_dir),
+            aop['results']['0']['stat_result'].get('size'),
+            f'Agent stat size is not the length of the file we put, so the '
+            f'delivered-size check has nothing true to compare against: '
+            f'{aop}')
 
         b = self.test_client.get_blob(aop['results']['0']['content_blob'])
         self.assertNotEqual(None, b)

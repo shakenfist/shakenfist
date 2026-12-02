@@ -16,6 +16,7 @@ from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import final_object_states
 from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
 from shakenfist.constants import get_object_class
+from shakenfist.daemons.cluster import main as cluster_main
 from shakenfist.daemons.cluster import scheduled_tasks as st
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import HardDeleteBatchUnavailable
@@ -4316,3 +4317,145 @@ class SweepQueueLogLabelTestCase(base.ShakenFistTestCase):
         self.assertIn('Processed 2 items from per-instance queue', messages)
         for message in messages:
             self.assertNotIn('per-blob', message)
+
+
+class LeaderMetricDemotionTestCase(base.ShakenFistTestCase):
+    """Losing the lock has to stop every leader-only metric.
+
+    Each ``clear_*`` function had a unit test calling it directly, but
+    nothing checked that the demotion path calls it -- so the fifth one
+    could be written, tested and never wired up, and the only symptom
+    would be an alert firing forever on a node which is not the leader.
+    """
+
+    def test_demotion_stops_publishing_every_leader_metric(self):
+        monitor = cluster_main.Monitor.__new__(cluster_main.Monitor)
+
+        with mock.patch.object(cluster_main, 'scheduled_tasks') as mock_st:
+            monitor._stop_publishing_leader_metrics()
+
+        called = sorted(
+            name for name, _args, _kwargs in mock_st.mock_calls
+            if name.startswith('clear_'))
+        self.assertEqual(
+            sorted(cluster_main.Monitor.LEADER_METRIC_RESETS), called)
+
+    def test_no_leader_metric_is_cleared_outside_the_one_seam(self):
+        # LEADER_METRIC_RESETS is only "listed in one place" if nothing
+        # else calls a clear_* directly, and the demotion path did:
+        # _stop_publishing_leader_metrics() already iterates the tuple,
+        # and the line after it called clear_unclaimed_metrics() again.
+        # That one was harmless -- an idempotent set(0) -- but a second
+        # caller is how the tuple silently stops being the list, and
+        # the test next door cannot see it because it only exercises
+        # the seam. So assert the shape instead of the instance: every
+        # scheduled_tasks.clear_* call in this module is inside the
+        # seam.
+        with open(cluster_main.__file__) as f:
+            tree = ast.parse(f.read())
+
+        seam = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) \
+                    and node.name == '_stop_publishing_leader_metrics':
+                seam = node
+        self.assertIsNotNone(
+            seam, 'the leader-metric reset seam has been renamed or '
+                  'removed; this guard needs to follow it')
+
+        inside = {id(n) for n in ast.walk(seam)}
+        stray = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) \
+                    or not func.attr.startswith('clear_'):
+                continue
+            if not isinstance(func.value, ast.Name) \
+                    or func.value.id != 'scheduled_tasks':
+                continue
+            if id(node) not in inside:
+                stray.append(f'{func.attr}() at line {node.lineno}')
+
+        self.assertEqual(
+            [], stray,
+            'these clear_* calls bypass _stop_publishing_leader_metrics(), '
+            'so LEADER_METRIC_RESETS is no longer the one list of them: '
+            + ', '.join(stray))
+
+    def test_the_unclaimed_report_is_registered_on_the_schedule(self):
+        # The pass could be written, tested and never wired up, which
+        # is the same invisible hole on the registration side that
+        # LEADER_METRIC_RESETS closes on the demotion side -- and it
+        # fails the same way, as silence. Read as source rather than by
+        # running _run_inner(), because the registration sits inside
+        # the election loop's setup and schedule.every() appends to a
+        # module global: calling it would register real jobs for the
+        # rest of the test process.
+        #
+        # The period is asserted to be the module constant and not a
+        # literal 60 because the pass reads UNCLAIMED_REPORT_INTERVAL
+        # to decide which rows crossed the threshold since the last
+        # pass. A literal here would let the two drift apart, and the
+        # symptom of that is rows evented twice or not at all rather
+        # than anything which fails.
+        with open(cluster_main.__file__) as f:
+            tree = ast.parse(f.read())
+
+        registered = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if not isinstance(node.func, ast.Attribute) \
+                    or node.func.attr != 'do':
+                continue
+            if not node.args or not isinstance(node.args[0], ast.Attribute):
+                continue
+            if not isinstance(node.args[0].value, ast.Name) \
+                    or node.args[0].value.id != 'scheduled_tasks':
+                continue
+            registered[node.args[0].attr] = node.func.value
+
+        self.assertIn(
+            'report_unclaimed_cluster_operation_jobs', registered,
+            'the unclaimed-work-item pass is not registered on the '
+            'cluster daemon schedule, so it never runs')
+
+        # schedule.every(<interval>).seconds, so the interval is the
+        # argument to every() two attribute hops down.
+        every = registered['report_unclaimed_cluster_operation_jobs']
+        self.assertIsInstance(every, ast.Attribute)
+        self.assertEqual('seconds', every.attr)
+        self.assertIsInstance(every.value, ast.Call)
+        interval = every.value.args[0]
+        self.assertIsInstance(
+            interval, ast.Attribute,
+            'the unclaimed report\'s period is a literal rather than '
+            'scheduled_tasks.UNCLAIMED_REPORT_INTERVAL, which the pass '
+            'reads to decide which rows crossed since the last pass')
+        self.assertEqual('UNCLAIMED_REPORT_INTERVAL', interval.attr)
+
+    def test_every_leader_only_clear_is_on_the_demotion_path(self):
+        # The list is only as good as its completeness, and the thing
+        # which goes wrong is forgetting to add to it. Every
+        # clear_*_metrics() scheduled_tasks exports describes
+        # leader-only publishing, so the two sets have to match: a new
+        # one which is not on the demotion path fails here rather than
+        # in production six months later.
+        # Discovered by the shape the docstring describes, and not
+        # by a bare clear_* prefix over dir(): dir() includes imported
+        # names, so `from shakenfist.mariadb import
+        # clear_work_queue_claim` -- or any local helper which happens
+        # to be named clear_something -- would fail this test for
+        # reasons which have nothing to do with leader metrics. The
+        # __module__ check is what keeps an import out; the _metrics
+        # suffix is what keeps a non-metric helper out.
+        exported = {
+            name for name in dir(st)
+            if name.startswith('clear_') and name.endswith('_metrics')
+            and callable(getattr(st, name))
+            and getattr(getattr(st, name), '__module__', None) == st.__name__}
+
+        self.assertEqual(
+            exported, set(cluster_main.Monitor.LEADER_METRIC_RESETS))

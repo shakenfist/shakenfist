@@ -670,7 +670,7 @@ CLUSTER_OPERATIONS_VERSION = 2
 CLUSTER_OPERATION_ERRORS_VERSION = 1
 FEDERATION_REPLAY_VERSION = 1
 FEDERATION_RATE_LIMITS_VERSION = 1
-WORK_QUEUE_VERSION = 2
+WORK_QUEUE_VERSION = 3
 # v3: leased locks. Adds expires_at, makes acquire steal-if-expired,
 # and introduces a refresh path so live holders can extend their lease.
 # v4: drops idx_cluster_locks_expires and idx_cluster_locks_acquired.
@@ -3037,6 +3037,28 @@ def _get_work_queue_table() -> sa.Table:
                 sa.Index(
                     'ix_work_queue_ready',
                     'queue_name', 'claimed_at', 'scheduled_at'),
+                # ix_work_queue_ready leads with queue_name, so neither
+                # reaper query -- which name no queue -- can seek on it.
+                # Leading with claimed_at makes both of them an index
+                # range: NULLs are indexed, so "claimed_at IS NULL" is a
+                # seekable range for the unclaimed report, "claimed_at <=
+                # cutoff" is one for the stuck-row reaper, and
+                # scheduled_at beneath it satisfies the unclaimed
+                # query's ORDER BY from the index so its LIMIT stops
+                # after 21 entries rather than after a sort of the whole
+                # table. Measured on MariaDB 10.11 with the unclaimed
+                # query: at 125k rows 17.5ms scanning against 0.3ms
+                # seeking, and at 654k rows 2.5-4.3 *seconds* scanning
+                # -- the filesort spills to disk, so the cost is not
+                # linear in the depth -- against the same 0.3ms. That
+                # pass runs every minute and is heaviest exactly when a
+                # backlog is what it exists to report. The write side
+                # costs about 7.5us per claim, because the claim UPDATE
+                # moves this index's entry (measured: +15ms per 2000
+                # claims at that depth).
+                sa.Index(
+                    'ix_work_queue_unclaimed',
+                    'claimed_at', 'scheduled_at'),
             )
     return _work_queue_table
 
@@ -3056,6 +3078,26 @@ def _ensure_work_queue_schema(engine: sa.Engine) -> dict[str, Any]:
         LOG.info(f'Creating {table_name} table (version {WORK_QUEUE_VERSION})')
         table.metadata.create_all(engine, tables=[table], checkfirst=True)
         current_ver = WORK_QUEUE_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    if current_ver < 3:
+        # v2 -> v3: add ix_work_queue_unclaimed, so the two reaper
+        # queries -- which name no queue and therefore cannot seek on
+        # ix_work_queue_ready's leading queue_name -- stop full
+        # scanning. See the index's own comment in
+        # _get_work_queue_table() for the measurements. CREATE INDEX is
+        # online (INPLACE) on MariaDB and IF NOT EXISTS keeps the step
+        # restartable.
+        LOG.info(
+            f'Upgrading {table_name} from v{current_ver} to v3: '
+            'adding ix_work_queue_unclaimed on (claimed_at, '
+            'scheduled_at).')
+        with engine.connect() as conn:
+            conn.execute(sa.text(
+                f'CREATE INDEX IF NOT EXISTS ix_work_queue_unclaimed '
+                f'ON {table_name} (claimed_at, scheduled_at)'))
+            conn.commit()
+        current_ver = 3
         _set_table_version(engine, table_name, current_ver)
 
     return {
@@ -25046,6 +25088,65 @@ def _grpc_work_queue_list_stuck(
         return []
 
 
+def _grpc_work_queue_list_unclaimed(
+        threshold_seconds: float,
+        limit: int) -> Optional[tuple[list[dict[str, Any]], bool]]:
+    """List unclaimed work_queue rows via the database microservice.
+
+    Returns None when the read failed, distinct from an empty page for
+    "nothing is waiting" -- see ``_direct_work_queue_list_unclaimed``.
+    An sf-database too old to answer at all is a failed read for this
+    purpose too, for the reason given at the UNIMPLEMENTED arm below.
+    """
+    try:
+        stub = _get_database_stub()
+        request = database_pb2.ListUnclaimedWorkQueueRowsRequest(
+            threshold_seconds=threshold_seconds, limit=limit)
+        reply = _grpc_call(stub.ListUnclaimedWorkQueueRows, request)
+        return [
+            {
+                'id': int(row.id),
+                'queue_name': row.queue_name,
+                'scheduled_at': float(row.scheduled_at),
+                'age_seconds': float(row.age_seconds),
+                'payload': (
+                    json.loads(row.payload_json)
+                    if row.payload_json else {}),
+            }
+            for row in reply.rows
+        ], bool(reply.more_available)
+    except grpc.RpcError as e:
+        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
+            # An sf-database too old to implement this answers
+            # UNIMPLEMENTED, which is a mixed-version read that did not
+            # happen rather than a queue with nothing in it. It is
+            # logged separately from the other failures because the
+            # remedy is different -- finish the rolling upgrade, not
+            # look at the database tier -- but it returns None like
+            # every other failure, because an empty page here would
+            # make the caller publish the reassuring zero this pass
+            # exists to avoid: the gauge an operator alerts on would
+            # say "the queue is draining" for every minute of the
+            # upgrade window. Returning None already satisfies the
+            # worry that a mixed-version cluster must not stop the
+            # cluster daemon's task loop: the caller returns early and
+            # nothing is raised. The condition is then visible as a
+            # rising cluster_sweep_work_list_failure_streak{
+            # sweep="unclaimed_work_items"} instead.
+            LOG.warning(
+                f'gRPC ListUnclaimedWorkQueueRows unimplemented, so the '
+                f'unclaimed queue cannot be reported yet: {e}')
+            return None
+        _log_failed_read('ListUnclaimedWorkQueueRows', e)
+        return None
+    except exceptions.DatabaseCallFailed as e:
+        # Non-retryable: the servicer answered INTERNAL, which is a bug
+        # in the handler rather than an outage. Either way it is a
+        # failed read, not a drained queue.
+        _log_failed_read('ListUnclaimedWorkQueueRows', e)
+        return None
+
+
 def _grpc_work_queue_clear_claim(row_id: int) -> bool:
     """Clear a stuck claim via the database microservice."""
     try:
@@ -25900,6 +26001,81 @@ def _direct_work_queue_list_stuck(
         LOG.warning(
             f'MariaDB list_stuck query failed for work_queue: {e}')
         return []
+
+
+def _direct_work_queue_list_unclaimed(
+        threshold_seconds: float,
+        limit: int) -> Optional[tuple[list[dict[str, Any]], bool]]:
+    """Rows which have been eligible and unclaimed for too long.
+
+    The companion to ``_direct_work_queue_list_stuck``, which sees
+    only rows whose *claim* has gone stale. A row nobody has claimed
+    at all has no claim to go stale, so nothing looked at it: an
+    enqueued task which is never picked up produced no event, no
+    metric and no log line, and presented to the caller as a
+    client-side timeout with the operation's last event being its own
+    creation (issue 3493).
+
+    Returns ``(rows, more_available)``. Each dict carries id,
+    queue_name, scheduled_at, age_seconds and payload, oldest first.
+    The age is computed in SQL so that it is one clock's arithmetic.
+
+    Returns None when the read failed, which is distinct from an empty
+    page for "nothing is waiting". The caller publishes a gauge an
+    operator alerts on, so collapsing the two would write a reassuring
+    zero at the exact moment the tier could not answer -- and a deep
+    backlog, which is what this exists to report, is also what makes
+    this query slow enough to fail. ``get_objects_by_state()`` returns
+    None for the same reason (#3638).
+
+    The page is bounded because a backlog is exactly when this is
+    called: an unbounded reply is how two DatabaseService replies have
+    already crossed the gRPC message limit in production (#3638), and
+    the caller only reports what it reads.
+    """
+    if limit <= 0:
+        return [], False
+
+    engine = _get_engine()
+    table = _get_work_queue_table()
+
+    try:
+        with engine.connect() as conn:
+            now_expr = sa.func.unix_timestamp(sa.func.now(6))
+            age = (now_expr - table.c.scheduled_at).label('age_seconds')
+            stmt = (
+                sa.select(
+                    table.c.id,
+                    table.c.queue_name,
+                    table.c.scheduled_at,
+                    table.c.payload,
+                    age,
+                )
+                .where(table.c.claimed_at.is_(None))
+                .where(table.c.scheduled_at <= now_expr - threshold_seconds)
+                .order_by(table.c.scheduled_at.asc())
+                # One row past the page, which is how the reply says
+                # there are more without a COUNT(*) over the table --
+                # an unbounded count in a periodic loop is what put the
+                # database tier's own watchdog into a stall.
+                .limit(limit + 1)
+            )
+            rows = conn.execute(stmt).fetchall()
+            more_available = len(rows) > limit
+            return [
+                {
+                    'id': int(r.id),
+                    'queue_name': r.queue_name,
+                    'scheduled_at': float(r.scheduled_at),
+                    'age_seconds': float(r.age_seconds),
+                    'payload': dict(r.payload or {}),
+                }
+                for r in rows[:limit]
+            ], more_available
+    except OperationalError as e:
+        LOG.warning(
+            f'MariaDB list_unclaimed query failed for work_queue: {e}')
+        return None
 
 
 def _direct_work_queue_clear_claim(row_id: int) -> bool:
@@ -27558,6 +27734,29 @@ def list_stuck_work_queue_rows(
     if _use_database_service():
         return _grpc_work_queue_list_stuck(threshold_seconds, strict=strict)
     return _direct_work_queue_list_stuck(threshold_seconds)
+
+
+def list_unclaimed_work_queue_rows(
+        threshold_seconds: float,
+        limit: int) -> Optional[tuple[list[dict[str, Any]], bool]]:
+    """Return rows eligible and unclaimed for longer than the threshold.
+
+    Returns ``(rows, more_available)``, oldest first, at most ``limit``
+    rows. Used by the cluster daemon to report a queue nothing is
+    draining.
+
+    Returns None when the read failed, and raises DatabaseUnavailable
+    when the tier is gone, both of which the caller accounts against
+    its failure streak rather than publishing as an empty queue. An
+    sf-database too old to answer at all returns None like every other
+    failure -- it is logged separately, because the remedy is to finish
+    the rolling upgrade rather than to look at the database tier, but a
+    mixed-version read is still a read which did not happen and must
+    not reach the gauge as a drained queue.
+    """
+    if _use_database_service():
+        return _grpc_work_queue_list_unclaimed(threshold_seconds, limit)
+    return _direct_work_queue_list_unclaimed(threshold_seconds, limit)
 
 
 def clear_work_queue_claim(row_id: int) -> bool:

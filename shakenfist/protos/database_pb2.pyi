@@ -371,6 +371,93 @@ class ListStuckWorkQueueRowsReply(_message.Message):
 Global___ListStuckWorkQueueRowsReply: _TypeAlias = ListStuckWorkQueueRowsReply  # noqa: Y015
 
 @_typing.final
+class ListUnclaimedWorkQueueRowsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    THRESHOLD_SECONDS_FIELD_NUMBER: _builtins.int
+    LIMIT_FIELD_NUMBER: _builtins.int
+    threshold_seconds: _builtins.float
+    """Seconds a row may be eligible and unclaimed before it is reported."""
+    limit: _builtins.int
+    """Maximum rows to return. The reply is a page rather than everything
+    over the threshold, because a backlog is exactly when this call is
+    made and an unbounded reply is how DatabaseService replies have
+    crossed the gRPC message limit before (issue 3638).
+    """
+    def __init__(
+        self,
+        *,
+        threshold_seconds: _builtins.float = ...,
+        limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["limit", b"limit", "threshold_seconds", b"threshold_seconds"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListUnclaimedWorkQueueRowsRequest: _TypeAlias = ListUnclaimedWorkQueueRowsRequest  # noqa: Y015
+
+@_typing.final
+class UnclaimedWorkQueueRow(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ID_FIELD_NUMBER: _builtins.int
+    QUEUE_NAME_FIELD_NUMBER: _builtins.int
+    SCHEDULED_AT_FIELD_NUMBER: _builtins.int
+    AGE_SECONDS_FIELD_NUMBER: _builtins.int
+    PAYLOAD_JSON_FIELD_NUMBER: _builtins.int
+    id: _builtins.int
+    queue_name: _builtins.str
+    scheduled_at: _builtins.float
+    """When the row became eligible, and how long ago that was. The age
+    is computed by the server so that it is one clock's arithmetic:
+    the caller is another node, and the two need not agree.
+    """
+    age_seconds: _builtins.float
+    payload_json: _builtins.str
+    def __init__(
+        self,
+        *,
+        id: _builtins.int = ...,
+        queue_name: _builtins.str = ...,
+        scheduled_at: _builtins.float = ...,
+        age_seconds: _builtins.float = ...,
+        payload_json: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["age_seconds", b"age_seconds", "id", b"id", "payload_json", b"payload_json", "queue_name", b"queue_name", "scheduled_at", b"scheduled_at"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___UnclaimedWorkQueueRow: _TypeAlias = UnclaimedWorkQueueRow  # noqa: Y015
+
+@_typing.final
+class ListUnclaimedWorkQueueRowsReply(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ROWS_FIELD_NUMBER: _builtins.int
+    MORE_AVAILABLE_FIELD_NUMBER: _builtins.int
+    more_available: _builtins.bool
+    """True when the threshold matched more rows than the page holds."""
+    @_builtins.property
+    def rows(self) -> _containers.RepeatedCompositeFieldContainer[Global___UnclaimedWorkQueueRow]: ...
+    def __init__(
+        self,
+        *,
+        rows: _abc.Iterable[Global___UnclaimedWorkQueueRow] | None = ...,
+        more_available: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["more_available", b"more_available", "rows", b"rows"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ListUnclaimedWorkQueueRowsReply: _TypeAlias = ListUnclaimedWorkQueueRowsReply  # noqa: Y015
+
+@_typing.final
 class ClearWorkQueueClaimRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 

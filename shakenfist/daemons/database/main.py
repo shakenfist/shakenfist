@@ -248,6 +248,60 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 'database RestartQueueClaimsBy failed', e)
             return database_pb2.StatusReply(success=False, error=_rpc_error('RestartQueueClaimsBy'))
 
+    def ListUnclaimedWorkQueueRows(
+        self,
+        request: database_pb2.ListUnclaimedWorkQueueRowsRequest,
+        context: grpc.ServicerContext
+    ) -> database_pb2.ListUnclaimedWorkQueueRowsReply:
+        """List work_queue rows eligible and unclaimed for too long.
+
+        An empty reply must mean "nothing is waiting", never "the read
+        failed". This reply's only payload is a repeated field plus a
+        flag, so it has nowhere to say otherwise, and the caller
+        publishes the oldest age as the gauge operators alert on: an
+        empty page answered for a failed read writes a reassuring zero
+        at the moment the tier could not answer. Follow
+        GetObjectsByState -- UNAVAILABLE for a transient MariaDB
+        failure, which _grpc_call retries and then surfaces as
+        DatabaseUnavailable, and INTERNAL for an unexpected exception,
+        which is non-retryable and becomes DatabaseCallFailed.
+        """
+        try:
+            self.monitor.counters['list_unclaimed_work_queue_rows'].inc()
+            page = mariadb._direct_work_queue_list_unclaimed(
+                request.threshold_seconds, request.limit)
+            if page is None:
+                LOG.warning(
+                    f'ListUnclaimedWorkQueueRows transient MariaDB error '
+                    f'for threshold {request.threshold_seconds} '
+                    f'limit {request.limit}')
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('unclaimed work queue read failed')
+                return database_pb2.ListUnclaimedWorkQueueRowsReply(rows=[])
+            rows, more_available = page
+            return database_pb2.ListUnclaimedWorkQueueRowsReply(
+                rows=[
+                    database_pb2.UnclaimedWorkQueueRow(
+                        id=row['id'],
+                        queue_name=row['queue_name'],
+                        scheduled_at=row['scheduled_at'],
+                        age_seconds=row['age_seconds'],
+                        payload_json=util_json.json_dump(row['payload']),
+                    )
+                    for row in rows
+                ],
+                more_available=more_available,
+            )
+        except Exception as e:
+            util_exceptions.ignore_exception(
+                'database ListUnclaimedWorkQueueRows failed', e)
+            # INTERNAL rather than UNAVAILABLE: an unexpected exception
+            # here is a bug, not a transient outage, so retrying it
+            # wastes the caller's budget.
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('ListUnclaimedWorkQueueRows'))
+            return database_pb2.ListUnclaimedWorkQueueRowsReply(rows=[])
+
     def ListStuckWorkQueueRows(
         self,
         request: database_pb2.ListStuckWorkQueueRowsRequest,
@@ -7083,6 +7137,7 @@ class Monitor(daemon.WorkerPoolDaemon):
             'enqueue', 'dequeue', 'resolve', 'get_queue_length',
             'restart_queue', 'restart_queue_claims_by',
             'list_stuck_work_queue_rows',
+            'list_unclaimed_work_queue_rows',
             'clear_work_queue_claim', 'delete_work_queue_row',
             'list_orphaned_cluster_operations',
             'claim_coalescible_siblings_v2',

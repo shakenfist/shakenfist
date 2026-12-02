@@ -314,6 +314,30 @@ class BaseClusterOperation(BaseOperation):
             extra['queue_name'] = self.queue_name
         return extra
 
+    def event_references(self) -> list[Any]:
+        """This operation, and every object it targets.
+
+        The reference list for an event which has to outlive the
+        operation. The operation is eligible for hard delete
+        CLUSTER_OPERATION_RETENTION seconds after it goes terminal and
+        takes its events with it (#3864), and the object an operator
+        actually looks at is the target -- the artifact or the instance
+        a client is awaiting -- so an event recorded only against the
+        operation is soon unreadable and was never where it was wanted.
+
+        Targets come from the schema model's ``target_fields`` map, the
+        same declaration ``enqueue_cluster_operation`` writes
+        ``cluster_operation_targets`` rows from.
+        """
+        references: list[Any] = [(str(self.object_type), str(self.uuid))]
+        model_class = getattr(self._schema, 'model', None)
+        target_fields = getattr(model_class, 'target_fields', {})
+        for target_column, target_object_type in target_fields.items():
+            target_uuid = getattr(self, target_column, None)
+            if target_uuid is not None:
+                references.append((str(target_object_type), str(target_uuid)))
+        return references
+
     def _coalescible_target_reference(
             self
     ) -> Optional[tuple[str, str]]:
@@ -964,13 +988,7 @@ class BaseClusterOperation(BaseOperation):
         would soon be unreadable -- and it is the target (the instance
         a client is awaiting) that an operator will actually look at.
         """
-        references: list[Any] = [(str(self.object_type), str(self.uuid))]
-        model_class = getattr(self._schema, 'model', None)
-        target_fields = getattr(model_class, 'target_fields', {})
-        for target_column, target_object_type in target_fields.items():
-            target_uuid = getattr(self, target_column, None)
-            if target_uuid is not None:
-                references.append((str(target_object_type), str(target_uuid)))
+        references = self.event_references()
 
         if not self.in_memory_only:
             eventlog.add_event_multi(

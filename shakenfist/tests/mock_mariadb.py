@@ -1235,6 +1235,13 @@ class MockMariaDB():
         self.test_obj.addCleanup(
             self.mariadb_list_stuck_work_queue_rows.stop)
 
+        self.mariadb_list_unclaimed_work_queue_rows = mock.patch(
+            'shakenfist.mariadb.list_unclaimed_work_queue_rows',
+            side_effect=self._mariadb_list_unclaimed_work_queue_rows)
+        self.mariadb_list_unclaimed_work_queue_rows.start()
+        self.test_obj.addCleanup(
+            self.mariadb_list_unclaimed_work_queue_rows.stop)
+
         self.mariadb_clear_work_queue_claim = mock.patch(
             'shakenfist.mariadb.clear_work_queue_claim',
             side_effect=self._mariadb_clear_work_queue_claim)
@@ -4684,6 +4691,44 @@ class MockMariaDB():
             f'MockMariaDB.list_stuck_work_queue_rows'
             f'({threshold_seconds}): {len(stuck)}')
         return stuck
+
+    def _mariadb_list_unclaimed_work_queue_rows(
+            self, threshold_seconds, limit):
+        """Mock implementation of mariadb.list_unclaimed_work_queue_rows().
+
+        Rows which are eligible (scheduled_at in the past) and have no
+        claim at all, oldest first, with the same one-past-the-page
+        probe for more_available the real query uses.
+        """
+        # The real query short circuits here without touching the
+        # database, and answers more_available False because it read
+        # nothing to compare against. Computing unclaimed[:0] instead
+        # would answer True whenever rows exist, which is how a future
+        # test passes against behaviour the real code does not have.
+        if limit <= 0:
+            return [], False
+
+        now = time.time()
+        unclaimed = []
+        for r in self.work_queue_store:
+            if r['claimed_at'] is not None:
+                continue
+            scheduled_at = float(r['scheduled_at'])
+            age = now - scheduled_at
+            if age < threshold_seconds:
+                continue
+            unclaimed.append({
+                'id': int(r['id']),
+                'queue_name': r['queue_name'],
+                'scheduled_at': scheduled_at,
+                'age_seconds': age,
+                'payload': dict(r['payload'] or {}),
+            })
+        unclaimed.sort(key=lambda s: s['scheduled_at'])
+        self._trace(
+            f'MockMariaDB.list_unclaimed_work_queue_rows'
+            f'({threshold_seconds}, {limit}): {len(unclaimed)}')
+        return unclaimed[:limit], len(unclaimed) > limit
 
     def _mariadb_clear_work_queue_claim(self, row_id):
         """Mock implementation of mariadb.clear_work_queue_claim()."""

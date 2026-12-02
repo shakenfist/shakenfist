@@ -112,6 +112,59 @@ distinct terminal state. The distinction matters operationally:
 failure, the command was unrecognised); `expired` means a budget the
 caller (or the server default) set simply ran out.
 
+A transfer which does not deliver what it promised also ends in
+`error`, and that is worth knowing because it used to end in
+`complete`. The agent stats the file it has opened and sends that stat
+before the first chunk, so a complete `agent/get` delivers exactly
+that many bytes. The hypervisor now compares what it actually wrote
+against that number and fails the operation when they differ, in
+either direction, naming both counts in the reason (`agent delivered
+100 of 567 bytes for /path`). Before, a short transfer registered a
+blob whose own recorded stat claimed the size the file had, and a
+transfer which delivered nothing answered with that stat and no
+`content_blob` at all -- a success for a file which was never fetched.
+The failure is terminal rather than retried: the retry path is for an
+attempt which stalled, not one which failed, so a caller which still
+wants the file asks again.
+
+A stat which carries no size, a mode of zero, or either of them as
+something other than a number is also a terminal error: a stat the
+hypervisor cannot interpret is not a file of no type and no length,
+and skipping the comparison for one would quietly restore the
+behaviour this check removes. That is safe to fail closed
+on because no agent build has ever omitted either. The agent has sent
+the file's full `st_mode` and `st_size` from `os.stat`/`os.fstat` in
+every release which implemented `agent/get` at all, from v0.1.6 (April
+2022) onwards, in both the original JSON protocol and the protobuf one
+which replaced it -- so the property does not rest on a supported
+version floor, and there is no agent against which this check is inert
+or against which it fails every fetch. An agent which stopped sending
+the full `st_mode` would be the breaking change, and the `agent/get`
+assertions in the smoke and guest CI suites are what fail if one ever
+does.
+
+The comparison applies to regular files only. `st_size` predicts how
+many bytes a read produces for a regular file and for nothing else: a
+FIFO, a character device, and anything under `/proc` or `/sys` stats
+at zero while delivering content. Those paths are still fetched, and
+the sidechannel daemon logs that it could not check the delivered size
+against the stat rather than leaving a reader to assume it did. The
+blob's recorded stat is then the agent's real one, so for such a path
+it describes the file's type and permissions but not the length of the
+content stored beside it.
+
+One shape of the old behaviour therefore survives for those paths, and
+only for those paths: a non-regular path which delivers **nothing**
+still ends `complete`, with a `stat_result` and no `content_blob`. A
+FIFO with no writer and an empty `/proc` entry are both legitimate and
+there is no stat'd size to refuse them against, so the server cannot
+tell that case from a correct empty read. **A client must check for
+`content_blob` rather than treating `complete` as meaning content
+arrived.** The sidechannel daemon logs this one at warning rather than
+info, and says the transfer delivered nothing, so the journal
+distinguishes "the length went unchecked" from "nothing arrived at
+all".
+
 *Which* budget expired an operation is the `expiry_reason` field on
 the operation's external view: `deadline` for the wall clock,
 `progress` for the progress timeout, and null while the operation has

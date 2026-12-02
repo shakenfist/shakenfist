@@ -64,6 +64,20 @@ SERVICER = os.path.join(
 # track the count.
 MINIMUM_GUARDED_SITES = 150
 
+# The reply fields a client reads back by name. ``error`` is the one
+# every reply shape carries; the two reason fields are the free text
+# the placement and claim replies carry instead
+# (``AdmitInstancePlacementReply.refused_reason`` and
+# ``.unguarded_reason``, and ``refused_reason`` on the three namespace
+# claim replies). They travel the same road: ``mariadb.py`` reads them
+# off the reply by name and the callers fold them into ``add_event()``
+# extras a tenant can read, so a handler which reached for one of them
+# with ``str(e)`` in hand would leak exactly what ``error`` used to
+# (#5078). Every field named here is written text today -- 'capacity',
+# 'conflict', 'below_usage' -- and this guard is what keeps it that
+# way.
+CLIENT_VISIBLE_FIELDS = ('error', 'refused_reason', 'unguarded_reason')
+
 
 def _mentions(node, name):
     """True if ``name`` is read anywhere under ``node``."""
@@ -75,17 +89,18 @@ def _client_visible_values(node):
     """Every expression in ``node`` which a client gets to see.
 
     The channels are a ``set_details()`` or ``abort()`` call's
-    arguments, and a reply's ``error`` field, whether it is set by an
-    ``error=`` keyword on the constructor or assigned afterwards
-    (``reply.error = ...``, ``+=`` included). Nothing else in a handler
-    reaches the caller.
+    arguments, and any of ``CLIENT_VISIBLE_FIELDS`` on a reply, whether
+    the field is set by a keyword on the constructor or assigned
+    afterwards (``reply.error = ...``, ``+=`` included). Nothing else
+    in a handler reaches the caller.
     """
     for inner in ast.walk(node):
         if isinstance(inner, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
             targets = (inner.targets if isinstance(inner, ast.Assign)
                        else [inner.target])
             if inner.value is not None and any(
-                    isinstance(t, ast.Attribute) and t.attr == 'error'
+                    isinstance(t, ast.Attribute)
+                    and t.attr in CLIENT_VISIBLE_FIELDS
                     for t in targets):
                 yield inner.value
         if (isinstance(inner, ast.Call)
@@ -94,7 +109,7 @@ def _client_visible_values(node):
             yield from inner.args
         if isinstance(inner, ast.Call):
             for keyword in inner.keywords:
-                if keyword.arg == 'error':
+                if keyword.arg in CLIENT_VISIBLE_FIELDS:
                     yield keyword.value
 
 
@@ -187,21 +202,21 @@ def _catches_foreign(handler):
 def _result_error_values(handler):
     """What a mariadb.py function hands back as a failure's reason.
 
-    ``result['error'] = ...``, an ``error=`` keyword, and every element
-    after the first of a returned tuple -- the (success, error) shape.
-    These reach the servicer's replies by name, and from there
-    add_event()'s extra.
+    A subscript assignment or a keyword for any of
+    ``CLIENT_VISIBLE_FIELDS``, and every element after the first of a
+    returned tuple -- the (success, error) shape. These reach the
+    servicer's replies by name, and from there add_event()'s extra.
     """
     for inner in ast.walk(handler):
         if isinstance(inner, ast.Assign):
             for target in inner.targets:
                 if (isinstance(target, ast.Subscript)
                         and isinstance(target.slice, ast.Constant)
-                        and target.slice.value == 'error'):
+                        and target.slice.value in CLIENT_VISIBLE_FIELDS):
                     yield inner.value
         if isinstance(inner, ast.Call):
             for keyword in inner.keywords:
-                if keyword.arg == 'error':
+                if keyword.arg in CLIENT_VISIBLE_FIELDS:
                     yield keyword.value
         if (isinstance(inner, ast.Return)
                 and isinstance(inner.value, ast.Tuple)):
@@ -355,6 +370,39 @@ class TaintAndResultErrorCheckTestCase(base.ShakenFistTestCase):
             "    reply.error = 'Read failed'\n"
             '    return reply\n'))
 
+    def test_a_refused_reason_keyword_carrying_the_exception_is_an_offence(
+            self):
+        """The reason fields leave the tier exactly as ``error`` does,
+        so the rule has to cover them too (#5078)."""
+        offences = find_leaked_exceptions(
+            'try:\n'
+            '    admit()\n'
+            'except Exception as e:\n'
+            '    return database_pb2.AdmitInstancePlacementReply(\n'
+            '        admitted=False, refused_reason=str(e))\n')
+        self.assertEqual([(5, 'e')], offences)
+
+    def test_an_assigned_unguarded_reason_is_an_offence(self):
+        offences = find_leaked_exceptions(
+            'try:\n'
+            '    admit()\n'
+            'except Exception as e:\n'
+            '    reply = database_pb2.AdmitInstancePlacementReply()\n'
+            "    reply.unguarded_reason = f'guard failed: {e}'\n"
+            '    return reply\n')
+        self.assertEqual([(5, 'e')], offences)
+
+    def test_a_written_refusal_token_is_accepted(self):
+        """The negative control for the reason fields: the tokens these
+        fields carry today are written, not derived."""
+        self.assertEqual([], find_leaked_exceptions(
+            'try:\n'
+            '    admit()\n'
+            'except Exception as e:\n'
+            "    LOG.warning(f'admission failed: {e}')\n"
+            '    return database_pb2.AdmitInstancePlacementReply(\n'
+            "        admitted=False, refused_reason='capacity')\n"))
+
     def test_abort_with_the_exception_is_an_offence(self):
         offences = find_leaked_exceptions(
             'try:\n'
@@ -377,6 +425,17 @@ class TaintAndResultErrorCheckTestCase(base.ShakenFistTestCase):
             '    call()\n'
             'except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:\n'
             "    return False, f'gRPC error: {e}'\n")
+        self.assertEqual([(4, 'e')], offences)
+
+    def test_a_result_refused_reason_from_a_database_exception_is_an_offence(
+            self):
+        """The mariadb.py side of the same field: a reason put into a
+        result dict is copied onto the reply by name."""
+        offences = find_leaked_result_errors(
+            'try:\n'
+            '    admit()\n'
+            'except OperationalError as e:\n'
+            "    result['refused_reason'] = f'MariaDB error: {e}'\n")
         self.assertEqual([(4, 'e')], offences)
 
     def test_our_own_validation_message_is_accepted(self):

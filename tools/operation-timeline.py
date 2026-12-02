@@ -81,6 +81,20 @@ account for.
 The decomposition, then, per operation:
 
 * **total wait** -- ``wait_seconds``, exactly what queue-wait-report reports.
+* **created -> final dequeue** and **final dequeue -> start** -- the two
+  halves of the wait either side of ``dequeued_at``, the stamp the
+  dispatcher writes when its claim returned. The first is time the row sat
+  in the database queue, the second is time the daemon held the item after
+  claiming it: the dependency walk, and the wait behind a slow sibling in
+  an in-memory worker partition. Unlike the defer decomposition below,
+  these are defined for an operation which never deferred, which is the
+  whole point of them (issue 3974) -- 92% of the long waits on the cluster
+  that motivated this emit no intermediate event at all. For an operation
+  which did defer, the stamp is the delivery which ran it, so its queue sit
+  contains the defer ladder as well; ``deliveries``, the count of how many
+  times the work item was handed out, is what distinguishes a first
+  delivery from a redelivery after a lost worker, which ``defer_count``
+  cannot because it counts only deliberate deferrals.
 * **created -> first dequeue** -- first defer event timestamp minus
   ``created_at``. The first defer event is emitted by the dispatcher thread
   which first picked the work item up, so it brackets the initial queue sit.
@@ -221,6 +235,8 @@ NO_WAITING_ON = '(no waiting_on recorded)'
 # a reader moving between the two does not have to translate.
 TOTAL_WAIT = 'total wait'
 CREATED_TO_DEQUEUE = 'created -> first dequeue'
+QUEUE_SIT = 'created -> final dequeue'
+IN_DAEMON = 'final dequeue -> start'
 SUMMED_DELAY = 'summed defer delay'
 RESIDUAL = 'unexplained residual'
 
@@ -564,7 +580,8 @@ class Operation:
     """One operation's reconstructed timeline."""
 
     def __init__(self, uuid, operation_type, program, queue_name, executed_at,
-                 wait, execution, defer_count):
+                 wait, execution, defer_count, dequeued_at=None,
+                 deliveries=None):
         self.uuid = uuid
         self.operation_type = operation_type
         self.program = program
@@ -574,6 +591,12 @@ class Operation:
         self.wait = wait
         self.execution = execution
         self.defer_count = defer_count
+        # When the dispatcher's claim returned, and how many times the
+        # work item was handed out. None for an operation emitted by a
+        # build predating issue 3974, or by a daemon talking to an
+        # sf-database too old to count deliveries.
+        self.dequeued_at = dequeued_at
+        self.deliveries = deliveries
         self.defers = []
 
         # How far this record's own clock runs ahead of Loki's ingestion
@@ -604,6 +627,39 @@ class Operation:
     def joined(self):
         """Whether the defer events found account for the recorded count."""
         return len(self.defers) == self.defer_count
+
+    @property
+    def queue_sit(self):
+        """Time between creation and the claim which ran the operation.
+
+        This is the interval the defer decomposition cannot reach: it
+        is defined for every operation which carries ``dequeued_at``,
+        including the 92% of long waits which never deferred and so
+        emit nothing at all between creation and execution (issue
+        3974).
+
+        For an operation which *did* defer, the claim stamped is the
+        last one -- the delivery which ran it -- so this interval
+        contains the defer ladder as well as the sit before the first
+        delivery. ``deliveries`` is what says which case a row is.
+        """
+        if self.dequeued_at is None:
+            return None
+        return self.dequeued_at - self.created_at
+
+    @property
+    def in_daemon(self):
+        """Time between the claim and the start of execution.
+
+        Everything the daemon did with the item once it held it: the
+        dependency walk, and the wait behind a slow sibling in an
+        in-memory worker partition. This is the half of a wait which
+        used to be indistinguishable from queue sit, and which the
+        31 minute sf-net incident in issue 3974 turned on.
+        """
+        if self.dequeued_at is None:
+            return None
+        return self.started_at - self.dequeued_at
 
     @property
     def created_to_first_dequeue(self):
@@ -708,6 +764,24 @@ def parse_execution_line(line):
     if not isinstance(defer_count, int) or isinstance(defer_count, bool):
         defer_count = 0
 
+    # Absent on a build predating issue 3974, which is most of any
+    # window spanning an upgrade, so neither is allowed to drop the
+    # operation: the interval each supports is reported for the
+    # operations which carry it and the rest are counted as not
+    # carrying it, the same way the defer decomposition treats an
+    # operation which never deferred.
+    dequeued_at = extra.get('dequeued_at')
+    if not isinstance(dequeued_at, (int, float)) \
+            or isinstance(dequeued_at, bool):
+        dequeued_at = None
+
+    deliveries = extra.get('deliveries')
+    if not isinstance(deliveries, int) or isinstance(deliveries, bool) \
+            or deliveries < 1:
+        # Zero is what an sf-database too old to count deliveries
+        # leaves in the field, and a real delivery is at least one.
+        deliveries = None
+
     return Operation(
         uuid=label[1],
         operation_type=label[0],
@@ -716,7 +790,9 @@ def parse_execution_line(line):
         executed_at=timestamp,
         wait=float(wait),
         execution=None if execution is None else float(execution),
-        defer_count=defer_count), None
+        defer_count=defer_count,
+        dequeued_at=None if dequeued_at is None else float(dequeued_at),
+        deliveries=deliveries), None
 
 
 class Ending:
@@ -949,6 +1025,8 @@ DECOMPOSITION_HEADINGS = ['interval', 'n', 'p50', 'p90', 'p99', 'max', 'sum', 's
 
 INTERVAL_GETTERS = [
     (TOTAL_WAIT, lambda o: o.wait),
+    (QUEUE_SIT, lambda o: o.queue_sit),
+    (IN_DAEMON, lambda o: o.in_daemon),
     (CREATED_TO_DEQUEUE, lambda o: o.created_to_first_dequeue),
     (SUMMED_DELAY, lambda o: o.summed_defer_delay),
     (RESIDUAL, lambda o: o.residual),
@@ -1246,6 +1324,31 @@ def print_join_integrity(join, complete, incomplete, clipped, defer_window_start
               'time, so their creation time is derived from the event '
               'timestamp alone')
 
+    # Coverage of the claim stamp, said out loud: a window which
+    # predates issue 3974, or which spans the upgrade that added the
+    # field, would otherwise show an empty queue sit row which reads
+    # like a measurement of zero rather than an absence.
+    stamped = [o for o in complete if o.dequeued_at is not None]
+    counted = [o for o in complete if o.deliveries is not None]
+    print(f'  {len(stamped)} of {len(complete)} operations carry a dequeue '
+          f'stamp and {len(counted)} carry a delivery count, which is what '
+          'the')
+    print('  queue sit and in-daemon intervals are measured from; the rest '
+          'predate issue 3974 or were dispatched')
+    print('  against an sf-database too old to count deliveries.')
+
+    negative_sit = [o for o in stamped if o.queue_sit < -0.01]
+    negative_daemon = [o for o in stamped if o.in_daemon < -0.01]
+    if negative_sit or negative_daemon:
+        print(f'  *** {len(negative_sit)} operations have a negative queue '
+              f'sit and {len(negative_daemon)} a negative in-daemon '
+              'interval.')
+        print('  *** The stamp is the dispatcher\'s own clock and '
+              'created_at is the database\'s, so a cluster whose clocks '
+              'disagree')
+        print('  *** can produce both; treat the split as suspect until '
+              'that is explained.')
+
 
 ENDED_HEADINGS = ['outcome', 'n', 'defers p50', 'defers max', 'wait p50',
                   'wait p95', 'wait max']
@@ -1288,10 +1391,20 @@ def print_endings(join):
 def write_csv(path, operations):
     with open(path, 'w', newline='') as f:
         writer = csv.writer(f)
+        # dequeued_at, deliveries, queue_sit and in_daemon are here as
+        # well as in the terminal tables because the CSV is the path an
+        # analyst takes, and the queue-sit/in-daemon split is the whole
+        # point of the stamp: it is the only thing which answers "was
+        # nobody asking for this queue, or did a daemon have it and sit
+        # on it" for the operations which never deferred, and those are
+        # the large majority of long waits. Blank for an operation
+        # whose event carries no stamp, the same as the other optional
+        # columns, which is how an older sf-database reads.
         writer.writerow([
             'uuid', 'operation_type', 'program', 'queue_name', 'queue_class',
             'lane', 'created_at', 'started_at', 'wait_seconds',
-            'execution_seconds', 'defer_count', 'created_to_first_dequeue',
+            'execution_seconds', 'defer_count', 'dequeued_at', 'deliveries',
+            'queue_sit', 'in_daemon', 'created_to_first_dequeue',
             'summed_defer_delay', 'residual', 'waiting_on'])
         for o in sorted(operations, key=lambda x: -x.wait):
             writer.writerow([
@@ -1301,6 +1414,10 @@ def write_csv(path, operations):
                 f'{o.wait:.3f}',
                 '' if o.execution is None else f'{o.execution:.3f}',
                 o.defer_count,
+                '' if o.dequeued_at is None else f'{o.dequeued_at:.3f}',
+                '' if o.deliveries is None else o.deliveries,
+                '' if o.queue_sit is None else f'{o.queue_sit:.3f}',
+                '' if o.in_daemon is None else f'{o.in_daemon:.3f}',
                 '' if o.created_to_first_dequeue is None
                 else f'{o.created_to_first_dequeue:.3f}',
                 '' if o.summed_defer_delay is None
@@ -1362,9 +1479,18 @@ def print_notes():
     print('  shakenfist/daemons/daemon.py) is the poll interval rather than '
           'contention.')
     print('  Operations which never deferred have no defer events and so no '
-          'decomposition; the whole of')
-    print('  their wait is one queue sit, and they are reported separately as '
-          'the baseline.')
+          'defer decomposition; they are')
+    print('  reported separately as the baseline. Their wait is split '
+          'nonetheless, by the dequeue stamp:')
+    print('  created -> final dequeue is time the row sat in the database '
+          'queue, and final dequeue -> start is')
+    print('  time the daemon held it after claiming it -- the dependency '
+          'walk, and the wait behind a slow')
+    print('  sibling in an in-memory worker partition. For an operation '
+          'which did defer, the stamp is the')
+    print('  delivery which ran it, so its queue sit contains the defer '
+          'ladder too and the delivery count is')
+    print('  what tells the two apart (issue 3974).')
 
 
 def build_argument_parser():
@@ -1518,8 +1644,11 @@ def main(argv=None, client=None):
     print_table(
         f'Baseline -- operations which never deferred (n={len(undeferred)})',
         DECOMPOSITION_HEADINGS, decomposition_rows(undeferred),
-        footnote=('the whole of this wait is one queue sit, so there is '
-                  'nothing to decompose'),
+        footnote=('there are no defer events to decompose, so the '
+                  'created -> first dequeue, summed defer delay and '
+                  'residual rows are empty by construction; the queue sit '
+                  'and in-daemon rows are the split which does not need '
+                  'them, and are the whole of this population\'s wait'),
         empty='(every operation in this window deferred)')
 
     print_endings(join)

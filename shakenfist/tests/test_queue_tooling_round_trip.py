@@ -207,9 +207,8 @@ class EmitterRoundTripTestCase(base.ShakenFistTestCase):
         self.assertEqual(extra, json.loads(line)['extra'])
 
         # The split of the wait and the delivery count are read off the
-        # echo by name, by operators if not yet by either tool, so the
-        # names are pinned here: renaming one must fail this rather than
-        # quietly empty a query.
+        # echo by name, so the names are pinned here: renaming one must
+        # fail this rather than quietly empty a query.
         echoed = json.loads(line)['extra']
         self.assertEqual(DEQUEUED_AT, echoed['dequeued_at'])
         self.assertEqual(DEQUEUED_AT - CREATED_AT, echoed['queue_seconds'])
@@ -218,6 +217,100 @@ class EmitterRoundTripTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             echoed['wait_seconds'],
             echoed['queue_seconds'] + echoed['dispatch_seconds'])
+
+    def test_the_dequeue_stamp_round_trips_into_the_timeline_tool(self):
+        """The split the stamp makes possible, end to end.
+
+        The emitter writes an absolute stamp and the tool does the
+        arithmetic itself, the same way it derives every other interval
+        it reports, so this is the one test which proves the two agree
+        on both the key names and on which side of the claim each
+        interval falls (#3974).
+        """
+        op = _make_net_op()
+        extra, line = self._emit_execution(
+            op, dequeued_at=DEQUEUED_AT, deliveries=2)
+
+        self.assertEqual(DEQUEUED_AT, extra['dequeued_at'])
+        self.assertEqual(2, extra['deliveries'])
+
+        # The tool derives created_at from the record's own timestamp,
+        # which is the real time the line was formatted, while this
+        # fixture's clock is synthetic -- so the stamp would not sit
+        # between a created_at of about "now minus sixty" and a start
+        # of "now". Pinning the record's timestamp to the fixture's end
+        # of execution puts the whole timeline on one clock; that the
+        # tool reads a real timestamp at all is covered by
+        # test_the_echo_has_the_shape_the_tools_assume.
+        with mock.patch.object(timeline, 'record_timestamp',
+                               return_value=ENDED_AT):
+            operation, reason = timeline.parse_execution_line(line)
+        self.assertIsNone(reason)
+        self.assertEqual(CREATED_AT, operation.created_at)
+        self.assertEqual(DEQUEUED_AT, operation.dequeued_at)
+        self.assertEqual(2, operation.deliveries)
+        # Created 100, claimed 150, started 160: 50 seconds in the
+        # database queue and 10 inside the daemon, summing to the
+        # wait_seconds the report tool already had.
+        self.assertEqual(DEQUEUED_AT - CREATED_AT, operation.queue_sit)
+        self.assertEqual(STARTED_AT - DEQUEUED_AT, operation.in_daemon)
+        self.assertEqual(
+            operation.wait, operation.queue_sit + operation.in_daemon)
+        # The tool's own arithmetic has to agree with the halves the
+        # emitter computed, or the two instruments disagree about the
+        # same operation.
+        self.assertEqual(extra['queue_seconds'], operation.queue_sit)
+        self.assertEqual(extra['dispatch_seconds'], operation.in_daemon)
+
+        # And both intervals are in the table the report is built from,
+        # for this operation, which never deferred.
+        series = dict((label, values)
+                      for label, values, _ in
+                      timeline.interval_series([operation]))
+        self.assertEqual([DEQUEUED_AT - CREATED_AT],
+                         series[timeline.QUEUE_SIT])
+        self.assertEqual([STARTED_AT - DEQUEUED_AT],
+                         series[timeline.IN_DAEMON])
+
+    def test_an_event_without_the_stamp_is_not_read_as_a_zero(self):
+        """Every event emitted before the stamp existed, which is most
+        of a window spanning the upgrade. The operation must still be
+        reported, with the two new intervals absent rather than zero.
+        """
+        op = _make_net_op()
+        extra, line = self._emit_execution(op)
+
+        self.assertNotIn('dequeued_at', extra)
+        self.assertNotIn('deliveries', extra)
+
+        operation, reason = timeline.parse_execution_line(line)
+        self.assertIsNone(reason)
+        self.assertIsNone(operation.queue_sit)
+        self.assertIsNone(operation.in_daemon)
+        series = dict((label, values)
+                      for label, values, _ in
+                      timeline.interval_series([operation]))
+        self.assertEqual([], series[timeline.QUEUE_SIT])
+        self.assertEqual([], series[timeline.IN_DAEMON])
+
+    def test_a_delivery_count_of_zero_reads_as_unknown(self):
+        """Zero is what an sf-database too old to count deliveries
+        leaves in the proto field. The emitter leaves it out of the
+        event rather than claiming a first delivery, and the tool
+        refuses it if it ever arrives anyway -- a count of zero
+        deliveries is not a measurement of anything.
+        """
+        op = _make_net_op()
+        extra, line = self._emit_execution(op, deliveries=0)
+
+        self.assertNotIn('deliveries', extra)
+
+        # Which the tool would also have refused, and which is what it
+        # does with an event from a build which did report it.
+        record = json.loads(line)
+        record['extra']['deliveries'] = 0
+        operation, _ = timeline.parse_execution_line(json.dumps(record))
+        self.assertIsNone(operation.deliveries)
 
     def test_a_defer_event_round_trips_through_the_timeline_tool(self):
         op = _make_net_op()
