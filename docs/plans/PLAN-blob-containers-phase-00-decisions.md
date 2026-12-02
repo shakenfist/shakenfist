@@ -99,7 +99,7 @@ four survey findings change what the questions mean.
   `POST /artifacts/upload/<name>` converts synchronously —
   `shutil.move`, `Blob.new`, `state = CREATED`, `observe()`,
   `verify_checksum()` inline, `request_replication()`
-  (`external_api/artifact.py:666-690`) — and returns the finished
+  (`external_api/artifact.py:665-686`) — and returns the finished
   artifact view. A 10 GB copy and hash inside one request is the
   existing precedent, not an asynchronous one. Corrected in the master
   plan.
@@ -385,7 +385,7 @@ on them, and records the commit it checked at.
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 0a | xhigh | opus | none | **Answer `OQ1`: one parts table or two, and the key that follows.** Read `D3` and `D4`, the master plan's sketch point 1 and `OQ1`, and the blob storage roadmap's *Chunk Storage* section with its warning box. The two candidates differ more than the plans say, so characterise them before choosing: a chunk list is positional, tiles its composite exactly with no gaps, is namespace-free, and *defines* the composite's bytes, so losing a row corrupts the blob; an entry list is sparse, named, namespace-scoped, and *describes* bytes that already exist, so losing a row loses a name and nothing else. State whether one table with a kind column, or two tables, serves both — and if one table, say which columns are null for which kind and what the primary key is for each, since a single key cannot be both `(composite, position)` and `(container, namespace, name)`. Then settle the key per `D4`: pick one of its three shapes, show the byte arithmetic against `MAX_INDEX_KEY_BYTES` (`schema/sqlalchemy.py:328`), **declare a throwaway Pydantic model and run the unit suite to confirm `_check_table_limits` (`sqlalchemy.py:533-582`) accepts it**, and delete the probe. Decide collation explicitly (`D4`'s second paragraph). Follow the repository's table conventions, naming them for later phases: model in `shakenfist/schema/`, `sql_indexes` via `model_config` as `schema/blob_hash.py:47-61` does, a `_get_<x>_table()` getter under `TABLE_CREATION_LOCK` (`mariadb.py:3917-3941`), an `X_VERSION` constant with an `EXPECTED_SCHEMA_VERSIONS` entry and `_ensure_x_schema()` (`mariadb.py:3944-3985`), the three-layer `_direct_`/`_grpc_`/public accessors, a servicer method with its monitor counter, and registration in `HARD_DELETE_BATCH_FUNCTIONS` under `ObjectType.BLOB` (`mariadb_hard_delete.py:394-400`) and in `EXPECTED_TABLE_NAMES` (`tests/test_mariadb_schema_concurrency.py:154`). Do not write any of that code. Output: the `OQ1` answer, the key and collation decision, and the conventions list, into the Results section. Commit subject: "Decide the blob parts table shape." |
-| 0b | high | opus | none | **Answer `OQ2`, `OQ3` and `OQ10`: the extraction lifecycle.** Read `D5`'s first group and the survey findings on the `creating` state, the admin-only operation surface and the reaper. The pivot is synchronous or asynchronous. Synchronous has a real precedent — the upload conversion copies and hashes a multi-gigabyte file inside one request (`external_api/artifact.py:666-690`) — and it makes `OQ2` and `OQ10` nearly vanish. Asynchronous follows the artifact fetch, which returns immediately with `last_cluster_operation` and `has_pending_operations` (`artifact.py:446-515`) and is polled through `GET /artifacts/<ref>/clusteroperations`; but a blob's `external_view()` carries neither field (`blob.py:276-317`), and a blob-targeted operation is admin-only (`external_api/clusteroperation.py:64-100`), so asynchronous means designing a non-admin wait surface for blobs that does not exist. Decide, and say what the caller polls if asynchronous. For `OQ3`, note that only sha512 is guaranteed synchronously: `verify_checksum(urgent=True)` records sha512 inline and queues the rest as a background `NodeBlobOp` (`blob.py:1096-1241`, `BLOB_HASH_ALGORITHMS` at `constants.py:135`), while OVA manifests use sha256 — so decide whether extraction hashes eagerly, and with which algorithms, given `http_fetch` already hashes while streaming and passes `hash=` (`blob.py:905-950`), which is the precedent for not re-reading the bytes. For `OQ10`, the reaper deletes unreferenced `initial` blobs after 300 seconds (`daemons/cluster/main.py:449-468`) and the fix is the `http_fetch` heartbeat that code's own comment names (issue 4000); decide whether extraction heartbeats, writes its entry first, or is covered some other way, and state the transactional check that stops an entry appearing under a container deleted mid-copy. Output: three answers into Results. Commit subject: "Decide the extraction lifecycle." |
+| 0b | high | opus | none | **Answer `OQ2`, `OQ3` and `OQ10`: the extraction lifecycle.** Read `D5`'s first group and the survey findings on the `creating` state, the admin-only operation surface and the reaper. The pivot is synchronous or asynchronous. Synchronous has a real precedent — the upload conversion copies and hashes a multi-gigabyte file inside one request (`external_api/artifact.py:665-686`) — and it makes `OQ2` and `OQ10` nearly vanish. Asynchronous follows the artifact fetch, which returns immediately with `last_cluster_operation` and `has_pending_operations` (`artifact.py:446-515`) and is polled through `GET /artifacts/<ref>/clusteroperations`; but a blob's `external_view()` carries neither field (`blob.py:276-317`), and a blob-targeted operation is admin-only (`external_api/clusteroperation.py:64-100`), so asynchronous means designing a non-admin wait surface for blobs that does not exist. Decide, and say what the caller polls if asynchronous. For `OQ3`, note that only sha512 is guaranteed synchronously: `verify_checksum(urgent=True)` records sha512 inline and queues the rest as a background `NodeBlobOp` (`blob.py:1096-1241`, `BLOB_HASH_ALGORITHMS` at `constants.py:135`), while OVA manifests use sha256 — so decide whether extraction hashes eagerly, and with which algorithms, given `http_fetch` already hashes while streaming and passes `hash=` (`blob.py:1283-1316`, `:1394`; the transfer path does the same at `blob.py:905-950`), which is the precedent for not re-reading the bytes. For `OQ10`, the reaper deletes unreferenced `initial` blobs after 300 seconds (`daemons/cluster/main.py:449-468`) and the fix is the `http_fetch` heartbeat that code's own comment names (issue 4000); decide whether extraction heartbeats, writes its entry first, or is covered some other way, and state the transactional check that stops an entry appearing under a container deleted mid-copy. Output: three answers into Results. Commit subject: "Decide the extraction lifecycle." |
 | 0c | high | opus | none | **Answer `OQ5`, `OQ6` and `OQ8`: surface, names and completeness.** Read `D5`'s second group and `0a`'s answer, which has already fixed the name column's width and collation — this step decides the rules on top of it: maximum length as a documented API constraint, bytes or characters, whether `/` is given meaning or left to S3 and a future filesystem, and whether existing precedent binds (artifact names are `VARCHAR(255)` indexed, `schema/artifact_data.py:57`; labels permit at most one `/`; `NAMESPACE_NAME_MAX_LENGTH` is 63, `constants.py:30`). Declare the rules where `validation.py` can compile them, as `external_api/base.py:1616` does for other constraints. For `OQ5`, the master plan says paging should follow the API query batching roadmap; it cannot, because that roadmap has landed no phase and is about N+1 batching, while paging is open issue #1974 and oversized gRPC replies are [bounded gRPC replies](PLAN-grpc-bounded-replies.md), not started. So decide what paging this plan needs, where it comes from, and whether an entries listing must wait on either. Decide the namespace filter on `entries` and `contained_by`, noting that this is new work rather than inherited: `GET /blobs/<uuid>` is open to any authenticated caller and already discloses other namespaces' artifact uuids and instances through `references_to`/`references_from` (`blob.py:311-315`, filtered only for Node endpoints, `schema/object_reference.py:157-204`). Record that pre-existing disclosure as a finding; do not fix it. For `OQ8`, `D9` expects a deferral — if you defer, say what brings it back. Output: three answers into Results. Commit subject: "Decide the entries API surface and name rules." |
 | 0d | high | opus | none | **Answer `OQ4`, `OQ9` and `OQ11`: reuse, re-import and limits.** Read `D5`'s third group. These three are one trade: mandatory exact-range reuse answers `OQ4` narrowly and is simultaneously `OQ11`'s cheapest mitigation, so decide them together and do not count the mitigation twice. For `OQ4`, note there is no server-side deduplication by hash at all — `find_blob_by_hash` is `LIMIT 1` with one caller (`mariadb.py:11096`, `external_api/blob.py:438`), and today's deduplication is the client looking up a hash and passing `blob_uuid` to the upload endpoint (`external_api/artifact.py:567-575`) — so sha512 reuse on extraction would be the server's first, and belongs to the blob storage roadmap if anywhere. The narrow form needs no hashing: an extraction matching an existing `(container, offset, length)` is identical by construction. For `OQ9`, the master plan frames this as needing a checksum lookup, but name lookup already works: an upload's default source URL is `sf://upload/<namespace>/<name>` (`artifact.py:615-617`), `owned_from_url` resolves it, and `GET /artifacts/<ref>` returns `blob_uuid` — so decide whether a re-import finds its container by name, by label, or by checksum via `/blob_checksums/<algorithm>/<hash>` (`external_api/blob.py:417-450`, which returns JSON null with HTTP 200 rather than 404 when unknown, a detail a client must handle). For `OQ11`, first **confirm or refute** that no per-namespace storage quota exists — the survey did not search exhaustively and flagged this unverified. Then decide among the master plan's four options, remembering that until chunking lands every extraction is a full copy and any reader of a container may ask for one. Output: three answers into Results, including the quota verdict. Commit subject: "Decide extraction reuse and limits." |
 | 0e | high | opus | none | **Answer `OQ7` and place the two defect fixes.** Read `D6` and `D7`, and `0a`'s answer. Establish where the entry count must be computed so that a rolling upgrade cannot delete a live member: the count runs inside sf-database today (`Blob.ref_count` at `blob.py:453-465` → `count_references_to` at `mariadb.py:10914` → gRPC → `CountReferencesTo` at `daemons/database/main.py:1813` → `_direct_count_references_to` at `mariadb.py:9768`), so counting entries there protects an old cluster daemon against an upgraded gateway with no gate at all. Work through all three directions — old daemon/new gateway, new daemon/old gateway, and old reaper meeting rows it cannot interpret — and state which the documented upgrade order covers (`docs/operator_guide/upgrades.md:540-570`, gateways first, schema first) and whether it is *enforced* or only documented. If your answer relies on documentation rather than a check, say so explicitly: that is the judgement `D6` asks for, and a reviewer will press on it. If you reach for `get_minimum_object_version()` (`baseobject.py:152`), you must address both fail-open paths — `inf` on a cold cache, and nodes with metrics older than 300 seconds being skipped (`baseobject.py:100-125`) — and `ConditionalCapability` (`external_api/app.py:435`) evaluates its predicate on every root-page render, so a fail-open predicate advertises during the window it guards. Then decide what `blob-extract` is still for, given the project already accepts one-rolling-deploy staleness on the premise that a stale request fails safely (`app.py:408-428`, issue 4076), a premise that does not cover an extraction whose result an old reaper deletes. Finally, per `D7`, file the two issues (failed count reads as zero; the 300-second window for an in-flight extraction), record their numbers, and amend the master plan's sketch point 7, which currently claims this plan fixes the first. Output: the `OQ7` answer, the three-direction analysis, the issue numbers. Commit subject: "Decide the rolling upgrade contract for entries." |
@@ -549,8 +549,45 @@ support to.
   The master plan's sketch point 1 and the roadmap's phase 2 section are
   left to `0f`, which owns both edits, so they are written once the
   shape is agreed rather than written twice.
-- **Steps `0b` to `0f` have not started.** The back brief's gate is
-  open: `0a`'s answer is with Michael.
+- **2026-12-03: the back brief's gate is answered.** Michael agreed
+  `0a`'s shape as decided — two tables, `blob_entries` hand-built with a
+  512-character `utf8mb4_nopad_bin` name, `blob_chunks` keyed
+  `(blob_uuid, offset)` — over the three alternatives put to him: the
+  same shape at the 673-character maximum, `D4`'s digest key, and one
+  shared table. Steps `0b` to `0f` are unblocked. He also settled the
+  one outward-facing question: the two issues `D7` requires are drafted
+  by `0e` and filed by the management session after review, not filed by
+  a sub-agent.
+- **`0b` found two more wrong citations, both of them handed to it by
+  the management session's own brief.** The upload conversion is
+  `external_api/artifact.py:665-686` (`:687-690` is the `else:` branch),
+  and `blob.py:905-950` is inside `_attempt_transfer` (`blob.py:814`)
+  rather than `http_fetch` (`blob.py:1260`). Both paths do hash while
+  streaming, so no decision moved. That is seven corrections to this
+  plan's citations in two days: five were line numbers or path prefixes,
+  and two were claims — both of those in `D4`'s shape 2, wrong in two
+  different ways in two successive drafts. `D8`'s requirement that every
+  answer name its falsifier is doing the work it was put there for.
+- **`D13`'s HTTP 202 is a house convention, not a new one.** `0b`
+  flagged it as a judgement it had made without cover; the management
+  session checked, and network delete and bulk network delete both
+  return 202 and both call it "the 202+poll contract" in their own
+  comments (`external_api/network.py:181-198`, `:435-441`). The answer
+  now records the precedent and the one way it departs from it, which is
+  the response body rather than the status.
+- **`D14` implies a signature change the master plan does not carry.**
+  Hashing every algorithm in the copy's single pass requires
+  `verify_checksum()` to accept precomputed digests for algorithms other
+  than sha512 — the gap that makes `http_fetch()` discard a digest it
+  has already computed. `0f` adds it to the master plan's Execution
+  decomposition.
+- **One finding recorded and left alone:** the upload conversion holds
+  the artifact lock for `MAX_IMAGE_TRANSFER_SECONDS`, 1,800 seconds
+  (`config.py:1224`), inside a gunicorn worker whose own timeout is 300
+  (`deploy/collection/roles/node/templates/sf-api.service:40`), so a
+  conversion that genuinely needed twenty minutes is killed mid-request
+  today. It belongs to neither plan and is not `D7`'s to carry either.
+- **Steps `0c` to `0f` have not started.**
 
 ## Results
 
@@ -1027,3 +1064,361 @@ Noted here as constraints, not answered:
   repository already requires of placement transactions.
 - **Numbering.** This step produced `D10`, `D11` and `D12`. The next
   step's decisions start at `D13`.
+
+### `OQ2`: what an extraction returns, and how a client waits
+
+Citations in these three answers were re-checked against this worktree
+on 2026-12-03. The branch's three commits touch `docs/` only, so the
+code read is still `develop` at `1e4deca8aa`.
+
+**`D13`. Extraction is asynchronous. `POST /blobs/<uuid>/extract`
+returns the member blob's `external_view()` with HTTP 202, and the
+caller waits by polling `GET /blobs/<member_uuid>` until its `state`
+is `created` or `error`. It polls the blob, never the operation.**
+
+202 is not a new convention here. Network delete and the bulk network
+delete both return it, and both call it "the 202+poll contract" in their
+own comments (`external_api/network.py:181-198`, `:435-441`). What `D13`
+changes is the body, not the status: those endpoints return an operation
+handle, `{op_type, op_uuid}`, for the client to poll on the
+cluster-operations endpoints, and that handle would be useless to a
+non-admin caller here, because a blob-targeted operation is hidden from
+them (`external_api/clusteroperation.py:64-71`). So the member's own
+view is returned instead, and the thing polled is the member.
+
+#### Why asynchronous, in one fact
+
+sf-api is five *synchronous* gunicorn workers behind a 300 second
+worker timeout (`--workers 5 ... --timeout 300`,
+`deploy/collection/roles/node/templates/sf-api.service:40`), so the
+10 GB member this plan's own risk list worries about cannot be copied
+inside a request at all — the worker is killed before the copy
+finishes — and while it tried it would hold a fifth of the node's
+entire API capacity.
+
+The upload precedent does not transfer, because its in-request work is
+not a copy. `shutil.move` moves the upload out of
+`config.STORAGE_PATH/uploads` (`external_api/artifact.py:671-676`)
+into `Blob.filepath()` under the same `STORAGE_PATH`
+(`blob.py:1066-1068`), which on the default single-store layout is a
+rename; its comment keeps `shutil` only because the two paths *might*
+be on different filesystems. The only byte-touching work left in the
+request is `verify_checksum()`'s single sha512 read
+(`artifact.py:685`). An extraction is a read pass *and* a write pass
+over the same number of bytes, so it is two to three times the upload's
+in-request I/O for the same member size.
+
+The upload path is in fact already over that cliff, which is a finding
+rather than a precedent: it takes the artifact lock with a timeout of
+`config.MAX_IMAGE_TRANSFER_SECONDS` (`artifact.py:665`), which is 1800
+seconds (`config.py:1224`) — six times the worker's own lifetime. A
+conversion that genuinely needed twenty minutes of hashing is killed
+mid-request today. Recorded here; not
+this plan's to fix.
+
+#### What the request does, and what the caller polls
+
+- `POST /blobs/<container_uuid>/extract` with `offset`, `length` and
+  `name` validates the range against the container's `size`
+  synchronously (so a bad range is a 400, not a failed operation),
+  allocates the member uuid, creates the member with `Blob.new()` —
+  which leaves it `initial` (`blob.py:243-268`) — sets `size = length`,
+  enqueues the extraction on a node holding the container at
+  `PRIORITY.user_waiting`, and returns the member's `external_view()`.
+- The caller waits on `GET /blobs/<member_uuid>`. That endpoint is open
+  to any authenticated caller: `BlobEndpoint.get`
+  (`external_api/blob.py:187-198`) carries no admin decorator and
+  `arg_is_blob_uuid` only 404s (`:116-126`). `state` is in every
+  object's external view (`baseobject.py:966-983`). `created` means the
+  extraction finished *and* the entry exists, because `D16` writes both
+  in one transaction; `error` means it failed, with the reason readable
+  at `GET /blobs/<member_uuid>/events`
+  (`external_api/blob.py:362-377`, also not admin-gated).
+- Nothing about cluster-operation visibility changes. Blob-targeted
+  operations stay admin-only (`external_api/clusteroperation.py:64-71`),
+  and a blob's `external_view()` gains no operation fields
+  (`blob.py:276-317`).
+
+Polling the resource rather than the operation is not an invention for
+this plan; it is what this tree already does for a user waiting on blob
+work whose operation they cannot see. `GET /blobs/<uuid>/checksums/
+<algorithm>` enqueues a `verify_size_and_checksum` `NodeBlobOp` at
+`PRIORITY.user_waiting` and returns null for the caller to poll for
+(`external_api/blob.py:393-414`), and that classification is deliberate
+and documented: `schema/operations/node_blob_op.py:43-51` names the
+caller that "polls the endpoint for the hash rather than the
+operation", and says to revisit if a blob gate is ever built on
+`has_pending_cluster_operation`.
+
+The artifact fetch's surface was the alternative and it is not
+available. `last_cluster_operation` and `has_pending_operations` are on
+`Artifact.external_view()` (`artifact.py:573-574`) and are useful there
+because an artifact has a namespace. A blob does not, so
+`_namespace_for_target` returns None and every blob-targeted operation
+is `HIDDEN_CLUSTER_SCOPED` to a non-system caller
+(`external_api/clusteroperation.py:64-100`). Copying the fetch would
+mean either giving blobs a namespace or relaxing that rule; both are
+larger than this plan, and the first is the blob storage roadmap's own
+open ownership question.
+
+#### The vehicle
+
+`NodeBlobOp` is the right shape — a blob-targeted cluster operation
+that runs on a named node, with a task enum
+(`operations/node_blob_op.py:40-108`). Its model's static fields are
+fixed at `uuid`, `node_uuid`, `blob_uuid`, `priority`, `request_id`,
+`tasks` (`schema/operations/node_blob_op.py:34-61`), so an extraction
+task needs either a model version bump carrying the member uuid,
+offset, length, name and namespace, or an operation type of its own.
+Phase 3 picks; this answer only requires that the extraction task is
+**not** in `observational_tasks` (`:43-51`), because it makes a blob.
+
+#### What would falsify it
+
+A measurement on the storage Shaken Fist is actually deployed on
+showing that a realistic OVA member extracts well inside 300 seconds,
+*together with* a judgement that holding one of five workers for that
+long is acceptable, would make the synchronous shape viable and this
+answer over-built. So would blobs gaining a namespace: the fetch's
+operation surface becomes available at that point, and polling a state
+field becomes the lesser answer.
+
+### `OQ3`: are checksums computed on extraction, or lazily
+
+**`D14`. Eagerly, and for every algorithm in `BLOB_HASH_ALGORITHMS`, in
+the same single pass that copies the bytes. The member does not reach
+`created` until its hashes are recorded.** This requires widening
+`verify_checksum()` to accept precomputed digests for algorithms other
+than sha512.
+
+Today only sha512 can be handed in. `verify_checksum(self, hash=None,
+urgent=True)` (`blob.py:1096`) treats `hash` as the sha512 and then
+either computes each missing algorithm with its own full read of the
+file (`urgent=False`, `blob.py:1116-1124`) or enqueues a background
+`verify_size_and_checksum` `NodeBlobOp` for them (`urgent=True`,
+`blob.py:1156-1165`). `BLOB_HASH_ALGORITHMS` is `['sha1', 'sha256',
+'sha512', 'xxh128']` (`constants.py:135`).
+
+Eager is right here for three reasons:
+
+1. **The bytes are already in hand, once.** An extraction reads every
+   byte of the range and writes every byte of the member. Hashing in
+   that pass is CPU over data already in flight; hashing later is a
+   second full read of a multi-gigabyte member, on a background
+   priority with no deadline, for a result the OVA plugin needs
+   immediately to check its manifest.
+2. **Hashing several algorithms in one pass is already the house
+   answer to exactly this.** `http_fetch()` hashes sha512 *and* the
+   mirror's published algorithm in the same pass, and its comment says
+   why: "the alternative is re-reading the whole image off disk to
+   check it" (`blob.py:1283-1316`). It then has to throw the second
+   digest away, passing only the sha512 to `verify_checksum(hash=...)`
+   (`blob.py:1394`), because there is no parameter for the other one.
+   That discarded digest is the gap this decision closes.
+3. **It makes the completion signal honest.** `D13`'s caller treats
+   `created` as "done", and `/blob_checksums/<algorithm>/<hash>`
+   already refuses any blob not in `created`
+   (`external_api/blob.py:445-446`). Recording the hashes before the
+   transition means "the member is `created`" implies "its checksums
+   are readable", with no second poll.
+
+Algorithm coverage for the driving case: an OVF manifest names SHA1,
+SHA256 or SHA512, and all three are in `BLOB_HASH_ALGORITHMS`. Note
+what is *not*: there is no `md5` and no `blake3`. A container whose
+manifest names either cannot be verified against server-computed
+hashes at all, and that is phase 5's problem rather than this one's —
+the plugin verifies such a member locally against the file it uploaded.
+Adding an algorithm is not only a schema question (the blob storage
+roadmap's phase 1 notes say so, and point at its phase 3).
+
+The non-urgent path stays as the fallback for a member whose hashing
+failed, so nothing regresses if the single-pass hashing is skipped for
+some future reason.
+
+#### What would falsify it
+
+Measuring the three SHA passes plus xxh128 as the extraction's
+bottleneck rather than its I/O — in which case sha512 goes in the pass,
+`urgent=True` keeps today's background enqueue for the rest, and the
+OVA plugin polls `/blobs/<uuid>/checksums/sha256` as
+`external_api/blob.py:393-414` already invites. Also: a client that
+hashes while it uploads (the master plan's *Future work*) would move
+this work off the server entirely, at which point eager extraction
+hashing is still right but is no longer the only source of a member's
+digests.
+
+### `OQ10`: what reaps a failed or orphaned member, and the entry's guard
+
+Two decisions: the member's own lifecycle, and the insert that records
+it.
+
+**`D15`. An extraction heartbeats its member's `last_used` while bytes
+flow, exactly as a fetch does, and a failed extraction leaves the
+member in `error` with a reason, which the existing per-blob sweep
+collects.**
+
+`D13` creates the member `initial` and keeps it there for the whole
+copy, so the member is an unreferenced `initial` blob for minutes and
+the cluster reaper would delete it: `get_active_blob_uuids()` covers
+initial and created, and `ref_count < 1` plus `last_used or fetched_at`
+older than 300 seconds is a delete (`daemons/cluster/main.py:449-468`).
+The answer is the one that code's own comment names: `http_fetch()`
+calls `b.record_usage()` on every progress tick for precisely this
+reason (`blob.py:1331-1339`, issue 4000), which persists `last_used`
+(`blob.py:605-612`). The extraction task does the same, on the member,
+on the same tick as its progress events.
+
+Two residual windows, stated rather than waved at:
+
+- **Queue latency.** The API creates the member row and returns, and
+  the operation starts later, so a queue backlog longer than 300
+  seconds reaps a member no heartbeat has started refreshing yet.
+  `PRIORITY.user_waiting` makes this unlikely, not impossible. The
+  correct fix is the one `D7` already takes out of both plans: a blob
+  that is the target of a pending, non-observational cluster operation
+  must not be reaped. The primitive exists —
+  `has_pending_cluster_operation()` (`baseobject.py:1168-1179`) over
+  `mariadb.has_pending_cluster_operation_target` — so the issue `0e`
+  files for the 300-second window should carry that requirement in its
+  text, not merely "the window is too short".
+- **The per-blob sweep.** It visits created and error blobs
+  (`daemons/cluster/scheduled_tasks.py:599-600`) and deletes on
+  `ref_count == 0` after the same 300 seconds
+  (`:647-662`). This answer is only safe from it because `D16` makes
+  the member's transition to `created` and the entry insert one
+  transaction, so no member is ever `created` and unreferenced for
+  longer than that transaction. This phase's survey calls the sweep
+  "not a second exposure" on the grounds that it never visits
+  `initial`; that is true, but it is the asynchronous lifecycle plus
+  `D16` that keeps it true, and a design that wrote the entry after the
+  transition would be exposed to it.
+
+A failed extraction sets the member to `error` with a message
+(`initial` → `error` is a permitted transition, `blob.py:110`) and
+unlinks the partial file, using the existing `<path>.partial`
+convention (`blob.py:1074-1075`). The per-blob sweep then deletes an
+error blob after `BLOB_ERROR_RETENTION`, 3600 seconds
+(`daemons/cluster/scheduled_tasks.py:83`, `:636-645`). So an orphaned
+member needs no new reaper at all: it is either heartbeated and
+finished, or `error` and swept.
+
+**`D16`. The entry is written by a guarded insert: one sf-database
+transaction whose first statement is a guarded `UPDATE` of the member's
+state row, whose second takes a write lock on the container's state
+row, and whose third inserts the `blob_entries` row.** `0a`'s
+constraint is the premise — a separate table means no foreign key does
+this for free.
+
+In order, on one connection inside `engine.begin()`:
+
+1. `UPDATE object_states SET state_value='created', update_time=:now
+   WHERE object_type='blob' AND object_uuid=:member AND
+   state_value='initial'`. A write first, per the ER_CHECKREAD
+   invariant this repository already requires of its placement
+   transactions (the block comment above `_probe_admission_rows()`,
+   `mariadb.py:31103`, and `mariadb.py:31556-31562`). Nought rows
+   matched means the member is no longer `initial` — reaped, or already
+   completed by a retry of this same operation — so the transaction
+   aborts and nothing is inserted. The `AND state_value='initial'`
+   clause is the transition validation, in SQL: writing the state row
+   directly bypasses `BaseObject._state_update()`
+   (`baseobject.py:726-810`), which is safe for this transition —
+   `Blob._state_update()`'s extra work fires only on `deleted`
+   (`blob.py:703-705`) — but the task must still add the state event
+   itself.
+2. `SELECT state_value FROM object_states WHERE object_type='blob' AND
+   object_uuid=:container FOR UPDATE`. No row (hard deleted) or any
+   value but `created` means the container went away mid-copy: abort.
+   It must be a locking read and not a plain `SELECT`, because a
+   snapshot read would return `created` from the transaction's read
+   view for a container another transaction has already deleted — which
+   is the exact failure `OQ10` asks about. Holding the write lock on
+   that row is what orders this insert against the delete: a container
+   deletion writes `object_states` first and removes what the container
+   holds afterwards (`Blob._state_update`, `blob.py:683-705` →
+   `_remove_references_held`, `blob.py:707-712`), so either we commit
+   first and the delete's own sweep removes our entry, or the delete
+   commits first and we see `deleted` and refuse.
+3. `INSERT INTO blob_entries (...)`. The `(container_blob_uuid,
+   namespace, name)` primary key does the rest of the work:
+   a duplicate key is sketch point 3's repeat — the same range returns
+   the existing entry, a different range is a 409.
+
+The lock order is member state row, then container state row, then
+`blob_entries`, which is a canonical order of the same kind the
+admission transaction keeps for the same reason
+(`mariadb.py:31459-31463`).
+
+**When it loses**, the transaction rolls back; the task sets the member
+to `error` with the reason, unlinks the partial file, and `D15`'s sweep
+collects it. A loss to contention rather than to a deletion is retried
+first: 1213, 1205 and 1020 (ER_CHECKREAD) are already the transient set
+that re-runs a whole transaction (`mariadb.py:29885`), and a `FOR
+UPDATE` under `innodb_snapshot_isolation` is exactly the statement that
+can raise 1020.
+
+This must be **one** RPC — call it `CompleteBlobExtraction` — composed
+in sf-database, not Python-composed from the single-table calls.
+`AdmitInstancePlacement` is the precedent and says so in terms: "There
+is deliberately no fallback Python composition of the existing
+single-table RPCs: the whole point is that these are one transaction"
+(`mariadb.py:29861-29863`).
+
+#### What would falsify these two
+
+- **The heartbeat.** The `D7` issue landing with the pending-operation
+  guard described above would make the heartbeat belt and braces rather
+  than the protection, which is a better place to be and would let the
+  extraction task drop its tick.
+- **The guarded insert.** Finding any path that deletes a container
+  blob *without* writing `object_states` first would break the
+  ordering argument in step 2 — the guard would then be testing a row
+  the deleter does not take. `mariadb_hard_delete.py:394-400` is the
+  path to check when the entries removal is registered there.
+- **The composed RPC.** If phase 2 finds the member's state transition
+  cannot be moved out of `BaseObject`'s setter without losing something
+  (version bumps, event ordering), the shape becomes a guarded insert
+  that tests the container only, with the member's transition before it
+  — which reopens a window between `created` and the entry, and so
+  reopens the per-blob sweep exposure in `D15`.
+
+#### Constraints these answers put on later steps
+
+Noted as constraints, not answered:
+
+- **`0c` (`OQ5`).** `D13` gives the caller no listing-based wait, so an
+  `entries` listing is not on the critical path of an extraction and
+  need not be cheap to poll. It also means a member blob's view is the
+  completion signal for a *non-admin* caller while `GET /blobs` stays
+  admin-only, so `OQ5`'s namespace filtering question is about the
+  entries and `contained_by` views only.
+- **`0c` (`OQ8`).** A caller polling each member's state learns when
+  *its own* extractions have finished without any container-level
+  completeness marker, which is one more argument for `D9`'s expected
+  deferral.
+- **`0d` (`OQ4`).** `D14` hashes eagerly, so an exact-range reuse that
+  returns an existing member blob returns one whose hashes are already
+  recorded; reuse costs no hashing and skips the copy entirely. `D13`'s
+  202-plus-poll shape must then also cover the reuse case, where the
+  member is `created` the moment the request returns.
+- **`0d` (`OQ11`).** The extraction task is not observational, so
+  `pending_cluster_operation_dependencies()` (`baseobject.py:1197-1215`)
+  already offers a `runs_after` chain over a container's outstanding
+  mutating operations — a serialisation lever for `OQ11` that needs no
+  new mechanism. Five sync workers per node is also the real reason
+  extraction must not be synchronous *and* a reason to bound how many
+  extractions one namespace may have in flight.
+- **`0e` (`OQ7`).** `D15` asks that the issue `0e` files for the
+  300-second reaper window require the reaper to skip a blob with a
+  pending non-observational operation targeting it, not merely to
+  lengthen the window. `D16` puts the member's `initial` → `created`
+  transition inside sf-database, which is the same layer `0a` requires
+  the entry count to be computed in.
+- **Phase 2 and 3 work this implies.** `verify_checksum()`
+  (`blob.py:1096`) widens to accept precomputed digests for the
+  non-sha512 algorithms; a `CompleteBlobExtraction` servicer method and
+  its three-layer accessors are added as `0a`'s conventions list
+  prescribes; and `NodeBlobOp`'s model either gains static fields or an
+  extraction operation type is added beside it.
+- **Numbering.** This step produced `D13`, `D14`, `D15` and `D16`. The
+  next step's decisions start at `D17`.
