@@ -977,9 +977,9 @@ def _grpc_call(
     on the first attempt and raises exceptions.DatabaseCallFailed (a
     DatabaseUnavailable subclass) for the same reason -- a call which
     failed must not reach a wrapper that reports it as a missing
-    object. UNIMPLEMENTED is the exception and is raised as-is, because
-    it is a mixed-version answer the wrappers test for rather than a
-    failure.
+    object. UNIMPLEMENTED is included: a wrapper with a mixed-version
+    fallback reads it off DatabaseCallFailed.code(), so no grpc.RpcError
+    escapes this function (issue 5019).
 
     The method parameter is a bound method on the stub (e.g.
     stub.GetNode). On retry we must re-resolve the method from a
@@ -1085,19 +1085,26 @@ def _grpc_call(
             except grpc.RpcError as e:
                 last_error = e
                 if e.code() not in retryable_codes:
-                    if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-                        # The one non-retryable code the wrappers below
-                        # are entitled to read: it is how an sf-database
-                        # older than an RPC answers, and the wrappers
-                        # with a mixed-version fallback test for it.
-                        raise
-                    # Every other non-retryable code means the call
-                    # failed, not that the object is absent, so it must
-                    # not reach a wrapper which would translate it into
-                    # None/False/[] (issue 3373). RESOURCE_EXHAUSTED is
-                    # the sharpest case: a reply which did not fit the
-                    # message limit would otherwise read as an empty
-                    # list.
+                    # A non-retryable code means the call failed, not
+                    # that the object is absent, so it must not reach a
+                    # wrapper which would translate it into None/False/[]
+                    # (issue 3373). RESOURCE_EXHAUSTED is the sharpest
+                    # case: a reply which did not fit the message limit
+                    # would otherwise read as an empty list.
+                    #
+                    # UNIMPLEMENTED is one of them (issue 5019). It used
+                    # to be re-raised as the RpcError it arrived as, so
+                    # that the few wrappers with a mixed-version fallback
+                    # could test for it -- but a call which did not
+                    # happen because the server is too old to serve it
+                    # has failed just as surely as one which answered
+                    # INTERNAL, and exempting it left every other
+                    # wrapper's `except grpc.RpcError` clause reading
+                    # like a deliberate "log and return a sentinel" when
+                    # it could no longer see anything at all. The
+                    # wrappers which do have a fallback read the code off
+                    # DatabaseCallFailed instead, which is why code() is
+                    # spelled the same on both.
                     failed = (
                         f'gRPC {method_name or "call"} failed (ref '
                         f'{call_ref}): {_describe_rpc_error(e)}')
@@ -5404,11 +5411,11 @@ def _grpc_get_state_checked(
             update_time=reply.update_time,
             message=reply.message if reply.message else None
         )
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed a failed
-        # call now raises as well as the UNIMPLEMENTED which still
-        # arrives as an RpcError (issue 3373).
+        # whole purpose, so it catches the DatabaseCallFailed every
+        # failed call raises, UNIMPLEMENTED included (issues 3373,
+        # 5019).
         LOG.error(
             f'gRPC GetObjectState failed for {object_type}/{object_uuid}: {e}')
         return False, None
@@ -5456,10 +5463,9 @@ def _log_failed_read(
     """Log a list-shaped read which did not happen, naming why when we can.
 
     The wrappers which use this all collapse a failed call to a
-    failed-read return of None. The error is either a grpc.RpcError
-    (UNIMPLEMENTED, the one code the wrappers still see directly) or
-    the DatabaseCallFailed _grpc_call raises for every other
-    non-retryable code; both answer code(). That is right for the
+    failed-read return of None. The error is the DatabaseCallFailed
+    _grpc_call raises for every non-retryable code, which answers
+    code(). That is right for the
     transient codes and for RESOURCE_EXHAUSTED -- the oversized reply
     of #3638 -- but it folds INVALID_ARGUMENT in with them, and the
     servicers now set that status when they are handed an object type
@@ -22177,11 +22183,11 @@ def _grpc_get_agent_operation_attributes_checked(
                 d.dependency_wait_started
                 if d.HasField('dependency_wait_started') else None),
         )
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed a failed
-        # call raises as well as the UNIMPLEMENTED which still arrives
-        # as an RpcError, exactly as _grpc_get_state_checked() does.
+        # whole purpose, so it catches the DatabaseCallFailed every
+        # failed call raises, exactly as _grpc_get_state_checked()
+        # does.
         LOG.error(
             f'gRPC GetAgentOperationAttributes failed for '
             f'{aop_uuid}: {e}')
@@ -23550,9 +23556,8 @@ def get_instance(
         inst_uuid: The UUID of the Instance.
         strict: If True, skip the object cache (which only ever holds
             hits, so skipping it never masks a real row) and re-raise a
-            caught MariaDB error, or the UNIMPLEMENTED RpcError which is
-            the one code _grpc_call still lets through, as
-            DatabaseUnavailable rather than reporting it as a miss. This
+            caught MariaDB error as DatabaseUnavailable rather than
+            reporting it as a miss. This
             is for callers which delete things when an instance is
             absent, such as the cleaner before it deletes an unknown
             domain and its disks. Every other failed gRPC call raises
@@ -25045,15 +25050,13 @@ def _grpc_work_queue_restart_claims_by(
                 f'gRPC RestartQueueClaimsBy failed for {queue_name}: '
                 f'{reply.error}')
         return bool(reply.success)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC RestartQueueClaimsBy is not implemented by this '
-                f'database service, leaving the claims {claimed_by} holds '
-                f'on {queue_name} to the reaper')
-            return False
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC RestartQueueClaimsBy failed for {queue_name}: {e}')
+            f'gRPC RestartQueueClaimsBy is not implemented by this '
+            f'database service, leaving the claims {claimed_by} holds '
+            f'on {queue_name} to the reaper')
         return False
 
 
@@ -25115,7 +25118,7 @@ def _grpc_work_queue_list_unclaimed(
             }
             for row in reply.rows
         ], bool(reply.more_available)
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         if e.code() == grpc.StatusCode.UNIMPLEMENTED:
             # An sf-database too old to implement this answers
             # UNIMPLEMENTED, which is a mixed-version read that did not
@@ -25137,12 +25140,12 @@ def _grpc_work_queue_list_unclaimed(
                 f'gRPC ListUnclaimedWorkQueueRows unimplemented, so the '
                 f'unclaimed queue cannot be reported yet: {e}')
             return None
-        _log_failed_read('ListUnclaimedWorkQueueRows', e)
-        return None
-    except exceptions.DatabaseCallFailed as e:
-        # Non-retryable: the servicer answered INTERNAL, which is a bug
-        # in the handler rather than an outage. Either way it is a
-        # failed read, not a drained queue.
+        # Any other non-retryable code: the servicer answered INTERNAL,
+        # which is a bug in the handler rather than an outage. Either
+        # way it is a failed read, not a drained queue. These two arms
+        # used to be separate -- one for the UNIMPLEMENTED RpcError and
+        # one for the DatabaseCallFailed everything else arrived as --
+        # and they always returned the same None.
         _log_failed_read('ListUnclaimedWorkQueueRows', e)
         return None
 
@@ -25238,9 +25241,10 @@ def _coalescible_key_pairs(
 # (#4638). Losing an optimisation loudly for the length of an upgrade is
 # the cheap failure; folding wrongly and silently is not.
 #
-# "Loudly" is why UNIMPLEMENTED raises CoalescingUnavailable rather than
-# returning the same "nothing matched" every one of these returns on any
-# other failure. The fold records its outcome for the queue-wait report,
+# "Loudly" is why UNIMPLEMENTED raises CoalescingUnavailable rather
+# than the "nothing matched" these wrappers return on a successful query
+# which found no sibling. The fold records its outcome for the
+# queue-wait report,
 # and a fold which never ran reported as ``ran`` with zero siblings
 # folded reads there exactly like a fold which ran and matched nothing.
 # That is the ambiguity #3878 hid behind, so an upgrade window gets its
@@ -25254,9 +25258,12 @@ def _grpc_find_existing_coalescible_op(
     """Read-only enqueue-side dedup lookup via the database microservice.
 
     See ``_direct_find_existing_coalescible_op`` for semantics. A
-    return of ``None`` either means no match or an RPC failure;
-    enqueue callers fall back to inserting a new op in both cases
-    (the dispatcher folds the duplicate at execute time).
+    return of ``None`` means no match, and enqueue callers fall back to
+    inserting a new op (the dispatcher folds the duplicate at execute
+    time). A failed call raises rather than answering ``None``: an
+    adoption lookup which did not happen must not read as "no sibling
+    is queued", which is how a caller would go on to insert a duplicate
+    (issues 3373, 5019).
     """
     try:
         stub = _get_database_stub()
@@ -25269,22 +25276,18 @@ def _grpc_find_existing_coalescible_op(
         if not reply.op_uuid:
             return None
         return str(reply.op_uuid)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC FindExistingCoalescibleOpV2 is not implemented by '
-                f'this database service, enqueue-side coalescing is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}/'
-                f'{task_name}')
-            raise exceptions.CoalescingUnavailable(
-                'FindExistingCoalescibleOpV2 is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC FindExistingCoalescibleOpV2 failed for '
+            f'gRPC FindExistingCoalescibleOpV2 is not implemented by '
+            f'this database service, enqueue-side coalescing is '
+            f'unavailable for '
             f'{operation_type}/{_coalescible_key_description(keys)}/'
-            f'{task_name}: {e}')
-        return None
+            f'{task_name}')
+        raise exceptions.CoalescingUnavailable(
+            'FindExistingCoalescibleOpV2 is not implemented by this '
+            'database service') from e
 
 
 def _grpc_claim_coalescible_siblings(
@@ -25309,20 +25312,17 @@ def _grpc_claim_coalescible_siblings(
             exclude_op_uuid=exclude_op_uuid)
         reply = _grpc_call(stub.ClaimCoalescibleSiblingsV2, request)
         return list(reply.folded_op_uuids)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC ClaimCoalescibleSiblingsV2 is not implemented by '
-                f'this database service, the coalescing fold is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}')
-            raise exceptions.CoalescingUnavailable(
-                'ClaimCoalescibleSiblingsV2 is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC ClaimCoalescibleSiblingsV2 failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}: {e}')
-        return []
+            f'gRPC ClaimCoalescibleSiblingsV2 is not implemented by '
+            f'this database service, the coalescing fold is '
+            f'unavailable for '
+            f'{operation_type}/{_coalescible_key_description(keys)}')
+        raise exceptions.CoalescingUnavailable(
+            'ClaimCoalescibleSiblingsV2 is not implemented by this '
+            'database service') from e
 
 
 def _grpc_fold_coalescible_siblings(
@@ -25354,20 +25354,17 @@ def _grpc_fold_coalescible_siblings(
             exclude_op_uuid=exclude_op_uuid)
         reply = _grpc_call(stub.FoldCoalescibleSiblings, request)
         return list(reply.folded_op_uuids)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC FoldCoalescibleSiblings is not implemented by '
-                f'this database service, the coalescing fold is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}')
-            raise exceptions.CoalescingUnavailable(
-                'FoldCoalescibleSiblings is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC FoldCoalescibleSiblings failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}: {e}')
-        return []
+            f'gRPC FoldCoalescibleSiblings is not implemented by '
+            f'this database service, the coalescing fold is '
+            f'unavailable for '
+            f'{operation_type}/{_coalescible_key_description(keys)}')
+        raise exceptions.CoalescingUnavailable(
+            'FoldCoalescibleSiblings is not implemented by this '
+            'database service') from e
 
 
 # =============================================================================
@@ -32694,10 +32691,10 @@ def _grpc_admit_instance_placement(
         result['unconsumed_holds'] = [
             _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC AdmitInstancePlacement failed: {e}')
         result['success'] = False
-        if (isinstance(e, grpc.RpcError) and
+        if (isinstance(e, exceptions.DatabaseCallFailed) and
                 e.code() == grpc.StatusCode.UNIMPLEMENTED):
             # A mixed-version window: this RPC has no Python fallback,
             # so an old sf-database fails every create until it is

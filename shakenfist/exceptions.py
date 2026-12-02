@@ -295,15 +295,17 @@ class DatabaseCallFailed(DatabaseUnavailable):
     otherwise have reported, so this is raised in their place
     (issue 3373).
 
-    UNIMPLEMENTED is excluded and still arrives at the wrappers as a
-    grpc.RpcError: it is how an sf-database older than an RPC answers,
-    and the wrappers which have a mixed-version fallback test for that
-    code to choose it.
+    UNIMPLEMENTED is included (issue 5019). It is how an sf-database
+    older than an RPC answers, so for the wrappers with a mixed-version
+    fallback it is a condition to handle rather than a fault -- but it
+    is still a call which did not happen, and the wrappers without a
+    fallback must not report it as a missing object either. Those which
+    have one test ``code()`` below for it.
 
     ``code()`` is a method rather than an attribute deliberately: it
-    mirrors ``grpc.RpcError.code()`` so that the handlers which decide
-    what to log or do from the status code read it the same way
-    whichever of the two they were handed.
+    mirrors ``grpc.RpcError.code()``, which is what let the
+    mixed-version handlers move onto this exception without changing
+    how they read the status code.
     """
 
     def __init__(self, message: str, code: Any = None) -> None:

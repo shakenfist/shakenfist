@@ -423,10 +423,16 @@ raises `exceptions.DatabaseCallFailed`, a subclass of the same
 exception, for the same reason: the client wrappers in `mariadb.py`
 translate an `RpcError` into "object not found" return values
 (`None`/`False`/`[]`), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. `UNIMPLEMENTED` is the
-exception and still reaches the wrappers as an `RpcError`, because it is
-how an sf-database older than an RPC answers and the wrappers with a
-mixed-version fallback test for it. The few hot paths that
+neither can be reported as a missing object. `UNIMPLEMENTED` is included
+(issue 5019): it is how an sf-database older than an RPC answers, so a
+wrapper with a mixed-version fallback has to be able to recognise it,
+but it is still a call which did not happen and a wrapper without a
+fallback must not report it as absence either. The wrappers which do
+have one test `DatabaseCallFailed.code()`, which is a method for that
+reason -- it is spelled as `grpc.RpcError.code()` is, so a handler reads
+the status the same way whichever it was handed. No status a server can
+answer now leaves `_grpc_call()` as a `grpc.RpcError`. The few hot paths
+that
 intentionally tolerate a database which cannot answer catch
 `DatabaseUnavailable` explicitly, which covers both --
 `Daemon.check_daemon_state()` skips the check, `ClusterLock.__enter__`
@@ -1304,11 +1310,13 @@ reading that let #3878 sit undetected for three months:
   `UNIMPLEMENTED`, meaning a rolling upgrade against an `sf-database`
   predating the RPC the client called -- `FoldCoalescibleSiblings` for
   the fold, `FindExistingCoalescibleOpV2` for the dedup. The wrappers
-  raise `exceptions.CoalescingUnavailable` for this rather than
-  returning the same "nothing matched" they return on every other
-  failure, so an operator can watch the upgrade window open and close
+  raise `exceptions.CoalescingUnavailable` for this rather than the
+  "nothing matched" they return on a query which ran and found no
+  sibling, so an operator can watch the upgrade window open and close
   in the same table as everything else instead of grepping daemon
-  logs.
+  logs. Every other failed call raises too, as
+  `exceptions.DatabaseCallFailed`, so no failure of any kind reads as
+  "no sibling is queued".
 
 ### The V2 gRPC methods
 

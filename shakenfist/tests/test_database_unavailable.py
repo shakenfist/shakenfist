@@ -204,19 +204,53 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')
     @mock.patch('shakenfist.mariadb._get_database_stub')
-    def test_unimplemented_is_still_an_rpc_error(
+    def test_unimplemented_raises_call_failed_carrying_its_code(
             self, mock_stub, mock_reset, mock_time):
-        # The one non-retryable code the wrappers are entitled to read:
-        # it is how an sf-database older than an RPC answers, and the
-        # wrappers with a mixed-version fallback test for it.
+        # UNIMPLEMENTED is how an sf-database older than an RPC
+        # answers. Re-raising it as the RpcError it arrived as, so the
+        # wrappers with a fallback could test for it, left every other
+        # wrapper's `except grpc.RpcError` clause reading as a
+        # deliberate sentinel when that was the only code it could
+        # still catch (issue 5019). It now leaves as a
+        # DatabaseCallFailed like every other non-retryable code,
+        # carrying the status so a fallback can still choose it.
         method = mock.MagicMock(
             side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
         method._method = b'/shakenfist.protos.DatabaseService/GetNode'
         mock_stub.return_value.GetNode = method
 
-        self.assertRaises(
-            FakeRpcError, mariadb._grpc_call, method, mock.MagicMock())
+        try:
+            mariadb._grpc_call(method, mock.MagicMock())
+            self.fail('expected DatabaseCallFailed')
+        except exceptions.DatabaseCallFailed as e:
+            self.assertEqual(grpc.StatusCode.UNIMPLEMENTED, e.code())
         self.assertEqual(1, method.call_count)
+
+    @mock.patch('shakenfist.mariadb.time')
+    @mock.patch('shakenfist.mariadb._reset_database_stub')
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_no_status_code_leaves_as_an_rpc_error(
+            self, mock_stub, mock_reset, mock_time):
+        # The property the wrappers rest on: nothing a server can
+        # answer reaches a caller as a grpc.RpcError, so a wrapper
+        # cannot have an `except grpc.RpcError` clause which both fires
+        # and means something. Over every status code rather than the
+        # few tested individually above, because a code grpcio adds
+        # later would otherwise reinstate the dead handlers issue 5019
+        # removed.
+        for code in grpc.StatusCode:
+            if code == grpc.StatusCode.OK:
+                continue
+            method = mock.MagicMock(side_effect=FakeRpcError(code))
+            method._method = b'/shakenfist.protos.DatabaseService/GetNode'
+            mock_stub.return_value.GetNode = method
+            try:
+                mariadb._grpc_call(method, mock.MagicMock())
+                self.fail(f'expected a raise for {code}')
+            except grpc.RpcError:
+                self.fail(f'{code} escaped as a grpc.RpcError')
+            except exceptions.DatabaseUnavailable as e:
+                self.assertNotIsInstance(e, grpc.RpcError)
 
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')

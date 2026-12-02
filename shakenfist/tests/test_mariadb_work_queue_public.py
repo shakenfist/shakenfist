@@ -203,7 +203,8 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         # there is exactly one call and the claims go to the reaper.
         with mock.patch('shakenfist.mariadb._get_database_stub') as stub, \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
                                grpc.StatusCode.UNIMPLEMENTED)) as call:
             self.assertFalse(mariadb._grpc_work_queue_restart_claims_by(
                 'any-clusteroperation-background', 'uuid-3'))
@@ -214,20 +215,30 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         mock_log.warning.assert_called_once()
 
     @mock.patch('shakenfist.mariadb.LOG')
-    def test_restart_claims_by_other_rpc_failure_clears_nothing(
+    def test_restart_claims_by_other_failures_reach_the_caller(
             self, mock_log):
-        # Any other failure is no reason to fall back either.
+        # Any other failure is no reason to fall back either, and no
+        # reason to answer False: False says the claims were not
+        # cleared and have been left to the reaper, which is a claim
+        # about the queue rather than about the call. This used to
+        # assert False for a raw UNAVAILABLE RpcError injected into a
+        # mocked _grpc_call -- a shape the real one has not raised
+        # since #4981, because UNAVAILABLE is retried and then raised
+        # (issue 5019).
         with mock.patch('shakenfist.mariadb._get_database_stub') as stub, \
-                mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNAVAILABLE)) as call:
-            self.assertFalse(mariadb._grpc_work_queue_restart_claims_by(
-                'any-clusteroperation-background', 'uuid-3'))
+                mock.patch(
+                    'shakenfist.mariadb._grpc_call',
+                    side_effect=exceptions.DatabaseCallFailed(
+                        'refused', grpc.StatusCode.INTERNAL)) as call:
+            self.assertRaises(
+                exceptions.DatabaseCallFailed,
+                mariadb._grpc_work_queue_restart_claims_by,
+                'any-clusteroperation-background', 'uuid-3')
 
         call.assert_called_once()
         self.assertIs(
             stub.return_value.RestartQueueClaimsBy, call.call_args.args[0])
-        mock_log.warning.assert_called_once()
+        mock_log.warning.assert_not_called()
 
     @mock.patch('shakenfist.mariadb.LOG')
     def test_restart_claims_by_refused_by_the_server_clears_nothing(

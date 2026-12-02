@@ -1016,22 +1016,25 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
         # either: the caller returns early and nothing is raised.
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
                                grpc.StatusCode.UNIMPLEMENTED)):
             self.assertIsNone(
                 mariadb._grpc_work_queue_list_unclaimed(300.0, 20))
 
     def test_any_other_status_is_a_failed_read(self):
-        # _grpc_call turns everything but UNIMPLEMENTED into
-        # DatabaseUnavailable or DatabaseCallFailed, so this arm is
-        # defensive -- but a status we cannot read must not borrow the
-        # mixed-version answer and report a drained queue.
-        for code in (grpc.StatusCode.UNAVAILABLE,
-                     grpc.StatusCode.RESOURCE_EXHAUSTED,
-                     grpc.StatusCode.INTERNAL):
+        # Every non-retryable code arrives as a DatabaseCallFailed
+        # carrying its status (issue 5019), and a status we cannot read
+        # must not borrow the mixed-version answer and report a drained
+        # queue.
+        for code in (grpc.StatusCode.RESOURCE_EXHAUSTED,
+                     grpc.StatusCode.INTERNAL,
+                     grpc.StatusCode.INVALID_ARGUMENT):
             with mock.patch('shakenfist.mariadb._get_database_stub'), \
-                    mock.patch('shakenfist.mariadb._grpc_call',
-                               side_effect=FakeRpcError(code)):
+                    mock.patch(
+                        'shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'refused', code)):
                 self.assertIsNone(
                     mariadb._grpc_work_queue_list_unclaimed(300.0, 20),
                     f'{code} was reported as an empty queue')
@@ -1073,7 +1076,8 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
                         return_value=True), \
                 mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
                                grpc.StatusCode.UNIMPLEMENTED)):
             self.assertIsNone(
                 mariadb.list_unclaimed_work_queue_rows(300.0, 20))
