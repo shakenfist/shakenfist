@@ -800,14 +800,14 @@ somewhere between one and a few hundred networks per pass, depending
 on the node and on how many guests the networks have. A network node
 on fewer networks than that never reaches the bound while it is well.
 One on more defers some of them every pass even when nothing is wrong,
-and reaches each of them over several passes -- the networks with
-guests on every pass, the empty ones in rotation. That is the bound
-keeping the pass inside its cadence, which is its job; if you would
-rather every network were checked every pass and `pass_seconds` leaves
-the room, raise the budget towards the interval. What the bound is
-chiefly for is the degraded case, where enough unreachable `dnsmasq`
-processes to spend 2 seconds each would otherwise take the pass past
-its own cadence.
+and reaches each of them over several passes -- the networks with a
+guest or a routed address on every pass, the empty ones in rotation.
+That is the bound keeping the pass inside its cadence, which is its
+job; if you would rather every network were checked every pass and
+`pass_seconds` leaves the room, raise the budget towards the interval.
+What the bound is chiefly for is the degraded case, where enough
+unreachable `dnsmasq` processes to spend 2 seconds each would otherwise
+take the pass past its own cadence.
 
 The bound covers the health checks and nothing else, so it caps the
 probes rather than the pass. Per-network work outside it, which grows
@@ -848,8 +848,8 @@ decides anything when the budget is scarce -- on a node the budget
 reaches every network of, every network is checked every pass -- and
 when it is scarce, a network with no guest and no routed address has
 nothing which can fail to get a DHCP lease and no routes which can go
-missing, so it is the right thing to go without. Which networks have interfaces is
-one read of the table per pass, not one per network.
+missing, so it is the right thing to go without. Which networks have
+interfaces is one read of the table per pass, not one per network.
 
 Routed addresses are in that first tier for the same reason the guests
 are, and not for a guest's reason: a routed address belongs to the

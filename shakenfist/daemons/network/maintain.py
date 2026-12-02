@@ -143,7 +143,8 @@ def networks_with_interfaces():
     except DatabaseUnavailable as e:
         LOG.with_fields({'error': str(e)}).warning(
             'Cannot read which networks have guests, health checking '
-            'in longest-waiting order this pass')
+            'the networks with routed addresses and then in '
+            'longest-waiting order this pass')
         return set()
     return {str(ni.network_uuid) for ni in interfaces}
 
@@ -807,12 +808,14 @@ class Job(util_concurrency.Job):
         stray vxlan handling at its end.
 
         ``networks_with_guests`` is how many of this node's networks had
-        an interface attached, which is what decides the health check
-        order. The read behind it degrades to an empty set on a database
-        error, and so to longest-waiting order; reporting the count is
-        what makes that visible, as a zero against a node with guests.
-        It is None, and left out, when the read is not made: on a
-        hypervisor, or when the bound is disabled.
+        an interface attached, which is one of the two inputs to the
+        health check order; the other is having a routed address, which
+        the pass already knows and counts nowhere. The read behind it
+        degrades to an empty set on a database error, and the order with
+        it to the routed networks and then longest-waiting; reporting
+        the count is what makes that visible, as a zero against a node
+        with guests. It is None, and left out, when the read is not
+        made: on a hypervisor, or when the bound is disabled.
 
         A pass skipped by the queue-depth guard does no work and reports
         nothing here; its node event says why it was skipped.

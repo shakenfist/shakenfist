@@ -679,6 +679,11 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
         # makes a zero there mean a degraded interface read.
         self.assertEqual(
             0, _pass_cost_fields(active)['networks_with_guests'])
+        # And the repair the tiering exists for ran, which the ordering
+        # assertions above do not say on their own.
+        active['net_ip_create_and_enqueue'].assert_called_once()
+        self.assertEqual('net-zzz-routed', active[
+            'net_ip_create_and_enqueue'].call_args.kwargs['network_uuid'])
 
     def test_a_guest_network_still_beats_a_routed_one_on_waiting_time(self):
         """Folding the routed networks in puts them in the same tier as
