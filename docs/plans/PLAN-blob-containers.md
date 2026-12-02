@@ -1,9 +1,14 @@
 # Blobs as containers: server-side extraction and a record of what contains what
 
-> **Status: placeholder.** This is a problem statement, the facts a survey of
-> `develop` established, and a sketch of a direction. It is not yet a costed,
-> phased plan. The Execution section is intentionally a stub, and the open
-> questions below must be resolved before phases are cut.
+> **Status: the decisions pass is planned.** This is a problem statement, the
+> facts a survey of `develop` established, and a sketch of a direction. It is
+> not yet a costed, phased plan beyond phase 0, whose job is to resolve the
+> open questions below so that phases 1 onward can be cut. The later rows of
+> the Execution section are still a stub.
+>
+> Phase 0 also settles the parts-table shape for the
+> [blob storage roadmap](blob-storage-roadmap.md), whose phase 2 is recorded as
+> `Blocked` on open question 1 below.
 
 ## Prompt
 
@@ -73,13 +78,16 @@ version contains entries.
 
 ### What a survey of `develop` found
 
-Surveyed at 33be36b8aa on 2026-10-17. These facts constrain the design.
+Surveyed at 33be36b8aa on 2026-10-17, and its code citations re-grounded
+against `1e4deca8aa` on 2026-12-02 when
+[phase 0](PLAN-blob-containers-phase-00-decisions.md) was planned. These facts
+constrain the design.
 
 * **Blobs are immutable and have no namespace.** The documented access model
   is that knowing a blob's UUID implies you may read it
   (`docs/developer_guide/authentication.md:39-42`). There is no ownership
   check anywhere a blob is referenced: booting from `sf://blob/<uuid>`
-  (`external_api/instance.py:920-921`) and wrapping one in an artifact with
+  (`external_api/instance.py:1316-1317`) and wrapping one in an artifact with
   `blob_uuid=` (`external_api/artifact.py`) both accept any blob. Artifact
   ownership (`@requires_artifact_ownership`) is the only ownership check
   near blobs.
@@ -89,15 +97,18 @@ Surveyed at 33be36b8aa on 2026-10-17. These facts constrain the design.
   `depends_on` are written only by server internals.
 * **`object_references` cannot hold named containment.** Its primary key is
   `(source_object_type, source_uuid, relationship, target_object_type,
-  target_uuid)` (`mariadb.py:3028-3031`). `relationship_value` is not part of
+  target_uuid)` (`mariadb.py:3766-3775`). `relationship_value` is not part of
   it, and an insert of a duplicate key keeps the first value
-  (`mariadb.py:7927-7936`). So a container can name a given member blob only
+  (`mariadb.py:9579-9588`). So a container can name a given member blob only
   once, and two members with identical bytes, or two S3 keys pointing at one
-  object, lose every name but the first. `relationship_value` is capped at 64
-  characters by the model but not on write, which is
-  [#4559](https://github.com/shakenfist/shakenfist/issues/4559). A tar member
-  name can exceed 100 characters, and an S3 key can be 1024 bytes. There is
-  also nowhere to put an offset and length.
+  object, lose every name but the first. `relationship_value` is capped at 255
+  characters (`RELATIONSHIP_VALUE_MAX_LENGTH`, `schema/object_reference.py:29`),
+  and since [#4559](https://github.com/shakenfist/shakenfist/issues/4559) (fixed
+  by PR #4803) the cap is enforced on write as well as read
+  (`validate_relationship_value`, `schema/object_reference.py:36`, called from
+  `mariadb.py:9567` and `:10808`). A tar member name can exceed 100 characters,
+  and an S3 key can be 1024 bytes, so 255 is still too short for either. There
+  is also nowhere to put an offset and length.
 * **The same primary key breaks the blob storage roadmap's chunk list.** That
   roadmap stores a composite blob's chunks as `CHUNK` rows in
   `object_references`, with the position as `relationship_value`
@@ -107,43 +118,47 @@ Surveyed at 33be36b8aa on 2026-10-17. These facts constrain the design.
   chunking hit the same limitation, and should be solved once.
 * **A new relationship type is unsafe in a rolling upgrade.** Old code reads
   rows back with `RelationshipType(row.relationship)` and catches only
-  `OperationalError` (`mariadb.py:8038, 8094, 8281`). An old `sf-database`
+  `OperationalError` (`mariadb.py:9690, 9746, 9933`). An old `sf-database`
   meeting a new type returns `[]` or INTERNAL
-  (`daemons/database/main.py:1544-1547, 1600-1607`). An unknown relationship
-  *filter* silently becomes an unfiltered query (`main.py:1519-1522`). A
+  (`daemons/database/main.py:1749-1753, 1803-1812`). An unknown relationship
+  *filter* silently becomes an unfiltered query (`daemons/database/main.py:1724-1727, 1771-1774`). A
   separate table avoids these read failures. It does not remove the
   upgrade risk, though, which moves into garbage collection instead (open
   question 7).
 * **Garbage collection would leak a deleted container's members.**
   `Blob.ref_count` counts every reference except `BLOB_LOCATION`
-  (`blob.py:438-449`), so anything a container points at stays alive. Only
-  `cascading_delete` removes references a deleted blob holds, and only
-  `TRANSCODE` and `DEPENDS_ON` (`blob.py:657-665`). The per-blob task and the
-  expiry path set `STATE_DELETED` directly, and `hard_delete` removes nothing
-  ([#4558](https://github.com/shakenfist/shakenfist/issues/4558)). Since
-  fixed: the transition to `STATE_DELETED` and `hard_delete` now both remove
-  everything a blob holds, through `Blob._remove_references_held()`.
+  (`blob.py:453-465`), so anything a container points at stays alive. Before
+  [#4558](https://github.com/shakenfist/shakenfist/issues/4558) was fixed, only
+  `cascading_delete` removed references a deleted blob held, and only
+  `TRANSCODE` and `DEPENDS_ON`; the per-blob task and the expiry path set
+  `STATE_DELETED` directly, and `hard_delete` removed nothing. Since fixed by
+  PR #4609: `cascading_delete` no longer exists, the transition to
+  `STATE_DELETED` goes through `Blob._state_update` (`blob.py:683-705`) which
+  calls `_remove_references_held()` (`:707-712`) to remove every relationship a
+  blob holds, and the hard-delete backstop is `mariadb_hard_delete.py:394-400`.
 * **A failed reference count reads as "unreferenced".** `count_references_to`
-  returns 0 on error (`mariadb.py:9254-9277`). Artifact-backed blobs survive
+  returns 0 on error (`mariadb.py:9768-9806` direct, `:10450-10477` gRPC). Artifact-backed blobs survive
   that, because the cluster pass refreshes their `last_used` every time
-  (`daemons/cluster/main.py:288-306, 468-472`). A blob kept alive only by a
+  (`daemons/cluster/main.py:348-366, 582-587`). A blob kept alive only by a
   container would not be refreshed, so one failed count would delete it once
-  its 300-second grace period had passed (`main.py:375-392`).
+  its 300-second grace period had passed (`daemons/cluster/main.py:449-468`), and the per-blob sweep at
+  `daemons/cluster/scheduled_tasks.py:647-662` deletes on the same zero count.
 * **Uploads can create `other` artifacts on the server, but the client never
   asks for one.** `POST /artifacts/upload/<name>` accepts
-  `artifact_type='other'` (`external_api/artifact.py:628-633`, capability
+  `artifact_type='other'` (`external_api/artifact.py:623-628`, capability
   `artifact-upload-types`). client-python's `upload_artifact()` never sends
   the field, and `blob_artifact()` has no such parameter
   ([client-python#430](https://github.com/shakenfist/client-python/issues/430)).
 * **Capability detection is a token list.** A client detects a server feature
-  only by its token on the root page (`external_api/app.py:335-468`). Tokens
+  only by its token on the root page (`external_api/app.py:401-660`: the `API_CAPABILITIES` dict at `:456`,
+  `ConditionalCapability` at `:435`). Tokens
   are append-only, and are pinned by `tests/external_api/test_root.py`.
 * **The plugin's source URLs are not fetchable.** The plugin labels each disk
   artifact `ova://<path>/<member>`. That boots only through the cached-version
   fallback of issue 3603 (`operations/artifact_fetch_op.py:194`). The plugin
   is changing to the server's default `sf://upload/<namespace>/<name>`.
-  Refusing an unfetchable base when an instance is created is
-  [#4557](https://github.com/shakenfist/shakenfist/issues/4557).
+  Refusing an unfetchable base when an instance is created was
+  [#4557](https://github.com/shakenfist/shakenfist/issues/4557), now closed.
 
 ## Mission and problem statement
 
@@ -199,10 +214,14 @@ decisions pass confirms or overturns them.
    proposed shape is `POST /blobs/<uuid>/extract` with `offset`, `length`
    and `name`. It runs as a cluster operation on a node that holds the
    container, because extracting a 10 GB member is a real copy. The new
-   blob reports `creating` until it is done, as uploads do, and the entry
+   blob stays `initial` until it is done, and the entry
    is written only once the member is `created`, so a failed copy never
    leaves an entry pointing at a half-made blob (open question 10 covers
-   what reaps that blob). The server checks that the range lies inside the
+   what reaps that blob, and phase 0's survey found the reaper would
+   collect an in-flight extraction after 300 seconds). A blob has no
+   `creating` state -- that is an artifact state -- and an upload does not
+   report progress at all: it converts synchronously and the blob goes
+   straight to `created` (`external_api/artifact.py:666-690`). The server checks that the range lies inside the
    blob. Repeating an extraction with the same name and range in the same
    namespace returns the existing entry; the same name with a different
    range is a conflict.
@@ -239,8 +258,13 @@ decisions pass confirms or overturns them.
    container lives.
 7. **A failed count must not read as zero.** `count_references_to`, or the
    cluster pass's use of it, treats an error as "in use". This is an existing
-   defect that this plan makes acute, so the plan fixes it rather than
-   inheriting it.
+   defect that this plan makes acute. Phase 0's `D7` takes the fix *out* of
+   this plan: the defect is a latent data-loss bug whether or not either plan
+   ships, the [blob storage roadmap](blob-storage-roadmap.md)'s phase 2 makes
+   it acute by the same route, and neither plan should have to land before it
+   is safe. It is filed as its own issue and fixed on its own merits, and
+   phase 0 records the number. The same applies to the 300-second window in
+   which the reaper would collect an in-flight extraction.
 8. **Capability `blob-extract`.** Clients detect support and fall back. The
    OVA plugin keeps today's per-disk upload, without entries, against a
    server that does not offer it.
@@ -345,8 +369,10 @@ before any implementation phase is cut:
 > 0. Decisions pass: resolve the open questions, and settle the table shape
 >    jointly with the blob storage roadmap's chunk list. (high effort)
 > 1. Garbage-collection groundwork: every deletion path clears references
->    (#4558), a failed count is not zero, and over-long reference values are
->    refused on write (#4559).
+>    (#4558, fixed), and a failed count is not zero. Over-long reference
+>    values are already refused on write (#4559, fixed by PR #4803), so that
+>    part of this phase is done. Phase 0's `D7` moves the failed-count fix
+>    out of this plan entirely, into its own issue.
 > 2. The entries table, its three-layer access functions, `ref_count`
 >    integration, and deletion.
 > 3. `Blob.from_range()` and the extraction cluster operation.
@@ -361,7 +387,7 @@ before any implementation phase is cut:
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 0. Decisions pass | _to be created_ | Not started | — |
+| 0. Decisions pass | [phase 0](PLAN-blob-containers-phase-00-decisions.md) | In progress | — |
 | (later phases) | _to be created_ | Not started | — |
 
 The `Merged` column records what put each phase on `develop`: the merge commit
