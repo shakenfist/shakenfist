@@ -256,6 +256,20 @@ before any implementation phase is cut:
    named. One "blob parts" table with a kind column, or two tables, are both
    viable. The answer changes the blob storage roadmap's phase 2 design,
    which is not started, so this is the cheapest moment to decide it.
+   As of 2026-12-02 this is no longer only an opportunity: an attempt to
+   plan that roadmap's phase 2 stopped on this question, and the phase is
+   now recorded as `Blocked` on this decisions pass
+   ([blob storage roadmap](blob-storage-roadmap.md), phase 2). So this
+   pass gates two plans, and the decision should be taken with both the
+   named, sparse entry requirement and the positional, gap-free chunk
+   list in view. That survey also found three things this plan should
+   weigh here: `object_references` has nowhere to put an offset and a
+   length, which is the gap that led to proposing a table of its own;
+   `relationship_value` is now capped at 255 characters rather than the
+   64 this plan records (`schema/object_reference.py:29`); and whether a
+   member or content blob needs an owner at all is open, because blobs
+   have no namespace today and content is already shared between
+   namespaces through the artifacts that reference it.
 2. **What does an extraction return, and how does the client wait?** The
    options are a blob in `creating` state to poll, a cluster operation, or
    both. The answer should match how uploads and artifact fetches report
