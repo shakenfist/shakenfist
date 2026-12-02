@@ -23,10 +23,14 @@ for itself.
 
 import ast
 import glob
+import json
 import os
 
+from shakenfist.external_api import app as external_api
+from shakenfist.external_api import auth as api_auth
 from shakenfist.external_api import base as api_base
 from shakenfist.external_api import declarations
+from shakenfist.namespace_claim import ClaimRefused
 from shakenfist.tests import base
 
 
@@ -64,6 +68,18 @@ HEADER_SITES: dict[tuple[str, str | None, str, str],
         # instance.py, which answer the same database outage from
         # inside the handler.
         (EVERY_OPERATION, EVERY_OPERATION, 503),
+        # The claim refusals, through auth._claim_refusal(): a 503 for
+        # each reason which says "please retry" and a 507 which is
+        # transient. Which operations those are is not listed by hand:
+        # ClaimRefusalHeaderTestCase derives them from the handlers
+        # which call _claim_refusal(), and fails if this set and that
+        # derivation disagree.
+        ('AuthNamespaceClaimsEndpoint', 'post', 503),
+        ('AuthNamespaceClaimsEndpoint', 'post', 507),
+        ('AuthNamespaceClaimEndpoint', 'put', 503),
+        ('AuthNamespaceClaimEndpoint', 'put', 507),
+        ('AuthNamespaceClaimHoldsEndpoint', 'post', 503),
+        ('AuthNamespaceClaimHoldsEndpoint', 'post', 507),
     },
 }
 
@@ -334,6 +350,100 @@ class ResponseHeaderDeclarationTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             {200: set(), 503: {'Retry-After'}},
             declarations.response_headers(fn, {}))
+
+
+class ClaimRefusalHeaderTestCase(base.ShakenFistTestCase):
+    """The claim refusals, which the table above cannot see.
+
+    A claim refusal's status is read out of CLAIM_REFUSAL_STATUS and
+    not written as a literal, so the header-site walk finds one site,
+    retryable_error(), and has nothing to say about which refusals reach
+    it. Two retryable 503s once said "please retry" and carried no
+    header, and nothing noticed. This walks the mapping itself, so a
+    refusal reason added with retryable prose and no header fails here,
+    and an operation which can answer one of its statuses without
+    declaring the header fails too.
+    """
+
+    def _refusal(self, reason):
+        with external_api.app.test_request_context('/auth/namespaces'):
+            resp = api_auth._claim_refusal(ClaimRefused(reason))
+        return resp, json.loads(resp.get_data(as_text=True))
+
+    def test_the_mappings_cover_the_same_reasons(self):
+        self.assertEqual(set(api_auth.CLAIM_REFUSAL_STATUS),
+                         set(api_auth.CLAIM_REFUSAL_MESSAGE))
+
+    def test_a_reason_which_says_retry_carries_the_header(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            resp, body = self._refusal(reason)
+            says_retry = 'retry' in api_auth.CLAIM_REFUSAL_MESSAGE[
+                reason].lower()
+            if status == 503 or says_retry:
+                self.assertEqual(
+                    str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+                    resp.headers.get('Retry-After'),
+                    'claim refusal %r is a %d whose prose says to retry '
+                    'and carries no Retry-After' % (reason, status))
+
+    def test_a_refusal_which_cannot_be_cleared_carries_no_header(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            if status in (409, 404):
+                resp, _ = self._refusal(reason)
+                self.assertNotIn('Retry-After', resp.headers, reason)
+
+    def test_a_507_carries_the_header_exactly_when_transient(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            if status != 507:
+                continue
+            resp, body = self._refusal(reason)
+            self.assertEqual(
+                body['transient'], 'Retry-After' in resp.headers, reason)
+
+    def test_a_reason_without_a_stage_publishes_none(self):
+        # The retryable 503s are not capacity refusals: the header, and
+        # nothing else, is what they gained.
+        for reason in api_auth.CLAIM_REFUSAL_RETRYABLE:
+            self.assertNotIn(reason, api_auth.CLAIM_REFUSAL_STAGE)
+            _, body = self._refusal(reason)
+            self.assertEqual({'error', 'status'}, set(body), reason)
+
+    def test_every_operation_which_refuses_a_claim_declares_the_header(self):
+        """Keyed by operation: any handler which can answer _claim_refusal.
+
+        Found by walking for the call, so a fourth claim operation is
+        held to this without anyone remembering to add it, and so is a
+        status a new reason brings.
+        """
+        statuses = set(api_auth.CLAIM_REFUSAL_STATUS.values())
+        retryable = statuses & {503, 507}
+        self.assertEqual({503, 507}, retryable)
+
+        operations = set()
+        for path, tree, cls, fn in declarations.handlers():
+            calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)
+                     and _call_name(n.func) == '_claim_refusal']
+            if calls:
+                operations.add((cls.name, fn.name))
+        self.assertTrue(operations, 'no operation calls _claim_refusal()')
+
+        declared = ResponseHeaderDeclarationTestCase._declared(self)
+        expected = {(cls, method, status)
+                    for cls, method in operations for status in retryable}
+        in_table = {response for response in HEADER_SITES[
+            ('base.py', None, 'retryable_error', 'Retry-After')]
+            if response[0] != EVERY_OPERATION and response[2] in retryable
+            and response[0].startswith('AuthNamespaceClaim')}
+        self.assertEqual(
+            expected, in_table,
+            'HEADER_SITES and the operations which call _claim_refusal() '
+            'disagree')
+
+        for cls, method, status in sorted(expected):
+            self.assertIn(
+                'Retry-After', declared.get((cls, method, status), set()),
+                '%s.%s can answer a claim refusal %d and does not declare '
+                'Retry-After on it' % (cls, method, status))
 
 
 class HeaderSiteDiscoveryTestCase(base.ShakenFistTestCase):

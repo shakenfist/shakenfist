@@ -2267,6 +2267,10 @@ CLAIM_REFUSAL_STAGE = {
     'node_capacity': None
 }
 
+# The reasons whose refusal says "please retry" and so carries a
+# Retry-After, without being a capacity refusal and so without a stage.
+CLAIM_REFUSAL_RETRYABLE = frozenset(['no_cluster_capacity', 'conflict'])
+
 CLAIM_REFUSAL_MESSAGE = {
     'capacity': 'the cluster does not have the capacity to promise this claim',
     'claim_capacity': (
@@ -2390,9 +2394,10 @@ def _claim_refusal(refusal):
     constants.capacity_refusal_is_transient() rather than written at
     this call site, so the stage stays the sole discriminator and this
     module does not become a second place where transience is decided.
-    A refusal with no stage is left exactly as it was: the two 503s and
-    the 409s are not capacity refusals, and a body saying
-    ``transient: false`` would answer a question they were never asked.
+    A refusal with no stage is left exactly as it was, bar the header the
+    two retryable 503s gain: they and the 409s are not capacity refusals,
+    and a body saying ``transient: false`` would answer a question they
+    were never asked.
     """
     status = CLAIM_REFUSAL_STATUS.get(refusal.reason)
     if status is None:
@@ -2412,6 +2417,11 @@ def _claim_refusal(refusal):
         message = '%s: %s' % (message, detail)
 
     if refusal.reason not in CLAIM_REFUSAL_STAGE:
+        # The two 503s say "please retry" in their own prose, so they
+        # carry the header the prose promises. They carry no stage: they
+        # did not refuse anywhere in a capacity walk.
+        if refusal.reason in CLAIM_REFUSAL_RETRYABLE:
+            return api_base.retryable_error(status, message)
         return sf_api.error(status, message, suppress_traceback=True)
 
     # Every reason in the mapping has a stage: the two whose stage is a
@@ -2555,9 +2565,11 @@ class AuthNamespaceClaimsEndpoint(api_base.Resource):
          (404, 'Namespace not found.', None),
          (409, 'This namespace already holds an active claim.', None),
          (503, 'The cluster capacity accounting is not available yet. '
-               'Retry.', None),
+               'Retry.', None, {'headers': [api_base.RETRY_AFTER_HEADER]}),
          (507, 'The cluster does not have the capacity to promise this '
-               'claim.', None)],
+               'claim. Carries a `Retry-After` when the body says '
+               '`transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership
@@ -2639,9 +2651,12 @@ class AuthNamespaceClaimEndpoint(api_base.Resource):
          (409, 'The claim is not active, or the requested limit is below '
                'what the claim is already using.', None),
          (503, 'The cluster capacity accounting is not available yet, or '
-               'the claim was contended. Retry.', None),
+               'the claim was contended. Retry.', None,
+          {'headers': [api_base.RETRY_AFTER_HEADER]}),
          (507, 'The cluster does not have the capacity to grow this '
-               'claim.', None)],
+               'claim. Carries a `Retry-After` when the body says '
+               '`transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership
@@ -3068,8 +3083,13 @@ class AuthNamespaceClaimHoldsEndpoint(api_base.Resource):
          (404, 'Namespace or claim not found.', None),
          (409, 'The claim is no longer active and cannot be booked '
                'against.', None),
+         (503, 'The cluster capacity accounting is not available yet, or '
+               'the claim was contended. Retry.', None,
+          {'headers': [api_base.RETRY_AFTER_HEADER]}),
          (507, 'The claim does not have the room to book these shapes, or '
-               'no node in the cluster can host one of them.', None)],
+               'no node in the cluster can host one of them. Carries a '
+               '`Retry-After` when the body says `transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership

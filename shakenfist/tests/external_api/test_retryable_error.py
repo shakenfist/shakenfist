@@ -153,7 +153,8 @@ class BareServiceUnavailableTestCase(base.ShakenFistTestCase):
     #
     # A status read out of a mapping rather than written as a literal
     # is invisible to this guard -- the claim endpoints' 503s come from
-    # CLAIM_REFUSAL_STATUS and are not checked here.
+    # CLAIM_REFUSAL_STATUS. ClaimRefusalHeaderTestCase in
+    # test_response_headers.py walks that mapping instead.
     PERMANENT = {
         # FEDERATION_JWKS_CA_BUNDLE points at a file sf-api cannot
         # load, on the discovery path and on both federation paths. An

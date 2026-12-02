@@ -146,10 +146,11 @@ TRANSIENT_RETRY_AFTER_SECONDS = 15
 # condition is in the description where a reader will see it.
 # swagger_helper() publishes the 503 form on every operation, because
 # handle_database_unavailable and handle_nodelock_unavailable can
-# answer from any of them; but a 503 from an unreachable peer node, from
-# a misconfiguration no wait clears, or from a claim refusal
-# (CLAIM_REFUSAL_STATUS in external_api/auth.py) carries no Retry-After,
-# and a client cannot tell those apart by status code. The 507 form carries
+# answer from any of them; but a 503 from an unreachable peer node or from
+# a misconfiguration no wait clears carries no Retry-After, and a
+# client cannot tell those apart from the others by status code. (A
+# claim refusal which says "please retry" does carry it; see
+# CLAIM_REFUSAL_RETRYABLE in external_api/auth.py.) The 507 form carries
 # it only when the refusal is transient.
 RETRY_AFTER_HEADER = (
     'Retry-After', 'unsignedinteger',
@@ -158,7 +159,9 @@ RETRY_AFTER_HEADER = (
     'tier or the lock service on the node handling this request could '
     'not be reached, or the endpoint-specific cause described above '
     'says it is retryable. Other 503s -- an unreachable peer node, a '
-    'misconfiguration, a refused claim -- carry no Retry-After.'
+    'misconfiguration -- carry no Retry-After. A claim refusal carries '
+    'one when it is a 503 or a transient 507, and not when it is a 409 '
+    'or a 404.'
     % TRANSIENT_RETRY_AFTER_SECONDS)
 
 TRANSIENT_RETRY_AFTER_HEADER = (
