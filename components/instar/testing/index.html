@@ -1409,6 +1409,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../development/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The template caller convention
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1418,10 +1446,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_8" id="__nav_3_5_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
             
   
   
@@ -1439,8 +1467,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1577,6 +1605,34 @@
     
   
     Audit: CI review automation and developer automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Cloud-building runner size
   
 
     
@@ -3321,10 +3377,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_10" id="__nav_3_5_10_label" tabindex="0">
             
   
   
@@ -3342,8 +3398,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16994,37 +17050,69 @@ stated. They are three different kinds of gap.</p>
   it fails from qcow2 while the same geometry passes from raw), and a
   qemu-img bug, where it creates such an image with
   <code>block_state_zero=off</code> and then cannot open the file it wrote.</li>
-<li><strong>#883 is skipped, visibly.</strong> <code>convert -O vhdx</code> ends a dynamic file
-  inside its own declared metadata region when no payload block is
-  allocated. qemu-img <code>info</code> accepts such a file and <code>instar check</code> reports no
-  errors, so the structural comparison is the only thing that notices. It would fire on
-  most dynamic iterations and bury every other finding, so exactly that
-  shape (a declared region overrunning the file and an all-zero BAT) is
-  skipped. Each skip is counted, logged once with the issue number and
-  printed in the run's summary (<code>known_defect_skips</code> in the summary
-  JSON), so a skip is distinguishable from a pass. Dynamic structural
-  coverage is correspondingly thin until #883 is fixed: in one
-  200-iteration run, 113 of 184 dynamic draws were skipped and 14 were
-  structurally compared. Fixed draws are fully compared.</li>
+<li><strong>A file ending inside a declared region is a named divergence.</strong> A
+  declared region overrunning the end of the file, with an all-zero BAT,
+  is reported as <code>&lt;operation&gt;_vhdx_truncated_inside_region</code> rather than
+  as a generic parse failure. This was instar's own #883 -- <code>convert -O
+  vhdx</code> ended a dynamic file inside its own declared metadata region
+  when no payload block was allocated -- and while that was live the
+  shape was <em>skipped</em> here, because it fired on most dynamic iterations
+  and would have buried every other finding. #883 is fixed, so the shape
+  is a divergence again. The predicate stayed when the suppression went:
+  qemu-img <code>info</code> accepts such a file and <code>instar check</code> reports no
+  errors, so this comparison is the only thing in the tree that would
+  notice the defect coming back. What it refuses is pinned by
+  <code>TestVhdxTruncatedInsideRegion</code> in <code>tests/test_vhdx_structure.py</code>.</li>
 </ul>
 <p>Those proportions are reported rather than measured by hand.
 <code>structural_outcomes</code> in <code>summary-&lt;seed&gt;.json</code> counts every VHDX
 structural comparison by what became of it, keyed <code>&lt;operation&gt;:&lt;outcome&gt;</code>:
 <code>compared</code>, <code>no_pin_for_geometry</code>, <code>no_virtual_size</code> (the <code>qemu-img
 info</code> probe could not answer), <code>parse_failure</code>, and
-<code>skipped_issue_883</code>. Only <code>compared</code> is coverage. The counts are
+<code>truncated_inside_region</code>. Only <code>compared</code> is coverage. The counts are
 logged once at the end of a run as well, because an iteration that
 parsed its output and then found no pinned case to judge it against
 returns no divergence, which otherwise reads exactly like a clean
 comparison -- so a pin set that stopped matching, or a probe that
 stopped answering, could zero this arm with the summary still saying
 nothing was wrong.</p>
-<p>A short mixed-operation run can easily compare nothing at all: 60
-iterations at seed 2024 draw 7 vhdx convert targets, of which 4 are
-skipped for #883 and 3 have no pin. To exercise this arm, run it
-against <code>--ops convert</code> with a few hundred iterations -- 150 at seed 7
-gives <code>compared x34</code>, <code>no_pin_for_geometry x44</code>,
-<code>skipped_issue_883 x56</code>.</p>
+<p>A short mixed-operation run can easily compare nothing at all, and the
+numbers below say how little. Both were measured on this tree, with</p>
+<h1 id="883-fixed">883 fixed:<a class="headerlink" href="#883-fixed" title="Permanent link">&para;</a></h1>
+<table>
+<thead>
+<tr>
+<th>Run (seed 2024, 60 iterations)</th>
+<th><code>convert:compared</code></th>
+<th><code>convert:no_pin_for_geometry</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>every operation</td>
+<td>absent</td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>--ops convert</code></td>
+<td>10</td>
+<td>51</td>
+</tr>
+</tbody>
+</table>
+<p>So a mixed run at this seed draws seven vhdx convert targets and
+structurally compares none of them: every draw lands on a geometry with
+no pin, and <code>convert:compared</code> does not appear in <code>structural_outcomes</code>
+at all. Restricting the same seed and count to <code>--ops convert</code> yields 61
+outcomes, of which 10 are comparisons. Both runs report no divergence
+and an empty <code>known_defect_skips</code>, which is what the #883 fix looks
+like from here: the skip key is gone rather than merely smaller.</p>
+<p>To exercise this arm, run <code>--ops convert</code> -- and read
+<code>structural_outcomes</code> out of <code>summary-&lt;seed&gt;.json</code> for the run you
+actually did, rather than relying on the table above. These proportions
+are a property of the pin set and of what the draws ask for, so they
+move whenever either changes, and a count quoted in prose goes stale
+without anything failing.</p>
 <h3 id="libyal-cross-validation">libyal cross-validation<a class="headerlink" href="#libyal-cross-validation" title="Permanent link">&para;</a></h3>
 <p>When libyal tools are installed in the environment (<code>libvmdk-utils</code>,
 <code>libvhdi-utils</code>, <code>libqcow-utils</code>), the fuzzer adds two additional
@@ -18572,6 +18660,53 @@ trusted.</p>
 </tbody>
 </table>
 <p>None of them needs docker, a venv, testdata or a build.</p>
+<p><code>tools/mutate/output-integrity.sh</code> is a second, smaller harness, for
+the output-integrity guards (#883, #946, #951, #985): which files a
+finished conversion flushes, what a <code>--no-create</code> target is measured
+against -- a regular file by the stat before the open, a device by a
+seek to the end of the descriptor -- and whether its length, its own
+bytes under the guest's zero-padded final sector, and its zero ranges
+survive, which files a failed <code>create</code> removes, what a failed flush
+does to each subcommand's output, and what the three passes that finish
+an output do when the output is not a regular file. Twenty cases as
+of round four. Each case breaks
+one guard, rebuilds and requires a named test to fail -- an integration
+test for most, and <code>make test-rust-one</code> for the three mutants only a
+Rust unit test can reach. One is a reopen that waits for a FIFO reader,
+which is not a state the integration suite can arrive at, because a
+FIFO refuses a structured writer's first non-sequential write long
+before any post-pass; it is killed by its timeout rather than by an
+assertion, which is why every case runs under one. The other two are
+the <code>-n</code> finishing pass acting on a file it never measured, and holding
+a device to a length -- a replacement between the guest's last write
+and the post-pass, and a block device, are both outside what the
+integration suite can arrange.</p>
+<p>Where it keeps the pristine copy of a file it is about to corrupt is
+<code>tools/mutate/backups.sh</code>, shared with the differencing harness rather
+than written twice: a copy inside the repository, gitignored so it
+outlives a <code>kill -9</code>, named by the file's full relative path, and found
+again at the start of the next run, which refuses to start on top of
+one. Both properties were learned the hard way in the older harness --
+a mutation compiles and passes pre-commit, so a tree left mutated is a
+tree nothing else in the workflow objects to, and a run that backs the
+mutant up as pristine turns a crash into a guard that silently stopped
+being checked.</p>
+<p>A full run needs docker, a venv and <code>/dev/kvm</code>, so like a full
+differencing run it is a developer tool rather than a CI job.
+<code>--check-patterns</code> needs none of them: it counts each case's search
+literal and reports the ones with nowhere to land, in about a second,
+and it runs in pre-commit and in the <code>ci-tooling</code> job. That exists
+because the literals are pinned byte for byte, indentation included --
+three cases drifted when the output-finishing passes moved out of
+<code>main.rs</code> into <code>src/vmm/src/output_finish.rs</code>, and nothing said so
+until the harness was next run by hand.</p>
+<p>The harness is kept rather than improvised per round because a guard
+whose mutant was never run is a guard nobody has shown can fail -- and
+one of the first nine cases did survive its first run, which is how
+<code>convert -n</code> into a symlink to a too-small target turned out to be
+accepted rather than refused. The case count deliberately does not
+appear here: a count in prose is one more place to go stale, which is
+what it did. <code>--check-patterns</code> prints it.</p>
 <p><code>tools/check-no-capability-claims.py</code> is a related but separate tool,
 not one of the three above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
@@ -18659,7 +18794,10 @@ no run of the harness itself would have revealed.</p>
 <p><code>--check-patterns</code> exists because every search string is pinned to
 <code>src/</code> byte for byte, indentation included. A <code>rustfmt</code> change that
 moves a space turns a case <code>BROKEN</code>, and without this nothing would
-say so until someone spent the full run. It reports <code>LANDS</code> and
+say so until someone spent the full run. It runs as the
+<code>mutation-patterns</code> pre-commit hook on any <code>.rs</code> change, and as a step
+of the <code>ci-tooling</code> job, which is the backstop for a commit made with
+the hooks uninstalled. It reports <code>LANDS</code> and
 <code>DRIFT</code> rather than <code>PASS</code> and <code>BROKEN</code>, because it applies no
 mutation and runs no test and those words are defined above as facts
 about a run that did both.</p>
@@ -19231,6 +19369,14 @@ and this section has never named all of them.</p>
   round-trips (create/delete/apply) with <code>qemu-img check</code> post-op
   assertions, error paths and qcow2-only enforcement, empty-table
   behaviour. JSON goldens in <code>tests/golden/snapshot-list/</code>.</li>
+<li><code>tests/test_output_durability.py</code> - A finished image with metadata in
+  it must be on disk and not only in page cache, counted as flush
+  syscalls under <code>strace -e trace=fsync,fdatasync,sync_file_range</code>; a
+  raw target must still issue none, which is qemu-img parity. A flush
+  that <em>fails</em> must be reported, with <code>convert</code> keeping the finished
+  image and <code>create</code> removing one it made and keeping one it found
+  (<code>strace -e inject=fsync:error=EIO</code>). See "Durability of a finished
+  output" and "A flush that fails" in <code>quirks.md</code></li>
 <li><code>tests/test_slow_host_read.py</code> - A host read delayed by three
   seconds must make a conversion slow and not make it fail
   (<code>strace -e inject=read:delay_enter=</code>); see "Slow Host Read Tests"
@@ -19248,7 +19394,7 @@ and this section has never named all of them.</p>
   (<code>strace -e inject=write:error=ENOSPC</code>); see "Failed Host Read Tests"
   above</li>
 <li><code>tests/strace_injection.py</code> - The shared syscall-injection rig: the
-  capability probe all four modules above use, and the read-line
+  capability probe the modules above use, and the read-line
   parsers (<code>_READ_LINE</code>, <code>_busiest_thread</code>) the read-injecting modules
   build on. Each module derives its own injection index and checks its
   own injection landed, because each aims at a different syscall or a

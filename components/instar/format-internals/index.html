@@ -1409,6 +1409,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../development/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The template caller convention
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1418,10 +1446,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_8" id="__nav_3_5_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
             
   
   
@@ -1439,8 +1467,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1577,6 +1605,34 @@
     
   
     Audit: CI review automation and developer automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Cloud-building runner size
   
 
     
@@ -3321,10 +3377,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_10" id="__nav_3_5_10_label" tabindex="0">
             
   
   
@@ -3342,8 +3398,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14990,6 +15046,27 @@ creating, converting to and measuring each subformat are in
 file is laid out in full up front. All-zero blocks are left as holes so
 the file stays sparse, and the file length is the start of the data
 region plus the virtual size.</p>
+<p>A dynamic image's file always covers the regions its own region table
+declares. instar's dynamic writers pack payload from the end of the
+metadata region, so an image with no payload block allocated -- an
+all-zero or fully sparse source -- ends exactly there: 4,194,304 bytes
+for the default layout. <code>create</code> has always done this; <code>convert</code> ended
+after the metadata it had written instead, 917,504 bytes inside the
+extent its own region table declared, until
+<a href="https://github.com/shakenfist/instar/issues/883">#883</a> was fixed.
+Neither tool's validation catches such a file -- qemu validates BAT
+entry offsets against the file length but not region-table extents, so
+<code>qemu-img info</code> and <code>instar check</code> both accept it -- but a reader that
+reads the region the image declares, rather than inferring it, gets a
+short read.</p>
+<p><strong>Divergence from qemu-img.</strong> qemu truncates a dynamic file to
+<code>fixed_data_start</code>, which is the end of the metadata region plus a 4 MiB
+"buffer for future expansion" (<code>vhdx_create_bat</code>, <code>block/vhdx.c</code>, qemu
+7.0.0), so a payload-free dynamic image qemu writes is 8,388,608 bytes
+where instar's is 4,194,304. Both are well-formed: the extra 4 MiB is
+space qemu reserves and nothing reads. instar's writers place payload at
+the earlier offset, and <code>create</code> and <code>convert</code> agree with each other,
+which is the property that matters.</p>
 <p>VHDX uses CRC-32C (Castagnoli) checksums, GUID-identified metadata,
 64-bit BAT entries with interleaved sector bitmap entries, and 1MB-aligned
 structures. All on-disk fields are little-endian.</p>

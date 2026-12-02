@@ -133,6 +133,10 @@
          <lastmod>2026-12-02</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/development/templates/</loc>
+         <lastmod>2026-12-02</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/development/audits/</loc>
          <lastmod>2026-12-02</lastmod>
     </url>
@@ -142,6 +146,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/audits/ci-review-automation/</loc>
+         <lastmod>2026-12-02</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/audits/cloud-runner-size/</loc>
          <lastmod>2026-12-02</lastmod>
     </url>
     <url>

@@ -1409,6 +1409,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../development/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The template caller convention
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1418,10 +1446,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_8" id="__nav_3_5_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
             
   
   
@@ -1439,8 +1467,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1577,6 +1605,34 @@
     
   
     Audit: CI review automation and developer automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Cloud-building runner size
   
 
     
@@ -3321,10 +3377,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_10" id="__nav_3_5_10_label" tabindex="0">
             
   
   
@@ -3342,8 +3398,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15343,6 +15399,26 @@ Docker, ensuring consistent tooling regardless of local Rust installation.</p>
   <code>tests/helpers/scratch.py</code>, which tolerates instar removing a failed
   run's empty output on every Python; the reason is in
   <a href="/components/instar/testing/">testing.md</a>. The <code>ci-tooling</code> job runs the same script.</li>
+<li><code>mutation-patterns</code>, which runs
+  <code>tools/mutate-differencing.sh --check-patterns</code>: every mutation case
+  pins its target to a byte-for-byte literal from <code>src/</code>, so a refactor
+  of the code a case mutates can leave that case with nowhere to land.
+  It runs on any <code>.rs</code> change and takes a couple of seconds, because it
+  counts occurrences without mutating, building or running anything.
+  The <code>ci-tooling</code> job runs the same check, but a refactor should not
+  have to learn this from CI; see <a href="/components/instar/testing/">testing.md</a>.</li>
+<li><code>output-integrity-mutation-patterns</code>, which runs
+  <code>tools/mutate/output-integrity.sh --check-patterns</code> over the second
+  mutation harness for exactly the same reason, on any <code>.rs</code> change and
+  on the harness itself. It is a separate hook because it is a separate
+  set of cases, kept for one change rather than for the differencing
+  writers; see <a href="/components/instar/testing/">testing.md</a>.</li>
+<li><code>ci-guard-steps</code>, which runs <code>tools/ci/check-ci-guard-steps.py</code>:
+  every step in the <code>ci-tooling</code> job after <code>id: setup</code> must carry the
+  condition that makes it run even when an earlier guard failed, so one
+  failing guard cannot report the other forty as skipped. It runs on a
+  change to <code>functional-tests.yml</code> or to the check; see "CI tooling
+  guards" below.</li>
 <li><code>source-size-ratchet</code>, which fails when a source file over 1,500
   lines has grown past its entry in <code>tools/source-size-baseline</code>, or
   has crossed 1,500 without one. See "Source file size" below.</li>
@@ -16368,6 +16444,35 @@ for the coverage-fuzz helpers
 guard (see "Cargo tool pinning" above). It is
 also the job named in <code>automated_reviewer</code>'s <code>needs</code> list, which is
 required to list every job that can fail a PR.</p>
+<p>Every step in the job after the one with <code>id: setup</code> is an independent
+guard, and GitHub Actions stops a job at its first failing step -- which
+is how one drifted mutation literal left forty guards reported as
+<code>skipped</code>. Each of those steps therefore carries</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="w">        </span><span class="nt">if</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ !cancelled() &amp;&amp; steps.setup.conclusion == 'success' }}</span>
+</code></pre></div>
+<p>so it runs whatever its predecessors did, and the job still fails if any
+of them does. <strong>A step added to this job needs that line.</strong> Forty copies
+of one condition is a rule nothing enforces on its own, so
+<code>tools/ci/check-ci-guard-steps.py</code> enforces it, in pre-commit and as a
+guard step in the job itself; <code>tools/ci/test_ci_guard_steps.py</code> holds
+the check against its own omissions, including the ones that would make
+it scan nothing and report clean.</p>
+<p><strong>A step that is a prerequisite rather than a guard goes above the
+<code>id: setup</code> step, or into <code>setup</code>'s own <code>run:</code>.</strong> The check asks for the
+condition on everything after <code>setup</code>, which is the right question for a
+guard and the wrong one for something the guards need: a second package
+install or a cached download carrying that condition would run after a
+failed predecessor, and every guard that reads what it was meant to
+fetch would then fail for a reason that has nothing to do with what it
+checks. Putting it before <code>setup</code> is what makes "<code>setup</code> succeeded" mean
+"the prerequisites are there".</p>
+<p>The check is a text scan rather than a YAML parse, so it reads each of a
+step's keys -- the condition, <code>id:</code>, <code>name:</code>, <code>run:</code> and <code>uses:</code> -- only
+at the step's own indentation, through one function (<code>step_key</code>). That
+matters for this page in particular: the block above quotes the
+condition verbatim, and a guard step whose script quoted it the same way
+would otherwise have reported itself guarded. The same applies to <code>id:
+setup</code>, which is what decides where the guards begin.</p>
 <p>Integration tests are split across several CI jobs by stestr regex
 selectors (the <code>test-container-*</code> Makefile targets).
 <code>tools/ci/check-test-partition.sh</code> fails if

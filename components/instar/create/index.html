@@ -1409,6 +1409,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../development/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The template caller convention
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1418,10 +1446,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_8" id="__nav_3_5_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
             
   
   
@@ -1439,8 +1467,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1577,6 +1605,34 @@
     
   
     Audit: CI review automation and developer automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit: Cloud-building runner size
   
 
     
@@ -3321,10 +3377,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_5_9" id="__nav_3_5_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_5_10" id="__nav_3_5_10_label" tabindex="0">
             
   
   
@@ -3342,8 +3398,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_5_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4629,6 +4685,17 @@
     <span class="md-ellipsis">
       
         Preallocation modes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-failed-create-leaves-behind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a failed create leaves behind
       
     </span>
   </a>
@@ -14938,6 +15005,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-a-failed-create-leaves-behind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a failed create leaves behind
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#known-divergences-from-qemu-img-create" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15572,6 +15650,68 @@ in <code>block/file-posix.c</code>), and instar refuses it too, with
 <code>create: preallocation=metadata is not supported for FORMAT</code>. By contrast,
 <code>instar resize --preallocation falloc|full</code> on these formats does allocate
 the newly appended region (see <a href="/components/instar/format-coverage/">format-coverage.md</a>).</p>
+<h2 id="what-a-failed-create-leaves-behind">What a failed create leaves behind<a class="headerlink" href="#what-a-failed-create-leaves-behind" title="Permanent link">&para;</a></h2>
+<p>A failed <code>create</code> cleans up after itself, and only after itself.</p>
+<p><strong>It removes only files it created.</strong> A file that was already at the
+output path is kept, whatever the failure was:</p>
+<table>
+<thead>
+<tr>
+<th>The output path</th>
+<th>After a failed create</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>did not exist</td>
+<td>removed</td>
+</tr>
+<tr>
+<td>held a file the user already had</td>
+<td>kept, holding nothing it held before</td>
+</tr>
+<tr>
+<td>named a device node, a FIFO or a symlink</td>
+<td>left exactly as it was</td>
+</tr>
+</tbody>
+</table>
+<p>A file this run truncated and then kept holds none of what it held
+before, because opening the output truncates it: it is empty if the
+create failed before writing, and holds the part of the new image the
+run wrote if it failed later. The guarantee is that <code>create</code> does not
+delete a file it did not make, not that it preserves the contents of one
+it overwrote -- that would mean copying the file aside before opening
+it, which is a much larger promise, and not one <code>qemu-img create</code> makes
+either: it also leaves a truncated file behind.</p>
+<p><strong>Only a regular file is ever removed.</strong> A block device, a character
+device such as <code>/dev/null</code>, or a FIFO named as the output is a target
+the invoking user supplied rather than a file this run made, so a failed
+<code>create -f raw /dev/sdX</code> run as root leaves the device node where it
+was. An output path that is a symlink is left alone too, along with
+whatever it points at.</p>
+<p>Both halves are one rule for every path: the raw writer, the
+guest-written formats, the flat VMDK writers and the up-front sizing of
+a fixed VHDX all open their output through the same bookkeeping and
+clean up through the same helper. <code>convert</code>, <code>dd</code> and <code>copy</code> follow the
+regular-file half as well -- see "What a failed conversion leaves
+behind" in <a href="/components/instar/convert/">convert.md</a>.</p>
+<p>The rule holds however the create failed, not only where it failed. The
+guest-written formats open their output before they resolve a <code>-b</code>
+backing file or build the guest's stub input, and both of those can fail
+on their way out rather than through the error path at the end, so
+<code>create -f qcow2 -b /nonexistent fresh.qcow2</code> used to leave the empty
+output it had just created. The cleanup is armed when the output is
+opened and disarmed as the run's last act instead, so there is no exit
+it can be left out of. (<code>convert</code> learned the same thing from
+<a href="https://github.com/shakenfist/instar/issues/849">#849</a>.)</p>
+<p>A create that wrote its image and then could not flush it removes the
+output, where a conversion keeps it: the two subcommands' rules differ
+on that case and both are deliberate -- see "A flush that fails" in
+<a href="/components/instar/quirks/">quirks.md</a>.</p>
+<p>The flat VMDK subformats say more about which files they remove, under
+<a href="#monolithicflat">monolithicFlat</a> and
+<a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a>.</p>
 <h2 id="known-divergences-from-qemu-img-create">Known divergences from <code>qemu-img create</code><a class="headerlink" href="#known-divergences-from-qemu-img-create" title="Permanent link">&para;</a></h2>
 <p>The cross-version baseline matrix passes for the bulk of supported
 options, but four categories of writer divergence are documented and
