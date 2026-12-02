@@ -379,16 +379,19 @@ class GrpcRefreshClusterLockTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.mariadb._grpc_call')
     @mock.patch('shakenfist.mariadb._get_database_stub')
-    def test_refresh_propagates_rpc_error(
+    def test_refresh_propagates_a_failed_call(
             self, mock_stub, mock_call):
-        # Transient gRPC errors must propagate so the refresh loop
-        # treats them as retryable rather than confirmed loss.
+        # A failed refresh must propagate so the refresh loop treats it
+        # as retryable rather than as confirmed loss of the lock.
         import grpc
+
+        from shakenfist import exceptions
         mock_stub.return_value = mock.MagicMock()
-        mock_call.side_effect = grpc.RpcError('boom')
+        mock_call.side_effect = exceptions.DatabaseCallFailed(
+            'boom', grpc.StatusCode.INTERNAL)
 
         self.assertRaises(
-            grpc.RpcError,
+            exceptions.DatabaseCallFailed,
             mariadb._grpc_refresh_cluster_lock,
             'cluster', '', '', 'lock-abc')
 

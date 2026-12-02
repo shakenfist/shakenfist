@@ -324,7 +324,9 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         direct.assert_called_once_with(30.0)
         grpc.assert_not_called()
 
-    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=grpc.RpcError())
+    @mock.patch('shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed(
+                    'refused', grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_list_stuck_grpc_failure_is_raised_only_when_strict(self, _stub, _call):
         # The reaper reads a failure as nothing to do this minute. sf-queues'

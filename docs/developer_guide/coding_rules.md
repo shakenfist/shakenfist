@@ -513,7 +513,7 @@ such a fallback must not report it as absence either -- the call did not
 happen, so it failed.
 
 So a `None`/`False`/`[]` return from a wrapper now means one of two things: a
-genuinely absent object, or a failed read from one of the eleven wrappers which
+genuinely absent object, or a failed read from one of the wrappers which
 report a failed read *distinguishably* and catch `DatabaseCallFailed` to keep
 doing so -- `get_state_checked()`'s `(False, None)`, the `None`-rather-than-`[]`
 list readers behind `_log_failed_read()`, and the documented fail-safes such as

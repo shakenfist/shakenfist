@@ -443,10 +443,18 @@ and sweep helpers skip the affected work for the pass.
 
 Raising `DatabaseCallFailed` changed every wrapper at once: each
 `except grpc.RpcError` clause which used to turn a refused call into a
-sentinel now sees only `UNIMPLEMENTED`, and the refusal propagates to
-the caller instead. Eleven wrappers whose sentinel is distinguishable
-from an answer catch `DatabaseCallFailed` to keep it (see
-[coding rules](coding_rules.md)); the rest propagate. The blast radius
+sentinel could no longer see the refusal, which propagates to the
+caller instead. A wrapper whose sentinel is distinguishable from an
+answer catches `DatabaseCallFailed` by name to keep it (see
+[coding rules](coding_rules.md)); the rest propagate. Count them with
+
+```bash
+grep -rn 'except exceptions\.DatabaseCallFailed' shakenfist/mariadb.py \
+    shakenfist/mariadb_hard_delete.py
+```
+
+rather than trusting a number here: the last one written down said
+eleven and was fourteen by the time anybody checked. The blast radius
 is what the servicer can actually answer with, which today is:
 
 * `INTERNAL`, from the handlers which catch an unexpected exception and
@@ -470,11 +478,19 @@ claimed for the stuck-row reaper, which both dispatchers' workers
 already handle; `dequeue_work_items()` used to answer `[]`, and both of
 its callers -- sf-queues' main loop and the network dispatcher -- now
 back off on a refusal as for an empty queue, rather than treating it as
-an outage and reissuing the same Dequeue forever. The surviving
-`except grpc.RpcError` clauses are reachable only for `UNIMPLEMENTED`,
-so one which has no mixed-version fallback is dead code rather than a
-deliberate swallow; issue 5019 tracks narrowing them so the two can be
-told apart.
+an outage and reissuing the same Dequeue forever.
+
+Issue 5019 finished the job. Exempting `UNIMPLEMENTED` had left 226 of
+`mariadb.py`'s 234 `except grpc.RpcError` clauses reachable for that
+one code and nothing else, each still reading as a deliberate "log and
+return a sentinel"; `_grpc_call()` now raises `DatabaseCallFailed` for
+it too, so those clauses could not fire at all and are gone. What
+remains in the file is `_grpc_call()`'s own clause and the three
+handlers which invoke the stub directly rather than through it --
+`_grpc_get_object_events()`, `_grpc_delete_object_events()` and the
+`prune_events` future, each of which documents why. Those can still see
+a real `grpc.RpcError` of any status, so a new `except grpc.RpcError`
+clause anywhere else is a mistake: there is nothing for it to catch.
 
 The servicer has the matching obligation. A reply whose only payload is
 a `repeated` field has nowhere to say "the read failed", so
