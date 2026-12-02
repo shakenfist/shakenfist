@@ -387,7 +387,7 @@ on them, and records the commit it checked at.
 | 0a | xhigh | opus | none | **Answer `OQ1`: one parts table or two, and the key that follows.** Read `D3` and `D4`, the master plan's sketch point 1 and `OQ1`, and the blob storage roadmap's *Chunk Storage* section with its warning box. The two candidates differ more than the plans say, so characterise them before choosing: a chunk list is positional, tiles its composite exactly with no gaps, is namespace-free, and *defines* the composite's bytes, so losing a row corrupts the blob; an entry list is sparse, named, namespace-scoped, and *describes* bytes that already exist, so losing a row loses a name and nothing else. State whether one table with a kind column, or two tables, serves both — and if one table, say which columns are null for which kind and what the primary key is for each, since a single key cannot be both `(composite, position)` and `(container, namespace, name)`. Then settle the key per `D4`: pick one of its three shapes, show the byte arithmetic against `MAX_INDEX_KEY_BYTES` (`schema/sqlalchemy.py:328`), **declare a throwaway Pydantic model and run the unit suite to confirm `_check_table_limits` (`sqlalchemy.py:533-582`) accepts it**, and delete the probe. Decide collation explicitly (`D4`'s second paragraph). Follow the repository's table conventions, naming them for later phases: model in `shakenfist/schema/`, `sql_indexes` via `model_config` as `schema/blob_hash.py:47-61` does, a `_get_<x>_table()` getter under `TABLE_CREATION_LOCK` (`mariadb.py:3917-3941`), an `X_VERSION` constant with an `EXPECTED_SCHEMA_VERSIONS` entry and `_ensure_x_schema()` (`mariadb.py:3944-3985`), the three-layer `_direct_`/`_grpc_`/public accessors, a servicer method with its monitor counter, and registration in `HARD_DELETE_BATCH_FUNCTIONS` under `ObjectType.BLOB` (`mariadb_hard_delete.py:394-400`) and in `EXPECTED_TABLE_NAMES` (`tests/test_mariadb_schema_concurrency.py:154`). Do not write any of that code. Output: the `OQ1` answer, the key and collation decision, and the conventions list, into the Results section. Commit subject: "Decide the blob parts table shape." |
 | 0b | high | opus | none | **Answer `OQ2`, `OQ3` and `OQ10`: the extraction lifecycle.** Read `D5`'s first group and the survey findings on the `creating` state, the admin-only operation surface and the reaper. The pivot is synchronous or asynchronous. Synchronous has a real precedent — the upload conversion copies and hashes a multi-gigabyte file inside one request (`external_api/artifact.py:665-686`) — and it makes `OQ2` and `OQ10` nearly vanish. Asynchronous follows the artifact fetch, which returns immediately with `last_cluster_operation` and `has_pending_operations` (`artifact.py:446-515`) and is polled through `GET /artifacts/<ref>/clusteroperations`; but a blob's `external_view()` carries neither field (`blob.py:276-317`), and a blob-targeted operation is admin-only (`external_api/clusteroperation.py:64-100`), so asynchronous means designing a non-admin wait surface for blobs that does not exist. Decide, and say what the caller polls if asynchronous. For `OQ3`, note that only sha512 is guaranteed synchronously: `verify_checksum(urgent=True)` records sha512 inline and queues the rest as a background `NodeBlobOp` (`blob.py:1096-1241`, `BLOB_HASH_ALGORITHMS` at `constants.py:135`), while OVA manifests use sha256 — so decide whether extraction hashes eagerly, and with which algorithms, given `http_fetch` already hashes while streaming and passes `hash=` (`blob.py:1283-1316`, `:1394`; the transfer path does the same at `blob.py:905-950`), which is the precedent for not re-reading the bytes. For `OQ10`, the reaper deletes unreferenced `initial` blobs after 300 seconds (`daemons/cluster/main.py:449-468`) and the fix is the `http_fetch` heartbeat that code's own comment names (issue 4000); decide whether extraction heartbeats, writes its entry first, or is covered some other way, and state the transactional check that stops an entry appearing under a container deleted mid-copy. Output: three answers into Results. Commit subject: "Decide the extraction lifecycle." |
 | 0c | high | opus | none | **Answer `OQ5`, `OQ6` and `OQ8`: surface, names and completeness.** Read `D5`'s second group and `0a`'s answer, which has already fixed the name column's width and collation — this step decides the rules on top of it: maximum length as a documented API constraint, bytes or characters, whether `/` is given meaning or left to S3 and a future filesystem, and whether existing precedent binds (artifact names are `VARCHAR(255)` indexed, `schema/artifact_data.py:57`; labels permit at most one `/`; `NAMESPACE_NAME_MAX_LENGTH` is 63, `constants.py:30`). Declare the rules where `validation.py` can compile them, as `external_api/base.py:1616` does for other constraints. For `OQ5`, the master plan says paging should follow the API query batching roadmap; it cannot, because that roadmap has landed no phase and is about N+1 batching, while paging is open issue #1974 and oversized gRPC replies are [bounded gRPC replies](PLAN-grpc-bounded-replies.md), not started. So decide what paging this plan needs, where it comes from, and whether an entries listing must wait on either. Decide the namespace filter on `entries` and `contained_by`, noting that this is new work rather than inherited: `GET /blobs/<uuid>` is open to any authenticated caller and already discloses other namespaces' artifact uuids and instances through `references_to`/`references_from` (`blob.py:311-315`, filtered only for Node endpoints, `schema/object_reference.py:157-204`). Record that pre-existing disclosure as a finding; do not fix it. For `OQ8`, `D9` expects a deferral — if you defer, say what brings it back. Output: three answers into Results. Commit subject: "Decide the entries API surface and name rules." |
-| 0d | high | opus | none | **Answer `OQ4`, `OQ9` and `OQ11`: reuse, re-import and limits.** Read `D5`'s third group. These three are one trade: mandatory exact-range reuse answers `OQ4` narrowly and is simultaneously `OQ11`'s cheapest mitigation, so decide them together and do not count the mitigation twice. For `OQ4`, note there is no server-side deduplication by hash at all — `find_blob_by_hash` is `LIMIT 1` with one caller (`mariadb.py:11096`, `external_api/blob.py:438`), and today's deduplication is the client looking up a hash and passing `blob_uuid` to the upload endpoint (`external_api/artifact.py:567-575`) — so sha512 reuse on extraction would be the server's first, and belongs to the blob storage roadmap if anywhere. The narrow form needs no hashing: an extraction matching an existing `(container, offset, length)` is identical by construction. For `OQ9`, the master plan frames this as needing a checksum lookup, but name lookup already works: an upload's default source URL is `sf://upload/<namespace>/<name>` (`artifact.py:615-617`), `owned_from_url` resolves it, and `GET /artifacts/<ref>` returns `blob_uuid` — so decide whether a re-import finds its container by name, by label, or by checksum via `/blob_checksums/<algorithm>/<hash>` (`external_api/blob.py:417-450`, which returns JSON null with HTTP 200 rather than 404 when unknown, a detail a client must handle). For `OQ11`, first **confirm or refute** that no per-namespace storage quota exists — the survey did not search exhaustively and flagged this unverified. Then decide among the master plan's four options, remembering that until chunking lands every extraction is a full copy and any reader of a container may ask for one. Output: three answers into Results, including the quota verdict. Commit subject: "Decide extraction reuse and limits." |
+| 0d | high | opus | none | **Answer `OQ4`, `OQ9` and `OQ11`: reuse, re-import and limits.** Read `D5`'s third group. These three are one trade: mandatory exact-range reuse answers `OQ4` narrowly and is simultaneously `OQ11`'s cheapest mitigation, so decide them together and do not count the mitigation twice. For `OQ4`, note there is no server-side deduplication by hash at all — `find_blob_by_hash` is `LIMIT 1` with one caller (`mariadb.py:11096`, `external_api/blob.py:438`), and today's deduplication is the client looking up a hash and passing `blob_uuid` to the upload endpoint (`external_api/artifact.py:567-575`) — so sha512 reuse on extraction would be the server's first, and belongs to the blob storage roadmap if anywhere. The narrow form needs no hashing: an extraction matching an existing `(container, offset, length)` is identical by construction. For `OQ9`, the master plan frames this as needing a checksum lookup, but name lookup already works: an upload's default source URL is `sf://upload/<namespace>/<name>` (`external_api/artifact.py:616-618`), `owned_from_url` resolves it, and `GET /artifacts/<ref>` returns `blob_uuid` — so decide whether a re-import finds its container by name, by label, or by checksum via `/blob_checksums/<algorithm>/<hash>` (`external_api/blob.py:417-450`, which returns JSON null with HTTP 200 rather than 404 when unknown, a detail a client must handle). For `OQ11`, first **confirm or refute** that no per-namespace storage quota exists — the survey did not search exhaustively and flagged this unverified. Then decide among the master plan's four options, remembering that until chunking lands every extraction is a full copy and any reader of a container may ask for one. Output: three answers into Results, including the quota verdict. Commit subject: "Decide extraction reuse and limits." |
 | 0e | high | opus | none | **Answer `OQ7` and place the two defect fixes.** Read `D6` and `D7`, and `0a`'s answer. Establish where the entry count must be computed so that a rolling upgrade cannot delete a live member: the count runs inside sf-database today (`Blob.ref_count` at `blob.py:453-465` → `count_references_to` at `mariadb.py:10914` → gRPC → `CountReferencesTo` at `daemons/database/main.py:1813` → `_direct_count_references_to` at `mariadb.py:9768`), so counting entries there protects an old cluster daemon against an upgraded gateway with no gate at all. Work through all three directions — old daemon/new gateway, new daemon/old gateway, and old reaper meeting rows it cannot interpret — and state which the documented upgrade order covers (`docs/operator_guide/upgrades.md:540-570`, gateways first, schema first) and whether it is *enforced* or only documented. If your answer relies on documentation rather than a check, say so explicitly: that is the judgement `D6` asks for, and a reviewer will press on it. If you reach for `get_minimum_object_version()` (`baseobject.py:152`), you must address both fail-open paths — `inf` on a cold cache, and nodes with metrics older than 300 seconds being skipped (`baseobject.py:100-125`) — and `ConditionalCapability` (`external_api/app.py:435`) evaluates its predicate on every root-page render, so a fail-open predicate advertises during the window it guards. Then decide what `blob-extract` is still for, given the project already accepts one-rolling-deploy staleness on the premise that a stale request fails safely (`app.py:408-428`, issue 4076), a premise that does not cover an extraction whose result an old reaper deletes. Finally, per `D7`, file the two issues (failed count reads as zero; the 300-second window for an in-flight extraction), record their numbers, and amend the master plan's sketch point 7, which currently claims this plan fixes the first. Output: the `OQ7` answer, the three-direction analysis, the issue numbers. Commit subject: "Decide the rolling upgrade contract for entries." |
 | 0f | high | opus | none | **Assemble, cross-check, and unblock the roadmap.** Confirm each of `OQ1` to `OQ11` is answered or deferred exactly once, and that no answer contradicts another — in particular that `0c`'s name rules match `0a`'s column, that `0d`'s mandatory-reuse decision is consistent with `0b`'s lifecycle, and that `0e`'s count location is consistent with `0a`'s table. Check every answer against the master plan's non-goals and against the blob storage roadmap's phase 2, and amend both plans where an answer moved them: the master plan's sketch points 1, 3, 5, 6 and 7 and its Execution decomposition, and the roadmap's phase 2 *Chunk Storage* section, its `Prerequisites` line and its `Status`. Run the citation check of the Definition of done over this file and the two master plans. Then clear the roadmap's blocker: `plan-blockers resolve b1 --plan blob-storage-roadmap --repo shakenfist/shakenfist`, and supersede this phase's progress notes with one note saying what the next phase starts from. Do not touch code. Commit subject: "Close out the blob containers decisions pass." |
 
@@ -627,7 +627,76 @@ support to.
   `json.loads('"\\ud800"')` does yield a one-character `str`, and
   encoding it raises `UnicodeEncodeError`, so that rule is guarding a
   reachable 500.
-- **Steps `0d` to `0f` have not started.**
+- **`0d` found no wrong claim, and two line ranges that had drifted.**
+  The upload's default source URL is `external_api/artifact.py:616-618`
+  (the step table says `:615-617` and the management session's brief
+  `:613-617`), and `pending_cluster_operation_dependencies()` runs to
+  `baseobject.py:1232` rather than the `:1215` `0b`'s constraint cites.
+  Both ranges still land inside the thing they name, so no decision
+  moved and the count of *wrong* citations stands at seven.
+- **The quota question's wording is corrected in both directions.** A
+  namespace quota does exist — `namespace_claims` with `limit_cpus`,
+  `limit_memory_mb` and `limit_disk_gb` — and none of its three
+  dimensions counts a byte of blob storage, because `used_disk_gb` is
+  summed from instances' `disk_spec`. So the survey's "No
+  per-namespace storage quota was found" is confirmed in substance and
+  was too strong as written. `D5`'s confirmation step is discharged,
+  with the search method recorded under `OQ11`.
+- **`0d` added a limit the master plan's `OQ11` does not list.** All
+  four options that plan offers bound an *outcome* — bytes, rows, or
+  requests per minute. None bounds the copying, which is what `0c`'s
+  `D18` explicitly does not cover either. `D26` therefore serialises
+  extractions from one container through `runs_after` and caps the
+  queue depth, both from primitives that already exist.
+- **Mandatory reuse opens a shape as well as closing one**, which is
+  `D5`'s "do not count the mitigation twice" pointing the other way. A
+  repeat of a range under a different name now costs no bytes at all,
+  so the entry-count cap exists *because* of reuse rather than beside
+  it, and the two had to be decided in the same breath exactly as `D5`
+  predicted — just not for the reason it gave.
+- **The refusal status codes came from this repository's convention,
+  not from HTTP.** A refusal against the caller's own declared ceiling
+  is a 403 with a published `stage`, deliberately not the 507 a cluster
+  shortage gets (`constants.py:318-334`). Both of `D26`'s per-pair caps
+  are that kind, and neither is transient.
+- **Four documentation defects, where the brief named two**, both of
+  the extra ones on the per-blob checksum route rather than the search
+  route — which matters more, because `D25` puts the per-blob route on
+  the confirmation path. Plus five rather than three sites naming an
+  index that was never built. All recorded under `OQ9`, all one-line
+  edits, none of them `D7`'s.
+- **Two more drifted ranges, found by `0d` and fixed here.** The
+  source-URL block is `external_api/artifact.py:616-618`, which the step
+  table had as `artifact.py:615-617` and this session's brief had as
+  `:613-617`; and `pending_cluster_operation_dependencies()` runs to
+  `baseobject.py:1232` rather than `:1215`. Neither moved a claim. That
+  is nine corrections in three days, and the two steps whose briefs
+  carried none of their own were `0c` and `0d`.
+- **`0d` was asked to confirm a negative, and the answer is sharper than
+  the premise.** `OQ11` assumed no per-namespace storage quota exists. A
+  namespace quota does exist, over placement capacity
+  (`namespace_claims.limit_cpus`, `limit_memory_mb`, `limit_disk_gb`,
+  `mariadb.py:4450-4453`), and none of its dimensions counts a byte of
+  blob storage: `used_disk_gb` is a `JSON_TABLE` sum over instances'
+  `disk_spec` (`mariadb.py:28374-28392`) and the published description
+  calls `limit_disk_gb` "the instance disk"
+  (`docs/user_guide/ansible.md:422`). The management session read all
+  four of those plus `docs/features.md:139`, which lists Quotas as "No
+  plans". So the right form of words is that no namespace quota counts
+  blob bytes, not that no namespace quota exists.
+- **`D26`'s 403 is this repository's convention rather than a new one.**
+  `constants.py:318-334` documents why a refusal caused by a namespace's
+  own declared limit answers 403 with a published stage while every
+  other capacity refusal answers 507 — the request is not asking for
+  capacity the cluster lacks. Read here before the choice was accepted.
+- **One citation in this file deliberately points outside the
+  repository**, into the sibling `client-python` at a stated commit
+  (`shakenfist_client/apiclient.py:1657-1658` at `0095058`). The
+  citation checker the Definition of done describes resolves paths
+  against this repository only, so it reports that line as missing; it
+  was checked by hand instead, and `get_blob_by_sha512` is there. A
+  later reader running the check should expect that one hit.
+- **Steps `0e` and `0f` have not started.**
 
 ## Results
 
@@ -1442,7 +1511,7 @@ Noted as constraints, not answered:
   202-plus-poll shape must then also cover the reuse case, where the
   member is `created` the moment the request returns.
 - **`0d` (`OQ11`).** The extraction task is not observational, so
-  `pending_cluster_operation_dependencies()` (`baseobject.py:1197-1215`)
+  `pending_cluster_operation_dependencies()` (`baseobject.py:1197-1232`)
   already offers a `runs_after` chain over a container's outstanding
   mutating operations — a serialisation lever for `OQ11` that needs no
   new mechanism. Five sync workers per node is also the real reason
@@ -2091,3 +2160,611 @@ Noted as constraints, not answered:
   and the client-python accessors in the sibling repository.
 - **Numbering.** This step produced `D17` through `D23`. The next
   step's decisions start at `D24`.
+
+### `OQ4`: does an extracted member reuse an existing blob
+
+Citations in these three answers were re-checked against this worktree
+on 2026-12-03. Every commit on this branch touches `docs/` only, so the
+code read is still `develop` at `1e4deca8aa` and
+`git diff --stat develop -- shakenfist/` is empty. One citation is into
+the sibling `client-python` repository and says so.
+
+**`D24`. The narrow form is mandatory and the wide form is not this
+plan's. An extraction whose `(container_blob_uuid, offset, length)`
+matches a row of `blob_entries` returns that row's
+`member_blob_uuid` instead of copying anything — whatever the name, and
+whatever the namespace that first extracted it. Reuse by sha512 across
+unrelated blobs is refused as out of scope and routed to the blob
+storage roadmap.** This confirms the narrow half of the master plan's
+`OQ4` and declines the wide half.
+
+#### Why the narrow form needs no hashing, and is therefore free
+
+Two extractions of the same byte range of the same immutable blob
+produce the same bytes. That is the master plan's own
+"true by construction" argument used twice: the server made the first
+member from the container's bytes, so a second request for the same
+range is asking for a member it already has. No digest is read, no
+file is opened, and the only new row is the asking namespace's own
+entry.
+
+The index this needs is the one `0a` already costed: a secondary index
+on `(container_blob_uuid, offset, length)`, 128 + 8 + 8 = 144 of
+`MAX_INDEX_KEY_BYTES`'s 3,072 (`schema/sqlalchemy.py:328`),
+deliberately not namespace-scoped. The lookup is a left prefix of it.
+
+Reuse is **mandatory** rather than offered, for two reasons. A caller
+cannot tell whether a range is already extracted without a listing
+round trip it would have to make per member, and a rule the client
+opts into is a rule the abusive client opts out of — which is the
+whole of its value as `OQ11`'s first mitigation.
+
+#### What reuse does to the rest of the answer set
+
+- **The entry is still the asking namespace's own.** `(container, ns2,
+  name)` is a new row pointing at the shared `member_blob_uuid`. No
+  namespace learns another's entry names, so `0c`'s `D19` filter is
+  untouched, and sketch point 5's reasoning survives intact.
+- **The member's reference count now has two entries pointing at it**,
+  possibly in different namespaces, so neither namespace deleting its
+  own entry frees the member. That is `0a`'s three-source count doing
+  its job and it needs nothing new — but see the constraint to `0e`
+  below, because reuse makes the entry-only member *more* common, not
+  less.
+- **`D13`'s 202-plus-poll shape covers reuse unchanged, and stays
+  202.** `0b`'s constraint asked how. The answer is that the status
+  code does not carry the information; the body does. A reuse returns
+  the existing member's `external_view()` with `state` already
+  `created`, so a client that reads the body it has been handed never
+  polls. Answering 200 on reuse and 202 on a copy would put the same
+  fact in two places and oblige every client to branch on a status
+  code to learn what one field already tells it.
+- **Hashes are already recorded**, because `D14` hashes in the copy
+  pass and the first extraction has finished. Reuse therefore costs no
+  hashing either, which is `0b`'s constraint restated.
+- **A matched entry whose member is not usable falls through to a real
+  copy.** The lookup is part of `D16`'s single transaction, not a
+  separate read: it matches the entry, then tests the member's state
+  row for `created` under the same lock. A member in `error`,
+  `deleted`, or gone (hard deleted, with its entry row removed by the
+  same pass) is not reused.
+
+#### Why the existence disclosure is acceptable
+
+`0c`'s constraint asked whether it is acceptable that a reuse tells the
+second extractor that *some* namespace already extracted that range.
+It is, and the reason is not "the fact is small" — it is that the same
+caller can already obtain strictly more without this plan:
+
+1. `GET /blobs/<uuid>/data?offset=&limit=` is open to any
+   authenticated caller — `BlobDataEndpoint`
+   (`external_api/blob.py:232`) carries no admin decorator, and
+   `GET /blobs` at `external_api/blob.py:332-333` is the only route in
+   that file that does. So a caller who can name the container can
+   read the exact range's bytes.
+2. It hashes them locally and asks
+   `GET /blob_checksums/sha512/<hash>`, which returns the matching
+   blob's full `external_view()` plus `instances`
+   (`external_api/blob.py:448-450`) for any blob in `created` with a
+   valid recorded hash (`_direct_find_blob_by_hash`,
+   `mariadb.py:10083-10089`).
+
+That is the member's uuid, its reference count and the cluster-wide
+list of instances using it — more than a reuse discloses, available
+today, to the same caller. Mandatory reuse therefore opens no new
+class of disclosure. The pre-existing one `0c` recorded is the thing
+worth fixing, and it is still not this plan's to fix.
+
+#### Why the wide form belongs to the blob storage roadmap
+
+- **It would be the server's first deduplication by hash.** Confirmed,
+  not assumed: `find_blob_by_hash` (`mariadb.py:11096`) has exactly one
+  non-servicer caller, `external_api/blob.py:438`, the other three
+  matches in the tree being its own three-layer accessors and the
+  `FindBlobByHash` servicer (`daemons/database/main.py:1998-1999`).
+  Deduplication today is the *client* looking a hash up and passing
+  `blob_uuid` to `POST /artifacts/upload/<name>`, which the parameter's
+  own published description says in terms — "used by the command line
+  client if an upload would have created a duplicate blob to one
+  already in existence" (`external_api/artifact.py:567-571`) — and
+  which the handler implements by skipping the conversion entirely
+  (`external_api/artifact.py:688-691`).
+- **It would not save the expensive half.** To know a range's sha512
+  you must read every byte of it. `D14` hashes in the copy's single
+  pass, so the digest arrives at the *end* of the work: the discovery
+  that a duplicate exists would come after the read and after the
+  write, and the only saving is unlinking the file you just made. That
+  is lazy deduplication — detect afterwards, collapse later — which is
+  precisely the roadmap's phase 2, and doing it inside an extraction
+  buys a worse version of it.
+- **It needs a query that does not exist.** The roadmap already says
+  so: `find_blob_by_hash` is `LIMIT 1`, and "finding *all* blobs
+  sharing a hash is a new query"
+  (`docs/plans/blob-storage-roadmap.md:208-211`). It also needs the
+  agreement rule that roadmap names, because `blob_hashes` is keyed
+  `(blob_uuid, node, algorithm)` and a blob with N replicas has N rows
+  per algorithm.
+
+So the wide form is declined here rather than deferred: it is not a
+question this plan can answer better by waiting. `0f` should say so in
+the roadmap's phase 2, so that its planner does not find an extraction
+path that has quietly pre-empted the design.
+
+#### What would falsify `D24`
+
+- **The narrow form.** A container format whose members legitimately
+  overlap, so that one range is extracted under two names with
+  genuinely different intended meanings — at which point sharing one
+  member blob is still correct, but the entry-level consequences
+  (`0c`'s listing showing two names for one blob) want documenting
+  rather than discovering.
+- **Mandatory rather than offered.** A client that must have a
+  *private* copy of a member — one it may delete without another
+  namespace's entry holding it alive. Nothing in phases 1 to 5 wants
+  that, and if one did the answer is a `no_reuse` parameter, not a
+  change to the default.
+- **The wide form staying out.** The roadmap's phase 2 landing first
+  and giving the server a working "all blobs with this hash" query
+  with an inter-node agreement rule. Extraction then gets by-hash
+  reuse for free, as a caller of that machinery, and this decision
+  becomes "reuse by range here, by hash there" rather than
+  "range only".
+
+### `OQ9`: how a re-import finds the earlier container
+
+**`D25`. By the artifact name, which already works and needs no server
+change at all. The client resolves `GET /artifacts/<name>`, reads
+`blob_uuid` from the view, and confirms the match with
+`GET /blobs/<blob_uuid>/checksums/<algorithm>` against a digest of its
+local file. Checksum *search* and labels are both rejected as the
+discovery mechanism.** The master plan frames `OQ9` as needing a
+checksum lookup; that framing is wrong, and the correction is that the
+lookup it needs already exists under a different name.
+
+#### Name lookup, end to end, in code that is already there
+
+1. **The name is already derived and already recorded.** An upload with
+   no explicit `source_url` is given
+   `sf://upload/<namespace>/<artifact_name>`
+   (`external_api/artifact.py:616-618`, `UPLOAD_URL = 'sf://upload/'`
+   at `artifact.py:40`), and `Artifact.owned_from_url`
+   (`artifact.py:402`) is what the upload handler resolves it with
+   (`external_api/artifact.py:642-643`). So the first import's own
+   naming is what the second import looks up, with no new convention
+   invented by the plugin.
+2. **`GET /artifacts/<ref>` accepts the name.** `ArtifactEndpoint.get`
+   carries `@arg_is_visible_artifact_ref`
+   (`external_api/artifact.py:328`), which resolves a name across
+   everything the caller can see (`:125-138`) through
+   `Artifact.from_db_by_ref` (`artifact.py:243-258`), pushing state,
+   namespace and name into one indexed query.
+3. **The view carries `blob_uuid`.** `Artifact.external_view()` folds
+   in `most_recent_index` (`artifact.py:578-581`), which is
+   `{'index': ..., 'blob_uuid': ...}` (`artifact.py:537-542`).
+4. **The entries listing is then reachable**, which is where `0c`'s
+   `D17` takes over: `GET /blobs/<blob_uuid>/entries` says which
+   members this namespace has already extracted, and the client
+   extracts only the rest. That is the path by which the master plan's
+   "re-importing the same OVA extracts nothing" criterion is reached.
+
+Two edges a client must handle, both pre-existing: a name that
+resolves to more than one artifact is a 400 rather than a pick
+(`external_api/artifact.py:80-81`), and the widening resolver can land
+on a *shared* artifact owned by another namespace, which is the right
+answer for the future "boot this stored appliance" path and the wrong
+one for a plugin that meant "mine" — such a plugin names its namespace
+in the body, which turns the widening off (`:70-72`).
+
+#### Why name, and not checksum search
+
+Name lookup answers the question actually being asked. "Where is the
+container I imported before?" is a question about *this namespace's
+naming*, and `/blob_checksums/<algorithm>/<hash>` answers a different
+one: "does the cluster hold a blob with these bytes?" A hit there may
+be any blob — an unrelated artifact's index, somebody else's upload —
+and is not evidence that a container, with entries, exists. It is the
+upload-deduplication question, and the master plan's own fallback
+sentence already routes that to the blob storage roadmap.
+
+The practical costs on top of that, each checked:
+
+- **It requires hashing the whole OVA before asking anything.** The
+  master plan says this and it is the decisive cost for a multi-
+  gigabyte appliance, because name lookup costs one request.
+- **The endpoint's published declaration does not admit the algorithm
+  an OVF manifest uses.** See the defects below.
+- **The client has no accessor for anything but sha512.**
+  `get_blob_by_sha512()` hard-codes the path
+  (`shakenfist_client/apiclient.py:1657-1658`, in the sibling
+  `client-python` repository at `0095058`, read 2026-12-03), and the
+  documented example is sha512-only
+  (`docs/developer_guide/api_reference/blobs.md:87-110`). Choosing
+  checksum search would add client work to reach a worse answer.
+
+Labels are rejected for a smaller reason: a label is an artifact under
+another URL scheme, with its own structural rule that a label name may
+contain at most one `/` (`external_api/label.py:38-41`, `:70-72`), so
+using labels means the plugin inventing and maintaining a second naming
+convention over the mechanism `D25` already uses. It
+reaches `blob_uuid` the same way and adds a rule.
+
+#### Checksums still have a job, and it is confirmation
+
+A name resolves to whatever that namespace last uploaded under it, so
+name lookup finds a *candidate*, not a proof. The client confirms with
+the container blob's size and one digest, read from
+`GET /blobs/<blob_uuid>/checksums/<algorithm>`
+(`BlobChecksumEndpoint`, `external_api/blob.py:380-414`), compared
+against a digest of its local file. Two properties make this the right
+half of the split: the comparison is optional for a client that trusts
+its own naming, and the endpoint is the per-blob one, which works for
+every algorithm in `BLOB_HASH_ALGORITHMS` — including the sha256 an
+OVF manifest usually names (`constants.py:135`).
+
+Note the shape of that endpoint, which is already `0b`'s precedent for
+polling a resource rather than an operation: an unknown hash enqueues
+`verify_size_and_checksum` at `PRIORITY.user_waiting` and returns
+`None`, for the caller to poll (`external_api/blob.py:394-413`). A
+client confirming a re-import may therefore have to ask twice.
+
+#### Two documentation defects on the search endpoint, and two more
+
+Recorded as findings. Not fixed here, and not `D7`'s to carry —
+neither is made acute by either plan, and both are one-line
+documentation edits.
+
+| Where | Defect |
+|---|---|
+| `external_api/blob.py:421-422` | `algorithm` is published as "one of sha1, sha512, or xxh128". The handler accepts anything in `BLOB_HASH_ALGORITHMS`, which includes `sha256` (`:432-433`, `constants.py:135`). A client coding against the declaration would not know it may ask for the algorithm an OVF manifest names. |
+| `external_api/blob.py:428` | A `404` is declared and never returned. Every unknown case returns `None` (`:440`, `:444`, `:446`), which is HTTP 200 with a JSON `null` body. |
+| `external_api/blob.py:385-386` | The **per-blob** endpoint carries the same wrong algorithm list, so the defect is on both routes rather than only the search one. This matters more than the search endpoint's copy, because `D25` puts the per-blob route on the confirmation path. |
+| `external_api/blob.py:419` | The search endpoint's summary is "Search for a blob by sha512 hash", though the route is `/blob_checksums/<algorithm>/<hash>` and any of the four works. |
+
+The first two are the ones this brief named and both are confirmed as
+written. The third and fourth are additions from reading the
+neighbourhood. A fifth, already recorded in the blob storage roadmap
+and repeated here only so it is not re-filed: five sites name an index
+`idx_hash_lookup` that was never built (`schema/blob_hash.py:5`,
+`mariadb.py:3921`, `:10067`, `:11099`, `external_api/blob.py:437`) —
+the index exists, under the generated name
+`idx_blob_hashes_algorithm_hash_value` (`schema/sqlalchemy.py:703`).
+
+#### What would falsify `D25`
+
+- A plugin that cannot choose its own artifact name — importing on
+  behalf of a caller who supplies the name, with no guarantee it is
+  stable between imports. Checksum search becomes the only discovery
+  mechanism at that point, and its cost (a full local hash) is paid.
+- Upload deduplication landing in the blob storage roadmap, which
+  would make "uploads nothing" true without any discovery step at all:
+  the client uploads, the server recognises the bytes, and `OQ9`
+  becomes a question about saving the *request* rather than the
+  transfer.
+- An OVA whose container blob is not the artifact's most recent index.
+  `most_recent_index` is the highest index number, so a namespace that
+  uploads a second, different OVA under the same name moves what the
+  name resolves to. The confirmation step is what catches it, which is
+  why it is in the answer rather than optional.
+
+### `OQ11`: what limits extraction
+
+The quota verdict first, because the master plan's first option
+depends on it.
+
+#### The quota verdict
+
+**A namespace quota exists; nothing in it counts bytes of blob
+storage.** The survey's unverified finding is confirmed in substance
+and its wording was too strong.
+
+What exists is a quota over *placement capacity*. `namespace_claims`
+carries `limit_cpus`, `limit_memory_mb` and `limit_disk_gb`
+(`mariadb.py:4450-4453`), the model's own header calls a claim "a
+namespace's promise of aggregate capacity from the cluster: so many
+cpus, so much memory and so much disk"
+(`schema/namespace_claim_data.py:3-6`), and the admission code calls
+it a quota throughout — "a namespace-wide quota must count it once"
+(`mariadb.py:28429-28431`), "a namespace quota covers the namespace's
+instances wherever they are stranded" (`:28444-28445`), and
+"neither namespace quota exhaustion nor a booking somebody is holding
+is something a wait clears" (`constants.py:391-392`). So "no namespace
+quota exists" would be false.
+
+What that quota counts is instances. `used_disk_gb` is a
+`SUM` over each instance's `disk_spec` JSON, through `JSON_TABLE`
+(`mariadb.py:28374-28392`, with `disk_spec_virtual_gb` at `:28226` as
+the reference semantics), and the published description of the limit
+says so in one line: `limit_disk_gb` is "the instance disk, in
+gigabytes, the namespace may hold at once"
+(`docs/user_guide/ansible.md:422`). Blobs, artifacts and uploads
+contribute nothing to it.
+
+How this was searched, so the next reader can redo it:
+
+1. Identifier search for a storage quota by every plausible name —
+   `disk_quota`, `storage_quota`, `blob_quota`, `max_storage`,
+   `bytes_quota` — over `*.py`, `*.md` and `*.yml` in the whole tree.
+   Zero hits of any kind.
+2. `grep -rni quota` over `shakenfist/` excluding tests: eleven lines
+   in five files, every one of them about placement capacity. They are
+   the citations above plus `instance.py:301`,
+   `external_api/base.py:227`, `external_api/instance.py:292`,
+   `constants.py:328` and `mariadb.py:29632`, `:29653`, `:29942`.
+3. The claim table's columns and the query that fills them, read
+   rather than inferred (above).
+4. `docs/` for the same word: the project's own feature matrix lists
+   "Quotas" against "No plans" (`docs/features.md:139`), which is the
+   published statement that general quotas are not a thing Shaken Fist
+   has.
+
+#### `D26`
+
+**`D26`. Three limits are adopted and one is deferred. Per
+`(container_blob_uuid, namespace)`: the sum of the distinct member
+blobs' lengths may not exceed `BLOB_EXTRACT_BYTES_MULTIPLE` (default
+2) times the container's `size`, and the entry count may not exceed
+`BLOB_EXTRACT_MAX_ENTRIES` (default 500). Both are a 403 with a
+published stage, not a 507. Per container, extraction operations are
+serialised through `runs_after` and the number outstanding is capped
+at `BLOB_EXTRACT_MAX_OUTSTANDING` (default 16), which is a 429.
+Counting bytes against a namespace quota is rejected; rate limiting is
+deferred with a named trigger.**
+
+Mapping onto the master plan's four options, once each:
+
+| Option | Verdict |
+|---|---|
+| Count extracted bytes against the namespace's quota | **Rejected.** No quota counts bytes (above), and building one needs a blob owner. |
+| Cap the entries per `(container, namespace)` | **Adopted**, and joined by a byte budget, because an entry cap alone bounds rows and not bytes. |
+| Make exact-range reuse mandatory | **Adopted.** It is `D24`, and it is counted as an `OQ11` mitigation here and only here. |
+| Rate-limit the operation | **Deferred**, mechanism named, trigger named. |
+
+**Mandatory reuse is counted once, as the first mitigation, and it is
+not sufficient.** This is the double-counting `D5` warned about, so it
+is stated plainly: `D24` decides reuse, `D26` counts it, and no other
+answer counts it again. What it kills is the master plan's first abuse
+shape, "the same 10 GB range under many names" — one copy, then
+metadata. What it does nothing about is the second shape, "many
+overlapping ranges": offsets 0, 1, 2 for the same length are three
+distinct keys and three real copies, and reuse cannot tell them apart
+from three legitimate members. Worse, reuse *creates* a third shape.
+Because a repeat under a different name now costs no bytes at all, a
+million names over one reused member is a million rows for the price
+of one copy. The entry cap exists because of reuse, not beside it.
+
+**The byte budget is the bound that matters, and it is scale-free.**
+The sum is over the distinct `member_blob_uuid` values in the pair's
+entries — distinct, so that the thing reuse was adopted to make free
+is not then charged for twice — against a multiple of the container's
+own `size` (`blob.py:349`), which the extract endpoint already reads to
+validate the range (`D13`). The consequence worth keeping is
+cluster-wide: extraction can inflate stored bytes by at most a
+constant multiple of the container bytes that already exist, whatever
+any caller does, because a container that does not exist cannot be
+extracted from and a container's budget is spent permanently — entries
+are append-only while the container lives (sketch point 2), so a
+namespace cannot free its own budget and retry.
+
+Two is the multiple because a faithful extraction of an archive's
+members sums to slightly *less* than the archive (headers, padding,
+the members not extracted), so 1 would admit the driving case with no
+headroom at all, and the one case that needs headroom is real: a
+member whose extraction failed and whose error blob was swept has to
+be extracted again (`0c`'s `D23`, point 4). A multiple rather than an
+absolute size because the legitimate demand scales with the container
+and nothing else does. `0` disables it, as `AUTH_RATE_LIMIT_PER_MINUTE`
+is disabled by `0` (`config.py:685-691`).
+
+**Where both caps are enforced, and why that makes them exact.** The
+authoritative check is inside `D16`'s transaction, which already holds
+a write lock on the container's state row (`D16` step 2). Every entry
+commit for one container therefore serialises behind that lock, so a
+single `SELECT COALESCE(SUM(length), 0), COUNT(*)` over a left prefix
+of `0a`'s primary key, taken after the lock, cannot be raced: the caps
+are exact, never overshot, and no concurrent pair of requests can both
+pass. A request that fails the check rolls back, the member goes to
+`error` and `D15`'s sweep deletes it, so over-budget storage never
+persists. The same check also runs at admission, before the copy, as a
+cheap refusal — the counters only rise, so a request refused at
+admission would certainly be refused at commit, and admission is where
+an honest client learns without paying for a copy.
+
+**403, not 507, and this tree says which.** A refusal because the
+namespace has already used capacity its own claim declared is a 403
+with a published `stage`, deliberately "a different status code from
+the 507 every other capacity refusal gets, because the request is not
+asking for capacity the cluster lacks"
+(`constants.py:318-334`, and the 507 mapping it contrasts with at
+`external_api/auth.py:2209-2211`). Both of `D26`'s per-pair caps are
+exactly that: the caller's own ceiling, not a shortage. They are also
+not transient in that convention's sense — no wait clears them — so
+they must not be published as retryable.
+
+**What bounds the *work*, which nothing else in this plan does.**
+`0c`'s `D18` bounds what a listing returns; the byte budget bounds what
+is stored; neither bounds the copying. Two mechanisms do, and both
+exist:
+
+- **Serialisation through `runs_after`.** The extraction operation
+  targets *both* blobs. Targets are declared by a model's
+  `target_fields` map (`schema/operations/node_blob_op.py:35-37`), one
+  operation may target many objects — "one op can target many objects
+  (e.g. node_inst_net_iface_op targets instance, network, and
+  interface)" (`mariadb.py:2291-2296`, the three-target example at
+  `schema/operations/node_inst_net_iface_op.py:39-43`) — so an
+  extraction declaring `container_blob_uuid` and `member_blob_uuid`
+  gets a target row for each. The container's rows then make
+  `container.pending_cluster_operation_dependencies()`
+  (`baseobject.py:1197-1232`) a working `runs_after` list, which is
+  `0b`'s lever, and extractions from one container execute one at a
+  time. That bounds the copying to one member per container at a time
+  with no counter, no refusal and no new mechanism — and it is
+  probably faster in aggregate, since the parallel case contends for
+  one node's disk. It depends on the extraction task not being
+  observational, which `0b`'s `D13` already requires.
+- **A cap on outstanding extraction operations per container.** With
+  the caps above exact and serialisation in place, what a flood still
+  costs is *wasted* copies: a caller may queue thousands of
+  extractions that each copy bytes and then fail the commit check. The
+  depth cap bounds that waste. It is one indexed `COUNT(*)` on
+  `cluster_operation_targets` — `idx_cot_target`, whose trailing
+  `observational` column exists so the filtered readers are served by
+  the index (`mariadb.py:2306-2310`) — with no operation objects
+  loaded, and 16 is chosen so an OVA's handful of members never meets
+  it. A 429, because unlike the per-pair caps this one *is* cleared by
+  waiting.
+
+The depth cap is namespace-blind, and that is its known cost: one
+namespace's queued extractions delay another's from the same shared
+container. Narrowing it to a pair needs the operation's static values
+read per row, which is the load the count was shaped to avoid. Taken
+knowingly, with the falsifier below.
+
+**500 entries, because that is what a single page always shows.**
+`0c`'s constraint says a cap should be a number one page can show.
+`D18` publishes a 1,000-row limit but stops a page early at a 1 MiB
+name budget, which at the worst-case 2,048-byte name is 512 rows. 500
+is therefore the largest round number that is *always* one page
+whatever the names cost, and it is already a page size this tree uses
+(`DELETED_OBJECT_PAGE_SIZE`,
+`daemons/cluster/scheduled_tasks.py:124`). An OVA has single digits.
+
+**Rate limiting is deferred, not rejected, because the mechanism is
+already general.** `federation.enforce_rate_limit(source, limit,
+what)` (`federation.py:845-883`) counts attempts per source per
+60-second window (`RATE_LIMIT_WINDOW_SECONDS`, `federation.py:796`) in
+a MariaDB table, cluster-wide rather than per gunicorn worker
+(`mariadb.py:2934-2966`), and its docstring already states that
+callers pass a prefixed source so each route gets its own budget and
+that `POST /auth` is a caller that "is not a federation route at all"
+(`external_api/auth.py:227`, `:3161`, `:3505`, `:3647`). Adopting it
+for extraction is a config value and one call. It is deferred because
+the three adopted limits leave only one shape uncharged — a client
+retrying a *failing* extraction, which writes no entry and so consumes
+no budget — and the depth cap already bounds how much of that is in
+flight at once. **The trigger** is observing repeated failed
+extractions from one source in production or CI; the fix is
+`enforce_rate_limit('blob-extract:%s' % source)` with its own config
+value and a 429, declared as `external_api/auth.py:194` declares its
+own.
+
+One mechanical note for whoever adopts it: the counter's `source`
+column is `VARCHAR(64)` (`mariadb.py:2961`), sized for an IPv6 address
+with room for a prefix, and `NAMESPACE_NAME_MAX_LENGTH` is 63
+(`constants.py:30`). So the key can be a prefixed source address, as
+every existing caller's is, but it cannot be a prefixed *namespace*
+without widening that column.
+
+#### Why the quota option is rejected rather than deferred
+
+The quota verdict is only half the reason. The other half is that
+charging a namespace for extracted bytes requires knowing which
+namespace owns a member blob, and blobs have no owner: the rule is
+stated as a rule in `docs/developer_guide/authentication.md:36-42`,
+and the blob storage roadmap's own danger box says inventing one "is
+the largest single piece of work in this phase" and that such a change
+"lands on the authentication model rather than on blob storage"
+(`docs/plans/blob-storage-roadmap.md:157-173`). A member blob reused
+across namespaces (`D24`) has no single namespace to charge in the
+first place.
+
+`D26`'s byte budget gets the same protection without any of that,
+because it is keyed on the pair that *asked* rather than on an owner,
+and the asking is recorded in `blob_entries` already. If a real storage
+quota is ever built, the budget is the thing it subsumes, and the
+multiple becomes a special case of a general limit.
+
+#### What would falsify `D26`
+
+- **The byte budget's multiple.** A legitimate container from which one
+  namespace must extract more than twice its own size — a format whose
+  members overlap heavily, or a workflow that extracts the same
+  container under many distinct ranges on purpose. The answer is a
+  larger multiple, which is a config change, not a design change. The
+  falsifier for the *shape* is stronger: finding that the demand does
+  not scale with the container at all, which would make a multiple the
+  wrong unit.
+- **The 500-entry cap.** A real archive with more than 500 members that
+  somebody wants fully extracted. The cap then has to rise past what
+  one page shows, and `D18`'s single-page property is what is lost;
+  `0c`'s reasoning for that property should be re-read before it is
+  given up.
+- **403 rather than 507.** Finding that clients in practice treat a 403
+  from this route as an authentication failure and re-authenticate in a
+  loop. The published `stage` field is what is supposed to prevent
+  that, and it is the thing to check.
+- **Serialisation.** A measurement showing that two extractions from
+  one container on one node are meaningfully faster in parallel — which
+  would mean the node's storage is not the bottleneck the serialisation
+  assumes, and the bound should move to a small concurrency allowance
+  instead of one.
+- **The namespace-blind depth cap.** One namespace observably delaying
+  another's import of a shared container. The fix is to carry the
+  extracting namespace into the count, which the operation already has
+  to hold for `D16` to write the entry, at the cost of loading the
+  outstanding operations rather than counting rows.
+- **The whole set.** Chunking landing (the roadmap's phase 3) makes an
+  extraction a splice rather than a copy, at which point the byte
+  budget is measuring something that is no longer spent and the work
+  bound is pointless. The entry cap survives, because rows are rows.
+
+#### Constraints these answers put on later steps
+
+Noted as constraints, not answered:
+
+- **`0e` (`OQ7`).** `D24` makes the rolling-upgrade hazard *worse*, not
+  better, and `0e` should say so rather than inherit the master plan's
+  framing. A reused member is by construction a blob that some other
+  namespace already had an entry for, and reuse is most valuable
+  exactly for the members that never become artifacts — an OVA's
+  descriptor, manifest and certificate, which `OQ7` already names as
+  the silent-data-loss case. So mandatory reuse concentrates the
+  entry-only members rather than diluting them, and makes a single
+  deletion by an old reaper cost two namespaces instead of one.
+- **`0e` (`OQ7`).** `D26`'s limits are enforced in sf-api at admission
+  and inside `D16`'s sf-database transaction. No reaper and no cluster
+  daemon enforces them, so there is no third upgrade direction here: an
+  old sf-api does not have the endpoint at all, and a new sf-api
+  against an old gateway fails hard on a missing
+  `CompleteBlobExtraction` RPC rather than silently skipping a limit.
+  `0e` may use that as the easy half of its three-direction analysis,
+  and should note that a *limit* failing open costs storage while a
+  *lifetime* failing open costs data — which is why the capability
+  token's job here is to stop a client calling an endpoint that is not
+  there, not to protect anything.
+- **`0e` (`OQ7`).** The extraction operation must target the container
+  as well as the member (`D26`). That gives the container a pending
+  mutating operation during every extraction from it, which is also
+  what `D15`'s requested reaper guard would read
+  (`has_pending_cluster_operation`, `baseobject.py:1168-1179`). `0e`'s
+  issue text for the 300-second window should therefore cover the
+  container, not only the member.
+- **`0f` (master plan).** Three amendments. `OQ4`'s text ("may be
+  better left to that plan") is now settled in both halves and should
+  say so. Sketch point 3's repeat rule gains a companion — a different
+  name for the same range is a *new entry over a reused member*, not a
+  conflict — and the conflict case stays "same name, different range".
+  And the success criterion "Extraction beyond whatever limit open
+  question 11 sets is refused" now has three limits and two status
+  codes behind it, so it should name them or say "the limits of phase
+  0's `D26`".
+- **`0f` (blob storage roadmap).** Its phase 2 should record that
+  extraction does *not* do by-hash deduplication and will not, so that
+  its planner designs lazy deduplication without assuming an
+  extraction path has pre-empted it; and that the "find all blobs
+  sharing a hash" query it already identifies as new is the thing
+  extraction would have needed.
+- **`0f` (Execution decomposition).** Phase 2 gains the
+  `(container_blob_uuid, offset, length)` secondary index of `D24`, and
+  the `SUM`/`COUNT` guard inside `CompleteBlobExtraction`. Phase 4
+  gains three config values in `config.py`, the 403 stage token, the
+  429, and the reuse branch's effect on the extract endpoint's
+  published responses. Phase 5 gains nothing server-side for `OQ9`,
+  which is the point of `D25`.
+- **Findings for the management session, not for `D7`.** The four
+  documentation defects on the two checksum routes
+  (`external_api/blob.py:385-386`, `:419`, `:421-422`, `:428`) and the
+  five stale `idx_hash_lookup` mentions. One-line edits, no plan owns
+  them, and neither plan makes them acute.
+- **Numbering.** This step produced `D24`, `D25` and `D26`. The next
+  step's decisions start at `D27`.
