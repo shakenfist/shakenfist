@@ -235,6 +235,65 @@ TRANSIENT_CAPACITY_STAGES = constants.TRANSIENT_CAPACITY_STAGES
 PERMANENT_CAPACITY_STAGES = constants.PERMANENT_CAPACITY_STAGES
 
 
+# The figures a published dimension entry carries, in the order it
+# carries them. A superset of what any one refusal sentence needs,
+# because the sentences differ and the entry does not: a cluster or
+# claim guard tells an operator what was asked for against what the
+# ceiling allows, while a namespace's own ceiling tells a tenant how
+# far over it is, and those are different readers. A client parsing
+# two capacity refusals should still be parsing one shape.
+#
+# Each figure is copied only where the detail dict has it, rather than
+# defaulted. A reply from an sf-database predating the shortfall wire
+# field carries none at all, and zero is not an honest stand-in: it is
+# a value the field can really take, so a defaulted zero would say a
+# dimension is over by nothing where the truth is that nobody said.
+#
+# Everything else a denial detail carries is left out on purpose.
+# Whether the comparison charged the request, how much of a node's
+# usage a holder has booked, and the two demand terms all describe how
+# the guard decided; a refusal body describes what to do about it.
+PUBLISHED_DIMENSION_FIELDS = ('limit', 'used', 'requested', 'shortfall')
+
+
+def published_capacity_dimensions(
+        dimensions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The per-dimension entries a capacity refusal publishes.
+
+    One builder for every capacity refusal in the API. Two reasons, and
+    the second is the load-bearing one.
+
+    The shape, first: a client reading the claim ceiling's refusal and
+    the cluster guard's refusal is reading the same entry, so it needs
+    one parser rather than one per status code.
+
+    Then the rule about which dimensions are reportable, which has one
+    home here instead of one per response. Only the dimensions which
+    actually failed, when the reply says which; the whole set
+    otherwise, because a refusal with no exceeded dimension means the
+    read-back taken after the rollback could not reconstruct which one
+    it was, and reporting nothing at all would be worse. An empty list
+    in gives an empty list out, which is its own answer -- "no detail
+    reported", never "nothing was over".
+
+    Each response's sentence is then rendered from what this returns
+    rather than from the reply it came from. That is the point of
+    building it in one place: a sentence cannot name a dimension the
+    body omits, nor omit one the body names, so a human and a client
+    cannot come to read the same refusal differently.
+    """
+    reported = [d for d in dimensions if d.get('exceeded')] or list(dimensions)
+
+    entries: list[dict[str, Any]] = []
+    for detail in reported:
+        entry: dict[str, Any] = {'dimension': detail['dimension']}
+        for field in PUBLISHED_DIMENSION_FIELDS:
+            if field in detail:
+                entry[field] = detail[field]
+        entries.append(entry)
+    return entries
+
+
 def capacity_error(message: str, stage: str) -> flask.Response:
     """A 507 which says whether it is worth trying again, and when.
 
@@ -331,7 +390,11 @@ def claim_capacity_error(
     optional, and where they are absent the message says which claim
     refused and recommends nothing -- telling an operator to grow a
     claim by four vCPUs is worse than saying nothing at all when the
-    claim is already gone.
+    claim is already gone. A read-back which returned figures but no
+    dimension over its limit -- a sibling delete between the refusal
+    and the read is enough -- is the same situation one step along:
+    the dimensions are named, because the figures are worth having,
+    and no shortfall is quoted for them.
 
     The message is composed here rather than passed in, unlike
     ``capacity_error()``'s: it is derived from the same two inputs as
@@ -339,28 +402,26 @@ def claim_capacity_error(
     parses cannot come to disagree about what was over, and the rule
     about recommending nothing has one place to be enforced.
     """
-    # Only the dimensions which actually refused, and only the three
-    # fields an operator acts on. The denial's own detail dicts also
-    # carry the guard's working -- whether the comparison was charged,
-    # what was requested, how much of a node's usage was booked -- which
-    # is why a denial is not published verbatim: those describe how the
-    # guard decided, and this response describes what to do about it.
-    reported = []
-    for detail in dimensions:
-        if not detail.get('exceeded'):
-            continue
-        entry = {'dimension': detail['dimension']}
-        for field in ('limit', 'used', 'shortfall'):
-            if field in detail:
-                entry[field] = detail[field]
-        reported.append(entry)
+    # Which dimensions reach a caller, and in what shape, is
+    # published_capacity_dimensions()'s decision rather than this
+    # function's -- one rule for every capacity refusal in the API, so
+    # that two of them cannot come to disagree about what is reportable.
+    reported = published_capacity_dimensions(dimensions)
 
-    # A shortfall is reported per dimension where the denial carried
-    # one; a reply from an sf-database predating that field carries
-    # none, and the dimension name alone is still worth saying.
+    # The sentence is rendered from the published entries, so it names
+    # exactly the dimensions the body does.
+    #
+    # A shortfall is quoted per dimension where there is an honest
+    # number to quote. There may not be, in two ways: a reply from an
+    # sf-database predating the field carries no shortfall at all, and
+    # the read-back after the rollback may show a dimension inside its
+    # limit -- a sibling delete in between is enough -- which is a
+    # dimension the builder reports because something refused and
+    # nothing says what, not one to recommend growing by zero. The
+    # dimension name alone is still worth saying in both cases.
     over = ', '.join(
         '%s by %g' % (d['dimension'], d['shortfall'])
-        if 'shortfall' in d else str(d['dimension'])
+        if d.get('shortfall') else str(d['dimension'])
         for d in reported)
 
     # The uuid is the thing an operator grows, so it leads the sentence

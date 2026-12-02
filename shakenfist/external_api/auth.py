@@ -6,6 +6,7 @@
 #        - and link to OpenAPI docs: yes
 #        - and include examples: yes
 #   - Has complete CI coverage: yes
+import json
 import re
 import time
 from functools import partial
@@ -2217,6 +2218,56 @@ CLAIM_REFUSAL_STATUS = {
     'not_found': 404
 }
 
+
+# Which refusal stage a claim refusal publishes, and so -- because the
+# stage is the sole discriminator everywhere in this API -- whether it
+# is transient and whether it carries a Retry-After.
+#
+# Membership is what makes a reason a capacity refusal. A reason in this
+# mapping publishes its per-dimension detail as a machine-readable
+# array as well as in its sentence; one absent from it publishes
+# neither, and nothing else about the response changes. No status code
+# moves either way: the status is the one part of this contract an
+# existing caller already switches on, and the field that fixes a
+# caller's actual problem is the transience the stage decides.
+#
+# * 'capacity' is the aggregate cluster guard on claim creation and
+#   growth: the cluster does not have the room to promise this claim
+#   right now, and a sibling namespace's delete returns it. That is
+#   what CAPACITY_GUARD_STAGE already means on the instance create
+#   path, and it is already classified transient there.
+# * 'claim_capacity' is the claim's own ceiling refusing a booking,
+#   which is the booking-path counterpart of the 403 the create path
+#   answers for a namespace that has used what it claimed. It keeps its
+#   507 rather than becoming a 403 to match: the reasoning for the 403
+#   holds here too, but the asymmetry is cheaper than moving a status
+#   an ansible module already reads, and a non-transient 507 is not a
+#   novelty -- a refusal against room another claim has booked is
+#   published as exactly that.
+# * 'no_cluster_capacity' and 'conflict' are deliberately absent. They
+#   are not capacity refusals: the first says the accounting is not up
+#   yet and the second says a concurrent update gave up, and a stage
+#   would put them in a vocabulary that describes where a capacity walk
+#   refused when neither refused anywhere. The 409s and the 404 are
+#   absent for the same kind of reason -- no walk, no stage.
+#
+# 'node_capacity' is the one entry whose stage is not a constant, and
+# its None is a hole rather than a decision that it has none. "No node
+# had room to book a shape" is published as a refusal against room
+# other claims have booked when held room alone refused every candidate
+# node, and as the ordinary cluster guard for a mixed walk, so the
+# answer depends on the refused walk's per-node detail and not on the
+# reason. _claim_refusal_stage() below is where that classification
+# belongs, and it is handed the whole refusal so that it can make it
+# without this mapping or _claim_refusal() changing shape. Until it
+# does, this reason publishes its dimensions and no stage, which is
+# what it published before any of this contract existed.
+CLAIM_REFUSAL_STAGE = {
+    'capacity': api_base.CAPACITY_GUARD_STAGE,
+    'claim_capacity': api_base.CAPACITY_CLAIM_STAGE,
+    'node_capacity': None
+}
+
 CLAIM_REFUSAL_MESSAGE = {
     'capacity': 'the cluster does not have the capacity to promise this claim',
     'claim_capacity': (
@@ -2252,29 +2303,78 @@ def _claim_number(value):
 
 
 def _claim_dimension_detail(dimensions):
-    """The dimensions a guard refused on, rendered for a caller.
+    """The dimensions a guard refused on, rendered for an operator.
 
     The point of a capacity guard that reports per-dimension detail is
     that the caller finds out which dimension did not fit, so it
-    reaches the response body rather than only the logs. sf_api.error()
-    carries a message and nothing else, so the detail goes in the
-    message.
+    reaches the response body rather than only the logs.
 
-    Only the dimensions which actually failed, when the reply says
-    which; the whole set otherwise, because a refusal with no exceeded
-    dimension means the read-back after the rollback could not
-    reconstruct which one it was and reporting nothing would be worse.
+    ``dimensions`` is the published array, not the reply the refusal
+    arrived with: which dimensions are reportable is decided once, for
+    every capacity refusal in this API, by
+    api_base.published_capacity_dimensions(). So this sentence cannot
+    name a dimension the body omits, nor omit one the body names.
+
+    The triple is what an operator asking the cluster for a promise
+    acts on: the ceiling, what is already spoken for, and what this
+    request wanted on top. The claim's own ceiling refusing an instance
+    reports a shortfall instead, because a tenant over its declared
+    limit acts on the number it is over by. Two readers, two sentences,
+    one array underneath both.
     """
-    exceeded = [d for d in dimensions if d.get('exceeded')] or list(dimensions)
     return ', '.join(
         '%s (limit %s, used %s, requested %s)'
         % (d['dimension'], _claim_number(d['limit']),
            _claim_number(d['used']), _claim_number(d['requested']))
-        for d in exceeded)
+        for d in dimensions)
+
+
+def _claim_refusal_stage(refusal):
+    """Where a claim refusal's capacity walk refused, or None.
+
+    A seam rather than a mapping lookup, and it takes the whole refusal
+    rather than its reason, because one reason's stage is not a
+    property of the reason. 'node_capacity' means no node had room to
+    book a shape, and the booking node guard counts room other claims
+    have already booked, so such a refusal is published as a refusal
+    against held room when held room alone refused every candidate and
+    as the ordinary cluster guard for a mixed walk -- a decision about
+    the per-dimension detail of the walk that was refused.
+
+    That classification is not made here yet, so this reason answers
+    None for now. None is also the honest answer for every reason
+    outside CLAIM_REFUSAL_STAGE, and the mapping's comment says which
+    kind of absence each one is.
+    """
+    return CLAIM_REFUSAL_STAGE.get(refusal.reason)
 
 
 def _claim_refusal(refusal):
-    """Turn a ClaimRefused into the response a caller can act on."""
+    """Turn a ClaimRefused into the response a caller can act on.
+
+    A capacity refusal publishes the same machine-readable contract an
+    instance create's 507 has carried since the transient
+    classification arrived: the ``stage`` the walk refused at, the
+    ``transient`` that stage decides, the per-dimension figures as an
+    array rather than only as prose, and -- for a transient refusal
+    only -- a ``Retry-After``.
+
+    The body is assembled by mutating the response ``sf_api.error()``
+    returns, for the reason api_base.capacity_error() sets out at
+    length: that function is third party and pinned, so fields cannot
+    be passed into it, and adding them there would give its 300-odd
+    other call sites keys that only ever mean something for a capacity
+    refusal. What is published is a superset of the same shape --
+    ``error`` and ``status``, plus the contract.
+
+    ``transient`` is read through
+    constants.capacity_refusal_is_transient() rather than written at
+    this call site, so the stage stays the sole discriminator and this
+    module does not become a second place where transience is decided.
+    A refusal with no stage is left exactly as it was: the two 503s and
+    the 409s are not capacity refusals, and a body saying
+    ``transient: false`` would answer a question they were never asked.
+    """
     status = CLAIM_REFUSAL_STATUS.get(refusal.reason)
     if status is None:
         # The database layer grew a refusal reason this module has not
@@ -2286,11 +2386,31 @@ def _claim_refusal(refusal):
             500, 'namespace claim refused for an unrecognised reason: %s'
                  % refusal.reason, suppress_traceback=True)
 
+    dimensions = api_base.published_capacity_dimensions(refusal.dimensions)
     message = CLAIM_REFUSAL_MESSAGE[refusal.reason]
-    detail = _claim_dimension_detail(refusal.dimensions)
+    detail = _claim_dimension_detail(dimensions)
     if detail:
         message = '%s: %s' % (message, detail)
-    return sf_api.error(status, message, suppress_traceback=True)
+
+    if refusal.reason not in CLAIM_REFUSAL_STAGE:
+        return sf_api.error(status, message, suppress_traceback=True)
+
+    stage = _claim_refusal_stage(refusal)
+    if stage is None:
+        resp = sf_api.error(status, message, suppress_traceback=True)
+        body = {'error': message, 'status': status}
+    else:
+        transient = constants.capacity_refusal_is_transient(stage)
+        if transient:
+            resp = api_base.retryable_error(status, message)
+        else:
+            resp = sf_api.error(status, message, suppress_traceback=True)
+        body = {'error': message, 'status': status, 'stage': stage,
+                'transient': transient}
+
+    body['dimensions'] = dimensions
+    resp.set_data(json.dumps(body))
+    return resp
 
 
 def _claim_limit(name, value):

@@ -17,13 +17,14 @@
 3110 shakenfist/daemons/sidechannel/main.py
 1668 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
-3947 shakenfist/external_api/auth.py
-3705 shakenfist/external_api/base.py
+4067 shakenfist/external_api/auth.py
+3766 shakenfist/external_api/base.py
 3293 shakenfist/external_api/instance.py
 4177 shakenfist/instance.py
 36095 shakenfist/mariadb.py
 2210 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
+1651 shakenfist/tests/external_api/test_claims.py
 2595 shakenfist/tests/external_api/test_parameter_declarations.py
 1549 shakenfist/tests/external_api/test_validation_compiler.py
 5320 shakenfist/tests/mock_mariadb.py
