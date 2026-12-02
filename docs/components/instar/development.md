@@ -216,6 +216,26 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   `tests/helpers/scratch.py`, which tolerates instar removing a failed
   run's empty output on every Python; the reason is in
   [testing.md](/components/instar/testing/). The `ci-tooling` job runs the same script.
+- `mutation-patterns`, which runs
+  `tools/mutate-differencing.sh --check-patterns`: every mutation case
+  pins its target to a byte-for-byte literal from `src/`, so a refactor
+  of the code a case mutates can leave that case with nowhere to land.
+  It runs on any `.rs` change and takes a couple of seconds, because it
+  counts occurrences without mutating, building or running anything.
+  The `ci-tooling` job runs the same check, but a refactor should not
+  have to learn this from CI; see [testing.md](/components/instar/testing/).
+- `output-integrity-mutation-patterns`, which runs
+  `tools/mutate/output-integrity.sh --check-patterns` over the second
+  mutation harness for exactly the same reason, on any `.rs` change and
+  on the harness itself. It is a separate hook because it is a separate
+  set of cases, kept for one change rather than for the differencing
+  writers; see [testing.md](/components/instar/testing/).
+- `ci-guard-steps`, which runs `tools/ci/check-ci-guard-steps.py`:
+  every step in the `ci-tooling` job after `id: setup` must carry the
+  condition that makes it run even when an earlier guard failed, so one
+  failing guard cannot report the other forty as skipped. It runs on a
+  change to `functional-tests.yml` or to the check; see "CI tooling
+  guards" below.
 - `source-size-ratchet`, which fails when a source file over 1,500
   lines has grown past its entry in `tools/source-size-baseline`, or
   has crossed 1,500 without one. See "Source file size" below.
@@ -1343,6 +1363,41 @@ for the coverage-fuzz helpers
 guard (see "Cargo tool pinning" above). It is
 also the job named in `automated_reviewer`'s `needs` list, which is
 required to list every job that can fail a PR.
+
+Every step in the job after the one with `id: setup` is an independent
+guard, and GitHub Actions stops a job at its first failing step -- which
+is how one drifted mutation literal left forty guards reported as
+`skipped`. Each of those steps therefore carries
+
+```yaml
+        if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
+```
+
+so it runs whatever its predecessors did, and the job still fails if any
+of them does. **A step added to this job needs that line.** Forty copies
+of one condition is a rule nothing enforces on its own, so
+`tools/ci/check-ci-guard-steps.py` enforces it, in pre-commit and as a
+guard step in the job itself; `tools/ci/test_ci_guard_steps.py` holds
+the check against its own omissions, including the ones that would make
+it scan nothing and report clean.
+
+**A step that is a prerequisite rather than a guard goes above the
+`id: setup` step, or into `setup`'s own `run:`.** The check asks for the
+condition on everything after `setup`, which is the right question for a
+guard and the wrong one for something the guards need: a second package
+install or a cached download carrying that condition would run after a
+failed predecessor, and every guard that reads what it was meant to
+fetch would then fail for a reason that has nothing to do with what it
+checks. Putting it before `setup` is what makes "`setup` succeeded" mean
+"the prerequisites are there".
+
+The check is a text scan rather than a YAML parse, so it reads each of a
+step's keys -- the condition, `id:`, `name:`, `run:` and `uses:` -- only
+at the step's own indentation, through one function (`step_key`). That
+matters for this page in particular: the block above quotes the
+condition verbatim, and a guard step whose script quoted it the same way
+would otherwise have reported itself guarded. The same applies to `id:
+setup`, which is what decides where the guards begin.
 
 Integration tests are split across several CI jobs by stestr regex
 selectors (the `test-container-*` Makefile targets).

@@ -155,6 +155,29 @@ file is laid out in full up front. All-zero blocks are left as holes so
 the file stays sparse, and the file length is the start of the data
 region plus the virtual size.
 
+A dynamic image's file always covers the regions its own region table
+declares. instar's dynamic writers pack payload from the end of the
+metadata region, so an image with no payload block allocated -- an
+all-zero or fully sparse source -- ends exactly there: 4,194,304 bytes
+for the default layout. `create` has always done this; `convert` ended
+after the metadata it had written instead, 917,504 bytes inside the
+extent its own region table declared, until
+[#883](https://github.com/shakenfist/instar/issues/883) was fixed.
+Neither tool's validation catches such a file -- qemu validates BAT
+entry offsets against the file length but not region-table extents, so
+`qemu-img info` and `instar check` both accept it -- but a reader that
+reads the region the image declares, rather than inferring it, gets a
+short read.
+
+**Divergence from qemu-img.** qemu truncates a dynamic file to
+`fixed_data_start`, which is the end of the metadata region plus a 4 MiB
+"buffer for future expansion" (`vhdx_create_bat`, `block/vhdx.c`, qemu
+7.0.0), so a payload-free dynamic image qemu writes is 8,388,608 bytes
+where instar's is 4,194,304. Both are well-formed: the extra 4 MiB is
+space qemu reserves and nothing reads. instar's writers place payload at
+the earlier offset, and `create` and `convert` agree with each other,
+which is the property that matters.
+
 VHDX uses CRC-32C (Castagnoli) checksums, GUID-identified metadata,
 64-bit BAT entries with interleaved sector bitmap entries, and 1MB-aligned
 structures. All on-disk fields are little-endian.

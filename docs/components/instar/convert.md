@@ -164,6 +164,172 @@ fixture yields the image's own `cxsparse` header as payload -- so
 instar is deliberately stricter here. See `docs/map.md` for the walk
 side and `docs/format-internals.md` for the predicate they share.
 
+## `--no-create`: writing into a target you already have
+
+`-n` / `--no-create` writes into a target the user supplied instead of
+creating one. The target is never created, never truncated and never
+resized: its length is the user's, not the conversion's.
+
+| The target | `instar convert -n` | `qemu-img convert -n` |
+|---|---|---|
+| larger than the source | written into, length unchanged | the same |
+| exactly the source's size | written into, length unchanged | the same |
+| a raw file smaller than the source | refused, target untouched | refused ("output file is smaller than input file") |
+| a structured image whose own file is small | written into, and the file grows | the same |
+| a symlink to a target large enough | followed, written through, link kept | the same |
+| a block or character device | written into; measured by its capacity, refused if too small | the same |
+| a `monolithicFlat` VMDK | refused | written into, through the extent its own descriptor names |
+| missing | refused, nothing created | refused |
+
+A raw target smaller than the conversion needs is refused rather than
+grown, because `--no-create` is the promise not to make a new target and
+extending the one it was given past the size the user set is the same
+class of surprise as truncating it. The comparison is against the
+source's virtual size in both cases, but what is measured depends on
+what the target is. A regular file is stat'ed before it is opened. A
+device node's length is not its capacity -- `st_size` on one is 0 -- so
+a device is measured from the descriptor instead, with `lseek(fd, 0,
+SEEK_END)`, immediately after the open and before anything is written:
+opening a device `O_RDWR` changes nothing on it, so a refusal there
+leaves it exactly as it was. A symlink is followed, as the open that
+writes the image follows it, rather than measured as the few bytes of
+path it holds.
+
+A device with no size of its own -- `/dev/null`, whose seek to the end
+answers 0 -- has no capacity to be held to and is written into. A zero
+there is the absence of a measurement rather than a capacity of zero;
+treating it as one would refuse `convert -n -O qcow2 src /dev/null` as
+"0 bytes", which is what measuring a device as a file did.
+
+> **Partly measured.** That a short *regular file* is refused is
+> measured, as is that a device with no capacity of its own is still
+> written into. That a short *block device* is refused is not: making
+> one needs a loop device and privileges the test suite does not have,
+> so no run confirms it end to end, and the qemu-img column for that
+> case is read from its source rather than from a run.
+>
+> What is measured instead is the two pieces the behaviour is built
+> from. `BackingStore::seek_end_capacity`'s unit tests pin that a seek
+> to the end measures a length and that a zero answer is not a
+> measurement, and `device_capacity`'s pin that only a device is
+> measured there at all; the integration suite's
+> `TestConvertNoCreate` pins the comparison against a short file, and
+> `test_no_create_accepts_a_character_device_target` pins that a device
+> is still accepted. The remaining link is that `lseek` to the end of a
+> block device reports its capacity, which is a kernel property rather
+> than one of instar's.
+
+**A `monolithicFlat` VMDK target is refused.** A flat VMDK is two files,
+and only one of them is the path the user named: the descriptor names an
+extent, and instar *derives* the extent's path from the descriptor's name
+rather than reading it out of the descriptor the target already has. So
+there is no way to write into the pair the user supplied without
+rewriting the descriptor to name the extent instar chose -- creating it
+where it was absent, and repointing it where it named a different
+extent. Both are the create `--no-create` promises not to make, and the
+second is worse than the file damage, because it leaves an image naming
+a file this run never wrote. Convert without `-n`, or write the extent
+file itself with `-O raw`.
+
+> **Divergence.** qemu-img supports the case, because it opens the
+> descriptor as an image and writes through the extent *that descriptor*
+> names. Measured on 10.0.13: `qemu-img convert -n -O vmdk src.raw
+> tgt.vmdk` into a 2 MiB flat pair exits 0, leaves the extent 2 MiB
+> long with the 1 MiB source at offset 0, rewrites the descriptor (338
+> bytes to 512, a new CID) but keeps the extent name it read out of it,
+> and the pair reads back as a 2 MiB image. Note that `-o
+> subformat=monolithicFlat` with `-n` is an error there -- "`-o` has no
+> effect when skipping image creation" -- because the subformat comes
+> from the descriptor rather than the command line.
+>
+> Reading the user's descriptor is what instar would have to do to
+> match, and nothing in the convert path does: it derives the extent
+> name and writes the descriptor from the source's geometry.
+
+Before the refusal, `-n` into a flat target was the one output `-n` did
+not protect at all: both post-passes that finish an output skip the `-n`
+rules for a flat target, so a run created the descriptor it had not been
+given, resized the extent it had been given, and exited 0.
+
+**Zero ranges of the source are written, not skipped.** `convert`
+normally leaves a zero range of the source unwritten, which gives a
+sparse output and the same image, because a file it created reads as
+zero wherever nothing was written. A `-n` target is the user's file and
+reads as whatever it held, so skipping a hole in the source leaves the
+target's old bytes showing through it -- not a sparser copy of the
+source but a different image. Zero-skipping is therefore off for a
+non-structured `-n` target, whatever `-S` or `convert.sparse` ask for,
+which is what `qemu-img convert -n` does. A structured target is
+rewritten from offset zero, metadata included, so a range left
+unallocated reads as zero through the new header and the optimisation
+still holds there.
+
+The length the conversion writes and the length the file keeps are also
+two different numbers. The guest addresses the output in whole sectors,
+so the capacity exposed to it is the virtual size rounded up to
+`--sector-size` (65536 by default) and its last write can be a
+zero-padded sector past the end of the image. A `-n` target between
+those two lengths is truncated back to the length it had before the run,
+discarding only that padding: its length is the user's, not the
+conversion's.
+
+**Nothing past the image is touched**, which is the other half of the
+same rounding and a separate promise. That padded final sector lands on
+bytes the target already held, and a length is not enough to put them
+back: a target longer than the rounded capacity never grew, so there was
+nothing to truncate, and up to a sector less 512 bytes of the user's own
+file past the end of the image were left zeroed -- 65,024 of them with
+the default sector size. A device, which has no length to be held to at
+all, lost the same window with no pass running over it -- and `convert
+-n -O raw src /dev/sdX` is the canonical use of `-n`, the one case where
+the overwritten bytes cannot be had again. So the target's own bytes
+under that sector are read before the guest runs and written back after
+it, clipped to the end of the target, and `qemu-img convert -n` is the
+oracle: it writes the image's bytes and nothing else, and the comparison
+against it is byte for byte.
+
+The boundary is the image's *virtual size*, not the source file's
+length. The two differ when a source's length is not a multiple of 512,
+because both tools round a declared virtual size up to 512 -- a
+1,048,676-byte raw file is an image of 1,049,088 bytes to each of them
+-- so the bytes between are part of the image, read as zeros, and
+writing them is what both tools do. That is also why the window is never
+larger than a sector less 512.
+
+A structured target is a different matter: its file is usually much
+smaller than its virtual size -- a freshly created 1 MiB qcow2 is a
+couple of hundred kilobytes -- so the file has to be allowed to grow,
+and the comparison qemu-img makes is against the target's *declared*
+virtual size rather than its length.
+
+> **Divergence.** instar does not read a structured `-n` target's
+> declared virtual size, so it does not make that comparison: it writes
+> a fresh image over the target from offset zero, which rewrites the
+> header the size would have been read from. A target whose virtual size
+> is smaller than the source's is therefore converted where qemu-img
+> refuses it. The result is a well-formed image of the source, not a
+> damaged one, which is why this is recorded rather than refused.
+> Tracked as [#995](https://github.com/shakenfist/instar/issues/995).
+
+> **Divergence.** A structured `-n` target longer than the image this
+> run writes keeps its trailing bytes, which are the previous image's.
+> instar writes from offset zero and never truncates a structured
+> target, so converting a 1 MiB source into a pre-existing 100 MiB
+> qcow2 leaves about 99 MiB of the old image past the end of the new
+> one. The file is a well-formed image of the source and a reader
+> ignores the tail, so this is recorded rather than refused -- but it is
+> a difference in kind from qemu-img, which opens the target as an image
+> and writes guest data through the target's own metadata, and so never
+> leaves a file that is part new image and part old. Anyone who assumed
+> `-n` into a structured target overwrote the whole file should size the
+> target, or create it fresh, rather than relying on the tail being
+> gone.
+
+Before this was fixed, `-n` had never worked for any format: the target
+was opened with `O_CREAT|O_TRUNC`, which emptied it, and the capacity was
+then taken from the resulting zero length, so every run failed at its
+first write with the user's image already gone.
+
 ## What a failed conversion leaves behind
 
 `convert` creates its output file before launching the guest, so a
@@ -174,6 +340,7 @@ there depends on how far the run got:
 |---|---|
 | wrote nothing | removed |
 | wrote some of the image | kept, holding what was written |
+| wrote the whole image but could not flush it | kept, holding the image |
 | was given the target with `--no-create` | kept, whatever it holds |
 
 An output holding bytes is kept because `qemu-img convert` keeps its
@@ -197,6 +364,16 @@ length of zero as well, but an output path naming one is a target the
 user supplied, so a failed `convert in.qcow2 /dev/sdb` leaves the
 device node where it was; an output path that is a symlink is left
 alone too, along with whatever it points at.
+
+A conversion that wrote a complete, structurally valid image and then
+failed to make it durable falls under the same "holding bytes" rule: the
+image is kept and the run exits non-zero. The file is a conversion of
+the source and may well be on disk already -- the failure is that
+nothing was able to confirm it -- so the bytes are worth more to the
+caller than a removal would be. The exit status is what says not to
+trust the file yet. `create` answers the same failure the other way,
+because its own rule is about files it made rather than bytes it wrote;
+see "A flush that fails" in [quirks.md](/components/instar/quirks/), which states both.
 
 `instar copy` follows the same rule.
 

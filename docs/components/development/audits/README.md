@@ -215,6 +215,7 @@ attached rather than quietly disappearing from the table.
 | [merge-group-cancellation.md](/components/development/audits/merge-group-cancellation/) | Superseded merge group runs are cancelled, not left building clouds |
 | [security-sanitization.md](/components/development/audits/security-sanitization/) | HTTP header and file path sanitization |
 | [workflow-standards.md](/components/development/audits/workflow-standards/) | Permissions, naming, self-hosted runners, static runner tags, vm runner size, devpi cache fallback, devpi cache address, linting, review marks, review scope, PIPESTATUS, flake8wrap |
+| [cloud-runner-size.md](/components/development/audits/cloud-runner-size/) | Jobs that build a nested test cloud ask for a cloud runner size, not the plain size beside it |
 | [expensive-lane-path-filter.md](/components/development/audits/expensive-lane-path-filter/) | Expensive PR lanes skip docs-only and review-marks-only changes |
 | [fuzz-nightly-reporting.md](/components/development/audits/fuzz-nightly-reporting/) | Fuzz targets run nightly and file issues for crashes, rather than gating the merge queue |
 | [scheduled-workflow-health.md](/components/development/audits/scheduled-workflow-health/) | No workflow that fires unattended has failed without ever succeeding |

@@ -973,5 +973,8 @@ raised -- so the smoke job fails on one, as the scheduled run's
   automation several criteria check for.
 - [`code-review-tracking.md`](/components/development/code-review-tracking/) -- human review
   tracking, which the `review-coverage` criterion measures.
+- [`templates.md`](/components/development/templates/) -- when a template becomes a caller
+  of `shakenfist/actions` and when it stays a copied template, and
+  which criteria hold each case.
 - The `standards-alignment` skill in `.claude/skills/` -- bringing a
   repository up to these standards, one change per commit.

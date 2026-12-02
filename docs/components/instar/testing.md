@@ -2014,25 +2014,26 @@ stated. They are three different kinds of gap.
   it fails from qcow2 while the same geometry passes from raw), and a
   qemu-img bug, where it creates such an image with
   `block_state_zero=off` and then cannot open the file it wrote.
-* **#883 is skipped, visibly.** `convert -O vhdx` ends a dynamic file
-  inside its own declared metadata region when no payload block is
-  allocated. qemu-img `info` accepts such a file and `instar check` reports no
-  errors, so the structural comparison is the only thing that notices. It would fire on
-  most dynamic iterations and bury every other finding, so exactly that
-  shape (a declared region overrunning the file and an all-zero BAT) is
-  skipped. Each skip is counted, logged once with the issue number and
-  printed in the run's summary (`known_defect_skips` in the summary
-  JSON), so a skip is distinguishable from a pass. Dynamic structural
-  coverage is correspondingly thin until #883 is fixed: in one
-  200-iteration run, 113 of 184 dynamic draws were skipped and 14 were
-  structurally compared. Fixed draws are fully compared.
+* **A file ending inside a declared region is a named divergence.** A
+  declared region overrunning the end of the file, with an all-zero BAT,
+  is reported as `<operation>_vhdx_truncated_inside_region` rather than
+  as a generic parse failure. This was instar's own #883 -- `convert -O
+  vhdx` ended a dynamic file inside its own declared metadata region
+  when no payload block was allocated -- and while that was live the
+  shape was *skipped* here, because it fired on most dynamic iterations
+  and would have buried every other finding. #883 is fixed, so the shape
+  is a divergence again. The predicate stayed when the suppression went:
+  qemu-img `info` accepts such a file and `instar check` reports no
+  errors, so this comparison is the only thing in the tree that would
+  notice the defect coming back. What it refuses is pinned by
+  `TestVhdxTruncatedInsideRegion` in `tests/test_vhdx_structure.py`.
 
 Those proportions are reported rather than measured by hand.
 `structural_outcomes` in `summary-<seed>.json` counts every VHDX
 structural comparison by what became of it, keyed `<operation>:<outcome>`:
 `compared`, `no_pin_for_geometry`, `no_virtual_size` (the `qemu-img
 info` probe could not answer), `parse_failure`, and
-`skipped_issue_883`. Only `compared` is coverage. The counts are
+`truncated_inside_region`. Only `compared` is coverage. The counts are
 logged once at the end of a run as well, because an iteration that
 parsed its output and then found no pinned case to judge it against
 returns no divergence, which otherwise reads exactly like a clean
@@ -2040,12 +2041,29 @@ comparison -- so a pin set that stopped matching, or a probe that
 stopped answering, could zero this arm with the summary still saying
 nothing was wrong.
 
-A short mixed-operation run can easily compare nothing at all: 60
-iterations at seed 2024 draw 7 vhdx convert targets, of which 4 are
-skipped for #883 and 3 have no pin. To exercise this arm, run it
-against `--ops convert` with a few hundred iterations -- 150 at seed 7
-gives `compared x34`, `no_pin_for_geometry x44`,
-`skipped_issue_883 x56`.
+A short mixed-operation run can easily compare nothing at all, and the
+numbers below say how little. Both were measured on this tree, with
+#883 fixed:
+
+| Run (seed 2024, 60 iterations) | `convert:compared` | `convert:no_pin_for_geometry` |
+|---|---|---|
+| every operation | absent | 7 |
+| `--ops convert` | 10 | 51 |
+
+So a mixed run at this seed draws seven vhdx convert targets and
+structurally compares none of them: every draw lands on a geometry with
+no pin, and `convert:compared` does not appear in `structural_outcomes`
+at all. Restricting the same seed and count to `--ops convert` yields 61
+outcomes, of which 10 are comparisons. Both runs report no divergence
+and an empty `known_defect_skips`, which is what the #883 fix looks
+like from here: the skip key is gone rather than merely smaller.
+
+To exercise this arm, run `--ops convert` -- and read
+`structural_outcomes` out of `summary-<seed>.json` for the run you
+actually did, rather than relying on the table above. These proportions
+are a property of the pin set and of what the draws ask for, so they
+move whenever either changes, and a count quoted in prose goes stale
+without anything failing.
 
 ### libyal cross-validation
 
@@ -3414,6 +3432,57 @@ trusted.
 
 None of them needs docker, a venv, testdata or a build.
 
+`tools/mutate/output-integrity.sh` is a second, smaller harness, for
+the output-integrity guards (#883, #946, #951, #985): which files a
+finished conversion flushes, what a `--no-create` target is measured
+against -- a regular file by the stat before the open, a device by a
+seek to the end of the descriptor -- and whether its length, its own
+bytes under the guest's zero-padded final sector, and its zero ranges
+survive, which files a failed `create` removes, what a failed flush
+does to each subcommand's output, and what the three passes that finish
+an output do when the output is not a regular file. Twenty cases as
+of round four. Each case breaks
+one guard, rebuilds and requires a named test to fail -- an integration
+test for most, and `make test-rust-one` for the three mutants only a
+Rust unit test can reach. One is a reopen that waits for a FIFO reader,
+which is not a state the integration suite can arrive at, because a
+FIFO refuses a structured writer's first non-sequential write long
+before any post-pass; it is killed by its timeout rather than by an
+assertion, which is why every case runs under one. The other two are
+the `-n` finishing pass acting on a file it never measured, and holding
+a device to a length -- a replacement between the guest's last write
+and the post-pass, and a block device, are both outside what the
+integration suite can arrange.
+
+Where it keeps the pristine copy of a file it is about to corrupt is
+`tools/mutate/backups.sh`, shared with the differencing harness rather
+than written twice: a copy inside the repository, gitignored so it
+outlives a `kill -9`, named by the file's full relative path, and found
+again at the start of the next run, which refuses to start on top of
+one. Both properties were learned the hard way in the older harness --
+a mutation compiles and passes pre-commit, so a tree left mutated is a
+tree nothing else in the workflow objects to, and a run that backs the
+mutant up as pristine turns a crash into a guard that silently stopped
+being checked.
+
+A full run needs docker, a venv and `/dev/kvm`, so like a full
+differencing run it is a developer tool rather than a CI job.
+`--check-patterns` needs none of them: it counts each case's search
+literal and reports the ones with nowhere to land, in about a second,
+and it runs in pre-commit and in the `ci-tooling` job. That exists
+because the literals are pinned byte for byte, indentation included --
+three cases drifted when the output-finishing passes moved out of
+`main.rs` into `src/vmm/src/output_finish.rs`, and nothing said so
+until the harness was next run by hand.
+
+The harness is kept rather than improvised per round because a guard
+whose mutant was never run is a guard nobody has shown can fail -- and
+one of the first nine cases did survive its first run, which is how
+`convert -n` into a symlink to a too-small target turned out to be
+accepted rather than refused. The case count deliberately does not
+appear here: a count in prose is one more place to go stale, which is
+what it did. `--check-patterns` prints it.
+
 `tools/check-no-capability-claims.py` is a related but separate tool,
 not one of the three above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
@@ -3511,7 +3580,10 @@ no run of the harness itself would have revealed.
 `--check-patterns` exists because every search string is pinned to
 `src/` byte for byte, indentation included. A `rustfmt` change that
 moves a space turns a case `BROKEN`, and without this nothing would
-say so until someone spent the full run. It reports `LANDS` and
+say so until someone spent the full run. It runs as the
+`mutation-patterns` pre-commit hook on any `.rs` change, and as a step
+of the `ci-tooling` job, which is the backstop for a commit made with
+the hooks uninstalled. It reports `LANDS` and
 `DRIFT` rather than `PASS` and `BROKEN`, because it applies no
 mutation and runs no test and those words are defined above as facts
 about a run that did both.
@@ -4119,6 +4191,14 @@ and this section has never named all of them.
   round-trips (create/delete/apply) with `qemu-img check` post-op
   assertions, error paths and qcow2-only enforcement, empty-table
   behaviour. JSON goldens in `tests/golden/snapshot-list/`.
+- `tests/test_output_durability.py` - A finished image with metadata in
+  it must be on disk and not only in page cache, counted as flush
+  syscalls under `strace -e trace=fsync,fdatasync,sync_file_range`; a
+  raw target must still issue none, which is qemu-img parity. A flush
+  that *fails* must be reported, with `convert` keeping the finished
+  image and `create` removing one it made and keeping one it found
+  (`strace -e inject=fsync:error=EIO`). See "Durability of a finished
+  output" and "A flush that fails" in `quirks.md`
 - `tests/test_slow_host_read.py` - A host read delayed by three
   seconds must make a conversion slow and not make it fail
   (`strace -e inject=read:delay_enter=`); see "Slow Host Read Tests"
@@ -4136,7 +4216,7 @@ and this section has never named all of them.
   (`strace -e inject=write:error=ENOSPC`); see "Failed Host Read Tests"
   above
 - `tests/strace_injection.py` - The shared syscall-injection rig: the
-  capability probe all four modules above use, and the read-line
+  capability probe the modules above use, and the read-line
   parsers (`_READ_LINE`, `_busiest_thread`) the read-injecting modules
   build on. Each module derives its own injection index and checks its
   own injection landed, because each aims at a different syscall or a
