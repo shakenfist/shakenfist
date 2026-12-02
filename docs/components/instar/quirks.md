@@ -2540,6 +2540,111 @@ relocating old-refcount-table free is now persisted inside
 growth (an extra byte-range write, no extra fsync), because the
 crate's `plan_flush` writes back only its own dirty state.
 
+## Durability of a finished output
+
+An `instar` run that exits 0 has made its output durable, if that output
+is an image with metadata in it. A raw target is the exception, and it is
+qemu-img parity rather than an oversight.
+
+Measured on qemu-img 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1) with
+`strace -f -e trace=fsync,fdatasync,sync_file_range` over a 1 MiB
+source, flush syscalls per run:
+
+| Target | qemu-img convert | instar convert | qemu-img create | instar create |
+|---|---|---|---|---|
+| raw | 0 | 0 | 0 | 1 |
+| qcow2 | 4 | 1 | 4 | 1 |
+| vmdk (monolithicSparse) | 1 | 1 | 1 | 1 |
+| vpc | 1 | 1 | 1 | 1 |
+| vhdx | 3 | 1 | 3 | 1 |
+| vmdk monolithicFlat | 2 | 2 | 2 | 2 |
+
+Before this was fixed ([#946](https://github.com/shakenfist/instar/issues/946)),
+every instar cell except the raw and monolithicFlat rows read 0:
+`execute_convert` contained no flush at all, and `create`'s only
+`sync_all` sat inside a block gated on `preallocation=falloc|full`, so
+"instar flushes a created qcow2 only when it preallocates" was the
+accurate statement -- and the default is `off`.
+
+### One flush where qemu issues several
+
+instar issues a single `fsync` per output file, after the last write;
+qemu issues up to four. That is not a durability difference. `fsync`
+flushes that file's data and its metadata, so one call after the last
+write is what "exit 0 means the image is on disk" requires.
+
+qemu's extra calls are interleaved *during* writing, which buys ordering
+guarantees part way through a conversion -- a crash mid-run leaves a
+prefix qemu can reason about. instar does not claim that property and
+this does not add it; `commit` and `rebase` already rely on write
+ordering alone, because the guest has no flush primitive to reach an
+output device through (see "Flush and durability posture" below for
+bench's own census).
+
+### Two measurements recorded rather than matched
+
+* `qemu-img dd -O raw` issues one flush where `qemu-img convert -O raw`
+  issues none. instar's `dd` issues none, like its `convert`. Which
+  descriptor qemu's single call covers has not been established, and a
+  flush added on a guess is worse than a recorded divergence.
+* `instar create -f raw` issues one flush where `qemu-img create -f raw`
+  issues none, so instar is the stricter of the two here. It predates
+  #946 and is left alone.
+
+`instar copy` writes a raw output and flushes none, on the same
+reasoning as `convert -O raw`.
+
+### A flush that fails
+
+A run whose final flush fails exits non-zero with a complete,
+structurally valid image already written -- and `convert` and `create`
+then do opposite things with it.
+
+| Subcommand | After a failed flush |
+|---|---|
+| `convert` and `dd` (both run `execute_convert`) | the image is kept |
+| `create` | the image is removed, if this run created the file |
+
+`copy` writes a raw output and issues no flush, so it has no flush to
+fail.
+
+Neither is an oversight: each follows the rule its own subcommand
+states. `convert`'s cleanup removes an output it left *empty* and keeps
+one holding bytes, because those bytes are the only record of how far
+the run got (see "What a failed conversion leaves behind" in
+[convert.md](/components/instar/convert/)). `create`'s removes a file it brought into
+existence, whatever that file holds, and keeps one the user already had
+(see "What a failed create leaves behind" in [create.md](/components/instar/create/)).
+A finished-but-unflushed image is "holding bytes" to one rule and "a
+file this run made" to the other.
+
+What both guarantee is the exit status: a run that exits 0 has flushed
+the image, so a caller that checks the status is never told an
+unflushed output succeeded.
+
+All three outcomes are measured.
+`tests/test_output_durability.py`'s `TestAFailedFlushIsReported` fails
+the flush with `strace -e inject=fsync:error=EIO` and asserts the
+non-zero exit, the message naming the file, and each subcommand's
+answer about the file -- including the `create` case where the file was
+the user's before the run.
+
+A target that *cannot* be flushed is a different question with its own
+answer: a device node whose `fsync` is refused with `EINVAL` or
+`ENOTSUP` -- `/dev/null` defines no `fsync` at all -- is not a failed
+run, because a device that cannot be made durable is not a conversion
+that went wrong. The tolerance is only for a device and only for those
+two errnos; a block device *can* be flushed and is, so a `-n`
+conversion into `/dev/sdX` with a structured `-O` keeps the durability
+this rule was added for.
+
+`-O raw` into that same device issues no flush at all, on the same
+qemu-img parity as `-O raw` into a file: the table above has 0 for both
+tools on the raw row, and the flush rule is a list of the output files
+that carry metadata, which a raw target is not. So the canonical `-n`
+conversion -- `convert -n -O raw src /dev/sdX` -- reaches the tolerance
+only in the sense that it never reaches the flush.
+
 ## convert subcommand quirks
 
 ### `--snapshot` resolves ID-then-name over a bounded 16-entry table
