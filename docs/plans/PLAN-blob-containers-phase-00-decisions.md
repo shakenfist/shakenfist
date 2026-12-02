@@ -696,7 +696,78 @@ support to.
   against this repository only, so it reports that line as missing; it
   was checked by hand instead, and `get_blob_by_sha512` is there. A
   later reader running the check should expect that one hit.
-- **Steps `0e` and `0f` have not started.**
+- **`0e` found a third and fourth fail-as-zero site, where `D7` names
+  two.** The brief and `D7` cite `mariadb.py:9806` and `:10477`. The
+  `CountReferencesTo` servicer flattens the same failure twice more,
+  and over an OK gRPC status so the caller cannot tell: any exception
+  returns `CountReply(count=0)` (`daemons/database/main.py:1835-1838`)
+  and so does an object type that does not decode (`:1822-1823`).
+  Fixing only the two client-side arms would leave the path every
+  node without direct MariaDB access actually uses. The issue draft
+  carries all four. One precision note on `D7`'s own citations: 9806
+  is the `LOG.warning` inside the `OperationalError` arm and `return
+  0` is 9807, so the range is `:9805-9807`; `:10477` is exact.
+- **`0e` found no wrong claim, and one wrong-by-a-line range.** Every
+  other `file:line` the management session's brief handed it
+  resolved, including the two it was told to weigh: `upgrades.md`
+  really does work both directions for `cluster_operation_targets` v3
+  and then name the ordering (`:555-562`), and
+  `external_api/app.py:404-430` really does argue the stale request
+  "fails safely" and draw the new-parameters-only consequence. So the
+  count of *wrong* citations in this plan stands at nine, and the
+  tenth correction is the one-line slip above rather than a claim.
+- **`0e` did not file anything, by instruction, and the management
+  session has now filed both.** The drafts under `OQ7` were posted
+  unchanged after review: the failed count reading as zero is
+  [#5181](https://github.com/shakenfist/shakenfist/issues/5181), and
+  the reaper deleting a blob with an operation pending against it is
+  [#5182](https://github.com/shakenfist/shakenfist/issues/5182). Both
+  are open. `0e` ran no `gh` write command; `0f` substitutes the two
+  numbers in the master plan.
+- **`0e` did not amend sketch point 7**, which its row in the step
+  table asks for. `0f` owns every master-plan edit and will have the
+  real numbers; what it must write there is recorded as a constraint
+  under `OQ7`.
+- **The master plan's framing of `OQ7` was wrong in a way worth
+  recording.** It presents the hazard as "an old cluster daemon's
+  `Blob.ref_count` counts only `object_references`", which is the one
+  direction that does not exist, because no daemon counts anything:
+  the `COUNT(*)` runs in the gateway. The real hazard is a tier of
+  two or more gateways part way through its own `serial: 1` roll,
+  where one gateway commits an entry and another serves a count that
+  omits it. `D28` works it; `0f` should not leave the old framing
+  standing in the master plan.
+- **One finding recorded and left alone:** `_grpc_count_references_to`
+  catches only `grpc.RpcError` (`mariadb.py:10475`), while the
+  neighbouring `_grpc_get_references_from` also catches
+  `exceptions.DatabaseCallFailed` (`:10445`). It is folded into the
+  first `D7` issue draft rather than filed separately, because the
+  same change touches that line.
+- **Two enforcement facts the plan did not know it had.**
+  `verify_schema_versions()` compares with `actual != expected`
+  (`mariadb.py:1672`), not a floor, and `_get_table_version()` returns
+  0 for a table with no version record (`:1401-1421`), so registering
+  the new tables in `EXPECTED_SCHEMA_VERSIONS` makes a new
+  `sf-database` refuse to start against an un-migrated database. And
+  the deploy's ordering is partly executable rather than only prose:
+  `examples/_shared/site.yml` converges the whole database tier
+  (`:905`) before any other node (`:916`), the node role states the
+  contract (`deploy/collection/roles/node/tasks/register.yml:11-18`),
+  and within a node the gateway starts and is waited on before sf-api
+  (`register.yml:72`, `:90`, `:108`, `:129`, `:169-199`).
+- **The four fail-as-zero sites were verified here before anything was
+  posted.** `D7` named two and `0e` found four, which is the kind of
+  escalation a review has to confirm rather than relay, because the two
+  extra ones are what make the issue worth filing: the
+  `CountReferencesTo` servicer returns `CountReply(count=0)` both for an
+  undecodable object type (`daemons/database/main.py:1822-1823`) and
+  from a bare `except Exception` (`:1835-1838`), in each case over an OK
+  gRPC status, so a caller cannot distinguish either from a genuine
+  zero. Every other claim in both drafts was checked against the tree
+  too, including the `get_active_blob_uuids()` docstring quoted as the
+  precedent and the `DEPENDS_ON` hazard behind rejecting a second
+  lifetime anchor. The drafts were posted unchanged.
+- **Step `0f` has not started.**
 
 ## Results
 
@@ -2768,3 +2839,665 @@ Noted as constraints, not answered:
   them, and neither plan makes them acute.
 - **Numbering.** This step produced `D24`, `D25` and `D26`. The next
   step's decisions start at `D27`.
+
+### `OQ7`: what the rolling upgrade contract is
+
+Citations in this answer were re-checked against this worktree on
+2026-12-03. Every commit on this branch touches `docs/` only, so the
+code read is still `develop` at `1e4deca8aa` and
+`git diff --stat develop -- shakenfist/` is empty. Paths are relative
+to `shakenfist/` as elsewhere in this plan, except `docs/` and
+`examples/`, which are at the repository root — `deploy/` is *not*,
+it is `shakenfist/deploy/`.
+
+**`D27`. The entry count is a sum computed in exactly one place:
+`_direct_count_references_to` (`mariadb.py:9768-9807`), inside
+sf-database. No reaper, no cluster daemon and no API handler computes
+its own. That is `D6`'s third option and `0a`'s constraint, adopted
+unchanged, and it is the whole of the answer for an old reader.**
+
+**`D28`. Of the three upgrade directions, two are closed in code and
+one is not. The residual is a tier of two or more `sf-database`
+gateways part way through its own roll, and this plan relies on
+deploy ordering for it — knowingly, with four conditions, and with
+the window written into `upgrades.md` as a migration note rather
+than left as a reviewer's inference.**
+
+**`D29`. `blob-extract` is a client fallback token and nothing else.
+It is a plain string in `API_CAPABILITIES`, not a
+`ConditionalCapability`, and this plan must not describe it as a
+safety mechanism.**
+
+**`D30`. The two defects of `D7` are drafted below, verbatim and ready
+to post, and are filed by the management session rather than by this
+step.** They were filed on 2026-12-03, unchanged from the drafts:
+**[#5181](https://github.com/shakenfist/shakenfist/issues/5181)** for
+the failed count reading as zero, and
+**[#5182](https://github.com/shakenfist/shakenfist/issues/5182)** for
+the reaper deleting a blob with an operation pending against it. `0f`
+substitutes both numbers in the master plan, where sketch point 7
+still claims this plan fixes the first.
+
+#### Direction 1: an old reader against a new gateway
+
+This is the master plan's "worse case" — an old cluster daemon whose
+`Blob.ref_count` counts only `object_references`, deleting a member
+kept alive only by an entry. It does not arise, because no daemon
+counts anything. `Blob.ref_count` (`blob.py:453-465`) is a call to
+`mariadb.count_references_to` (`mariadb.py:10914-10937`), which either
+goes over gRPC to the `CountReferencesTo` servicer
+(`daemons/database/main.py:1813-1838`) and into
+`_direct_count_references_to`, or calls that function directly. Either
+way the `COUNT(*)` executes in the process that holds MariaDB
+credentials, which on any cluster with a database tier is a gateway.
+`_direct_count_references_to` carries
+`@util_callstack.restrict_caller('shakenfist.daemons.database',
+'shakenfist.mariadb')` (`mariadb.py:9764-9767`), so that is not a
+convention a later caller can quietly break.
+
+So when `D27`'s sum lands in that one function, every reader of a new
+gateway gets a count that includes entries, *whatever version the
+reader is*. An old `sf-cluster` on an un-rolled hypervisor sees the
+member as referenced and leaves it alone. Nothing is gated, nothing is
+advertised, and no node version is consulted. **Enforced in code**, and
+the enforcement is the call graph rather than a check.
+
+The master plan's two offered answers are both declined as a
+consequence. Gating extraction on "every node runs the new code"
+(option one) has no mechanism that works: `get_minimum_object_version()`
+returns `inf` from `VERSION_CACHE_MINIMUM.get(objname, inf)` on a cold
+cache (`baseobject.py:152-154`) and `_maintain_version_cache()` skips
+every node whose metrics are more than 300 seconds old
+(`baseobject.py:120-125`), so a cold cache and one stale node both read
+as "everything is upgraded". Those are object versions rather than code
+versions in any case. An `expires_at` or `last_used` refresh old code
+respects (option two) would have to be written by something, and the
+only candidate is the cluster daemon — which in the one window that
+matters is the daemon that may still be old. Neither option is needed
+once the count is in the right layer.
+
+#### Direction 2: a new writer against an old gateway
+
+This splits into three cases that behave quite differently, and the
+master plan's single framing hides the split.
+
+**2a. A new gateway against an un-migrated database.** `sf-database`
+calls `verify_schema_versions()` at startup
+(`mariadb.py:1652-1683`), which compares every entry of
+`EXPECTED_SCHEMA_VERSIONS` against `schema_versions` with `actual !=
+expected` (`:1672`) — equality, not a floor — and
+`_get_table_version()` returns 0 for a table with no version record
+(`mariadb.py:1401-1421`). So once phase 2 adds `BLOB_ENTRIES_VERSION`
+and `BLOB_CHUNKS_VERSION` to that dict (`0a`'s conventions list), a new
+gateway started against a database where `sf-ctl ensure-mariadb-schema`
+has not run refuses to start and names the table. **Enforced in code**,
+and it is the only part of this area that is genuinely checked. It is
+also why `upgrades.md`'s "schema first" instruction is more than
+advice: skip it and the database tier simply does not come up
+(`docs/operator_guide/upgrades.md:692-711`).
+
+Note what this check does *not* do. It is two-sided only for a table
+both versions know about. A table only the new code declares is absent
+from an old gateway's `EXPECTED_SCHEMA_VERSIONS`, so an old gateway
+iterates its own shorter dict, finds every entry matching, and starts
+happily against a forward-migrated database. Two new tables are
+therefore invisible to an old gateway rather than fatal to it, which is
+the price of `D10`'s shape and is paid again in 2c.
+
+**2b. A single-gateway cluster.** The entry is written by `D16`'s one
+composed transaction, `CompleteBlobExtraction`, which is a new RPC. A
+new sf-api whose call reaches a gateway that predates it gets
+`UNIMPLEMENTED` — the same behaviour
+`docs/operator_guide/upgrades.md:564-569` already records for a
+removed RPC in the other direction — so the extraction
+fails and no entry exists. Nothing is half-written, because the entry
+and the member's transition to `created` are the same transaction
+(`D16`). And on a single-gateway cluster the overlap cannot happen at
+all: the node role starts `sf-database` (`deploy/collection/roles/node/
+tasks/register.yml:72`), waits for its gateway to accept connections
+(`:90`), waits for it to report `SERVING` (`:108`) and lets clients
+reconnect (`:129`) before it starts the base daemons (`:136`) or
+sf-api (`:169-199`). **Enforced in code**: fails closed, by the gRPC
+status.
+
+**2c. A tier of two or more gateways, part way through its own roll.**
+This is the residual and it is the only real hazard in `OQ7`.
+
+Every client round-robins across all of `MARIADB_GATEWAY_HOSTS`
+(`mariadb.py:816-818`, and the mechanism in
+`util/grpc_channel.py`). The deploy's database-tier play is
+`serial: 1`, deliberately, because restarting the gateways in parallel
+takes the whole tier down at once
+(`examples/_shared/site.yml:889-914`). So on a two-gateway cluster
+there is an interval in which host A has converged — new `sf-database`
+*and* new sf-api — while host B's gateway is still running the old
+code. In that interval:
+
+1. A client calls `POST /blobs/<uuid>/extract` on host A.
+2. `CompleteBlobExtraction` round-robins to host A's new gateway and
+   commits the member and its `blob_entries` row.
+3. Some reader's `ref_count` for that member round-robins to host B's
+   old gateway, which counts `object_references` only and returns 0.
+4. 300 seconds after the member's `fetched_at`, the reaper deletes it
+   (`daemons/cluster/main.py:451-469`, or
+   `daemons/cluster/scheduled_tasks.py:647-663`).
+
+Nothing refuses any step. The member is gone, the entry row remains
+pointing at a deleted blob, and the container is quietly unusable.
+**Documented only.**
+
+The ordering that closes it is real and partly executable, which is
+worth being precise about rather than calling it "prose":
+
+- `docs/operator_guide/upgrades.md:555-562` states the rule in prose, for the
+  `cluster_operation_targets` v3 migration — both directions worked,
+  "Nothing breaks", "so roll the `sf-database` gateways before the
+  other daemons". That is the house precedent for the *form* of this
+  analysis, and it is also the proof that the ordering is guidance: no
+  component reads it.
+- `examples/_shared/site.yml` converges the whole database tier
+  (play at `:905`) before any other node (play at `:916`), and the
+  node role's own ordering contract says so in terms
+  (`deploy/collection/roles/node/tasks/register.yml:11-18`). That is
+  executable, for a deployer who uses the shipped playbook — but it
+  orders *tiers*, and the window above is *inside* the tier's own
+  `serial: 1` roll, which no ordering can remove.
+- `docs/operator_guide/upgrades.md:712-716`'s manual per-node procedure gives no
+  cross-node ordering at all beyond "one node at a time", so a
+  hand-rolled multi-gateway cluster has a window as wide as the
+  operator's pace.
+
+#### Direction 3: an old reaper meeting rows it cannot interpret
+
+Two sub-cases, and neither is data loss.
+
+**Rows it cannot decode: none exist.** `0a`'s shape adds no
+`RelationshipType` member, so the three sites that read a relationship
+back with `RelationshipType(row.relationship)` and catch only
+`OperationalError` (`mariadb.py:9690`, `:9746`, `:9933`) never see an
+unknown string, and the servicer behaviours those would trigger —
+`[]` from `GetReferencesTo` (`daemons/database/main.py:1749-1752`),
+INTERNAL from `GetReferencesFrom` (`:1803-1811`) — are never reached.
+An old daemon does not read `blob_entries` or `blob_chunks` at all; it
+does not know the tables exist. **Enforced by construction**, and it
+is the reason the master plan chose a separate table in the first
+place.
+
+**Rows it does not know to clear: a bounded, self-healing leak.** New
+code removes a deleted container's entries from
+`Blob._remove_references_held()` (`blob.py:707-712`), reached from
+`Blob._state_update()` on the transition to deleted
+(`blob.py:703-705`) — sketch point 6. An old cluster daemon deleting a
+container during the window runs the old `_remove_references_held()`,
+which clears `object_references` rows and leaves the entry rows. Those
+rows then keep their members alive, which is a storage leak rather
+than a loss, and it self-heals: the hard-delete batch for
+`ObjectType.BLOB` (`mariadb_hard_delete.py:394-400`) exists precisely
+as the backstop "for one deleted before it did, or whose removal
+failed then (issue 4558)" (`:391-393`), so once the entries removal is
+registered there — which `0a`'s conventions list requires — the next
+hard-delete pass after the roll collects them. **Documented, with an
+enforced backstop**; the failure mode is reclaimable bytes, so this
+plan is content with it without further argument.
+
+#### The three directions as a table
+
+| Direction | What would go wrong | What stops it | Enforced or documented |
+|---|---|---|---|
+| 1. Old reader, new gateway | old `ref_count` omits entries, deletes an entry-only member | the count is a sum inside sf-database, `D27` | **Enforced in code** (the call graph, plus `restrict_caller`) |
+| 2a. New gateway, un-migrated schema | gateway queries a table that is not there | `verify_schema_versions()` strict `!=`, `mariadb.py:1652-1683` | **Enforced in code** (gateway refuses to start) |
+| 2b. New sf-api, old gateway, one gateway | entry written where old code cannot see it | `CompleteBlobExtraction` answers `UNIMPLEMENTED`; register.yml starts the gateway before sf-api | **Enforced in code** (fails closed) |
+| 2c. New sf-api, mixed gateway tier | one gateway commits the entry, another serves a count omitting it, reaper deletes the member | `serial: 1` tier roll; `upgrades.md` prose | **Documented only** |
+| 3a. Old reaper, undecodable rows | `RelationshipType()` raises, reads return `[]` or INTERNAL | no new relationship type; separate tables | **Enforced by construction** |
+| 3b. Old deleter, entry rows it does not clear | members pinned by a deleted container's entries | hard-delete backstop under `ObjectType.BLOB` | **Documented, enforced backstop** |
+
+#### The judgement `D6` asks for, stated as one
+
+**2c rests on documentation, and this plan is content to rely on it.
+I would not be, were it not for the four facts below; the judgement is
+contingent on all four, and if any of them is wrong the answer should
+change rather than be defended.**
+
+1. **The window needs two or more gateways.** A single-gateway cluster
+   — the single-node example, and every CI cluster — has no exposure
+   at all, by 2b. The deployments at risk are the ones with an
+   operator who chose a multi-gateway database tier, which is also the
+   population most likely to be following `upgrades.md`.
+2. **The reaper's own grace period is a 300-second shield.** A member
+   created by an extraction has a fresh `fetched_at`, and both reapers
+   require `last_used or fetched_at` to be older than 300 seconds
+   (`daemons/cluster/main.py:460-462`,
+   `daemons/cluster/scheduled_tasks.py:654-657`). So loss needs the
+   mixed tier to persist for more than five minutes *after* an
+   extraction commits. The `serial: 1` roll of one more host can
+   exceed that — a venv upgrade is not fast — so this narrows the
+   window rather than closing it.
+3. **The alternatives are worse, and I looked for a cheap one.** Three
+   were considered and rejected:
+   - *A capability predicate.* `ConditionalCapability`
+     (`external_api/app.py:435-453`) evaluates its predicate on every
+     root-page render, so it must be cheap, and the only cheap
+     cluster-wide signal fails open in exactly the window it guards
+     (direction 1 above). A per-gateway probe would fail closed but
+     cannot run on every render, and `MARIADB_GATEWAY_HOSTS` is one
+     round-robin channel rather than N addressable ones
+     (`mariadb.py:874-886`), so it is new plumbing in
+     `util/grpc_channel.py`. If 2c is ever judged unacceptable, this
+     is the shape to build — in the extract handler's admission path,
+     cached briefly, failing closed — and not a predicate on the root
+     page.
+   - *A version gate on `Node.installed_version`.* It is recorded and
+     refreshed every fifteen seconds alongside `is_database_node`
+     (`node.py:526`, `:534`, `:544-547`), so "every active database
+     node reports at least release X" is expressible. It fails open
+     where it matters most: `get_version()` returns `'unreleased
+     development version'` for a source checkout
+     (`util/general.py:72-84`), which is every development and CI
+     cluster, so the gate would be untested exactly where it would
+     first be exercised.
+   - *An `object_references` row as a second lifetime anchor*, so that
+     old code counts the member without knowing about entries. This is
+     the one that looks like it solves 2c outright, and it does not.
+     A new `RelationshipType` member is the hazard the separate table
+     was chosen to avoid. Reusing `DEPENDS_ON` is positively unsafe:
+     it is declared `Blob -> Blob, value is NULL`
+     (`schema/relationship_types.py:70`) and
+     `_depends_on_from_references()` returns the *first* such row as a
+     scalar (`blob.py:328-334`), which `Blob.depends_on`
+     (`blob.py:336-345`) and `external_view()`'s `depends_on` field
+     (`blob.py:294`) publish as the single blob this blob is a
+     copy-on-write child of. A container with four members would
+     publish an arbitrary one of them as its backing file. So the
+     anchor idea costs correctness in an existing field, which is
+     worse than the window it closes.
+4. **The failure is reachable only through a new endpoint a client
+   must deliberately call.** Extraction is not a background pass. No
+   existing workload begins extracting during an upgrade by itself, so
+   the exposure is an import started by a human or a plugin inside a
+   five-minute window of a tier roll. That is a real risk and a small
+   one, and it is the kind of risk `upgrades.md` exists to tell an
+   operator about.
+
+**What being content costs, and what it buys instead.** Three
+requirements, all of which are this plan's to carry:
+
+- **A migration note in `upgrades.md`, written in the
+  `cluster_operation_targets` v3 house style** (`:526-569`): both
+  directions worked, the window named, and the instruction to roll the
+  whole `sf-database` tier before any sf-api — including, for a
+  multi-gateway tier, the sentence that paragraph does not have to
+  say, that an extraction must not be issued until the tier roll is
+  complete. Phase 2's work, not phase 4's, because it is the schema
+  change that creates the window.
+- **`D27`'s sum must raise rather than return a number it could not
+  compute.** This is the first `D7` issue and it is a hard
+  prerequisite rather than a neighbouring tidy-up: every argument
+  above assumes a count of zero means zero. Phase 2 must not land the
+  entries table while a failed count still reads as zero, because the
+  mixed-gateway window then stops being the narrowest path to losing a
+  member and becomes the widest.
+- **The second `D7` issue's guard covers the container too**, per
+  `0d`'s constraint: `D26`'s extraction operation targets both blobs,
+  so a pending extraction is readable on the container as well as on
+  the member.
+
+**`0d` made this worse and the answer must say so.** `D24`'s mandatory
+exact-range reuse means one member blob can be the member of several
+entries, in several namespaces. Reuse is most valuable for exactly the
+members that never become artifacts — an OVA's descriptor, manifest
+and certificate, which the master plan's `OQ7` already names as the
+silent-loss case — so it concentrates entry-only members rather than
+diluting them, and a single deletion in the 2c window now costs every
+namespace that reused that member, not one. It does not widen the
+window; it raises the cost of entering it. That is an argument for the
+`upgrades.md` note being explicit, and it is the strongest single
+reason a reviewer might reject `D28` — if they do, the answer is the
+admission-path gateway probe of point 3 above, not a wider grace
+period.
+
+#### What `blob-extract` is for
+
+**`D29`, in full.** The token tells a client whether the server has
+the endpoint, so that the OVA plugin can fall back to today's per-disk
+upload without entries. It protects nothing. It is a plain string in
+`API_CAPABILITIES` (`external_api/app.py:456`), pinned by
+`tests/external_api/test_root.py`, and it is **not** a
+`ConditionalCapability`.
+
+The brief's question was whether the project's accepted
+one-rolling-deploy staleness covers extraction, given that the premise
+is defeatable. The answer is that it covers it, for a reason the
+comment does not give, and the defeat does not reach it:
+
+- `external_api/app.py:415-430` accepts a stale token because
+  "the stale request fails safely: the enforce-mode validation layer
+  refuses an undeclared body key with a 400 naming the parameter
+  before any handler runs", and draws the consequence that "a token
+  must only ever gate *new* parameters — one which changed the meaning
+  of an already-accepted parameter would misfire across that window
+  instead of being refused."
+- That safety argument does have a dependency the comment leaves out.
+  `API_VALIDATION_MODE` defaults to `enforce` but `warn` and `off` are
+  the documented operator rollback (`config.py:339-356`), and under
+  them an undeclared body key answers 500 rather than 400 — which is
+  why `0c`'s `D21` put its structural rules in the handler as well as
+  in the declaration, and why `external_api/auth.py:350-363` is its
+  precedent for declaring and enforcing the same rule twice.
+- It does not reach `blob-extract`, because `blob-extract` gates a
+  *route*, not a parameter. A client that learned the token from a
+  rolled worker and sends `POST /blobs/<uuid>/extract` to an un-rolled
+  one is refused by Flask's router with a 404 before any Shaken Fist
+  code runs, and no setting of `API_VALIDATION_MODE` changes that. So
+  this token is in the safest class the comment describes: its
+  backstop is routing rather than validation, and it is operator-proof
+  where the general case is not. Phase 4 should say so where it adds
+  the token, because the next person to add a *parameter* under a
+  token does not get this property.
+
+What the token must not be asked to do is close 2c. A client that
+believes `blob-extract` means "extraction is safe here" is wrong in
+exactly the window that matters, because the token is rendered by the
+same sf-api that already has the endpoint. Making it a
+`ConditionalCapability` would be worse than useless: the predicate
+would have to be cheap enough for every root-page render, and the
+cheap signals fail open, so the token would be advertised during the
+window it was meant to guard. That is the trap `D6` names, and `D29`
+is the decision not to walk into it.
+
+**And a limit failing open is not a lifetime failing open.** `0d`'s
+constraint is adopted as written: `D26`'s limits live in sf-api's
+admission and in `D16`'s transaction, nothing in a reaper enforces
+them, an old sf-api has no endpoint at all, and a new sf-api against
+an old gateway fails hard on the missing RPC. So the limits add no
+fourth upgrade direction — and where a limit failing open costs
+storage, a lifetime failing open costs data, which is why all of the
+care above is spent on the count and none on the caps.
+
+#### What would falsify this answer
+
+- **`D27`.** Finding a second place a reference count is computed, or
+  a reaper that does its own arithmetic. There is none today —
+  `restrict_caller` on `_direct_count_references_to`
+  (`mariadb.py:9764-9767`) is what keeps it that way — and a new one
+  would reopen direction 1 entirely.
+- **`D28`'s contingency on a single gateway.** A deployment pattern in
+  which a single-gateway cluster can nonetheless serve a new sf-api
+  from an old gateway, which would remove the 2b argument and leave
+  2c as the general case rather than the multi-gateway case.
+- **`D28`'s contingency on the grace period.** A change making the
+  reaper act sooner than 300 seconds after `fetched_at`, or an
+  extraction path that leaves `fetched_at` unset, which would remove
+  the shield that makes the window survivable.
+- **`D28` as a whole.** An observed loss, in CI or in production, of a
+  member whose only reference was an entry; or a measured tier-roll
+  duration that routinely exceeds the grace period by enough that
+  "five minutes" stops being the right description. Either one means
+  building the admission-path gateway probe.
+- **`D29`.** A client that cannot distinguish "the route is not there"
+  from "the route refused me", which would be an argument for a token
+  that carries more than route presence — though the fix for that is a
+  clearer refusal, not a conditional token.
+
+#### The `D7` issue drafts
+
+Per `D30` these are posted by the management session, not by this
+step. Each is copy-pasteable as it stands. They carry no plan phase or
+decision citations, which is both a requirement of the repository's
+`check-plan-citations` hook and the point: a reader who has never seen
+either plan can act on them.
+
+Both are now filed, and the drafts are kept as the record of what was
+posted: issue 1 is
+[#5181](https://github.com/shakenfist/shakenfist/issues/5181) and
+issue 2 is
+[#5182](https://github.com/shakenfist/shakenfist/issues/5182).
+
+##### Issue 1 of 2 — title
+
+```
+A failed blob reference count reads as zero, so the reapers delete the blob
+```
+
+##### Issue 1 of 2 — body
+
+```markdown
+## What happens
+
+`Blob.ref_count` is the only input to both blob reapers, and every
+function behind it returns `0` when the read fails rather than
+raising. A count of zero means "nothing uses this blob", so a database
+error, a gRPC error or an unexpected exception anywhere in the count
+path is read as an instruction to delete the blob and all of its
+replicas.
+
+## The code path
+
+`Blob.ref_count` (`shakenfist/blob.py:453-465`) calls
+`mariadb.count_references_to` (`shakenfist/mariadb.py:10914-10937`),
+which branches on `_use_database_service()`. Four sites flatten a
+failure to zero, and a fix needs all four:
+
+* `shakenfist/mariadb.py:9805-9807` — `_direct_count_references_to`
+  catches `OperationalError` and returns `0`. Its own docstring says
+  "The count of references, or 0 on error".
+* `shakenfist/mariadb.py:10475-10477` — `_grpc_count_references_to`
+  catches `grpc.RpcError` and returns `0`.
+* `shakenfist/daemons/database/main.py:1835-1838` — the
+  `CountReferencesTo` servicer catches *every* exception and returns
+  `CountReply(count=0)` with an OK gRPC status, so the caller cannot
+  tell this from a genuine zero. This is the site that matters on
+  every node without direct MariaDB access, and fixing only the two
+  client-side arms leaves it in place.
+* `shakenfist/daemons/database/main.py:1822-1823` — the same servicer
+  returns `CountReply(count=0)` when the requested object type does
+  not decode from its protobuf id.
+
+Both consumers then delete on that number:
+
+* `shakenfist/daemons/cluster/main.py:451-469` sets
+  `Blob.STATE_DELETED` when `ref_count < 1` and
+  `last_used or fetched_at` is more than 300 seconds old.
+* `shakenfist/daemons/cluster/scheduled_tasks.py:647-663` does the
+  same on `ref_count == 0` after the same 300 seconds.
+
+There is also an inconsistency worth fixing in the same change:
+`_grpc_count_references_to` catches only `grpc.RpcError`, while the
+neighbouring `_grpc_get_references_from`
+(`shakenfist/mariadb.py:10445-10447`) also catches
+`exceptions.DatabaseCallFailed`.
+
+## What breaks, and when
+
+A blob whose references are all refreshed survives this today by
+accident. The cluster pass refreshes `last_used` on artifact-backed
+blobs on every pass, so the 300-second age test fails and the delete
+does not happen even when the count is wrong.
+
+A blob with no such refresher does not get that luck. One failed count
+— a MariaDB restart, a gateway restart mid-pass, an `OperationalError`
+from a lock wait, a transient `UNAVAILABLE` on the gRPC tier — is
+enough, and the deletion is silent: the audit event the reaper writes
+says "reference count is zero and unused for >300s", which is exactly
+what it would say if the blob really were unreferenced. There is no
+log line anywhere that distinguishes a blob deleted because it was
+unused from one deleted because the database could not be read.
+
+The exposure grows. Any future feature that keeps a blob alive by
+something other than a refreshed reference — composite blobs holding
+their chunks, containers holding their members — makes a successful
+read the only thing standing between a transient database error and
+permanent data loss.
+
+## Why the current default is wrong, with the precedent for the fix
+
+`get_active_blob_uuids()` (`shakenfist/mariadb.py:9270-9285`) is the
+same class of bug, already fixed, the other way round, and its
+docstring says why in terms:
+
+> Raises exceptions.DatabaseUnavailable if the read failed, and never
+> returns [] to mean "the read did not happen". The distinction is
+> load bearing: the cleaner uses this list as a *complement* set and
+> unlinks every blob file on disk that is not in it, so a read
+> failure flattened to an empty list is an instruction to delete the
+> node's entire blob store.
+
+A reference count flattened to zero is the same instruction, one blob
+at a time. That function is the precedent the fix should cite and
+follow.
+
+## Suggested fix
+
+1. Give the count the same contract as `get_active_blob_uuids()`:
+   raise `exceptions.DatabaseUnavailable` rather than returning a
+   number, at all four sites. The servicer should set a gRPC error
+   status rather than returning `CountReply(count=0)`, so that the
+   failure survives the hop.
+2. Make `Blob.ref_count`'s own docstring state the new contract, and
+   remove "or 0 on error" from the three docstrings that promise it.
+3. Teach both reapers to skip the blob and log, rather than delete,
+   when the count cannot be read. A skipped pass costs one cycle; a
+   wrong delete costs the data.
+4. Audit the other callers of `count_references_to` for ones that
+   tolerate a zero and would now see an exception.
+5. Test it with a mocked count that raises, asserting the blob's state
+   is unchanged — one test per reaper, since they are separate code
+   paths with separate comparisons (`< 1` and `== 0`).
+```
+
+##### Issue 2 of 2 — title
+
+```
+The blob reapers delete a blob with a cluster operation pending against it
+```
+
+##### Issue 2 of 2 — body
+
+```markdown
+## What happens
+
+Both blob reapers delete an unreferenced blob 300 seconds after
+`last_used or fetched_at`, with no regard for whether an operation is
+in flight against that blob. Any work that creates a blob and takes
+longer than the grace period to attach a reference to it can have the
+blob deleted out from under it, mid-write.
+
+## The code path
+
+* `shakenfist/daemons/cluster/main.py:451-469` walks the active blobs
+  (`initial` and `created`) and sets `Blob.STATE_DELETED` when
+  `ref_count < 1` and `last_used or fetched_at` is more than 300
+  seconds old.
+* `shakenfist/daemons/cluster/scheduled_tasks.py:647-663` does the
+  same for `created` and `error` blobs on `ref_count == 0`, after the
+  same 300 seconds.
+
+Neither consults the blob's cluster operations.
+
+One path is already protected, by hand. `http_fetch()` calls
+`record_usage()` on every progress tick so that `last_used` keeps
+moving while data flows (`shakenfist/blob.py:1331-1339`), which is the
+fix for issue 4000, and the reaper's own comment says so:
+
+> For fetches which outlive that grace period, http_fetch()
+> refreshes last_used as a heartbeat while data is flowing
+> (issue 4000), so reaching here with a stale last_used means the
+> fetcher is dead or stalled, not merely slow.
+
+That protects one caller. It does not protect a blob whose operation
+has been enqueued but has not started — queue latency alone can exceed
+300 seconds under load, and nothing is ticking in that window — and it
+obliges every future long-running blob writer to remember to
+heartbeat, with silent data loss as the cost of forgetting.
+
+## What breaks, and when
+
+A multi-gigabyte copy, or any blob-producing operation that waits in
+the queue, is deleted at 300 seconds and the producing task then fails
+against a blob that no longer exists. The failure is confusing rather
+than obvious, because the delete is attributed to the reaper and the
+failure to the task, in different daemons and different log streams.
+
+## Suggested fix
+
+The requirement is a guard, not a wider window: a blob that is the
+target of a pending, non-observational cluster operation must not be
+reaped, however long the operation takes. A longer grace period only
+moves the cliff and makes the remaining failures rarer and harder to
+diagnose.
+
+The primitive already exists. `has_pending_cluster_operation()`
+(`shakenfist/baseobject.py:1168-1179`) is on every
+`DatabaseBackedObject` and runs
+`mariadb.has_pending_cluster_operation_target()`
+(`shakenfist/mariadb.py:6874`), one indexed query over
+`cluster_operation_targets`, whose trailing `observational` column
+exists so that the filtered readers are served by the index. Its
+docstring records that it replaced the racy
+`last_cluster_operation` pattern, which a later terminal operation
+against the same object could mask.
+
+So:
+
+1. In both reapers, skip a blob for which
+   `has_pending_cluster_operation()` is true, before testing the
+   reference count. The check is one query per candidate blob, on the
+   same pass that already reads the blob's state and reference count.
+2. Apply it to the *container* of a long-running copy as well as to
+   its product, where an operation declares more than one blob target
+   — the targets are per object, so both are covered by the same
+   check.
+3. Keep `http_fetch()`'s heartbeat. It becomes belt and braces rather
+   than the protection, and it is also what distinguishes a live copy
+   from a stalled one for diagnosis.
+4. Note one classification caveat before relying on the check.
+   `verify_size_and_checksum` is deliberately classified as
+   observational (`shakenfist/schema/operations/node_blob_op.py:43-51`)
+   and the pending-operation check ignores observational rows, so a
+   blob whose only pending operation is a checksum verification is
+   still reapable. That is the right answer — the operation only
+   measures a replica — but that comment asks in terms to be revisited
+   if a blob gate is ever built on `has_pending_cluster_operation`,
+   and this is that gate.
+5. Test it with a blob carrying a pending non-observational operation
+   and a stale `last_used`, asserting the state is unchanged; and a
+   second with an observational operation only, asserting it is still
+   reaped.
+```
+
+#### Constraints this answer puts on later steps
+
+Noted as constraints, not answered:
+
+- **`0f` (master plan, sketch point 7).** This step deliberately did
+  **not** amend it, because `0f` owns every master-plan edit and will
+  have the real issue numbers. What `0f` must write there: replace
+  "phase 0 records the number" with the two numbers; keep the
+  sentence that the fixes land outside both plans; and add that the
+  first fix is a *prerequisite* of phase 2 rather than a neighbour of
+  it, per `D28`.
+- **`0f` (master plan, sketch point 8).** `D29` narrows it. The token
+  is a client fallback only, is a plain string rather than a
+  `ConditionalCapability`, and the sketch should not leave a reader
+  thinking it gates safety.
+- **`0f` (master plan, `OQ7`).** Both of its offered answers are
+  declined — an upgrade gate, because no mechanism exists that does
+  not fail open, and an `expires_at`/`last_used` refresh, because the
+  only thing that could write it is the daemon that may still be old.
+  The answer is the layer, plus a named residual.
+- **`0f` (Execution decomposition).** Phase 2 gains three items: the
+  entry and chunk terms in `_direct_count_references_to`;
+  `BLOB_ENTRIES_VERSION` and `BLOB_CHUNKS_VERSION` in
+  `EXPECTED_SCHEMA_VERSIONS`, which is what makes `D28`'s 2a
+  enforced; and the `upgrades.md` migration note of `D28`, written in
+  the `cluster_operation_targets` v3 style. Phase 4 gains the
+  `blob-extract` token as a plain string with the `D29` comment
+  explaining why routing rather than validation is its backstop.
+- **`0f` (success criteria).** The master plan's rolling-upgrade
+  criterion should name what is enforced and what is not, rather than
+  implying the whole of `OQ7` is closed in code. `D28`'s table is the
+  shape to copy.
+- **Phase 2's ordering.** Phase 2 must not land the entries table
+  while a failed count still reads as zero. If the first `D7` issue
+  is not fixed by then, phase 2's first commit is that fix.
+- **Numbering.** This step produced `D27`, `D28`, `D29` and `D30`.
+  `0f` makes no new decisions; the next phase starts at `D31`.
