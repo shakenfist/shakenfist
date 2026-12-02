@@ -786,3 +786,92 @@ job:
 
 The repository has no `releasenotes/` directory and no changelog, so
 the contract change is recorded in `docs/` alone.
+
+## Results
+
+### `5h`: the mutation sweep
+
+Seventeen mutants, one per claim this phase makes rather than one per
+line, run one at a time through the `mutation-check` helper against
+`shakenfist.tests` modules `test_claims`, `test_external_api`,
+`test_scheduler`, `test_retryable_error`, `test_response_headers` and
+`test_capacity_error` (the unmutated baseline passes in 26s). Every run
+was bounded by the helper's own per-mutant `timeout`, bytecode writing
+was off throughout, and nothing else touched the worktree while the
+sweep ran.
+
+Sixteen were killed on the first pass and every one of them by the test
+whose name describes the thing the mutant broke -- the helper reports no
+`WRONG-TESTS` and no `UNRECOGNISED` verdict. The seventeenth survived,
+which is recorded below with the test that now kills it.
+
+| Mutant | What it broke | Killed by | Verdict |
+|---|---|---|---|
+| `1a` | `capacity` publishes `capacity_claim` instead of `capacity_guard` | `test_a_cluster_capacity_refusal_is_transient_and_says_so` | killed |
+| `1b` | `claim_capacity` publishes `capacity_guard` instead of `capacity_claim` | `test_the_claims_own_ceiling_is_not_a_refusal_to_wait_out` | killed |
+| `1c` | `transient` written `True` at `_claim_refusal()` instead of read from the stage | `test_the_claims_own_ceiling_is_not_a_refusal_to_wait_out`, `test_a_node_refusing_to_book_publishes_its_dimensions` | killed |
+| `1d` | `transient` written `False` at `_claim_refusal()` | `test_the_transient_flag_is_never_written_at_this_site`, `test_a_cluster_capacity_refusal_is_transient_and_says_so`, and two booking-path tests | killed |
+| `2a` | the reportability rule reports every dimension, not only the exceeded ones | `test_a_capacity_refusal_names_the_dimension_that_did_not_fit` (and eight more) | killed |
+| `2b` | the reportability rule drops the nothing-exceeded fallback | `test_a_capacity_refusal_with_nothing_exceeded_reports_them_all`, `test_a_refusal_with_nothing_exceeded_reports_the_whole_set` | killed |
+| `2c` | the claim 507's sentence rendered from the raw reply, not the published array | `test_the_message_names_exactly_the_published_dimensions` | killed |
+| `2d` | the claim-ceiling 403's sentence rendered from the raw reply | `test_the_message_names_exactly_the_published_dimensions`, `test_a_claim_refusal_is_a_403_naming_the_claim` | killed |
+| `3a` | `held_only_walk()` stops asking whether booked room alone refused each candidate | booking path: `test_a_node_genuinely_short_of_room_is_the_cluster_guard`; create path: `test_a_booked_node_beside_a_short_one_is_not_held_only`, `test_a_booked_node_beside_a_full_one_is_still_the_guard_stage` (and eleven more) | killed |
+| `3b` | `held_only_walk()` becomes "any candidate" instead of "every candidate" | `test_a_booked_node_beside_a_short_one_is_not_held_only`, `test_a_booked_node_beside_a_full_one_is_still_the_guard_stage` | killed |
+| `4a` | the held-create split treats every drop as transient | `test_a_hold_dropped_at_a_permanent_stage_is_a_409`, `test_a_hold_dropped_with_no_stage_recorded_is_a_409` | killed |
+| `4b` | the held-create split treats no drop as transient | `test_a_hold_dropped_at_a_transient_stage_is_a_507` | killed |
+| `4c` | the held-create split treats an absent stage as transient | `test_a_hold_dropped_with_no_stage_recorded_is_a_409` | killed |
+| `5a` | `no_cluster_capacity` removed from `CLAIM_REFUSAL_RETRYABLE` | `test_a_reason_which_says_retry_carries_the_header` | killed |
+| `5b` | `conflict` removed from `CLAIM_REFUSAL_RETRYABLE` | `test_a_reason_which_says_retry_carries_the_header` | killed |
+| `6a` | `setdefault` becomes a plain assignment, so the last stage to drop a node wins | nothing, until the test below was added; now `test_the_first_stage_to_drop_a_node_is_the_one_recorded` | survived, then killed |
+| `6b` | the purge of nodes the affinity tier readmitted is dropped | `test_a_node_the_affinity_tier_kept_is_not_reported_dropped` | killed |
+
+**The survivor, and what it means.** `6a` survived because no walk can
+reach the behaviour it breaks: a stage removes a node from the candidate
+set as it drops it and builds its own `dropped` dict from what is left,
+so no stage is ever handed a node an earlier one already took, and
+`setdefault` and `dropped_at[node] = stage` are observationally
+identical through any end-to-end placement. `5b` wrote the rule at the
+accumulator and said in a comment that the stages cannot collide today,
+which is the honest reading -- but an unasserted rule is one a change to
+the stage ordering can quietly invert, and it would invert into
+publishing the *last* reason a node was refused for as the reason a
+caller acts on. So the rule is now asserted where it lives, by calling
+`_log_and_raise_on_error()` twice with the same node at two stages and
+requiring the first stage to be the one recorded
+(`test_the_first_stage_to_drop_a_node_is_the_one_recorded`, beside the
+rest of `DroppedStageMapTestCase`, following the direct-call pattern
+`test_the_affinity_subclass_is_given_its_stage_too` already uses). With
+it, `6a` is killed by that test and nothing else.
+
+**Two things the sweep showed about which test does the catching.**
+
+- `test_the_transient_flag_is_never_written_at_this_site` catches
+  `transient` hardcoded `False` (`1d`) and not hardcoded `True`
+  (`1c`), because its fixture is the `capacity` refusal, which is
+  transient either way. `1c` is caught instead by the two refusals
+  which must *not* be transient, which is the right place for it to
+  fail: the harm the classification exists to prevent is a client
+  giving up on a refusal a wait clears, and its mirror is a client
+  retrying one that stands until its holder releases it.
+- `3b` -- "every candidate" weakened to "any candidate" -- is caught by
+  the create path alone, and that is by construction rather than a gap.
+  A booking refusal describes exactly one node, so the walk the booking
+  path presents is one pair long and cannot tell "every" from "any";
+  `HeldOnlyAgreementTestCase` says so, and
+  `test_a_booked_node_beside_a_short_one_is_not_held_only` is asserted
+  against the classifier directly for that reason. `3a`, which breaks
+  the per-candidate question itself, *is* caught on both paths, which is
+  the agreement `D4` asks for.
+
+The one test this step added takes `shakenfist/tests/test_scheduler.py`
+twenty-two lines past its `tools/source-size-baseline` entry, so that
+entry is raised from 4,928 to 4,950. The file grows rather than splits
+because the test belongs beside the rest of `DroppedStageMapTestCase`,
+whose whole subject is the map the assertion is about, and the pull
+request description has to say so.
+
+The mutation script and its log are in this session's scratch
+directory; the four production files mutated
+(`external_api/auth.py`, `external_api/base.py`,
+`external_api/instance.py`, `scheduler.py`) were restored and verified
+byte-identical to `633c387904` after the sweep.

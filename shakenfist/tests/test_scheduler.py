@@ -4032,6 +4032,28 @@ class DroppedStageMapTestCase(SchedulerTestCase):
         self.assertEqual(
             'cpu_max_per_instance', assignment[1].dropped_at[node2])
 
+    def test_the_first_stage_to_drop_a_node_is_the_one_recorded(self):
+        # Asserted against the accumulator rather than through a walk,
+        # because no walk can reach it: a stage removes a node from the
+        # candidate set as it drops it and builds its own dropped dict
+        # from what is left, so no stage is ever offered a node an
+        # earlier one already took. That is what makes first-drop-wins a
+        # rule written at the accumulator rather than one relied upon by
+        # the stages -- and a rule nothing asserts is a rule a change to
+        # the stage ordering can quietly invert, publishing the last
+        # reason a node was refused for as the reason a caller acts on.
+        s = scheduler.Scheduler()
+        dropped_at = {}
+        with mock.patch('shakenfist.scheduler.add_event_multi'):
+            s._log_and_raise_on_error(
+                [], 'sufficient_idle_memory', ['survivor'],
+                dropped={'a': {'reason': 'first'}}, dropped_at=dropped_at)
+            s._log_and_raise_on_error(
+                [], 'queue_state', ['survivor'],
+                dropped={'a': {'reason': 'second'}}, dropped_at=dropped_at)
+
+        self.assertEqual({'a': 'sufficient_idle_memory'}, dropped_at)
+
 
 class PlacementShapeDiskSumTestCase(SchedulerTestCase):
     """The shape's disk sum is the ledger's disk sum.

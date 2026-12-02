@@ -50,6 +50,6 @@
 2250 shakenfist/tests/test_mariadb_find.py
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py
-4928 shakenfist/tests/test_scheduler.py
+4950 shakenfist/tests/test_scheduler.py
 3191 tools/ci_headroom_report.py
 1719 tools/operation-timeline.py
