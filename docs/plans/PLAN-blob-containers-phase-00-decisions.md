@@ -508,3 +508,478 @@ that conclusion in particular wants his agreement before five more steps
 are written on top of it, because it is the reading the master plan's own
 open question 1 leans towards and the one the survey gives the least
 support to.
+
+## Results
+
+Every citation in this section was re-checked against this worktree on
+2026-12-02. The two commits this branch carries (`e2c7eb0dab`,
+`91ef454f2b`) touch `docs/` only, so the code being read is still
+`develop` at `1e4deca8aa` and `git diff --stat develop -- shakenfist/`
+is empty. Paths are relative to `shakenfist/` as elsewhere in this
+plan.
+
+### `OQ1`: one parts table or two, and the key that follows
+
+**`D10`. Two tables.** `blob_entries` for named containment, keyed
+`(container_blob_uuid, namespace, name)`, and `blob_chunks` for the
+positional chunk list, keyed `(blob_uuid, offset)`. They share an
+arithmetic and nothing else.
+
+#### What the two actually are
+
+Written out on their own terms first, because "can these share a table?"
+invites yes:
+
+| | `blob_entries` | `blob_chunks` |
+|---|---|---|
+| Coverage of the parent | sparse; gaps and overlaps both legal | exact tiling; a gap or an overlap is corruption |
+| Identity of a row | a name, in one namespace's view | a byte offset |
+| Namespace | in the key (sketch point 5) | none; chunks are machine-made |
+| Relation to the parent's bytes | *describes* bytes that already exist | *defines* what the bytes are |
+| Cost of losing a row | a name, and a member's last reference | the composite blob now decodes to different bytes |
+| Rows per parent | single digits for an OVA | ~1,000 for a 10 GB image at 10 MB chunks (phase 3 of the roadmap) |
+| Written by | a client's extraction request | the deduplication or chunking pass |
+| Read pattern | name prefix within one container and namespace | the whole list, in offset order, on every read of the blob |
+
+#### Why that is two tables and not one with a kind column
+
+1. **A single primary key cannot be both, and the fallback enforces
+   nothing.** MariaDB implies `NOT NULL` on every primary-key column —
+   the builder encodes that invariant itself, at
+   `schema/sqlalchemy.py:678`, where a column is nullable only if it is
+   optional *and not* part of the key. So a shared table cannot make
+   either tuple its primary key, because `namespace` and `name` are null
+   on a chunk row and `offset` means something different on an entry
+   row. What is left is the builder's surrogate `id`
+   (`schema/sqlalchemy.py:658-662`) with two unique indexes over
+   nullable columns — and InnoDB treats NULLs in a unique index as
+   distinct, so neither index constrains the other kind's rows. The
+   uniqueness invariant *is* the point of the key in both cases: one row
+   per offset, one row per `(container, namespace, name)`. A table that
+   enforces neither is worse than either table on its own, and the
+   failure is silent, which is precisely the failure mode that put
+   `object_references` out of the running in the first place
+   (`mariadb.py:3766-3775` keyed without `relationship_value`, duplicate
+   insert keeping the first value at `mariadb.py:9579-9588`).
+2. **The key budgets are two orders of magnitude apart.** `blob_chunks`
+   needs 136 bytes of InnoDB's 3,072 (`MAX_INDEX_KEY_BYTES`,
+   `schema/sqlalchemy.py:328`); `blob_entries` needs 2,428 in the shape
+   chosen below. Sharing means the chunk list's key either carries a
+   name column it never populates or is a second index on the same
+   table, and `blob_entries` inherits the chunk list's row volume in
+   every table-level operation. There is no version of one table in
+   which both keys are cheap.
+3. **Only one of them has a text column, so only one of them has a
+   collation problem.** `pydantic_to_sqlalchemy_table()` cannot express
+   a collation at all (`schema/sqlalchemy.py:620-737` takes no such
+   parameter), so `blob_entries` has to be hand-built, as
+   `federation_replay` is and for the same reason
+   (`mariadb.py:2861-2877`, `:2890-2899`). `blob_chunks` has no text
+   column, so it can be a plain builder-made model and keep
+   `_check_table_limits()` running over it in the unit suite
+   (`schema/sqlalchemy.py:533-582`, called from `:720`). One table would
+   drag the chunk list into hand-building for a collation it does not
+   need, and lose that guard.
+4. **The two risk levels want different code.** Removing the wrong
+   `blob_chunks` row changes a blob's bytes. Removing the wrong
+   `blob_entries` row loses a name. Two tables give two hard-delete
+   batch entries under `ObjectType.BLOB`
+   (`mariadb_hard_delete.py:394-400`) and let the roadmap add a tiling
+   consistency check — "the rows of X cover X exactly, once" — which is
+   meaningless for entries and would have to be conditional on a kind
+   column in a shared table.
+5. **They land in different plans at different times.** The
+   `_ensure_*_schema()` functions create from the model only when the
+   table is absent and have no implicit ALTER path
+   (`mariadb.py:3955-3961` is the pattern), so adding the second kind's
+   columns to a shared table means a hand-written
+   `ALTER TABLE ... ADD COLUMN` migration against a populated
+   production table. That is a well-worn pattern
+   here rather than a blocker — there are 48 `_ensure_*_schema()`
+   functions and many carry ALTER steps (`mariadb.py:4679`, `:4746`,
+   `:4862`) — but it is a migration on every existing cluster, bought
+   for nothing. Two tables means each plan creates at version 1.
+6. **The chunk list is a shape this tree has already built once.**
+   `artifact_indexes` is it: a `(artifact_uuid, index_number)` compound
+   key over a uuid and an integer, with a reverse index on `blob_uuid`
+   (`mariadb.py:4178-4186`). `blob_chunks` is that table with byte
+   offsets instead of version numbers, which is why its key costs 136
+   bytes and raises no question at all. `artifact_indexes` happens to be
+   hand-built, with its Pydantic model as a DTO
+   (`schema/artifact_index.py:22`); `blob_chunks` needs no collation, so
+   it can be builder-made and keep the guard of point 3.
+
+#### The strongest case against, which is the reference count
+
+One table makes `Blob.ref_count` structurally complete. The count is a
+single `COUNT(*)` inside sf-database today (`blob.py:453-465` →
+`count_references_to`, `mariadb.py:10914` → `CountReferencesTo`,
+`daemons/database/main.py:1813` → `_direct_count_references_to`,
+`mariadb.py:9768`), and `OQ7`'s failure mode is a count that forgets a
+source and so deletes a live member. Two tables makes the count a sum
+over three sources, and every future reaper has to remember all three.
+One table makes forgetting impossible. One table is also half the
+boilerplate: one schema version, one servicer method, one set of
+three-layer accessors, one hard-delete entry, one `EXPECTED_TABLE_NAMES`
+row. And sketch point 4 wants `Blob.from_range()` to become a chunk
+splice under chunking with no API change, which is tidier if an
+extraction writes rows of a kind it already writes.
+
+That argument is real and it is the reason to ask Michael rather than
+just decide. The answer to it is that the count wants one *function*,
+not one table, and that function already exists and already runs in the
+right place. `_direct_count_references_to` is the single site, no reaper
+computes its own count, and `0e` can require that counting entries and
+chunks is added there rather than anywhere else. Two tables with one
+count function is strictly safer than one table with one count
+function, because the shared table does not enforce the counting either
+— it is still application code that has to add the predicate. The
+structural-completeness claim is an illusion; the boilerplate saving is
+real and is the cost being accepted.
+
+#### The `blob_entries` key: `D4` shape 1, at 512 characters
+
+**`D11`. `blob_entries` is hand-built, keyed
+`(container_blob_uuid CHAR(32), namespace VARCHAR(63), name VARCHAR(512))`,
+with `member_blob_uuid`, `offset`, `length` and `created_at` outside the
+key.** This is `D4`'s shape 1. The arithmetic, taken from the builder's
+own `_column_bytes()` (`schema/sqlalchemy.py:505-530`):
+
+| Column | Type | Index key bytes |
+|---|---|---|
+| `container_blob_uuid` | `CHAR(32)` via `uuid_column_type()` | 128 |
+| `namespace` | `VARCHAR(63)` | 252 |
+| `name` | `VARCHAR(512)` | 2,048 |
+| | **total** | **2,428** of 3,072 |
+
+512 rather than the 673 that shape would allow because the extra 161
+characters buy nothing toward the only known larger requirement. 673 is
+exactly the limit — the probe below confirms 3,072 bytes at 673 and a
+refusal at 674 — and a table sitting on the limit is how `blob_hashes`
+reached the state its own model comments on, 3,060 of 3,072 with none of
+its three key columns wideable (`schema/blob_hash.py:62-70`). 512 leaves
+644 bytes, which is five more `CHAR(32)` columns of key headroom.
+
+512 is enough for the driving case by a wide margin. A ustar path is at
+most 256 bytes (`name` 100 plus `prefix` 155 plus a separator), and an
+OVA's members are filenames inside that archive. It is *not* enough for
+a 1,024-byte S3 key, and that is deliberate: no VARCHAR shape reaches
+1,024 bytes of UTF-8 inside this key, because 1,024 utf8mb4 *characters*
+cost 4,096 bytes on their own, before the container uuid. Mutable
+containers are an explicit non-goal of the master plan, and a bucket
+design needs `(bucket, version, key)` — a different key, so it brings
+its own table. Not precluding S3 does not require this key to hold an S3
+key.
+
+What the other two shapes cost:
+
+- **Shape 2, a byte-costed `VARBINARY` name.** `D4` describes this as
+  "`sa.LargeBinary(1024)` renders as `VARBINARY(1024)` and costs 1,024
+  bytes rather than 4,096", giving a 1,404-byte key. **Both halves of
+  that are wrong, and the probe shows it.** `sa.LargeBinary(1024)`
+  compiles to `BLOB(1024)` under the MariaDB dialect, not
+  `VARBINARY(1024)`; and `_column_bytes()` returns `(None, 12)` for any
+  `sa.LargeBinary`, because it is matched by `OFF_PAGE_COLUMN_TYPES`
+  (`schema/sqlalchemy.py:344`, tested at `:515-516`) before its length
+  is ever looked at, so `_check_table_limits()` refuses it in *any*
+  index with "a TEXT or BLOB column, which InnoDB cannot index without a
+  prefix length". The type that does render `VARBINARY(1024)` is
+  `mysql.VARBINARY`, which is a sibling of `sa.LargeBinary` rather than
+  a subclass and is neither `sa.String` nor fixed-width, so
+  `_column_bytes()` refuses to cost it at all: "cannot cost a
+  VARBINARY(length=1024) column ... add its storage size to
+  `_column_bytes()`". So shape 2 is not "hand-build the table"; it is
+  hand-build the table *and* extend `_column_bytes()` *and* carry a
+  binary name through the Pydantic model, the REST API, the proto and
+  client-python, and decide what happens to a name that is not valid
+  UTF-8. For a non-goal.
+- **Shape 3, a fixed-width digest key.** This is the shape that never
+  bakes a width into a key, and it is the serious alternative. Its key
+  is 2,168 bytes builder-made (the digest is floored to `VARCHAR(255)`
+  like any `str`) or 636 hand-built, the `name` column can then be
+  `VARCHAR(1024)` or wider, and widening it later is a column change
+  rather than a key restructure. What it costs: the key enforces "one
+  row per `(container, namespace, digest)`", which is the invariant we
+  want *only if* `digest = H(name)` — an equality no constraint in
+  MariaDB can express, so the table can hold a row whose digest does not
+  match its name and nothing notices. The master plan's mission is that
+  an entry is "true by construction"; a uniqueness invariant that
+  depends on application code computing a column correctly is the
+  opposite of that. It also needs a hand-written prefix index for name
+  prefix queries (expressible in a hand-built table via `mysql_length`
+  on `sa.Index`, but another moving part), makes `ORDER BY name` a
+  filesort without it, and turns a digest collision into an operator-
+  visible impossible error.
+
+Shape 1 is not cheaply reversible and this plan should not pretend
+otherwise: moving to shape 3 later means dropping and recreating the
+primary key on a populated table — the `blob_hashes` restructure this
+phase's *Planning effort* section warns about. What makes it survivable
+is row count: entries are single digits per container, so the rewrite is
+cheap right up until a bucket-scale consumer lands on this table, at
+which point it is not. That is the trade being accepted.
+
+#### Collation
+
+**`D12`. `name` is declared `utf8mb4_nopad_bin`; `namespace` declares no
+collation and inherits the database default.** The two columns want
+different rules because one is data and the other is a reference to
+another table's key. A collation does not change a column's byte width,
+so neither choice moves the arithmetic above.
+
+- **`name` — `utf8mb4_nopad_bin`.** *Case sensitivity:* names inside a
+  tar, an OVA or a bucket are case-distinct, and a deployment may be
+  running any `utf8mb4_*` default, since that is all SF checks
+  (`mariadb.py:1641-1644`). Under `utf8mb4_general_ci`, or
+  `utf8mb4_uca1400_ai_ci` which is MariaDB's default from 11.4,
+  `Disk1.vmdk` and `disk1.vmdk` are one primary key, so the second
+  extraction is either refused as a duplicate or — worse, under sketch
+  point 3's rule that a repeat of the same name and range returns the
+  existing entry — silently returns another member's entry. *PAD SPACE:*
+  every utf8mb4 collation except the `_nopad_` family ignores trailing
+  spaces, so `'x '` and `'x'` are one key, and a trailing space is legal
+  in both a tar member name and an S3 key. Plain `utf8mb4_bin` is
+  case-sensitive but still PAD SPACE, which is exactly why
+  `federation_replay` chose `utf8mb4_nopad_bin` for its own opaque
+  identifier (`mariadb.py:2861-2877`); that comment also records that
+  the collation has existed since MariaDB 10.2, well below
+  `MIN_MARIADB_VERSION` of 10.11 (`mariadb.py:715`). Comparing bytes is
+  also what "is this the same entry name" means.
+- **`namespace` — the database default, deliberately.** This column is
+  matched against `namespaces.name`, which is a builder-made
+  `VARCHAR(255)` primary key under the database default collation
+  (`schema/namespace_data.py:48`). Matching it any *other* way is the
+  hazard: a `_bin` column would compare case-sensitively against a key
+  whose own table does not, so a namespace whose stored spelling differs
+  in case from the spelling in a request would silently match no rows —
+  the same class of failure the reconcile queries carry comments about
+  (`mariadb.py:28362-28363`, `:28604`), and which the live suite runs
+  under `utf8mb4_bin` to catch (`mariadb.py:28586`). Inheriting the
+  default makes this column track `namespaces.name` whatever a given
+  deployment's default is. Case insensitivity and PAD SPACE are both
+  harmless here as a consequence: because `namespaces.name` is subject
+  to the same collation, two namespaces differing only in case or in a
+  trailing space cannot both exist, so there is only ever one spelling
+  to match. The namespace is bounded at 63 characters by
+  `NAMESPACE_NAME_MAX_LENGTH` (`constants.py:30`), which is where the
+  `VARCHAR(63)` comes from; note that `schema/namespace_data.py:48`
+  declares 255, so the column and the API bound already disagree in the
+  `namespaces` table — not this plan's to fix, but a reason to take 63
+  from the constant rather than from that model.
+
+`blob_chunks` has no text column, so it has no collation question.
+
+#### The `blob_chunks` key
+
+**Part of `D10`.** `(blob_uuid, offset)`, with `length` and
+`chunk_blob_uuid` outside the key and a secondary index on
+`chunk_blob_uuid` for the reverse lookup. 128 + 8 = 136 bytes. Keyed on
+the offset rather than an abstract position because the offset *is* the
+position and is monotonic, so: a read at byte N is one backwards index
+seek (`WHERE blob_uuid=? AND offset <= N ORDER BY offset DESC LIMIT 1`)
+rather than a prefix sum; the list needs no sorting by the caller, which
+is one of the two smaller problems the roadmap's own warning box
+records; and the string-ordering bug that box describes, where `"10"`
+sorts before `"2"`, cannot arise because the column is a `BIGINT`. The
+tiling invariant is then checkable in SQL, which it is not against an
+abstract position without a length prefix sum. The rest of that table —
+the blob `type` discriminator, chunk sizing, whether `length` is stored
+or derived — belongs to the roadmap's phase 2 and is not decided here.
+
+#### Conventions the implementing phases must follow
+
+A list of places to touch, with the exemplar to copy. No code is written
+in this phase.
+
+- **Models** in `shakenfist/schema/`: `blob_entry.py` and
+  `blob_chunk.py`. `BlobChunk` is the table source, built by
+  `pydantic_to_sqlalchemy_table()`. `BlobEntry` is a DTO only, as
+  `ArtifactIndexData` is (`schema/artifact_index.py:22`), because its
+  table is hand-built.
+- **Compound indexes** via `model_config`'s `sql_indexes`, as
+  `schema/blob_hash.py:45-60` does; names are generated
+  `idx_{table}_{columns}` (`schema/sqlalchemy.py:703`), so do not write
+  an index name into a comment — the roadmap's `idx_hash_lookup`
+  entry under its *Future work* is what that mistake looks like.
+- **Table getters** `_get_blob_entries_table()` and
+  `_get_blob_chunks_table()`, double-checked under
+  `TABLE_CREATION_LOCK`: `mariadb.py:3917-3941` for the builder-made
+  form, `mariadb.py:2884-2900` (`federation_replay`) for the hand-built
+  form with a collation.
+- **`_get_blob_entries_table()` should call `_check_table_limits()` on
+  its own hand-built columns.** It is a module-level function taking
+  `(table_name, columns, indexes)` (`schema/sqlalchemy.py:533-535`), so
+  a hand-built table can have exactly the builder's verdict in the unit
+  suite. `federation_replay` does not do this and so has no guard at
+  all; this table is near enough the key limit to want one.
+- **Versions**: `BLOB_ENTRIES_VERSION` and `BLOB_CHUNKS_VERSION` beside
+  `mariadb.py:595-672`, entries in `EXPECTED_SCHEMA_VERSIONS`
+  (`mariadb.py:729`), `_ensure_blob_entries_schema()` /
+  `_ensure_blob_chunks_schema()` modelled on `mariadb.py:3944-3980`,
+  appended to `ensure_schema()`'s list (`mariadb.py:4929-4931` is the
+  neighbourhood) and to the metadata prewarm (`mariadb.py:4993-5020`).
+- **Three-layer accessors**, `_direct_` / `_grpc_` / public, as
+  `artifact_indexes` does: `_direct_get_all_artifact_indexes`
+  (`mariadb.py:17934`), `_grpc_get_all_artifact_indexes`
+  (`mariadb.py:18281`), `get_all_artifact_indexes` (`mariadb.py:18569`)
+  branching on `_use_database_service()`. `_direct_` functions carry
+  `@util_callstack.restrict_caller('shakenfist.daemons.database',
+  'shakenfist.mariadb')` (`mariadb.py:9764-9767`). Note that the public
+  `get_references_from` collapses a failed read to `[]`
+  (`mariadb.py:10911`); a chunk-list reader must not do that, because an
+  empty chunk list is a different blob.
+- **Servicer methods** in `daemons/database/main.py`, each incrementing
+  its monitor counter on entry as `CountReferencesTo` does
+  (`daemons/database/main.py:1820`), with the counter name added to the
+  registration list (`daemons/database/main.py:7120`), and messages in
+  `protos/database.proto` regenerated with `tox -e genprotos`.
+- **Deletion**: register the removal functions in
+  `HARD_DELETE_BATCH_FUNCTIONS` under `ObjectType.BLOB`
+  (`mariadb_hard_delete.py:394-400`) and clear a deleted container's
+  rows from `Blob._remove_references_held()` (`blob.py:707-712`), which
+  is the single path every state transition to deleted goes through
+  (`blob.py:683-705`) — sketch point 6.
+- **Tests**: add both table names to `EXPECTED_TABLE_NAMES`
+  (`tests/test_mariadb_schema_concurrency.py:154`), which exists to
+  catch exactly the drift of adding a table in two of the three places.
+- **No new `RelationshipType` member is needed**, which is the point of
+  a separate table: the rolling-upgrade read failures the master plan
+  records (`mariadb.py:9690`, `:9746`, `:9933`;
+  `daemons/database/main.py:1749-1753`, `:1803-1812`, `:1724-1727`,
+  `:1771-1774`) are all reached through that enum and are avoided
+  entirely here.
+
+#### What would falsify this
+
+- **The two tables.** A reaper or a reconcile pass that has to treat
+  entries and chunks identically in more places than it treats them
+  differently; or a measurement showing the three-source reference count
+  is a latency problem in sf-database, which would argue for one table
+  and one query.
+- **The 512-character name.** A concrete consumer needing a longer entry
+  name — an S3 gateway built on `blob_entries` rather than its own
+  table, a blob-backed filesystem with deep paths, or a real archive
+  with a GNU long name over 512 characters. The migration then is shape
+  3, and it is a key restructure.
+- **`utf8mb4_nopad_bin` on `name`.** A client that normalises names
+  before sending them and so wants case-insensitive matching, which
+  would make byte-exactness a source of duplicate entries rather than a
+  guard against collisions.
+- **The default collation on `namespace`.** Finding a path that stores a
+  namespace name in a spelling other than the one `namespaces.name`
+  holds, which would mean the inheritance is matching the wrong row
+  rather than the right one.
+- **`(blob_uuid, offset)` for chunks.** A chunking design in which a
+  chunk's extent in the composite is not known when the row is written,
+  which would force a position and a later offset fixup.
+
+#### The probe
+
+Declared in
+`/srv/nobackups/claude-tmp/claude-1000/-srv-kasm-profiles-mikal-vscode-src-shakenfist-shakenfist/a2fe7863-57e2-4344-aa92-225126462b85/scratchpad/step-0a/probe.py`,
+outside the checkout, and run as
+`.tox/py3/bin/python -I <that path>` from this worktree. Nothing of it
+was ever in the tree.
+`tox -epy3 -- shakenfist.tests.schema.test_sqlalchemy` also passes
+unchanged (`py3: OK (16.55=...)`), which is where the existing limit
+behaviour is already pinned, including
+`test_a_primary_key_is_an_index_too`
+(`tests/schema/test_sqlalchemy.py:488-494`). Verbatim, abridged to the
+load-bearing lines:
+
+```
+1. Builder-made blob_entries, PK (container_blob_uuid, namespace, name)
+name=VARCHAR(1024) namespace declared 63: REFUSED
+    index PRIMARY on table blob_entries_probe_1024 (container_blob_uuid,
+    namespace, name) would need a 5244 byte key at utf8mb4, over InnoDB's
+    3072 byte index key limit; lower the max_length of its str fields (768
+    characters is the most a lone VARCHAR may index) or index a shorter column
+name=VARCHAR(512) namespace declared 63: REFUSED
+    ... would need a 3196 byte key ...
+name=VARCHAR(482) namespace declared 63: REFUSED
+    ... would need a 3076 byte key ...
+name=VARCHAR(481) namespace declared 63: ACCEPTED
+
+2. Hand-built blob_entries, the shape actually proposed
+--- name=VARCHAR(512) COLLATE utf8mb4_nopad_bin, namespace=VARCHAR(63) ---
+    container_blob_uuid    CHAR(32)                            128 bytes
+    namespace              VARCHAR(63)                         252 bytes
+    name                   VARCHAR(512) COLLATE utf8mb4_nopad_bin 2048 bytes
+    TOTAL                                                      2428 bytes (limit 3072)
+    _check_table_limits: ACCEPTED
+--- name=VARCHAR(673) ... ---
+    TOTAL                                                      3072 bytes (limit 3072)
+    _check_table_limits: ACCEPTED
+--- name=VARCHAR(674) ... ---
+    TOTAL                                                      3076 bytes (limit 3072)
+    _check_table_limits: REFUSED
+
+3. D4 shape 2: can a VARBINARY name be keyed at all?
+    sa.LargeBinary(1024) compiles to: BLOB(1024)
+    _column_bytes(sa.LargeBinary(1024)) = (None, 12)
+    mysql.VARBINARY(1024) compiles to: VARBINARY(1024)
+    isinstance(mysql.VARBINARY(1024), sa.LargeBinary) = False
+    isinstance(mysql.VARBINARY(1024), sa.String) = False
+    _column_bytes(mysql.VARBINARY(1024)): REFUSED
+        cannot cost a VARBINARY(length=1024) column against the row and
+        index key limits; add its storage size to _column_bytes()
+    hand-built columns with a sa.LargeBinary(1024) name in the key:
+    _check_table_limits: REFUSED
+        index PRIMARY on table blob_entries_binary includes name, a TEXT or
+        BLOB column, which InnoDB cannot index without a prefix length
+
+4. D4 shape 3: a fixed-width digest key
+    builder-made digest-keyed blob_entries: ACCEPTED
+    container_blob_uuid    CHAR(32)       128 bytes
+    namespace              VARCHAR(255)   1020 bytes
+    name_digest            VARCHAR(255)   1020 bytes
+    TOTAL                                 2168 bytes (limit 3072)
+
+5. blob_chunks, the positional table, builder-made
+    blob_chunks PK (blob_uuid, offset): ACCEPTED
+    blob_uuid              CHAR(32)       128 bytes
+    offset                 BIGINT         8 bytes
+    TOTAL                                 136 bytes (limit 3072)
+```
+
+The DDL the hand-built table would emit, from the same run:
+
+```sql
+CREATE TABLE blob_entries (
+    container_blob_uuid CHAR(32) NOT NULL,
+    namespace VARCHAR(63) NOT NULL,
+    name VARCHAR(512) COLLATE utf8mb4_nopad_bin NOT NULL,
+    member_blob_uuid CHAR(32) NOT NULL,
+    `offset` BIGINT NOT NULL,
+    length BIGINT NOT NULL,
+    created_at DOUBLE NOT NULL,
+    PRIMARY KEY (container_blob_uuid, namespace, name)
+)
+```
+
+#### Constraints this answer puts on later steps
+
+Noted here as constraints, not answered:
+
+- **`0c` (`OQ6`).** The column fixes the name at 512 utf8mb4
+  *characters*, byte-exact and case-sensitive in comparison but
+  character-counted in its bound. `0c` decides whether the documented
+  API limit is the same number or lower, and whether it is stated in
+  characters or bytes — it cannot be stated in bytes above 512 without
+  changing this column. `/` has no meaning to the key, so giving it one
+  is purely an API and listing decision.
+- **`0d` (`OQ4`).** Mandatory exact-range reuse needs a secondary index
+  on `(container_blob_uuid, offset, length)` — 144 bytes, no problem —
+  and that index is deliberately *not* namespace-scoped, because the
+  master plan's narrow reuse rule is "whatever the name or namespace".
+- **`0e` (`OQ7`).** Two tables means `Blob.ref_count` sums three
+  sources. The requirement this answer hands `0e` is that the sum is
+  computed in exactly one place, `_direct_count_references_to`
+  (`mariadb.py:9768`), inside sf-database — not in any reaper.
+- **`0b` (`OQ10`).** An entry write must check the container still
+  exists in the same transaction (the master plan's `OQ10`). With a
+  separate table there is no foreign key doing that for free, so it is a
+  guarded insert, which is the snapshot-isolation convention this
+  repository already requires of placement transactions.
+- **Numbering.** This step produced `D10`, `D11` and `D12`. The next
+  step's decisions start at `D13`.
