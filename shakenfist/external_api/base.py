@@ -419,7 +419,9 @@ def held_only_walk(
     return True
 
 
-def capacity_error(message: str, stage: str) -> flask.Response:
+def capacity_error(
+        message: str, stage: str,
+        extra: Optional[dict[str, Any]] = None) -> flask.Response:
     """A 507 which says whether it is worth trying again, and when.
 
     ``sf_api.error()`` (``shakenfist_utilities.api.error``) is a
@@ -462,6 +464,16 @@ def capacity_error(message: str, stage: str) -> flask.Response:
     field on a ``507``, and ``stage``/``transient`` are not keyed by
     request field; like ``status``, they describe the refusal itself,
     not which request parameter caused it.
+
+    ``extra`` carries fields only the refusing endpoint can know about,
+    for the one case where a refusal is about more than where the walk
+    stopped: a create which named a capacity hold says so and says the
+    hold still stands, which no stage can express. They are merged
+    under the four fields this function owns rather than over them, so a
+    caller cannot shadow the body's shape or contradict the
+    classification with a key of its own -- the stage stays the sole
+    discriminator even for a caller handing in a ``transient`` of its
+    own by mistake.
     """
     transient = constants.capacity_refusal_is_transient(stage)
 
@@ -469,12 +481,14 @@ def capacity_error(message: str, stage: str) -> flask.Response:
         resp = retryable_error(507, message)
     else:
         resp = sf_api.error(507, message, suppress_traceback=True)
-    resp.set_data(json.dumps({
+    body: dict[str, Any] = dict(extra or {})
+    body.update({
         'error': message,
         'status': 507,
         'stage': stage,
         'transient': transient,
-    }))
+    })
+    resp.set_data(json.dumps(body))
     return resp
 
 

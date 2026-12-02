@@ -822,10 +822,14 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
     NODE_B = 'bbbbbbbb-2222-4222-8222-222222222222'
     NODE_C = 'cccccccc-3333-4333-8333-333333333333'
 
-    def _candidates(self, *nodes):
+    def _candidates(self, *nodes, dropped_at=None):
+        # dropped_at defaults to empty, which is the walk saying nothing
+        # about the nodes it did not offer -- a real answer rather than a
+        # placeholder, since the affinity tier narrowing records no stage
+        # against the nodes it sets aside.
         fake = mock.MagicMock()
         fake.find_candidates.return_value = scheduler.PlacementCandidates(
-            candidates=list(nodes), dropped_at={})
+            candidates=list(nodes), dropped_at=dict(dropped_at or {}))
         return mock.patch(
             'shakenfist.external_api.instance.SCHEDULER', fake)
 
@@ -2111,21 +2115,66 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         self.assertFalse(new.called)
         self.assertEqual('', self._hold(hold)['instance_uuid'])
 
-    def test_a_hold_on_a_node_the_filters_dropped_is_not_a_507(self):
-        # The one refusal which cannot be answered before the instance
-        # exists, because candidacy is evaluated against the instance's
-        # own attributes. It is still not a capacity refusal: the other
-        # candidate has ample room and would have taken this create, and
-        # answering 507 would tell a client to wait for capacity that is
-        # already free.
+    def _dropped(self, dropped_at, name='dropped-by-the-filters'):
+        """Refuse a held create whose node left the walk at ``dropped_at``.
+
+        The cluster is the same in every case -- both nodes have ample
+        room, the booking is on NODE_A and only NODE_B survived the walk
+        -- so the only thing which varies between these tests is the
+        stage the walk recorded against NODE_A. Which is the point: the
+        request, the booking and the cluster say nothing about whether
+        this refusal is worth retrying, and the stage says all of it.
+        """
         self._roomy(self.NODE_A)
         self._roomy(self.NODE_B)
         hold = self._book(self.NODE_A)
 
         with mock.patch('shakenfist.instance.Instance.'
                         'enqueue_delete_due_error') as delete:
-            with self._candidates(self.NODE_B):
-                resp = self._post('dropped-by-the-filters', hold=hold)
+            with self._candidates(
+                    self.NODE_B,
+                    dropped_at=({self.NODE_A: dropped_at} if dropped_at
+                                else {})):
+                resp = self._post(name, hold=hold)
+
+        return resp, delete, hold
+
+    def test_a_hold_dropped_at_a_transient_stage_is_a_507(self):
+        # The booked node was dropped on idle memory, which is a
+        # momentary shortage: the room comes back when something on that
+        # node stops using it, within seconds. So this is the ordinary
+        # capacity refusal that node would have given any create, and it
+        # is published as one -- with the stage, so the transience and
+        # the Retry-After are read off the same classification every
+        # other capacity refusal in the API is read off, rather than
+        # being decided again here.
+        resp, delete, hold = self._dropped('sufficient_idle_memory')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('sufficient_idle_memory', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        # Not the 409's token: a client switching on 'reason' must not
+        # see this case there any more, because it would give up on a
+        # refusal a wait clears.
+        self.assertNotIn('reason', body)
+        # The record left behind says what the client was told.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='sufficient_idle_memory')
+        # Nothing was placed on the candidate that did have room, and
+        # the booking is still there for the retry this response invites.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_hold_dropped_at_a_permanent_stage_is_a_409(self):
+        # cpu_max_per_instance is a fact about the request against the
+        # node, not a shortage: the same create would be refused in
+        # fifteen seconds and after every instance on the cluster had
+        # been deleted. There is nothing to wait for, so the refusal
+        # stays the durable conflict it was.
+        resp, delete, hold = self._dropped('cpu_max_per_instance')
 
         self.assertEqual(409, resp.status_code, resp.get_json())
         self.assertEqual(
@@ -2134,11 +2183,100 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         # The half-built instance is torn down, exactly as the other
         # refusals on this path tear theirs down (issue 4568).
         delete.assert_called_once_with('scheduling failed')
-        # Nothing was placed on the candidate that did have room, and
-        # the booking is still there for a create which can use it.
         self.assertEqual(
             0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
         self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_hold_dropped_with_no_stage_recorded_is_a_409(self):
+        # The case which must not be read as an oversight. A node the
+        # affinity tier narrowing set aside carries no entry at all,
+        # because being refused by the company it would have kept is not
+        # a filter stage and has no stage label -- so "absent" means "no
+        # stage can honestly be named", and the honest answer is the
+        # 409 rather than a 507 carrying a stage this handler invented.
+        resp, delete, hold = self._dropped(None)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'node_not_a_candidate', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertNotIn('stage', resp.get_json())
+        delete.assert_called_once_with('scheduling failed')
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_refused_named_hold_is_reported_as_retained(self):
+        # The second question a refused caller has: the create failed,
+        # but is the room I booked still mine? It is -- nothing on these
+        # paths releases or consumes a booking -- and both sides of the
+        # split say so, so a client does not have to know which refusal
+        # it got in order to find out.
+        for index, (stage, status) in enumerate(
+                [('sufficient_idle_memory', 507),
+                 ('cpu_max_per_instance', 409),
+                 (None, 409)]):
+            resp, _, hold = self._dropped(
+                stage, name='retained-%d' % index)
+            body = resp.get_json()
+            self.assertEqual(status, resp.status_code, body)
+            self.assertEqual(hold, body['hold'], 'stage %s' % stage)
+            self.assertIs(True, body['hold_retained'], 'stage %s' % stage)
+            # And it really is retained, not merely claimed to be.
+            self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_emptied_walk_retains_a_named_hold(self):
+        # The other site which can refuse a create that named a booking
+        # before any placement is attempted: the walk raised rather than
+        # returning a thinner list, so there is no candidate list to ask
+        # about the booked node at all. The refusal is about the cluster
+        # and the booking is untouched, which is the same answer.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = exceptions.LowResourceException(
+            'No nodes remaining at scheduling stage sufficient_idle_cpu',
+            stage='sufficient_idle_cpu')
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('nothing-survived', hold=hold)
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('sufficient_idle_cpu', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual(hold, body['hold'])
+        self.assertIs(True, body['hold_retained'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_create_which_named_no_hold_says_nothing_about_one(self):
+        # The implicit path, and the limit the fields are deliberately
+        # drawn at. A create which names no booking may still consume
+        # one -- the placement walk resolves whichever of the
+        # namespace's bookings fits best -- but that happens below this
+        # handler, which is never told a booking was involved. A caller
+        # which asked about no booking is told about none rather than
+        # being told about one the handler would have had to guess at.
+        self._roomy(self.NODE_A)
+        self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = exceptions.LowResourceException(
+            'No nodes remaining at scheduling stage sufficient_idle_cpu',
+            stage='sufficient_idle_cpu')
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('no-hold-named')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        # The transience contract both paths carry is still there; only
+        # the booking fields are absent.
+        self.assertEqual('sufficient_idle_cpu', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertNotIn('hold', body)
+        self.assertNotIn('hold_retained', body)
 
     def test_a_resolvable_hold_places_on_its_node_and_consumes_it(self):
         # The pin is what this asserts, so the cluster is arranged so

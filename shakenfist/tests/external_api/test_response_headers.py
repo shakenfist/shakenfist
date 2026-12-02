@@ -56,8 +56,8 @@ HEADER_SITES: dict[tuple[str, str | None, str, str],
                    set[tuple[str, str, int]]] = {
     # The one place the API layer sets Retry-After (issue 5030).
     ('base.py', None, 'retryable_error', 'Retry-After'): {
-        # The transient capacity refusal, through capacity_error();
-        # both of its call sites are in InstancesEndpoint.post.
+        # The transient capacity refusal, through capacity_error(); the
+        # instance create's call sites are all in InstancesEndpoint.post.
         ('InstancesEndpoint', 'post', 507),
         # handle_database_unavailable and handle_nodelock_unavailable,
         # which wrap every handler, and the create-path 503s in

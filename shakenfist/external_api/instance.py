@@ -39,6 +39,7 @@ from shakenfist.schema.operations.node_inst_netdesc_op \
     import create_and_enqueue as nino_create_and_enqueue
 from shakenfist.schema.operations.node_inst_netdesc_op \
     import model_tasks as nino_tasks
+from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist import images
 from shakenfist import instance
@@ -774,15 +775,18 @@ def _held_only_denial(denials):
 # now has to unpick it to get at the facts, which is the cost of
 # folding paid once already.
 #
-# Only four, and that is deliberate. There is no 'affinity' token
-# because the only question this handler can ask is whether the booked
-# node is in the candidate list it built, and a node is absent from
-# that list for affinity, for a live check, for queue depth or because
-# it left service -- a token saying 'affinity' when it was idle memory
-# would be a lie a caller would act on. There is no 'expired' token
-# because the holds of an expired claim are released by the
-# reconciler's sweep, so there is no row left to refuse and the honest
-# answer is that the booking is not found.
+# Only four, and that is deliberate. There is no 'affinity' token,
+# because a refusal which can name the stage the walk dropped the
+# booked node at does not need one -- it publishes that stage, and a
+# stage a wait clears is published as a capacity refusal rather than as
+# a token here at all. What is left for this token is the node gone for
+# a reason with no stage to name: the affinity tier narrowing is not a
+# filter stage and records nothing against the nodes it sets aside, so
+# a token saying 'affinity' would be a guess, and it would be wrong
+# every time the node left on queue depth or on its way out of service.
+# There is no 'expired' token because the holds of an expired claim are
+# released by the reconciler's sweep, so there is no row left to refuse
+# and the honest answer is that the booking is not found.
 HOLD_CONSUMED = 'consumed'
 HOLD_DISPLACED = 'displaced'
 HOLD_TOO_SMALL = 'too_small'
@@ -830,12 +834,54 @@ def _hold_reference_refusal(hold, shape):
     return None
 
 
-def _hold_refusal(reason):
+def _retained_hold_fields(hold):
+    """What a refusal says about the booking the request named.
+
+    A caller whose create was refused has a second question after why:
+    whether the room it had booked is still booked. It always is --
+    nothing on the refusal paths releases or consumes a booking, and the
+    tests assert the row is untouched -- so saying so costs a field and
+    saves a round trip to find out.
+
+    Only a caller which named a booking is told, and the empty mapping
+    for one which did not is the whole of that decision. A create may
+    also consume a booking it never named: the placement walk resolves
+    whichever of the namespace's bookings fits best, inside
+    Instance.place_on_candidates(), and this handler is never told that
+    one was involved. Plumbing the identity back up to make the two
+    paths look alike would put a second consumer on the walk's return
+    value to serve a field a caller who asked about no booking has no
+    use for -- what both paths need in order to decide whether to come
+    back is the stage and the transience, and both carry those.
+    """
+    if not hold:
+        return {}
+    return {'hold': hold, 'hold_retained': True}
+
+
+def _hold_refusal(reason, hold=None):
     """A 409 naming why a booking a create asked for cannot be used.
 
-    A 409 because the request conflicts with durable state: no wait
-    makes that booking usable, so this is neither a 507 nor transient
-    and it carries no Retry-After.
+    A 409 because the request conflicts with durable state: for every
+    refusal answered here no wait makes that booking usable, so none of
+    them is a 507, none is transient and none carries a Retry-After.
+
+    That is now true of a subset of the ways a named booking can fail
+    rather than of all of them. The booking which was taken, the one
+    booked on no node, the one too small for the request and a node no
+    wait will make a candidate are durable conflicts and answered here.
+    A booking whose node the placement walk dropped at a stage a wait
+    does clear is not: that is a momentary shortage on one node, and the
+    create path publishes it as the capacity refusal it is so that a
+    client which retries only transient refusals retries it.
+
+    ``hold`` names the booking the request asked for, where the refusal
+    is one the caller can tie back to it, and a refusal which names it
+    also says it was retained -- see _retained_hold_fields(). It is left
+    off the refusals answered before the instance exists: a booking
+    another create has already consumed is precisely one which did not
+    survive for this caller, so reporting it as retained there would be
+    the one case where the field is untrue.
 
     The body is a superset of sf_api.error()'s own shape -- 'error' and
     'status', plus the token in 'reason' -- assembled by replacing the
@@ -846,11 +892,13 @@ def _hold_refusal(reason):
     """
     message = HOLD_REFUSAL_MESSAGE[reason]
     resp = sf_api.error(409, message, suppress_traceback=True)
-    resp.set_data(json.dumps({
+    body = _retained_hold_fields(hold)
+    body.update({
         'error': message,
         'status': 409,
         'reason': reason,
-    }))
+    })
+    resp.set_data(json.dumps(body))
     return resp
 
 
@@ -992,8 +1040,17 @@ class InstancesEndpoint(api_base.Resource):
                 'body carries a `reason` key naming which: `consumed`, '
                 '`displaced` (the hold is booked on no node), '
                 '`too_small`, or `node_not_a_candidate`. No wait makes a '
-                'refused hold usable, so none of these is transient and '
-                'none carries a `Retry-After`.', None),
+                'hold refused for one of these reasons usable, so none '
+                'of them is transient and none carries a `Retry-After`. '
+                '`node_not_a_candidate` means the node the hold is '
+                'booked on was dropped from this instance\'s candidates '
+                'for a reason no wait clears, or for one the scheduler '
+                'records no stage against -- the affinity tier narrowing '
+                'is the latter. A node dropped by a momentary shortage '
+                'is a `507` instead, naming the stage. A '
+                '`node_not_a_candidate` body also carries `hold` and '
+                '`hold_retained`, because the hold still stands and is '
+                'available to another create.', None),
             (503, 'The database could not be reached while recording the '
                 'placement or a network interface. The half-built '
                 'instance is torn down and the error body names its '
@@ -1010,7 +1067,13 @@ class InstancesEndpoint(api_base.Resource):
                 '`Retry-After`. `capacity_held` is also not transient: every '
                 'candidate node had the room, but it is booked by a capacity '
                 'claim and no teardown elsewhere returns it. `capacity_claim` '
-                'is published as the `403` above, not as a `507`.',
+                'is published as the `403` above, not as a `507`. A request '
+                'which named a `hold` and was refused here also carries '
+                '`hold` and `hold_retained`: nothing on this path releases '
+                'or consumes a hold, so the room stays booked for a retry. '
+                'That includes the case where the node the hold is booked on '
+                'was dropped from the candidates by a momentary shortage, '
+                'which publishes that filter stage and is transient.',
                 instance_post_507_example,
                 {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})
          ]))
@@ -1613,8 +1676,15 @@ class InstancesEndpoint(api_base.Resource):
             # worth retrying is capacity_error()'s decision, not this
             # handler's -- not every filter stage is a momentary
             # shortage, and 'unknown' is deliberately not one.
+            #
+            # A walk which emptied took the booked node with it, so a
+            # caller which named a booking is told it still has it: the
+            # refusal is about the cluster, not about the booking, and
+            # the room this caller reserved is waiting for the retry the
+            # stage may be recommending.
             return api_base.capacity_error(
-                str(e), getattr(e, 'stage', '') or 'unknown')
+                str(e), getattr(e, 'stage', '') or 'unknown',
+                extra=_retained_hold_fields(hold))
 
         except exceptions.CandidateNodeNotFoundException as e:
             inst.add_event(EVENT_TYPE_AUDIT, 'schedule failed, node not found',
@@ -1626,23 +1696,52 @@ class InstancesEndpoint(api_base.Resource):
         # needs the candidate list. A booking promises a shape on a
         # node, so a booking whose node this instance cannot be placed
         # on cannot be honoured -- and the walk below must not quietly
-        # place the instance somewhere else instead. Answered 409 with
-        # the instance torn down, exactly as the refusals above it on
-        # this path are.
+        # place the instance somewhere else instead. The instance is
+        # torn down either way, exactly as the refusals above it on this
+        # path are.
         #
-        # The token says the node is not a candidate and nothing more
-        # specific, because nothing more specific is known here: the
-        # filters drop a node for affinity, for a live check, for queue
-        # depth or because it has left service, and the list is what
-        # survived all of them.
+        # Two refusals, not one, and which it is turns on *why* the node
+        # is gone. The walk records the stage each node it dropped left
+        # at, so there is no longer any guessing to do here:
+        #
+        # * dropped at a stage a wait clears -- idle CPU, idle memory,
+        #   free or idle disk, queue depth -- and this is the same
+        #   momentary shortage any other create would be refused with on
+        #   that node. It is published as the capacity refusal it is, so
+        #   the stage, the transience and the Retry-After all come from
+        #   the one classification every other capacity refusal reads,
+        #   and a client which retries transient refusals retries this.
+        # * dropped at a stage no wait clears, or absent from the map
+        #   altogether, and the 409 stands. The absence is an answer
+        #   rather than a gap: the affinity tier narrowing is not a
+        #   filter stage and records nothing against the nodes it sets
+        #   aside, so for those there is no stage which could honestly
+        #   be named -- and the whole reason this token is as wide as it
+        #   is was to avoid naming one that could be wrong.
+        #
+        # Transience is read through the one classifier rather than
+        # decided here, so a stage moving between the two sets moves
+        # this refusal with it.
         if hold and hold_node not in candidates:
+            dropped_at = placement_candidates.dropped_at.get(hold_node, '')
             inst.add_event(
                 EVENT_TYPE_AUDIT,
                 'schedule failed, held node is not a candidate',
                 extra={'hold': hold, 'node': hold_node,
-                       'candidates': candidates})
+                       'candidates': candidates, 'dropped_at': dropped_at})
+            if constants.capacity_refusal_is_transient(dropped_at):
+                # The record left behind carries the stage the client is
+                # told, so the refusal the instance remembers and the
+                # refusal the caller read are the same fact (issue 4568).
+                inst.enqueue_delete_due_error(
+                    'scheduling failed', stage=dropped_at)
+                return api_base.capacity_error(
+                    '%s, dropped at %s' % (
+                        HOLD_REFUSAL_MESSAGE[HOLD_NODE_NOT_A_CANDIDATE],
+                        dropped_at),
+                    dropped_at, extra=_retained_hold_fields(hold))
             inst.enqueue_delete_due_error('scheduling failed')
-            return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE)
+            return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE, hold=hold)
 
         # Record placement, by claiming the capacity to do so. The
         # scheduler's filters run against a metrics snapshot up to a
