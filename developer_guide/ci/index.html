@@ -15291,6 +15291,34 @@ which imports nothing from the rest of the suite, for the reason
 <code>sizing.py</code> does: <code>shakenfist/tests/test_ci_node_accounting.py</code> loads it
 by path and exercises it on every pull request, where the test which
 calls it runs only in the merge queue.</p>
+<h3 id="what-a-ping-is-allowed-to-prove">What a ping is allowed to prove<a class="headerlink" href="#what-a-ping-is-allowed-to-prove" title="Permanent link">&para;</a></h3>
+<p>The networking tests ping for two different reasons, and they are held
+to different standards.</p>
+<p>Inside a virtual network both ends are ours: the packets cross the
+hypervisors' bridges and the VXLAN mesh and nothing else. Every reply is
+expected there, a single drop is a defect, and those tests assert
+<code>' 0% packet'</code> on ping's own output.</p>
+<p>One ping leaves the cluster, to <code>8.8.8.8</code>, to prove the NAT path works.
+Its packets cross the nested CI cluster, the under-cloud and the real
+internet, and a merge group runs several nested clusters on the one
+under-cloud. A mid-stream drop out there is weather, so a zero-loss
+assertion over it fails jobs on clusters which are fine -- which is
+issue 4148: one reply of three lost, with the replies either side of it
+answered, reported as a broken NAT path.</p>
+<p>What "NAT works" means is that a reply came back, so that is what that
+ping asserts. The counts come from <code>shakenfist_ci/ping.py</code>, which reads
+ping's statistics line, and the delivery figure is recorded as a detail
+whether the test passes or fails, so a path which is degrading rather
+than broken is visible on a green run. It is deliberately not asserted
+from ping's exit status, which encodes the same fact -- zero replies is
+its only non-error failure -- but says nothing when it fails and cannot
+report partial loss on a pass. No statistics line at all is reported
+separately from total loss, because that is ping never running.</p>
+<p><code>ping.py</code> imports nothing from the rest of the suite and nothing from
+<code>shakenfist_client</code>, for the reason <code>accounting.py</code> and <code>sizing.py</code> do:
+<code>shakenfist/tests/test_ci_ping_delivery.py</code> loads it by path and
+exercises it on every pull request, where the test which calls it runs
+only in the merge queue.</p>
 <h3 id="teardown-is-asserted-on-the-node-not-only-through-the-api">Teardown is asserted on the node, not only through the API<a class="headerlink" href="#teardown-is-asserted-on-the-node-not-only-through-the-api" title="Permanent link">&para;</a></h3>
 <p>An object's delete is reported done by the API as soon as the
 cluster-wide bookkeeping is finished, which says nothing about the files

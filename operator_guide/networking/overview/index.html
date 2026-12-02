@@ -15917,11 +15917,12 @@ is emitted by the enqueuing process, not by the dispatcher:</p>
   surviving op, <em>and on the op's coalescing target</em>, when one or
   more <em>other</em> pending ops on the same target with the same single
   coalescible task were folded into this one's execution. It lands
-  on the target as well because an operation is hard deleted thirty
-  seconds after it reaches a final state and takes its events with
-  it (issue #3864), so an event recorded only against the survivor
-  is unreadable within a minute of the fold; the network outlives
-  it. For a <code>net_op</code> the target is the network, so this event is
+  on the target as well because an operation is hard deleted
+  <code>CLUSTER_OPERATION_RETENTION</code> seconds after it reaches a final
+  state and takes its events with it (issue #3864), so an event
+  recorded only against the survivor stops being readable while the
+  network it describes is still there; the network outlives it. For
+  a <code>net_op</code> the target is the network, so this event is
   queryable through <code>GET /networks/&lt;uuid&gt;/events</code>. Carries three
   fields in <code>extra</code>:<ul>
 <li><code>sibling_count</code> — how many siblings were folded.</li>
