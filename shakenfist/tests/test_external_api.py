@@ -19,6 +19,7 @@ from shakenfist.external_api import app as external_api
 from shakenfist.external_api import instance as api_instance
 from shakenfist import instance
 from shakenfist import mariadb
+from shakenfist import scheduler
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
@@ -35,7 +36,9 @@ class FakeResponse:
 
 class FakeScheduler:
     def find_candidates(self, *args, **kwargs):
-        return ['a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d']
+        return scheduler.PlacementCandidates(
+            candidates=['a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'],
+            dropped_at={})
 
 
 class BaseFakeObject:
@@ -817,7 +820,8 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
 
     def _candidates(self, *nodes):
         fake = mock.MagicMock()
-        fake.find_candidates.return_value = list(nodes)
+        fake.find_candidates.return_value = scheduler.PlacementCandidates(
+            candidates=list(nodes), dropped_at={})
         return mock.patch(
             'shakenfist.external_api.instance.SCHEDULER', fake)
 

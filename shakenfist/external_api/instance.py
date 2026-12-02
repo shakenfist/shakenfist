@@ -1642,10 +1642,11 @@ class InstancesEndpoint(api_base.Resource):
         try:
             # Have we been placed?
             if not placed_on:
-                candidates = SCHEDULER.find_candidates(inst)
+                placement_candidates = SCHEDULER.find_candidates(inst)
             else:
-                candidates = SCHEDULER.find_candidates(
+                placement_candidates = SCHEDULER.find_candidates(
                     inst, candidates=[placed_on])
+            candidates = placement_candidates.candidates
 
         # This clause must stay *above* the LowResourceException one:
         # AffinityConstraintUnsatisfiable is a subclass of it, and

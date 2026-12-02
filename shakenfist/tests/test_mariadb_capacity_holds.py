@@ -42,6 +42,7 @@ from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist import namespace_claim
 from shakenfist.protos import database_pb2
+from shakenfist import scheduler as scheduler_module
 from shakenfist.tests import base
 from shakenfist.tests import test_mariadb_capacity_admission as placement
 
@@ -1472,7 +1473,13 @@ class ClaimBookHoldsTestCase(base.ShakenFistTestCase):
 
     def _scheduler(self, assignment):
         scheduler = mock.MagicMock()
-        scheduler.find_candidates_for_shapes.return_value = assignment
+        # The walk hands each shape its own candidate list and the stage
+        # every node it dropped left at, so a fake of it has to answer
+        # in the same type the booking path reads.
+        scheduler.find_candidates_for_shapes.return_value = {
+            index: scheduler_module.PlacementCandidates(
+                candidates=candidates, dropped_at={})
+            for index, candidates in assignment.items()}
         return scheduler
 
     def test_each_shape_is_booked_on_the_head_of_its_own_list(self):

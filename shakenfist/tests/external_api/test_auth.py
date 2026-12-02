@@ -11,6 +11,7 @@ from pydantic import SecretStr
 
 from shakenfist import exceptions
 from shakenfist import federation
+from shakenfist import scheduler
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.config import config
 from shakenfist.config import SFConfig
@@ -30,7 +31,10 @@ def _clean_traceback(resp):
 
 class FakeScheduler:
     def find_candidates(self, *args, **kwargs):
-        return config.NODE_NAME
+        # No test in this file reads the result, but a fake which
+        # returns the wrong type is a trap for the one which does.
+        return scheduler.PlacementCandidates(
+            candidates=[config.NODE_NAME], dropped_at={})
 
 
 class AuthTestCase(base.ShakenFistTestCase):

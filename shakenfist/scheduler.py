@@ -1,4 +1,5 @@
 # Make scheduling decisions
+import dataclasses
 import math
 import random
 import time
@@ -171,6 +172,48 @@ class PlacementShape(NamedTuple):
             instance_uuid=inst.uuid,
             placed_on=inst.placement.get('node'),
             disk_spec=inst.disk_spec)
+
+
+@dataclasses.dataclass
+class PlacementCandidates:
+    """What one shape's placement walk decided, and where each node left it.
+
+    candidates is the surviving nodes in preference order, best first,
+    and is exactly what the walk used to return on its own. dropped_at
+    maps each node which left the set to the name of the filter stage
+    which dropped it, which is the same label the stage publishes on its
+    audit event and on the exception it raises when it empties the set.
+
+    First drop wins. A node dropped at sufficient_idle_memory is removed
+    from the set and never evaluated again, so it can only honestly be
+    reported against the stage which dropped it.
+
+    Not every node missing from candidates appears in dropped_at, and a
+    caller must not read an absent entry as "this node was never
+    considered". The affinity tier narrowing keeps only the nodes in the
+    winning affinity tier and is not a filter stage -- it has no stage
+    label to record, and a node it set aside was refused by the company
+    it would have kept rather than by any resource. A caller which needs
+    to know why a node is gone therefore has to treat "no stage" as its
+    own answer.
+
+    What does hold is the converse: no node in candidates is in
+    dropped_at. The load shedding stages run before the affinity tier
+    narrowing, and that narrowing falls back to the whole winning tier
+    when load shedding emptied it, which readmits nodes a stage had
+    dropped. Those entries are discarded on the way out, so an entry in
+    this map always describes a node the caller was not offered.
+
+    A dataclass, and deliberately neither a tuple nor a NamedTuple:
+    either of those would let a call site which has not been updated
+    iterate the two fields, or unpack the candidate list out of the
+    first position, and carry on silently placing instances against
+    something which is not the list it thinks it has. This way such a
+    call site raises immediately.
+    """
+
+    candidates: list[str]
+    dropped_at: dict[str, str]
 
 
 class PlacementSnapshot:
@@ -1404,7 +1447,7 @@ class Scheduler:
     def _log_and_raise_on_error(
             self, related_objects, stage, candidates, dropped=None,
             exception_class=exceptions.LowResourceException,
-            detail=None):
+            detail=None, dropped_at=None):
         """Publish a filter stage's outcome, and raise if it emptied the set.
 
         exception_class is defaulted so that every pre-existing caller
@@ -1417,10 +1460,27 @@ class Scheduler:
         detail is appended to the raised message. The message is built
         here rather than by the caller, so a stage which wants to name
         the constraint it refused on has to hand that text in.
+
+        dropped_at is the walk's accumulator of node to stage, recorded
+        here because this is the one place which is handed both a
+        stage's name and the nodes it dropped. It used to reach the
+        event log alone, which left a caller holding a shortened
+        candidate list with no way to say why any particular node was
+        missing from it, and guessing is how a refusal comes to name a
+        reason that is not the reason.
         """
         extra = {'candidates': candidates}
         if dropped:
             extra['dropped'] = dropped
+
+        if dropped and dropped_at is not None:
+            for node in dropped:
+                # setdefault, so the first stage to drop a node is the
+                # one recorded. The stages cannot in fact collide today
+                # -- a dropped node is removed from the set and never
+                # offered to a later stage -- but the rule is written
+                # here rather than relied upon there.
+                dropped_at.setdefault(node, stage)
 
         if not candidates:
             add_event_multi(
@@ -1446,6 +1506,9 @@ class Scheduler:
         the instance into a shape, holds the attribute memo open for the
         whole decision, and addresses the decision's audit events to the
         instance and to any node the caller forced.
+
+        Returns that one shape's PlacementCandidates, which carries the
+        ordered candidate list and the stage each dropped node left at.
         """
         related_objects = [inst]
         if candidates:
@@ -1522,10 +1585,19 @@ class Scheduler:
         publishes none -- which is how a speculative evaluation stays
         out of the event log.
 
-        Returns a mapping of each shape's index in ``shapes`` to its
-        ordered candidate list, best first, in the order the shapes were
-        given. The head of each list is the node that shape was charged
-        to.
+        Returns a mapping of each shape's index in ``shapes`` to that
+        shape's PlacementCandidates, in the order the shapes were given.
+        The head of each shape's candidate list is the node that shape
+        was charged to.
+
+        The map of dropped nodes is per shape and rides inside each
+        shape's own result rather than being returned beside the
+        mapping, because the two are only meaningful together: the
+        stages are walked once per shape, and a node which fits the
+        third shape of a set can have been dropped by the first. A
+        single map for the whole call would have to be either a union,
+        which would be wrong for every shape, or a second mapping by
+        index, which a caller could pair with the wrong shape's list.
 
         Only the heads are an assignment. A caller which walks past one
         of them -- as place_on_candidates() does when admission refuses
@@ -1599,7 +1671,7 @@ class Scheduler:
             # expect. Charged even for the last shape in a set, so that
             # the snapshot a decision ends with describes the whole of
             # what it handed out.
-            snapshot.charge(shape, assignment[index][0])
+            snapshot.charge(shape, assignment[index].candidates[0])
 
         return {index: assignment[index] for index in range(len(shapes))}
 
@@ -1611,7 +1683,14 @@ class Scheduler:
         Every figure comes from the snapshot rather than from this
         scheduler's own metrics, which is what makes a shape see the
         shapes charged before it in the same set.
+
+        Returns this shape's PlacementCandidates.
         """
+        # Where each node left the set, accumulated across the stages
+        # below by _log_and_raise_on_error() and handed back with the
+        # survivors. PlacementCandidates says what is and is not in it.
+        dropped_at = {}
+
         # Record the inputs to the scheduling decision so failures can be
         # diagnosed from the event log alone. The disk spec itself is
         # published alongside the shape's summed figure, because an
@@ -1700,7 +1779,8 @@ class Scheduler:
                 dropped[c] = {'reason': 'not a hypervisor'}
                 candidates.remove(c)
         self._log_and_raise_on_error(
-            related_objects, 'is_hypervisor', candidates, dropped=dropped)
+            related_objects, 'is_hypervisor', candidates, dropped=dropped,
+            dropped_at=dropped_at)
 
         # Can we host that many vCPUs?
         dropped = {}
@@ -1716,7 +1796,7 @@ class Scheduler:
                 candidates.remove(c)
         self._log_and_raise_on_error(
             related_objects, 'cpu_max_per_instance', candidates,
-            dropped=dropped)
+            dropped=dropped, dropped_at=dropped_at)
 
         # Do we have enough idle CPU? This reads the capacity
         # counters as well as the metrics, because a node whose
@@ -1754,7 +1834,7 @@ class Scheduler:
                 candidates.remove(c)
         self._log_and_raise_on_error(
             related_objects, 'sufficient_idle_cpu', candidates,
-            dropped=dropped)
+            dropped=dropped, dropped_at=dropped_at)
 
         # Do we have enough idle RAM? Like the CPU stage this reads
         # the capacity counters as well as the metrics, because a
@@ -1769,7 +1849,7 @@ class Scheduler:
                 candidates.remove(c)
         self._log_and_raise_on_error(
             related_objects, 'sufficient_idle_memory', candidates,
-            dropped=dropped)
+            dropped=dropped, dropped_at=dropped_at)
 
         # Do we have enough free disk?
         dropped = {}
@@ -1781,7 +1861,7 @@ class Scheduler:
                 candidates.remove(c)
         self._log_and_raise_on_error(
             related_objects, 'sufficient_free_disk', candidates,
-            dropped=dropped)
+            dropped=dropped, dropped_at=dropped_at)
 
         # Each candidate's placements are read once and memoised, so
         # a node considered twice is only fetched once. The memo is
@@ -1817,7 +1897,8 @@ class Scheduler:
                 dropped=dropped,
                 exception_class=exceptions.AffinityConstraintUnsatisfiable,
                 detail=_hard_affinity_description(
-                    require_with, require_without))
+                    require_with, require_without),
+                dropped_at=dropped_at)
 
         # Filter by affinity, if any has been specified. This runs on the
         # set of nodes which can actually fit the instance, but before the
@@ -1940,7 +2021,8 @@ class Scheduler:
                 dropped[c] = reason
                 candidates.remove(c)
         self._log_and_raise_on_error(
-            related_objects, 'queue_state', candidates, dropped=dropped)
+            related_objects, 'queue_state', candidates, dropped=dropped,
+            dropped_at=dropped_at)
 
         # Are the disks really busy?
         dropped = {}
@@ -1952,7 +2034,7 @@ class Scheduler:
                 candidates.remove(c)
         self._log_and_raise_on_error(
             related_objects, 'sufficient_idle_disk', candidates,
-            dropped=dropped)
+            dropped=dropped, dropped_at=dropped_at)
 
         # The two filters above are load shedding, not admission: they say
         # a node is momentarily busy, not that it cannot host the
@@ -2102,7 +2184,14 @@ class Scheduler:
             EVENT_TYPE_AUDIT, related_objects,
             'schedule final candidates',
             extra={'candidates': candidates, 'weights': weights})
-        return candidates
+        return PlacementCandidates(
+            candidates=candidates,
+            # A node the affinity tier narrowing readmitted is being
+            # offered to the caller, whatever stage once dropped it, so
+            # it is not reported as dropped. Keeping the entry would
+            # make the map contradict the list it travels with.
+            dropped_at={node: stage for node, stage in dropped_at.items()
+                        if node not in candidates})
 
     def summarize_resources(self):
         """Summarize cluster resources from this scheduler's metrics snapshot.

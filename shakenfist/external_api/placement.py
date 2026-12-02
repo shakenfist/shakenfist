@@ -388,8 +388,8 @@ class PlacementEndpoint(api_base.Resource):
                     # which took a node further down would be left with
                     # an arithmetic in which every later shape was
                     # ranked against a placement that did not happen.
-                    'node': assignment[index][0],
-                    'candidates': assignment[index],
+                    'node': assignment[index].candidates[0],
+                    'candidates': assignment[index].candidates,
                 }
                 for index in range(len(requested))]
 
