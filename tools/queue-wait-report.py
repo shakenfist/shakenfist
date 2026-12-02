@@ -82,9 +82,50 @@ operations which never deferred.
 
 import argparse
 import collections
-import json
-import re
+import importlib.util
+import os
 import sys
+
+
+def _load_shared():
+    """Load tools/queue_tooling.py, which this tool shares with its sibling.
+
+    By path rather than by import. Both queue tools have a hyphen in the
+    name, so neither is importable and neither could import the other,
+    which is why six helpers were copied between them (#4644). The shared
+    module has an importable name, but these tools are themselves loaded by
+    path by shakenfist/tests/, where tools/ is not on sys.path -- so it is
+    located relative to this file instead.
+
+    Nothing is added to sys.path. tools/ holds a dozen scripts, and putting
+    it on the path would let any of them shadow a standard library module
+    for every other.
+    """
+    path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'queue_tooling.py')
+    spec = importlib.util.spec_from_file_location('queue_tooling', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_shared = _load_shared()
+
+# Re-exported under their original names so that every reference in this
+# file, and every test which reaches for one through the loaded module,
+# keeps working. queue_tooling.py is where they are defined and
+# documented.
+QUEUE_NAME_RE = _shared.QUEUE_NAME_RE
+UUID_RE = _shared.UUID_RE
+CLASS_NETWORKNODE = _shared.CLASS_NETWORKNODE
+CLASS_ANY_NODE = _shared.CLASS_ANY_NODE
+CLASS_PER_NODE_CLUSTER_OP = _shared.CLASS_PER_NODE_CLUSTER_OP
+CLASS_PER_NODE_NETWORK = _shared.CLASS_PER_NODE_NETWORK
+CLASS_UNKNOWN = _shared.CLASS_UNKNOWN
+classify_queue = _shared.classify_queue
+load_json_object = _shared.load_json_object
+percentile = _shared.percentile
+format_seconds = _shared.format_seconds
 
 
 # The wait floor. The dispatcher's idle poll backs off to this cap between
@@ -100,26 +141,8 @@ EVENT_MESSAGE = 'execution duration'
 
 # Queue names are '<target>-<family>-<priority>'. Both families are drained
 # per node, by different dispatchers: 'clusteroperation' by sf-queues (via
-# Daemon.dequeue_job) and 'network' by sf-net. The target is a node uuid,
-# the literal 'networknode' (the cluster-wide queue which only the elected
-# network node's sf-net drains), or the literal 'any' (an artifact fetch
-# which any node may take, see
-# shakenfist/schema/operations/artifact_fetch_op.py) -- and it is the uuids
-# which make raw queue names useless for aggregation. There is no
-# per-network queue family; see get_node_network_queues() in
-# shakenfist/operations/baseoperation.py, which keys the 'network' family by
-# node uuid.
-QUEUE_NAME_RE = re.compile(
-    r'^(?P<target>.+)-(?P<family>clusteroperation|network)-(?P<lane>[^-]+)$')
-
-UUID_RE = re.compile(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-
-CLASS_NETWORKNODE = 'networknode'
-CLASS_ANY_NODE = 'any-node'
-CLASS_PER_NODE_CLUSTER_OP = 'per-node (cluster op)'
-CLASS_PER_NODE_NETWORK = 'per-node (network)'
-CLASS_UNKNOWN = 'unknown'
+# Daemon.dequeue_job) and 'network' by sf-net. What the parts mean, and the
+# classification built on them, is in tools/queue_tooling.py.
 
 # What one deferral costs, by queue class. A dependency wait re-enqueues the
 # operation into the future, and the delay is the dispatcher's choice rather
@@ -173,41 +196,6 @@ class Sample:
         self.coalesce_folded = coalesce_folded
 
 
-def classify_queue(queue_name):
-    """Return (queue_class, lane) for a queue name.
-
-    The class is one of 'networknode' (the cluster-wide queue which only the
-    elected network node drains), 'any-node' (work any node may claim),
-    'per-node (cluster op)' (a node's own cluster operation queue),
-    'per-node (network)' (a node's own network queue), or 'unknown' for
-    anything which does not parse. The lane is the priority suffix.
-
-    Both per-node classes are keyed by *node* uuid -- the split between them
-    is which dispatcher drains the queue, not what the work is about. There
-    is no per-network queue.
-    """
-    if not queue_name:
-        return CLASS_UNKNOWN, CLASS_UNKNOWN
-
-    match = QUEUE_NAME_RE.match(queue_name)
-    if not match:
-        return CLASS_UNKNOWN, CLASS_UNKNOWN
-
-    target = match.group('target')
-    family = match.group('family')
-    lane = match.group('lane')
-
-    if family == 'network':
-        return CLASS_PER_NODE_NETWORK, lane
-    if target == 'networknode':
-        return CLASS_NETWORKNODE, lane
-    if target == 'any':
-        return CLASS_ANY_NODE, lane
-    if UUID_RE.match(target):
-        return CLASS_PER_NODE_CLUSTER_OP, lane
-    return CLASS_UNKNOWN, lane
-
-
 def operation_type_of(record):
     """Return the operation type for an event record, or None.
 
@@ -219,25 +207,6 @@ def operation_type_of(record):
     for key, value in record.items():
         if key.endswith('_op') and isinstance(value, str):
             return key
-    return None
-
-
-def load_json_object(line):
-    """Return the first decodable JSON object in a line, or None.
-
-    Retries at each subsequent '{' rather than giving up on the first,
-    because some log viewers print a label set ahead of the line itself --
-    Grafana's logcli emits '<ts> {job="shakenfist", host="..."} <line>', so
-    the first brace opens something which is not the record at all.
-    """
-    start = line.find('{')
-    while start >= 0:
-        try:
-            record = json.loads(line[start:])
-        except (ValueError, TypeError):
-            start = line.find('{', start + 1)
-            continue
-        return record if isinstance(record, dict) else None
     return None
 
 
@@ -312,28 +281,6 @@ def read_samples(stream):
         if sample is not None:
             samples.append(sample)
     return samples
-
-
-def percentile(values, fraction):
-    """Percentile over an unsorted list, without interpolating.
-
-    Returns None for an empty list, and otherwise the value at the nearest
-    index to ``fraction * (n - 1)``. Every value printed is therefore a
-    value which was actually observed -- which matters when reading a tail
-    made of a handful of samples, where an interpolated p99 is a number
-    nothing measured.
-    """
-    if not values:
-        return None
-    ordered = sorted(values)
-    rank = int(round(fraction * (len(ordered) - 1)))
-    return ordered[rank]
-
-
-def format_seconds(value):
-    if value is None:
-        return '-'
-    return f'{value:.2f}'
 
 
 def format_milliseconds(value):

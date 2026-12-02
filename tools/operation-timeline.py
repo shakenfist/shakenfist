@@ -155,12 +155,56 @@ import argparse
 import collections
 import csv
 import datetime
+import importlib.util
 import json
+import os
 import re
 import sys
+
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+def _load_shared():
+    """Load tools/queue_tooling.py, which this tool shares with its sibling.
+
+    By path rather than by import. Both queue tools have a hyphen in the
+    name, so neither is importable and neither could import the other,
+    which is why six helpers were copied between them (#4644). The shared
+    module has an importable name, but these tools are themselves loaded by
+    path by shakenfist/tests/, where tools/ is not on sys.path -- so it is
+    located relative to this file instead.
+
+    Nothing is added to sys.path. tools/ holds a dozen scripts, and putting
+    it on the path would let any of them shadow a standard library module
+    for every other.
+    """
+    path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'queue_tooling.py')
+    spec = importlib.util.spec_from_file_location('queue_tooling', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_shared = _load_shared()
+
+# Re-exported under their original names so that every reference in this
+# file, and every test which reaches for one through the loaded module,
+# keeps working. queue_tooling.py is where they are defined and
+# documented.
+QUEUE_NAME_RE = _shared.QUEUE_NAME_RE
+UUID_RE = _shared.UUID_RE
+CLASS_NETWORKNODE = _shared.CLASS_NETWORKNODE
+CLASS_ANY_NODE = _shared.CLASS_ANY_NODE
+CLASS_PER_NODE_CLUSTER_OP = _shared.CLASS_PER_NODE_CLUSTER_OP
+CLASS_PER_NODE_NETWORK = _shared.CLASS_PER_NODE_NETWORK
+CLASS_UNKNOWN = _shared.CLASS_UNKNOWN
+classify_queue = _shared.classify_queue
+load_json_object = _shared.load_json_object
+percentile = _shared.percentile
+format_seconds = _shared.format_seconds
 
 
 DEFAULT_LOKI_URL = 'http://loki.home.stillhq.com:3100'
@@ -211,22 +255,6 @@ RECORD_FIELDS = frozenset([
     'extra', 'program', 'fqdn', 'request_id', 'name', 'levelname', 'msg',
     'hostname', 'host', 'job', 'filename', 'lineno', 'process',
 ])
-
-UUID_RE = re.compile(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-
-# Kept in step with tools/queue-wait-report.py by hand, which is the source
-# of truth for what a queue name means. Both tools deliberately import
-# nothing -- not from shakenfist, and not from each other, since a script
-# with a hyphen in its name is not importable anyway.
-QUEUE_NAME_RE = re.compile(
-    r'^(?P<target>.+)-(?P<family>clusteroperation|network)-(?P<lane>[^-]+)$')
-
-CLASS_NETWORKNODE = 'networknode'
-CLASS_ANY_NODE = 'any-node'
-CLASS_PER_NODE_CLUSTER_OP = 'per-node (cluster op)'
-CLASS_PER_NODE_NETWORK = 'per-node (network)'
-CLASS_UNKNOWN = 'unknown'
 
 NEVER_DEFERRED = '(never deferred)'
 NO_WAITING_ON = '(no waiting_on recorded)'
@@ -412,23 +440,6 @@ class LokiClient:
         return entries, report
 
 
-def load_json_object(line):
-    """Return the first decodable JSON object in a line, or None.
-
-    Retries at each subsequent '{' rather than giving up on the first,
-    because some log viewers print a label set ahead of the line itself.
-    """
-    start = line.find('{')
-    while start >= 0:
-        try:
-            record = json.loads(line[start:])
-        except (ValueError, TypeError):
-            start = line.find('{', start + 1)
-            continue
-        return record if isinstance(record, dict) else None
-    return None
-
-
 def object_label_of(record):
     """Return (object_type, object_uuid) for an event record, or None.
 
@@ -463,34 +474,6 @@ def record_timestamp(record):
         return parse_timestamp(raw)
     except ValueError:
         return None
-
-
-def classify_queue(queue_name):
-    """Return (queue_class, lane) for a queue name.
-
-    Queue names embed node uuids, so raw queue names are useless for
-    aggregation -- every busy node would be its own row.
-    """
-    if not queue_name:
-        return CLASS_UNKNOWN, CLASS_UNKNOWN
-
-    match = QUEUE_NAME_RE.match(queue_name)
-    if not match:
-        return CLASS_UNKNOWN, CLASS_UNKNOWN
-
-    target = match.group('target')
-    family = match.group('family')
-    lane = match.group('lane')
-
-    if family == 'network':
-        return CLASS_PER_NODE_NETWORK, lane
-    if target == 'networknode':
-        return CLASS_NETWORKNODE, lane
-    if target == 'any':
-        return CLASS_ANY_NODE, lane
-    if UUID_RE.match(target):
-        return CLASS_PER_NODE_CLUSTER_OP, lane
-    return CLASS_UNKNOWN, lane
 
 
 class DeferEvent:
@@ -956,25 +939,6 @@ def join_streams(defer_lines, execution_lines, ended_lines=(), program=None):
         join.defers_without_execution += len(defers)
 
     return join
-
-
-def percentile(values, fraction):
-    """Percentile over an unsorted list, without interpolating.
-
-    Every value printed is therefore a value which was actually observed,
-    which matters when reading a tail made of a handful of samples.
-    """
-    if not values:
-        return None
-    ordered = sorted(values)
-    rank = int(round(fraction * (len(ordered) - 1)))
-    return ordered[rank]
-
-
-def format_seconds(value):
-    if value is None:
-        return '-'
-    return f'{value:.2f}'
 
 
 def format_percent(value):

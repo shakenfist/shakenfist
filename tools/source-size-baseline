@@ -53,4 +53,4 @@
 1643 shakenfist/tests/test_node.py
 5433 shakenfist/tests/test_scheduler.py
 3191 tools/ci_headroom_report.py
-1719 tools/operation-timeline.py
+1683 tools/operation-timeline.py

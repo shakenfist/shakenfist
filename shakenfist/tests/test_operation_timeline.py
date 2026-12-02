@@ -26,6 +26,7 @@ queue performance, so the paging, the subdivision and the reporting of a chunk
 which cannot be subdivided any further are all covered here.
 """
 
+import ast
 import contextlib
 import csv
 import importlib.util
@@ -523,20 +524,68 @@ class TimelineWindowTestCase(base.ShakenFistTestCase):
 
 
 class TimelineQueueClassTestCase(base.ShakenFistTestCase):
-    def test_classification_agrees_with_queue_wait_report(self):
-        # The classifier is a hand copy, because a script with a hyphen in
-        # its name is not importable. This is the drift guard for that copy:
-        # the two tools are read side by side and a queue class which means
-        # different things in each is worse than no classification at all.
-        for name in (
-                'networknode-clusteroperation-user_facing',
-                'any-clusteroperation-background',
-                'f6b7e913-e1ce-4635-bf91-a0a3651b8168-clusteroperation-'
-                'user_waiting',
-                '963d4df9-2a67-4abc-ae8e-96f5c29ab5b2-network-background',
-                'nonsense', ''):
-            self.assertEqual(queue_wait_report.classify_queue(name),
-                             timeline.classify_queue(name), name)
+    # These used to be hand copies, with a drift guard comparing their
+    # answers over a handful of queue names. They are now one definition
+    # in tools/queue_tooling.py, which both tools load, so comparing
+    # answers would pass whatever either tool did -- the same function
+    # cannot disagree with itself. Identity is the stronger claim and the
+    # one worth pinning: it fails if either tool goes back to defining
+    # its own (#4644).
+    SHARED = ('QUEUE_NAME_RE', 'UUID_RE', 'CLASS_NETWORKNODE',
+              'CLASS_ANY_NODE', 'CLASS_PER_NODE_CLUSTER_OP',
+              'CLASS_PER_NODE_NETWORK', 'CLASS_UNKNOWN', 'classify_queue',
+              'load_json_object', 'percentile', 'format_seconds')
+
+    def test_neither_tool_defines_a_shared_helper(self):
+        # The drift guard with teeth. Each tool loads queue_tooling.py by
+        # path, so each gets its own module object and identity across the
+        # two proves nothing; what matters is that neither tool has a
+        # definition of its own to drift.
+        here = os.path.dirname(os.path.abspath(__file__))
+        root = os.path.dirname(os.path.dirname(here))
+        for tool in ('queue-wait-report', 'operation-timeline'):
+            path = os.path.join(root, 'tools', f'{tool}.py')
+            with open(path) as f:
+                tree = ast.parse(f.read())
+            defined = set()
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef):
+                    defined.add(node.name)
+                elif isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        # A re-export reads the name off _shared; a
+                        # definition does not.
+                        if (isinstance(target, ast.Name)
+                                and not (isinstance(node.value, ast.Attribute)
+                                         and isinstance(node.value.value,
+                                                        ast.Name)
+                                         and node.value.value.id
+                                         == '_shared')):
+                            defined.add(target.id)
+            self.assertEqual(
+                set(), defined & set(self.SHARED),
+                f'{tool}.py defines its own copy of a shared helper')
+
+    def test_each_shared_name_reaches_both_tools(self):
+        # And the pair are actually re-exported, so the test above cannot
+        # pass by the names having been dropped from both tools.
+        for name in self.SHARED:
+            for tool, module in (('queue-wait-report', queue_wait_report),
+                                 ('operation-timeline', timeline)):
+                self.assertTrue(hasattr(module, name), f'{tool}: {name}')
+            self.assertEqual(getattr(queue_wait_report, name).__class__,
+                             getattr(timeline, name).__class__, name)
+
+    def test_the_shared_classifier_is_the_one_being_tested(self):
+        # The negative control for the identity test above: it would pass
+        # if both names were missing, or if both tools had been changed to
+        # re-export something which does not classify anything.
+        self.assertEqual(
+            ('per-node (network)', 'background'),
+            timeline.classify_queue(
+                '963d4df9-2a67-4abc-ae8e-96f5c29ab5b2-network-background'))
+        self.assertEqual(
+            ('unknown', 'unknown'), timeline.classify_queue('nonsense'))
 
 
 class TimelineMainTestCase(base.ShakenFistTestCase):
