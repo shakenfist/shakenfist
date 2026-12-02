@@ -15496,6 +15496,27 @@ one row per queued job with claim fields (<code>claimed_at</code>, <code>claimed
 old etcd two-prefix (<code>/sf/queue/</code>, <code>/sf/processing/</code>) design. Dequeue
 uses <code>SELECT ... FOR UPDATE SKIP LOCKED</code> so concurrent workers
 either claim distinct rows or one gets nothing.</p>
+<p>It carries two indexes, because dequeue and the reapers ask opposite
+questions. <code>ix_work_queue_ready</code> on <code>(queue_name, claimed_at,
+scheduled_at)</code> serves dequeue, which always names the queues it
+drains. The reaper queries name no queue at all -- the unclaimed
+report deliberately asks across every queue, because a queue nobody
+enumerates is exactly the one nothing is draining -- so they cannot
+seek on that index's leading column. <code>ix_work_queue_unclaimed</code> on
+<code>(claimed_at, scheduled_at)</code> is theirs: NULLs are indexed, so
+<code>claimed_at IS NULL</code> is a seekable range for the unclaimed report and
+<code>claimed_at &lt;= cutoff</code> is one for the stuck-row reaper, and
+<code>scheduled_at</code> beneath it satisfies the unclaimed query's <code>ORDER BY</code>
+so its <code>LIMIT</code> stops after a page of index entries instead of after
+sorting the table. Without it both queries were <code>ALL</code> plans with a
+filesort: measured on MariaDB 10.11, the unclaimed query took 17.5ms
+at 125k rows and 2.5-4.3 <strong>seconds</strong> at 654k -- once the filesort
+spills to disk the cost stops being linear in the depth -- against
+0.3ms seeking at either size. That pass runs every minute and is
+heaviest exactly when the backlog it reports on is deep. The write
+side costs roughly 7.5us per claim, because the claim <code>UPDATE</code> moves
+this index's entry. <code>test_mariadb_work_queue_schema_live.py</code> pins both
+plans against a real server.</p>
 <p>Creating a cluster operation is atomic: the <code>CreateAndEnqueueCluster</code>
 gRPC RPC writes the <code>cluster_operations</code> row, the <code>object_states</code>
 row, and the <code>work_queue</code> row in a single MariaDB transaction.

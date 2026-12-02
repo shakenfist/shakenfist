@@ -15509,6 +15509,37 @@
   are published to admins at <code>GET /admin/vditokenpubkey</code>. This integration is
   disabled until the operator sets <code>KERBSIDE_URL</code>; see the
   <a href="/operator_guide/vdi_console_tokens/">VDI console tokens operator guide</a>.</li>
+<li>An <code>agent/get</code> which does not deliver the whole file now ends
+  <code>error</code> where it previously ended <code>complete</code> (issue 2240). The
+  in-guest agent stats the file it has opened and sends that stat
+  before the first chunk, so a complete transfer delivers exactly that
+  many bytes; the hypervisor now compares what it actually wrote
+  against that number and fails the operation when they differ, naming
+  both counts in the reason (<code>agent delivered 100 of 567 bytes for
+  /path</code>). Before this, a short transfer registered a blob whose own
+  recorded stat claimed the size the file really had, and a transfer
+  which delivered nothing at all answered with that stat and no
+  <code>content_blob</code> — a success for a file which was never fetched. <strong>A
+  caller which treats <code>complete</code> as the only success signal is
+  unaffected; one which reads <code>results.0.stat_result</code> without checking
+  for <code>content_blob</code> was previously being misled and now sees a failed
+  operation it can retry.</strong> The comparison applies to regular files
+  only: a FIFO, a character device, and anything under <code>/proc</code> or
+  <code>/sys</code> stat at zero while delivering content, so those are fetched as
+  before and the sidechannel log says the size could not be checked.
+  For those paths one shape of the old behaviour survives: a
+  non-regular path which delivers nothing still ends <code>complete</code> with a
+  <code>stat_result</code> and no <code>content_blob</code>, because a FIFO with no writer
+  and an empty <code>/proc</code> entry are legitimate and there is no stat'd
+  size to refuse them against — so a client must check for
+  <code>content_blob</code> rather than read <code>complete</code> as meaning content
+  arrived. That case is logged at warning rather than info, naming
+  that nothing arrived.
+  The in-guest agent has sent the file's full <code>st_mode</code> and <code>st_size</code>
+  in every release which implemented <code>agent/get</code> at all, so there is
+  no agent build against which this check is inert or against which it
+  fails every fetch. See the
+  <a href="/operator_guide/agent_operations/">agent operations operator guide</a>.</li>
 <li>Cluster configuration is no longer a general channel for pushing
   secret-named values into daemon environments. A <code>cluster_config</code> row whose
   name matches Shaken Fist's secret pattern (<code>SECRET</code>, <code>PASSWORD</code>,
@@ -16498,46 +16529,80 @@ own is refreshed exactly as it always was.</p>
   via <code>cluster_op_reaper_requeued_total</code> and
   <code>cluster_op_reaper_rejected_total</code> on <code>CLUSTER_METRICS_PORT</code> (default
   13007).</li>
-<li>sf-queues now re-runs the cluster operations its previous process was
+<li>The cluster daemon also now reports work queue rows which are eligible
+  but which <strong>no</strong> worker has claimed at all (issue 3493). The reaper
+  above only sees a claim which has gone stale, so a row nobody ever
+  picked up had no claim to go stale and nothing looked at it: the task
+  produced no event, no metric and no log line, and presented to the
+  caller as a timeout against an object whose last event was the
+  operation's own creation. The new pass runs every minute on the
+  elected cluster node, reports rows eligible and unclaimed for longer
+  than <code>CLUSTER_OP_UNCLAIMED_THRESHOLD</code> seconds (default 300, <code>0</code> to
+  disable the pass), and writes one audit event per row against the
+  operation and everything it targets. It reports and does not repair:
+  the reaper's remedy, clearing the claim so another worker takes it,
+  has nothing to act on here.</li>
+</ul>
+<p>Two new metrics on <code>CLUSTER_METRICS_PORT</code> go with it.
+  <code>cluster_op_unclaimed_oldest_age_seconds</code> is a gauge of how long the
+  oldest such row has been waiting, and is the one to alert on — as a
+  maximum across nodes, because only the elected node publishes it.
+  <code>cluster_op_unclaimed_total</code> counts rows as they cross the threshold,
+  and is a floor rather than a census: the pass reads a bounded,
+  oldest-first page, so the counter goes quiet under a backlog deeper
+  than one page and its rate must not be alerted on. See
+  <a href="/operator_guide/database/">the database operator guide</a>.
+* <strong>Run <code>sf-ctl ensure-mariadb-schema</code> before rolling the daemons.</strong> The
+  <code>work_queue</code> table moves from schema version 2 to 3, which adds
+  <code>ix_work_queue_unclaimed</code> over <code>(claimed_at, scheduled_at)</code> for the
+  query the pass above runs every minute. Without it that query scans
+  the table, which was measured at 2.5 to 4.3 seconds against 654,000
+  rows where the index answers in 0.3ms (MariaDB 10.11). The migration
+  is a plain <code>CREATE INDEX IF NOT EXISTS</code>, which MariaDB performs in
+  place, so it does not rewrite the table or block concurrent claims,
+  and the step is restartable. The write-side cost is about 7.5
+  microseconds per claim <code>UPDATE</code>, which is the hottest write on this
+  table.
+* sf-queues now re-runs the cluster operations its previous process was
   executing when it stopped, rather than leaving them for the reaper (issue
   4543). An image fetch interrupted by a deploy restarting sf-queues used to
   stay <code>executing</code> for 30 minutes, by which time the instance waiting on it
   had failed; it is now re-queued as soon as sf-queues starts again. An
   operation whose work item has been claimed <code>CLUSTER_OP_MAX_ATTEMPTS</code> times
   is errored instead. sf-queues also now clears stale claims on its own
-  per-node queues at startup, which it had never actually done.</li>
-<li>sf-queues, sf-net and sf-transfers now stop within their 30 second
+  per-node queues at startup, which it had never actually done.
+* sf-queues, sf-net and sf-transfers now stop within their 30 second
   <code>TimeoutStopSec</code> even when a worker is busy with something that does not
   notice the stop request, such as an image download (issue 4550). They wait
   up to 20 seconds for workers, log the ones they abandon, and record that
-  they stopped, where they were previously SIGKILLed by systemd.</li>
-<li>Every daemon's SIGTERM handler now only marks the daemon as stopping,
+  they stopped, where they were previously SIGKILLed by systemd.
+* Every daemon's SIGTERM handler now only marks the daemon as stopping,
   instead of logging and writing to the database from inside the signal
   handler, which could wait forever on a lock the interrupted code held, or
   on a slow database (issue 4601). <code>sf-database</code> was SIGKILLed on a stop
-  this way. Its log now also shows when its gRPC drain starts and ends.</li>
-<li><code>sf-sentinel-first</code> and <code>sf-sentinel-last</code> no longer fail when the
+  this way. Its log now also shows when its gRPC drain starts and ends.
+* <code>sf-sentinel-first</code> and <code>sf-sentinel-last</code> no longer fail when the
   database is unreachable (issue 4628). A missed check-in is logged and
   skipped instead of crash-looping the daemon, and recording a stop is best
   effort, so a whole-cluster shutdown whose database hosts go down first no
   longer fails every other node's sentinels. <code>sf-ctl stop</code>, which every
   unit runs as its <code>ExecStop</code>, likewise warns and succeeds when it cannot
-  reach the database to record the stop.</li>
-<li><code>sf-privexec</code> now stops cleanly with a request in flight (issue 4563).
+  reach the database to record the stop.
+* <code>sf-privexec</code> now stops cleanly with a request in flight (issue 4563).
   Its shutdown used to crash on the first still-running request, failing
   the unit and cutting the caller off mid-response. It now waits up to 20
   seconds for requests to finish, then sends the commands still running
   SIGTERM and, five seconds later, SIGKILL, so every caller gets a reply,
   all inside the unit's 30 second stop timeout. Commands run by privexec
   now start in their own session, so that a stop reaches everything they
-  started.</li>
-<li>The daily events prune's orphan sweep no longer runs single statements for
+  started.
+* The daily events prune's orphan sweep no longer runs single statements for
   minutes (issue 4428). It asked for the next 10,000 orphaned events rows at
   a time, and with orphans sparse one statement walked most of the <code>events</code>
   table to find them -- 30 to 508 seconds each on a large cluster -- slowing
   every other statement in the database while it ran. It now walks the table
-  in windows of 10,000 rows, so each statement examines at most that many.</li>
-<li>The cluster daemon's deleted-object sweep now runs every minute rather
+  in windows of 10,000 rows, so each statement examines at most that many.
+* The cluster daemon's deleted-object sweep now runs every minute rather
   than every 15, within a time budget set by the new
   <code>DELETED_OBJECT_SWEEP_SECONDS</code> option (default 20). It reads a page of
   work per object type and takes a turn from each type in turn, up to
@@ -16555,8 +16620,8 @@ own is refreshed exactly as it always was.</p>
   one commit per table. An older
   <code>sf-database</code> without the batch RPC still works, one object at a time.
   New metrics are the <code>skipped</code> outcome of <code>cluster_deleted_object_seconds</code>
-  and <code>cluster_deleted_object_batch_seconds</code>.</li>
-<li>The deleted-object sweep no longer takes nodes (issue 4876). A
+  and <code>cluster_deleted_object_batch_seconds</code>.
+* The deleted-object sweep no longer takes nodes (issue 4876). A
   decommissioned node keeps its rows on purpose, so hard deleting one does
   nothing -- but the sweep read every deleted node on every pass, called
   that no-op and reported each as hard deleted, which left
@@ -16564,23 +16629,23 @@ own is refreshed exactly as it always was.</p>
   and inflated the hard-delete counts the "days behind" query derives
   arrivals from. Nodes are now excluded from the sweep's object types and
   from the backlog gauge, so neither has a <code>node</code> series. No other type is
-  affected and nothing an operator does changes.</li>
-<li>The operator guide now describes how to
+  affected and nothing an operator does changes.
+* The operator guide now describes how to
   <a href="../../operator_guide/database/#draining-a-backlog">drain a backlog of deleted objects</a>
   by sizing <code>DELETED_OBJECT_SWEEP_MAX_OBJECTS</code>, and how to check whether the
   sweep is keeping up with a "days behind" query under
-  <a href="../../operator_guide/database/#watching-for-sweeps-that-silently-do-nothing">Watching for sweeps that silently do nothing</a>.</li>
-<li>The floating network now uses a well-known UUID (<code>f10a7f10-a7f1-4a7f-a10a-7f10a7f10a7f</code>)
+  <a href="../../operator_guide/database/#watching-for-sweeps-that-silently-do-nothing">Watching for sweeps that silently do nothing</a>.
+* The floating network now uses a well-known UUID (<code>f10a7f10-a7f1-4a7f-a10a-7f10a7f10a7f</code>)
   instead of the invalid string "floating". Existing deployments must run
   <code>sf-ctl migrate-floating-network-uuid</code> after stopping services to migrate.
-  This change enables proper UUID4 type validation in the IPAM schema.</li>
-<li>Federated identity adds four tables: <code>trusted_issuers</code> and <code>mapping_rules</code>
+  This change enables proper UUID4 type validation in the IPAM schema.
+* Federated identity adds four tables: <code>trusted_issuers</code> and <code>mapping_rules</code>
   (with their attribute tables) for the configuration, and <code>federation_replay</code>
   and <code>federation_rate_limits</code> for abuse resistance. All are created by the
   normal schema migration path, so <code>sf-ctl ensure-mariadb-schema</code> or a routine
   upgrade will add them; there is no manual step. The two abuse resistance
-  tables are swept by the cluster daemon and need no operator attention.</li>
-<li>Manual address reservations add a <code>manual</code> value to the
+  tables are swept by the cluster daemon and need no operator attention.
+* Manual address reservations add a <code>manual</code> value to the
   <code>ipam_reservations.reservation_type</code> ENUM. A MariaDB ENUM's permitted
   values are frozen at <code>CREATE TABLE</code> time, so an existing database rejects
   the new value with error 1265 ("Data truncated for column ...") until the
@@ -16592,8 +16657,7 @@ own is refreshed exactly as it always was.</p>
   every <code>ensure-mariadb-schema</code> run rather than needing a hand written
   migration -- which also means <code>sf-database</code> will start happily against a
   database which has not been reconciled, and every reservation attempt will
-  fail at runtime instead.</li>
-</ul>
+  fail at runtime instead.</p>
 <h2 id="bring-your-own-mariadb">Bring your own MariaDB<a class="headerlink" href="#bring-your-own-mariadb" title="Permanent link">&para;</a></h2>
 <p>Earlier in the v0.8 cycle the Shaken Fist deployer installed and
 configured MariaDB for you. As of this batch of changes that stopped:
