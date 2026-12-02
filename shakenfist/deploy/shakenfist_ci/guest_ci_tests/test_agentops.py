@@ -138,8 +138,21 @@ class TestAgentOperations(instance_hotplug.InstanceHotplugTestsMixin,
         # Request that the agent execute the file
         _, data = self.test_client.await_agent_command(
             inst['uuid'], '/tmp/fibonacci.py')
-        self.assertTrue(data.startswith(
-            '[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987'))
+        # assertEqual over the prefix rather than assertTrue over
+        # startswith(). A bare assertTrue reports "False is not true" and
+        # nothing else, which is how the merge CI occurrence in #4291
+        # left no way to tell empty stdout from truncated or mangled
+        # stdout -- and which of those it was is the whole question,
+        # because large exec output is spilled to a stdout_blob and an
+        # empty one is the family in #2240 and #3995. assertEqual shows
+        # both sides; the details carry the length and the head of what
+        # did arrive, since a prefix comparison alone says nothing about
+        # the rest of a long reply.
+        expected = ('[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, '
+                    '377, 610, 987')
+        self.addDetail('stdout length', content.text_content(str(len(data))))
+        self.addDetail('stdout head', content.text_content(repr(data[:512])))
+        self.assertEqual(expected, data[:len(expected)])
 
     def test_instance_put_and_get_blob(self):
         inst = self.create_instance(

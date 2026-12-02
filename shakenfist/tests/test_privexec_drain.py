@@ -134,9 +134,27 @@ class PrivExecDrainTestCase(base.ShakenFistTestCase):
         self.assertNotEqual(0, self.read_reply(replies).exit_code)
 
     def test_a_request_which_finishes_in_time_is_left_alone(self):
-        worker, replies = self.start_request('sleep 0.1')
-        with mock.patch.object(privexec_main.os, 'killpg', wraps=os.killpg) as killpg:
-            abandoned = privexec_main.drain_workers({'w': worker})
+        # setUp's 0.3s STOP_GRACE is what the two tests above are about:
+        # that the window is the length the unit's TimeoutStopSec budgets
+        # for. This test is about the other half of the same promise --
+        # a request which finishes inside the window is never signalled
+        # -- and with a 0.3s window the fork, the exec and the 0.1s sleep
+        # below all have to beat the deadline for the assertion to mean
+        # anything. On a loaded runner they do not: the drain then
+        # SIGTERMs a request which really was still running, which is the
+        # documented behaviour, and the test fails on a race rather than
+        # on what it set out to assert (#4747).
+        #
+        # A window two orders of magnitude longer than the command
+        # removes the race without weakening anything, because
+        # drain_workers returns as soon as nothing is still running
+        # rather than waiting the window out -- so a healthy drain still
+        # finishes in about the length of the sleep, and only a drain
+        # which has stopped reaping pays the longer window.
+        with mock.patch.object(privexec_main, 'STOP_GRACE', 10):
+            worker, replies = self.start_request('sleep 0.1')
+            with mock.patch.object(privexec_main.os, 'killpg', wraps=os.killpg) as killpg:
+                abandoned = privexec_main.drain_workers({'w': worker})
         self.assertEqual({}, abandoned)
         killpg.assert_not_called()
         self.assertEqual(0, self.read_reply(replies).exit_code)
