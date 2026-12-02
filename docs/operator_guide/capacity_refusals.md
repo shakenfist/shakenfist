@@ -194,7 +194,8 @@ wait for capacity that is already free.
   "transient": false,
   "claim": "uuid of the claim which refused",
   "dimensions": [
-    {"dimension": "cpus", "limit": 16.0, "used": 14.0, "shortfall": 4.0}
+    {"dimension": "cpus", "limit": 16.0, "used": 14.0, "requested": 6.0,
+     "shortfall": 4.0}
   ]
 }
 ```
@@ -206,9 +207,12 @@ recommend: the capacity is not scarce on the cluster, it is held by the
 namespace's own instances.
 
 - **`claim`** is the uuid of the claim which refused.
-- **`dimensions`** lists *only* the dimensions which are actually over, each as
-  `dimension` plus, where the refusal could report them, `limit`, `used` and
-  `shortfall`. `shortfall` is defined in
+- **`dimensions`** carries the entries every capacity refusal in this API
+  carries, built in one place and described once under
+  [refusals of a claim request](#refusals-of-a-claim-request): the
+  dimensions which actually failed where the refusal says which, the whole set
+  otherwise, each as `dimension` plus, where the refusal could report them,
+  `limit`, `used`, `requested` and `shortfall`. `shortfall` is defined in
   [the subsystem internals](../developer_guide/subsystem_internals.md#scheduler-and-node-capacity-metrics).
 
 **`dimensions` can be empty, and that is meaningful.** The claim's
@@ -217,7 +221,11 @@ read after that transaction rolled back. If the claim was deleted or replaced in
 between, the response still says which claim refused but has no figures, and its
 message deliberately recommends nothing: telling an operator to grow a claim by
 four vCPUs is worse than saying nothing when the claim is already gone. Read
-`dimensions` as detail if there is any, never as a required field.
+`dimensions` as detail if there is any, never as a required field. A read-back
+which did return figures but shows nothing over its limit -- a sibling delete
+between the refusal and the read is enough -- is that situation one step along:
+the dimensions are named, because the figures are worth having, and no
+`shortfall` is quoted for them.
 
 The same claim, and the same figures, are on the refused instance's own
 events as `claim` and `claim_dimensions`, so a client which did not keep the
@@ -346,7 +354,11 @@ ordinary `error` and `status` and nothing else. The two `503`s say "please
 retry" in their message and carry a `Retry-After` for the same reason, without
 a stage: the first means the accounting is not built yet, which is normal for a
 cluster's first few minutes, and the second means a concurrent update beat the
-request, and neither refused anywhere in a capacity walk. As everywhere in this
+request, and neither refused anywhere in a capacity walk. Both belong to
+creating and growing a claim: **booking shape holds cannot be refused for
+either**, so a `503` from that request is the generic one every endpoint in
+this API can answer -- the database tier or the lock service out of reach --
+and it carries the same `Retry-After`. As everywhere in this
 API, read `transient` rather than the status code or the stage name.
 
 **Why the claim's own ceiling is a `507` here and a `403` for a create.** A
@@ -388,8 +400,8 @@ responses:
   transient refusals retries this one without knowing a hold was involved.
 - **A `409` with `reason: node_not_a_candidate`**, not transient and with no
   `Retry-After`, when no wait would clear it, because the node was dropped at
-  `pre_schedule`, `is_hypervisor` or `cpu_max_per_instance`; or when the walk
-  recorded no stage against that node at all.
+  `is_hypervisor`, `cpu_max_per_instance` or `affinity_constraints`; or when
+  the walk recorded no stage against that node at all.
 
 The second condition needs explaining, because absence is an answer here and
 not a gap. Only the scheduler's filter stages record a node they drop. The
@@ -401,6 +413,18 @@ fact. The `409` is the truthful answer, and it is why `node_not_a_candidate`
 is wider than any one cause. Waiting does not help there either, because the
 instance's own affinity is what excluded the node.
 
+The hard constraint stage is the recorded half of that same story:
+`affinity_constraints` drops the nodes a `require_with_tag` or
+`require_without_tag` excludes, so a booked node excluded that way *is* named
+in the map and still gets the `409`, because the exclusion is the instance's
+own and no wait changes it. The two affinity tiers therefore reach the same
+answer by different routes, one with a stage and one without.
+
+`pre_schedule` is not in that list, and cannot be: it publishes the candidate
+set before any node has been dropped, so it never records a node. A walk which
+had nothing to start with raises there and is answered by the `507` for an
+empty walk, not by this refusal.
+
 ### The retained hold fields
 
 A refused create which named a hold also carries `hold`, the uuid it named, and
@@ -408,11 +432,18 @@ A refused create which named a hold also carries `hold`, the uuid it named, and
 a refusal path releases or consumes a hold, so a caller which was refused does
 not need a second request to find out whether it still has its room.
 
-This applies to the `507`s above, to a `507` from the walk emptying, and to the
-`409` with `reason: node_not_a_candidate`. It does not apply to the other
-`409` reasons, which are answered before the instance exists: `consumed` is
-precisely a hold which did not survive for this caller, and reporting it as
-retained would be untrue.
+This applies to every refusal answered once the instance exists: the `507`s
+above, a `507` from the walk emptying, the `409` with
+`reason: node_not_a_candidate`, and the `409` for an unsatisfiable hard
+affinity, which carries no `reason` key because the constraint is in its
+sentence. That last one is not about the booked node at all -- the instance's
+own affinity emptied the walk -- but the room is booked after it exactly as it
+is after the others, and a client is not asked to know which refusals are the
+exceptions.
+
+It does not apply to the other `409` reasons, which are answered before the
+instance exists: `consumed` is precisely a hold which did not survive for this
+caller, and reporting it as retained would be untrue.
 
 **The fields appear only where the caller named a hold.** A create which
 named nothing can still consume a hold: the placement walk resolves whichever

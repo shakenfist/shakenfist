@@ -398,6 +398,43 @@ class ClaimUpdateTestCase(ClaimEndpointTestCase):
         self.assertEqual(
             400, self._put(claim_uuid, expires_in_seconds=0).status_code)
 
+    def test_a_refused_grow_carries_the_whole_contract(self):
+        """The third call site of the refusal helper, driven end to end.
+
+        Growing a claim shares the cluster guard's reason with creating
+        one, so the classification is the same code answering the same
+        question and is tested where it lives. What this adds is the
+        wiring at this handler: that a refusal here reaches the helper
+        at all rather than being answered with a bare status, and that
+        the endpoint declaring a Retry-After really sends one.
+        """
+        claim_uuid = self._created()
+
+        with mock.patch('shakenfist.mariadb.update_namespace_claim',
+                        return_value={
+                            'success': True, 'error': '', 'updated': False,
+                            'refused_reason': 'capacity',
+                            'dimensions': [
+                                self._detail('cpus', 100, 80, 40)],
+                            'claim': None, 'released_holds': []}):
+            resp = self._put(claim_uuid, limit_cpus=100)
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual(
+            str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+            resp.headers.get('Retry-After'))
+        self.assertEqual(
+            [{'dimension': 'cpus', 'limit': 100.0, 'used': 80.0,
+              'requested': 40.0, 'shortfall': 20.0}],
+            body['dimensions'])
+        # Read, not written, here as everywhere else.
+        self.assertEqual(
+            constants.capacity_refusal_is_transient(body['stage']),
+            body['transient'])
+
 
 class ClaimDeleteTestCase(ClaimEndpointTestCase):
     def test_deleting_a_claim_returns_what_it_was(self):

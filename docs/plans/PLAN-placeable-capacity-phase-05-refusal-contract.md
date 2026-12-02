@@ -875,3 +875,79 @@ directory; the four production files mutated
 (`external_api/auth.py`, `external_api/base.py`,
 `external_api/instance.py`, `scheduler.py`) were restored and verified
 byte-identical to `633c387904` after the sweep.
+
+### The first review round
+
+Three `fix` items, two `document` items and four `consider` items. All
+five of the first two were taken, and three of the `consider` items;
+the counts and the reasoning are in the pull request thread. Three of
+them were one defect in different clothes -- **a refusal publishing
+causes it cannot produce** -- and the sweep for that class is what the
+round is worth recording for:
+
+* the claim ceiling's `403` section of
+  `docs/operator_guide/capacity_refusals.md` still described the
+  pre-`published_capacity_dimensions()` entry, so the page stated the
+  reportability rule two different ways (Definition of done item 13);
+* `instance_post_403_example`, the published half of that contract,
+  showed the same stale entry, and the spec test asserted only the
+  top-level keys;
+* `AuthNamespaceClaimHoldsEndpoint.post` declared a `503` describing
+  the accounting not being up and a contended claim, neither of which
+  a booking can be refused for.
+
+The third was the audit's fault rather than an oversight:
+`test_every_operation_which_refuses_a_claim_declares_the_header`
+derived its expectations as every claim operation crossed with every
+retryable status. `CLAIM_REFUSAL_REASONS` in
+`shakenfist/tests/external_api/test_response_headers.py` now says which
+reasons reach which operation -- each set taken from the mariadb
+wrapper the operation calls -- and the derivation narrows to the
+statuses those reasons produce. The other two endpoint declarations
+were checked against the same reason sets and are accurate.
+
+The class was swept in the other direction too: the `requested` figure
+is published by every capacity refusal, so every sample body and every
+field enumeration in `docs/` and in the API layer was checked, and the
+spec test now holds the example's keys to
+`api_base.PUBLISHED_DIMENSION_FIELDS` and its arithmetic to
+`shortfall = used + requested - limit`, so the next field added to a
+refusal fails there rather than reaching generated clients as a
+documented absence.
+
+Two refusals gained what the documentation already promised them. The
+hard-affinity `409` carries `hold` and `hold_retained` -- the booking
+is retained there as everywhere else, and the alternative was writing
+an exception into the rule a client is given -- through a new
+`_refusal_with_fields()` which `_hold_refusal()` now shares, so the
+mutation of `sf_api.error()`'s body has one home rather than three.
+And the permanent-stage `409` records the dropping stage on the
+instance it tears down, which the walk has known since this phase and
+was discarding (issue 4568's point); the response is unchanged,
+because the stage classifies as not worth waiting out.
+
+Declined: a cosmetic rewrap to 80 columns, on the ground that
+`docs/developer_guide/standards.md` states the convention as 120.
+
+Ten further mutants, run the same way as `5h`'s seventeen, for a
+running total of 27. All ten were killed, each by a test whose name
+describes what the mutant broke.
+
+| Mutant | What it broke | Killed by |
+|---|---|---|
+| `7a` | the published `403` example loses its `requested` figure | `test_post_instances_403_describes_the_claim_refusal` |
+| `7b` | that example's figures stop adding up | `test_post_instances_403_describes_the_claim_refusal` |
+| `8a` | book-holds declares a `503` it cannot answer | `test_every_declared_header_is_set_somewhere` |
+| `8b` | the reachable-reason table says a booking can be contended | `test_an_operation_which_cannot_be_refused_retryably_says_so` |
+| `8c` | an operation goes missing from that table | `test_every_operation_which_refuses_a_claim_declares_the_header` |
+| `9a` | the hard-affinity `409` stops saying the booking is retained | `test_an_unsatisfiable_affinity_retains_a_named_hold` |
+| `9b` | the field assembler ignores the fields it is given | `test_a_refused_named_hold_is_reported_as_retained` |
+| `10a` | the permanent-stage `409` discards the stage again | `test_a_hold_dropped_at_a_permanent_stage_is_a_409` |
+| `10b` | an unrecorded stage is written through as an empty one | `test_a_hold_dropped_with_no_stage_recorded_is_a_409` |
+| `11a` | a refused claim grow stops going through the refusal helper | `test_a_refused_grow_carries_the_whole_contract` |
+
+Definition of done item 12 reads differently after this round, and
+deliberately: the three claim operations declare the headers of the
+retryable refusals *each of them can answer*, which for booking inside
+a claim is the `507` alone, with the generic `503` covering the
+database and lock-service outage it shares with every other endpoint.

@@ -3083,9 +3083,16 @@ class AuthNamespaceClaimHoldsEndpoint(api_base.Resource):
          (404, 'Namespace or claim not found.', None),
          (409, 'The claim is no longer active and cannot be booked '
                'against.', None),
-         (503, 'The cluster capacity accounting is not available yet, or '
-               'the claim was contended. Retry.', None,
-          {'headers': [api_base.RETRY_AFTER_HEADER]}),
+         # No 503 of this operation's own. The two retryable claim
+         # refusals -- the accounting not being up yet, and a concurrent
+         # update giving up -- are produced by creating and growing a
+         # claim and not by booking inside one: a booking is refused
+         # with claim_capacity, node_capacity, not_found or not_active
+         # and nothing else (mariadb._hold_refusal_reason()). Declaring
+         # them here would publish causes this endpoint cannot produce,
+         # ahead of the generic 503 which covers the one it can -- the
+         # database tier or the lock service being unreachable -- and
+         # which carries the same Retry-After.
          (507, 'The claim does not have the room to book these shapes, or '
                'no node in the cluster can host one of them. Carries a '
                '`Retry-After` when the body says `transient` is true.', None,

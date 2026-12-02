@@ -292,6 +292,13 @@ instance_post_507_example = """{
 # response at all, which is the point of `transient` being false here:
 # no wait returns quota the namespace is itself holding.
 #
+# Each entry carries the figures api_base.PUBLISHED_DIMENSION_FIELDS
+# publishes, in that order, because this example is the published half
+# of the contract and a reader generating a client from it has nothing
+# else to read. A sample which drifted from the builder would be worse
+# than no sample, so test_openapi_spec.py holds the entry's keys to
+# that tuple and checks its arithmetic rather than eyeballing it.
+#
 # The error line is spliced rather than written out whole because a real
 # one does not fit in a source line: it names a uuid and then says what
 # to do about it.
@@ -311,6 +318,7 @@ instance_post_403_example = (
             "dimension": "cpus",
             "limit": 16.0,
             "used": 15.0,
+            "requested": 3.0,
             "shortfall": 2.0
         }
     ]
@@ -859,6 +867,38 @@ def _retained_hold_fields(hold):
     return {'hold': hold, 'hold_retained': True}
 
 
+def _refusal_with_fields(httpcode, message, extra):
+    """sf_api.error(), plus fields of this API's own in the body.
+
+    One place doing the mutation, because two refusals on the create
+    path need it and a second copy is how the two bodies come to
+    disagree about the shape they share. The body is a superset of
+    sf_api.error()'s own -- 'error' and 'status', plus whatever the
+    caller adds -- assembled by replacing the response's data for the
+    reason capacity_error() records at length: sf_api.error() is
+    third-party and pinned, so fields cannot be passed into it, and
+    adding them there would give its several hundred other call sites
+    keys which only mean something here.
+
+    An empty ``extra`` returns the library's own response untouched
+    rather than rebuilding the same two keys from it. That is what a
+    refusal of a create which named no booking gets, and it is why this
+    function can be put in front of a refusal which only sometimes has
+    something to add.
+    """
+    resp = sf_api.error(httpcode, message, suppress_traceback=True)
+    if not extra:
+        return resp
+
+    body = dict(extra)
+    body.update({
+        'error': message,
+        'status': httpcode,
+    })
+    resp.set_data(json.dumps(body))
+    return resp
+
+
 def _hold_refusal(reason, hold=None):
     """A 409 naming why a booking a create asked for cannot be used.
 
@@ -884,22 +924,13 @@ def _hold_refusal(reason, hold=None):
     the one case where the field is untrue.
 
     The body is a superset of sf_api.error()'s own shape -- 'error' and
-    'status', plus the token in 'reason' -- assembled by replacing the
-    response's data for the reason capacity_error() records at length:
-    sf_api.error() is third-party and pinned, so fields cannot be passed
-    into it, and adding them there would give its several hundred other
-    call sites a key that only means something here.
+    'status', plus the token in 'reason' -- for the reason
+    _refusal_with_fields() above records.
     """
     message = HOLD_REFUSAL_MESSAGE[reason]
-    resp = sf_api.error(409, message, suppress_traceback=True)
-    body = _retained_hold_fields(hold)
-    body.update({
-        'error': message,
-        'status': 409,
-        'reason': reason,
-    })
-    resp.set_data(json.dumps(body))
-    return resp
+    extra = _retained_hold_fields(hold)
+    extra['reason'] = reason
+    return _refusal_with_fields(409, message, extra)
 
 
 class InstancesEndpoint(api_base.Resource):
@@ -1659,7 +1690,17 @@ class InstancesEndpoint(api_base.Resource):
                 extra={'message': str(e)})
             inst.enqueue_delete_due_error(
                 'scheduling failed', stage=getattr(e, 'stage', '') or None)
-            return sf_api.error(409, str(e), suppress_traceback=True)
+            # A caller which named a booking is told it still has it
+            # here as well. The hold is incidental to this refusal --
+            # what refused is the instance's own affinity, against every
+            # candidate rather than against the booked node -- but it is
+            # retained exactly as it is on the refusals below, and the
+            # rule a client is given is that every refusal of a create
+            # which named a booking says so. An exception to that rule
+            # would have to be read somewhere, and nothing here is worth
+            # a caller reading it.
+            return _refusal_with_fields(
+                409, str(e), _retained_hold_fields(hold))
 
         except exceptions.LowResourceException as e:
             inst.add_event(
@@ -1740,7 +1781,19 @@ class InstancesEndpoint(api_base.Resource):
                         HOLD_REFUSAL_MESSAGE[HOLD_NODE_NOT_A_CANDIDATE],
                         dropped_at),
                     dropped_at, extra=_retained_hold_fields(hold))
-            inst.enqueue_delete_due_error('scheduling failed')
+            # The record carries the stage on this side of the split
+            # too, where there is one to carry. The response cannot: a
+            # stage no wait clears is still the durable conflict the 409
+            # describes, and the token is what a client switches on. But
+            # the instance left behind in error is what an operator
+            # reads afterwards, and the walk now knows which stage
+            # dropped the booked node, so discarding it here would leave
+            # error_stage empty on a refusal which could name it (issue
+            # 4568). Empty becomes None rather than being passed
+            # through, because absent is what "no stage can honestly be
+            # named" means everywhere else on this path.
+            inst.enqueue_delete_due_error(
+                'scheduling failed', stage=dropped_at or None)
             return _hold_refusal(HOLD_NODE_NOT_A_CANDIDATE, hold=hold)
 
         # Record placement, by claiming the capacity to do so. The

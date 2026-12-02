@@ -2181,8 +2181,16 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
             'node_not_a_candidate', resp.get_json()['reason'])
         self.assertNotIn('Retry-After', resp.headers)
         # The half-built instance is torn down, exactly as the other
-        # refusals on this path tear theirs down (issue 4568).
-        delete.assert_called_once_with('scheduling failed')
+        # refusals on this path tear theirs down, and it carries the
+        # stage the walk recorded even though the response does not:
+        # the token is what a client switches on, and the stage is what
+        # an operator reads off the instance afterwards (issue 4568).
+        # The stage classifies as not worth waiting out, so error_
+        # transient stays false and the 409's contract does not move.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='cpu_max_per_instance')
+        self.assertFalse(
+            constants.capacity_refusal_is_transient('cpu_max_per_instance'))
         self.assertEqual(
             0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
         self.assertEqual('', self._hold(hold)['instance_uuid'])
@@ -2201,7 +2209,11 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
             'node_not_a_candidate', resp.get_json()['reason'])
         self.assertNotIn('Retry-After', resp.headers)
         self.assertNotIn('stage', resp.get_json())
-        delete.assert_called_once_with('scheduling failed')
+        # Nothing recorded against the instance either, and None rather
+        # than an empty string: absent is what "no stage can honestly be
+        # named" means on every other path, and a '' would read back as
+        # a stage whose name nobody can look up.
+        delete.assert_called_once_with('scheduling failed', stage=None)
         self.assertEqual(
             0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
         self.assertEqual('', self._hold(hold)['instance_uuid'])
@@ -2249,6 +2261,57 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         self.assertEqual(hold, body['hold'])
         self.assertIs(True, body['hold_retained'])
         self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_unsatisfiable_affinity_retains_a_named_hold(self):
+        # The third refusal a named booking can meet after the instance
+        # exists, and the one the rule nearly had an exception for. Hard
+        # affinity emptied the walk, so this refusal is not about the
+        # booked node at all -- but the booking is retained here exactly
+        # as it is everywhere else, and a caller is told so rather than
+        # having to know that this one 409 is different. The 409 itself
+        # is unchanged: no reason token, because the constraint is in
+        # the sentence, and no stage, because this is not a capacity
+        # refusal.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = (
+            exceptions.AffinityConstraintUnsatisfiable(
+                "no node satisfies require_with_tag=['database'] at "
+                'stage affinity_constraints',
+                stage='affinity_constraints'))
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('affinity-with-a-booking', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual(hold, body['hold'])
+        self.assertIs(True, body['hold_retained'])
+        self.assertIn('require_with_tag', body['error'])
+        self.assertNotIn('reason', body)
+        self.assertNotIn('stage', body)
+        self.assertNotIn('Retry-After', resp.headers)
+        # And it really is retained, not merely claimed to be.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_unsatisfiable_affinity_without_a_hold_is_unchanged(self):
+        # The pair to the test above: a create which named no booking
+        # gets the body sf_api.error() builds, untouched, rather than
+        # the same two keys rebuilt by this API's own assembler.
+        self._roomy(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = (
+            exceptions.AffinityConstraintUnsatisfiable(
+                'nowhere', stage='affinity_constraints'))
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('affinity-no-booking')
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual({'error', 'status'}, set(resp.get_json()))
 
     def test_a_create_which_named_no_hold_says_nothing_about_one(self):
         # The implicit path, and the limit the fields are deliberately
