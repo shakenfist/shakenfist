@@ -1273,28 +1273,34 @@ class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
               'requested': 48.0, 'shortfall': 8.0}],
             body['dimensions'])
 
-    def test_a_node_refusing_to_book_publishes_its_dimensions(self):
-        # The node side of the booking guard, which counts room other
-        # claims have already booked as well as room instances occupy.
-        #
-        # The reply is forced because a node the ledger would refuse is
-        # a node the scheduler drops first -- its own cpu filter reads
-        # the same capacity row -- so reaching this refusal for real
-        # needs the two to disagree, which is a race between a schedule
-        # and a concurrent booking rather than something a test can
-        # arrange.
+    def _node_refused_booking(self, dimensions):
+        """A booking the node guard refused, with the detail it reported.
+
+        The reply is forced because a node the ledger would refuse is a
+        node the scheduler drops first -- its own cpu filter reads the
+        same capacity row -- so reaching this refusal for real needs the
+        two to disagree, which is a race between a schedule and a
+        concurrent booking rather than something a test can arrange.
+        What is under test is the contract the API publishes from the
+        reply, so the reply is what is supplied.
+        """
         with mock.patch('shakenfist.mariadb.book_claim_holds',
                         return_value={
                             'success': True, 'error': '', 'booked': False,
                             'refused_reason': 'node_capacity',
-                            'dimensions': [
-                                mariadb._capacity_dimension(
-                                    'cpus', 64, 60, 8, held=56),
-                                mariadb._capacity_dimension(
-                                    'memory_mb', 49152, 4096, 4096,
-                                    held=4096)],
-                            'holds': []}):
-            resp = self._book([{'cpus': 8, 'memory': 4096, 'disk': 20}])
+                            'dimensions': dimensions, 'holds': []}):
+            return self._book([{'cpus': 8, 'memory': 4096, 'disk': 20}])
+
+    def test_a_node_refusing_to_book_publishes_its_dimensions(self):
+        # The node side of the booking guard, which counts room other
+        # claims have already booked as well as room instances occupy.
+        # Here the booked room is the whole of the refusal: with the 56
+        # booked vCPUs taken back out the node had room for these eight,
+        # and nothing else was short.
+        resp = self._node_refused_booking([
+            mariadb._capacity_dimension('cpus', 64, 60, 8, held=56),
+            mariadb._capacity_dimension(
+                'memory_mb', 49152, 4096, 4096, held=4096)])
 
         self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
         body = resp.get_json()
@@ -1308,16 +1314,47 @@ class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
             body['dimensions'])
         self.assertIn('cpus (limit 64, used 60, requested 8)', body['error'])
 
-        # No stage yet, and that is a hole rather than a decision that
-        # this refusal has none. "No node had room" is a refusal against
-        # room other claims have booked when held room alone refused
-        # every candidate, and the ordinary cluster guard for a mixed
-        # walk, so the answer comes from the refused walk's per-node
-        # detail and not from the reason -- which is why it is not in
-        # the mapping beside the other two.
-        self.assertNotIn('stage', body)
-        self.assertNotIn('transient', body)
+        # Published against room other claims have booked, and not
+        # transient: nothing is using that room for a delete to return,
+        # and a booking stands until its holder spends or releases it.
+        # So there is nothing to sleep on and no Retry-After to sleep
+        # for. The same stage, from the same classifier, as a create
+        # every candidate refused for the same reason.
+        self.assertEqual('capacity_held', body['stage'])
+        self.assertFalse(body['transient'])
+        self.assertNotIn('Retry-After', resp.headers)
         self.assertEqual([], self._list().get_json())
+
+    def test_a_node_genuinely_short_of_room_is_the_cluster_guard(self):
+        # The other half of the same reason. Three of the node's four
+        # vCPUs are in use and one is booked, so releasing the booking
+        # still leaves it short of these eight: a real shortage, which a
+        # delete elsewhere in the cluster can clear. So it is the
+        # ordinary guard stage and it is worth trying again.
+        resp = self._node_refused_booking([
+            mariadb._capacity_dimension('cpus', 4, 4, 8, held=1)])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertTrue(body['transient'])
+        self.assertEqual('15', resp.headers['Retry-After'])
+
+    def test_a_booking_refusal_with_no_detail_is_the_cluster_guard(self):
+        # The per-dimension figures are read back after the booking
+        # transaction has rolled back and that read is allowed to fail,
+        # so an empty list means the numbers are unknown. Unknown is not
+        # evidence that a booking refused anything, and being wrong
+        # towards "try again" is the cheaper direction: the guard stage
+        # tells a client to retry a refusal a teardown may clear, where
+        # the held stage would tell it to give up on one.
+        resp = self._node_refused_booking([])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertTrue(body['transient'])
+        self.assertEqual([], body['dimensions'])
 
     def test_no_shapes_at_all_is_refused_before_the_booking(self):
         # An empty list is a caller defect rather than a request to book

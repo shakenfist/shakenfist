@@ -294,6 +294,131 @@ def published_capacity_dimensions(
     return entries
 
 
+# The stage a node's own capacity guard refuses at, spelled once because
+# two tiers produce it and one classifier reads both: a placement walk
+# reports it per candidate as a denial's ``failing_stage``, and a shape
+# hold booking's per-node UPDATE raises it as the stage it was denied
+# at. The other stages a walk can carry -- the cluster's unclaimed room,
+# a claim's own ceiling, a booking which had gone -- are named where
+# they are produced, because only this one has to mean the same thing
+# in both places.
+NODE_DENIAL_STAGE = 'node'
+
+
+def _held_only_dimensions(dimensions: list[dict[str, Any]]) -> bool:
+    """Whether booked room alone is what made one node refuse.
+
+    The node guard charges room a claim has booked on the node
+    alongside room an instance is occupying, and the denial detail
+    reports the sum as ``used`` with the booked part again as ``held``,
+    so the question can be asked of the numbers rather than guessed at.
+    Two things have to be true of the same denial:
+
+    * nothing was genuinely short. With the booked part taken back out,
+      every dimension would have been inside its limit:
+      ``used - held + requested <= limit``.
+    * something was nevertheless refused. At least one dimension is over
+      with the booked part left in: ``limit < used + requested``.
+
+    A dimension carrying no ``held`` figure at all cannot be explained
+    by booked room, so one of those flagged ``exceeded`` is enough to
+    answer no. The demand clause is the everyday case -- a node refused
+    on demand was refused by its own measured load and a feedforward
+    estimate, which a booking has nothing to do with -- and a reply from
+    an sf-database predating the held wire field is the other, where
+    absent means "not reported" and never "nothing booked". Reading an
+    absent field as zero there would turn every ordinary full node into
+    a booked one.
+
+    A denial reporting no dimensions answers no as well, by the second
+    test finding nothing over. That detail is read back after the
+    guard's transaction has rolled back and the read is allowed to fail,
+    because the denial itself is already decided -- so an empty list
+    means the numbers are unknown, and unknown is not evidence that a
+    booking refused anything.
+
+    These are the figures as the guard reported them, not the figures a
+    refusal publishes: ``held`` and ``exceeded`` are both deliberately
+    absent from the published entry, so a caller handing this function
+    published_capacity_dimensions()'s output would be asking the
+    question of numbers which cannot answer it.
+    """
+    for dimension in dimensions:
+        if 'held' not in dimension:
+            if dimension['exceeded']:
+                return False
+            continue
+        if (dimension['used'] - dimension['held'] + dimension['requested']
+                > dimension['limit']):
+            return False
+
+    return any(
+        dimension['limit'] < dimension['used'] + dimension['requested']
+        for dimension in dimensions if 'held' in dimension)
+
+
+def held_only_walk(
+        walk: list[tuple[Optional[str], list[dict[str, Any]]]]) -> bool:
+    """Whether booked room alone refused every candidate in a walk.
+
+    A node can refuse while standing well inside the room its instances
+    are using, because the guard charges room a capacity claim has
+    booked on it too. That is a different fact from a full cluster and a
+    client acts on it differently: no delete anywhere returns the room,
+    because nothing is using it, and no wait returns it either, because
+    a booking stands until its holder spends or releases it. So the
+    refusal is published against booked room and is not a transient one.
+
+    ``walk`` is one ``(stage, dimensions)`` pair per candidate the
+    refused walk visited, which is the set of fields the question needs
+    and nothing else. Two tiers produce such a walk in two different
+    record shapes -- a placement denial keyed by node, and a booking's
+    reply describing the single node whose UPDATE matched no row -- and
+    each normalises to these pairs at its own edge. The decision itself
+    has one home, here, because the alternative is two publishers of one
+    verdict and a disagreement between them is invisible until a client
+    retries something it should not.
+
+    "Every candidate, or none", and the mixtures are why. One genuinely
+    full node in the walk means the cluster had no room for this
+    request, which a delete elsewhere can clear, and reporting that as
+    merely booked would send an operator hunting for a holder who is not
+    the problem while telling the client not to retry something a
+    teardown would have fixed in seconds. Being wrong in that direction
+    is worse than being wrong in the other, so a mixture stays at the
+    guard stage.
+
+    A stage which is not the node guard's answers no, and that is how a
+    booking which had gone is answered as well as a cluster or claim
+    refusal. A request which named a booking that was released before
+    the admission ran is denied at the database tier's own hold stage:
+    nothing was measured, no dimension is reported, and the next thing
+    to try is the same node with no booking. A retry really can clear
+    that, so a walk carrying one is not a walk booked room refused.
+
+    An empty walk answers no: nothing refused anywhere, so nothing was
+    refused by booked room.
+
+    The home is this module, which every endpoint module imports and
+    nothing below the API layer does -- the same reason the published
+    dimension builder above lives here. A classifier the database tier
+    could reach would be a classifier the database tier could be asked
+    to apply, and a verdict decided in two tiers is the drift this one
+    function exists to prevent. What each caller does with the answer
+    stays with the caller: both publish the held stage for a yes and the
+    guard stage for a no, and the transience follows from the stage, but
+    only the create has an instance to record the same stage against.
+    """
+    if not walk:
+        return False
+    for stage, dimensions in walk:
+        if stage != NODE_DENIAL_STAGE:
+            return False
+        if not _held_only_dimensions(dimensions):
+            return False
+    return True
+
+
 def capacity_error(message: str, stage: str) -> flask.Response:
     """A 507 which says whether it is worth trying again, and when.
 

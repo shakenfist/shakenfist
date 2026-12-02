@@ -170,7 +170,13 @@ Findings that change this phase's scope:
 - **`F5`. `find_candidates()` has four production call sites**, two
   in `shakenfist/external_api/instance.py` (`:1645`, `:1647`) and
   two in `shakenfist/operations/node_inst_netdesc_op.py` (`:206`,
-  `:273`). A signature change is tractable.
+  `:273`). A signature change is tractable. **Corrected during `5b`:
+  four is the count for `find_candidates()` alone, and a change to
+  what the walk returns reaches six, because
+  `find_candidates_for_shapes()` has two production callers of its own
+  -- `shakenfist/namespace_claim.py:483` and
+  `shakenfist/external_api/placement.py:388`. The survey counted the
+  wrapper's callers and not the wrapped function's.**
 - **`F6`. Two renderers, two vocabularies.**
   `_claim_dimension_detail()` renders
   `limit`/`used`/`requested`; `claim_capacity_error()` renders
@@ -627,3 +633,89 @@ its code, because it produced no code:
   `capacity_guard` for a mixed walk -- and added that the node guard
   counts room other holds have already booked, which is why such a
   refusal may be one no wait clears.
+
+### `5b`: the dropping stage out of the scheduler
+
+Six call sites moved, not the four `F5` counted: the two
+`find_candidates_for_shapes()` callers in `namespace_claim.py` and
+`external_api/placement.py` were missed when `F5` was written. `F5` is
+corrected above.
+
+Two properties of the returned map that the steps after this one have
+to honour, both recorded in `PlacementCandidates`' own docstring:
+
+- A node the affinity tier narrowing readmits after load shedding
+  dropped it is being offered to the caller, so its entry is discarded
+  on the way out. Without that, the map would contradict the list it
+  travels with.
+- A node that narrowing set aside carries **no** entry, because being
+  refused by the company it would have kept is not a filter stage and
+  has no stage label. So "absent from `dropped_at`" is its own answer
+  and must not be read as "never considered" -- which is why `D5`'s
+  permanent-stage case and its no-stage case both stay a 409.
+
+Behaviour preservation was proved rather than asserted: the candidate
+list is pinned in exact order over twenty seeds against a cluster
+dropping a node at four stages, and the step additionally diffed every
+`add_event_multi` call against a scratch worktree at `1e4deca8aa` and
+found the dumps byte-identical.
+
+Two test fakes in `test_auth.py` and `test_network.py` returned a bare
+node name rather than a result object. Nothing reads them, but a fake
+returning a type nothing matches is a trap for the test which
+eventually does, so the management session corrected both.
+
+### `5c`: the claim refusal contract
+
+Two consequences of `D2`'s single reportability rule went further than
+the step was briefed for, and both were kept deliberately:
+
+- `claim_capacity_error()`'s 403 body gains a `requested` figure,
+  because the published entry shape is the union of what the two
+  sentences need. Additive.
+- A read-back which returns figures but finds no dimension over its
+  limit now names those dimensions rather than none, without quoting a
+  shortfall of zero. The old behaviour reported nothing, which under
+  `D2`'s rule would have been one response disagreeing with the other
+  about what is reportable.
+
+`claim_capacity_error()`'s docstring was updated to state the new rule;
+it previously described the old one.
+
+### `5d`: one held-only classifier
+
+The verdict lives in `held_only_walk()` in `external_api/base.py` and
+takes one `(stage, dimensions)` pair per candidate -- the fields the
+question needs rather than either tier's record. The placement walk and
+the booking reply each normalise at their own edge. The database tier
+gained nothing at all: it already reported `held` and `exceeded` per
+dimension, so no field had to be added and no verdict was pushed down.
+
+A booking refusal describes exactly one node, which is what makes a
+one-pair walk the equivalent input: `_HoldBookingDenied` carries a
+single `node_uuid` and the dimensions are read back for that node
+alone. Verified in `mariadb.py` rather than taken from the step's
+report.
+
+A mixed walk stays at the guard stage, and the asymmetry is
+deliberate: reporting a genuinely full node as merely booked would send
+an operator hunting a holder who is not the problem while telling the
+client not to retry something a teardown would clear in seconds. Being
+wrong in that direction is worse than the other.
+
+**Two findings about when `node_capacity` can be refused at all**, both
+read out of the code rather than demonstrated by a test, and both out
+of scope here:
+
+- A node with no `scheduler_node_capacity` row is deliberately not
+  refused by the filters, but the booking's per-node UPDATE matches no
+  row and denies it with no dimensions reported. That now publishes the
+  guard stage and is transient, which is the right answer because the
+  reconciler writing the row clears it.
+- The booking guard tests `used_disk_gb + held_disk_gb + request`
+  against `limit_disk_gb`, but no scheduler filter reads `used_disk_gb`
+  at all -- the disk filters go on measured free space, which on sparse
+  qcow2 disks is far more generous than the committed account. So the
+  ledger can refuse disk where the filter passed, with no concurrency
+  involved. This is a pre-existing gap between two guards rather than
+  anything this phase introduced.

@@ -724,107 +724,45 @@ instances_get_example = """[
 VALID_SIDE_CHANNELS = ['sf-agent', 'sf-agent2']
 
 
-def _held_only_dimensions(dimensions):
-    """Whether booked room alone is what made one node refuse.
-
-    The node guard charges room a claim has booked on the node
-    alongside room an instance is occupying, and the denial detail
-    reports the sum as ``used`` with the booked part again as ``held``,
-    so the question can be asked of the numbers rather than guessed at.
-    Two things have to be true of the same denial:
-
-    * nothing was genuinely short. With the booked part taken back out,
-      every dimension would have been inside its limit:
-      ``used - held + requested <= limit``.
-    * something was nevertheless refused. At least one dimension is over
-      with the booked part left in: ``limit < used + requested``.
-
-    A dimension carrying no ``held`` figure at all cannot be explained
-    by booked room, so one of those flagged ``exceeded`` is enough to
-    answer no. The demand clause is the everyday case -- a node refused
-    on demand was refused by its own measured load and a feedforward
-    estimate, which a booking has nothing to do with -- and a reply from
-    an sf-database predating the held wire field is the other, where
-    absent means "not reported" and never "nothing booked". Reading an
-    absent field as zero there would turn every ordinary full node into
-    a booked one.
-
-    A denial reporting no dimensions answers no as well, by the second
-    test finding nothing over. That detail is read back after the
-    guard's transaction has rolled back and the read is allowed to fail,
-    because the denial itself is already decided -- so an empty list
-    means the numbers are unknown, and unknown is not evidence that a
-    booking refused anything.
-    """
-    for dimension in dimensions:
-        if 'held' not in dimension:
-            if dimension['exceeded']:
-                return False
-            continue
-        if (dimension['used'] - dimension['held'] + dimension['requested']
-                > dimension['limit']):
-            return False
-
-    return any(
-        dimension['limit'] < dimension['used'] + dimension['requested']
-        for dimension in dimensions if 'held' in dimension)
-
-
 def _held_only_denial(denials):
     """The one denial to publish when booked room refused the whole walk.
 
-    A node can refuse a create while standing well inside the room its
-    instances are using, because the guard charges room a capacity claim
-    has booked on it too. That is a different fact from a full cluster
-    and a client acts on it differently: no delete anywhere returns the
-    room, because nothing is using it, and no wait returns it either,
-    because a booking stands until its holder spends or releases it. So
-    the refusal is a 507 -- there is nowhere to put this instance -- and
-    it is not a transient one. Returns the denial to publish, or None if
-    the walk was anything else.
+    The verdict itself -- booked room alone refused every candidate, and
+    nothing was genuinely short -- is ``api_base.held_only_walk()``'s,
+    and the reasoning behind it is recorded there. This is the placement
+    walk's edge: it normalises a refusal per candidate node, keyed by
+    node and carrying the stage it failed at along with that node's
+    per-dimension figures, into the ``(stage, dimensions)`` pairs the
+    verdict is asked of. A booking refusal normalises its own differently
+    shaped reply at its own edge, and both reach the one classifier,
+    because two copies of this reasoning is how two publishers come to
+    disagree about one refusal.
 
-    "Every candidate, or none", exactly as the claim branch requires,
-    and the mixtures are why. One genuinely full node in the walk means
-    the cluster had no room for this instance, which is a 507 a delete
-    elsewhere can clear, and reporting that as merely booked would send
-    an operator hunting for a holder who is not the problem while
-    telling the client not to retry something a teardown would have
-    fixed in seconds. Being wrong in that direction is worse than being
-    wrong in the other, so a mixture stays at the guard stage.
+    The fields are read with ``get()`` because an entry here need not be
+    a capacity denial at all: a create which named a booking that had
+    gone is denied at the database tier's own 'hold' stage and reports
+    no figures, and the stage test answers it without reaching for
+    dimensions it may not carry.
 
-    This is also where a 'hold' entry is answered, and it is answered by
-    the stage test below rather than by anything upstream of here. A
-    create which named a booking that had gone by the time the admission
-    ran is denied at the database tier's own 'hold' stage: nothing was
-    measured, no dimension is reported, and the next thing to try is the
-    same node with no booking. A retry really can clear that, so a walk
-    carrying one is not a walk booked room refused, and the same test
-    which rejects a 'claim' or a 'cluster' entry rejects it. The create
-    handler does intercept that denial before this function is reached,
-    but correctness here does not rest on it having done so.
-
-    The denial is returned rather than True, mirroring
+    Returns the denial to publish, or None if the walk was anything
+    else. The denial is returned rather than True, mirroring
     ``instance.claim_only_denial()`` so that a caller which needs the
-    figures has them. The 507 published today names only how many candidates
-    refused: each node denial's dimensions describe a different node, so
-    one candidate's numbers are not a statement about the walk.
+    figures has them. The 507 published today names only how many
+    candidates refused: each node denial's dimensions describe a
+    different node, so one candidate's numbers are not a statement about
+    the walk.
 
     The preflight redirect in ``operations/node_inst_netdesc_op.py``
     walks the same candidates and could ask the same question of its own
     denials, but it publishes the guard stage for a booked-only walk,
-    exactly as it does for a claim-only one. This classifier lives here,
-    in the API layer, which nothing below it imports -- that is why the
-    stage sets themselves live in ``shakenfist.constants`` -- and a
-    second copy of the reasoning is how two publishers come to disagree
-    about one refusal.
+    exactly as it does for a claim-only one.
     """
     if not denials:
         return None
     walk = list(denials.values())
-    if any(denial['failing_stage'] != 'node' for denial in walk):
-        return None
-    if not all(_held_only_dimensions(denial['dimensions'])
-               for denial in walk):
+    if not api_base.held_only_walk(
+            [(denial.get('failing_stage'), denial.get('dimensions') or [])
+             for denial in walk]):
         return None
     return walk[0]
 

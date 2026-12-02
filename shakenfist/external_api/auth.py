@@ -2251,17 +2251,16 @@ CLAIM_REFUSAL_STATUS = {
 #   refused when neither refused anywhere. The 409s and the 404 are
 #   absent for the same kind of reason -- no walk, no stage.
 #
-# 'node_capacity' is the one entry whose stage is not a constant, and
-# its None is a hole rather than a decision that it has none. "No node
-# had room to book a shape" is published as a refusal against room
-# other claims have booked when held room alone refused every candidate
-# node, and as the ordinary cluster guard for a mixed walk, so the
-# answer depends on the refused walk's per-node detail and not on the
-# reason. _claim_refusal_stage() below is where that classification
-# belongs, and it is handed the whole refusal so that it can make it
-# without this mapping or _claim_refusal() changing shape. Until it
-# does, this reason publishes its dimensions and no stage, which is
-# what it published before any of this contract existed.
+# 'node_capacity' is the one entry whose stage is not a constant, which
+# is what its None records. "No node had room to book a shape" is
+# published as a refusal against room other claims have booked when
+# held room alone refused the node the shape was charged to, and as the
+# ordinary cluster guard otherwise, so the answer comes from the refused
+# booking's per-dimension detail and not from the reason.
+# _claim_refusal_stage() below makes that call -- which is why it is
+# handed the whole refusal and not its reason -- and the None is read by
+# nothing: membership in this mapping is what makes a reason a capacity
+# refusal, and a member's stage is whatever that function answers.
 CLAIM_REFUSAL_STAGE = {
     'capacity': api_base.CAPACITY_GUARD_STAGE,
     'claim_capacity': api_base.CAPACITY_CLAIM_STAGE,
@@ -2332,20 +2331,40 @@ def _claim_dimension_detail(dimensions):
 def _claim_refusal_stage(refusal):
     """Where a claim refusal's capacity walk refused, or None.
 
-    A seam rather than a mapping lookup, and it takes the whole refusal
-    rather than its reason, because one reason's stage is not a
-    property of the reason. 'node_capacity' means no node had room to
-    book a shape, and the booking node guard counts room other claims
-    have already booked, so such a refusal is published as a refusal
-    against held room when held room alone refused every candidate and
-    as the ordinary cluster guard for a mixed walk -- a decision about
-    the per-dimension detail of the walk that was refused.
+    Not a mapping lookup, and it takes the whole refusal rather than its
+    reason, because one reason's stage is not a property of the reason.
+    'node_capacity' means no node had room to book a shape, and the
+    booking's node guard counts room other claims have already booked
+    alongside room instances occupy, so such a refusal is published
+    against held room where held room alone refused -- non-transient,
+    because nothing is using that room for a delete to free and a
+    booking stands until its holder spends or releases it -- and as the
+    ordinary cluster guard otherwise, which a sibling's teardown can
+    clear.
 
-    That classification is not made here yet, so this reason answers
-    None for now. None is also the honest answer for every reason
-    outside CLAIM_REFUSAL_STAGE, and the mapping's comment says which
-    kind of absence each one is.
+    That verdict is ``api_base.held_only_walk()``'s, which is the same
+    function the instance create path's walk is classified by, and the
+    normalisation into its ``(stage, dimensions)`` pairs is this path's
+    edge. A booking is refused by the first node whose guarded UPDATE
+    matched no row, and the reply describes that one node, so the walk
+    this path presents is one pair long -- and the reason itself is what
+    says the stage was the node guard's, since the database tier reports
+    anything but a claim-stage denial as 'node_capacity'.
+
+    The figures handed over are the reply's own, not the published
+    array: the question is asked of ``held`` and ``exceeded``, which a
+    published entry deliberately omits.
+
+    None is the honest answer for every reason outside
+    CLAIM_REFUSAL_STAGE, and the mapping's comment says which kind of
+    absence each one is.
     """
+    if refusal.reason == 'node_capacity':
+        if api_base.held_only_walk(
+                [(api_base.NODE_DENIAL_STAGE, refusal.dimensions)]):
+            return api_base.CAPACITY_HELD_STAGE
+        return api_base.CAPACITY_GUARD_STAGE
+
     return CLAIM_REFUSAL_STAGE.get(refusal.reason)
 
 
@@ -2395,21 +2414,21 @@ def _claim_refusal(refusal):
     if refusal.reason not in CLAIM_REFUSAL_STAGE:
         return sf_api.error(status, message, suppress_traceback=True)
 
+    # Every reason in the mapping has a stage: the two whose stage is a
+    # constant, and the one classified from the refused booking's own
+    # figures. There is no third case to answer here -- a capacity
+    # refusal with no stage would be a capacity refusal nothing could
+    # say the transience of.
     stage = _claim_refusal_stage(refusal)
-    if stage is None:
-        resp = sf_api.error(status, message, suppress_traceback=True)
-        body = {'error': message, 'status': status}
+    transient = constants.capacity_refusal_is_transient(stage)
+    if transient:
+        resp = api_base.retryable_error(status, message)
     else:
-        transient = constants.capacity_refusal_is_transient(stage)
-        if transient:
-            resp = api_base.retryable_error(status, message)
-        else:
-            resp = sf_api.error(status, message, suppress_traceback=True)
-        body = {'error': message, 'status': status, 'stage': stage,
-                'transient': transient}
+        resp = sf_api.error(status, message, suppress_traceback=True)
 
-    body['dimensions'] = dimensions
-    resp.set_data(json.dumps(body))
+    resp.set_data(json.dumps({
+        'error': message, 'status': status, 'stage': stage,
+        'transient': transient, 'dimensions': dimensions}))
     return resp
 
 

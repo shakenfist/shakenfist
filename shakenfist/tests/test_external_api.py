@@ -12,13 +12,17 @@ from shakenfist.artifact import BLOB_URL
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import NoopLock
 from shakenfist.baseobject import State
+from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist.config import BaseSettings
 from shakenfist.config import SFConfig
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import auth as api_auth
+from shakenfist.external_api import base as api_base
 from shakenfist.external_api import instance as api_instance
 from shakenfist import instance
 from shakenfist import mariadb
+from shakenfist.namespace_claim import ClaimRefused
 from shakenfist import scheduler
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
@@ -1835,6 +1839,131 @@ class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
         self.assertIsNone(api_instance._held_only_denial({'a': self._node([
             {'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
              'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}])}))
+
+
+class HeldOnlyAgreementTestCase(base.ShakenFistTestCase):
+    """One verdict, asked through both of the paths which publish it.
+
+    Two refusals in this API say "booked room alone refused this": the
+    create whose every candidate was refused at the node stage, and the
+    shape hold booking whose node guard matched no row. They are
+    produced a tier apart and arrive in different record shapes -- a
+    denial per candidate keyed by node, and a reply describing the one
+    node whose UPDATE failed -- so each normalises at its own edge and
+    both ask ``api_base.held_only_walk()``.
+
+    This is the assertion that would rot silently if that stopped being
+    true. A second classifier written against the second shape would
+    agree on the day it was written and drift afterwards, and the drift
+    is invisible until a client gives up on a refusal a teardown would
+    have cleared, or retries one that stands until its holder releases
+    it. So the figures below are put to both paths and the two answers
+    are required to be the same answer, and the right one.
+
+    The equivalent input is a one-candidate walk, because that is all a
+    booking refusal can ever describe: it stops at the first node whose
+    guarded UPDATE matched no row. "Every candidate, or none" over
+    several nodes is the create path's alone and is asserted above.
+    """
+
+    # One node's reported figures, and whether booked room alone is
+    # what refused them. The cases are the ones which distinguish the
+    # verdict rather than every shape a guard can emit: each row is a
+    # reason the answer is what it is.
+    WALKS = [
+        # Over the limit with the booking counted, inside it without.
+        ('booked room alone',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0}],
+         True),
+        # Three vCPUs in use and the fourth booked: releasing the
+        # booking still leaves this two-vCPU request one short, so a
+        # delete elsewhere can clear it.
+        ('a real shortage under the booking',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+           'held': 1.0}],
+         False),
+        # One dimension booked-only, another genuinely short. The node
+        # would have refused with every booking on it released.
+        ('a shortage on another dimension',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0},
+          {'dimension': 'memory_mb', 'limit': 2048.0, 'used': 2048.0,
+           'requested': 1024.0, 'exceeded': True, 'shortfall': 1024.0,
+           'held': 0.0}],
+         False),
+        # The detail is read back after the refusing transaction rolled
+        # back, and that read is allowed to fail. Unknown figures are
+        # not evidence a booking refused anything.
+        ('no figures reported at all', [], False),
+        # A reply from an sf-database predating the held wire field
+        # carries no held key, and absent means "not reported" rather
+        # than "nothing booked".
+        ('an unreported held figure',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}],
+         False),
+        # A shape only the placement walk produces -- the booking guard
+        # is allocation only and reports no demand dimension -- and the
+        # point of one classifier is that it is answered once anyway.
+        ('a demand refusal on a booked node',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0},
+          {'dimension': 'demand', 'limit': 6.0, 'used': 9.2,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 3.2,
+           'cpu_load_1': 0.2, 'expected_demand': 9.0}],
+         False),
+    ]
+
+    def _create_path(self, dimensions):
+        """What the create path's walk of one refusing node answers."""
+        return api_instance._held_only_denial(
+            {'a': {'failing_stage': api_base.NODE_DENIAL_STAGE,
+                   'dimensions': dimensions, 'claim': '',
+                   'demand_only': False}}) is not None
+
+    def _booking_path(self, dimensions):
+        """What a booking refused by that node's guard answers."""
+        return api_auth._claim_refusal_stage(
+            ClaimRefused('node_capacity', dimensions=dimensions))
+
+    def test_both_paths_reach_the_same_verdict(self):
+        for name, dimensions, held_only in self.WALKS:
+            create = self._create_path(dimensions)
+            booking = self._booking_path(dimensions)
+            self.assertEqual(
+                create, booking == api_base.CAPACITY_HELD_STAGE,
+                'the two paths disagree about %s' % name)
+            self.assertEqual(
+                held_only, create,
+                'the create path is wrong about %s' % name)
+
+    def test_the_booking_path_publishes_one_of_two_stages(self):
+        # The verdict is a boolean and the refusal publishes a stage, so
+        # the mapping between them is asserted too: booked room alone is
+        # the held stage and anything else is the ordinary cluster
+        # guard. Neither is None -- a booking refused by a node always
+        # refused somewhere.
+        for name, dimensions, held_only in self.WALKS:
+            self.assertEqual(
+                api_base.CAPACITY_HELD_STAGE if held_only
+                else api_base.CAPACITY_GUARD_STAGE,
+                self._booking_path(dimensions),
+                'the booking path is wrong about %s' % name)
+
+    def test_the_two_stages_disagree_about_waiting(self):
+        # Which is the whole reason the classification exists: a client
+        # doing the right thing with the contract retries one of these
+        # and gives up on the other, so a drift between the publishers
+        # is a client giving up on a refusal a teardown would clear.
+        self.assertTrue(constants.capacity_refusal_is_transient(
+            api_base.CAPACITY_GUARD_STAGE))
+        self.assertFalse(constants.capacity_refusal_is_transient(
+            api_base.CAPACITY_HELD_STAGE))
 
 
 class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase):
