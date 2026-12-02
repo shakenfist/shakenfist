@@ -110,7 +110,7 @@ Surveyed against `develop` at `1e4deca8aa`, with the brief read at
 **The central premise holds.** `_claim_refusal()`
 (`shakenfist/external_api/auth.py:2276-2293`) still returns
 `sf_api.error(status, message)` with no `stage`, no `transient` and
-no `Retry-After`, and `_claim_dimension_detail()` (`:2250-2273`)
+no `Retry-After`, and `_claim_dimension_detail()` (`:2254-2273`)
 still folds the per-dimension figures into the message as
 `"dim (limit L, used U, requested R)"`. The body today is
 `{"error": "<msg>: <detail>", "status": <code>}` and nothing more.
@@ -225,7 +225,8 @@ cannot tell apart today — because that is the part a reader needs
 and the part that took the work.
 
 The issue is the tracker the master plan's `S1` asks for; it is
-closed by the pull request that lands this phase.
+closed by the pull request that lands this phase. It was filed as
+[#5173](https://github.com/shakenfist/shakenfist/issues/5173).
 
 ### `D2`. One `dimensions` shape, built once; two sentences
 
@@ -469,7 +470,7 @@ one `tox`/`pre-commit` at a time.
 
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
-| 5a | medium | sonnet | none | **File the tracking issue.** Read `D1` and the *What the survey found* section above. File one GitHub issue on shakenfist/shakenfist with `gh issue create`, titled for the gap: claim refusals carry no machine-readable contract, so a caller cannot tell a transient cluster shortage from a claim's own ceiling without parsing prose. The body states: the three claim 507 reasons and what each means (`CLAIM_REFUSAL_STATUS`, `shakenfist/external_api/auth.py:2208-2219`); that `_claim_refusal()` (`:2276-2293`) returns a bare `sf_api.error()` and `_claim_dimension_detail()` (`:2250-2273`) folds the figures into prose; that the instance 507 has carried `stage`/`transient`/`Retry-After` since #4207 via `capacity_error()` (`shakenfist/external_api/base.py:238`); that #4207 was closed on 2026-10-29 having fixed only the instance side; and the table from `D3` as the proposed contract. Do **not** describe it as a plan phase — the `Check documentation cites no plan phase numbers` hook does not read issues, but the issue outlives the plan. Report the issue number; it goes into `D1` and into the pull request body. |
+| 5a | medium | sonnet | none | **File the tracking issue.** Read `D1` and the *What the survey found* section above. File one GitHub issue on shakenfist/shakenfist with `gh issue create`, titled for the gap: claim refusals carry no machine-readable contract, so a caller cannot tell a transient cluster shortage from a claim's own ceiling without parsing prose. The body states: the three claim 507 reasons and what each means (`CLAIM_REFUSAL_STATUS`, `shakenfist/external_api/auth.py:2208-2219`); that `_claim_refusal()` (`:2276-2293`) returns a bare `sf_api.error()` and `_claim_dimension_detail()` (`:2254-2273`) folds the figures into prose; that the instance 507 has carried `stage`/`transient`/`Retry-After` since #4207 via `capacity_error()` (`shakenfist/external_api/base.py:238`); that #4207 was closed on 2026-10-29 having fixed only the instance side; and the table from `D3` as the proposed contract. Do **not** describe it as a plan phase — the `Check documentation cites no plan phase numbers` hook does not read issues, but the issue outlives the plan. Report the issue number; it goes into `D1` and into the pull request body. |
 | 5b | high | opus | none | **Return the per-node dropping stage from the scheduler.** Read `D5` and `F4`. In `shakenfist/scheduler.py`, accumulate a node-to-stage map across the filter walk in `_find_candidates_for_shape()` (`:1606`) and return it with the candidates from `find_candidates_for_shapes()` (`:1470`) and `find_candidates()` (`:1442`). `_log_and_raise_on_error()` (`:1404-1440`) already receives the per-stage `dropped` dict; the map records, for each node that left the set, the stage it left at — first drop wins, since a node dropped at `sufficient_idle_memory` is never evaluated again. Prefer a small named return type over a bare tuple so the four production call sites read clearly: `shakenfist/external_api/instance.py:1645` and `:1647`, and `shakenfist/operations/node_inst_netdesc_op.py:206` and `:273` (`F5`). Do not change which nodes are returned, their order, or any event: this step is behaviour-preserving for every existing caller, and a unit test should assert the candidate list is identical before and after for a fixture with drops at several stages. Do not consume the new map yet — that is `5e`. |
 | 5c | high | opus | none | **The claim refusal contract.** Read `D2`, `D3` and `F6`. In `shakenfist/external_api/auth.py`, give `_claim_refusal()` (`:2276`) the `stage`/`transient`/`Retry-After` body, following `capacity_error()`'s pattern in `shakenfist/external_api/base.py:238-299` — mutate the response `sf_api.error()` returns rather than passing fields into it (transient-capacity-refusals `D28`), and read `transient` through `constants.capacity_refusal_is_transient()` so the stage stays the sole discriminator. Add the stage mapping from `D3`'s table beside `CLAIM_REFUSAL_STATUS` (`:2208`). Extract the single published-`dimensions` builder `D2` requires — one function, used by both `_claim_refusal()` and `claim_capacity_error()` (`base.py:345-370`) — and derive each response's sentence from the published array, keeping the two existing sentences as they read today. `no_cluster_capacity` and `conflict` get no stage. The three callers are `:2455`, `:2548` and `:2959`. Tests: extend `shakenfist/tests/external_api/test_claims.py` (today's prose assertions are at `:497-509` and `:582-610`) with per-reason body assertions, and add the `D2` invariant test — for every refusal fixture, the dimension names in the message equal the `dimension` values in the body. |
 | 5d | high | opus | none | **One held-only classifier, reused by the booking path.** Read `D4`. Generalise phase 4's `_held_only_denial()` (`shakenfist/external_api/instance.py:773-826`, with `_held_only_dimensions()` at `:728`) so it decides "held room alone refused every candidate" from the fields it needs rather than from the instance denial dict's shape, and have the hold-booking refusal in `shakenfist/external_api/auth.py:2959` use it to publish `node_capacity` as `capacity_held` or `capacity_guard` per `D3`. The booking detail comes from `_hold_refusal_reason()` (`shakenfist/mariadb.py:34393-34410`) and `:34612`; the database tier gains **no** classification — read `D4` on why a second publisher is the risk here. Add a test asserting both call paths reach the same verdict from equivalent inputs, which is the thing that would silently rot. |
@@ -577,3 +578,52 @@ create hot path. The management session agrees the shape of that
 return value — a named type, and what it carries — before `5b`
 writes code, because changing it afterwards means revisiting four
 call sites and two test suites.
+
+## Execution notes
+
+**Back brief, 2026-12-02 (AEDT).** Michael answered all three points
+before any step ran.
+
+- **`5b`'s return shape** (the gate this plan set): a non-iterable
+  dataclass carrying the candidate list and the node-to-stage map, with
+  all four production call sites updated. The two alternatives offered
+  were a second entry point leaving `find_candidates()` untouched, and
+  an out-parameter dict. The dataclass was chosen for the reason it was
+  recommended: a call site that is missed raises `TypeError` at once
+  rather than silently iterating two fields, and a silently empty map is
+  the failure mode this phase exists to remove.
+- **`5a` files the issue** as the plan has it, rather than drafting it
+  for Michael to file.
+- **Push and pull request**: this session has permission for this phase
+  to push the branch and open the pull request once the Definition of
+  done passes. Merging is not granted.
+
+**`D5`'s remaining gate is closed.** The judgement half was settled at
+planning time; the factual half was checked before `5e` was briefed.
+Neither `claim-shape-holds` nor `node_not_a_candidate` appears in
+client-python, in private-ci or in the ansible collection under
+`shakenfist/deploy/collection/`, so the contract `D5` changes still has
+no consumer outside this repository and the premise Michael decided on
+holds.
+
+### `5a`: the tracking issue
+
+Filed as
+[#5173](https://github.com/shakenfist/shakenfist/issues/5173),
+"Namespace claim refusals carry no machine-readable contract (stage,
+transient, Retry-After)". #4207's closure was re-checked rather than
+taken from this plan: `CLOSED`, 2026-10-29T18:49:37Z.
+
+Two corrections came out of the step rather than out of the review of
+its code, because it produced no code:
+
+- This plan cited `_claim_dimension_detail()` as `auth.py:2250-2273`.
+  The `def` is at `:2254`. Corrected at both places it appeared.
+- The issue's own `node_capacity` row said the stage depends on
+  "whether the room was missing from the claim's own booking or from
+  the live cluster", which is not what `D4` says and conflates two
+  different guards. The management session rewrote it to `D4`'s actual
+  rule -- `capacity_held` where held room alone refused every candidate,
+  `capacity_guard` for a mixed walk -- and added that the node guard
+  counts room other holds have already booked, which is why such a
+  refusal may be one no wait clears.
