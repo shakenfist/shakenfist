@@ -17,11 +17,14 @@ import json
 import logging
 from unittest import mock
 
+from shakenfist import constants
+from shakenfist import mariadb
 from shakenfist.config import SFConfig
 from shakenfist.constants import GiB
 from shakenfist.external_api import admin as api_admin
 from shakenfist.external_api import app as external_api
 from shakenfist.external_api import auth as api_auth
+from shakenfist.external_api import base as api_base
 from shakenfist.namespace import Namespace
 from shakenfist.namespace_claim import NamespaceClaim
 from shakenfist.schema.event import EventReadRow
@@ -82,6 +85,33 @@ class ClaimEndpointTestCase(base.ShakenFistTestCase):
         admission path, which does not go through the object either.
         """
         return self.mock_mariadb.namespace_claims[str(claim_uuid)]
+
+    def _detail(self, dimension, limit, used, requested):
+        """One denial-detail entry, built the way the guard builds it.
+
+        Through the database tier's own helper rather than by hand: it
+        is what decides ``exceeded`` and ``shortfall``, and a fixture
+        which computed either itself would be a second implementation
+        of the thing the response contract is derived from.
+        """
+        return mariadb._capacity_dimension(dimension, limit, used, requested)
+
+    def _refused_create(self, reason, dimensions):
+        """A create refusal with per-dimension figures of our choosing.
+
+        The mock deliberately does not model the cluster capacity
+        singleton's arithmetic, so the reply is forced -- which is also
+        the only way to seed a dimension set with nothing exceeded, the
+        case where the read-back after the rollback could not say which
+        dimension it was.
+        """
+        with mock.patch('shakenfist.mariadb.create_namespace_claim',
+                        return_value={
+                            'success': True, 'error': '', 'created': False,
+                            'refused_reason': reason,
+                            'dimensions': dimensions,
+                            'claim': None}):
+            return self._create()
 
 
 class ClaimCreateTestCase(ClaimEndpointTestCase):
@@ -368,6 +398,43 @@ class ClaimUpdateTestCase(ClaimEndpointTestCase):
         self.assertEqual(
             400, self._put(claim_uuid, expires_in_seconds=0).status_code)
 
+    def test_a_refused_grow_carries_the_whole_contract(self):
+        """The third call site of the refusal helper, driven end to end.
+
+        Growing a claim shares the cluster guard's reason with creating
+        one, so the classification is the same code answering the same
+        question and is tested where it lives. What this adds is the
+        wiring at this handler: that a refusal here reaches the helper
+        at all rather than being answered with a bare status, and that
+        the endpoint declaring a Retry-After really sends one.
+        """
+        claim_uuid = self._created()
+
+        with mock.patch('shakenfist.mariadb.update_namespace_claim',
+                        return_value={
+                            'success': True, 'error': '', 'updated': False,
+                            'refused_reason': 'capacity',
+                            'dimensions': [
+                                self._detail('cpus', 100, 80, 40)],
+                            'claim': None, 'released_holds': []}):
+            resp = self._put(claim_uuid, limit_cpus=100)
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual(
+            str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+            resp.headers.get('Retry-After'))
+        self.assertEqual(
+            [{'dimension': 'cpus', 'limit': 100.0, 'used': 80.0,
+              'requested': 40.0, 'shortfall': 20.0}],
+            body['dimensions'])
+        # Read, not written, here as everywhere else.
+        self.assertEqual(
+            constants.capacity_refusal_is_transient(body['stage']),
+            body['transient'])
+
 
 class ClaimDeleteTestCase(ClaimEndpointTestCase):
     def test_deleting_a_claim_returns_what_it_was(self):
@@ -605,6 +672,105 @@ class ClaimRefusalStatusTestCase(ClaimEndpointTestCase):
         # Only the dimension which actually failed; naming the ones
         # which fitted would make the message useless.
         self.assertNotIn('memory_mb', error)
+
+    def test_a_cluster_capacity_refusal_is_transient_and_says_so(self):
+        # The contract an instance create's 507 has carried since the
+        # transient classification arrived, on the claim path too: this
+        # is the aggregate cluster guard, the room a sibling namespace
+        # releases is the room this claim wanted, so it is the stage
+        # that means "ask again" and the body has to say so in a field
+        # rather than only in prose a client cannot parse.
+        resp = self._refused_create(
+            'capacity',
+            [self._detail('cpus', 100, 80, 40),
+             self._detail('memory_mb', 500000, 1000, 81920)])
+
+        self.assertEqual(507, resp.status_code)
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertTrue(body['transient'])
+        self.assertEqual(
+            str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+            resp.headers.get('Retry-After'))
+
+        # The figures reach a client as an array and not only folded
+        # into the sentence, which is the whole gap this closes. One
+        # entry shape for every capacity refusal in the API.
+        self.assertEqual(
+            [{'dimension': 'cpus', 'limit': 100.0, 'used': 80.0,
+              'requested': 40.0, 'shortfall': 20.0}],
+            body['dimensions'])
+
+    def test_the_transient_flag_is_never_written_at_this_site(self):
+        # The stage is the sole discriminator: the handler publishes
+        # where the walk refused and the one classifier decides what
+        # that means. Asserted as a property of the published stage
+        # rather than as a literal, because a second place deciding
+        # transience is the defect, and a hardcoded True here would
+        # pass the test above while still being that defect.
+        resp = self._refused_create(
+            'capacity', [self._detail('cpus', 100, 80, 40)])
+        body = resp.get_json()
+        self.assertEqual(
+            api_auth.CLAIM_REFUSAL_STAGE['capacity'], body['stage'])
+        self.assertEqual(
+            constants.capacity_refusal_is_transient(body['stage']),
+            body['transient'])
+
+    def test_a_capacity_refusal_with_nothing_exceeded_reports_them_all(self):
+        # A refusal with no exceeded dimension means the read-back taken
+        # after the rollback could not reconstruct which one it was.
+        # Reporting nothing would leave an operator with a refusal and
+        # no figures, so the whole set is published -- and the sentence
+        # is rendered from that set, so it names the same three.
+        resp = self._refused_create(
+            'capacity',
+            [self._detail('cpus', 100, 1, 2),
+             self._detail('memory_mb', 500000, 1000, 2048),
+             self._detail('disk_gb', 2000, 10, 20)])
+
+        self.assertEqual(507, resp.status_code)
+        body = resp.get_json()
+        self.assertEqual(
+            ['cpus', 'memory_mb', 'disk_gb'],
+            [d['dimension'] for d in body['dimensions']])
+        for dimension in ('cpus', 'memory_mb', 'disk_gb'):
+            self.assertIn(dimension, body['error'])
+
+    def test_the_accounting_not_being_up_yet_carries_no_stage(self):
+        # Not a capacity refusal, and so not in the stage vocabulary at
+        # all: the cluster is not full, the reconciler simply has not
+        # built the capacity singleton yet. A stage would claim a
+        # capacity walk refused somewhere, and none did. Publishing
+        # transient: false would be worse still -- it would answer a
+        # question this refusal was never asked, on a refusal whose own
+        # prose tells the caller to come back.
+        self.mock_mariadb.refuse_namespace_claims('no_cluster_capacity')
+        body = self._create().get_json()
+        self.assertNotIn('stage', body)
+        self.assertNotIn('transient', body)
+        self.assertNotIn('dimensions', body)
+
+    def test_a_concurrent_update_giving_up_carries_no_stage(self):
+        # The same reasoning as the refusal above: a row which kept
+        # moving under a concurrent writer is not a place a capacity
+        # walk refused.
+        self.mock_mariadb.refuse_namespace_claims('conflict')
+        body = self._create().get_json()
+        self.assertNotIn('stage', body)
+        self.assertNotIn('transient', body)
+        self.assertNotIn('dimensions', body)
+
+    def test_a_durable_conflict_carries_no_stage(self):
+        # Nor do the refusals the caller has to resolve before it can
+        # succeed. This one is the namespace's existing claim, and the
+        # body is left exactly as it was.
+        self.assertEqual(200, self._create().status_code)
+        body = self._create().get_json()
+        self.assertEqual(
+            {'error': 'this namespace already holds an active claim',
+             'status': 409},
+            body)
 
 
 class AdminClaimsTestCase(ClaimEndpointTestCase):
@@ -1115,6 +1281,118 @@ class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
         self.assertEqual('sufficient_idle_memory', body['stage'])
         self.assertEqual([], self._list().get_json())
 
+    def test_the_claims_own_ceiling_is_not_a_refusal_to_wait_out(self):
+        # The same refusal as the claim-limit test above, read as a
+        # machine rather than as prose. It is a 507 because there is no
+        # room to book, and it is not transient because no wait returns
+        # quota the namespace itself is holding: growing the claim or
+        # releasing its own bookings is what clears it, so there is
+        # nothing to sleep on and no Retry-After to sleep for.
+        #
+        # It keeps its 507 and is not moved to the 403 the create path
+        # answers for the analogous refusal. The status is the one part
+        # of this contract an existing caller already switches on, and
+        # the field that fixes the caller's actual problem is the
+        # transience, which it now has.
+        resp = self._book([{'cpus': 16, 'memory': 4096, 'disk': 20,
+                            'count': 3}])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        self.assertNotIn('Retry-After', resp.headers)
+        body = resp.get_json()
+        self.assertEqual('capacity_claim', body['stage'])
+        self.assertFalse(body['transient'])
+
+        # The ceiling, what is already booked and what this booking
+        # wanted, for the one dimension that did not fit.
+        self.assertEqual(
+            [{'dimension': 'cpus', 'limit': 40.0, 'used': 0.0,
+              'requested': 48.0, 'shortfall': 8.0}],
+            body['dimensions'])
+
+    def _node_refused_booking(self, dimensions):
+        """A booking the node guard refused, with the detail it reported.
+
+        The reply is forced because a node the ledger would refuse is a
+        node the scheduler drops first -- its own cpu filter reads the
+        same capacity row -- so reaching this refusal for real needs the
+        two to disagree, which is a race between a schedule and a
+        concurrent booking rather than something a test can arrange.
+        What is under test is the contract the API publishes from the
+        reply, so the reply is what is supplied.
+        """
+        with mock.patch('shakenfist.mariadb.book_claim_holds',
+                        return_value={
+                            'success': True, 'error': '', 'booked': False,
+                            'refused_reason': 'node_capacity',
+                            'dimensions': dimensions, 'holds': []}):
+            return self._book([{'cpus': 8, 'memory': 4096, 'disk': 20}])
+
+    def test_a_node_refusing_to_book_publishes_its_dimensions(self):
+        # The node side of the booking guard, which counts room other
+        # claims have already booked as well as room instances occupy.
+        # Here the booked room is the whole of the refusal: with the 56
+        # booked vCPUs taken back out the node had room for these eight,
+        # and nothing else was short.
+        resp = self._node_refused_booking([
+            mariadb._capacity_dimension('cpus', 64, 60, 8, held=56),
+            mariadb._capacity_dimension(
+                'memory_mb', 49152, 4096, 4096, held=4096)])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        # The dimension which refused, and only the figures a caller
+        # acts on. Not the held breakdown: how much of a node's usage a
+        # holder has booked describes how the guard decided, which is
+        # what the instance's own events are for.
+        self.assertEqual(
+            [{'dimension': 'cpus', 'limit': 64.0, 'used': 60.0,
+              'requested': 8.0, 'shortfall': 4.0}],
+            body['dimensions'])
+        self.assertIn('cpus (limit 64, used 60, requested 8)', body['error'])
+
+        # Published against room other claims have booked, and not
+        # transient: nothing is using that room for a delete to return,
+        # and a booking stands until its holder spends or releases it.
+        # So there is nothing to sleep on and no Retry-After to sleep
+        # for. The same stage, from the same classifier, as a create
+        # every candidate refused for the same reason.
+        self.assertEqual('capacity_held', body['stage'])
+        self.assertFalse(body['transient'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertEqual([], self._list().get_json())
+
+    def test_a_node_genuinely_short_of_room_is_the_cluster_guard(self):
+        # The other half of the same reason. Three of the node's four
+        # vCPUs are in use and one is booked, so releasing the booking
+        # still leaves it short of these eight: a real shortage, which a
+        # delete elsewhere in the cluster can clear. So it is the
+        # ordinary guard stage and it is worth trying again.
+        resp = self._node_refused_booking([
+            mariadb._capacity_dimension('cpus', 4, 4, 8, held=1)])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertTrue(body['transient'])
+        self.assertEqual('15', resp.headers['Retry-After'])
+
+    def test_a_booking_refusal_with_no_detail_is_the_cluster_guard(self):
+        # The per-dimension figures are read back after the booking
+        # transaction has rolled back and that read is allowed to fail,
+        # so an empty list means the numbers are unknown. Unknown is not
+        # evidence that a booking refused anything, and being wrong
+        # towards "try again" is the cheaper direction: the guard stage
+        # tells a client to retry a refusal a teardown may clear, where
+        # the held stage would tell it to give up on one.
+        resp = self._node_refused_booking([])
+
+        self.assertEqual(507, resp.status_code, resp.get_data(as_text=True))
+        body = resp.get_json()
+        self.assertEqual('capacity_guard', body['stage'])
+        self.assertTrue(body['transient'])
+        self.assertEqual([], body['dimensions'])
+
     def test_no_shapes_at_all_is_refused_before_the_booking(self):
         # An empty list is a caller defect rather than a request to book
         # nothing, and it is answered here rather than below the API,
@@ -1201,6 +1479,97 @@ class ClaimHoldBookingTestCase(ClaimHoldsTestCase):
             self._booked([{'cpus': 1, 'memory': 1024}])
         messages = [call.args[1] for call in events.call_args_list]
         self.assertIn('book shape holds request from REST API', messages)
+
+
+class CapacityRefusalDimensionTestCase(ClaimHoldsTestCase):
+    """The sentence and the body name the same dimensions, everywhere.
+
+    A capacity refusal is read twice: by an operator, who reads the
+    sentence, and by a client, which parses the array. The sentences
+    differ on purpose, because they answer different people -- the
+    cluster would not promise what you asked for, against you are over
+    the ceiling you declared -- but if the two could disagree about
+    *which dimension* refused, then the human and the machine would be
+    acting on different refusals and neither would know it.
+
+    They cannot disagree because every sentence here is rendered from
+    the published array rather than from the reply the refusal arrived
+    with. This is the test of that, and it is a test over the set of
+    refusals rather than over one: the invariant is only worth anything
+    if it holds for the refusal nobody thought about.
+    """
+
+    # Every dimension a capacity guard can report. The invariant is
+    # two-directional over this vocabulary -- a name in the sentence
+    # which the array omits fails, and so does one in the array which
+    # the sentence does not name -- so the list has to be the whole
+    # vocabulary rather than the names a fixture happens to use.
+    DIMENSION_NAMES = ('cpus', 'memory_mb', 'disk_gb', 'demand')
+
+    CLAIM_UUID = '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21'
+
+    def _refusals(self):
+        """Every capacity refusal body the API publishes, labelled.
+
+        Three claim refusals and three instance refusals, chosen to
+        cover each way the published set is arrived at: one dimension
+        over of several, nothing over at all (where the read-back after
+        the rollback could not reconstruct which it was, so the whole
+        set is reported), and no figures at all.
+        """
+        over_one = [self._detail('cpus', 100, 80, 40),
+                    self._detail('memory_mb', 500000, 1000, 81920)]
+        over_none = [self._detail('cpus', 100, 1, 2),
+                     self._detail('memory_mb', 500000, 1000, 2048),
+                     self._detail('disk_gb', 2000, 10, 20)]
+
+        fixtures = [
+            ('claim create, one dimension over',
+             self._refused_create('capacity', over_one).get_json()),
+            ('claim create, nothing over',
+             self._refused_create('capacity', over_none).get_json()),
+            ('claim create, no figures at all',
+             self._refused_create('capacity', []).get_json()),
+            ('booking past the claim ceiling',
+             self._book([{'cpus': 16, 'memory': 4096, 'disk': 20,
+                          'count': 3}]).get_json()),
+        ]
+
+        for label, dimensions in (
+                ('instance create, one dimension over', over_one),
+                ('instance create, nothing over', over_none),
+                ('instance create, no figures at all', [])):
+            resp = api_base.claim_capacity_error(self.CLAIM_UUID, dimensions)
+            fixtures.append((label, json.loads(resp.get_data(as_text=True))))
+
+        return fixtures
+
+    def test_the_message_names_exactly_the_published_dimensions(self):
+        for label, body in self._refusals():
+            published = {entry['dimension'] for entry in body['dimensions']}
+            named = {name for name in self.DIMENSION_NAMES
+                     if name in body['error']}
+            self.assertEqual(
+                published, named,
+                '%s: the sentence names %s and the body publishes %s'
+                % (label, sorted(named), sorted(published)))
+
+    def test_the_fixtures_exercise_the_invariant_rather_than_pass_it(self):
+        """An invariant every fixture satisfies trivially proves nothing.
+
+        Three things have to be true of the set for the test above to
+        be worth running: it reports a strict subset somewhere (so that
+        filtering is exercised), the whole set somewhere (so that the
+        fallback is), and nothing somewhere (so that the empty case is).
+        """
+        published = {label: {entry['dimension']
+                             for entry in body['dimensions']}
+                     for label, body in self._refusals()}
+
+        self.assertEqual(7, len(published))
+        self.assertIn({'cpus'}, published.values())
+        self.assertIn({'cpus', 'memory_mb', 'disk_gb'}, published.values())
+        self.assertIn(set(), published.values())
 
 
 class ClaimHoldListingTestCase(ClaimHoldsTestCase):

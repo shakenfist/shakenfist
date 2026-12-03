@@ -879,7 +879,25 @@ class OpenAPISpecificationTestCase(base.ShakenFistTestCase):
         self.assertIn(decoded['claim'], decoded['error'])
         self.assertEqual(
             ['cpus'], [d['dimension'] for d in decoded['dimensions']])
-        self.assertIn('shortfall', decoded['dimensions'][0])
+
+        # The entry's keys are the builder's, not a hand-written
+        # selection of them: this sample is the published half of the
+        # contract, and it went stale the moment the builder started
+        # publishing a figure it does not show. Held to the tuple so
+        # that the next field added to a refusal fails here rather than
+        # reaching generated clients as a documented absence.
+        entry = decoded['dimensions'][0]
+        self.assertEqual(
+            {'dimension'} | set(api_base.PUBLISHED_DIMENSION_FIELDS),
+            set(entry))
+
+        # And the figures agree with each other, because a sample whose
+        # arithmetic cannot happen teaches a client the wrong shape of
+        # thing to expect. shortfall is what the guard's own helper
+        # derives from the other three on a charged dimension.
+        self.assertEqual(
+            entry['used'] + entry['requested'] - entry['limit'],
+            entry['shortfall'])
 
     def test_every_published_response_header_is_a_primitive(self):
         # A header object has no schema, so an object-valued one would

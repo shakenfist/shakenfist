@@ -21,6 +21,7 @@ from uuid import uuid4
 from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist import mariadb
+from shakenfist import scheduler
 from shakenfist.instance import Instance
 from shakenfist.operations.node_inst_netdesc_op import AbortInstanceStart
 from shakenfist.operations.node_inst_netdesc_op import NodeInstNetdescOp
@@ -152,7 +153,8 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
         fake_scheduler = mock.MagicMock()
         fake_scheduler.find_candidates.side_effect = [
             exceptions.LowResourceException('full here'),
-            list(candidates),
+            scheduler.PlacementCandidates(
+                candidates=list(candidates), dropped_at={}),
         ]
         fake_scheduler.metrics = {c: {} for c in candidates}
 
@@ -448,7 +450,9 @@ class PreflightRedirectTestCase(base.ShakenFistTestCase):
         op = self._make_op()
         fake_scheduler = mock.MagicMock()
         fake_scheduler.find_candidates.side_effect = [
-            exc, second if second is not None else list(candidates)]
+            exc,
+            second if second is not None else scheduler.PlacementCandidates(
+                candidates=list(candidates), dropped_at={})]
         fake_scheduler.metrics = {c: {} for c in candidates}
 
         with mock.patch(

@@ -146,10 +146,11 @@ TRANSIENT_RETRY_AFTER_SECONDS = 15
 # condition is in the description where a reader will see it.
 # swagger_helper() publishes the 503 form on every operation, because
 # handle_database_unavailable and handle_nodelock_unavailable can
-# answer from any of them; but a 503 from an unreachable peer node, from
-# a misconfiguration no wait clears, or from a claim refusal
-# (CLAIM_REFUSAL_STATUS in external_api/auth.py) carries no Retry-After,
-# and a client cannot tell those apart by status code. The 507 form carries
+# answer from any of them; but a 503 from an unreachable peer node or from
+# a misconfiguration no wait clears carries no Retry-After, and a
+# client cannot tell those apart from the others by status code. (A
+# claim refusal which says "please retry" does carry it; see
+# CLAIM_REFUSAL_RETRYABLE in external_api/auth.py.) The 507 form carries
 # it only when the refusal is transient.
 RETRY_AFTER_HEADER = (
     'Retry-After', 'unsignedinteger',
@@ -158,7 +159,9 @@ RETRY_AFTER_HEADER = (
     'tier or the lock service on the node handling this request could '
     'not be reached, or the endpoint-specific cause described above '
     'says it is retryable. Other 503s -- an unreachable peer node, a '
-    'misconfiguration, a refused claim -- carry no Retry-After.'
+    'misconfiguration -- carry no Retry-After. A claim refusal carries '
+    'one when it is a 503 or a transient 507, and not when it is a 409 '
+    'or a 404.'
     % TRANSIENT_RETRY_AFTER_SECONDS)
 
 TRANSIENT_RETRY_AFTER_HEADER = (
@@ -235,7 +238,193 @@ TRANSIENT_CAPACITY_STAGES = constants.TRANSIENT_CAPACITY_STAGES
 PERMANENT_CAPACITY_STAGES = constants.PERMANENT_CAPACITY_STAGES
 
 
-def capacity_error(message: str, stage: str) -> flask.Response:
+# The figures a published dimension entry carries, in the order it
+# carries them. A superset of what any one refusal sentence needs,
+# because the sentences differ and the entry does not: a cluster or
+# claim guard tells an operator what was asked for against what the
+# ceiling allows, while a namespace's own ceiling tells a tenant how
+# far over it is, and those are different readers. A client parsing
+# two capacity refusals should still be parsing one shape.
+#
+# Each figure is copied only where the detail dict has it, rather than
+# defaulted. A reply from an sf-database predating the shortfall wire
+# field carries none at all, and zero is not an honest stand-in: it is
+# a value the field can really take, so a defaulted zero would say a
+# dimension is over by nothing where the truth is that nobody said.
+#
+# Everything else a denial detail carries is left out on purpose.
+# Whether the comparison charged the request, how much of a node's
+# usage a holder has booked, and the two demand terms all describe how
+# the guard decided; a refusal body describes what to do about it.
+PUBLISHED_DIMENSION_FIELDS = ('limit', 'used', 'requested', 'shortfall')
+
+
+def published_capacity_dimensions(
+        dimensions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The per-dimension entries a capacity refusal publishes.
+
+    One builder for every capacity refusal in the API. Two reasons, and
+    the second is the load-bearing one.
+
+    The shape, first: a client reading the claim ceiling's refusal and
+    the cluster guard's refusal is reading the same entry, so it needs
+    one parser rather than one per status code.
+
+    Then the rule about which dimensions are reportable, which has one
+    home here instead of one per response. Only the dimensions which
+    actually failed, when the reply says which; the whole set
+    otherwise, because a refusal with no exceeded dimension means the
+    read-back taken after the rollback could not reconstruct which one
+    it was, and reporting nothing at all would be worse. An empty list
+    in gives an empty list out, which is its own answer -- "no detail
+    reported", never "nothing was over".
+
+    Each response's sentence is then rendered from what this returns
+    rather than from the reply it came from. That is the point of
+    building it in one place: a sentence cannot name a dimension the
+    body omits, nor omit one the body names, so a human and a client
+    cannot come to read the same refusal differently.
+    """
+    reported = [d for d in dimensions if d.get('exceeded')] or list(dimensions)
+
+    entries: list[dict[str, Any]] = []
+    for detail in reported:
+        entry: dict[str, Any] = {'dimension': detail['dimension']}
+        for field in PUBLISHED_DIMENSION_FIELDS:
+            if field in detail:
+                entry[field] = detail[field]
+        entries.append(entry)
+    return entries
+
+
+# The stage a node's own capacity guard refuses at, spelled once because
+# two tiers produce it and one classifier reads both: a placement walk
+# reports it per candidate as a denial's ``failing_stage``, and a shape
+# hold booking's per-node UPDATE raises it as the stage it was denied
+# at. The other stages a walk can carry -- the cluster's unclaimed room,
+# a claim's own ceiling, a booking which had gone -- are named where
+# they are produced, because only this one has to mean the same thing
+# in both places.
+NODE_DENIAL_STAGE = 'node'
+
+
+def _held_only_dimensions(dimensions: list[dict[str, Any]]) -> bool:
+    """Whether booked room alone is what made one node refuse.
+
+    The node guard charges room a claim has booked on the node
+    alongside room an instance is occupying, and the denial detail
+    reports the sum as ``used`` with the booked part again as ``held``,
+    so the question can be asked of the numbers rather than guessed at.
+    Two things have to be true of the same denial:
+
+    * nothing was genuinely short. With the booked part taken back out,
+      every dimension would have been inside its limit:
+      ``used - held + requested <= limit``.
+    * something was nevertheless refused. At least one dimension is over
+      with the booked part left in: ``limit < used + requested``.
+
+    A dimension carrying no ``held`` figure at all cannot be explained
+    by booked room, so one of those flagged ``exceeded`` is enough to
+    answer no. The demand clause is the everyday case -- a node refused
+    on demand was refused by its own measured load and a feedforward
+    estimate, which a booking has nothing to do with -- and a reply from
+    an sf-database predating the held wire field is the other, where
+    absent means "not reported" and never "nothing booked". Reading an
+    absent field as zero there would turn every ordinary full node into
+    a booked one.
+
+    A denial reporting no dimensions answers no as well, by the second
+    test finding nothing over. That detail is read back after the
+    guard's transaction has rolled back and the read is allowed to fail,
+    because the denial itself is already decided -- so an empty list
+    means the numbers are unknown, and unknown is not evidence that a
+    booking refused anything.
+
+    These are the figures as the guard reported them, not the figures a
+    refusal publishes: ``held`` and ``exceeded`` are both deliberately
+    absent from the published entry, so a caller handing this function
+    published_capacity_dimensions()'s output would be asking the
+    question of numbers which cannot answer it.
+    """
+    for dimension in dimensions:
+        if 'held' not in dimension:
+            if dimension['exceeded']:
+                return False
+            continue
+        if (dimension['used'] - dimension['held'] + dimension['requested']
+                > dimension['limit']):
+            return False
+
+    return any(
+        dimension['limit'] < dimension['used'] + dimension['requested']
+        for dimension in dimensions if 'held' in dimension)
+
+
+def held_only_walk(
+        walk: list[tuple[Optional[str], list[dict[str, Any]]]]) -> bool:
+    """Whether booked room alone refused every candidate in a walk.
+
+    A node can refuse while standing well inside the room its instances
+    are using, because the guard charges room a capacity claim has
+    booked on it too. That is a different fact from a full cluster and a
+    client acts on it differently: no delete anywhere returns the room,
+    because nothing is using it, and no wait returns it either, because
+    a booking stands until its holder spends or releases it. So the
+    refusal is published against booked room and is not a transient one.
+
+    ``walk`` is one ``(stage, dimensions)`` pair per candidate the
+    refused walk visited, which is the set of fields the question needs
+    and nothing else. Two tiers produce such a walk in two different
+    record shapes -- a placement denial keyed by node, and a booking's
+    reply describing the single node whose UPDATE matched no row -- and
+    each normalises to these pairs at its own edge. The decision itself
+    has one home, here, because the alternative is two publishers of one
+    verdict and a disagreement between them is invisible until a client
+    retries something it should not.
+
+    "Every candidate, or none", and the mixtures are why. One genuinely
+    full node in the walk means the cluster had no room for this
+    request, which a delete elsewhere can clear, and reporting that as
+    merely booked would send an operator hunting for a holder who is not
+    the problem while telling the client not to retry something a
+    teardown would have fixed in seconds. Being wrong in that direction
+    is worse than being wrong in the other, so a mixture stays at the
+    guard stage.
+
+    A stage which is not the node guard's answers no, and that is how a
+    booking which had gone is answered as well as a cluster or claim
+    refusal. A request which named a booking that was released before
+    the admission ran is denied at the database tier's own hold stage:
+    nothing was measured, no dimension is reported, and the next thing
+    to try is the same node with no booking. A retry really can clear
+    that, so a walk carrying one is not a walk booked room refused.
+
+    An empty walk answers no: nothing refused anywhere, so nothing was
+    refused by booked room.
+
+    The home is this module, which every endpoint module imports and
+    nothing below the API layer does -- the same reason the published
+    dimension builder above lives here. A classifier the database tier
+    could reach would be a classifier the database tier could be asked
+    to apply, and a verdict decided in two tiers is the drift this one
+    function exists to prevent. What each caller does with the answer
+    stays with the caller: both publish the held stage for a yes and the
+    guard stage for a no, and the transience follows from the stage, but
+    only the create has an instance to record the same stage against.
+    """
+    if not walk:
+        return False
+    for stage, dimensions in walk:
+        if stage != NODE_DENIAL_STAGE:
+            return False
+        if not _held_only_dimensions(dimensions):
+            return False
+    return True
+
+
+def capacity_error(
+        message: str, stage: str,
+        extra: Optional[dict[str, Any]] = None) -> flask.Response:
     """A 507 which says whether it is worth trying again, and when.
 
     ``sf_api.error()`` (``shakenfist_utilities.api.error``) is a
@@ -278,6 +467,16 @@ def capacity_error(message: str, stage: str) -> flask.Response:
     field on a ``507``, and ``stage``/``transient`` are not keyed by
     request field; like ``status``, they describe the refusal itself,
     not which request parameter caused it.
+
+    ``extra`` carries fields only the refusing endpoint can know about,
+    for the one case where a refusal is about more than where the walk
+    stopped: a create which named a capacity hold says so and says the
+    hold still stands, which no stage can express. They are merged
+    under the four fields this function owns rather than over them, so a
+    caller cannot shadow the body's shape or contradict the
+    classification with a key of its own -- the stage stays the sole
+    discriminator even for a caller handing in a ``transient`` of its
+    own by mistake.
     """
     transient = constants.capacity_refusal_is_transient(stage)
 
@@ -285,12 +484,14 @@ def capacity_error(message: str, stage: str) -> flask.Response:
         resp = retryable_error(507, message)
     else:
         resp = sf_api.error(507, message, suppress_traceback=True)
-    resp.set_data(json.dumps({
+    body: dict[str, Any] = dict(extra or {})
+    body.update({
         'error': message,
         'status': 507,
         'stage': stage,
         'transient': transient,
-    }))
+    })
+    resp.set_data(json.dumps(body))
     return resp
 
 
@@ -331,7 +532,11 @@ def claim_capacity_error(
     optional, and where they are absent the message says which claim
     refused and recommends nothing -- telling an operator to grow a
     claim by four vCPUs is worse than saying nothing at all when the
-    claim is already gone.
+    claim is already gone. A read-back which returned figures but no
+    dimension over its limit -- a sibling delete between the refusal
+    and the read is enough -- is the same situation one step along:
+    the dimensions are named, because the figures are worth having,
+    and no shortfall is quoted for them.
 
     The message is composed here rather than passed in, unlike
     ``capacity_error()``'s: it is derived from the same two inputs as
@@ -339,28 +544,26 @@ def claim_capacity_error(
     parses cannot come to disagree about what was over, and the rule
     about recommending nothing has one place to be enforced.
     """
-    # Only the dimensions which actually refused, and only the three
-    # fields an operator acts on. The denial's own detail dicts also
-    # carry the guard's working -- whether the comparison was charged,
-    # what was requested, how much of a node's usage was booked -- which
-    # is why a denial is not published verbatim: those describe how the
-    # guard decided, and this response describes what to do about it.
-    reported = []
-    for detail in dimensions:
-        if not detail.get('exceeded'):
-            continue
-        entry = {'dimension': detail['dimension']}
-        for field in ('limit', 'used', 'shortfall'):
-            if field in detail:
-                entry[field] = detail[field]
-        reported.append(entry)
+    # Which dimensions reach a caller, and in what shape, is
+    # published_capacity_dimensions()'s decision rather than this
+    # function's -- one rule for every capacity refusal in the API, so
+    # that two of them cannot come to disagree about what is reportable.
+    reported = published_capacity_dimensions(dimensions)
 
-    # A shortfall is reported per dimension where the denial carried
-    # one; a reply from an sf-database predating that field carries
-    # none, and the dimension name alone is still worth saying.
+    # The sentence is rendered from the published entries, so it names
+    # exactly the dimensions the body does.
+    #
+    # A shortfall is quoted per dimension where there is an honest
+    # number to quote. There may not be, in two ways: a reply from an
+    # sf-database predating the field carries no shortfall at all, and
+    # the read-back after the rollback may show a dimension inside its
+    # limit -- a sibling delete in between is enough -- which is a
+    # dimension the builder reports because something refused and
+    # nothing says what, not one to recommend growing by zero. The
+    # dimension name alone is still worth saying in both cases.
     over = ', '.join(
         '%s by %g' % (d['dimension'], d['shortfall'])
-        if 'shortfall' in d else str(d['dimension'])
+        if d.get('shortfall') else str(d['dimension'])
         for d in reported)
 
     # The uuid is the thing an operator grows, so it leads the sentence

@@ -5,6 +5,7 @@ import time
 from unittest import mock
 from uuid import uuid4
 
+from shakenfist import scheduler
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.config import config
 from shakenfist.config import SFConfig
@@ -22,7 +23,10 @@ from shakenfist.tests.mock_mariadb import MockMariaDB
 
 class FakeScheduler:
     def find_candidates(self, *args, **kwargs):
-        return config.NODE_NAME
+        # No test in this file reads the result, but a fake which
+        # returns the wrong type is a trap for the one which does.
+        return scheduler.PlacementCandidates(
+            candidates=[config.NODE_NAME], dropped_at={})
 
 
 class NetworksDeleteNoneTestCase(base.ShakenFistTestCase):

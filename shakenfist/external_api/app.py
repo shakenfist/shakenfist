@@ -519,8 +519,15 @@ API_CAPABILITIES = {
         # .../claims/<claim_ref>/holds, DELETE on .../holds/<hold_ref>),
         # the optional hold parameter on POST /instances and its 404 and
         # 409 refusals, and the capacity_held refusal stage a create can
-        # be answered with once held room is what refused it. One token
-        # for all three, because a client with no holds has no reason to
+        # be answered with once held room is what refused it. It also
+        # means claim and booking refusals carry the stage contract: a
+        # capacity refusal of a claim request publishes stage,
+        # transient, a dimensions array and, when transient, a
+        # Retry-After, and a create which names a hold whose node the
+        # walk dropped is a 507 naming that stage or a 409 with reason
+        # node_not_a_candidate. Additive to existing bodies, so no
+        # token of its own. One token
+        # for all of it, because a client with no holds has no reason to
         # send a hold and a client that checks this before booking has
         # checked everything it needs. A client that does not see it
         # degrades to today's aggregate-claim behaviour: a claim is room

@@ -23,10 +23,14 @@ for itself.
 
 import ast
 import glob
+import json
 import os
 
+from shakenfist.external_api import app as external_api
+from shakenfist.external_api import auth as api_auth
 from shakenfist.external_api import base as api_base
 from shakenfist.external_api import declarations
+from shakenfist.namespace_claim import ClaimRefused
 from shakenfist.tests import base
 
 
@@ -56,15 +60,68 @@ HEADER_SITES: dict[tuple[str, str | None, str, str],
                    set[tuple[str, str, int]]] = {
     # The one place the API layer sets Retry-After (issue 5030).
     ('base.py', None, 'retryable_error', 'Retry-After'): {
-        # The transient capacity refusal, through capacity_error();
-        # both of its call sites are in InstancesEndpoint.post.
+        # The transient capacity refusal, through capacity_error(); the
+        # instance create's call sites are all in InstancesEndpoint.post.
         ('InstancesEndpoint', 'post', 507),
         # handle_database_unavailable and handle_nodelock_unavailable,
         # which wrap every handler, and the create-path 503s in
         # instance.py, which answer the same database outage from
         # inside the handler.
         (EVERY_OPERATION, EVERY_OPERATION, 503),
+        # The claim refusals, through auth._claim_refusal(): a 503 for
+        # each reason which says "please retry" and a 507 which is
+        # transient. Which operations those are is not listed by hand:
+        # ClaimRefusalHeaderTestCase derives them from the handlers
+        # which call _claim_refusal() crossed with the refusal reasons
+        # each of those operations can actually be refused with, and
+        # fails if this set and that derivation disagree. Booking inside
+        # a claim is the reason that second half is needed: it reaches
+        # _claim_refusal() like the other two and cannot be refused for
+        # either retryable reason, so a 503 of its own here would be a
+        # header on a response the endpoint never sends.
+        ('AuthNamespaceClaimsEndpoint', 'post', 503),
+        ('AuthNamespaceClaimsEndpoint', 'post', 507),
+        ('AuthNamespaceClaimEndpoint', 'put', 503),
+        ('AuthNamespaceClaimEndpoint', 'put', 507),
+        ('AuthNamespaceClaimHoldsEndpoint', 'post', 507),
     },
+}
+
+
+# Which refusal reasons each claim operation can actually be refused
+# with, which no static read of this tree can answer: the reason is
+# decided in the database tier and arrives as a string.
+#
+# Needed because the statuses an operation must declare a Retry-After
+# on are the statuses of its own reachable reasons, and the three
+# operations do not share a set. Each set is the reason set the mariadb
+# wrapper the operation calls documents its reply as carrying, which is
+# the whole of what reaches the handler: namespace_claim passes
+# ``refused_reason`` through untouched, and a reply which did not refuse
+# raises WriteException instead.
+#
+# Growing a claim is the only one of the three which races a concurrent
+# writer into a refusal rather than an error, and booking inside a claim
+# is refused by the claim's ceiling, by a node, or because the claim
+# went away -- so neither retryable reason can arrive at a booking at
+# all (mariadb._hold_refusal_reason()).
+#
+# A table rather than a derivation, with two guards against it falling
+# behind: every operation found to call _claim_refusal() must appear in
+# it, and every reason listed must be one the API layer knows. It can
+# only ever shrink what is expected of an operation, so the test below
+# checks it against HEADER_SITES rather than trusting it alone.
+CLAIM_REFUSAL_REASONS = {
+    # mariadb.create_namespace_claim()
+    ('AuthNamespaceClaimsEndpoint', 'post'): {
+        'capacity', 'no_cluster_capacity', 'exists'},
+    # mariadb.update_namespace_claim()
+    ('AuthNamespaceClaimEndpoint', 'put'): {
+        'capacity', 'no_cluster_capacity', 'below_usage', 'not_active',
+        'not_found', 'conflict'},
+    # mariadb.book_claim_holds()
+    ('AuthNamespaceClaimHoldsEndpoint', 'post'): {
+        'claim_capacity', 'node_capacity', 'not_found', 'not_active'},
 }
 
 # The methods which add to a headers mapping, as werkzeug's Headers
@@ -197,6 +254,44 @@ def _sites_in_source(module, source):
     return found
 
 
+def _declared():
+    """{(class, method, httpcode): header names} for every handler.
+
+    Read through declarations.response_headers() with base.py's real
+    namespace, because a header declared as api_base.RETRY_AFTER_HEADER
+    is assembled from another constant and so is not a literal a source
+    read can resolve.
+
+    A module-level function and not a method, because two test classes
+    read it. As a method it was called on one class and with the other
+    class's instance passed as ``self``, which worked only for as long
+    as the body used nothing of the instance but an assertion -- a
+    setUp fixture or any class state added here would then have broken
+    the second caller somewhere it is not written.
+
+    An unreadable declaration raises rather than being reported through
+    self.assertIsNotNone(), which is the same AssertionError a test
+    method's assertion raises, named here against the handler it was
+    found on.
+    """
+    declared: dict[tuple[str, str, int], set[str]] = {}
+    for path, tree, cls, fn in declarations.handlers():
+        for httpcode, names in declarations.response_headers(
+                fn, vars(api_base)).items():
+            if names is None:
+                raise AssertionError(
+                    f'{cls.name}.{fn.name} has a response declaration '
+                    f'this audit cannot read')
+            declared[(cls.name, fn.name, httpcode)] = names
+
+    # What swagger_helper() adds to every operation, under the
+    # EVERY_OPERATION key HEADER_SITES uses for it.
+    httpcode, _, extras = api_base.GENERIC_503
+    declared[(EVERY_OPERATION, EVERY_OPERATION, httpcode)] = {
+        header[0] for header in extras.get('headers', [])}
+    return declared
+
+
 class ResponseHeaderDeclarationTestCase(base.ShakenFistTestCase):
 
     def test_every_header_the_api_sets_is_in_the_table(self):
@@ -238,33 +333,8 @@ class ResponseHeaderDeclarationTestCase(base.ShakenFistTestCase):
             'Retry-After is set somewhere other than '
             'api_base.retryable_error(); call that instead')
 
-    def _declared(self):
-        """{(class, method, httpcode): header names} for every handler.
-
-        Read through declarations.response_headers() with base.py's
-        real namespace, because a header declared as
-        api_base.RETRY_AFTER_HEADER is assembled from another constant
-        and so is not a literal a source read can resolve.
-        """
-        declared: dict[tuple[str, str, int], set[str]] = {}
-        for path, tree, cls, fn in declarations.handlers():
-            for httpcode, names in declarations.response_headers(
-                    fn, vars(api_base)).items():
-                self.assertIsNotNone(
-                    names,
-                    f'{cls.name}.{fn.name} has a response declaration '
-                    f'this audit cannot read')
-                declared[(cls.name, fn.name, httpcode)] = names
-
-        # What swagger_helper() adds to every operation, under the
-        # EVERY_OPERATION key HEADER_SITES uses for it.
-        httpcode, _, extras = api_base.GENERIC_503
-        declared[(EVERY_OPERATION, EVERY_OPERATION, httpcode)] = {
-            header[0] for header in extras.get('headers', [])}
-        return declared
-
     def test_every_response_which_carries_a_header_declares_it(self):
-        declared = self._declared()
+        declared = _declared()
         missing = []
         for (module, _, function, header), responses in \
                 HEADER_SITES.items():
@@ -292,7 +362,7 @@ class ResponseHeaderDeclarationTestCase(base.ShakenFistTestCase):
         set_on = {(response, header)
                   for (_, _, _, header), responses in HEADER_SITES.items()
                   for response in responses}
-        declared = self._declared()
+        declared = _declared()
 
         # The floor: Retry-After is declared on a handler's own 507
         # and on the generic 503, so an empty walk of the handlers
@@ -334,6 +404,143 @@ class ResponseHeaderDeclarationTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             {200: set(), 503: {'Retry-After'}},
             declarations.response_headers(fn, {}))
+
+
+class ClaimRefusalHeaderTestCase(base.ShakenFistTestCase):
+    """The claim refusals, which the table above cannot see.
+
+    A claim refusal's status is read out of CLAIM_REFUSAL_STATUS and
+    not written as a literal, so the header-site walk finds one site,
+    retryable_error(), and has nothing to say about which refusals reach
+    it. Two retryable 503s once said "please retry" and carried no
+    header, and nothing noticed. This walks the mapping itself, so a
+    refusal reason added with retryable prose and no header fails here,
+    and an operation which can answer one of its statuses without
+    declaring the header fails too.
+    """
+
+    def _refusal(self, reason):
+        with external_api.app.test_request_context('/auth/namespaces'):
+            resp = api_auth._claim_refusal(ClaimRefused(reason))
+        return resp, json.loads(resp.get_data(as_text=True))
+
+    def test_the_mappings_cover_the_same_reasons(self):
+        self.assertEqual(set(api_auth.CLAIM_REFUSAL_STATUS),
+                         set(api_auth.CLAIM_REFUSAL_MESSAGE))
+
+    def test_a_reason_which_says_retry_carries_the_header(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            resp, body = self._refusal(reason)
+            says_retry = 'retry' in api_auth.CLAIM_REFUSAL_MESSAGE[
+                reason].lower()
+            if status == 503 or says_retry:
+                self.assertEqual(
+                    str(api_base.TRANSIENT_RETRY_AFTER_SECONDS),
+                    resp.headers.get('Retry-After'),
+                    'claim refusal %r is a %d whose prose says to retry '
+                    'and carries no Retry-After' % (reason, status))
+
+    def test_a_refusal_which_cannot_be_cleared_carries_no_header(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            if status in (409, 404):
+                resp, _ = self._refusal(reason)
+                self.assertNotIn('Retry-After', resp.headers, reason)
+
+    def test_a_507_carries_the_header_exactly_when_transient(self):
+        for reason, status in api_auth.CLAIM_REFUSAL_STATUS.items():
+            if status != 507:
+                continue
+            resp, body = self._refusal(reason)
+            self.assertEqual(
+                body['transient'], 'Retry-After' in resp.headers, reason)
+
+    def test_a_reason_without_a_stage_publishes_none(self):
+        # The retryable 503s are not capacity refusals: the header, and
+        # nothing else, is what they gained.
+        for reason in api_auth.CLAIM_REFUSAL_RETRYABLE:
+            self.assertNotIn(reason, api_auth.CLAIM_REFUSAL_STAGE)
+            _, body = self._refusal(reason)
+            self.assertEqual({'error', 'status'}, set(body), reason)
+
+    def test_every_operation_which_refuses_a_claim_declares_the_header(self):
+        """Keyed by operation: any handler which can answer _claim_refusal.
+
+        Found by walking for the call, so a fourth claim operation is
+        held to this without anyone remembering to add it, and so is a
+        status a new reason brings.
+
+        An operation is held to the retryable statuses *its own*
+        reachable reasons produce, which is the part the first version
+        of this got wrong: crossing every operation with every retryable
+        status made booking inside a claim declare a 503 it cannot
+        answer, and the declaration published two causes the endpoint
+        has no way to produce. CLAIM_REFUSAL_REASONS says which reasons
+        reach which operation, and every operation the walk finds must
+        be in it, so the narrowing cannot quietly become a blind spot
+        for an operation nobody listed.
+        """
+        statuses = set(api_auth.CLAIM_REFUSAL_STATUS.values())
+        retryable = statuses & {503, 507}
+        self.assertEqual({503, 507}, retryable)
+
+        operations = set()
+        for path, tree, cls, fn in declarations.handlers():
+            calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)
+                     and _call_name(n.func) == '_claim_refusal']
+            if calls:
+                operations.add((cls.name, fn.name))
+        self.assertTrue(operations, 'no operation calls _claim_refusal()')
+        self.assertEqual(
+            operations, set(CLAIM_REFUSAL_REASONS),
+            'CLAIM_REFUSAL_REASONS and the operations which call '
+            '_claim_refusal() disagree; an operation missing from it '
+            'would be audited against no status at all')
+        for operation, reasons in CLAIM_REFUSAL_REASONS.items():
+            self.assertTrue(reasons, operation)
+            self.assertEqual(
+                set(), reasons - set(api_auth.CLAIM_REFUSAL_STATUS),
+                'CLAIM_REFUSAL_REASONS[%r] names reasons the API layer '
+                'does not know' % (operation,))
+
+        declared = _declared()
+        expected = {(cls, method, api_auth.CLAIM_REFUSAL_STATUS[reason])
+                    for (cls, method), reasons
+                    in CLAIM_REFUSAL_REASONS.items()
+                    for reason in reasons
+                    if api_auth.CLAIM_REFUSAL_STATUS[reason] in retryable}
+        in_table = {response for response in HEADER_SITES[
+            ('base.py', None, 'retryable_error', 'Retry-After')]
+            if response[0] != EVERY_OPERATION and response[2] in retryable
+            and response[0].startswith('AuthNamespaceClaim')}
+        self.assertEqual(
+            expected, in_table,
+            'HEADER_SITES and the retryable refusals the operations '
+            'which call _claim_refusal() can answer disagree')
+
+        for cls, method, status in sorted(expected):
+            self.assertIn(
+                'Retry-After', declared.get((cls, method, status), set()),
+                '%s.%s can answer a claim refusal %d and does not declare '
+                'Retry-After on it' % (cls, method, status))
+
+    def test_an_operation_which_cannot_be_refused_retryably_says_so(self):
+        """The narrowing is a claim about the code, so it is asserted.
+
+        Booking inside a claim is the operation the derivation above is
+        narrowed for, and the narrowing is only honest while the two
+        retryable reasons stay out of its reachable set. This pins that,
+        so a database tier which started refusing a booking for a
+        contended claim fails here rather than silently losing the
+        header the prose would then be promising.
+        """
+        reachable = CLAIM_REFUSAL_REASONS[
+            ('AuthNamespaceClaimHoldsEndpoint', 'post')]
+        self.assertEqual(
+            set(), reachable & api_auth.CLAIM_REFUSAL_RETRYABLE)
+        self.assertEqual(
+            {404, 409, 507},
+            {api_auth.CLAIM_REFUSAL_STATUS[reason]
+             for reason in reachable})
 
 
 class HeaderSiteDiscoveryTestCase(base.ShakenFistTestCase):

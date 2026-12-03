@@ -270,7 +270,8 @@ class NodeInstNetdescOp(BaseClusterOperation):
                 if node != config.NODE_UUID:
                     candidates.append(node)
 
-            candidates = s.find_candidates(inst, candidates=candidates)
+            candidates = s.find_candidates(
+                inst, candidates=candidates).candidates
 
             # The scheduler's list is a preference; the guarded capacity
             # claim inside place_instance() is the admission, so

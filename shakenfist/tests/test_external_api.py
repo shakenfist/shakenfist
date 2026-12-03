@@ -12,13 +12,18 @@ from shakenfist.artifact import BLOB_URL
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import NoopLock
 from shakenfist.baseobject import State
+from shakenfist import constants
 from shakenfist import exceptions
 from shakenfist.config import BaseSettings
 from shakenfist.config import SFConfig
 from shakenfist.external_api import app as external_api
+from shakenfist.external_api import auth as api_auth
+from shakenfist.external_api import base as api_base
 from shakenfist.external_api import instance as api_instance
 from shakenfist import instance
 from shakenfist import mariadb
+from shakenfist.namespace_claim import ClaimRefused
+from shakenfist import scheduler
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
@@ -35,7 +40,9 @@ class FakeResponse:
 
 class FakeScheduler:
     def find_candidates(self, *args, **kwargs):
-        return ['a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d']
+        return scheduler.PlacementCandidates(
+            candidates=['a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'],
+            dropped_at={})
 
 
 class BaseFakeObject:
@@ -815,9 +822,14 @@ class ExternalApiCreateAdmissionWalkTestCase(ExternalApiTestCase):
     NODE_B = 'bbbbbbbb-2222-4222-8222-222222222222'
     NODE_C = 'cccccccc-3333-4333-8333-333333333333'
 
-    def _candidates(self, *nodes):
+    def _candidates(self, *nodes, dropped_at=None):
+        # dropped_at defaults to empty, which is the walk saying nothing
+        # about the nodes it did not offer -- a real answer rather than a
+        # placeholder, since the affinity tier narrowing records no stage
+        # against the nodes it sets aside.
         fake = mock.MagicMock()
-        fake.find_candidates.return_value = list(nodes)
+        fake.find_candidates.return_value = scheduler.PlacementCandidates(
+            candidates=list(nodes), dropped_at=dict(dropped_at or {}))
         return mock.patch(
             'shakenfist.external_api.instance.SCHEDULER', fake)
 
@@ -1833,6 +1845,131 @@ class HeldOnlyDenialTestCase(base.ShakenFistTestCase):
              'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}])}))
 
 
+class HeldOnlyAgreementTestCase(base.ShakenFistTestCase):
+    """One verdict, asked through both of the paths which publish it.
+
+    Two refusals in this API say "booked room alone refused this": the
+    create whose every candidate was refused at the node stage, and the
+    shape hold booking whose node guard matched no row. They are
+    produced a tier apart and arrive in different record shapes -- a
+    denial per candidate keyed by node, and a reply describing the one
+    node whose UPDATE failed -- so each normalises at its own edge and
+    both ask ``api_base.held_only_walk()``.
+
+    This is the assertion that would rot silently if that stopped being
+    true. A second classifier written against the second shape would
+    agree on the day it was written and drift afterwards, and the drift
+    is invisible until a client gives up on a refusal a teardown would
+    have cleared, or retries one that stands until its holder releases
+    it. So the figures below are put to both paths and the two answers
+    are required to be the same answer, and the right one.
+
+    The equivalent input is a one-candidate walk, because that is all a
+    booking refusal can ever describe: it stops at the first node whose
+    guarded UPDATE matched no row. "Every candidate, or none" over
+    several nodes is the create path's alone and is asserted above.
+    """
+
+    # One node's reported figures, and whether booked room alone is
+    # what refused them. The cases are the ones which distinguish the
+    # verdict rather than every shape a guard can emit: each row is a
+    # reason the answer is what it is.
+    WALKS = [
+        # Over the limit with the booking counted, inside it without.
+        ('booked room alone',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0}],
+         True),
+        # Three vCPUs in use and the fourth booked: releasing the
+        # booking still leaves this two-vCPU request one short, so a
+        # delete elsewhere can clear it.
+        ('a real shortage under the booking',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 2.0, 'exceeded': True, 'shortfall': 2.0,
+           'held': 1.0}],
+         False),
+        # One dimension booked-only, another genuinely short. The node
+        # would have refused with every booking on it released.
+        ('a shortage on another dimension',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0},
+          {'dimension': 'memory_mb', 'limit': 2048.0, 'used': 2048.0,
+           'requested': 1024.0, 'exceeded': True, 'shortfall': 1024.0,
+           'held': 0.0}],
+         False),
+        # The detail is read back after the refusing transaction rolled
+        # back, and that read is allowed to fail. Unknown figures are
+        # not evidence a booking refused anything.
+        ('no figures reported at all', [], False),
+        # A reply from an sf-database predating the held wire field
+        # carries no held key, and absent means "not reported" rather
+        # than "nothing booked".
+        ('an unreported held figure',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0}],
+         False),
+        # A shape only the placement walk produces -- the booking guard
+        # is allocation only and reports no demand dimension -- and the
+        # point of one classifier is that it is answered once anyway.
+        ('a demand refusal on a booked node',
+         [{'dimension': 'cpus', 'limit': 4.0, 'used': 4.0,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 1.0,
+           'held': 4.0},
+          {'dimension': 'demand', 'limit': 6.0, 'used': 9.2,
+           'requested': 1.0, 'exceeded': True, 'shortfall': 3.2,
+           'cpu_load_1': 0.2, 'expected_demand': 9.0}],
+         False),
+    ]
+
+    def _create_path(self, dimensions):
+        """What the create path's walk of one refusing node answers."""
+        return api_instance._held_only_denial(
+            {'a': {'failing_stage': api_base.NODE_DENIAL_STAGE,
+                   'dimensions': dimensions, 'claim': '',
+                   'demand_only': False}}) is not None
+
+    def _booking_path(self, dimensions):
+        """What a booking refused by that node's guard answers."""
+        return api_auth._claim_refusal_stage(
+            ClaimRefused('node_capacity', dimensions=dimensions))
+
+    def test_both_paths_reach_the_same_verdict(self):
+        for name, dimensions, held_only in self.WALKS:
+            create = self._create_path(dimensions)
+            booking = self._booking_path(dimensions)
+            self.assertEqual(
+                create, booking == api_base.CAPACITY_HELD_STAGE,
+                'the two paths disagree about %s' % name)
+            self.assertEqual(
+                held_only, create,
+                'the create path is wrong about %s' % name)
+
+    def test_the_booking_path_publishes_one_of_two_stages(self):
+        # The verdict is a boolean and the refusal publishes a stage, so
+        # the mapping between them is asserted too: booked room alone is
+        # the held stage and anything else is the ordinary cluster
+        # guard. Neither is None -- a booking refused by a node always
+        # refused somewhere.
+        for name, dimensions, held_only in self.WALKS:
+            self.assertEqual(
+                api_base.CAPACITY_HELD_STAGE if held_only
+                else api_base.CAPACITY_GUARD_STAGE,
+                self._booking_path(dimensions),
+                'the booking path is wrong about %s' % name)
+
+    def test_the_two_stages_disagree_about_waiting(self):
+        # Which is the whole reason the classification exists: a client
+        # doing the right thing with the contract retries one of these
+        # and gives up on the other, so a drift between the publishers
+        # is a client giving up on a refusal a teardown would clear.
+        self.assertTrue(constants.capacity_refusal_is_transient(
+            api_base.CAPACITY_GUARD_STAGE))
+        self.assertFalse(constants.capacity_refusal_is_transient(
+            api_base.CAPACITY_HELD_STAGE))
+
+
 class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase):
     """``POST /instances`` consuming a capacity hold the caller names.
 
@@ -1978,34 +2115,231 @@ class ExternalApiCreateHeldShapeTestCase(ExternalApiCreateAdmissionWalkTestCase)
         self.assertFalse(new.called)
         self.assertEqual('', self._hold(hold)['instance_uuid'])
 
-    def test_a_hold_on_a_node_the_filters_dropped_is_not_a_507(self):
-        # The one refusal which cannot be answered before the instance
-        # exists, because candidacy is evaluated against the instance's
-        # own attributes. It is still not a capacity refusal: the other
-        # candidate has ample room and would have taken this create, and
-        # answering 507 would tell a client to wait for capacity that is
-        # already free.
+    def _dropped(self, dropped_at, name='dropped-by-the-filters'):
+        """Refuse a held create whose node left the walk at ``dropped_at``.
+
+        The cluster is the same in every case -- both nodes have ample
+        room, the booking is on NODE_A and only NODE_B survived the walk
+        -- so the only thing which varies between these tests is the
+        stage the walk recorded against NODE_A. Which is the point: the
+        request, the booking and the cluster say nothing about whether
+        this refusal is worth retrying, and the stage says all of it.
+        """
         self._roomy(self.NODE_A)
         self._roomy(self.NODE_B)
         hold = self._book(self.NODE_A)
 
         with mock.patch('shakenfist.instance.Instance.'
                         'enqueue_delete_due_error') as delete:
-            with self._candidates(self.NODE_B):
-                resp = self._post('dropped-by-the-filters', hold=hold)
+            with self._candidates(
+                    self.NODE_B,
+                    dropped_at=({self.NODE_A: dropped_at} if dropped_at
+                                else {})):
+                resp = self._post(name, hold=hold)
+
+        return resp, delete, hold
+
+    def test_a_hold_dropped_at_a_transient_stage_is_a_507(self):
+        # The booked node was dropped on idle memory, which is a
+        # momentary shortage: the room comes back when something on that
+        # node stops using it, within seconds. So this is the ordinary
+        # capacity refusal that node would have given any create, and it
+        # is published as one -- with the stage, so the transience and
+        # the Retry-After are read off the same classification every
+        # other capacity refusal in the API is read off, rather than
+        # being decided again here.
+        resp, delete, hold = self._dropped('sufficient_idle_memory')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('sufficient_idle_memory', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual('15', resp.headers.get('Retry-After'))
+        # Not the 409's token: a client switching on 'reason' must not
+        # see this case there any more, because it would give up on a
+        # refusal a wait clears.
+        self.assertNotIn('reason', body)
+        # The record left behind says what the client was told.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='sufficient_idle_memory')
+        # Nothing was placed on the candidate that did have room, and
+        # the booking is still there for the retry this response invites.
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_hold_dropped_at_a_permanent_stage_is_a_409(self):
+        # cpu_max_per_instance is a fact about the request against the
+        # node, not a shortage: the same create would be refused in
+        # fifteen seconds and after every instance on the cluster had
+        # been deleted. There is nothing to wait for, so the refusal
+        # stays the durable conflict it was.
+        resp, delete, hold = self._dropped('cpu_max_per_instance')
 
         self.assertEqual(409, resp.status_code, resp.get_json())
         self.assertEqual(
             'node_not_a_candidate', resp.get_json()['reason'])
         self.assertNotIn('Retry-After', resp.headers)
         # The half-built instance is torn down, exactly as the other
-        # refusals on this path tear theirs down (issue 4568).
-        delete.assert_called_once_with('scheduling failed')
-        # Nothing was placed on the candidate that did have room, and
-        # the booking is still there for a create which can use it.
+        # refusals on this path tear theirs down, and it carries the
+        # stage the walk recorded even though the response does not:
+        # the token is what a client switches on, and the stage is what
+        # an operator reads off the instance afterwards (issue 4568).
+        # The stage classifies as not worth waiting out, so error_
+        # transient stays false and the 409's contract does not move.
+        delete.assert_called_once_with(
+            'scheduling failed', stage='cpu_max_per_instance')
+        self.assertFalse(
+            constants.capacity_refusal_is_transient('cpu_max_per_instance'))
         self.assertEqual(
             0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
         self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_hold_dropped_with_no_stage_recorded_is_a_409(self):
+        # The case which must not be read as an oversight. A node the
+        # affinity tier narrowing set aside carries no entry at all,
+        # because being refused by the company it would have kept is not
+        # a filter stage and has no stage label -- so "absent" means "no
+        # stage can honestly be named", and the honest answer is the
+        # 409 rather than a 507 carrying a stage this handler invented.
+        resp, delete, hold = self._dropped(None)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual(
+            'node_not_a_candidate', resp.get_json()['reason'])
+        self.assertNotIn('Retry-After', resp.headers)
+        self.assertNotIn('stage', resp.get_json())
+        # Nothing recorded against the instance either, and None rather
+        # than an empty string: absent is what "no stage can honestly be
+        # named" means on every other path, and a '' would read back as
+        # a stage whose name nobody can look up.
+        delete.assert_called_once_with('scheduling failed', stage=None)
+        self.assertEqual(
+            0, self.mock_mariadb.node_capacity[self.NODE_B]['used_cpus'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_a_refused_named_hold_is_reported_as_retained(self):
+        # The second question a refused caller has: the create failed,
+        # but is the room I booked still mine? It is -- nothing on these
+        # paths releases or consumes a booking -- and both sides of the
+        # split say so, so a client does not have to know which refusal
+        # it got in order to find out.
+        for index, (stage, status) in enumerate(
+                [('sufficient_idle_memory', 507),
+                 ('cpu_max_per_instance', 409),
+                 (None, 409)]):
+            resp, _, hold = self._dropped(
+                stage, name='retained-%d' % index)
+            body = resp.get_json()
+            self.assertEqual(status, resp.status_code, body)
+            self.assertEqual(hold, body['hold'], 'stage %s' % stage)
+            self.assertIs(True, body['hold_retained'], 'stage %s' % stage)
+            # And it really is retained, not merely claimed to be.
+            self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_emptied_walk_retains_a_named_hold(self):
+        # The other site which can refuse a create that named a booking
+        # before any placement is attempted: the walk raised rather than
+        # returning a thinner list, so there is no candidate list to ask
+        # about the booked node at all. The refusal is about the cluster
+        # and the booking is untouched, which is the same answer.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = exceptions.LowResourceException(
+            'No nodes remaining at scheduling stage sufficient_idle_cpu',
+            stage='sufficient_idle_cpu')
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('nothing-survived', hold=hold)
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual('sufficient_idle_cpu', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertEqual(hold, body['hold'])
+        self.assertIs(True, body['hold_retained'])
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_unsatisfiable_affinity_retains_a_named_hold(self):
+        # The third refusal a named booking can meet after the instance
+        # exists, and the one the rule nearly had an exception for. Hard
+        # affinity emptied the walk, so this refusal is not about the
+        # booked node at all -- but the booking is retained here exactly
+        # as it is everywhere else, and a caller is told so rather than
+        # having to know that this one 409 is different. The 409 itself
+        # is unchanged: no reason token, because the constraint is in
+        # the sentence, and no stage, because this is not a capacity
+        # refusal.
+        self._roomy(self.NODE_A)
+        hold = self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = (
+            exceptions.AffinityConstraintUnsatisfiable(
+                "no node satisfies require_with_tag=['database'] at "
+                'stage affinity_constraints',
+                stage='affinity_constraints'))
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('affinity-with-a-booking', hold=hold)
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        self.assertEqual(hold, body['hold'])
+        self.assertIs(True, body['hold_retained'])
+        self.assertIn('require_with_tag', body['error'])
+        self.assertNotIn('reason', body)
+        self.assertNotIn('stage', body)
+        self.assertNotIn('Retry-After', resp.headers)
+        # And it really is retained, not merely claimed to be.
+        self.assertEqual('', self._hold(hold)['instance_uuid'])
+
+    def test_an_unsatisfiable_affinity_without_a_hold_is_unchanged(self):
+        # The pair to the test above: a create which named no booking
+        # gets the body sf_api.error() builds, untouched, rather than
+        # the same two keys rebuilt by this API's own assembler.
+        self._roomy(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = (
+            exceptions.AffinityConstraintUnsatisfiable(
+                'nowhere', stage='affinity_constraints'))
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('affinity-no-booking')
+
+        self.assertEqual(409, resp.status_code, resp.get_json())
+        self.assertEqual({'error', 'status'}, set(resp.get_json()))
+
+    def test_a_create_which_named_no_hold_says_nothing_about_one(self):
+        # The implicit path, and the limit the fields are deliberately
+        # drawn at. A create which names no booking may still consume
+        # one -- the placement walk resolves whichever of the
+        # namespace's bookings fits best -- but that happens below this
+        # handler, which is never told a booking was involved. A caller
+        # which asked about no booking is told about none rather than
+        # being told about one the handler would have had to guess at.
+        self._roomy(self.NODE_A)
+        self._book(self.NODE_A)
+
+        fake = mock.MagicMock()
+        fake.find_candidates.side_effect = exceptions.LowResourceException(
+            'No nodes remaining at scheduling stage sufficient_idle_cpu',
+            stage='sufficient_idle_cpu')
+        with mock.patch(
+                'shakenfist.external_api.instance.SCHEDULER', fake):
+            resp = self._post('no-hold-named')
+
+        self.assertEqual(507, resp.status_code, resp.get_json())
+        body = resp.get_json()
+        # The transience contract both paths carry is still there; only
+        # the booking fields are absent.
+        self.assertEqual('sufficient_idle_cpu', body['stage'])
+        self.assertIs(True, body['transient'])
+        self.assertNotIn('hold', body)
+        self.assertNotIn('hold_retained', body)
 
     def test_a_resolvable_hold_places_on_its_node_and_consumes_it(self):
         # The pin is what this asserts, so the cluster is arranged so

@@ -606,7 +606,9 @@ refusals (`consumed`, `displaced`, `too_small`, and not found) need only the
 hold row and the requested shape and are answered before `Instance.new()`.
 `node_not_a_candidate` needs the candidate list, which is computed from the
 instance's own placement and affinity attributes, so it is answered after the
-instance exists and tears it down. The shape is `Instance._capacity_claim`,
+instance exists and tears it down. It is a `409` only where no wait would
+clear the node's absence; a node the walk dropped at a stage a wait clears is
+answered with that stage as a transient `507`. The shape is `Instance._capacity_claim`,
 built by `requested_capacity()`, so a hold is matched against exactly the size
 the admission will charge.
 
@@ -783,7 +785,8 @@ and booked room alone caused each one, the create's `507` carries
 `CAPACITY_HELD_STAGE`, classified in neither `TRANSIENT_CAPACITY_STAGES` nor
 `PERMANENT_CAPACITY_STAGES`, so `capacity_refusal_is_transient()` answers
 `False` by the absence of an entry, as it does for `capacity_claim`. The test
-is made on the denial's numbers by `_held_only_dimensions()`: on every
+is made on the denial's numbers by `held_only_walk()` in `external_api/base.py`, which both the create path and the
+booking refusal call: on every
 dimension carrying a booked figure, `used - held + requested <= limit`, and on
 at least one, `limit < used + requested`. A dimension with no `held` figure
 that is exceeded (the `demand` clause, or a reply from an sf-database that

@@ -147,9 +147,16 @@ class CapacityErrorTestCase(base.ShakenFistTestCase):
 
         # Whole-body equality, not per-key membership: see the module
         # docstring. The dimension which did not refuse is absent, and
-        # the ones which did carry only the three fields an operator
-        # acts on -- not the guard's working, which is what the denial
-        # detail the handler was handed also contains.
+        # the ones which did carry the four figures a capacity refusal
+        # publishes anywhere in this API -- the ceiling, what is spoken
+        # for, what was asked for and how far over that puts it. One
+        # entry shape, because a namespace claim's own refusal of a
+        # booking publishes the same array and its sentence quotes the
+        # request rather than the shortfall; a client reading both
+        # should need one parser. Not published: the guard's working --
+        # whether the comparison charged the request, how much of a
+        # node's usage a holder has booked, the demand terms -- which
+        # the denial detail the handler was handed also contains.
         self.assertEqual(
             {
                 'error':
@@ -163,7 +170,7 @@ class CapacityErrorTestCase(base.ShakenFistTestCase):
                 'claim': '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21',
                 'dimensions': [
                     {'dimension': 'cpus', 'limit': 16.0, 'used': 15.0,
-                     'shortfall': 2.0},
+                     'requested': 3.0, 'shortfall': 2.0},
                 ],
             },
             json.loads(resp.get_data(as_text=True)))
@@ -202,6 +209,33 @@ class CapacityErrorTestCase(base.ShakenFistTestCase):
         # survive one.
         self.assertIn('9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21', body['error'])
         self.assertNotIn('Grow', body['error'])
+
+    def test_a_refusal_with_nothing_exceeded_reports_the_whole_set(self):
+        # The step between the two cases above. The guarded UPDATE
+        # refused, so the refusal is real, but the read-back taken after
+        # the rollback shows every dimension inside its limit -- a
+        # sibling delete in between is enough. Reporting nothing here
+        # would be worse than reporting everything: the operator is left
+        # with a refusal and no figures. So the whole set is published,
+        # which is the rule every capacity refusal in this API shares,
+        # and no shortfall is quoted against a dimension which is not
+        # over by anything.
+        resp = api_base.claim_capacity_error(
+            '9c9d6c96-1dc7-4f53-9f50-7b9e3a1c6a21',
+            [{'dimension': 'cpus', 'limit': 16.0, 'used': 1.0,
+              'requested': 3.0, 'exceeded': False, 'shortfall': 0.0},
+             {'dimension': 'memory_mb', 'limit': 65536.0, 'used': 1024.0,
+              'requested': 1024.0, 'exceeded': False, 'shortfall': 0.0}])
+
+        self.assertEqual(403, resp.status_code)
+        body = json.loads(resp.get_data(as_text=True))
+        self.assertEqual(
+            ['cpus', 'memory_mb'],
+            [d['dimension'] for d in body['dimensions']])
+        self.assertIn('it is over on cpus, memory_mb.', body['error'])
+        # No invented number: "by 0" would be a recommendation to grow
+        # a claim by nothing.
+        self.assertNotIn('by 0', body['error'])
 
     def test_the_claim_stage_is_classified_as_neither_kind(self):
         # A claim refusal is a third kind of refusal and is in neither

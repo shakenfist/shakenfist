@@ -6,6 +6,7 @@
 #        - and link to OpenAPI docs: yes
 #        - and include examples: yes
 #   - Has complete CI coverage: yes
+import json
 import re
 import time
 from functools import partial
@@ -2217,6 +2218,59 @@ CLAIM_REFUSAL_STATUS = {
     'not_found': 404
 }
 
+
+# Which refusal stage a claim refusal publishes, and so -- because the
+# stage is the sole discriminator everywhere in this API -- whether it
+# is transient and whether it carries a Retry-After.
+#
+# Membership is what makes a reason a capacity refusal. A reason in this
+# mapping publishes its per-dimension detail as a machine-readable
+# array as well as in its sentence; one absent from it publishes
+# neither, and nothing else about the response changes. No status code
+# moves either way: the status is the one part of this contract an
+# existing caller already switches on, and the field that fixes a
+# caller's actual problem is the transience the stage decides.
+#
+# * 'capacity' is the aggregate cluster guard on claim creation and
+#   growth: the cluster does not have the room to promise this claim
+#   right now, and a sibling namespace's delete returns it. That is
+#   what CAPACITY_GUARD_STAGE already means on the instance create
+#   path, and it is already classified transient there.
+# * 'claim_capacity' is the claim's own ceiling refusing a booking,
+#   which is the booking-path counterpart of the 403 the create path
+#   answers for a namespace that has used what it claimed. It keeps its
+#   507 rather than becoming a 403 to match: the reasoning for the 403
+#   holds here too, but the asymmetry is cheaper than moving a status
+#   an ansible module already reads, and a non-transient 507 is not a
+#   novelty -- a refusal against room another claim has booked is
+#   published as exactly that.
+# * 'no_cluster_capacity' and 'conflict' are deliberately absent. They
+#   are not capacity refusals: the first says the accounting is not up
+#   yet and the second says a concurrent update gave up, and a stage
+#   would put them in a vocabulary that describes where a capacity walk
+#   refused when neither refused anywhere. The 409s and the 404 are
+#   absent for the same kind of reason -- no walk, no stage.
+#
+# 'node_capacity' is the one entry whose stage is not a constant, which
+# is what its None records. "No node had room to book a shape" is
+# published as a refusal against room other claims have booked when
+# held room alone refused the node the shape was charged to, and as the
+# ordinary cluster guard otherwise, so the answer comes from the refused
+# booking's per-dimension detail and not from the reason.
+# _claim_refusal_stage() below makes that call -- which is why it is
+# handed the whole refusal and not its reason -- and the None is read by
+# nothing: membership in this mapping is what makes a reason a capacity
+# refusal, and a member's stage is whatever that function answers.
+CLAIM_REFUSAL_STAGE = {
+    'capacity': api_base.CAPACITY_GUARD_STAGE,
+    'claim_capacity': api_base.CAPACITY_CLAIM_STAGE,
+    'node_capacity': None
+}
+
+# The reasons whose refusal says "please retry" and so carries a
+# Retry-After, without being a capacity refusal and so without a stage.
+CLAIM_REFUSAL_RETRYABLE = frozenset(['no_cluster_capacity', 'conflict'])
+
 CLAIM_REFUSAL_MESSAGE = {
     'capacity': 'the cluster does not have the capacity to promise this claim',
     'claim_capacity': (
@@ -2252,29 +2306,99 @@ def _claim_number(value):
 
 
 def _claim_dimension_detail(dimensions):
-    """The dimensions a guard refused on, rendered for a caller.
+    """The dimensions a guard refused on, rendered for an operator.
 
     The point of a capacity guard that reports per-dimension detail is
     that the caller finds out which dimension did not fit, so it
-    reaches the response body rather than only the logs. sf_api.error()
-    carries a message and nothing else, so the detail goes in the
-    message.
+    reaches the response body rather than only the logs.
 
-    Only the dimensions which actually failed, when the reply says
-    which; the whole set otherwise, because a refusal with no exceeded
-    dimension means the read-back after the rollback could not
-    reconstruct which one it was and reporting nothing would be worse.
+    ``dimensions`` is the published array, not the reply the refusal
+    arrived with: which dimensions are reportable is decided once, for
+    every capacity refusal in this API, by
+    api_base.published_capacity_dimensions(). So this sentence cannot
+    name a dimension the body omits, nor omit one the body names.
+
+    The triple is what an operator asking the cluster for a promise
+    acts on: the ceiling, what is already spoken for, and what this
+    request wanted on top. The claim's own ceiling refusing an instance
+    reports a shortfall instead, because a tenant over its declared
+    limit acts on the number it is over by. Two readers, two sentences,
+    one array underneath both.
     """
-    exceeded = [d for d in dimensions if d.get('exceeded')] or list(dimensions)
     return ', '.join(
         '%s (limit %s, used %s, requested %s)'
         % (d['dimension'], _claim_number(d['limit']),
            _claim_number(d['used']), _claim_number(d['requested']))
-        for d in exceeded)
+        for d in dimensions)
+
+
+def _claim_refusal_stage(refusal):
+    """Where a claim refusal's capacity walk refused, or None.
+
+    Not a mapping lookup, and it takes the whole refusal rather than its
+    reason, because one reason's stage is not a property of the reason.
+    'node_capacity' means no node had room to book a shape, and the
+    booking's node guard counts room other claims have already booked
+    alongside room instances occupy, so such a refusal is published
+    against held room where held room alone refused -- non-transient,
+    because nothing is using that room for a delete to free and a
+    booking stands until its holder spends or releases it -- and as the
+    ordinary cluster guard otherwise, which a sibling's teardown can
+    clear.
+
+    That verdict is ``api_base.held_only_walk()``'s, which is the same
+    function the instance create path's walk is classified by, and the
+    normalisation into its ``(stage, dimensions)`` pairs is this path's
+    edge. A booking is refused by the first node whose guarded UPDATE
+    matched no row, and the reply describes that one node, so the walk
+    this path presents is one pair long -- and the reason itself is what
+    says the stage was the node guard's, since the database tier reports
+    anything but a claim-stage denial as 'node_capacity'.
+
+    The figures handed over are the reply's own, not the published
+    array: the question is asked of ``held`` and ``exceeded``, which a
+    published entry deliberately omits.
+
+    None is the honest answer for every reason outside
+    CLAIM_REFUSAL_STAGE, and the mapping's comment says which kind of
+    absence each one is.
+    """
+    if refusal.reason == 'node_capacity':
+        if api_base.held_only_walk(
+                [(api_base.NODE_DENIAL_STAGE, refusal.dimensions)]):
+            return api_base.CAPACITY_HELD_STAGE
+        return api_base.CAPACITY_GUARD_STAGE
+
+    return CLAIM_REFUSAL_STAGE.get(refusal.reason)
 
 
 def _claim_refusal(refusal):
-    """Turn a ClaimRefused into the response a caller can act on."""
+    """Turn a ClaimRefused into the response a caller can act on.
+
+    A capacity refusal publishes the same machine-readable contract an
+    instance create's 507 has carried since the transient
+    classification arrived: the ``stage`` the walk refused at, the
+    ``transient`` that stage decides, the per-dimension figures as an
+    array rather than only as prose, and -- for a transient refusal
+    only -- a ``Retry-After``.
+
+    The body is assembled by mutating the response ``sf_api.error()``
+    returns, for the reason api_base.capacity_error() sets out at
+    length: that function is third party and pinned, so fields cannot
+    be passed into it, and adding them there would give its 300-odd
+    other call sites keys that only ever mean something for a capacity
+    refusal. What is published is a superset of the same shape --
+    ``error`` and ``status``, plus the contract.
+
+    ``transient`` is read through
+    constants.capacity_refusal_is_transient() rather than written at
+    this call site, so the stage stays the sole discriminator and this
+    module does not become a second place where transience is decided.
+    A refusal with no stage is left exactly as it was, bar the header the
+    two retryable 503s gain: they and the 409s are not capacity refusals,
+    and a body saying ``transient: false`` would answer a question they
+    were never asked.
+    """
     status = CLAIM_REFUSAL_STATUS.get(refusal.reason)
     if status is None:
         # The database layer grew a refusal reason this module has not
@@ -2286,11 +2410,36 @@ def _claim_refusal(refusal):
             500, 'namespace claim refused for an unrecognised reason: %s'
                  % refusal.reason, suppress_traceback=True)
 
+    dimensions = api_base.published_capacity_dimensions(refusal.dimensions)
     message = CLAIM_REFUSAL_MESSAGE[refusal.reason]
-    detail = _claim_dimension_detail(refusal.dimensions)
+    detail = _claim_dimension_detail(dimensions)
     if detail:
         message = '%s: %s' % (message, detail)
-    return sf_api.error(status, message, suppress_traceback=True)
+
+    if refusal.reason not in CLAIM_REFUSAL_STAGE:
+        # The two 503s say "please retry" in their own prose, so they
+        # carry the header the prose promises. They carry no stage: they
+        # did not refuse anywhere in a capacity walk.
+        if refusal.reason in CLAIM_REFUSAL_RETRYABLE:
+            return api_base.retryable_error(status, message)
+        return sf_api.error(status, message, suppress_traceback=True)
+
+    # Every reason in the mapping has a stage: the two whose stage is a
+    # constant, and the one classified from the refused booking's own
+    # figures. There is no third case to answer here -- a capacity
+    # refusal with no stage would be a capacity refusal nothing could
+    # say the transience of.
+    stage = _claim_refusal_stage(refusal)
+    transient = constants.capacity_refusal_is_transient(stage)
+    if transient:
+        resp = api_base.retryable_error(status, message)
+    else:
+        resp = sf_api.error(status, message, suppress_traceback=True)
+
+    resp.set_data(json.dumps({
+        'error': message, 'status': status, 'stage': stage,
+        'transient': transient, 'dimensions': dimensions}))
+    return resp
 
 
 def _claim_limit(name, value):
@@ -2416,9 +2565,11 @@ class AuthNamespaceClaimsEndpoint(api_base.Resource):
          (404, 'Namespace not found.', None),
          (409, 'This namespace already holds an active claim.', None),
          (503, 'The cluster capacity accounting is not available yet. '
-               'Retry.', None),
+               'Retry.', None, {'headers': [api_base.RETRY_AFTER_HEADER]}),
          (507, 'The cluster does not have the capacity to promise this '
-               'claim.', None)],
+               'claim. Carries a `Retry-After` when the body says '
+               '`transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership
@@ -2500,9 +2651,12 @@ class AuthNamespaceClaimEndpoint(api_base.Resource):
          (409, 'The claim is not active, or the requested limit is below '
                'what the claim is already using.', None),
          (503, 'The cluster capacity accounting is not available yet, or '
-               'the claim was contended. Retry.', None),
+               'the claim was contended. Retry.', None,
+          {'headers': [api_base.RETRY_AFTER_HEADER]}),
          (507, 'The cluster does not have the capacity to grow this '
-               'claim.', None)],
+               'claim. Carries a `Retry-After` when the body says '
+               '`transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership
@@ -2929,8 +3083,20 @@ class AuthNamespaceClaimHoldsEndpoint(api_base.Resource):
          (404, 'Namespace or claim not found.', None),
          (409, 'The claim is no longer active and cannot be booked '
                'against.', None),
+         # No 503 of this operation's own. The two retryable claim
+         # refusals -- the accounting not being up yet, and a concurrent
+         # update giving up -- are produced by creating and growing a
+         # claim and not by booking inside one: a booking is refused
+         # with claim_capacity, node_capacity, not_found or not_active
+         # and nothing else (mariadb._hold_refusal_reason()). Declaring
+         # them here would publish causes this endpoint cannot produce,
+         # ahead of the generic 503 which covers the one it can -- the
+         # database tier or the lock service being unreachable -- and
+         # which carries the same Retry-After.
          (507, 'The claim does not have the room to book these shapes, or '
-               'no node in the cluster can host one of them.', None)],
+               'no node in the cluster can host one of them. Carries a '
+               '`Retry-After` when the body says `transient` is true.', None,
+          {'headers': [api_base.TRANSIENT_RETRY_AFTER_HEADER]})],
         requires_admin=True))
     @api_base.caller_is_admin
     @requires_namespace_ownership

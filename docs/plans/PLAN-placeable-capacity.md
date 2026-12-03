@@ -418,8 +418,8 @@ landed reads `—`. Phases that land in client-python record
 | 1. Extract the shared set-placement core | [PLAN-placeable-capacity-phase-01-placement-core.md](PLAN-placeable-capacity-phase-01-placement-core.md) | Complete | `d20a7d7516` (#4835) |
 | 2. The placement dry run (`C`) | [PLAN-placeable-capacity-phase-02-dry-run.md](PLAN-placeable-capacity-phase-02-dry-run.md) | Complete | `e02a35e514` (#4850); review round `1d1e5df2aa` (#4860); client-python `4ff8a7d` (#448) |
 | 3. Shape holds: schema and the node guard (`A`) | [PLAN-placeable-capacity-phase-03-holds-schema.md](PLAN-placeable-capacity-phase-03-holds-schema.md) | Complete | `1e323b61fc` (#5026) |
-| 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | In progress | — |
-| 5. The refusal contract | PLAN-placeable-capacity-phase-05-refusal-contract.md (to be written) | Not started | — |
+| 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
+| 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | In progress | — |
 | 6. Client, modules and documentation | PLAN-placeable-capacity-phase-06-client-docs.md (to be written) | Not started | — |
 | 7. Push audit | Phase 7 section below | Not started | — |
 
@@ -829,6 +829,11 @@ stale (see the Prompt).
 
 ### Future work
 
+- **`book_claim_holds` gives up after four InnoDB deadlocks on
+  `scheduler_node_capacity`** ([#5139](https://github.com/shakenfist/shakenfist/issues/5139)),
+  which the concurrent-bookings test found while phase 4 was in
+  flight. The booking transaction's retry budget is the question,
+  not the refusal contract, so it is not phase 5's.
 - **The preflight redirect publishes the guard stage for every
   refusal.** `operations/node_inst_netdesc_op.py`'s re-placement
   walk builds the same denials the create path does, so it could

@@ -106,6 +106,11 @@ fake_config = SFConfig(
 
 
 class SchedulerTestCase(base.ShakenFistTestCase):
+    # One network node and three hypervisors, which is enough for every
+    # test here but the ones which need a node dropped at each of
+    # several stages and survivors left over to order.
+    NODE_COUNT = 4
+
     def setUp(self):
         super().setUp()
 
@@ -119,7 +124,7 @@ class SchedulerTestCase(base.ShakenFistTestCase):
         self.mock_config.start()
         self.addCleanup(self.mock_config.stop)
 
-        self.mock_mariadb = MockMariaDB(self, node_count=4)
+        self.mock_mariadb = MockMariaDB(self, node_count=self.NODE_COUNT)
         self.mock_mariadb.setup()
 
     def _node_uuid(self, fqdn):
@@ -331,7 +336,7 @@ class LowResourceTestCase(SchedulerTestCase):
                 'size': 21
             }])
 
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
     def test_ok(self):
@@ -339,7 +344,7 @@ class LowResourceTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
 
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
 
@@ -352,7 +357,7 @@ class CorrectAllocationTestCase(SchedulerTestCase):
         self.mock_mariadb.set_node_metrics_same()
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
 
@@ -368,7 +373,7 @@ class ForcedCandidatesTestCase(SchedulerTestCase):
         candidates = [self._node_uuid('node1_net'),
                       self._node_uuid('node2')]
         nodes = scheduler.Scheduler().find_candidates(
-            fake_inst, candidates=candidates)
+            fake_inst, candidates=candidates).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2'), set(nodes))
 
@@ -677,7 +682,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         for seed in range(20):
             random.seed(seed)
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
             self.assertSetEqual(
                 self._node_uuids_set('node3', 'node4'), set(nodes[:2]))
             self.assertEqual(self._node_uuid('node2'), nodes[-1])
@@ -697,7 +702,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         random.seed(1)
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertEqual(
             [self._node_uuid(n) for n in ['node3', 'node4', 'node2']], nodes)
 
@@ -715,7 +720,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
         firsts = set()
         for seed in range(50):
             random.seed(seed)
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
             self.assertSetEqual(
                 self._node_uuids_set('node2', 'node3', 'node4'), set(nodes))
             firsts.add(nodes[0])
@@ -748,7 +753,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         random.seed(42)
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         # The ordering claim: the two nodes in the winning bucket lead,
         # and the busy node is behind them rather than discarded.
@@ -779,7 +784,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         random.seed(1)
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         # node2 has normalised load 4.0 / 10 = 0.40 (bucket 1); the
         # others are in bucket 0 and so lead the ordering.
         self.assertSetEqual(
@@ -807,7 +812,7 @@ class LoadAwareOrderingTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         random.seed(1)
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3'), set(nodes[:2]))
         self.assertEqual(self._node_uuid('node4'), nodes[-1])
@@ -840,7 +845,7 @@ class ReservedCapacityAdmissionTestCase(SchedulerTestCase):
             cpu_schedulable=2, cpu_total_instance_vcpus=30))
 
         fits = self.mock_mariadb.create_instance('fits', cpus=2)
-        nodes = scheduler.Scheduler().find_candidates(fits)
+        nodes = scheduler.Scheduler().find_candidates(fits).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
         does_not_fit = self.mock_mariadb.create_instance('does-not-fit', cpus=3)
@@ -862,7 +867,7 @@ class ReservedCapacityAdmissionTestCase(SchedulerTestCase):
         self.mock_mariadb.update_node_metrics('node2', {'cpu_schedulable': 8})
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst', cpus=10)
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -872,7 +877,7 @@ class ReservedCapacityAdmissionTestCase(SchedulerTestCase):
         self.mock_mariadb.set_node_metrics_same(self._baseline(
             memory_available=6144+1024, memory_reserved_mb=6144))
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
         self.mock_mariadb.set_node_metrics_same(self._baseline(
@@ -892,7 +897,7 @@ class ReservedCapacityAdmissionTestCase(SchedulerTestCase):
         self.mock_mariadb.set_node_metrics_same(self._baseline(
             memory_available=5*1024+1024))
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
         self.mock_mariadb.set_node_metrics_same(self._baseline(
@@ -911,7 +916,7 @@ class ReservedCapacityAdmissionTestCase(SchedulerTestCase):
         del node2_metrics['memory_max']
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -1412,7 +1417,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
             used_cpus=16)
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -1426,7 +1431,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
             'placed-1', cpus=16, place_on_node='node2')
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3', 'node4'), set(nodes))
 
@@ -1442,7 +1447,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
             self._node_uuid('node2'), limit_cpus=16, limit_memory_mb=100000,
             used_cpus=16)
 
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertIn(self._node_uuid('node2'), nodes)
 
     def test_prefilter_reads_the_counters_once(self):
@@ -1457,7 +1462,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
                 side_effect=(
                     self.mock_mariadb._mariadb_get_scheduler_node_capacity
                 )) as gsnc:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertEqual(1, gsnc.call_count)
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3', 'node4'), set(nodes))
@@ -1481,7 +1486,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
                 side_effect=(
                     self.mock_mariadb._mariadb_get_instance_attributes
                 )) as gia:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertLessEqual(gia.call_count, 1)
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3', 'node4'), set(nodes))
@@ -1495,7 +1500,7 @@ class CapacityCounterTestCase(SchedulerTestCase):
             'node2', {'cpu_total_instance_vcpus': 16})
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -1861,7 +1866,7 @@ class DegradedCapacityReadTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         published = self._capacity_events(aem)
         self.assertEqual(1, len(published), aem.call_args_list)
@@ -1886,7 +1891,7 @@ class DegradedCapacityReadTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertEqual([], self._capacity_events(aem), aem.call_args_list)
         self.assertSetEqual(
@@ -1902,7 +1907,7 @@ class DegradedCapacityReadTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertEqual([], self._capacity_events(aem), aem.call_args_list)
         self.assertSetEqual(
@@ -1947,7 +1952,7 @@ class RamCapacityCounterTestCase(SchedulerTestCase):
             used_memory_mb=8192)
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -1960,7 +1965,7 @@ class RamCapacityCounterTestCase(SchedulerTestCase):
             used_memory_mb=8192-1024)
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertIn(self._node_uuid('node2'), nodes)
 
     def test_ram_prefilter_does_not_charge_an_instance_for_itself(self):
@@ -1975,7 +1980,7 @@ class RamCapacityCounterTestCase(SchedulerTestCase):
             self._node_uuid('node2'), limit_cpus=32, limit_memory_mb=8192,
             used_memory_mb=8192)
 
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertIn(self._node_uuid('node2'), nodes)
 
     def test_summarize_resources_bounds_ram_available_by_the_ledger(self):
@@ -2034,7 +2039,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         for seed in range(20):
             random.seed(seed)
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
             self.assertSetEqual(
                 self._node_uuids_set('node3', 'node4'), set(nodes[:2]))
             self.assertEqual(self._node_uuid('node2'), nodes[-1])
@@ -2062,7 +2067,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         random.seed(42)
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3'), set(nodes[:2]))
@@ -2097,7 +2102,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         for seed in range(20):
             random.seed(seed)
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
             self.assertEqual(self._node_uuid('node2'), nodes[-1])
 
     def test_booked_room_bands_a_node_like_used_room(self):
@@ -2130,7 +2135,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance('fake-inst')
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
-            nodes = scheduler.Scheduler().find_candidates(fake_inst)
+            nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertEqual(self._node_uuid('node4'), nodes[0])
         detail = self._events(
@@ -2290,7 +2295,7 @@ class DiskReservationAdmissionTestCase(SchedulerTestCase):
 
         fake_inst = self.mock_mariadb.create_instance(
             'fake-inst', disk_spec=[{'base': 'cirros', 'size': 20}])
-        nodes = scheduler.Scheduler().find_candidates(fake_inst)
+        nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -2406,7 +2411,7 @@ class AffinityTestCase(SchedulerTestCase):
                 },
             })
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3'), set(nodes))
 
@@ -2424,7 +2429,7 @@ class AffinityTestCase(SchedulerTestCase):
                     "nerd": -100
                 },
             })
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node4'), set(nodes))
 
@@ -2446,7 +2451,7 @@ class AffinityTestCase(SchedulerTestCase):
                     "nerd": -100
                 },
             })
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2'), set(nodes))
 
@@ -2468,7 +2473,7 @@ class AffinityTestCase(SchedulerTestCase):
                     "nerd": -100
                 },
             })
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3'), set(nodes))
 
@@ -2509,7 +2514,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'socialite': 100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_affinity_survives_long_queue(self):
@@ -2521,7 +2526,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'socialite': 100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_anti_affinity_survives_saturated_disk(self):
@@ -2536,7 +2541,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'nerd': -100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node4'), set(nodes))
 
@@ -2552,7 +2557,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'nerd': -100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node4'), set(nodes))
 
     def test_load_shedding_still_applies_without_affinity(self):
@@ -2560,7 +2565,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
 
         inst = self.mock_mariadb.create_instance('instance-1')
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node3', 'node4'), set(nodes))
 
@@ -2595,7 +2600,7 @@ class AffinityVersusLoadSheddingTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'socialite': 100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node4'), set(nodes))
 
@@ -2627,7 +2632,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-2',
             metadata={'affinity': {'require_with_tag': ['database']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_require_without_tag_excludes_matching_nodes(self):
@@ -2639,7 +2644,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-2',
             metadata={'affinity': {'require_without_tag': ['batch']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node4'), set(nodes))
 
@@ -2710,7 +2715,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             metadata={'tags': ['batch'],
                       'affinity': {'require_without_tag': ['batch']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertIn(self._node_uuid('node3'), nodes)
 
     def test_require_without_ignores_instances_in_another_namespace(self):
@@ -2726,7 +2731,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-2',
             metadata={'affinity': {'require_without_tag': ['batch']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertIn(self._node_uuid('node3'), nodes)
 
     def test_prefer_with_tag_ranks_matching_nodes_first(self):
@@ -2738,7 +2743,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-2',
             metadata={'affinity': {'prefer_with_tag': ['socialite']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_prefer_without_tag_ranks_matching_nodes_last(self):
@@ -2750,7 +2755,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-2',
             metadata={'affinity': {'prefer_without_tag': ['nerd']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node4'), set(nodes))
 
@@ -2772,7 +2777,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             'instance-4',
             metadata={'affinity': {'prefer_with_tag': ['socialite']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_prefer_terms_sum_across_tags(self):
@@ -2796,7 +2801,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             metadata={'affinity': {'prefer_with_tag': ['web'],
                                    'prefer_without_tag': ['batch']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3'), set(nodes))
 
@@ -2815,7 +2820,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             metadata={'affinity': {'require_with_tag': ['database'],
                                    'prefer_with_tag': ['socialite']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_weighted_form_is_untouched_by_the_binary_model(self):
@@ -2828,7 +2833,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
         inst = self.mock_mariadb.create_instance(
             'instance-2', metadata={'affinity': {'socialite': 100}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._node_uuids_set('node3'), set(nodes))
 
     def test_empty_binary_spec_places_anywhere(self):
@@ -2837,7 +2842,7 @@ class BinaryAffinityTestCase(SchedulerTestCase):
             metadata={'affinity': {'require_with_tag': [],
                                    'prefer_with_tag': []}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
 
@@ -2920,7 +2925,7 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
         # Both nodes now score +1, so both are in the winning tier --
         # where the unmapped weighted form would have preferred node3
         # outright.
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(
             self._node_uuids_set('node2', 'node3'), set(nodes))
 
@@ -2957,7 +2962,7 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
             metadata={'affinity': {'prefer_with_tag': ['a'],
                                    'require_without_tag': ['b']}})
 
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
     def test_a_stored_spec_the_validator_would_refuse_still_places(self):
@@ -2973,7 +2978,7 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
                                    'c': float('inf'), 'd': 5}})
 
         with mock.patch('shakenfist.scheduler.add_event_multi') as events:
-            nodes = scheduler.Scheduler().find_candidates(inst)
+            nodes = scheduler.Scheduler().find_candidates(inst).candidates
 
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
         # 'd' is the only coercible entry, so it is the only one which
@@ -3011,7 +3016,7 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
         # so this asserts the skip left the outcome unchanged: one tier,
         # every candidate, rather than an empty tier and an IndexError.
         inst = self.mock_mariadb.create_instance('instance-1')
-        nodes = scheduler.Scheduler().find_candidates(inst)
+        nodes = scheduler.Scheduler().find_candidates(inst).candidates
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
 
 
@@ -3900,6 +3905,156 @@ class SchedulerStageAttributeTestCase(SchedulerTestCase):
             'requires tag nonexistent', str(exc))
 
 
+class DroppedStageMapTestCase(SchedulerTestCase):
+    """Where each node left the candidate set, as the walk reports it.
+
+    The stage reached the event log alone, so a caller holding a
+    shortened candidate list could only guess why a particular node was
+    missing from it -- and a refusal which guesses names a reason the
+    caller then acts on. The walk returns the stage beside the
+    survivors instead.
+    """
+
+    # Four nodes leave at four different stages here, and the three
+    # which survive are what makes the ordering claim worth asserting.
+    NODE_COUNT = 7
+
+    def _fixture(self):
+        """A cluster which drops one node at each of four stages."""
+        self.mock_mariadb.set_node_metrics_same()
+
+        # node1_net carries no hypervisor role, so it leaves at the
+        # first stage which reads a metric at all.
+
+        # A per-instance vCPU ceiling below the request.
+        self.mock_mariadb.update_node_metrics(
+            'node2', {'cpu_max_per_instance': 0})
+
+        # Less memory free than the node's own reservation, so nothing
+        # fits however small it is.
+        self.mock_mariadb.update_node_metrics(
+            'node3', {'memory_available': 1000})
+
+        # A queue nobody is keeping up with.
+        self.mock_mariadb.update_node_metrics(
+            'node4',
+            {'node_queue_waiting': scheduler.UNREASONABLE_QUEUE_LENGTH + 1})
+
+        # The survivors, each in a ranking band of its own, so the order
+        # asserted below is the bucketing's and not a draw's.
+        for node, load in (('node5', 0.5), ('node6', 3.0), ('node7', 5.0)):
+            self.mock_mariadb.update_node_metrics(
+                node,
+                {'cpu_max': 12, 'cpu_schedulable': 8, 'cpu_load_1': load})
+
+    def test_the_candidates_and_their_order_are_what_they_were(self):
+        # The whole point of returning the map is that nothing else
+        # changes: which nodes survive and the order they are offered in
+        # are a decision every create takes, and a mistake there
+        # mis-places instances rather than mis-reporting one refusal.
+        # Asserted over twenty seeds, so a list which had become a draw
+        # would be caught rather than passing on the one seed that
+        # happened to agree.
+        self._fixture()
+        fake_inst = self.mock_mariadb.create_instance('fake-inst')
+
+        for seed in range(20):
+            random.seed(seed)
+            result = scheduler.Scheduler().find_candidates(fake_inst)
+            self.assertEqual(
+                [self._node_uuid(n) for n in ('node5', 'node6', 'node7')],
+                result.candidates, 'seed %d' % seed)
+
+    def test_each_dropped_node_records_the_stage_it_left_at(self):
+        self._fixture()
+        fake_inst = self.mock_mariadb.create_instance('fake-inst')
+
+        random.seed(42)
+        result = scheduler.Scheduler().find_candidates(fake_inst)
+
+        self.assertEqual(
+            {self._node_uuid('node1_net'): 'is_hypervisor',
+             self._node_uuid('node2'): 'cpu_max_per_instance',
+             self._node_uuid('node3'): 'sufficient_idle_memory',
+             self._node_uuid('node4'): 'queue_state'},
+            result.dropped_at)
+
+    def test_a_node_the_affinity_tier_kept_is_not_reported_dropped(self):
+        # Load shedding runs before the winning affinity tier is chosen,
+        # and that choice falls back to the whole tier when shedding
+        # emptied it -- so a node a stage dropped can be offered to the
+        # caller after all. The map must not then call it dropped, or it
+        # contradicts the list it travels with.
+        #
+        # The other five hypervisors are gone from the list too, set
+        # aside by that tier choice rather than by a stage, and they
+        # carry no entry: a node absent from both is a node no stage
+        # refused.
+        self.mock_mariadb.set_node_metrics_same()
+        self.mock_mariadb.create_instance(
+            'neighbour', place_on_node='node2', metadata={'tags': ['web']})
+        self.mock_mariadb.update_node_metrics(
+            'node2',
+            {'node_queue_waiting': scheduler.UNREASONABLE_QUEUE_LENGTH + 1})
+        inst = self.mock_mariadb.create_instance(
+            'fake-inst', metadata={'affinity': {'prefer_with_tag': ['web']}})
+
+        random.seed(42)
+        result = scheduler.Scheduler().find_candidates(inst)
+
+        self.assertEqual([self._node_uuid('node2')], result.candidates)
+        self.assertEqual(
+            {self._node_uuid('node1_net'): 'is_hypervisor'},
+            result.dropped_at)
+
+    def test_each_shape_carries_its_own_map(self):
+        # The map rides inside each shape's own result because the
+        # stages are walked once per shape: a node the small shape fits
+        # is a node the large one does not, so one map for the whole
+        # call would have to be wrong for one of them.
+        self.mock_mariadb.set_node_metrics_same()
+        self.mock_mariadb.update_node_metrics(
+            'node2', {'cpu_max_per_instance': 2})
+
+        small = scheduler.PlacementShape(
+            cpus=1, memory_mb=1024, disk_gb=10, affinity={},
+            namespace='unittest')
+        large = small._replace(cpus=4)
+
+        random.seed(42)
+        assignment = scheduler.Scheduler().find_candidates_for_shapes(
+            [small, large])
+
+        node2 = self._node_uuid('node2')
+        self.assertIn(node2, assignment[0].candidates)
+        self.assertNotIn(node2, assignment[0].dropped_at)
+        self.assertNotIn(node2, assignment[1].candidates)
+        self.assertEqual(
+            'cpu_max_per_instance', assignment[1].dropped_at[node2])
+
+    def test_the_first_stage_to_drop_a_node_is_the_one_recorded(self):
+        # Asserted against the accumulator rather than through a walk,
+        # because no walk can reach it: a stage removes a node from the
+        # candidate set as it drops it and builds its own dropped dict
+        # from what is left, so no stage is ever offered a node an
+        # earlier one already took. That is what makes first-drop-wins a
+        # rule written at the accumulator rather than one relied upon by
+        # the stages -- and a rule nothing asserts is a rule a change to
+        # the stage ordering can quietly invert, publishing the last
+        # reason a node was refused for as the reason a caller acts on.
+        s = scheduler.Scheduler()
+        dropped_at = {}
+        with mock.patch('shakenfist.scheduler.add_event_multi'):
+            s._log_and_raise_on_error(
+                [], 'sufficient_idle_memory', ['survivor'],
+                dropped={'a': {'reason': 'first'}}, dropped_at=dropped_at)
+            s._log_and_raise_on_error(
+                [], 'queue_state', ['survivor'],
+                dropped={'a': {'reason': 'second'}}, dropped_at=dropped_at)
+
+        self.assertEqual({'a': 'sufficient_idle_memory'}, dropped_at)
+
+
 class PlacementShapeDiskSumTestCase(SchedulerTestCase):
     """The shape's disk sum is the ledger's disk sum.
 
@@ -4072,7 +4227,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         self.assertEqual([0, 1], list(assignment.keys()))
         for index in (0, 1):
             self.assertSetEqual(
-                self._all_hypervisor_uuids(), set(assignment[index]),
+                self._all_hypervisor_uuids(), set(assignment[index].candidates),
                 'shape %d' % index)
 
     def test_the_committed_ledger_charge_excludes_a_set_mates_node(self):
@@ -4086,9 +4241,9 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [self._shape(memory_mb=8192), self._shape(memory_mb=8192)])
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         self.assertSetEqual(
-            self._all_hypervisor_uuids() - {taken}, set(assignment[1]))
+            self._all_hypervisor_uuids() - {taken}, set(assignment[1].candidates))
 
     def test_the_measured_charge_excludes_a_set_mates_node(self):
         # No node has a capacity row here, so the committed counters say
@@ -4104,9 +4259,9 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [self._shape(memory_mb=8192), self._shape(memory_mb=8192)])
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         self.assertSetEqual(
-            self._all_hypervisor_uuids() - {taken}, set(assignment[1]))
+            self._all_hypervisor_uuids() - {taken}, set(assignment[1].candidates))
 
     def test_the_committed_cpu_charge_excludes_a_set_mates_node(self):
         # The CPU mirror of the committed memory test above, because
@@ -4128,9 +4283,9 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [self._shape(cpus=4), self._shape(cpus=4)])
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         self.assertSetEqual(
-            self._all_hypervisor_uuids() - {taken}, set(assignment[1]))
+            self._all_hypervisor_uuids() - {taken}, set(assignment[1].candidates))
 
     def test_a_set_bigger_than_any_one_node_still_fits_the_cluster(self):
         # Three shapes, three nodes, and room for exactly one shape on
@@ -4144,7 +4299,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
 
         self.assertSetEqual(
             self._all_hypervisor_uuids(),
-            {assignment[index][0] for index in (0, 1, 2)})
+            {assignment[index].candidates[0] for index in (0, 1, 2)})
 
     def test_a_set_bigger_than_the_cluster_raises_rather_than_part_placing(self):
         # One shape more than the cluster can hold. The whole call fails
@@ -4420,9 +4575,9 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [self._shape(disk_gb=60), self._shape(disk_gb=60)])
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         self.assertSetEqual(
-            self._all_hypervisor_uuids() - {taken}, set(assignment[1]))
+            self._all_hypervisor_uuids() - {taken}, set(assignment[1].candidates))
 
     def test_a_node_with_no_capacity_row_is_charged_on_measurement_only(self):
         # A node the reconciler has not sized is unguarded at admission,
@@ -4498,8 +4653,8 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [self._shape(), self._shape()], candidates=list(forced))
 
-        self.assertSetEqual(set(forced), set(assignment[0]))
-        self.assertSetEqual(set(forced), set(assignment[1]))
+        self.assertSetEqual(set(forced), set(assignment[0].candidates))
+        self.assertSetEqual(set(forced), set(assignment[1].candidates))
 
     def test_a_charge_reranks_the_node_it_was_charged_to(self):
         # Each shape is ranked against the charges applied so far, not
@@ -4517,9 +4672,9 @@ class MultisetPlacementTestCase(SchedulerTestCase):
                 [self._shape(memory_mb=8192)] * 2,
                 related_objects=self._targets())
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         self.assertSetEqual(
-            self._all_hypervisor_uuids(), set(assignment[1]))
+            self._all_hypervisor_uuids(), set(assignment[1].candidates))
         published = self._events(aem, 'schedule have lowest cpu load')
         self.assertEqual(2, len(published))
         extra = published[1].kwargs['extra']
@@ -4544,7 +4699,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
                 [self._shape(memory_mb=8192)] * 2,
                 related_objects=self._targets())
 
-        taken = assignment[0][0]
+        taken = assignment[0].candidates[0]
         published = self._events(aem, 'schedule have lowest cpu load')
         self.assertEqual(2, len(published))
         extra = published[1].kwargs['extra']
@@ -4588,8 +4743,8 @@ class MultisetPlacementTestCase(SchedulerTestCase):
                 related_objects=self._targets())
 
         node3 = self._node_uuid('node3')
-        self.assertEqual(node3, assignment[0][0])
-        self.assertEqual(node3, assignment[1][0])
+        self.assertEqual(node3, assignment[0].candidates[0])
+        self.assertEqual(node3, assignment[1].candidates[0])
 
         published = self._events(aem, 'schedule have highest affinity')
         self.assertEqual(2, len(published))
@@ -4688,8 +4843,8 @@ class MultisetPlacementTestCase(SchedulerTestCase):
             [self._shape(memory_mb=8192, placed_on=home),
              self._shape(memory_mb=8192)])
 
-        self.assertEqual([home], assignment[0])
-        self.assertEqual([home], assignment[1])
+        self.assertEqual([home], assignment[0].candidates)
+        self.assertEqual([home], assignment[1].candidates)
 
     def test_shapes_are_walked_largest_first(self):
         # Memory, then vCPUs, then disk, each descending, with the order
@@ -4743,7 +4898,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         assignment = scheduler.Scheduler().find_candidates_for_shapes(
             [shape, shape])
         self.assertSetEqual(
-            self._all_hypervisor_uuids(), set(assignment[0]))
+            self._all_hypervisor_uuids(), set(assignment[0].candidates))
 
     def test_a_call_with_no_event_targets_addresses_nothing(self):
         # A speculative evaluation stays out of the event log, and off

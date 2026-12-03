@@ -483,7 +483,7 @@ class NamespaceClaim(dbo):
             related_objects=[self])
 
         result = mariadb.book_claim_holds(str(self.uuid), [
-            dict(shape, node_uuid=str(assignment[index][0]))
+            dict(shape, node_uuid=str(assignment[index].candidates[0]))
             for index, shape in enumerate(requested)])
 
         if not result['booked']:

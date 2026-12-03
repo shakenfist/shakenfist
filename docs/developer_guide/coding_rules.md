@@ -1174,7 +1174,9 @@ namespace has claimed -- and all of it was evented against the instance, which
 is to say published to the namespace that asked for the instance. The HTTP
 responses on the same path were already careful: the 507 says only how many
 candidates refused, and `claim_capacity_error()` filters a claim denial down to
-the caller's own claim's dimension, limit, used and shortfall. So the leak was
+the caller's own claim's dimension, limit, used, requested and shortfall -- the
+fields `published_capacity_dimensions()` publishes for every capacity refusal,
+which deliberately exclude the guard's working. So the leak was
 the event and not the response, which is exactly the shape this rule is for
 (issue 5111).
 
