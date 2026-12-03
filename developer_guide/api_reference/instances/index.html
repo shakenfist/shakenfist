@@ -15583,6 +15583,23 @@ following operations via the agent:</p>
 <li><a href="https://openapi.shakenfist.com/#/instances/post_instances__instance_ref__agent_put">POST /instances/{instance_ref}/agent/put</a>: copy a blob into an instance at the specified location with the specified permissions.</li>
 </ul>
 </details>
+<h3 id="the-mode-an-agentput-writes">The mode an <code>agent/put</code> writes<a class="headerlink" href="#the-mode-an-agentput-writes" title="Permanent link">&para;</a></h3>
+<p><code>agent/put</code>'s <code>mode</code> is a string, and it is either octal digits or a
+symbolic mode. <code>644</code>, <code>0644</code> and <code>0o644</code> all ask for <code>0o644</code>, exactly as
+<code>chmod 644</code> does; <code>ugo+r</code>, <code>u=rw,go=r</code> and <code>+x</code> are evaluated the way
+<code>chmod</code> evaluates them. One to four octal digits are accepted, because a
+mode is twelve bits and there is nothing above <code>0o7777</code> to ask for.</p>
+<p>Anything else is refused with a 406 rather than interpreted, including
+<code>str(os.stat(path).st_mode)</code> -- which carries the file type bits as well
+as the permissions, and whose decimal digits are usually not octal ones
+at all -- and any digit string containing an <code>8</code> or a <code>9</code>.</p>
+<p>A server which reads a digit string as octal advertises the
+<code>agentoperations-octal-mode</code> capability. Before it, both the API and the
+hypervisor read one as <strong>base ten</strong>, so <code>644</code> asked for <code>0o1204</code>: the
+sticky bit and permissions nobody named, and no refusal to say so. A
+client which has to work against both reads the capability and sends the
+decimal spelling of the mode it wants when the token is absent, or sends
+a symbolic mode, which means the same thing to every version.</p>
 <h3 id="bounding-how-long-an-agent-operation-may-take">Bounding how long an agent operation may take<a class="headerlink" href="#bounding-how-long-an-agent-operation-may-take" title="Permanent link">&para;</a></h3>
 <p>All three creating calls accept an optional <code>deadline_seconds</code>, and
 <code>agent/get</code> and <code>agent/put</code> additionally accept an optional
@@ -15718,30 +15735,35 @@ completed one.</p>
 <details class="example">
 <summary>Python API client: put a file onto an instance via a blob</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">apiclient</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">util</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="n">sf_client</span> <span class="o">=</span> <span class="n">apiclient</span><span class="o">.</span><span class="n">Client</span><span class="p">()</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">sf_client</span><span class="o">.</span><span class="n">check_capability</span><span class="p">(</span><span class="s1">'blob-search-by-hash'</span><span class="p">):</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>    <span class="n">blob</span> <span class="o">=</span> <span class="kc">None</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>    <span class="c1"># We can cheat here -- if we already have a blob in the cluster with the</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>    <span class="c1"># checksum of the file we're uploading, we can skip the upload entirely and</span>
-<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    <span class="c1"># just reuse that blob.</span>
-<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    <span class="n">blob</span> <span class="o">=</span> <span class="n">util</span><span class="o">.</span><span class="n">checksum_with_progress</span><span class="p">(</span><span class="n">sf_client</span><span class="p">,</span> <span class="s1">'README.md'</span><span class="p">)</span>
-<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>
-<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">blob</span><span class="p">:</span>
-<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a>    <span class="n">artifact</span> <span class="o">=</span> <span class="n">util</span><span class="o">.</span><span class="n">upload_artifact_with_progress</span><span class="p">(</span>
-<a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a>        <span class="n">sf_client</span><span class="p">,</span> <span class="s1">'upload-to-instance'</span><span class="p">,</span> <span class="s1">'README.md'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-<a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a><span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-17-18" name="__codelineno-17-18" href="#__codelineno-17-18"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Recycling existing blob'</span><span class="p">)</span>
-<a id="__codelineno-17-19" name="__codelineno-17-19" href="#__codelineno-17-19"></a>    <span class="n">artifact</span> <span class="o">=</span> <span class="n">sf_client</span><span class="o">.</span><span class="n">blob_artifact</span><span class="p">(</span>
-<a id="__codelineno-17-20" name="__codelineno-17-20" href="#__codelineno-17-20"></a>        <span class="s1">'upload-to-instnace'</span><span class="p">,</span> <span class="n">blob</span><span class="p">[</span><span class="s1">'uuid'</span><span class="p">],</span> <span class="n">source_url</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
-<a id="__codelineno-17-21" name="__codelineno-17-21" href="#__codelineno-17-21"></a><span class="nb">print</span><span class="p">(</span><span class="s1">'Created artifact </span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="n">artifact</span><span class="p">[</span><span class="s1">'uuid'</span><span class="p">])</span>
-<a id="__codelineno-17-22" name="__codelineno-17-22" href="#__codelineno-17-22"></a>
-<a id="__codelineno-17-23" name="__codelineno-17-23" href="#__codelineno-17-23"></a><span class="n">st</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="s1">'README.md'</span><span class="p">)</span>
-<a id="__codelineno-17-24" name="__codelineno-17-24" href="#__codelineno-17-24"></a><span class="n">sf_client</span><span class="o">.</span><span class="n">instance_put_blob</span><span class="p">(</span>
-<a id="__codelineno-17-25" name="__codelineno-17-25" href="#__codelineno-17-25"></a>        <span class="s1">'...instance_ref...'</span><span class="p">,</span> <span class="n">artifact</span><span class="p">[</span><span class="s1">'blob_uuid'</span><span class="p">],</span> <span class="s1">'/tmp/README.md'</span><span class="p">,</span> <span class="n">st</span><span class="o">.</span><span class="n">st_mode</span><span class="p">)</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">apiclient</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">util</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="n">sf_client</span> <span class="o">=</span> <span class="n">apiclient</span><span class="o">.</span><span class="n">Client</span><span class="p">()</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">sf_client</span><span class="o">.</span><span class="n">check_capability</span><span class="p">(</span><span class="s1">'blob-search-by-hash'</span><span class="p">):</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    <span class="n">blob</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>    <span class="c1"># We can cheat here -- if we already have a blob in the cluster with the</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>    <span class="c1"># checksum of the file we're uploading, we can skip the upload entirely and</span>
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>    <span class="c1"># just reuse that blob.</span>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    <span class="n">blob</span> <span class="o">=</span> <span class="n">util</span><span class="o">.</span><span class="n">checksum_with_progress</span><span class="p">(</span><span class="n">sf_client</span><span class="p">,</span> <span class="s1">'README.md'</span><span class="p">)</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>
+<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">blob</span><span class="p">:</span>
+<a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a>    <span class="n">artifact</span> <span class="o">=</span> <span class="n">util</span><span class="o">.</span><span class="n">upload_artifact_with_progress</span><span class="p">(</span>
+<a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a>        <span class="n">sf_client</span><span class="p">,</span> <span class="s1">'upload-to-instance'</span><span class="p">,</span> <span class="s1">'README.md'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-17-18" name="__codelineno-17-18" href="#__codelineno-17-18"></a><span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-17-19" name="__codelineno-17-19" href="#__codelineno-17-19"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Recycling existing blob'</span><span class="p">)</span>
+<a id="__codelineno-17-20" name="__codelineno-17-20" href="#__codelineno-17-20"></a>    <span class="n">artifact</span> <span class="o">=</span> <span class="n">sf_client</span><span class="o">.</span><span class="n">blob_artifact</span><span class="p">(</span>
+<a id="__codelineno-17-21" name="__codelineno-17-21" href="#__codelineno-17-21"></a>        <span class="s1">'upload-to-instnace'</span><span class="p">,</span> <span class="n">blob</span><span class="p">[</span><span class="s1">'uuid'</span><span class="p">],</span> <span class="n">source_url</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-17-22" name="__codelineno-17-22" href="#__codelineno-17-22"></a><span class="nb">print</span><span class="p">(</span><span class="s1">'Created artifact </span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="n">artifact</span><span class="p">[</span><span class="s1">'uuid'</span><span class="p">])</span>
+<a id="__codelineno-17-23" name="__codelineno-17-23" href="#__codelineno-17-23"></a>
+<a id="__codelineno-17-24" name="__codelineno-17-24" href="#__codelineno-17-24"></a><span class="c1"># The mode is octal digits or a symbolic mode, so a mode read off a</span>
+<a id="__codelineno-17-25" name="__codelineno-17-25" href="#__codelineno-17-25"></a><span class="c1"># local file is spelled the way chmod spells it: 644, not the 420</span>
+<a id="__codelineno-17-26" name="__codelineno-17-26" href="#__codelineno-17-26"></a><span class="c1"># which is the same number in base ten, and not the whole st_mode.</span>
+<a id="__codelineno-17-27" name="__codelineno-17-27" href="#__codelineno-17-27"></a><span class="n">st</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="s1">'README.md'</span><span class="p">)</span>
+<a id="__codelineno-17-28" name="__codelineno-17-28" href="#__codelineno-17-28"></a><span class="n">sf_client</span><span class="o">.</span><span class="n">instance_put_blob</span><span class="p">(</span>
+<a id="__codelineno-17-29" name="__codelineno-17-29" href="#__codelineno-17-29"></a>        <span class="s1">'...instance_ref...'</span><span class="p">,</span> <span class="n">artifact</span><span class="p">[</span><span class="s1">'blob_uuid'</span><span class="p">],</span> <span class="s1">'/tmp/README.md'</span><span class="p">,</span>
+<a id="__codelineno-17-30" name="__codelineno-17-30" href="#__codelineno-17-30"></a>        <span class="nb">oct</span><span class="p">(</span><span class="n">stat</span><span class="o">.</span><span class="n">S_IMODE</span><span class="p">(</span><span class="n">st</span><span class="o">.</span><span class="n">st_mode</span><span class="p">))[</span><span class="mi">2</span><span class="p">:])</span>
 </code></pre></div>
 <p>Which would return something along the lines of:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>$<span class="w"> </span>python3<span class="w"> </span>/tmp/demo.py

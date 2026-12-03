@@ -13120,6 +13120,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-numeric-file-mode-in-an-agentput-is-octal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A numeric file mode in an agent/put is octal
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15492,6 +15503,17 @@
     <span class="md-ellipsis">
       
         A person can log in with their identity provider
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-numeric-file-mode-in-an-agentput-is-octal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A numeric file mode in an agent/put is octal
       
     </span>
   </a>
@@ -18023,6 +18045,38 @@ Both run on daemon start, as every other migration does.</p>
 walkthroughs for Keycloak and Authentik, and the API is in the developer
 guide's
 <a href="/developer_guide/api_reference/authentication/">authentication API reference</a>.</p>
+<h2 id="a-numeric-file-mode-in-an-agentput-is-octal">A numeric file mode in an <code>agent/put</code> is octal<a class="headerlink" href="#a-numeric-file-mode-in-an-agentput-is-octal" title="Permanent link">&para;</a></h2>
+<p><code>POST /instances/&lt;ref&gt;/agent/put</code> has always published its <code>mode</code> as
+symbolic or numeric, and a numeric file mode means octal everywhere a
+person meets one -- <code>chmod 644</code>, <code>0o644</code>, <code>symbolicmode.chmod()</code>'s own
+digit string. Two <code>int()</code> calls read it base ten instead, one in the API
+and one in the sidechannel dispatcher, and the agent applies whatever
+number arrives. <code>mode: "644"</code> therefore set <code>0o1204</code> in the guest: the
+sticky bit and permissions nobody asked for, with no refusal to say the
+request had been read differently to the way it was written. The only
+value which produced <code>0o644</code> was <code>"420"</code>, its decimal spelling, which
+nothing in the published description could have told a caller.</p>
+<p>A digit string is now octal, and both ends read it through one function.
+<code>"644"</code>, <code>"0644"</code> and <code>"0o644"</code> all mean <code>0o644</code>; one to four octal
+digits are accepted, because a mode is twelve bits. Symbolic modes --
+<code>ugo+r</code>, <code>u=rw,go=r</code> -- are unchanged and always were right. The API
+resolves the mode when it accepts the request and stores the number, so
+the dispatcher no longer parses the caller's spelling a second time.</p>
+<p><strong>A caller sending a decimal mode has to change.</strong> The shipped
+<code>sf-client instance upload</code> is one: it sends the decimal spelling
+because that is what worked, so a cluster carrying this change needs a
+client which knows that. A server which reads a digit string as octal
+advertises the <code>agentoperations-octal-mode</code> capability, and a client
+which has to work against both reads that token and picks a spelling.
+A symbolic mode means the same thing to every version.</p>
+<p>Two spellings which used to be accepted are now refused with a 406
+rather than reinterpreted: <code>str(os.stat(path).st_mode)</code>, which is file
+type bits as well as permissions and whose own digits are usually not
+octal at all, and any digit string above <code>0o7777</code>. A mode which
+resolves to nothing -- <code>nonsense</code>, an empty string -- is also a 406 now,
+where the API used to accept it and the dispatcher then dropped the
+chmod with only an event on the operation to say why. A mode of <code>0</code> is
+now applied rather than treated as a failure to decode.</p>
 
 
 
