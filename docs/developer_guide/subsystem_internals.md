@@ -1147,6 +1147,43 @@ its per-call fallback and the deleted-object sweep all make it. Anything new
 a blob comes to hold (container members, chunks) has to be cleared in
 `Blob._remove_references_held()` and in those batch entries too.
 
+### What stops a reaper deleting work in flight
+
+Two sweeps delete an unreferenced blob: `_cluster_wide_cleanup()` in the
+cluster daemon and `_process_per_blob_queue()` in its scheduled tasks.
+Both read `Blob.ref_count` and both delete the blob and every replica of
+it 300 seconds after `last_used or fetched_at`. Three rules keep that
+from destroying work which has not finished:
+
+* **A count which did not happen is not a count of zero.**
+  `count_references_to()` raises `DatabaseUnavailable` rather than
+  answering a number it could not read, and the servicer sets a gRPC
+  status rather than replying `CountReply(count=0)` with an OK status.
+  Each sweep catches `DatabaseCallFailed` per blob and leaves that blob
+  for the next pass; `DatabaseUnavailable` is tier-wide and propagates,
+  because every remaining blob would otherwise spend a full
+  `_grpc_call()` retry budget learning the same thing
+  ([#5181](https://github.com/shakenfist/shakenfist/issues/5181)).
+* **An operation in flight against the blob holds it.** A blob gains its
+  reference when the work completes, so every long-running writer spends
+  this window unreferenced, and the 300-second grace period does not
+  cover it: queue latency alone can exceed 300 seconds with nothing
+  ticking `last_used` until the operation starts. Both sweeps therefore
+  ask `mariadb.has_pending_cluster_operation_target()` before deleting
+  ([#5182](https://github.com/shakenfist/shakenfist/issues/5182)). That
+  query excludes observational operations, so the periodic checksum sweep
+  cannot keep an unreferenced blob alive forever.
+* **A writer may also heartbeat.** `http_fetch()` calls `record_usage()`
+  on every progress tick, which keeps `last_used` moving while data
+  flows (#4000). That is belt and braces now rather than the only thing
+  standing between a fetch and the reaper, which is what it was when a
+  forgotten heartbeat meant silent data loss.
+
+The error-state deletion in `_process_per_blob_queue()` is deliberately
+not guarded by either of the first two: it fires on
+`BLOB_ERROR_RETENTION` rather than on a reference count, and an errored
+blob has no data behind it for an operation to still be writing.
+
 `INSTANCE_LOCATION` references similarly replace the legacy `instances`
 JSON list on `node_attributes`: the list was maintained by read-modify-write
 of the whole attributes row, so concurrent full-row writers (for example the
