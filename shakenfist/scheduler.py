@@ -531,6 +531,20 @@ def _publish_decision(related_objects, message, extra=None, figures=None):
         # process which has not resolved its own node uuid has no node
         # event log to write to, so the working is dropped rather than
         # published to the tenant. Fail closed on a field.
+        #
+        # Say so when there were figures to drop. A stage which dropped
+        # nothing simply has no second copy, and an operator reads that
+        # absence as "nothing was excluded here" -- so a cluster whose
+        # scheduler cannot resolve its own node uuid would otherwise
+        # present as a cluster which never excludes anything, both in
+        # the event log and in tools/ci_headroom_report.py's census.
+        # One line per decision rather than per stage would need state
+        # this function does not have, so it is logged at debug.
+        if figures:
+            LOG.debug(
+                'Scheduler working for %s discarded: NODE_UUID is '
+                'unresolved, so there is no administrator-only event log '
+                'to address it to' % message)
         add_event_multi(
             EVENT_TYPE_AUDIT, related_objects, message, extra=extra)
         return

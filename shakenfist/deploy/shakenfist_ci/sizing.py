@@ -54,6 +54,19 @@ happened. The verdict is reached from the scheduler's own per-stage
 ``dropped`` payloads rather than from the topology, and
 ``shakenfist/tests/test_ci_affinity_reading.py`` exercises it over every
 shape those payloads can take.
+
+A fifth thing joins it, because it is the step before it and has the
+same two ways of being wrong. ``unforced_affinity_event()`` picks
+*which* of an instance's events that verdict is reached from. Picking a
+forced pass skips every affinity run in the suite forever, and -- since
+issue 5128 split each decision into a tenant half and a deciding-node
+half -- picking the instance's copy instead of the node's fails every
+one of them as a scheduler regression, because the breakdown is only on
+the node's. ``truncation_note()`` is the other half of saying so: a read
+which came back at the API's cap cannot be told from a complete one, and
+a caller which found no event has to be able to report which it was.
+Both were in ``cluster_ci_tests/test_scheduler.py`` and so unreachable
+from a pull request.
 """
 
 import math
@@ -642,3 +655,125 @@ def affinity_reading(detail, affine_node, drops):
     return AFFINITY_SCORED, (
         'the scorer considered %d candidates (%s), affine node %s among '
         'them' % (len(detail), ', '.join(sorted(detail)), affine_node))
+
+
+# A fifth thing, and the same reason once more: which of an instance's
+# events an affinity assertion is entitled to read, and whether the read
+# which produced them could have seen it at all.
+
+AFFINITY_EVENT = 'schedule have highest affinity'
+SCHEDULE_INPUTS_EVENT = 'schedule inputs'
+
+
+def unforced_affinity_event(events):
+    """The deciding node's affinity event for the create-path pass.
+
+    Returns an ``(event, problem)`` pair. ``problem`` is empty when an
+    event was identified, and otherwise is written to be quoted verbatim
+    into a failure.
+
+    Two filters, and both of them decide a verdict rather than tidy a
+    list. ``find_candidates()`` runs more than once per instance --
+    unforced from the create path, forced when the instance is already
+    placed, and forced again by preflight against the node it landed on
+    -- and each forced call publishes its own affinity event carrying a
+    single candidate, so an event picked by message alone can be a pass
+    that had no choice to make and reads as a degenerate run. And since
+    issue 5128 each pass publishes the message twice: the winning score
+    and tier to the instance, the per-candidate ``affinity_detail`` to
+    the node the decision was made on. Only the second carries the
+    breakdown ``affinity_reading()`` reads, and the first's absent
+    detail is indistinguishable from a scorer which stopped publishing
+    one -- which fails the run as a scheduler regression. The node's
+    half is the one carrying ``extra.instance``, because the object it
+    is addressed to is a node.
+
+    The unforced pass is identified by its ``schedule inputs`` event,
+    which publishes ``forced_candidates=False``, and then paired to the
+    affinity event by ``request_id``. That id is set for every API
+    request by the RequestID WSGI middleware and is absent for the
+    preflight calls, which run in the queue daemon with no flask
+    request at all -- which is what makes it a discriminator rather
+    than merely an identifier.
+    """
+    events = list(events or [])
+
+    # Oldest first, because there can be more than one unforced pass.
+    # forced_candidates is bool(candidates) and not "was an argument
+    # supplied", so the preflight redirect -- which builds its list by
+    # excluding the current node -- publishes a second unforced event
+    # whenever that exclusion empties the list, as it does on a single
+    # node cluster. The create path's pass is always the oldest of them,
+    # and the API returns newest first, so sort rather than index.
+    inputs = sorted(
+        [e for e in events
+         if str(e.get('message', '')) == SCHEDULE_INPUTS_EVENT
+         and not (e.get('extra') or {}).get('forced_candidates')],
+        key=lambda e: e.get('timestamp') or 0)
+    deciding = [
+        e for e in events
+        if str(e.get('message', '')) == AFFINITY_EVENT
+        and (e.get('extra') or {}).get('instance')]
+
+    if not inputs or not deciding:
+        return None, (
+            'no unforced scheduling pass in its events (%d inputs, %d '
+            'affinity). A missing event means the read is wrong, not that '
+            'the run was degenerate' % (len(inputs), len(deciding)))
+
+    # Pair on request_id where there is one to pair on. A null id on
+    # both sides would match every candidate event, and taking the first
+    # or last could select a forced pass -- whose single-entry
+    # affinity_detail then reads as a degenerate run and skips forever.
+    request_id = inputs[0].get('request_id')
+    if request_id:
+        matched = [e for e in deciding
+                   if e.get('request_id') == request_id]
+        if matched:
+            return matched[0], ''
+        return None, (
+            'no deciding-node affinity event shares request_id %s with '
+            'the unforced schedule inputs event' % request_id)
+
+    # Fall back to adjacency only when there is no id, and over the
+    # filtered list rather than over every event: the preflight passes
+    # are exactly the ones with no request_id, so this branch is
+    # reachable, and the first copy of the message after the inputs
+    # event is as likely to be the instance's half as the node's.
+    identified = {id(e) for e in deciding}
+    ordered = sorted(events, key=lambda e: e.get('timestamp') or 0)
+    try:
+        index = ordered.index(inputs[0])
+    except ValueError:
+        index = -1
+    for candidate in ordered[index + 1:]:
+        if id(candidate) in identified:
+            return candidate, ''
+
+    return None, (
+        'the unforced schedule inputs event carries no request_id and no '
+        'deciding-node affinity event follows it')
+
+
+def truncation_note(truncated):
+    """A sentence naming the reads which came back at the API's cap.
+
+    Empty when none did. A read which returns exactly the limit is
+    indistinguishable from a complete one -- the same reasoning
+    ``Census.truncated`` uses in ``tools/ci_headroom_report.py`` -- and
+    it matters more for a node than for an instance: a node's event log
+    is shared by the whole cluster, with the resources daemon writing to
+    it continuously and every scheduling decision the node made for
+    anybody else on it, so the newest thousand audit rows of a busy
+    cluster-CI node can begin after this instance was placed.
+
+    Saying so is the whole point. A caller which cannot find an event
+    has to be able to distinguish "the read was cut short" from "the
+    scheduler stopped publishing", because the second reads as a
+    product regression and gets chased as one.
+    """
+    if not truncated:
+        return ''
+    return (' The event read was cut short at the API limit for %s, so '
+            'this is a truncated read rather than a missing event.'
+            % ', '.join(truncated))

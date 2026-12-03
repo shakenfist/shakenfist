@@ -5148,9 +5148,15 @@ class DecisionEventAudienceTestCase(SchedulerTestCase):
         # about a set of shapes, and addresses its events to the claim.
         # A null 'instance' there would read as a decision about an
         # instance nobody can find, so the subject is named instead.
+        #
+        # ObjectType.NAMESPACE_CLAIM rather than a hand-written label:
+        # the type string is 'namespace_claim', and spelling it by hand
+        # exercises the tuple branch with a value production can never
+        # produce.
         inst = self.mock_mariadb.create_instance('instance-1')
         shape = scheduler.PlacementShape.from_instance(inst)
-        claim = ('namespaceclaim', 'a2b1c0d9-0000-4000-8000-000000000001')
+        claim = (ObjectType.NAMESPACE_CLAIM,
+                 'a2b1c0d9-0000-4000-8000-000000000001')
 
         with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
             scheduler.Scheduler().find_candidates_for_shapes(
@@ -5160,5 +5166,64 @@ class DecisionEventAudienceTestCase(SchedulerTestCase):
             aem, 'schedule final candidates')[0].kwargs['extra']
         self.assertNotIn('instance', extra)
         self.assertEqual(
-            ['namespaceclaim:a2b1c0d9-0000-4000-8000-000000000001'],
+            ['namespace_claim:a2b1c0d9-0000-4000-8000-000000000001'],
             extra['subject'])
+
+    def test_a_subject_given_as_an_object_names_itself_the_same_way(self):
+        # The branch the claims path actually takes. NamespaceClaim
+        # passes itself to find_candidates_for_shapes() rather than a
+        # tuple (namespace_claim.py's book_holds()), so the subject has
+        # to come off .object_type and .uuid -- and has to read the same
+        # as the tuple spelling, or a dashboard keyed on 'subject' sees
+        # two vocabularies for one kind of decision.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        shape = scheduler.PlacementShape.from_instance(inst)
+
+        class _Claim:
+            object_type = ObjectType.NAMESPACE_CLAIM
+            uuid = 'a2b1c0d9-0000-4000-8000-000000000001'
+
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates_for_shapes(
+                [shape], related_objects=[_Claim()])
+
+        extra = self._figure_events(
+            aem, 'schedule final candidates')[0].kwargs['extra']
+        self.assertNotIn('instance', extra)
+        self.assertEqual(
+            ['namespace_claim:a2b1c0d9-0000-4000-8000-000000000001'],
+            extra['subject'])
+
+    def test_the_discarded_working_says_so_on_the_log(self):
+        # An absent admin half reads as "this stage excluded nothing",
+        # both in the operator guide's recipe and in
+        # tools/ci_headroom_report.py's census. A cluster whose
+        # scheduler cannot resolve its own node uuid would otherwise
+        # present as one which never excludes anything, so the drop is
+        # logged rather than silent.
+        inst = self.mock_mariadb.create_instance('instance-1')
+
+        with mock.patch.object(scheduler.config, 'NODE_UUID', None), \
+                mock.patch.object(scheduler.LOG, 'debug') as debug:
+            self._schedule(inst)
+
+        discarded = [c for c in debug.call_args_list
+                     if 'discarded' in str(c.args[0])]
+        self.assertNotEqual([], discarded, debug.call_args_list)
+
+    def test_a_decision_with_nothing_to_discard_stays_quiet(self):
+        # The other half of the pair above: a stage which dropped
+        # nothing has no working to discard, so an unresolved NODE_UUID
+        # is not worth a line about it. Without this the log would carry
+        # one per stage per schedule on every ordinary cluster.
+        inst = self.mock_mariadb.create_instance('instance-1')
+
+        with mock.patch.object(scheduler.config, 'NODE_UUID', None), \
+                mock.patch.object(scheduler.LOG, 'debug') as debug:
+            scheduler._publish_decision(
+                [(ObjectType.INSTANCE, str(inst.uuid))],
+                'schedule at stage is_hypervisor',
+                extra={'candidates': ['node1']}, figures=None)
+
+        self.assertEqual([], [c for c in debug.call_args_list
+                              if 'discarded' in str(c.args[0])])

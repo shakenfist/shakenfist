@@ -1328,6 +1328,17 @@ On the log stream (Loki) the admin half is the one which echoes, so a
 query for these messages finds the line with the figures on it,
 labelled with the deciding node and carrying `extra.instance`.
 
+One caveat before reading an absent second copy as "nothing was
+excluded". Publishing it needs the deciding process to know its own
+node uuid, and a process whose `NODE_UUID` is unresolved has no
+administrator-only event log to address the working to, so it drops it
+rather than publishing it to the tenant. The symptom is a cluster
+which appears never to exclude anything -- in these events, and in
+`tools/ci_headroom_report.py`'s census, which reads the same stream.
+A `Scheduler working ... discarded` line at debug level on the
+scheduling node is what distinguishes the two; a cluster showing it
+has a node configuration problem rather than infinite headroom.
+
 The stages, in order:
 
 - `schedule inputs` records what was asked for (vCPUs, memory,
@@ -1350,8 +1361,9 @@ The stages, in order:
   measured vCPU count compared against the hard maximum; for RAM it
   includes the reservation subtracted, or the committed memory
   compared against the counters' limit. A stage which dropped nothing
-  has no second copy, so the absence of one means nothing was
-  excluded there.
+  has no second copy, so the absence of one usually means nothing was
+  excluded there -- but see the caveat below before reading it that
+  way.
 - `schedule could not read the capacity counters` appears only when
   the read of `scheduler_node_capacity` itself failed, and says the
   CPU and RAM pre-filters ran on the live measurements alone for this
@@ -1632,14 +1644,27 @@ explain.
 This is the question almost every affinity report turns out to be,
 and the events answer it directly. The scoring breakdown this recipe
 reads is on the *deciding* node's copy of the event, so read that
-node's events rather than the instance's. Read them at the API's
-maximum limit, because the scheduling events are the *oldest* an
-instance has and a default read of 100 returns the newest:
+node's events rather than the instance's. Narrow both reads to audit
+events at the API's maximum limit, because the scheduling events are
+the *oldest* an instance has and a default read of 100 returns the
+newest -- and a node's log is busier still, since the resources daemon
+writes to it continuously and every scheduling decision the node made
+for anyone else is on it too:
 
 ```
-sf-client instance events ...uuid... | head -50
-sf-client node events ...deciding-node... | grep ...uuid...
+sf-client instance events ...uuid... --type audit --limit 1000 | head -50
+sf-client node events ...deciding-node... --type audit --limit 1000 \
+    | grep ...uuid...
 ```
+
+The deciding node is not recorded on the instance's half, so finding
+it is a search rather than a lookup. It is whichever API or daemon
+node ran the scheduler for this create -- the node which served the
+`POST /instances` request, or, for a preflight re-run, the queue
+daemon node which picked the work up. If that is not already known,
+run the second command above against each node in turn and keep the
+one which returns rows: the records carry `extra.instance`, so the
+`grep` is the test.
 
 Two events decide it, and they must come from the **create-path**
 scheduling pass. `find_candidates()` runs more than once per

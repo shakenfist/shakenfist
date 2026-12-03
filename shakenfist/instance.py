@@ -1647,19 +1647,45 @@ class Instance(dbowo):
         The node's copy keeps the Loki echo and names the instance in
         ``extra.instance``, exactly as the denial half does, so one fact
         is still one line on the log stream and it is the line with the
-        figures on it.
+        figures on it. It also carries the tenant's half, as
+        ``scheduler._publish_decision()``'s admin copy does: a node's
+        event log is read by an administrator diagnosing a placement,
+        and a record saying only "these counters moved" without saying
+        what was placed or released is one they have to cross-reference
+        the instance to use. Nothing is disclosed by doing so -- the
+        object is admin-only either way.
 
-        A caller with figures but no node to address them to -- the
-        ``hard_delete()`` release sweep passes an empty node uuid on
-        purpose, because it knows the instance rather than its node --
-        publishes the namespace's half alone and drops the figures.
-        Those callers log the figures themselves, and publishing them to
-        the tenant instead would be the leak this function closes.
+        A caller with figures but no node to address them to publishes
+        the namespace's half alone and drops the figures: fail closed on
+        a field, because publishing them to the tenant instead is the
+        leak this function closes. Callers therefore pass whichever node
+        they can name -- the ``hard_delete()`` release sweep knows the
+        instance rather than its node, so it passes the node the release
+        reply named counters for -- and what is left over is only the
+        case where no node can be named at all.
+
+        ``node_uuid`` is the node whose event log an administrator will
+        look in, which for the counter figures is the node they are
+        denominated in and for a clamp is the node the placement
+        touched. A clamp is the one set here which is not necessarily
+        the named node's: ``clamps`` can name a namespace claim, the
+        cluster unclaimed sums, or the *old* node of a move, so the
+        record is read from ``clamps[].counter`` rather than from the
+        object it is addressed to. Addressing it to the drifted counter
+        instead is not open to it -- one clamp event can carry several
+        counters, and two of the three kinds are not nodes.
         """
         if figures and node_uuid:
+            # Caller dicts first and the structural field last, as
+            # ``_event_denial_figures()`` spells it and for the reason
+            # it documents: ``instance`` is the one field the Loki
+            # census and the cluster-CI reader match these records on,
+            # so a caller which happens to use the name must not be
+            # able to relabel which instance the record is about.
             eventlog.add_event(
                 EVENT_TYPE_AUDIT, ObjectType.NODE, node_uuid, message,
-                extra={'instance': str(self.uuid), **figures})
+                extra={**(extra or {}), **figures,
+                       'instance': str(self.uuid)})
             self.add_event(EVENT_TYPE_AUDIT, message, extra=extra,
                            suppress_event_logging=True)
         else:
@@ -2499,9 +2525,19 @@ class Instance(dbowo):
                 'clamps': result['clamps']}).warning(
                     'Capacity counter clamped at zero during placement '
                     'release')
+            # Addressed to the node the reply named counters for, as the
+            # release event below is and for the same reason: the
+            # hard_delete() sweep passes no node_uuid because it knows
+            # the instance rather than its node, and addressing the
+            # drift record to the argument alone would drop the clamps
+            # entirely on exactly the path which most needs them -- a
+            # deleted instance's ledger residue, with only a log line
+            # left to say the ledger drifted.
+            clamp_node = result['counters_node_uuid'] or node_uuid
             self._event_node_figures(
-                'capacity counter clamped at zero', node_uuid,
-                {'node': node_uuid, 'released': result['released']},
+                'capacity counter clamped at zero', clamp_node,
+                {'node': node_uuid or result['counters_node_uuid'],
+                 'released': result['released']},
                 {'clamps': result['clamps']})
 
         if result['released']:

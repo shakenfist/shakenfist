@@ -20,9 +20,9 @@
 4113 shakenfist/external_api/auth.py
 3908 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
-4233 shakenfist/instance.py
+4269 shakenfist/instance.py
 36095 shakenfist/mariadb.py
-2314 shakenfist/scheduler.py
+2328 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
 1725 shakenfist/tests/external_api/test_claims.py
 2595 shakenfist/tests/external_api/test_parameter_declarations.py
@@ -40,7 +40,7 @@
 2101 shakenfist/tests/test_events_storage.py
 3020 shakenfist/tests/test_external_api.py
 1714 shakenfist/tests/test_federation.py
-6220 shakenfist/tests/test_instance.py
+6298 shakenfist/tests/test_instance.py
 3743 shakenfist/tests/test_mariadb_capacity_admission.py
 2173 shakenfist/tests/test_mariadb_capacity_admission_live.py
 3282 shakenfist/tests/test_mariadb_capacity_holds.py
@@ -50,6 +50,6 @@
 2250 shakenfist/tests/test_mariadb_find.py
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py
-5164 shakenfist/tests/test_scheduler.py
+5229 shakenfist/tests/test_scheduler.py
 3191 tools/ci_headroom_report.py
 1719 tools/operation-timeline.py

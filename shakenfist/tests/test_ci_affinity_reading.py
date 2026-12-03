@@ -17,14 +17,28 @@ scheduler already publishes, so it lives in ``shakenfist_ci/sizing.py``
 and is exercised here -- in ``pre-commit`` rather than in a merge-queue
 cluster job, which is the only place the cluster suite itself runs.
 
+The step *before* that verdict is here for the same reason:
+``unforced_affinity_event()`` picks which of an instance's events it is
+reached from, and gets it wrong in two directions which are both
+expensive. A forced pass skips every affinity run in the suite forever,
+and the instance's half of a split decision fails every one as a
+scheduler regression -- and each is only observable in the merge queue.
+
 The payload shapes below are taken from ``shakenfist/scheduler.py``:
 ``affinity_detail`` from the ``schedule have highest affinity`` event
-(``:1842``) and ``dropped`` from the per-stage events
-``_log_and_raise_on_error()`` publishes (``:1322``). The stage names are
-duplicated here rather than imported, deliberately: a stage renamed in
-the scheduler without this file noticing is exactly the drift that
-should fail, and ``test_affinity_stage_names_exist_in_the_scheduler``
-below is what fails on it.
+and ``dropped`` from the per-stage events
+``_log_and_raise_on_error()`` publishes. Both now ride the half
+``_publish_decision()`` addresses to the node the decision was made on
+rather than the half addressed to the instance (issue 5128), so the
+fixtures carrying them are that node's shape, and
+``test_both_halves_of_one_stage_read_as_one_drop`` is what pins the
+reading over the pair ``_scheduler_events()`` actually hands it.
+
+The stage names and the two event messages are duplicated here rather
+than imported, deliberately: a stage or a message renamed in the
+scheduler without this file noticing is exactly the drift that should
+fail, and the two tests in ``StageVocabularyTestCase`` are what fail on
+it.
 """
 
 import importlib.util
@@ -123,6 +137,26 @@ class StageDropsTestCase(base.ShakenFistTestCase):
             {'hv2': ('is_hypervisor', 'not a hypervisor'),
              'hv4': ('sufficient_idle_cpu', 'would exceed hard max CPUs')},
             sizing.stage_drops(events))
+
+    def test_both_halves_of_one_stage_read_as_one_drop(self):
+        # Since issue 5128 each stage publishes twice: the candidates
+        # which survived to the instance, and the same message with the
+        # ``dropped`` map to the node the decision was made on.
+        # ``_scheduler_events()`` hands this function both, so the
+        # reading has to be a merge rather than a first match -- a
+        # reader which took the first event with the message would take
+        # the instance's half, whose absent ``dropped`` is
+        # indistinguishable from a stage which excluded nothing.
+        tenant = _stage_event('sufficient_idle_cpu', ['hv1'])
+        admin = _stage_event('sufficient_idle_cpu', ['hv1'],
+                             dropped={'hv2': 'would exceed hard max CPUs'})
+        admin['extra']['instance'] = 'bd3b5d53-0000-4000-8000-000000000001'
+
+        expected = {
+            'hv2': ('sufficient_idle_cpu', 'would exceed hard max CPUs')}
+        # In either order the API happens to return them in.
+        self.assertEqual(expected, sizing.stage_drops([tenant, admin]))
+        self.assertEqual(expected, sizing.stage_drops([admin, tenant]))
 
     def test_no_events_is_no_drops(self):
         self.assertEqual({}, sizing.stage_drops(None))
@@ -232,7 +266,183 @@ class AffinityReadingTestCase(base.ShakenFistTestCase):
             self.assertTrue(because.strip())
 
 
+def _inputs_event(forced=False, request_id='rq1', timestamp=1.0):
+    """A ``schedule inputs`` event, as one pass of the pipeline emits it."""
+    return {'message': sizing.SCHEDULE_INPUTS_EVENT,
+            'request_id': request_id, 'timestamp': timestamp,
+            'extra': {'forced_candidates': forced}}
+
+
+def _affinity_halves(nodes, request_id='rq1', timestamp=2.0,
+                     instance='bd3b5d53-0000-4000-8000-000000000001'):
+    """Both copies of one ``schedule have highest affinity`` event.
+
+    The tenant's half carries the winning score and tier; the deciding
+    node's carries the per-candidate breakdown and names the instance it
+    is about, because the object it is addressed to is a node.
+    """
+    tenant = {'message': sizing.AFFINITY_EVENT, 'request_id': request_id,
+              'timestamp': timestamp,
+              'extra': {'candidates': list(nodes)[:1],
+                        'highest_affinity': 0}}
+    admin = {'message': sizing.AFFINITY_EVENT, 'request_id': request_id,
+             'timestamp': timestamp,
+             'extra': {'candidates': list(nodes)[:1],
+                       'highest_affinity': 0,
+                       'instance': instance,
+                       'affinity_detail': _detail(*nodes)}}
+    return tenant, admin
+
+
+class UnforcedAffinityEventTestCase(base.ShakenFistTestCase):
+    def test_the_deciding_nodes_half_is_the_one_returned(self):
+        tenant, admin = _affinity_halves(['hv1', 'hv2'])
+        event, problem = sizing.unforced_affinity_event(
+            [tenant, _inputs_event(), admin])
+        self.assertEqual('', problem)
+        self.assertIs(admin, event)
+
+    def test_a_pass_with_no_request_id_still_takes_the_admin_half(self):
+        # The preflight passes run in the queue daemon with no flask
+        # request, so they carry no request id and this branch is the
+        # one which reads them. Before issue 5128 every copy of the
+        # message had the breakdown on it and adjacency over the whole
+        # stream was safe; now the tenant's half is in that stream too,
+        # and returning it makes affinity_reading() read the absent
+        # affinity_detail as a scheduler which stopped publishing and
+        # fail the run.
+        tenant, admin = _affinity_halves(
+            ['hv1', 'hv2'], request_id=None)
+        events = [tenant, admin, _inputs_event(request_id=None)]
+        event, problem = sizing.unforced_affinity_event(events)
+        self.assertEqual('', problem)
+        self.assertIs(admin, event)
+        self.assertIn('affinity_detail', event['extra'])
+
+    def test_a_forced_pass_is_not_mistaken_for_the_create_path(self):
+        # A forced pass publishes an affinity event with one candidate,
+        # which looks like a scorer that ignored the request and is
+        # really one that was given no choice -- so an assertion read
+        # from it skips forever rather than ever failing.
+        #
+        # The forced pass here is the *older* of the two, which is what
+        # makes forced_candidates a discriminator rather than
+        # decoration. These events are an instance's whole audit trail,
+        # not one create's, and an unforced pass can follow a forced
+        # one: find_candidates() is called forced when the instance is
+        # already placed, and the preflight redirect publishes a fresh
+        # unforced event whenever excluding the current node empties its
+        # candidate list. Taking the oldest inputs event regardless of
+        # the flag would then pair against the forced pass.
+        _, forced = _affinity_halves(['hv1'], request_id='rq-forced',
+                                     timestamp=2.0)
+        _, create = _affinity_halves(['hv1', 'hv2'], request_id='rq1',
+                                     timestamp=9.0)
+        event, problem = sizing.unforced_affinity_event([
+            _inputs_event(forced=True, request_id='rq-forced',
+                          timestamp=1.0),
+            forced,
+            _inputs_event(request_id='rq1', timestamp=8.0),
+            create,
+        ])
+        self.assertEqual('', problem)
+        self.assertIs(create, event)
+        # Not merely "an event": the one with a choice in it.
+        self.assertEqual(2, len(event['extra']['affinity_detail']))
+
+    def test_the_oldest_unforced_pass_is_the_create_path(self):
+        # forced_candidates is bool(candidates) rather than "an argument
+        # was supplied", so the preflight redirect publishes a second
+        # unforced event whenever excluding the current node empties its
+        # list -- as it does on a single node cluster.
+        _, create = _affinity_halves(['hv1', 'hv2'], request_id='rq1',
+                                     timestamp=2.0)
+        _, later = _affinity_halves(['hv1'], request_id='rq2',
+                                    timestamp=9.0)
+        event, problem = sizing.unforced_affinity_event([
+            _inputs_event(request_id='rq2', timestamp=8.0),
+            later,
+            _inputs_event(request_id='rq1', timestamp=1.0),
+            create,
+        ])
+        self.assertEqual('', problem)
+        self.assertIs(create, event)
+
+    def test_only_the_tenants_half_reads_as_a_wrong_read(self):
+        # A deciding node whose events this caller could not reach looks
+        # exactly like a scheduler which published nothing, and the
+        # message has to say which it believes.
+        tenant, _ = _affinity_halves(['hv1', 'hv2'])
+        event, problem = sizing.unforced_affinity_event(
+            [_inputs_event(), tenant])
+        self.assertIsNone(event)
+        self.assertIn('0 affinity', problem)
+        self.assertIn('the read is wrong', problem)
+
+    def test_no_events_at_all_is_a_wrong_read_too(self):
+        for events in (None, []):
+            event, problem = sizing.unforced_affinity_event(events)
+            self.assertIsNone(event)
+            self.assertIn('0 inputs', problem)
+
+    def test_an_unpairable_request_id_says_so(self):
+        _, admin = _affinity_halves(['hv1', 'hv2'], request_id='rq-other')
+        event, problem = sizing.unforced_affinity_event(
+            [_inputs_event(request_id='rq1'), admin])
+        self.assertIsNone(event)
+        self.assertIn('rq1', problem)
+
+    def test_an_admin_half_before_the_inputs_event_is_not_adjacent(self):
+        # Adjacency is still adjacency: an event from an earlier pass is
+        # not this pass's, and reporting the problem beats returning it.
+        _, admin = _affinity_halves(['hv1', 'hv2'], request_id=None,
+                                    timestamp=1.0)
+        event, problem = sizing.unforced_affinity_event(
+            [admin, _inputs_event(request_id=None, timestamp=2.0)])
+        self.assertIsNone(event)
+        self.assertIn('no deciding-node affinity event follows it', problem)
+
+
+class TruncationNoteTestCase(base.ShakenFistTestCase):
+    def test_a_complete_read_says_nothing(self):
+        for truncated in (None, [], ()):
+            self.assertEqual('', sizing.truncation_note(truncated))
+
+    def test_a_truncated_read_is_named_and_distinguished(self):
+        note = sizing.truncation_note(['node sf-1', 'node sf-2'])
+        self.assertIn('node sf-1, node sf-2', note)
+        # The whole point: it must not read as a missing event.
+        self.assertIn('rather than a missing event', note)
+
+    def test_the_note_composes_onto_a_problem_sentence(self):
+        # The caller writes '%s: %s.%s' % (name, problem, note), so the
+        # note has to begin with its own separator and end its sentence.
+        tenant, _ = _affinity_halves(['hv1', 'hv2'])
+        _, problem = sizing.unforced_affinity_event(
+            [_inputs_event(), tenant])
+        message = 'inst2: %s.%s' % (
+            problem, sizing.truncation_note(['instance abc']))
+        self.assertNotIn('..', message)
+        self.assertNotIn('  ', message)
+        self.assertTrue(message.endswith('event.'))
+
+
 class StageVocabularyTestCase(base.ShakenFistTestCase):
+    def test_the_event_messages_exist_in_the_scheduler(self):
+        """Both message literals are messages the scheduler publishes.
+
+        Same drift as the stage names below, with a worse failure: a
+        renamed message makes every affinity run report "the read is
+        wrong" and fails the whole lane, so it is pinned against
+        scheduler.py's own literals rather than trusted.
+        """
+        with open(SCHEDULER_PATH) as f:
+            scheduler_source = f.read()
+        for message in (sizing.AFFINITY_EVENT, sizing.SCHEDULE_INPUTS_EVENT):
+            self.assertIn(
+                "'%s'" % message, scheduler_source,
+                '%r is not a message scheduler.py publishes' % message)
+
     def test_affinity_stage_names_exist_in_the_scheduler(self):
         """Every scarcity stage is a stage the scheduler really publishes.
 
