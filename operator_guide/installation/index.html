@@ -15061,6 +15061,17 @@ are:</p>
 </tr>
 </tbody>
 </table>
+<p>A value <code>sf-ctl set-config</code> writes -- by hand, or through <code>extra_config</code> --
+is checked against the option's declared constraint before it is stored, and
+the command refuses the write and names the constraint if the value does not
+fit: an <code>API_VALIDATION_MODE</code> of <code>warned</code>, say, or an
+<code>AGENT_OPERATION_MAX_ATTEMPTS</code> of zero. The check is not tidiness. Every
+daemon reads these rows back into its environment at startup, so a value the
+configuration will not load stops the whole cluster at its next restart --
+including the <code>sf-ctl unset-config</code> which would remove the row, which leaves
+deleting it in MariaDB by hand as the only way back. A name Shaken Fist does
+not declare is stored whatever it holds, because <code>cluster_config</code> is also a
+general cluster-wide key/value store.</p>
 <p>To offer users proxied graphical consoles via Kerbside, set <code>kerbside_url</code>
 and, optionally, <code>kerbside_token_duration</code> and <code>kerbside_system_key</code>. The
 deploy then ensures the console token signing key exists before any daemon
