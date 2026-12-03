@@ -223,18 +223,31 @@ class TransferImageTestCase(base.ShakenFistTestCase):
     URL = 'https://example.com/an-image.qcow2'
 
     @staticmethod
-    def _fetch_extra(mock_events):
-        """The extra payload of the one 'image fetch complete' event.
+    def _fetch_complete_calls(mock_events):
+        """Every 'image fetch complete' event the fetch recorded.
 
         Found by message rather than by position, because the fetch
-        emits status events either side of it.
+        emits status events either side of it. Both the positive and the
+        negative tests go through here so that the message string lives
+        in one place: a rewording in images.py then fails the tests
+        which expect the event rather than quietly satisfying the one
+        which expects its absence. A call with the message in any
+        position counts, so recording it as a keyword would not slip
+        past the absence test either.
         """
-        for call in mock_events.call_args_list:
-            if len(call.args) > 2 and call.args[2] == 'image fetch complete':
-                return call.kwargs['extra']
-        raise AssertionError(
-            'no image fetch complete event was emitted: %r'
-            % (mock_events.call_args_list,))
+        return [call for call in mock_events.call_args_list
+                if 'image fetch complete' in call.args
+                or 'image fetch complete' in call.kwargs.values()]
+
+    @classmethod
+    def _fetch_extra(cls, mock_events):
+        """The extra payload of the one 'image fetch complete' event."""
+        calls = cls._fetch_complete_calls(mock_events)
+        if not calls:
+            raise AssertionError(
+                'no image fetch complete event was emitted: %r'
+                % (mock_events.call_args_list,))
+        return calls[0].kwargs['extra']
 
     def _helper(self, index=1):
         artifact = mock.MagicMock()
@@ -351,6 +364,34 @@ class TransferImageTestCase(base.ShakenFistTestCase):
         self.assertEqual('internet', extra['source'])
         self.assertEqual(1048576, extra['bytes'])
         self.assertEqual('blob-9', extra['blob_uuid'])
+
+    def test_a_failed_fetch_records_nothing(self, mock_events):
+        """The event is emitted after the fetch returns, so a fetch which
+        raises records nothing. That is what makes the hit rates and the
+        byte sums a count over successful fetches, which the operator
+        guide says they are -- and a fetch which failed has no bytes and
+        no source worth counting, only a partial transfer whose size the
+        blob does not know.
+        """
+        helper = self._helper()
+
+        with mock.patch('shakenfist.images.blob.Blob.from_db',
+                        return_value=None), \
+                mock.patch.object(
+                    helper, '_open_connection',
+                    side_effect=exceptions.HTTPError('status code 404')), \
+                mock.patch.object(
+                    helper, '_http_get_inner',
+                    side_effect=exceptions.BadCheckSum('digest mismatch')):
+            self.assertRaises(
+                exceptions.BadCheckSum, helper.transfer_image)
+
+        # The first assertion is what stops the second being vacuous:
+        # the fetch records events either side of the one excluded here,
+        # so an empty call list would satisfy the absence check without
+        # the production event ever having been looked for.
+        self.assertTrue(mock_events.call_args_list)
+        self.assertEqual([], self._fetch_complete_calls(mock_events))
 
     def test_cached_only_with_no_versions_raises(self, _mock_events):
         helper = self._helper(index=0)

@@ -117,6 +117,7 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
             maintain.QUIESCE_REPORTED.clear()
             maintain.HEALTH_CHECK_LAST.clear()
             maintain.BUDGET_DEFERRAL_REPORTED = False
+            maintain.PASS_OVERRUN_REPORTED = False
 
         _clear()
         self.addCleanup(_clear)
@@ -599,6 +600,176 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
         self.assertTrue(any('health check budget' in m for m in messages))
         self.assertTrue(any('longer than its' in m for m in messages))
         active['node'].from_db.assert_called_once()
+
+    def _overrun_messages(self, active):
+        node = active['node'].from_db.return_value
+        return [c.args[1] for c in node.add_event.call_args_list
+                if 'interval' in c.args[1]]
+
+    def test_a_run_of_overrunning_passes_is_reported_once_each_way(self):
+        """A node unwell enough to overrun one pass overruns the next, so
+        the overrun is latched exactly as the deferral is. Reporting
+        every pass would be a database write every thirty seconds for
+        the length of an incident, at the moment the database is least
+        able to take it, which is the storm the once-per-episode caches
+        in this module exist to prevent. The per-pass durations stay on
+        the log line.
+        """
+        from shakenfist.daemons.network import maintain
+
+        def nets():
+            return [_build_mock_network(uuid='net-a', vxid=1,
+                                        is_okay=True, is_mesh_okay=True)]
+
+        first = self._run_one_iteration(
+            network_node=True, networks=nets(),
+            clock_step=maintain.PASS_INTERVAL_SECONDS)
+        messages = self._overrun_messages(first)
+        self.assertEqual(1, len(messages), messages)
+        self.assertIn('longer than its %d second interval'
+                      % maintain.PASS_INTERVAL_SECONDS, messages[0])
+
+        second = self._run_one_iteration(
+            network_node=True, networks=nets(),
+            clock_step=maintain.PASS_INTERVAL_SECONDS)
+        self.assertEqual([], self._overrun_messages(second))
+        # Still overrunning, and the log line still says by how much.
+        self.assertGreaterEqual(
+            _pass_cost_fields(second)['pass_seconds'],
+            maintain.PASS_INTERVAL_SECONDS)
+
+        recovered = self._run_one_iteration(
+            network_node=True, networks=nets())
+        messages = self._overrun_messages(recovered)
+        self.assertEqual(1, len(messages), messages)
+        self.assertIn('fits inside its', messages[0])
+
+        # And a pass after recovery does not read the node at all.
+        quiet = self._run_one_iteration(network_node=True, networks=nets())
+        quiet['node'].from_db.assert_not_called()
+
+    def test_a_routed_network_with_no_guests_is_checked_before_an_empty_one(
+            self):
+        """A routed address belongs to the network rather than to an
+        interface, so a network carrying one and no guests is not empty:
+        it has two routes which can go missing (issue 3662), and
+        deferring the network defers that repair along with its health
+        check. The interface table cannot see it, so the pass folds the
+        routed networks it already knows about into the first tier.
+        """
+        nets = [_build_mock_network(uuid='net-aaa-empty', vxid=1,
+                                    is_okay=True, is_mesh_okay=True),
+                _build_mock_network(uuid='net-zzz-routed', vxid=2,
+                                    is_okay=True, is_mesh_okay=True)]
+        fn = self._routed_floating_network(nets[1], '10.10.10.1')
+
+        # A budget which affords exactly one check, no guests anywhere,
+        # and a routed network whose uuid sorts last so only the tiering
+        # can put it first.
+        active = self._run_one_iteration(
+            network_node=True, networks=nets, floating_network=fn,
+            clock_step=6.0, health_check_budget=5.0, busy_networks=[])
+
+        self.assertTrue(nets[1].is_okay.called)
+        self.assertFalse(nets[0].is_okay.called)
+        self.assertEqual(
+            'net-zzz-routed',
+            active['network'].Network.from_db.call_args_list[0].args[0])
+        # It is in the tier but not in the guest count, which is what
+        # makes a zero there mean a degraded interface read.
+        self.assertEqual(
+            0, _pass_cost_fields(active)['networks_with_guests'])
+        # And the repair the tiering exists for ran, which the ordering
+        # assertions above do not say on their own.
+        active['net_ip_create_and_enqueue'].assert_called_once()
+        self.assertEqual('net-zzz-routed', active[
+            'net_ip_create_and_enqueue'].call_args.kwargs['network_uuid'])
+
+    def test_a_routed_network_is_still_checked_first_on_a_degraded_read(self):
+        """The first tier is the union of two inputs, and only the
+        interface read can fail. The warning, the
+        networks_with_interfaces() docstring and the networks_with_guests
+        paragraph all now promise that a failed read degrades the order to
+        the routed networks and then longest-waiting, rather than to
+        longest-waiting alone. That holds because the union's left operand
+        degrades to an empty set while the routed side is read for the
+        route repair regardless -- a property of how the union is built,
+        so the test is on the union rather than on either half.
+        """
+        nets = [_build_mock_network(uuid='net-aaa-empty', vxid=1,
+                                    is_okay=True, is_mesh_okay=True),
+                _build_mock_network(uuid='net-zzz-routed', vxid=2,
+                                    is_okay=True, is_mesh_okay=True)]
+        fn = self._routed_floating_network(nets[1], '10.10.10.1')
+
+        # A budget for exactly one check, and an interface read which
+        # raises rather than returning nothing: in service mode that is
+        # what an exhausted retry budget does.
+        active = self._run_one_iteration(
+            network_node=True, networks=nets, floating_network=fn,
+            clock_step=6.0, health_check_budget=5.0,
+            busy_networks_error=exceptions.DatabaseUnavailable('nope'))
+
+        self.assertTrue(nets[1].is_okay.called)
+        self.assertFalse(nets[0].is_okay.called)
+        self.assertEqual(
+            'net-zzz-routed',
+            active['network'].Network.from_db.call_args_list[0].args[0])
+        # Zero because the read failed, which is the signal that it did.
+        self.assertEqual(
+            0, _pass_cost_fields(active)['networks_with_guests'])
+        # And the repair the tiering exists for still ran, which is the
+        # reason a routed network must not fall out of the tier when the
+        # interface read is the thing that broke.
+        active['net_ip_create_and_enqueue'].assert_called_once()
+        self.assertEqual('net-zzz-routed', active[
+            'net_ip_create_and_enqueue'].call_args.kwargs['network_uuid'])
+
+    def test_a_guest_network_still_beats_a_routed_one_on_waiting_time(self):
+        """Folding the routed networks in puts them in the same tier as
+        the networks with guests, not ahead of them: within the tier the
+        longest-waiting network goes first, as it does in the other.
+        """
+        from shakenfist.daemons.network import maintain
+
+        nets = [_build_mock_network(uuid='net-busy', vxid=1,
+                                    is_okay=True, is_mesh_okay=True),
+                _build_mock_network(uuid='net-routed', vxid=2,
+                                    is_okay=True, is_mesh_okay=True)]
+        fn = self._routed_floating_network(nets[1], '10.10.10.1')
+
+        maintain.HEALTH_CHECK_LAST['net-busy'] = 1.0
+        maintain.HEALTH_CHECK_LAST['net-routed'] = 9_000.0
+
+        active = self._run_one_iteration(
+            network_node=True, networks=nets, floating_network=fn,
+            clock_step=6.0, health_check_budget=5.0,
+            busy_networks=['net-busy'])
+
+        self.assertTrue(nets[0].is_okay.called)
+        self.assertFalse(nets[1].is_okay.called)
+        self.assertEqual(
+            1, _pass_cost_fields(active)['networks_with_guests'])
+
+    def test_an_unvisited_network_loses_its_health_check_entry(self):
+        """``HEALTH_CHECK_LAST`` is pruned against what a pass visited,
+        so a deleted network does not sit in it for the life of the
+        process. The uuids are normalised with str() on both sides,
+        which is what makes the pruning keep the networks a pass did
+        visit: without it every entry would be dropped every pass and
+        the rotation would have nothing to order by, starving the tail
+        of the list silently.
+        """
+        from shakenfist.daemons.network import maintain
+
+        maintain.HEALTH_CHECK_LAST['net-gone'] = 500.0
+
+        nets = [_build_mock_network(uuid='net-a', vxid=1,
+                                    is_okay=True, is_mesh_okay=True)]
+        self._run_one_iteration(network_node=True, networks=nets)
+
+        self.assertNotIn('net-gone', maintain.HEALTH_CHECK_LAST)
+        self.assertIn('net-a', maintain.HEALTH_CHECK_LAST)
 
     def test_a_disabled_budget_skips_the_interface_read(self):
         """Which networks have guests only orders the health checks, and

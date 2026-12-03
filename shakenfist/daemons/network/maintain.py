@@ -11,8 +11,8 @@ from shakenfist.daemons import daemon
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import ProcessExecutionError
 from shakenfist import instance
-from shakenfist.network import interface
 from shakenfist import mariadb
+from shakenfist.network import interface
 from shakenfist.network import network
 from shakenfist.node import Node
 from shakenfist.operations.baseoperation import get_all_network_queues
@@ -67,6 +67,17 @@ STRAY_VXLAN_HANDLING_FAILING: bool = False
 # detail stays in the log line.
 BUDGET_DEFERRAL_REPORTED: bool = False
 
+# The same latch for passes which outgrew their own interval. An
+# overrun is as persistent as the degradation which caused it -- the
+# per-network work outside the health check budget grows with network
+# count, so a node unwell enough to overrun does it pass after pass --
+# and an event row every thirty seconds for the length of an incident
+# is the storm the once-per-episode caches above all exist to prevent,
+# arriving when the database is least able to take it. The per-pass
+# durations stay in the log line, which is where a report reconstructs
+# them from anyway.
+PASS_OVERRUN_REPORTED: bool = False
+
 # How often a maintenance pass is meant to run. The loop below sleeps
 # towards this interval, and it is also what a pass is judged to have
 # outgrown: a pass which takes longer than its own cadence delays every
@@ -115,13 +126,15 @@ def networks_with_interfaces():
     and when the health check budget is disabled, because in neither
     case can the order it feeds change anything.
 
-    The answer only orders the health checks, so a database error
-    degrades it to an empty set -- and the pass to longest-waiting
-    order -- rather than failing the pass. The direct path already
-    returns nothing on a database error; the service path raises
-    DatabaseUnavailable (or its DatabaseCallFailed subclass, which is
-    what a whole-table reply too large for the channel becomes), and
-    that is caught here.
+    The answer is half of the first tier of the health check order, the
+    other half being the networks with routed addresses, which the
+    caller already has. It only orders the health checks, so a database
+    error degrades it to an empty set -- and the pass to the routed
+    networks and then longest-waiting order -- rather than failing the
+    pass. The direct path already returns nothing on a database error;
+    the service path raises DatabaseUnavailable (or its
+    DatabaseCallFailed subclass, which is what a whole-table reply too
+    large for the channel becomes), and that is caught here.
     """
     criteria = ObjectFilterCriteria(
         states=list(interface.NetworkInterface.ACTIVE_STATES))
@@ -130,7 +143,8 @@ def networks_with_interfaces():
     except DatabaseUnavailable as e:
         LOG.with_fields({'error': str(e)}).warning(
             'Cannot read which networks have guests, health checking '
-            'in longest-waiting order this pass')
+            'the networks with routed addresses and then in '
+            'longest-waiting order this pass')
         return set()
     return {str(ni.network_uuid) for ni in interfaces}
 
@@ -138,10 +152,11 @@ def networks_with_interfaces():
 def health_check_order(network_uuids, busy_networks=frozenset()):
     """The networks a pass should health check, in the order to do it.
 
-    Networks with an interface attached come first, then the network
-    which has waited longest for a check, then the uuid to break ties
-    so the order is stable and the rotation deterministic rather than
-    dependent on dictionary order.
+    Networks with a guest or a routed address on them come first, then
+    the network which has waited longest for a check, then the uuid to
+    break ties so the order is stable and the rotation deterministic
+    rather than dependent on dictionary order. ``busy_networks`` is
+    that first tier, as str uuids.
 
     The order only decides anything when a pass runs out of health
     check budget. A healthy check costs tens of milliseconds on the
@@ -149,10 +164,12 @@ def health_check_order(network_uuids, busy_networks=frozenset()):
     is on more networks than the budget reaches -- the low hundreds at
     the default. It matters most during degradation, when every
     unreachable dnsmasq spends a full probe timeout, and there the
-    networks with guests on them are the ones worth spending it on: an
-    empty network has nothing which can fail to get a DHCP lease. That
-    is also what makes many unused networks close to free for the
-    network node, which is what issue 925 asked for (#925).
+    networks with something on them are the ones worth spending it on:
+    a network with no guest has nothing which can fail to get a DHCP
+    lease, and with no routed address nothing whose routes can go
+    missing either. That is also what makes many unused networks close
+    to free for the network node, which is what issue 925 asked for
+    (#925).
     """
     return sorted(
         network_uuids,
@@ -769,14 +786,18 @@ class Job(util_concurrency.Job):
         writing a database row every thirty seconds, which is how the
         queue waits are already reported (``tools/queue-wait-report.py``).
 
-        Events are emitted only for conditions an operator can act on:
-        a pass which outgrew ``PASS_INTERVAL_SECONDS``, and the start
-        and end of a run of passes which spent their health check
-        budget. One event per pass for the life of a
-        healthy node would say nothing the first did not -- the same
-        rule the per-network status events in ``network.py`` follow,
-        and the reason they are once per episode rather than once per
-        pass.
+        Events are emitted only for conditions an operator can act on,
+        and each is reported once per episode -- on the way in and on
+        the way out -- rather than once per pass: a run of passes which
+        outgrew ``PASS_INTERVAL_SECONDS``, and a run which spent its
+        health check budget. One event per pass for the length of an
+        incident would say nothing the first did not, while adding a
+        database write every thirty seconds to the load which caused
+        it. That is the same rule the per-network status events in
+        ``network.py`` follow, and the reason they are once per episode
+        too. Both conditions last as long as the degradation does, so
+        neither is an exception to it; what an individual pass cost is
+        on the log line.
 
         ``health_seconds`` is wall time inside ``is_okay()`` and
         ``is_mesh_okay()`` summed over the networks this pass
@@ -787,12 +808,14 @@ class Job(util_concurrency.Job):
         stray vxlan handling at its end.
 
         ``networks_with_guests`` is how many of this node's networks had
-        an interface attached, which is what decides the health check
-        order. The read behind it degrades to an empty set on a database
-        error, and so to longest-waiting order; reporting the count is
-        what makes that visible, as a zero against a node with guests.
-        It is None, and left out, when the read is not made: on a
-        hypervisor, or when the bound is disabled.
+        an interface attached, which is one of the two inputs to the
+        health check order; the other is having a routed address, which
+        the pass already knows and counts nowhere. The read behind it
+        degrades to an empty set on a database error, and the order with
+        it to the routed networks and then longest-waiting; reporting
+        the count is what makes that visible, as a zero against a node
+        with guests. It is None, and left out, when the read is not
+        made: on a hypervisor, or when the bound is disabled.
 
         A pass skipped by the queue-depth guard does no work and reports
         nothing here; its node event says why it was skipped.
@@ -831,16 +854,26 @@ class Job(util_concurrency.Job):
                 'maintain pass reached every network inside its health '
                 'check budget again')
 
+        # A pass this slow is reported against the node rather than any
+        # one network, because no single network is at fault -- the cost
+        # is the sum over all of them. It is latched exactly like the
+        # deferral above, and for the same reason: the condition lasts
+        # as long as the degradation does, so a row per pass would say
+        # nothing the first one said while adding to the load which
+        # caused it. What each pass cost is on the log line.
+        global PASS_OVERRUN_REPORTED
+        overrun = pass_seconds >= PASS_INTERVAL_SECONDS
         overrun_message = None
-        if pass_seconds >= PASS_INTERVAL_SECONDS:
-            # A pass this slow is reported against the node rather than
-            # any one network, because no single network is at fault --
-            # the cost is the sum over all of them. Unlike the deferral
-            # this is reported every time: each overrun delays the next
-            # pass's repairs by its own amount, so each is its own fault.
+        if overrun and not PASS_OVERRUN_REPORTED:
             overrun_message = (
                 'maintain pass took %.1f seconds, longer than its %d second '
-                'interval' % (pass_seconds, PASS_INTERVAL_SECONDS))
+                'interval; further passes which overrun are logged but not '
+                'reported again until one fits' % (
+                    pass_seconds, PASS_INTERVAL_SECONDS))
+        elif not overrun and PASS_OVERRUN_REPORTED:
+            overrun_message = (
+                'maintain pass fits inside its %d second interval again'
+                % PASS_INTERVAL_SECONDS)
 
         if not deferral_message and not overrun_message:
             return
@@ -855,6 +888,7 @@ class Job(util_concurrency.Job):
             BUDGET_DEFERRAL_REPORTED = bool(networks_deferred)
         if overrun_message:
             n.add_event(EVENT_TYPE_AUDIT, overrun_message, extra=fields)
+            PASS_OVERRUN_REPORTED = overrun
 
     def execute(self):
         LOG.info('Starting network maintenance')
@@ -953,18 +987,37 @@ class Job(util_concurrency.Job):
             # may not be checked this pass, and the order is what makes
             # that tail the next pass's first business.
             #
-            # Which networks have guests on them only reorders the list,
-            # and the order only matters when the budget can run out, so
-            # with the bound disabled the read is not worth making. Nor
-            # is it on a hypervisor, whose networks all come from its
-            # own instances' interfaces and so all have guests.
+            # Which networks have something on them only reorders the
+            # list, and the order only matters when the budget can run
+            # out, so with the bound disabled the read is not worth
+            # making. Nor is it on a hypervisor, whose networks all come
+            # from its own instances' interfaces and so all have guests.
+            #
+            # A network's routed addresses put it in the first tier
+            # alongside the networks with guests. A routed address
+            # belongs to the network rather than to an interface, so a
+            # network carrying one and no guests would otherwise sort
+            # into the empty tier -- and the deferral below skips the
+            # whole loop body, so its routed address route repair
+            # (issue 3662) would wait with its health check. The
+            # justification for the tier ordering is that an empty
+            # network has nothing which can fail to get a DHCP lease,
+            # and that does not hold for a routed address.
             busy_networks = frozenset()
             networks_with_guests = None
             if (config.NODE_IS_NETWORK_NODE
                     and config.MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS):
-                busy_networks = networks_with_interfaces()
+                with_interfaces = networks_with_interfaces()
+                # Counted off the interface read alone, because what
+                # the count is for is making a degraded read visible:
+                # a zero against a node with guests says the order fell
+                # back to longest-waiting. Routed networks are in the
+                # tier but not in the count, which is why the field is
+                # named for guests.
                 networks_with_guests = sum(
-                    1 for u in host_networks if str(u) in busy_networks)
+                    1 for u in host_networks if str(u) in with_interfaces)
+                busy_networks = (with_interfaces
+                                 | {str(u) for u in routed_by_network})
             for network_uuid in health_check_order(
                     host_networks, busy_networks):
                 n = network.Network.from_db(

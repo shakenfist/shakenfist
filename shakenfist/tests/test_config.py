@@ -107,6 +107,51 @@ class AgentOperationAttemptCapTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, SFConfig().AGENT_OPERATION_MAX_ATTEMPTS)
 
 
+class MaintainHealthCheckBudgetTestCase(base.ShakenFistTestCase):
+    """MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS below zero must refuse to load.
+
+    Zero means "no bound", which the pass checks for before comparing
+    against the budget, so it is a legitimate value. A negative value is
+    truthy and makes "health_seconds >= budget" true on the very first
+    network of every pass, which defers every network forever -- no
+    health checks, no rebuilds, no mesh repairs and no routed address
+    routes restored -- while the daemon runs and logs passes. The
+    deferral node event does name the negative budget, so the state is
+    diagnosable once it is running; what the bound is for is that
+    nothing refuses the value where an operator sets it.
+    """
+
+    @mock.patch.dict(
+        'os.environ',
+        {'SHAKENFIST_MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS': '-1'})
+    def test_a_negative_budget_is_refused(self):
+        self.assertRaises(ValueError, SFConfig)
+
+    @mock.patch.dict(
+        'os.environ',
+        {'SHAKENFIST_MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS': '-0.5'})
+    def test_a_small_negative_budget_is_refused_too(self):
+        # The field is a float, so the bound has to hold for a value
+        # which would round to zero as an int.
+        self.assertRaises(ValueError, SFConfig)
+
+    @mock.patch.dict(
+        'os.environ',
+        {'SHAKENFIST_MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS': '0'})
+    def test_zero_loads_because_it_disables_the_bound(self):
+        self.assertEqual(
+            0, SFConfig().MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS)
+
+    @mock.patch.dict(
+        'os.environ',
+        {'SHAKENFIST_MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS': '0.001'})
+    def test_a_tiny_positive_budget_loads(self):
+        # Safe where a negative value is not, because the first network
+        # of a pass is checked before the budget is consulted.
+        self.assertEqual(
+            0.001, SFConfig().MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS)
+
+
 class KerbsideTokenDurationTestCase(base.ShakenFistTestCase):
     """KERBSIDE_TOKEN_DURATION must be a positive number of seconds."""
 

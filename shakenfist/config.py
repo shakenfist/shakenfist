@@ -976,8 +976,26 @@ class SFConfig(BaseSettings):
             'broken, which rebuilds the network.'
         )
     )
+    # ge=0 rather than merely a float: zero means "no bound", which is
+    # checked for before the comparison, but a negative value is truthy
+    # and makes "health_seconds >= budget" true on the very first
+    # network of every pass. That defers every network forever -- no
+    # health checks, no rebuilds, no mesh repairs and no routed address
+    # routes restored -- while the daemon keeps running and logging
+    # passes. It is not undiagnosable once it is running: the deferral
+    # node event interpolates the budget with %.1f, so the event stream
+    # reads "spent its -1.0 second health check budget and deferred 112
+    # networks", which names both the symptom and the cause. What the
+    # bound is for is that nothing refuses the value where it is set --
+    # sf-ctl set-config writes the row without validating it against
+    # this class -- so without the bound the only thing standing between
+    # a typo and a cluster which reconciles nothing is an operator
+    # reading that event. A small positive value is safe by contrast,
+    # because the first network of a pass is always checked before the
+    # budget is consulted.
     MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS: float = Field(
         10.0,
+        ge=0,
         description=(
             'How long one maintain pass spends health checking networks '
             'before it stops starting new checks and defers the rest to '
@@ -1003,14 +1021,15 @@ class SFConfig(BaseSettings):
             'too, so a badly degraded node can still overrun. The '
             'Maintenance pass complete log line\'s '
             'health_check_seconds divided by its networks is what one check '
-            'costs on a given node. Networks with an interface '
-            'attached are checked first, then the longest-waiting, so a '
-            'pass which runs out of budget defers networks to a later pass '
-            'rather than starving them within each of those tiers. If the '
-            'networks with interfaces alone exhaust the budget, empty '
+            'costs on a given node. Networks with a guest or a routed '
+            'address on them are checked first, then the longest-waiting, '
+            'so a pass which runs out of budget defers networks to a later '
+            'pass rather than starving them within each of those tiers. If '
+            'that first tier alone exhausts the budget, the remaining '
             'networks go unchecked until it is no longer scarce, which is '
-            'the intended trade: an empty network has no guest which can '
-            'fail to get a lease.'
+            'the intended trade: a network with neither has no guest which '
+            'can fail to get a lease and no routed address whose routes '
+            'can go missing.'
         )
     )
     MAINTAIN_RECONCILE_COOLDOWN_SECONDS: int = Field(
