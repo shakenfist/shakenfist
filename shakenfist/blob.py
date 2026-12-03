@@ -32,6 +32,7 @@ from shakenfist.schema.operations.node_blob_op \
 from shakenfist.schema.operations.node_blob_op \
     import model_tasks as nbo_tasks
 from shakenfist.baseobject import DatabaseBackedObject as dbo
+from shakenfist.baseobject import DatabaseBackedObjectWithOperations as dbowo
 from shakenfist.config import config
 from shakenfist.constants import BLOB_HASH_ALGORITHMS
 from shakenfist.constants import EVENT_TYPE_AUDIT
@@ -94,7 +95,17 @@ def _local_node_uuid() -> Optional[str]:
 # once set. However, we don't always know the size or content of the blob when
 # we reserve its UUID, so we do allow the size of the blob to be set after
 # creation.
-class Blob(dbo):
+#
+# A blob is the target of a cluster operation -- node_blob_op and imgcache_op
+# both declare it in their target_fields -- so it derives from
+# DatabaseBackedObjectWithOperations rather than the plain base: a declared
+# target type whose class has no reader writes cluster_operation_targets rows
+# that nothing can answer a question from. The blob reapers ask
+# has_pending_cluster_operation() before deleting (issue 5182), which is that
+# reader. TargetsHaveAReaderTestCase in
+# shakenfist/tests/schema/operations/test_target_fields.py pins this for every
+# declared target type.
+class Blob(dbowo):
     object_type = ObjectType.BLOB
     initial_version = 8
     current_version = 11

@@ -23,22 +23,30 @@ import grpc
 
 from shakenfist import exceptions
 from shakenfist import mariadb
-from shakenfist.schema.object_types import ObjectType
+from shakenfist import mariadb_hard_delete
 from shakenfist.schema.object_state import State
+from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 
 
-# The only functions in mariadb.py entitled to handle a raw
-# grpc.RpcError, each because it deliberately does not call through
-# _grpc_call(): it drives the stub itself to observe its own wall time,
-# to pet the watchdog around a long call, or to avoid _grpc_call's
+# The only functions entitled to handle a raw grpc.RpcError, per client
+# wrapper module. Each is listed because it deliberately does not call
+# through _grpc_call(): it drives the stub itself to observe its own wall
+# time, to pet the watchdog around a long call, or to avoid _grpc_call's
 # retries. _grpc_call is itself on the list because it is where the
 # translation happens.
+#
+# mariadb_hard_delete.py is on the same footing as mariadb.py -- a client
+# wrapper module over the same stub, whose own RpcError arm this sweep
+# removed -- so it is checked here rather than left to grow one back.
 RPC_ERROR_HANDLERS_ALLOWED = {
-    '_grpc_call',
-    '_grpc_prune_events',
-    '_grpc_get_object_events',
-    '_grpc_delete_object_events',
+    'mariadb': {
+        '_grpc_call',
+        '_grpc_prune_events',
+        '_grpc_get_object_events',
+        '_grpc_delete_object_events',
+    },
+    'mariadb_hard_delete': set(),
 }
 
 
@@ -72,18 +80,52 @@ class RpcErrorIsNotHandledByWrappersTestCase(base.ShakenFistTestCase):
         # grpc.RpcError is either dead code -- _grpc_call raises
         # DatabaseCallFailed for every status now -- or a direct stub
         # call which belongs on the list above with a reason.
-        owners = _rpc_error_handler_owners(
-            inspect.getsource(mariadb))
+        #
+        # One assertion over both modules rather than a subTest each:
+        # a subTest failure is reported without a test name that a
+        # caller can read back, and this way a reader of the failure
+        # sees every offending function in both modules at once.
+        owners = {
+            module.__name__.rsplit('.', 1)[-1]: _rpc_error_handler_owners(
+                inspect.getsource(module))
+            for module in (mariadb, mariadb_hard_delete)
+        }
         self.assertEqual(RPC_ERROR_HANDLERS_ALLOWED, owners)
 
-    def test_no_wrapper_catches_rpc_error_in_a_tuple(self):
-        # The same clause written as `except (grpc.RpcError,
-        # DatabaseCallFailed)`: the RpcError member is unreachable, and
-        # naming it tells a reader that a raw RpcError still arrives.
-        source = inspect.getsource(mariadb)
-        self.assertNotIn('grpc.RpcError, exceptions.', source)
-        self.assertNotIn('exceptions.DatabaseUnavailable, grpc.RpcError',
-                         source)
+    def test_a_tuple_member_is_seen_whichever_order_it_is_written(self):
+        # The reader's own coverage, because the pin above can only
+        # prove a clean tree stays clean. `except (grpc.RpcError,
+        # exceptions.DatabaseCallFailed)` is the same unreachable arm as
+        # the bare clause -- the RpcError member cannot fire, and naming
+        # it tells a reader a raw RpcError still arrives.
+        #
+        # This replaced a pair of substring assertions over the module
+        # source, which only matched one member order each and so missed
+        # the clause written the other way round.
+        seen = {}
+        for caught in ('(grpc.RpcError, exceptions.DatabaseCallFailed)',
+                       '(exceptions.DatabaseCallFailed, grpc.RpcError)',
+                       'grpc.RpcError'):
+            seen[caught] = _rpc_error_handler_owners(
+                'def _grpc_something():\n'
+                '    try:\n'
+                '        pass\n'
+                f'    except {caught}:\n'
+                '        return None\n')
+        self.assertEqual(
+            {caught: {'_grpc_something'} for caught in seen}, seen)
+
+    def test_an_unrelated_handler_is_not_reported(self):
+        # The negative control: a reader which answered "every function
+        # with any except clause" would pass the test above and make the
+        # allow-list meaningless.
+        owners = _rpc_error_handler_owners(
+            'def _grpc_something():\n'
+            '    try:\n'
+            '        pass\n'
+            '    except exceptions.DatabaseCallFailed:\n'
+            '        return None\n')
+        self.assertEqual(set(), owners)
 
 
 class SweptWrappersPropagateTestCase(base.ShakenFistTestCase):

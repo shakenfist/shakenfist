@@ -12044,12 +12044,17 @@ def _grpc_get_stale_transcoded_blob_uuids(idle_seconds: float) -> list[str]:
     return list(reply.uuids)
 
 
-def _grpc_get_blob_uuids_with_info() -> Optional[list[str]]:
+def _grpc_get_blob_uuids_with_info() -> list[str]:
     """Get the UUIDs of blobs which have image info via the microservice.
 
-    A failed call raises; [] means no blob carries info. The direct path
-    still answers None for a failed read, and the caller handles both
-    shapes the same way -- hydrate every local blob this pass.
+    A failed call raises; [] means no blob carries info. Narrower than
+    the public wrapper's Optional on purpose: this path has no None arm
+    left since issue 5019 removed its sentinel, and leaving the Optional
+    would tell a reader a failed-read answer still arrives here. The
+    direct path does still answer None for a failed read, which is why
+    the public wrapper's type stays wider than this one's; the caller
+    handles both shapes the same way -- hydrate every local blob this
+    pass.
     """
     stub = _get_database_stub()
     request = database_pb2.GetBlobUuidsWithInfoRequest()

@@ -510,8 +510,9 @@ each stops.
 an absent object either, so the five wrappers with a real mixed-version
 fallback test for it on `code()` -- `if e.code() != UNIMPLEMENTED: raise`,
 then the fallback -- and nothing else in the wrapper layer handles a raw
-`RpcError`. A test pins the only functions which may: `_grpc_call()` itself
-and the three which deliberately drive the stub without it.
+`RpcError`. A test pins the only functions which may, across both client
+wrapper modules: in `mariadb.py`, `_grpc_call()` itself and the three which
+deliberately drive the stub without it; in `mariadb_hard_delete.py`, none.
 
 So a `None`/`False`/`[]` return from a wrapper now means one of two things: a
 genuinely absent object, or a failed read from one of the thirteen wrappers

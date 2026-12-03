@@ -501,6 +501,46 @@ class ProcessPerBlobQueueTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_blob_hashes')
+    def test_a_transient_count_failure_does_not_delete_the_blob(
+            self, mock_get_hashes, mock_get_targets,
+            mock_create_and_enqueue):
+        # The canonical issue 5181 failure, which is not
+        # DatabaseCallFailed: a lock wait timeout on this blob's count
+        # is reported as UNAVAILABLE, retried, and raised as plain
+        # DatabaseUnavailable. Catching only the subclass above would
+        # leave the reported case uncovered.
+        blob = FakeBlob(
+            BLOB_UUID_1,
+            ref_count_error=DatabaseUnavailable('lock wait timeout'))
+        st.BLOB_CHECKS_QUEUE.put(blob)
+
+        st._process_per_blob_queue(execution_limit=5)
+
+        self.assertNotEqual(dbo.STATE_DELETED, blob._state_value)
+
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_blob_hashes')
+    def test_one_blobs_count_failure_does_not_stop_the_sweep(
+            self, mock_get_hashes, mock_get_targets,
+            mock_create_and_enqueue):
+        # Per blob, not per sweep: the queue holds work for other blobs
+        # and one contended row must not discard it.
+        unreadable = FakeBlob(
+            BLOB_UUID_1,
+            ref_count_error=DatabaseUnavailable('lock wait timeout'))
+        reapable = FakeBlob(BLOB_UUID_2, ref_count=0)
+        st.BLOB_CHECKS_QUEUE.put(unreadable)
+        st.BLOB_CHECKS_QUEUE.put(reapable)
+
+        st._process_per_blob_queue(execution_limit=5)
+
+        self.assertNotEqual(dbo.STATE_DELETED, unreadable._state_value)
+        self.assertEqual(dbo.STATE_DELETED, reapable._state_value)
+
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_blob_hashes')
     def test_zero_ref_count_deletes_blob(
             self, mock_get_hashes, mock_get_targets,
             mock_create_and_enqueue):
