@@ -20,6 +20,7 @@ import threading
 import time
 from unittest import mock
 
+from shakenfist import exceptions
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.daemons.cluster import main as cluster_main
 from shakenfist.schema.object_types import ObjectType
@@ -71,13 +72,71 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         m = self._make_monitor()
         m._cluster_wide_cleanup(last_loop_run=0)
 
-    def _make_blob(self, last_used, fetched_at):
+    def _make_blob(self, last_used, fetched_at, ref_count_error=None):
         b = mock.MagicMock()
         b.uuid = BLOB_UUID_1
-        b.ref_count = 0
+        if ref_count_error is None:
+            b.ref_count = 0
+        else:
+            # mock builds a fresh subclass per instance, so a
+            # PropertyMock on type(b) affects this blob alone.
+            type(b).ref_count = mock.PropertyMock(
+                side_effect=ref_count_error)
         b.last_used = last_used
         b.fetched_at = fetched_at
         return b
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_a_blob_whose_count_cannot_be_read_is_not_reaped(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # Everything else about this blob says reap it: no fresh
+        # heartbeat, fetched long ago. The count is the only thing
+        # standing between it and deletion, and it did not happen, so
+        # zero is not an answer the reaper may act on (issue 5181).
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600,
+            ref_count_error=exceptions.DatabaseCallFailed('refused'))
+        self._run_pass(
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
+        self.assertNotEqual(dbo.STATE_DELETED, b.state)
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_a_tier_wide_failure_ends_the_pass(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # DatabaseUnavailable is not per-blob: every remaining blob would
+        # spend a full _grpc_call retry budget learning the same thing, so
+        # it propagates to the maintenance pass rather than being caught
+        # per item. The blob is still not deleted.
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600,
+            ref_count_error=exceptions.DatabaseUnavailable('tier down'))
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            self._run_pass,
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
+        self.assertNotEqual(dbo.STATE_DELETED, b.state)
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')

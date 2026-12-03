@@ -448,7 +448,22 @@ class Monitor(daemon.Daemon):
             # conditions where a relationship is being created while the
             # cleanup runs. With the MariaDB-based object_references table,
             # ref_count is computed dynamically from actual relationships.
-            if b.ref_count < 1:
+            #
+            # A count which could not be read is not a count of zero
+            # (issue 5181). DatabaseCallFailed is specific to this one
+            # call, so skip this blob and carry on with the rest of the
+            # pass; DatabaseUnavailable is tier-wide and propagates,
+            # because every remaining blob would spend a full _grpc_call
+            # retry budget learning the same thing.
+            try:
+                reference_count = b.ref_count
+            except exceptions.DatabaseCallFailed as e:
+                LOG.with_fields({'blob': b.uuid, 'error': str(e)}).warning(
+                    'Could not count references to blob, leaving it alone '
+                    'this pass')
+                continue
+
+            if reference_count < 1:
                 # Use fetched_at as fallback for last_used. This handles new
                 # blobs that haven't been registered yet - they get a 300s
                 # grace period from creation time instead of appearing unused

@@ -458,6 +458,12 @@ class Blob(dbo):
         represent where the blob is stored, not what uses it. Including
         locations would prevent blobs from ever being considered unused and
         reaped.
+
+        Raises DatabaseUnavailable if the count could not be read. Both
+        reapers delete this blob and every replica of it when the count is
+        zero, so a count which did not happen must not answer zero
+        (issue 5181); each catches the failure and leaves the blob alone
+        for the pass.
         """
         return mariadb.count_references_to(
             ObjectType.BLOB, self.uuid,

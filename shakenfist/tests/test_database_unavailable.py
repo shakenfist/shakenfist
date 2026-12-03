@@ -1308,6 +1308,89 @@ class StrictInstanceLookupTestCase(base.ShakenFistTestCase):
         self.assertIsNone(result)
 
 
+class CountReferencesToServicerTestCase(base.ShakenFistTestCase):
+    """A CountReply has nowhere to say "the count failed", and zero is
+    what both blob reapers delete on, so the servicer must set a status
+    rather than answer one. Until issue 5181 it caught every exception
+    and answered CountReply(count=0) with an OK status, so a lock wait
+    timeout on the gateway reached every node in the cluster as a
+    genuine "nothing uses this blob"."""
+
+    TARGET_UUID = uuid.uuid4()
+
+    def setUp(self):
+        super().setUp()
+        self.servicer = daemons_database_main.DatabaseService(
+            mock.MagicMock())
+
+    def _request(self, target_type=None):
+        return database_pb2.CountReferencesToRequest(
+            target_type=(ObjectType.BLOB.proto_id if target_type is None
+                         else target_type),
+            target_uuid=str(self.TARGET_UUID))
+
+    @mock.patch('shakenfist.mariadb._get_object_references_table')
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_a_failed_read_sets_unavailable(self, mock_engine, mock_table):
+        mock_engine.return_value.connect.side_effect = OperationalError(
+            'SELECT', {}, Exception('lock wait timeout'))
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.UNAVAILABLE)
+
+    @mock.patch('shakenfist.mariadb._direct_count_references_to',
+                side_effect=ValueError('a bug in the handler'))
+    def test_an_unexpected_exception_sets_internal(self, mock_count):
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
+
+    def test_an_undecodable_object_type_sets_invalid_argument(self):
+        # A type this build cannot resolve is a caller bug, and answering
+        # zero for it said "nothing references this object" about an
+        # object the servicer could not even name.
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(target_type=31337),
+                                        context)
+
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.INVALID_ARGUMENT)
+
+    @mock.patch('shakenfist.mariadb._direct_count_references_to',
+                return_value=0)
+    def test_a_genuine_zero_is_not_an_error(self, mock_count):
+        # The negative control: a servicer which failed every count
+        # would pass the tests above too.
+        context = mock.MagicMock()
+
+        reply = self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_not_called()
+        self.assertEqual(0, reply.count)
+
+
+class CountReferencesToDirectTestCase(base.ShakenFistTestCase):
+    """The direct reader behind both the servicer and a direct-mode
+    cluster. Its docstring used to end "or 0 on error"."""
+
+    @mock.patch('shakenfist.mariadb._get_object_references_table')
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_a_failed_count_raises(self, mock_engine, mock_table):
+        mock_engine.return_value.connect.side_effect = OperationalError(
+            'SELECT', {}, Exception('lock wait timeout'))
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb._direct_count_references_to,
+            ObjectType.BLOB, str(uuid.uuid4()))
+
+
 class GetInstanceServicerTestCase(base.ShakenFistTestCase):
     """The database daemon's GetInstance must answer a MariaDB error with
     an error status, not found=False. The client cannot tell an OK
