@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10868,6 +10896,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11610,7 +11666,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11695,6 +11751,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -12171,10 +12255,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -12192,8 +12276,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15513,10 +15597,17 @@ and automated review as a code change, and both sit behind the
 skip it. In the merge queue only
 <code>functional-tests.yml</code> runs its filter, so a review-marks-only or
 docs-only queue entry skips <code>sanity_checks</code> too — confirmed live
-on the queue entry for PR 304. The one job exempt from all of
-this is the <a href="#the-credential-scan">credential scan</a>: a credential
-pasted into a code sample is still a credential, so it runs on every
-change.</p>
+on the queue entry for PR 304. Three jobs are exempt from all of
+this. The <a href="#the-credential-scan">credential scan</a> is, because a
+credential pasted into a code sample is still a credential;
+<code>docs_checks</code> is, because the claims it checks live in the
+documentation a path filter would call "no code"; and
+<code>source_size_ratchet</code> is, because its verdict depends on
+<code>tools/source-size-baseline</code> and <code>tools/source-size-exclude</code> as much
+as on the source, so a pull request editing only the baseline is
+exactly the one worth measuring. All three are seconds of python on a
+static runner, which is what makes running them on every change cost
+nothing worth saving.</p>
 <table>
 <thead>
 <tr>
@@ -15539,6 +15630,11 @@ change.</p>
 <tr>
 <td><code>functional-tests.yml</code> (<code>docs_checks</code>)</td>
 <td>pull_request, merge_group, never path-filtered</td>
+<td>smoke</td>
+</tr>
+<tr>
+<td><code>functional-tests.yml</code> (<code>source_size_ratchet</code>)</td>
+<td>pull_request (same-repo only), merge_group, never path-filtered</td>
 <td>smoke</td>
 </tr>
 <tr>
@@ -15770,7 +15866,7 @@ assert that everything it depends on succeeded or skipped:</p>
 </tr>
 <tr>
 <td><code>Can enqueue</code></td>
-<td>the smoke-tier jobs in <code>functional-tests.yml</code>, including the credential scan, on non-merge_group events</td>
+<td>the smoke-tier jobs in <code>functional-tests.yml</code>, including the credential scan and the source size ratchet, on non-merge_group events</td>
 </tr>
 <tr>
 <td><code>Can enqueue: direct-qemu</code></td>
@@ -15782,7 +15878,7 @@ assert that everything it depends on succeeded or skipped:</p>
 </tr>
 <tr>
 <td><code>Can merge</code></td>
-<td><code>sanity_checks</code>, the docs checks and the credential scan, on merge_group events only</td>
+<td><code>sanity_checks</code>, the docs checks, the credential scan and the source size ratchet, on merge_group events only</td>
 </tr>
 </tbody>
 </table>
@@ -15845,6 +15941,19 @@ a tempting simplification that breaks it.</p>
   unquoted</strong>, byte-identical with the shakenfist/shakenfist template.
   It fails closed either way, so review has declined to change one
   copy on its own.</li>
+<li><strong>Which jobs are fork-guarded is not yet a rule, and a new job
+  should not guess at one.</strong> <code>source_size_ratchet</code> is skipped on a
+  fork's pull request (<code>head.repo.full_name == github.repository</code>),
+  as <code>proxmox-functional.yml</code>, <code>mermaid-lint.yml</code> and
+  <code>pin-indirect-dependencies.yml</code> are; <code>sanity_checks</code>, which runs
+  <code>tox</code> from the branch, and <code>docs_checks</code>, which runs a script from
+  the checkout, are not. A guarded job reports nothing on a fork pull
+  request, and because the gates count a skipped need as satisfied,
+  such a pull request can still enqueue without that verdict. That
+  inconsistency is real and is tracked in
+  <a href="https://github.com/shakenfist/kerbside/issues/797">kerbside#797</a>;
+  until it is settled, copy the neighbouring job in the same tier and
+  say in a comment which one you copied.</li>
 </ul>
 <h3 id="bypassing-the-queue">Bypassing the queue<a class="headerlink" href="#bypassing-the-queue" title="Permanent link">&para;</a></h3>
 <p>The develop ruleset has two bypass actors: the
@@ -15982,10 +16091,11 @@ and every reusable workflow that inherits such an event.</p>
 <h3 id="the-credential-scan">The credential scan<a class="headerlink" href="#the-credential-scan" title="Permanent link">&para;</a></h3>
 <p>The <code>credential_scan</code> job runs <code>gitleaks</code> over every commit reachable
 from <code>HEAD</code> — on a pull request that is the branch under test plus all
-of develop — and fails the build on any finding. It is the only job in
-either tier which is not gated on <code>check_paths</code>: every other lane can
-skip a documentation-only change, but a credential pasted into a code
-sample is a credential, and the review notes under <code>.vscode/</code> are
+of develop — and fails the build on any finding. It is one of the
+three jobs in either tier which are not gated on <code>check_paths</code>, and
+the first of them: every lane that can skip a documentation-only
+change does, but a credential pasted into a code sample is a
+credential, and the review notes under <code>.vscode/</code> are
 prose the rewriting pre-commit hooks deliberately leave alone so that
 a content scanner can read them.</p>
 <p>Run it the same way CI does:</p>

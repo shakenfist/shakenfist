@@ -3477,6 +3477,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10548,6 +10576,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11290,7 +11346,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11375,6 +11431,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11851,10 +11935,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11872,8 +11956,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14796,7 +14880,14 @@ version of each of:</p>
 <ul>
 <li><strong><code>plan-file-conventions</code></strong> -- where plans live, how phase files are
   named, how phases are tracked, and the one-commit-per-logical-change
-  rule;</li>
+  rule. Since v3 it says that a phase may be planned in a file of its
+  own or as a prose section of the master plan, that both are
+  allowed, and that the Execution table's <code>Plan</code> column is present
+  with phase files and absent with sections, because there is no file
+  to name. v2 described only the phase-file form while
+  <code>plan-push-audit-phase</code> assumed the prose form was available, so a
+  planner could not tell from the blocks whether the form this
+  repository uses was sanctioned;</li>
 <li><strong><code>plan-status-vocabulary</code></strong> -- the fixed set of terms a status cell
   may hold, in the plan's phase table and in <code>docs/plans/index.md</code>
   (the <code>plan-index</code> audit enforces the index half);</li>
@@ -14838,7 +14929,15 @@ version of each of:</p>
   no secret or token entered a repository and no private hostname or
   address entered a more public one, that nothing removed has a
   consumer left, and that publishing fails closed -- each with a
-  verdict or a reason it does not apply; and</li>
+  verdict or a reason it does not apply. Since v5 the block says that
+  <code>first..last</code> is the label the <code>Merged</code> column records and not the
+  range to diff: <code>A..B</code> excludes <code>A</code>, so a direct landing is read as
+  <code>&lt;first&gt;^..&lt;last&gt;</code>, and the floor's first item says so too. This
+  repository's runbook has carried that warning since it was written
+  (<code>PUSH-AUDIT.md</code>), but a repository with no runbook had only the
+  floor, and the commit a dropped caret loses is the first of the
+  phase -- which is where a version bump or a column addition tends
+  to live; and</li>
 <li><strong><code>plan-phase-landing</code></strong> -- that a phase is closed out in the first
   commit of the next phase rather than in a pull request of its own,
   so that the merge commit the <code>Merged</code> cell records is known by the
@@ -14848,7 +14947,14 @@ version of each of:</p>
   changes code or documentation, because the <code>prune-reviews</code> workflow
   heals it on the next push to the default branch. It amends the
   block above, whose account of the <code>Merged</code> column it states the
-  single exception to.</li>
+  single exception to. Since v2 that exception is stated as a test --
+  whether any pull request lands after the audit phase's own -- and
+  it covers the ordering v1 did not: findings whose pull requests
+  land while the audit phase is still in review, which leaves no
+  carrier even though the audit found plenty. v1 granted the free
+  pass only where the audit found nothing, so a plan in the inverted
+  ordering had to argue the carve-out in prose outside the conditions
+  the block stated, which <code>PLAN-review-coverage.md</code>'s phase 6 did.</li>
 </ul>
 <p>Every embedded block must be verbatim and at the current version.</p>
 <p>Repositories with no <code>PLAN-TEMPLATE.md</code> are N/A. Whether every project

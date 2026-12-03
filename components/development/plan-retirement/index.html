@@ -3458,6 +3458,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10529,6 +10557,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11271,7 +11327,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11356,6 +11412,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11832,10 +11916,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11853,8 +11937,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14793,6 +14877,68 @@ somebody invents to clear an issue, and an invented status in the
 one page people read to decide what wants attention is worse than
 none. A repository that keeps such a table should say in its index
 why, as <code>private-ci</code> does.</p>
+<p><strong>What the subject column is called does not matter, and neither
+does the <code>PLAN-</code> prefix.</strong> A repository may keep a second table for
+documents that are not plans -- point-in-time investigations, a
+measurement several plans rest on -- and name its subject column
+<code>Document</code> rather than <code>Plan</code> so that the prefix keeps meaning
+"intended work". Such a document still retires: it is in
+<code>docs/plans/</code>, its row records a terminal status, the clock reads
+that status the same way, and what it holds is exactly what
+retirement exists to preserve -- a measurement, with what it was
+measured on and when. Naming is about what a reader should expect
+of a document, not about whether its reasoning is maintained.</p>
+<p>So retirement takes the subject column to be the one beside <code>Date</code>,
+which is where <code>plan-index</code> requires it in the plans table and where
+every such second table puts it too, rather than matching the
+heading text. Retirement only: the <code>plan-index</code> and
+<code>plan-shared-blocks</code> criteria read the index through a second reader
+that records only a link whose basename starts with <code>PLAN-</code>, so an
+investigation headed <code>Document</code> retires on this clock but its shared
+blocks are not checked. That is deliberate --
+<a href="/components/development/audits/plan-shared-blocks/">plan-shared-blocks</a> says why under
+<em>What we deliberately do not check</em> -- and it is why this paragraph
+says retirement rather than the readers.</p>
+<p>A column found that way has to show what it holds, because its
+heading does not: a row counts as a subject only where its cell
+links a document in <code>docs/plans/</code>, either as a local path or as a
+permalink into this repository. A table headed <code>| Date | Release |</code>
+whose second cell links <code>../releases/2026.1.md</code> is therefore not
+read as a document that retires -- a <code>Plan</code> heading asserts its
+cells are plans, a column found by its position asserts nothing,
+and without that bound such a row would be dated off the index's
+own history and named for deletion after ninety days. Nothing else
+about the row is reported either, for the reason the paragraph
+below gives about rows that carry no link at all.</p>
+<p>A table with neither a <code>Date</code> column nor a <code>Plan</code> column names no
+subject retirement can read, so it is skipped here rather than
+reported. Where such a table carries a link,
+<a href="/components/development/audits/plan-index/"><code>plan-index</code></a> already fails the repository for
+it, under its own title, because it holds every linked table in the
+index to the <code>Date</code> then <code>Plan</code> lead -- and one cause failing two
+criteria is what the rest of this tooling avoids. Where it carries no
+link at all it is not an index of documents, and a subject column
+read out of it positionally would report every one of its rows as a
+plan nothing links. Neither case is a plan that retirement should be
+naming, and neither is silent: the first is somebody else's finding
+and the second is not a finding.</p>
+<p>One caveat, which is why no audited repository keeps such a table
+today. <a href="/components/development/audits/plan-index/"><code>plan-index</code></a> holds every table in the
+index that carries a link to the <code>Date</code> then <code>Plan</code> lead, so a
+second table headed <code>Date | Document</code> fails it. <code>mach33labs/33fl</code>,
+where this was found, is not in the audit matrix, so nothing there
+measures it. Retirement and <code>plan-index</code> therefore disagree about
+such a table, and an audited repository that wants one needs that
+settled first. Retirement's answer is written here because it is the
+question that was asked, and it is the half that decides whether the
+reasoning in those documents is maintained at all; whether
+<code>plan-index</code> should learn the same rule is a separate judgement about
+a criterion whose lead requirement exists to keep the plans table
+machine-readable, tracked as
+<a href="https://github.com/shakenfist/development/issues/499">shakenfist/development#499</a>.
+Until that is settled, a repository that wants such a table should
+raise it there rather than adding one and collecting a <code>plan-index</code>
+finding for it.</p>
 <h2 id="what-retiring-involves">What retiring involves<a class="headerlink" href="#what-retiring-involves" title="Permanent link">&para;</a></h2>
 <ol>
 <li><strong><code>docs/</code> describes what the plan built.</strong> Usually it already

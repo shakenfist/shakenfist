@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10425,6 +10453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11169,7 +11225,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11254,6 +11310,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11821,10 +11905,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11842,8 +11926,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14964,7 +15048,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 <tr>
 <td>Multi-monitor (<code>--monitors N</code>)</td>
 <td>available</td>
-<td>partial (<code>--monitors</code> reaches the session as in the GUI, and the renderer's <code>run_headless()</code> applies every display channel's draws to the <code>SurfaceMirror</code>, which creates a surface for each <code>SurfaceCreated</code>; <code>status</code> lists them all with their channel, but <code>screenshot</code> takes only a <code>surface_id</code> and so reaches only the primary's display channel. Multi-monitor headless is unverified end to end: <a href="https://github.com/shakenfist/ryll/issues/549">ryll#549</a>)</td>
+<td>available (<code>--monitors</code> reaches the session as in the GUI, and the renderer's <code>run_headless()</code> applies every display channel's draws to the <code>SurfaceMirror</code>, which creates a surface for each <code>SurfaceCreated</code>; <code>status</code> lists them all with their channel, and from protocol v1.8 <code>screenshot</code> takes a <code>channel_id</code>, so every monitor it lists can be captured. <code>status_lists_every_monitors_surface</code> and <code>each_monitor_can_be_screenshotted_by_its_channel</code> in <code>shakenfist-spice-renderer/tests/control_socket.rs</code> check the control-socket half of that against the production <code>SessionStatus</code>, but over a mirror the test synthesises from channel events: that <code>--monitors N</code> reaches a real session and the guest answers with a display channel per monitor is still unverified end to end, and needs a multi-monitor guest to check (<a href="https://github.com/shakenfist/ryll/issues/549">ryll#549</a>))</td>
 <td>missing (out of MVP scope; see <a href="/components/ryll/web-frontend/#left-out-on-purpose">Left out on purpose</a>)</td>
 <td>partial (<code>--monitors</code> reaches the SPICE session and the mirror keeps every surface, but the display handler serves only the primary, and a client's multi-monitor layout is reduced to its primary monitor by <code>layout_size()</code> in <code>shakenfist-spice-rdp/src/display.rs</code>)</td>
 </tr>
@@ -15222,7 +15306,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 </tr>
 <tr>
 <td>Paste-as-keystrokes (vdagent auto-disable)</td>
-<td>available (<code>RyllApp::trigger_paste()</code> in <code>ryll/src/app/</code>)</td>
+<td>available (<code>RyllApp::trigger_paste()</code> in <code>ryll/src/app/mod.rs</code>)</td>
 <td>available (vdagent state logged from the session's <code>SessionState</code> watch; <code>enable_paste</code> flag passed through)</td>
 <td>missing (out of MVP scope)</td>
 <td>missing (paste is off)</td>
@@ -15489,9 +15573,9 @@ socket), supervises SPICE reconnects, and hands the session to the
 <tr>
 <td>Multi-surface screenshot (suffix <code>-1</code>, <code>-2</code>, …)</td>
 <td>available</td>
-<td>available (the <code>screenshot</code> verb takes a <code>surface_id</code> parameter; one call per surface)</td>
+<td>available (the <code>screenshot</code> verb takes a <code>surface_id</code>, and from protocol v1.8 a <code>channel_id</code>; one call per surface, and a surface on any display channel can be named)</td>
 <td>missing (out of MVP scope)</td>
-<td>available (the <code>screenshot</code> verb takes a <code>surface_id</code>; one call per surface)</td>
+<td>available (the <code>screenshot</code> verb takes a <code>surface_id</code>, and from protocol v1.8 a <code>channel_id</code>; one call per surface)</td>
 </tr>
 <tr>
 <td><strong>Live Traffic Viewer</strong></td>

@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10425,6 +10453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11169,7 +11225,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11254,6 +11310,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11732,10 +11816,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11753,8 +11837,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -12569,10 +12653,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#to-fix-in-the-findings-pull-request" class="md-nav__link">
+  <a href="#fixed-in-the-findings-pull-request" class="md-nav__link">
     <span class="md-ellipsis">
       
-        To fix in the findings pull request
+        Fixed in the findings pull request
       
     </span>
   </a>
@@ -12591,10 +12675,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pre-existing-to-be-filed-as-issues-rather-than-findings" class="md-nav__link">
+  <a href="#pre-existing-filed-as-issues-rather-than-findings" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pre-existing, to be filed as issues rather than findings
+        Pre-existing, filed as issues rather than findings
       
     </span>
   </a>
@@ -15168,10 +15252,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#to-fix-in-the-findings-pull-request" class="md-nav__link">
+  <a href="#fixed-in-the-findings-pull-request" class="md-nav__link">
     <span class="md-ellipsis">
       
-        To fix in the findings pull request
+        Fixed in the findings pull request
       
     </span>
   </a>
@@ -15190,10 +15274,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pre-existing-to-be-filed-as-issues-rather-than-findings" class="md-nav__link">
+  <a href="#pre-existing-filed-as-issues-rather-than-findings" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pre-existing, to be filed as issues rather than findings
+        Pre-existing, filed as issues rather than findings
       
     </span>
   </a>
@@ -15696,7 +15780,7 @@ with web mode).</p>
 <td>7. Push audit</td>
 <td><a href="/components/ryll/plans/PLAN-app-split-phase-07-push-audit/">PLAN-app-split-phase-07-push-audit.md</a></td>
 <td>Complete</td>
-<td></td>
+<td>b011175 (#828)</td>
 </tr>
 </tbody>
 </table>
@@ -16036,37 +16120,53 @@ over 72 distinct files, +12 855 / -6 749, from seven recorded merge
 commits) on 2026-11-29. Wave 1 passed with 1 845 tests. Four judgement
 agents raised <strong>no high-severity findings</strong>; the refactor moved no
 trust boundary.</p>
-<p>Because the audit did raise findings, this plan is <strong>not complete</strong>
-until each is resolved or declined. They land as their own pull
-request, which is the carrier for phase 7's <code>Merged</code> cell and for this
-plan's index row reaching <code>Complete</code>.</p>
-<h3 id="to-fix-in-the-findings-pull-request">To fix in the findings pull request<a class="headerlink" href="#to-fix-in-the-findings-pull-request" title="Permanent link">&para;</a></h3>
+<p>Because the audit did raise findings, this plan was <strong>not complete</strong>
+when phase 7 merged. The findings landed as their own pull request,
+which carried phase 7's <code>Merged</code> cell and this plan's index row to
+<code>Complete</code>.</p>
+<h3 id="fixed-in-the-findings-pull-request">Fixed in the findings pull request<a class="headerlink" href="#fixed-in-the-findings-pull-request" title="Permanent link">&para;</a></h3>
 <ol>
-<li>
-<p><strong>The three panel sub-structs have no tests.</strong> <code>UsbPanel</code>,
+<li><strong>The three panel sub-structs have no tests.</strong> <code>UsbPanel</code>,
    <code>WebdavPanel</code> and <code>TrafficViewer</code> carry zero <code>#[test]</code> functions,
    and the only constructions of them in the tree are in production
    <code>RyllApp::new</code>. Their transition methods encode a distinction a
    reader cannot guess -- <code>channel_disconnected</code> keeps the error
-   fields, <code>reset_for_session</code> clears seven and keeps three -- and
-   phase 5's own risk 3 named that split as the phase's main
-   future-bug risk, mitigated by a doc comment alone. <code>UsbPanel::new</code>
-   and <code>WebdavPanel::new</code> take only an mpsc sender, so the usual
-   obstacle (nothing can construct a <code>RyllApp</code>) does not apply.
-   Found independently by the code-quality and test agents.</p>
-</li>
-<li>
-<p><strong><code>ui_element_flags_stay_with_their_names</code> pins one of ten
+   fields, <code>reset_for_session</code> clears seven and carries seven across
+   -- and phase 5's own risk 3 named that split as the phase's main
+   future-bug risk, mitigated by a doc comment alone.
+   <code>WebdavPanel::new</code> takes only an mpsc sender and <code>UsbPanel::new</code> a
+   sender and the virtual-disk list, so the usual obstacle (nothing
+   can construct a <code>RyllApp</code>) does not apply. Found independently by
+   the code-quality and test agents.</li>
+</ol>
+<p>Fixed: twenty-two tests across the three files, each in its own
+   <code>#[cfg(test)] mod tests</code> so they read the private fields without
+   production accessors that <code>make lint</code> would reject as dead code.
+   Nine pin the USB panel's transitions, including both halves of
+   the split -- <code>channel_disconnected</code> keeping the error that
+   explains it, and <code>reset_for_session</code> clearing all seven fields its
+   comment lists and carrying across all seven it says it carries.
+   Six mirror that for the folders panel, including <code>read_only</code>
+   outliving <code>sharing_stopped</code>. Seven cover the traffic viewer, one
+   per condition that stops <code>refresh</code>.</p>
+<ol>
+<li><strong><code>ui_element_flags_stay_with_their_names</code> pins one of ten
    bindings.</strong> <code>ryll/src/app/trigger_snapshot.rs</code> sets a single flag
    true and asserts the open list equals that one name, so a swap
    between any two of the other nine flag-to-name bindings leaves
    every one false and the test still passes. The ten names are a
    published contract that bug reports carry and <code>docs/diagnostics.md</code>
    lists. The companion test does pin all ten names and their order,
-   so the gap is the binding only. Found independently by two agents.</p>
-</li>
-<li>
-<p><strong>The usbredir <code>#[expect]</code> reason describes state the struct does
+   so the gap is the binding only. Found independently by two agents.</li>
+</ol>
+<p>Fixed: the test now walks all ten positions, setting one flag at a
+   time and asserting that the element at that position, and no
+   other, is open. It takes the expected name from the array rather
+   than a literal, because the companion test already pins the names
+   and their order against literals; that keeps a deliberate rename a
+   two-place change.</p>
+<ol>
+<li><strong>The usbredir <code>#[expect]</code> reason describes state the struct does
    not hold.</strong> <code>shakenfist-spice-renderer/src/channels/usbredir.rs</code>
    justifies <code>handle_usbredir_message</code>'s length by saying its arms
    share "the device's configuration, alt-setting and in-flight
@@ -16077,18 +16177,32 @@ plan's index row reaching <code>Complete</code>.</p>
    send helper. Phase 6 added this reason, and phase 6's whole bargain
    was that a long function carries a justification a reviewer can
    read, so a reason that misdescribes the code buys the exemption
-   without paying for it.</p>
-</li>
-<li>
-<p><strong>Ten documentation pointers name a directory where a file is now
+   without paying for it.</li>
+</ol>
+<p>Fixed: the reason now says what the code does -- fifteen arms, one
+   per packet the parser produces, plus a debug fallthrough; the
+   control, bulk and interrupt arms doing their transfer bookkeeping
+   inline; and what the arms share being <code>backend</code> and the
+   <code>send_usbredir</code> helper, nine uses each over the function's body.
+   The function is 316 lines against a threshold of 200, so the
+   exemption itself is still warranted; only its justification was
+   wrong.</p>
+<ol>
+<li><strong>Ten documentation pointers name a directory where a file is now
    nameable.</strong> The <code>app.rs</code> to <code>ryll/src/app/</code> substitution left
    <code>docs/design-decisions.md</code> (four), <code>docs/session-lifecycle.md</code>
    (two), <code>STYLEGUIDE.md</code> (two), <code>docs/multi-mode-parity.md</code> and
    <code>AGENTS.md</code> pointing at a directory of a dozen files. Criteria
    that are legitimately directory-scoped, such as "no file under
-   <code>ryll/src/app/</code> exceeds 800 lines", are not affected.</p>
-</li>
+   <code>ryll/src/app/</code> exceeds 800 lines", are not affected.</li>
 </ol>
+<p>Fixed: nine of the ten now name a file. The tenth,
+   <code>STYLEGUIDE.md</code>'s <code>error!</code> row, is one of the directory-scoped
+   cases the sentence above carves out, and the count should not have
+   included it: <code>error!</code> is used in seven files under
+   <code>ryll/src/app/</code>, so naming one of them would be wrong. That row
+   was corrected for accuracy instead -- it named one place too few,
+   because <code>ryll/src/main.rs</code> logs the web mode's connection error.</p>
 <h3 id="declined-with-reasons">Declined, with reasons<a class="headerlink" href="#declined-with-reasons" title="Permanent link">&para;</a></h3>
 <ol>
 <li>
@@ -16113,22 +16227,50 @@ plan's index row reaching <code>Complete</code>.</p>
    deliberate. Worth an issue if headless log volume ever bites.</p>
 </li>
 </ol>
-<h3 id="pre-existing-to-be-filed-as-issues-rather-than-findings">Pre-existing, to be filed as issues rather than findings<a class="headerlink" href="#pre-existing-to-be-filed-as-issues-rather-than-findings" title="Permanent link">&para;</a></h3>
+<h3 id="pre-existing-filed-as-issues-rather-than-findings">Pre-existing, filed as issues rather than findings<a class="headerlink" href="#pre-existing-filed-as-issues-rather-than-findings" title="Permanent link">&para;</a></h3>
+<p>Each was re-verified against the tree before it was filed, because
+three of the audit's recorded figures had already proved wrong. Item 12
+did not survive that check and is not filed; the rest are #833 to #838.</p>
 <ol>
-<li><code>UsbPanel</code> and <code>WebdavPanel</code> duplicate roughly sixty lines of
-   skeleton, including the ten-second error auto-clear.</li>
-<li><code>connection.rs</code>'s <code>reconnect()</code> still hand-lists about forty reset
-   fields as a parallel copy of <code>RyllApp::new</code>.</li>
-<li><code>WebdavPanel::show</code> is a single long function while
-   <code>UsbPanel::show</code> is split into helpers.</li>
+<li><code>UsbPanel</code> and <code>WebdavPanel</code> duplicate their panel skeleton,
+   including the ten-second error auto-clear, which is an identical
+   <code>error_time.elapsed() &gt; Duration::from_secs(10)</code> in each <code>show</code>.
+   Filed as #833.</li>
+<li><code>connection.rs</code>'s <code>reconnect()</code> still hand-lists its reset fields
+   as a parallel copy of a subset of <code>RyllApp::new</code>: 34
+   <code>self.&lt;field&gt; = ...</code> assignments over 184 lines, against the
+   constructor's 97 field initialisers. The audit said "about forty",
+   which was loose. Filed as #834.</li>
+<li><code>WebdavPanel::show</code> is a single 118-line function with no helpers
+   while <code>UsbPanel::show</code> is 56 lines delegating to seven <code>draw_*</code>
+   helpers. Neither is over the 200-line threshold, so nothing flags
+   it. Filed as #835.</li>
 <li>The GUI draw order has no automated test. The plans acknowledge
     this openly; the only check in existence is a manual guest run,
-    last recorded on 2026-11-15.</li>
+    last recorded on 2026-11-15. Filed as #836.</li>
 <li>USB <code>is_connected</code> compares a formatted description string against
     a device label, so a label format change would silently break the
-    Disconnect button. Moved unchanged by this plan.</li>
-<li><code>SurfaceMirror::surfaces</code> is unbounded; a server may create
-    surfaces without destroying them. Unchanged by this plan.</li>
+    Disconnect button. Moved unchanged by this plan. Filed as #837.</li>
+<li><strong>Withdrawn: <code>SurfaceMirror::surfaces</code> is not unbounded.</strong> The
+    audit recorded it as unbounded, and it is not. <code>refusal()</code> in
+    <code>shakenfist-spice-renderer/src/surface_mirror.rs</code> turns away any
+    create whose id is not below <code>MAX_SURFACE_ID</code> (1024, matching
+    spice-server's <code>NUM_SURFACES</code>) or that would take the mirror past
+    <code>MAX_TOTAL_SURFACE_PIXELS</code>, and returns a <code>Refused</code> outcome for
+    each. Both bounds landed in d9fa5f9 on 2026-11-12, seventeen days
+    before the audit ran, so this was an error in the audit rather
+    than a record that went stale. No issue filed.</li>
+<li>The traffic viewer's "WebDAV" filter checkbox cannot affect
+    anything. <code>recent_view_entries</code> walks <code>bugreport.rs</code>'s <code>CHANNELS</code>,
+    which has no <code>webdav</code> entry and no ring buffer for one, so
+    <code>entry.channel</code> is never <code>"webdav"</code> and both the <code>filter_webdav</code>
+    arm and the colour arm beside it are unreachable. Found by
+    sweeping the class of finding 2 -- a name-to-flag mapping a swap
+    would not disturb -- rather than by the audit. Pre-existing:
+    <code>filter_webdav</code> predates this plan's first phase, and the plan
+    moved it unchanged. Whether to drop the checkbox or give the
+    webdav channel a ring buffer of its own is a decision for the
+    issue, not for a findings pull request. Filed as #838.</li>
 </ol>
 <h3 id="what-the-audit-found-correct">What the audit found correct<a class="headerlink" href="#what-the-audit-found-correct" title="Permanent link">&para;</a></h3>
 <p>No high-severity findings in any of the four waves. Mechanically

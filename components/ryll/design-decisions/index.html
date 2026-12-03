@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10425,6 +10453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11169,7 +11225,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11254,6 +11310,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11740,10 +11824,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11761,8 +11845,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14627,8 +14711,9 @@ produced.</p>
 </li>
 <li>
 <p><strong>Graceful Ctrl+C shutdown</strong> - A SIGINT handler in <code>main.rs</code> sets a global
-   <code>SHUTDOWN_REQUESTED</code> AtomicBool. The eframe update loop (<code>ryll/src/app/</code>) and the
-   headless tokio select loop both poll this flag and shut down cleanly,
+   <code>SHUTDOWN_REQUESTED</code> AtomicBool. The eframe update loop
+   (<code>ryll/src/app/mod.rs</code>) and the headless tokio select loop both poll this
+   flag and shut down cleanly,
    ensuring capture sessions are finalized.</p>
 </li>
 <li>
@@ -14783,7 +14868,8 @@ produced.</p>
     mode (absolute positioning) via <code>MOUSE_MODE_REQUEST</code> if the server
     supports it. If the server remains in server mode (e.g. no SPICE agent),
     ryll sends relative <code>MOUSE_MOTION</code> messages instead of absolute
-    <code>MOUSE_POSITION</code>. The mode is checked on every pointer move in <code>ryll/src/app/</code>.</p>
+    <code>MOUSE_POSITION</code>. The mode is checked on every pointer move in
+    <code>ryll/src/app/ui/surface.rs</code>.</p>
 </li>
 <li>
 <p><strong>Event-driven egui repaints via <code>repaint_notify</code></strong> - egui only repaints
@@ -14825,7 +14911,8 @@ produced.</p>
     conversion lives exclusively in the channel handler (before event
     emission) so surface helpers trust their inputs are already RGBA.
     Concretely: <code>FillRect.colour</code>, <code>ImageReadyChroma.chroma_rgba</code>, and
-    every <code>ImageReady*.pixels</code> buffer reach <code>ryll/src/app/</code> pre-converted.
+    every <code>ImageReady*.pixels</code> buffer reach <code>ryll/src/app/events.rs</code>
+    pre-converted.
     The idiom at the channel site is <code>[(c&gt;&gt;16)&amp;0xff, (c&gt;&gt;8)&amp;0xff,
     c&amp;0xff, 0xff]</code> for a wire <code>u32</code> colour. Do NOT add BGRX handling
     inside <code>DisplaySurface</code> — surfaces are RGBA-only.</p>
@@ -14902,7 +14989,7 @@ no snapshot exists.</p>
 <li>
 <p><strong>Auto-reconnect: pure state-machine transition, side effects
     at the call site</strong> - The <code>ReconnectState</code> enum on <code>RyllApp</code>
-    (<code>ryll/src/app/</code>) replaces the old <code>show_disconnect_dialog</code>
+    (<code>ryll/src/app/reconnect.rs</code>) replaces the old <code>show_disconnect_dialog</code>
     boolean. <code>Idle</code> / <code>Pending { attempt, next_at, latest_error }</code> /
     <code>Modal(ModalVariant)</code>. The transition function
     <code>ReconnectState::on_disconnect()</code> is pure — it takes the current

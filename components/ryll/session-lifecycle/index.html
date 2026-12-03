@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10425,6 +10453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11169,7 +11225,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11254,6 +11310,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11949,10 +12033,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11970,8 +12054,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14996,9 +15080,10 @@ SIGHUP, so both Ctrl+C and a service manager's stop trigger a clean shutdown
 instead of killing the process immediately. Ryll has no configuration reload,
 so SIGHUP shutting down costs nothing.</p>
 <ul>
-<li><strong>GUI mode</strong>: <code>RyllApp::logic</code> in <code>ryll/src/app/</code> checks the flag on every pass
-  and calls <code>ctx.send_viewport_cmd(ViewportCommand::Close)</code> when set, which
-  lets eframe run its normal teardown path and finalize the capture session.
+<li><strong>GUI mode</strong>: <code>RyllApp::logic</code> in <code>ryll/src/app/mod.rs</code> checks the flag on
+  every pass and calls <code>ctx.send_viewport_cmd(ViewportCommand::Close)</code> when
+  set, which lets eframe run its normal teardown path and finalize the
+  capture session.
   eframe calls <code>logic</code> even while the window is hidden, so Ctrl+C works on a
   minimised window too.</li>
 <li><strong>Headless mode</strong>: The tokio <code>select!</code> loop polls the flag alongside channel
@@ -15038,7 +15123,7 @@ at the cost of that MP4. A process that dies without returning through
 reports an unrecoverable error, ryll surfaces a "Disconnected"
 dialog with two buttons: Close and Reconnect. The Reconnect
 path is implemented in
-<code>RyllApp::reconnect</code> (<code>ryll/src/app/</code>) and is a user gesture.
+<code>RyllApp::reconnect</code> (<code>ryll/src/app/connection.rs</code>) and is a user gesture.
 Before that dialog appears the GUI retries on its own, as
 described under <a href="#auto-reconnect-with-backoff">Auto-reconnect with
 backoff</a>. <code>--rdp</code> does the same

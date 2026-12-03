@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10928,6 +10956,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11670,7 +11726,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11755,6 +11811,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -12231,10 +12315,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -12252,8 +12336,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15790,6 +15874,10 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
 <td><code>--concurrency N</code>, <code>-c</code></td>
 <td>Max concurrent image processing (default: 4)</td>
 </tr>
+<tr>
+<td><code>--upstream-check-interval N</code></td>
+<td>Minimum seconds between upstream freshness checks for a given <code>repo:tag</code> (default: 0, check on every request). Has no effect without <code>--upstream</code></td>
+</tr>
 </tbody>
 </table>
 <p>The proxy also respects global options <code>--layer-cache</code>, <code>--temp-dir</code>,
@@ -15805,8 +15893,18 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
 <li>Docker sees 201 on success and 500 on failure</li>
 <li>Repository names from the push are passed through to the downstream
   registry as-is (e.g., <code>localhost:5050/kolla/nova-api:latest</code> becomes
-  <code>REGISTRY/kolla/nova-api:latest</code>)</li>
-<li>Manifest lists (multi-arch) are rejected (single-platform only)</li>
+  <code>REGISTRY/kolla/nova-api:latest</code>), but they must first satisfy the
+  registry V2 API's grammar: lowercase components joined by <code>.</code>, <code>_</code>,
+  <code>__</code> or runs of <code>-</code>, a whole name of at most 255 characters, and a
+  reference which is a tag of at most 128 characters or a digest. A
+  path which does not is rejected with a 400 on the push path and a
+  404 on the pull path, before anything is sent to the downstream or
+  upstream registry</li>
+<li>On the push path, manifest lists (multi-arch) are rejected with a 400
+  (single-platform only). The pull path (<code>--upstream</code>) has no such check:
+  it silently resolves a manifest list to the single platform matching
+  the input's os, architecture and variant, and fails if none matches
+  (tracked as GitHub issue #215)</li>
 <li>On shutdown, the proxy waits for in-flight processing to complete
   (up to 5 minutes), saves the layer cache, and cleans up temporary
   files</li>
@@ -15816,10 +15914,59 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
     to downstream, then serves the result</li>
 <li><code>GET /v2/{name}/blobs/sha256:{digest}</code> proxies blobs from
     downstream</li>
-<li><code>HEAD</code> requests check downstream for existence</li>
+<li><code>HEAD</code> requests check downstream for existence, and check
+    freshness the same way <code>GET</code> does (see below)</li>
 <li>Upstream credentials can be embedded: <code>user:pass@host</code></li>
 <li>Per-image locks prevent duplicate upstream fetches for concurrent
     requests</li>
+<li>A downstream hit is only served if it is still current upstream.
+    The proxy asks upstream for the tag's current manifest digest
+    (a HEAD request) and compares it with the upstream digest it
+    recorded when it cached the tag. If they differ, the tag is
+    fetched, filtered and pushed again before being served. With
+    the default <code>--upstream-check-interval 0</code> this check happens on
+    every request; a higher value rate-limits the check to once per
+    <code>repo:tag</code> per interval, and requests inside the interval are
+    served from the cache without contacting upstream. The default of
+    <code>0</code> therefore adds an upstream round trip to every cached pull: a
+    small non-zero value such as <code>60</code> is worth setting for a
+    latency-sensitive workload</li>
+<li>A manifest requested by digest rather than by tag
+    (<code>/v2/{name}/manifests/sha256:...</code>) is never checked, because a
+    digest names immutable content: if downstream holds it, it is
+    current by definition and no upstream request is made</li>
+<li>If upstream cannot be reached for a check, the cached content is
+    served rather than an error, so an upstream outage does not take
+    the cache down with it. A check which failed still counts as a
+    check, so <code>--upstream-check-interval</code> rate-limits the retrying</li>
+<li>Freshness state is held in memory only, so after a proxy restart
+    each <code>repo:tag</code> is fetched from upstream once more on its first
+    request, even though downstream holds it. This is deliberate:
+    the alternative is serving content whose freshness is unknown</li>
+<li>If a registry does not send a <code>Docker-Content-Digest</code> header,
+    freshness cannot be verified, so tags from it are re-fetched.
+    <code>--upstream-check-interval</code> rate-limits those re-fetches like any
+    other check</li>
+<li>A <code>HEAD</code> on a tag whose upstream digest has changed re-processes
+    the image before answering, because a client that already holds
+    an image sends a <code>HEAD</code> first and stops if the digest matches. A
+    <code>HEAD</code> on a tag downstream does not hold at all is still a 404
+    and does not trigger an upstream fetch. That re-processing is a
+    full image fetch, so such a <code>HEAD</code> blocks for as long as a pull
+    and consumes a <code>--concurrency</code> slot; see
+    <a href="/components/occystrap/internals/">internals</a> for what that costs a <code>HEAD</code>-heavy
+    workload</li>
+<li>The shutdown summary reports how many tags were re-fetched
+    because upstream had changed or because their freshness could
+    not be verified -- the latter includes the one re-fetch per
+    <code>repo:tag</code> a proxy restart causes, and tags from a registry
+    which sends no <code>Docker-Content-Digest</code> header, so on a
+    freshly started proxy the count is dominated by those rather
+    than by real upstream changes. A <code>GET</code>'s re-fetch also counts as
+    a cache miss; a <code>HEAD</code>'s does not, since a <code>HEAD</code> is not a pull,
+    so this count is not a subset of the misses. A re-fetch which
+    failed, or which left the downstream registry unable to answer
+    for the tag, is reported as a failed image instead</li>
 </ul>
 <p><strong>Docker insecure-registry configuration:</strong></p>
 <p>The proxy listens on plain HTTP. Docker normally allows insecure

@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -5000,6 +5028,17 @@
     <span class="md-ellipsis">
       
         Source file size
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#function-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Function length
       
     </span>
   </a>
@@ -10757,6 +10796,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11499,7 +11566,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11584,6 +11651,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -12060,10 +12155,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -12081,8 +12176,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -14995,6 +15090,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#function-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Function length
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#diagrams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15477,6 +15583,97 @@ per line, each with a comment saying why. Only <code>prototypes/</code> is there
 as reference material rather than shipped code. Generated and vendored
 code belongs there; a hand-written file that is merely long belongs in
 the baseline, where its length is visible.</p>
+<h2 id="function-length">Function length<a class="headerlink" href="#function-length" title="Permanent link">&para;</a></h2>
+<p>The same argument as source file size, one level down. A function that
+is too long rarely got there in one change either, and a reviewer
+scoped to a diff cannot see the sum, so clippy's <code>too_many_lines</code> lint
+is enabled as a warning in <code>src/Cargo.toml</code>'s
+<code>[workspace.lints.clippy]</code> and the lint run uses <code>-D warnings</code>.</p>
+<p>The threshold is 320 lines, set in <code>src/clippy.toml</code> beside the
+measurement it came from. Counting the code lines of every function
+body the way clippy counts them -- blank and comment-only lines
+excluded -- over everything the clippy run reaches, which is the src
+crates it lints plus each prototype's VMM crate, gives 2,197
+functions, of which 68 are over 100 lines, 37 over 200, 13 over 300
+and 11 over 320. Those eleven are the eleven exemptions the lint
+opened with, nine of them in the src crates -- eight in the VMM and
+the qcow2 chain reader -- and two in the prototypes.
+Clippy's default of 100 would have opened with
+sixty-eight exemptions, and a lint that opens with sixty-eight
+exemptions is switched off in practice. The knee of the distribution
+is around 300; 320 is the middle of the widest gap near it, between
+the longest function the lint does not flag (310 lines) and the
+shortest it does (333), because the lint container is rebuilt from
+<code>rust:1.97</code> on every CI run and clippy's own counting can shift by a
+line or two between patch releases. A threshold sitting on top of an
+existing function would turn that into a red build, or into an
+<code>#[expect]</code> that no longer holds.</p>
+<p>Exempt a function with an <code>#[expect]</code> attribute naming the lint and
+giving a <code>reason</code>, never with <code>#[allow]</code>. An <code>expect</code> is checked:
+once the function is shortened under the threshold, rustc reports the
+attribute as unfulfilled and it is removed. An <code>allow</code> stays for ever
+and silently becomes a licence for the function to grow back. The
+reason is read by a reviewer, so write what makes the function long --
+a flat arm per input format, one linear VM lifecycle -- rather than
+that it is long. <code>tools/ci/check-function-length-lint.py</code> refuses an
+<code>#[allow]</code> of the lint, and an <code>#[expect]</code> whose reason is absent or
+empty.
+The lint is a clippy lint, so an ordinary <code>cargo build</code> ignores both
+the warning and the expectation; <code>make lint</code> is what checks them.</p>
+<p>To re-measure the distribution before moving the threshold, do not
+write a counter: lower <code>too-many-lines-threshold</code> and read the counts
+clippy itself reports, <code>this function has too many lines (N/320)</code>. A
+hand-rolled counter does not necessarily agree with the lint, because
+clippy measures the body span and so still counts code inside
+<code>#[cfg]</code>-ed-out blocks.</p>
+<p>Four gaps are worth knowing about, two of them larger than the lint's
+own reach suggests.</p>
+<p><strong>Test code is never read.</strong> <code>scripts/check-rust.sh</code> runs <code>cargo clippy
+--workspace</code> without <code>--all-targets</code>, so clippy compiles each crate's
+library and binaries and nothing else: a <code>#[cfg(test)]</code> module is not
+built, an integration test under <code>tests/</code> is not built, and no test
+function is flagged however long it is. This is the biggest of the
+four by volume -- <code>src/crates/create/tests/round_trip.rs</code> is 3,301
+lines in <code>tools/source-size-baseline</code>. It is the absence of a flag
+rather than an exclusion, so adding <code>--all-targets</code> is what closes it,
+at the cost of a longer clippy run and a fresh set of exemptions. The
+measurement in <code>src/clippy.toml</code> was taken on the same footing, over
+function bodies outside <code>#[cfg(test)]</code> modules, so the distribution
+there describes what the lint reaches and not the tree.</p>
+<p><strong>The <code>no_main</code> crates are excluded.</strong> The clippy run excludes the guest
+operation crates and <code>core</code>, because they are bare-metal binaries, so
+a long function under <code>src/operations/</code> is not flagged by anything.</p>
+<p><strong><code>src/fuzz</code> is outside the workspace.</strong> <code>src/Cargo.toml</code> excludes it, so
+it inherits no workspace lints, and no clippy invocation names it; the
+fuzz harnesses are not covered. (It would find <code>src/clippy.toml</code> if
+anything did run clippy there -- clippy walks up from the crate
+directory looking for one -- so the threshold is not what is missing.)</p>
+<p><strong>The threshold is copied.</strong> Clippy reads the configuration of the
+directory it runs in, walking up to the filesystem root, so a
+workspace that is not under <code>src/</code> cannot share <code>src/clippy.toml</code>.
+Each of the eleven prototype workspaces carries its own copy of
+<code>too-many-lines-threshold</code>, and so does <code>crates/guest-protocol</code>, which
+is standalone until the micropb TODO in <code>scripts/check-rust.sh</code> is
+resolved: thirteen files hold the number. Clippy cannot compare them,
+since each run reads exactly one and is content with whatever it says,
+so <code>tools/ci/check-function-length-lint.py</code> compares them instead and
+refuses a commit where one has drifted. It also runs clippy's own
+lookup over every manifest that declares the lint rather than
+inheriting it, so the next standalone crate added the way
+<code>guest-protocol</code> was cannot quietly mean 100 for want of a
+<code>clippy.toml</code> beside it. That guard also enforces the
+<code>#[expect]</code>-not-<code>#[allow]</code> rule above, which the
+<code>rust-function-length-lint</code> consistency audit polices only in its
+weaker form -- the audit accepts an <code>allow</code> that gives a reason, and
+does not read <code>expect</code> at all, so an exemption with an empty reason is
+this repository's to catch. It runs from the pre-commit hooks and from
+the <code>ci-tooling</code> job, and its own tests are in
+<code>tools/ci/test_check_function_length_lint.py</code>.</p>
+<p>The prototypes are frozen experiments, so the two exemptions in them
+record what the experiment was rather than a decision about shipping
+code. <code>scripts/check-rust.sh</code> says beside the prototype clippy
+invocations why function length gates them where <code>unwrap_used</code>,
+suppressed there with <code>-A</code>, does not.</p>
 <h2 id="diagrams">Diagrams<a class="headerlink" href="#diagrams" title="Permanent link">&para;</a></h2>
 <p>Diagrams of structure or flow -- components and the arrows between them,
 an ordered exchange of messages, a state machine -- are written as fenced
@@ -16564,12 +16761,12 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 <li><code>tools/ci/test-check-no-named-temporary-file.sh</code> - Tests for that guard: the refused-convert shape #959 was about, an import by name, a helper module, every hit counted, the exemption holding only for its named file, code outside <code>tests/</code> not read, and a git failure exiting 2 rather than reading as clean; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/source-size-ratchet.py</code> - Fails when a tracked source file over 1,500 lines has grown past its entry in <code>tools/source-size-baseline</code>, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's <code>templates/source-size-ratchet/</code> and not to be edited here; <code>tools/source-size-exclude</code> is this repository's own, and holds <code>prototypes/</code>. Runs as the <code>source-size-ratchet</code> pre-commit hook and, because instar does not run <code>pre-commit run --all-files</code> in CI, also as a step of <code>functional-tests.yml</code>'s <code>Check paths</code> job, which every pull request and merge group runs. See "Source file size" above</li>
 <li><code>tools/check-no-capability-claims.py</code> - Fails, naming the line, if anything in the tree claims instar cannot read or compose a differencing image; five operations compose one, so the claim is false wherever it is made. It reads flattened paragraphs across <code>src/**/*.rs</code>, <code>tests/**/*.py</code>, <code>docs/**/*.md</code>, <code>tools/**/*.py</code> and <code>scripts/**/*.py</code>, so a sentence wrapped mid-phrase and one inside an assertion message are both caught. <code>docs/plans/</code> is exempt: it records what was true when each phase was planned. <code>--self-test</code> checks the pattern against the nine forms it must and must not catch, plus that the globs still read the tree from any working directory; the <code>ci-tooling</code> CI job runs both</li>
-<li><code>tools/ci/check-stestr-run.sh</code> - Decides whether a stestr run is a result at all: a worker lost to the subunit &gt;4MB packet-size limit, a worker reported with <code>N/A</code> elapsed, a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as <code>in-output</code> to read the <code>selection contains N tests</code> line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The <code>integration-core</code> and two <code>integration-convert-*</code> CI jobs and <code>tools/test-package-functional.sh</code> all call it, so every job that runs a stestr selection shares one implementation</li>
+<li><code>tools/ci/check-stestr-run.sh</code> - Decides whether a stestr run is a result at all: a worker lost to the subunit &gt;4MB packet-size limit, a worker reported with <code>N/A</code> elapsed, a test left at <code>inprogress</code> with no elapsed time (a failing <code>subTest</code>, which stestr reports in the subunit stream but not in its totals -- named here so the diagnosis does not cost a second run), a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as <code>in-output</code> to read the <code>selection contains N tests</code> line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The <code>integration-core</code> and two <code>integration-convert-*</code> CI jobs and <code>tools/test-package-functional.sh</code> all call it, so every job that runs a stestr selection shares one implementation</li>
 <li><code>tools/ci/test-check-stestr-run.sh</code> - Tests for that guard against totals blocks in the shape stestr really prints, including that a legitimate run with many skips still passes; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/verify-info-output-parity.sh</code> - Builds the merge-base's instar as well as this tree's and requires byte-identical <code>instar info</code> output over every differencing fixture, which is how a parser change proves it left behaviour alone. The push audit's wave 1 runs it when the audit scope touches <code>src/crates/vhd/</code>, <code>src/crates/vhdx/</code> or the script itself -- a scope resolved by <code>audit_scope_parity_names</code> in <code>tools/audit/audit-scope.sh</code>, so <code>tools/audit/test-audit-scope.sh</code> can assert that the pattern selects those files out of a real scope rather than out of a copy of itself -- and skips it out loud when there is no merge-base to compare against. The scope is narrower than the risk by decision: an info-path change can alter the output without matching, and <code>PUSH-AUDIT.md</code> says so rather than letting a green wave 1 imply otherwise. A change that means to alter info output will fail it</li>
 <li><code>tools/fuzz-coverage.sh</code> - Per-function coverage for one fuzz target, via <code>make fuzz-coverage</code> (see "Coverage-Guided Fuzzing" in <code>docs/testing.md</code>). Calls <code>llvm-cov</code> directly because <code>cargo cov</code> panics on cargo-fuzz 0.12</li>
 <li><code>tools/ci/test_differential_fuzz_issues.py</code> - Tests that the differential fuzzer files one issue per divergence shape, capped at <code>--max-issues</code>, and does not report a failed filing as filed. Run with <code>python3 -m unittest</code>; the <code>ci-tooling</code> CI job does</li>
-<li><code>tools/ci/test_differential_fuzz_oracles.py</code> - Tests that the differential fuzzer refuses to run with a libyal oracle missing when <code>INSTAR_REQUIRE_LIBYAL</code> is set, names the tool, package and affected formats when it does, and still degrades gracefully without the variable. Run with <code>python3 -m unittest</code>; the <code>ci-tooling</code> CI job does</li>
+<li><code>tools/ci/test_differential_fuzz_oracles.py</code> - Tests that the differential fuzzer refuses to run with a libyal oracle missing when <code>INSTAR_REQUIRE_LIBYAL</code> is set, names the tool, package and affected formats when it does, and still degrades gracefully without the variable. It also holds the reader of the VHDX structural comparison's per-operation outcome counters: an operation that reached the comparison and compared none of it fails the run when <code>INSTAR_REQUIRE_STRUCTURAL</code> is set, and is logged otherwise. Run with <code>python3 -m unittest</code>; the <code>ci-tooling</code> CI job does</li>
 <li><code>tools/ci/test_extract_fuzz_corpus.py</code> - Tests the corpus seed builders in <code>scripts/extract-fuzz-corpus.py</code>: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, and that the defect it carries survives the reshape. Run with <code>python3 -m unittest</code>; the <code>ci-tooling</code> CI job does</li>
 <li><code>tools/ci/check-glibc-floor.sh</code> - Fails if a built binary needs a glibc above the published floor (<code>GLIBC_2.31</code>, Debian 11; see <code>docs/installation.md</code>). Takes the binary as its first argument and defaults to <code>instar</code>, so each shipped binary needs its own invocation: both call sites check <code>instar</code> and then <code>src/target/release/instar-fetch</code>, which the packages and the release tarball also carry. Runs immediately after <code>make instar</code> in both <code>build-and-test</code> and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and <code>src/.devcontainer/build/Dockerfile</code> must stay on <code>debian:bullseye</code></li>
 <li><code>tools/ci/test-check-glibc-floor.sh</code> - Tests for that check; the <code>ci-tooling</code> CI job runs it</li>

@@ -3354,6 +3354,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10701,6 +10729,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11443,7 +11499,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11528,6 +11584,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -12004,10 +12088,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -12025,8 +12109,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16282,6 +16366,20 @@ traceback line, and the bare message as a whole line -- because
 anchoring on the traceback alone is what stops a test that merely
 prints the phrase from making a complete run unreportable, and the
 copy this replaced matched the phrase anywhere.</p>
+<p>It reports a test stestr never resolved -- printed with an empty
+elapsed time and left at <code>inprogress</code> -- as a failure, naming the test.
+This matters because of how a failing <code>subTest</code> is reported: testtools
+records the failure against the parent test's id, as a detail named
+<code>traceback (params)</code>, and stestr's reporter leaves it out of the parent's
+outcome. The subunit stream carries the failure, the totals block counts
+it nowhere, and the worker loses its elapsed time, so a real assertion
+failure arrives looking like a crashed worker with the rest of that
+worker's tests silently dropped. <code>self.subTest</code> is this suite's dominant
+per-fixture idiom, at 141 call sites across 18 modules, and testtools,
+python-subunit and stestr are each already at their newest release, so
+there is no version that reports it properly. Writing a per-fixture loop
+with <code>subTest</code> is still fine; what it costs is that the failure is named
+by the guard rather than by stestr's own totals.</p>
 <p>The <strong><code>ci-tooling</code> CI job</strong> guards against both. It runs
 <code>tools/ci/check-test-partition.sh</code>, which enumerates the suite with
 <code>stestr list</code>, reads the <em>actual</em> job selectors from the Makefile and
@@ -16679,7 +16777,19 @@ vary between runs rather than between qemu versions:</p>
 <li><strong>Disk size / actual-size</strong> is substituted from the live filesystem
   (<code>st_blocks * 512</code>, <code>helpers/comparators.get_disk_size</code>), because it
   reflects the current file's allocation, not a format decision. instar
-  computes it the same way, so it always matches.</li>
+  computes it the same way, so it always matches. An image that is more
+  than one file -- a VMDK descriptor with separate extents -- is the sum
+  over the descriptor and every extent, which is what qemu-img reports,
+  and that sum is all or nothing: if the output names several files and
+  only some of them resolve, the comparison is refused naming the
+  unresolved paths rather than summing the subset that happened to stat.
+  A short sum reads exactly like a correct one, and the test then fails
+  on a size difference pointing at the allocation logic instead of at
+  the missing path -- usually a relative filename, an un-substituted
+  <code>$TESTDATA_ROOT</code>, or an LFS pointer that was never fetched. The
+  concatenated human output of <code>info --chain</code> is split per image first,
+  so one image's total is never summed over the chain and no image
+  inherits its neighbour's child-node path.</li>
 <li><strong>vmdk <code>cid</code>/<code>parent-cid</code>, the dirty flag, and vhdx log-size</strong> are
   stripped by <code>assert_info_equivalent</code> — a vmdk content-ID is a random
   nonce written at creation, not a stable output.</li>
@@ -17229,6 +17339,24 @@ records them as <code>libyal_tools</code> in <code>summary-&lt;seed&gt;.json</co
 run is distinguishable from a clean one after the fact.
 <code>tools/ci/test_differential_fuzz_oracles.py</code> holds this, in
 <code>ci-tooling</code>.</p>
+<p>The VHDX structural comparison has the same bargain, for the same
+reason. It can referee an iteration only when the pin set holds the
+geometry that iteration produced; when it does not, the comparison
+returns no divergence, which is indistinguishable from a clean one. The
+outcomes are counted per operation -- <code>compared</code>, <code>no_pin_for_geometry</code>,
+<code>no_virtual_size</code>, <code>parse_failure</code>, <code>truncated_inside_region</code> -- and a
+run in which an operation reached the comparison and compared <em>none</em> of
+it has a degraded oracle. <code>INSTAR_REQUIRE_STRUCTURAL</code>, which the
+nightly workflow sets, makes that a failure naming the operation and
+its outcomes; without it the run logs the problem and carries on, since
+a short local run legitimately lands on no pinned geometry. The verdict
+is recorded as <code>structural_problems</code> in <code>summary-&lt;seed&gt;.json</code> beside the
+raw <code>structural_outcomes</code>, so a reader of the summary need not
+re-derive it. The rule is "compared nothing" rather than a minimum
+ratio because there is no legitimate ratio to compare against: how many
+iterations land on a pinned geometry depends on the seed and the
+generator, so any fraction would need tuning and would eventually be
+tuned down.</p>
 <h3 id="reproducing-a-divergence">Reproducing a divergence<a class="headerlink" href="#reproducing-a-divergence" title="Permanent link">&para;</a></h3>
 <p>Each divergence report includes the seed and iteration number. To
 reproduce:</p>

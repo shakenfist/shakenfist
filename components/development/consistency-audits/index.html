@@ -3514,6 +3514,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -10585,6 +10613,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11327,7 +11383,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11412,6 +11468,34 @@
     
   
     Diagnostics and instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ryll/extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
   
 
     
@@ -11888,10 +11972,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -11909,8 +11993,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15614,6 +15698,24 @@ the scripts around the package -- <code>test_review_tracking.py</code>,
 directories with no rule telling them apart. A suite written anywhere
 else is a suite no hook runs, and <code>SuiteLocationTest</code> in
 <code>scripts/tests/test_hooks.py</code> fails on one.</p>
+<p>A test whose subject is a <em>document</em> rather than a check goes in
+<code>test_plan_documents.py</code>: a tripwire asserting that <code>PUSH-AUDIT.md</code>,
+a canonical file under <code>templates/shared-blocks/</code>, or a plan file
+that copies one still says what some other code or a convention
+rests on, whose failure means the prose was reworded rather than that
+a criterion regressed. It is the one suite named after neither a
+check module nor a script, because the alternative is each tripwire
+landing in whichever criterion's suite happened to want it first.</p>
+<p>A test whose subject is a check stays with its check, which is what
+a <code>CheckTestCase</code> or a <code>Repo</code> nearly always means. The subject
+decides it and not the instrument: a tripwire may build a fixture
+tree to run a command the document spells, as
+<code>PushAuditPlanReferenceGrepTest</code> does, and the fixture is then how
+the document's claim is tested rather than the thing being tested.
+Read the other way round -- as "no fixture tree" -- this rule would
+evict that class from the suite it was written for, and put
+<code>PlanSharedBlocksDeploymentTest</code>, which runs <code>plan-shared-blocks</code>
+against this repository, somewhere it does not belong either.</p>
 <p>The issue scripts are tested against <code>FakeIssueTracker</code> in
 <code>scripts/tests/fake_issues.py</code>, which answers their <code>gh</code> invocations
 out of an in-memory tracker and records every write, so a test asserts
@@ -15643,10 +15745,11 @@ over a throwaway checkout (<code>write()</code>, <code>write_all()</code>, <code
 <code>self.fresh_fixture()</code>, which replaces it with an empty one;
 <code>self.check(**props)</code>, which runs <code>check_class</code> against the fixture
 with repository properties supplied directly rather than detected;
-<code>check_args=</code> on <code>self.check()</code> for the three checks whose
-constructors take an argument (<code>PushAudit</code>, <code>PlanTemplate</code> and
-<code>SfuiVendor</code> -- a set <code>ContractTest</code> pins against the registry, so a
-fourth cannot appear without this sentence failing); and the
+<code>check_args=</code> on <code>self.check()</code> for the four checks whose
+constructors take an argument (<code>PushAudit</code>, <code>PlanTemplate</code>,
+<code>PlanSharedBlocks</code> and <code>SfuiVendor</code> -- a set <code>ContractTest</code> pins
+against the registry, so a fifth cannot appear without this sentence
+failing); and the
 <code>assert_pass(result)</code> / <code>assert_fail(result, containing=)</code> /
 <code>assert_skip(result, containing=)</code> triple in place of a bare
 <code>assertEqual</code> against <code>result['status']</code>. A class that tests a pure

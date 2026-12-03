@@ -16,7 +16,7 @@
         <link rel="prev" href="../device-redirection/">
       
       
-        <link rel="next" href="../features/">
+        <link rel="next" href="../extending/">
       
       
         
@@ -3341,6 +3341,34 @@
     
   
     Consistency Audit Specifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared blocks in plan files
   
 
     
@@ -10425,6 +10453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 1: Upstream freshness checking and layer cache proxy tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
@@ -11169,7 +11225,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.7
+    Control Socket Protocol — Version 1.8
   
 
     
@@ -11570,6 +11626,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending ryll
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -12038,10 +12122,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_27" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_10_28" >
         
           
-          <label class="md-nav__link" for="__nav_3_10_27" id="__nav_3_10_27_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_10_28" id="__nav_3_10_28_label" tabindex="0">
             
   
   
@@ -12059,8 +12143,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_27_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_10_27">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_10_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10_28">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15885,16 +15969,22 @@ does not re-propose something already weighed.</p>
 <p>Pressing <strong>F11</strong> or using <strong>Menu → Traffic</strong> toggles a
 right-side panel showing a live feed of recent SPICE
 protocol messages from the ring buffer.</p>
-<p>The viewer collects entries from all four channels via
-<code>TrafficBuffers::recent_view_entries()</code>, which returns lightweight
+<p>The viewer collects entries from every channel that has a ring buffer
+via <code>TrafficBuffers::recent_view_entries()</code>, which returns lightweight
 <code>TrafficViewEntry</code> structs (no pcap frame data).  Entries are cached
 in <code>RyllApp</code> and refreshed every 250ms to minimise mutex contention.</p>
 <p>Features:
-- <strong>Channel filters</strong>: checkboxes to hide/show individual channels
+- <strong>Channel filters</strong>: one checkbox per channel, built from
+  <code>TrafficBuffers</code>' own <code>CHANNELS</code> list rather than written out again,
+  so a channel that records nothing cannot be offered a filter and a
+  channel that starts recording gets one without a second edit. The
+  webdav channel has no ring buffer, so it has no checkbox; it used to
+  have one that could not affect any row
+  (<a href="https://github.com/shakenfist/ryll/issues/838">#838</a>).
 - <strong>Pause/Resume</strong>: freezes the display for inspection
 - <strong>Auto-scroll</strong>: sticks to the bottom when not paused
 - <strong>Colour-coded channels</strong>: main=blue, display=green, inputs=orange,
-  cursor=purple</p>
+  cursor=purple, usbredir=red, playback=teal</p>
 <p>Each row shows: relative timestamp, channel name, direction arrow
 (sent/received), message name, and wire size.</p>
 <p>F11 is consumed by ryll and not forwarded to the SPICE server.</p>
