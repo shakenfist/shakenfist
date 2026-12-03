@@ -470,6 +470,25 @@ is what the servicer can actually answer with, which today is:
   client receive limit in `util/grpc_channel.py` -- a list reader or a
   Dequeue over a large backlog, as in issue 3638.
 
+`UNIMPLEMENTED` has a separate blast radius, and it is an upgrade
+ordering constraint rather than a failure mode: **sf-database must be
+upgraded before the rest of the tier.** No handler sets that status --
+it is what gRPC itself answers for an RPC the server does not have, so
+it is reachable only in a rolling upgrade window, for any RPC newer than
+the oldest running sf-database. Before #5019 each swept wrapper
+degraded to its sentinel in that window; now only the wrappers with an
+explicit fallback arm choose one, and the rest raise
+`DatabaseCallFailed`. That is deliberate -- a degraded answer in a
+mixed-version window is the same indistinguishable sentinel the issue
+removed everywhere else -- but it means the window is visible to
+callers, not silent. On a request-serving path it surfaces as a 503
+(`_grpc_list_cluster_operations_for_target`, which backs the operation
+views) and on the network dispatcher's cooldown and circuit-breaker
+checks as a skipped decision
+(`_grpc_get_recent_terminal_op_states_for_target`). Both recover when
+the upgrade completes, and neither can now report "nothing is happening
+to this object" about a server which was never asked.
+
 Most write RPCs report failure in-band (`success=False` with an
 `error`) rather than as a status code, so they are unaffected. Two
 callers were written against the old sentinels and were checked:

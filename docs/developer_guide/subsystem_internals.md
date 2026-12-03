@@ -1159,11 +1159,40 @@ from destroying work which has not finished:
   `count_references_to()` raises `DatabaseUnavailable` rather than
   answering a number it could not read, and the servicer sets a gRPC
   status rather than replying `CountReply(count=0)` with an OK status.
-  Each sweep catches `DatabaseCallFailed` per blob and leaves that blob
-  for the next pass; `DatabaseUnavailable` is tier-wide and propagates,
-  because every remaining blob would otherwise spend a full
-  `_grpc_call()` retry budget learning the same thing
+  Each sweep catches `DatabaseUnavailable` per blob -- which covers
+  `DatabaseCallFailed` too, since it is a subclass -- and leaves that
+  blob for the next pass
   ([#5181](https://github.com/shakenfist/shakenfist/issues/5181)).
+
+  Catching the base class, rather than only the non-retryable subclass,
+  is deliberate: the canonical case in that issue is a lock wait timeout
+  on one blob's count, and that arrives as plain `DatabaseUnavailable`.
+  The servicer reports it as `UNAVAILABLE`, which `_grpc_call()` retries
+  and then raises as the base class; the direct path raises the base
+  class straight from `OperationalError`. A sweep which caught only
+  `DatabaseCallFailed` would let the canonical case end the pass, and
+  for `_cluster_wide_cleanup()` that abandons every cleanup phase after
+  the blob loop -- on every pass, for as long as that one row stays
+  contended.
+
+  Ending the pass is nonetheless the right answer for a database tier
+  which died mid-loop, where every remaining blob would spend a full
+  `_grpc_call()` retry budget learning the same thing. A client cannot
+  tell the two apart: `UNAVAILABLE` is what it sees both for a
+  transient MariaDB error the servicer reported and for no reachable
+  sf-database at all. So the sweeps bound the skipping instead of
+  trying to classify it:
+
+  * `_cluster_wide_cleanup()` counts consecutive failures and re-raises
+    at `MAX_CONSECUTIVE_BLOB_COUNT_FAILURES`. A tier-wide outage trips
+    that within a few blobs; contention on a handful of rows does not.
+    The active blob list is read before the loop and raises first for a
+    tier which is already down, so the budget only has to catch an
+    outage which begins mid-loop.
+  * `_process_per_blob_queue()` needs no budget. Its `execution_limit`
+    already bounds the whole loop by wall clock, so a tier which died
+    mid-sweep costs one limit's worth of retries rather than one budget
+    per blob on the cluster.
 * **An operation in flight against the blob holds it.** A blob gains its
   reference when the work completes, so every long-running writer spends
   this window unreferenced, and the 300-second grace period does not
@@ -1173,6 +1202,19 @@ from destroying work which has not finished:
   ([#5182](https://github.com/shakenfist/shakenfist/issues/5182)). That
   query excludes observational operations, so the periodic checksum sweep
   cannot keep an unreferenced blob alive forever.
+
+  `Blob` also derives from `DatabaseBackedObjectWithOperations`, so it can
+  answer `has_pending_cluster_operation()` itself, rather than only through
+  the mariadb primitive. The general rule: an `ObjectType` named in any
+  operation's `target_fields` has `cluster_operation_targets` rows
+  written about it, and a class with no reader cannot answer a question
+  from them. `TargetsHaveAReaderTestCase` in
+  `shakenfist/tests/schema/operations/test_target_fields.py` pins that
+  for every declared target type, so adding a target declaration without
+  a reader fails the build rather than raising `AttributeError` later.
+  `interface` and `agentoperation` are still missing theirs and are
+  allow-listed there, tracked as
+  [#5190](https://github.com/shakenfist/shakenfist/issues/5190).
 * **A writer may also heartbeat.** `http_fetch()` calls `record_usage()`
   on every progress tick, which keeps `last_used` moving while data
   flows (#4000). That is belt and braces now rather than the only thing

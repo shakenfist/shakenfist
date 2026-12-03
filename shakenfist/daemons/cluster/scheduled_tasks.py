@@ -18,7 +18,6 @@ from shakenfist.constants import final_object_states
 from shakenfist.constants import get_object_class
 from shakenfist.constants import NoSuchObject
 from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
-from shakenfist.exceptions import DatabaseCallFailed
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import HardDeleteBatchUnavailable
 from shakenfist.exceptions import InvalidStateException
@@ -772,10 +771,19 @@ def _process_per_blob_queue(execution_limit=10):
         # A count which could not be read is not a count of zero
         # (issue 5181): deleting on it destroys the blob and every
         # replica of it. Skip the blob for this pass instead, as the
-        # cluster-wide sweep does.
+        # cluster-wide sweep does, and for every way the read can fail
+        # rather than only the non-retryable ones -- a transient MariaDB
+        # error reaches here as plain DatabaseUnavailable, and that is
+        # the case the issue was filed about.
+        #
+        # This loop needs no equivalent of the cluster-wide sweep's
+        # consecutive-failure budget: the execution_limit above bounds
+        # the whole loop by wall clock, so a tier which died mid-sweep
+        # costs one limit's worth of retries rather than one per blob
+        # for every blob on the cluster.
         try:
             reference_count = b.ref_count
-        except DatabaseCallFailed as e:
+        except DatabaseUnavailable as e:
             LOG.with_fields({'blob': b.uuid, 'error': str(e)}).warning(
                 'Could not count references to blob, leaving it alone '
                 'this pass')
