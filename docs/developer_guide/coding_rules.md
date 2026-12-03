@@ -1085,6 +1085,35 @@ cannot drift apart. A host which cannot be asked counts as in use, because
 the two errors are not equal: a bridge left behind is reaped by a later
 maintain pass, while a bridge taken from a live domain is an outage.
 
+## A grace period is not a guard
+
+Both blob reapers deleted an unreferenced blob 300 seconds after `last_used
+or fetched_at`, and the only thing keeping an in-flight fetch alive was
+`http_fetch()` refreshing `last_used` on every progress tick (issue 4000).
+That covers one writer, while it is running. It does not cover the window
+between enqueueing an operation and starting it -- nothing is ticking there,
+and queue latency alone can outlast the window -- and it makes every future
+long-running blob writer responsible for remembering to heartbeat, with
+silent data loss as the cost of forgetting (issue 5182).
+
+A timer is a guess about how long the work takes. The question the reaper
+actually wants answered is whether the work is still outstanding, and that is
+recorded: `has_pending_cluster_operation_target()` is one indexed query over
+`cluster_operation_targets`, and a read which fails answers "in flight", so a
+database wobble defers a delete rather than performing one. Keep the timer as
+well, because it is what tells a live writer from a stalled one, but the guard
+is the pending operation. Widening the window instead only moves the cliff,
+and makes the remaining failures rarer and harder to diagnose -- the delete is
+attributed to the reaper and the failure to the task, in different daemons and
+different log streams.
+
+Ask the question only of an object you would otherwise delete, so the extra
+query lands on the handful of reap candidates rather than on every object the
+pass visits. And observational operations do not count, deliberately: a sweep
+which only measures what is already there is not the work which will attach a
+missing reference, and because such sweeps are scheduled on a cadence against
+every object, counting them would stop the reaper reclaiming anything at all.
+
 ## An arm which blames the caller catches the caller's own exception type
 
 The database servicer's `GetNamespaceClaims` validates `coverage_state` and

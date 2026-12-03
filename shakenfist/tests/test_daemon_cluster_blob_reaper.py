@@ -9,6 +9,12 @@
 # tests pin the reaper side of that contract -- a fresh last_used
 # survives the pass, a stale one is reaped, and a never-used blob gets
 # its grace period from fetched_at.
+#
+# The heartbeat is not the whole protection, because it only covers a
+# writer which is already running: a blob whose operation is still
+# queued has nothing ticking for it. So the reaper also refuses to
+# delete a blob which is the target of a pending mutating cluster
+# operation, however long that operation takes (issue 5182).
 
 import threading
 import time
@@ -16,6 +22,7 @@ from unittest import mock
 
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.daemons.cluster import main as cluster_main
+from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 
 
@@ -35,7 +42,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
 
     def _run_pass(self, mock_mariadb, mock_ipam, mock_network, mock_artifact,
                   mock_instance, mock_blob, mock_low_disk, mock_nodes,
-                  the_blob):
+                  the_blob, pending_operation=False):
         # The orphan artifact sweep lists namespaces once per pass and
         # treats an empty list as an unreadable one, skipping the rest
         # of the cleanup. A bare MagicMock iterates empty, so this has
@@ -49,6 +56,12 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         mock_instance.instance_blob_usage.return_value = {}
         mock_low_disk.return_value = []
         mock_nodes.return_value = []
+
+        # Whether a cluster operation is in flight against the blob.
+        # Left unset this is a MagicMock, which is truthy, and every
+        # reaping test below would pass vacuously.
+        mock_mariadb.has_pending_cluster_operation_target.return_value = (
+            pending_operation)
 
         mock_mariadb.get_active_blob_uuids.return_value = [BLOB_UUID_1]
         mock_mariadb.get_expired_blob_uuids.return_value = []
@@ -131,3 +144,61 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         self.assertNotEqual(dbo.STATE_DELETED, b.state)
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_zero_ref_blob_with_pending_operation_survives(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # This is what a blob waiting on the queue looks like: the
+        # operation which will attach its reference has been enqueued but
+        # has not started, so no heartbeat has ever run and last_used is
+        # as stale as the dead fetch above. The pending operation is the
+        # only thing which tells the two apart (issue 5182).
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600)
+        self._run_pass(
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b,
+            pending_operation=True)
+        self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        b.add_event.assert_not_called()
+
+        # The question asked is the one whose contract excludes
+        # observational operations, so a checksum verification of a
+        # replica does not hold an unreferenced blob alive.
+        mock_mariadb.has_pending_cluster_operation_target.assert_called_once_with(
+            ObjectType.BLOB, BLOB_UUID_1)
+
+    @mock.patch('shakenfist.daemons.cluster.main.Nodes')
+    @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
+    @mock.patch('shakenfist.daemons.cluster.main.Blob')
+    @mock.patch('shakenfist.daemons.cluster.main.instance')
+    @mock.patch('shakenfist.daemons.cluster.main.artifact')
+    @mock.patch('shakenfist.daemons.cluster.main.remove_abandoned_uploads')
+    @mock.patch('shakenfist.daemons.cluster.main.network')
+    @mock.patch('shakenfist.daemons.cluster.main.ipam')
+    @mock.patch('shakenfist.daemons.cluster.main.mariadb')
+    def test_referenced_blob_is_not_asked_about_operations(
+            self, mock_mariadb, mock_ipam, mock_network,
+            mock_remove_uploads, mock_artifact, mock_instance, mock_blob,
+            mock_low_disk, mock_nodes):
+        # The guard costs a query, and the pass walks every active blob
+        # on the cluster. It is therefore asked only of a blob which
+        # would otherwise be deleted this pass, which keeps it off the
+        # database load budget for a cluster of referenced blobs.
+        b = self._make_blob(
+            last_used=time.time() - 400, fetched_at=time.time() - 600)
+        b.ref_count = 1
+        self._run_pass(
+            mock_mariadb, mock_ipam, mock_network, mock_artifact,
+            mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
+        mock_mariadb.has_pending_cluster_operation_target.assert_not_called()

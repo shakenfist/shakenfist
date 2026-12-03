@@ -311,6 +311,17 @@ class ProcessPerBlobQueueTestCase(base.ShakenFistTestCase):
         while not st.BLOB_CHECKS_QUEUE.empty():
             st.BLOB_CHECKS_QUEUE.get(block=False)
 
+        # Nothing is in flight against the blob unless a test says
+        # otherwise. The sweep asks this before deleting a blob
+        # (issue 5182), and an unpatched call would reach a real database
+        # engine -- where the read failure fails closed to True, which
+        # would silently stop every deletion test below from deleting.
+        self.mock_pending = mock.patch(
+            'shakenfist.daemons.cluster.scheduled_tasks.mariadb'
+            '.has_pending_cluster_operation_target',
+            return_value=False).start()
+        self.addCleanup(mock.patch.stopall)
+
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.Node.from_db')
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')
