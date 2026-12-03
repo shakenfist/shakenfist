@@ -56,6 +56,7 @@ metrics. The headlines:
 - Releasing a lock is not part of the work.
 - A work item has no `wait_for_nodelock()`.
 - A sample taken before the work is not a decision.
+- A grace period is not a guard.
 - Fail closed on a field, not on a formatting accident.
 - Credential-carrying routes are not logged, not redacted.
 - A failed RPC names itself, and says nothing else.

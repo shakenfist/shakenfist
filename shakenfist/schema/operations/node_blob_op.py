@@ -45,8 +45,17 @@ class model(BaseModel):
         # this node's replica, which corrects a location record that was
         # already false. The blob checksum endpoint also enqueues it for a
         # user waiting on a hash, but that caller polls the endpoint for
-        # the hash rather than the operation. If a blob gate is ever built
-        # on has_pending_cluster_operation, revisit this classification.
+        # the hash rather than the operation.
+        #
+        # The blob gate this classification asked to be revisited for now
+        # exists: both blob reapers refuse to delete a blob with a pending
+        # mutating operation against it (issue 5182). The classification
+        # stands. A verification measures a replica of a blob which
+        # already has its data and its references; it is not the thing
+        # which will attach a missing reference, so it has no business
+        # holding an otherwise unreferenced blob alive -- and because it
+        # is scheduled against every replica on a cadence, counting it
+        # would stop the reaper reclaiming anything.
         model_tasks.verify_size_and_checksum,
     })
 

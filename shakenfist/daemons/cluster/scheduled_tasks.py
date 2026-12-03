@@ -701,6 +701,34 @@ def _fill_per_blob_queue():
         BLOB_CHECKS_QUEUE.put(b)
 
 
+def _pending_operation_defers_reaping(b):
+    """True if a pending cluster operation makes this blob unreapable.
+
+    A blob which is the target of a pending, mutating cluster operation
+    must not be deleted, however long that operation takes: the operation
+    is what will attach the reference the count is missing, and deleting
+    the blob under it loses the data mid-write (issue 5182, and "A grace
+    period is not a guard" in coding_rules.md). The heartbeat
+    http_fetch() keeps on last_used covers a writer which is running and
+    remembers to tick; it does not cover an operation still sitting in
+    the queue, where queue latency alone can outlast the grace period.
+    Observational operations are excluded by the primitive, so a checksum
+    verification -- which only measures a replica -- does not hold a blob
+    alive.
+
+    Asked only of a blob this sweep would otherwise delete, so the sweep
+    does not pay an extra query per blob on the cluster. Blob is a plain
+    DatabaseBackedObject rather than one with operations, so the
+    primitive is called directly, as the network maintain pass does.
+    """
+    if not mariadb.has_pending_cluster_operation_target(
+            ObjectType.BLOB, str(b.uuid)):
+        return False
+    LOG.with_fields({'blob': b.uuid}).info(
+        'Not reaping blob, it has a pending cluster operation')
+    return True
+
+
 def _process_per_blob_queue(execution_limit=10):
     processed = 0
     start_time = time.time()
@@ -730,6 +758,8 @@ def _process_per_blob_queue(execution_limit=10):
             # already has no data behind it.
             age = time.time() - state.update_time
             if age > BLOB_ERROR_RETENTION:
+                if _pending_operation_defers_reaping(b):
+                    continue
                 b.add_event(
                     EVENT_TYPE_AUDIT,
                     'deleting blob which has been in state error for '
@@ -748,6 +778,8 @@ def _process_per_blob_queue(execution_limit=10):
             last_used = b.last_used or b.fetched_at
             age = time.time() - last_used
             if age <= 300:
+                continue
+            if _pending_operation_defers_reaping(b):
                 continue
             b.add_event(
                 EVENT_TYPE_AUDIT,

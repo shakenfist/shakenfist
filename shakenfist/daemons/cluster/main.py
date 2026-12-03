@@ -460,6 +460,26 @@ class Monitor(daemon.Daemon):
                 last_used = b.last_used or b.fetched_at
                 age = time.time() - last_used
                 if age > 300:
+                    # The heartbeat only covers a writer which is
+                    # running and remembers to tick, so a blob which is
+                    # the target of a pending mutating cluster operation
+                    # is never reaped, however long that operation takes
+                    # -- the operation is what will attach the reference
+                    # this count is missing (issue 5182, and "A grace
+                    # period is not a guard" in coding_rules.md). Asked
+                    # only of a blob we would otherwise delete, so the
+                    # pass does not pay a query per active blob. Blob is
+                    # a plain DatabaseBackedObject, so the primitive is
+                    # called directly, as the network maintain pass does.
+                    if mariadb.has_pending_cluster_operation_target(
+                            ObjectType.BLOB, str(b.uuid)):
+                        LOG.with_fields({
+                            'blob': b,
+                            'last_used': last_used,
+                            'age': age
+                        }).info('Not reaping unreferenced blob, it has a '
+                                'pending cluster operation')
+                        continue
                     b.add_event(
                         EVENT_TYPE_AUDIT,
                         'reference count is zero and unused for >300s, '
