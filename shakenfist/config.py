@@ -982,10 +982,17 @@ class SFConfig(BaseSettings):
     # network of every pass. That defers every network forever -- no
     # health checks, no rebuilds, no mesh repairs and no routed address
     # routes restored -- while the daemon keeps running and logging
-    # passes, which is not a state an operator could diagnose from a
-    # typo. A small positive value is safe by contrast, because the
-    # first network of a pass is always checked before the budget is
-    # consulted.
+    # passes. It is not undiagnosable once it is running: the deferral
+    # node event interpolates the budget with %.1f, so the event stream
+    # reads "spent its -1.0 second health check budget and deferred 112
+    # networks", which names both the symptom and the cause. What the
+    # bound is for is that nothing refuses the value where it is set --
+    # sf-ctl set-config writes the row without validating it against
+    # this class -- so without the bound the only thing standing between
+    # a typo and a cluster which reconciles nothing is an operator
+    # reading that event. A small positive value is safe by contrast,
+    # because the first network of a pass is always checked before the
+    # budget is consulted.
     MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS: float = Field(
         10.0,
         ge=0,

@@ -685,6 +685,46 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
         self.assertEqual('net-zzz-routed', active[
             'net_ip_create_and_enqueue'].call_args.kwargs['network_uuid'])
 
+    def test_a_routed_network_is_still_checked_first_on_a_degraded_read(self):
+        """The first tier is the union of two inputs, and only the
+        interface read can fail. The warning, the
+        networks_with_interfaces() docstring and the networks_with_guests
+        paragraph all now promise that a failed read degrades the order to
+        the routed networks and then longest-waiting, rather than to
+        longest-waiting alone. That holds because the union's left operand
+        degrades to an empty set while the routed side is read for the
+        route repair regardless -- a property of how the union is built,
+        so the test is on the union rather than on either half.
+        """
+        nets = [_build_mock_network(uuid='net-aaa-empty', vxid=1,
+                                    is_okay=True, is_mesh_okay=True),
+                _build_mock_network(uuid='net-zzz-routed', vxid=2,
+                                    is_okay=True, is_mesh_okay=True)]
+        fn = self._routed_floating_network(nets[1], '10.10.10.1')
+
+        # A budget for exactly one check, and an interface read which
+        # raises rather than returning nothing: in service mode that is
+        # what an exhausted retry budget does.
+        active = self._run_one_iteration(
+            network_node=True, networks=nets, floating_network=fn,
+            clock_step=6.0, health_check_budget=5.0,
+            busy_networks_error=exceptions.DatabaseUnavailable('nope'))
+
+        self.assertTrue(nets[1].is_okay.called)
+        self.assertFalse(nets[0].is_okay.called)
+        self.assertEqual(
+            'net-zzz-routed',
+            active['network'].Network.from_db.call_args_list[0].args[0])
+        # Zero because the read failed, which is the signal that it did.
+        self.assertEqual(
+            0, _pass_cost_fields(active)['networks_with_guests'])
+        # And the repair the tiering exists for still ran, which is the
+        # reason a routed network must not fall out of the tier when the
+        # interface read is the thing that broke.
+        active['net_ip_create_and_enqueue'].assert_called_once()
+        self.assertEqual('net-zzz-routed', active[
+            'net_ip_create_and_enqueue'].call_args.kwargs['network_uuid'])
+
     def test_a_guest_network_still_beats_a_routed_one_on_waiting_time(self):
         """Folding the routed networks in puts them in the same tier as
         the networks with guests, not ahead of them: within the tier the

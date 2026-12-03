@@ -11,7 +11,7 @@
 # Comments here are not preserved when the tool rewrites this file.
 
 1546 shakenfist/blob.py
-1717 shakenfist/config.py
+1724 shakenfist/config.py
 2644 shakenfist/daemons/cluster/scheduled_tasks.py
 7643 shakenfist/daemons/database/main.py
 3110 shakenfist/daemons/sidechannel/main.py
@@ -33,7 +33,7 @@
 1520 shakenfist/tests/test_cluster_operation_targets.py
 2749 shakenfist/tests/test_daemon_cleaner.py
 4461 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
-2357 shakenfist/tests/test_daemon_network_maintain.py
+2397 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2564 shakenfist/tests/test_daemon_sidechannel_executor.py
 2101 shakenfist/tests/test_events_storage.py

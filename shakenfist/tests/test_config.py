@@ -115,8 +115,10 @@ class MaintainHealthCheckBudgetTestCase(base.ShakenFistTestCase):
     truthy and makes "health_seconds >= budget" true on the very first
     network of every pass, which defers every network forever -- no
     health checks, no rebuilds, no mesh repairs and no routed address
-    routes restored -- while the daemon runs and logs passes as if it
-    were working.
+    routes restored -- while the daemon runs and logs passes. The
+    deferral node event does name the negative budget, so the state is
+    diagnosable once it is running; what the bound is for is that
+    nothing refuses the value where an operator sets it.
     """
 
     @mock.patch.dict(

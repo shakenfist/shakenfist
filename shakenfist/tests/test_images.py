@@ -223,18 +223,31 @@ class TransferImageTestCase(base.ShakenFistTestCase):
     URL = 'https://example.com/an-image.qcow2'
 
     @staticmethod
-    def _fetch_extra(mock_events):
-        """The extra payload of the one 'image fetch complete' event.
+    def _fetch_complete_calls(mock_events):
+        """Every 'image fetch complete' event the fetch recorded.
 
         Found by message rather than by position, because the fetch
-        emits status events either side of it.
+        emits status events either side of it. Both the positive and the
+        negative tests go through here so that the message string lives
+        in one place: a rewording in images.py then fails the tests
+        which expect the event rather than quietly satisfying the one
+        which expects its absence. A call with the message in any
+        position counts, so recording it as a keyword would not slip
+        past the absence test either.
         """
-        for call in mock_events.call_args_list:
-            if len(call.args) > 2 and call.args[2] == 'image fetch complete':
-                return call.kwargs['extra']
-        raise AssertionError(
-            'no image fetch complete event was emitted: %r'
-            % (mock_events.call_args_list,))
+        return [call for call in mock_events.call_args_list
+                if 'image fetch complete' in call.args
+                or 'image fetch complete' in call.kwargs.values()]
+
+    @classmethod
+    def _fetch_extra(cls, mock_events):
+        """The extra payload of the one 'image fetch complete' event."""
+        calls = cls._fetch_complete_calls(mock_events)
+        if not calls:
+            raise AssertionError(
+                'no image fetch complete event was emitted: %r'
+                % (mock_events.call_args_list,))
+        return calls[0].kwargs['extra']
 
     def _helper(self, index=1):
         artifact = mock.MagicMock()
@@ -373,9 +386,12 @@ class TransferImageTestCase(base.ShakenFistTestCase):
             self.assertRaises(
                 exceptions.BadCheckSum, helper.transfer_image)
 
-        messages = [c.args[2] for c in mock_events.call_args_list
-                    if len(c.args) > 2]
-        self.assertNotIn('image fetch complete', messages)
+        # The first assertion is what stops the second being vacuous:
+        # the fetch records events either side of the one excluded here,
+        # so an empty call list would satisfy the absence check without
+        # the production event ever having been looked for.
+        self.assertTrue(mock_events.call_args_list)
+        self.assertEqual([], self._fetch_complete_calls(mock_events))
 
     def test_cached_only_with_no_versions_raises(self, _mock_events):
         helper = self._helper(index=0)
