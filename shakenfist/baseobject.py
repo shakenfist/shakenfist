@@ -1066,10 +1066,11 @@ def targeted_cluster_operations(
     at all, so the cap bounds the operation reads and not merely the
     reply. Without one every row is hydrated.
 
-    A listing that cannot be read is empty, which a reader cannot tell
-    from an object with nothing outstanding. A caller which acts on
-    that emptiness, as the instance delete does, passes raise_on_error
-    and gets DatabaseUnavailable instead.
+    A listing that cannot be read is empty on the direct path, which a
+    reader cannot tell from an object with nothing outstanding; a caller
+    which acts on that emptiness, as the instance delete does, passes
+    raise_on_error and gets DatabaseUnavailable instead. Over gRPC a
+    failed call raises whoever asks (issue 5019).
     """
     rows = mariadb.get_cluster_operation_targets_for_object(
         target_object_type, target_uuid, pending_only=outstanding_only,
@@ -1152,10 +1153,12 @@ class DatabaseBackedObjectWithOperations(DatabaseBackedObject):
         """The newest mutating operation targeting this object, as a
         ``{'op_type': ..., 'op_uuid': ...}`` pointer, or None.
 
-        ``last_cluster_operation`` is this with the default. A read that
-        fails answers None, which a caller cannot tell from "nothing has
-        ever targeted this object"; a caller which acts on None passes
-        raise_on_error and gets DatabaseUnavailable instead.
+        ``last_cluster_operation`` is this with the default. A read
+        that fails answers None on the direct path, which a caller
+        cannot tell from "nothing has ever targeted this object"; a
+        caller which acts on None passes raise_on_error and gets
+        DatabaseUnavailable instead. Over gRPC a failed call raises
+        whoever asks (issue 5019).
         """
         if self.in_memory_only:
             return None

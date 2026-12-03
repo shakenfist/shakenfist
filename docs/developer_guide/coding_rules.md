@@ -469,8 +469,9 @@ not as a return value. `_grpc_call()` raises `exceptions.DatabaseUnavailable`
 once its retry budget is spent, and `exceptions.DatabaseCallFailed` (a subclass
 of it) for a non-retryable status code -- `INTERNAL`, `INVALID_ARGUMENT`,
 `RESOURCE_EXHAUSTED` and the rest. Neither is a `grpc.RpcError` subclass
-(issue 3373), so neither can be caught by the wrappers' `except grpc.RpcError`
-clauses and turned into the `None`/`False`/`[]` they use for a missing object.
+(issue 3373), and since issue 5019 no wrapper catches a `grpc.RpcError` at
+all, so a failed call cannot become the `None`/`False`/`[]` a wrapper uses for
+a missing object.
 Code which is meant to ride out a database that cannot answer catches
 `DatabaseUnavailable` explicitly and says so; `Daemon.check_daemon_state()` and
 `ClusterLock.__enter__` are the examples to copy, and because
@@ -504,14 +505,18 @@ waits. `ClusterLock.__enter__` likewise retries a refused acquire only until
 its caller's timeout, sleeping between attempts. Each still fails closed, and
 each stops.
 
-`UNIMPLEMENTED` is the one status code still handed to the wrappers as an
-`RpcError`, because it is how an sf-database older than an RPC answers and the
-wrappers with a mixed-version fallback test for it.
+`UNIMPLEMENTED` arrives as a `DatabaseCallFailed` like every other status
+(issue 5019). It is how an sf-database older than an RPC answers, which is not
+an absent object either, so the five wrappers with a real mixed-version
+fallback test for it on `code()` -- `if e.code() != UNIMPLEMENTED: raise`,
+then the fallback -- and nothing else in the wrapper layer handles a raw
+`RpcError`. A test pins the only functions which may: `_grpc_call()` itself
+and the three which deliberately drive the stub without it.
 
 So a `None`/`False`/`[]` return from a wrapper now means one of two things: a
-genuinely absent object, or a failed read from one of the eleven wrappers which
-report a failed read *distinguishably* and catch `DatabaseCallFailed` to keep
-doing so -- `get_state_checked()`'s `(False, None)`, the `None`-rather-than-`[]`
+genuinely absent object, or a failed read from one of the thirteen wrappers
+which report a failed read *distinguishably* and catch `DatabaseCallFailed` to
+keep doing so -- `get_state_checked()`'s `(False, None)`, the `None`-rather-than-`[]`
 list readers behind `_log_failed_read()`, and the documented fail-safes such as
 `_grpc_is_vsock_cid_in_use()`. If you add a wrapper to that set, say in a
 comment why its sentinel cannot be confused with an answer. If you cannot say

@@ -2465,7 +2465,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         answered as an empty list would silently put it back to one
         hydration per blob per pass -- the cost this read exists to
         remove (issue 4965). UNAVAILABLE is retried by _grpc_call and
-        becomes a None the client wrapper reports honestly.
+        then raised as DatabaseUnavailable, which the caller handles as
+        it handles the direct path's None.
         """
         try:
             self.monitor.counters['get_blob_uuids_with_info'].inc()

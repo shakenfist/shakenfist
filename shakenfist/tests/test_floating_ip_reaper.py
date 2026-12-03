@@ -328,7 +328,9 @@ class FloatingIPReaperTestCase(base.ShakenFistTestCase):
         # sweep must fall back to per-network attribute reads rather
         # than dying (which would crash-restart the job every few
         # seconds) or treating every gateway as a leak candidate.
-        self._assert_bulk_failure_falls_back(grpc.RpcError())
+        self._assert_bulk_failure_falls_back(
+            exceptions.DatabaseCallFailed(
+                'unimplemented', grpc.StatusCode.UNIMPLEMENTED))
 
     def test_oversized_bulk_gateway_reply_falls_back_to_per_network(self):
         # A reply which outgrows the message limit answers

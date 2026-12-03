@@ -10,6 +10,7 @@ from unittest import mock
 import grpc
 from prometheus_client import REGISTRY
 
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.config import config
 from shakenfist.constants import NoSuchObject
@@ -24,13 +25,6 @@ from shakenfist.tests.mock_mariadb import MockMariaDB
 
 def _counter_value(name):
     return REGISTRY.get_sample_value(name) or 0.0
-
-
-class _UnimplementedRpcError(grpc.RpcError):
-    """How an sf-database too old to implement an RPC answers."""
-
-    def code(self):
-        return grpc.StatusCode.UNIMPLEMENTED
 
 
 class StuckJobReaperTestCase(base.ShakenFistTestCase):
@@ -737,7 +731,9 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
                     mariadb._grpc_work_queue_list_unclaimed(*a, **kw))), \
                 mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=_UnimplementedRpcError()):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
+                               code=grpc.StatusCode.UNIMPLEMENTED)):
             self._run()
 
         self.assertGreater(self._gauge(), 4999)

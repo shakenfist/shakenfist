@@ -1486,23 +1486,24 @@ class TargetReadsRaiseOnErrorTestCase(base.ShakenFistTestCase):
             mariadb._direct_get_latest_cluster_operation_target(
                 'instance', TEST_UUID, raise_on_error=True)
 
-    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=grpc.RpcError())
+    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=exceptions.DatabaseCallFailed(
+        'a failed call', code=grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_grpc_listing(self, mock_stub, mock_call):
-        self.assertEqual(
-            [], mariadb._grpc_get_cluster_operation_targets_for_object(
-                ObjectType.INSTANCE, TEST_UUID, pending_only=True))
-        with self.assertRaises(exceptions.DatabaseUnavailable):
-            mariadb._grpc_get_cluster_operation_targets_for_object(
-                ObjectType.INSTANCE, TEST_UUID, pending_only=True,
-                raise_on_error=True)
-
-        self.assertIsNone(
-            mariadb._grpc_get_latest_cluster_operation_target(
-                ObjectType.INSTANCE, TEST_UUID))
-        with self.assertRaises(exceptions.DatabaseUnavailable):
-            mariadb._grpc_get_latest_cluster_operation_target(
-                ObjectType.INSTANCE, TEST_UUID, raise_on_error=True)
+        # raise_on_error is the direct path's flag: over gRPC a failed
+        # call raises whoever asks, because the arm which answered an
+        # empty listing could only ever see the UNIMPLEMENTED of a
+        # mixed-version window (issue 5019). An empty listing from this
+        # path is now an object with nothing outstanding, and only that.
+        for raise_on_error in (False, True):
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb._grpc_get_cluster_operation_targets_for_object(
+                    ObjectType.INSTANCE, TEST_UUID, pending_only=True,
+                    raise_on_error=raise_on_error)
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb._grpc_get_latest_cluster_operation_target(
+                    ObjectType.INSTANCE, TEST_UUID,
+                    raise_on_error=raise_on_error)
 
     @mock.patch('shakenfist.mariadb._direct_get_cluster_operation_targets_for_object',
                 return_value=[])

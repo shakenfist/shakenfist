@@ -1483,8 +1483,8 @@ def observe_local_blobs() -> int:
     # decision: it hydrates every local blob exactly as this pass did
     # before, so an outage costs reads rather than a missed backfill.
     # Both shapes of failure are handled, like the location read above:
-    # None for a read the wrapper reported, and DatabaseUnavailable for
-    # one it raised after spending its retry budget.
+    # None from the direct path's failed read, and DatabaseUnavailable
+    # from the gRPC path, which raises for every failed call.
     try:
         with_info = mariadb.get_blob_uuids_with_info()
     except DatabaseUnavailable as e:

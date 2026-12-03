@@ -423,10 +423,11 @@ raises `exceptions.DatabaseCallFailed`, a subclass of the same
 exception, for the same reason: the client wrappers in `mariadb.py`
 translate an `RpcError` into "object not found" return values
 (`None`/`False`/`[]`), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. `UNIMPLEMENTED` is the
-exception and still reaches the wrappers as an `RpcError`, because it is
-how an sf-database older than an RPC answers and the wrappers with a
-mixed-version fallback test for it. The few hot paths that
+neither can be reported as a missing object. `UNIMPLEMENTED` arrives
+the same way since #5019: it is how an sf-database older than an RPC
+answers, which is not an absent object either, and it carries its status
+code so the wrappers with a mixed-version fallback can test for it. The
+few hot paths that
 intentionally tolerate a database which cannot answer catch
 `DatabaseUnavailable` explicitly, which covers both --
 `Daemon.check_daemon_state()` skips the check, `ClusterLock.__enter__`
@@ -437,10 +438,15 @@ and sweep helpers skip the affected work for the pass.
 
 Raising `DatabaseCallFailed` changed every wrapper at once: each
 `except grpc.RpcError` clause which used to turn a refused call into a
-sentinel now sees only `UNIMPLEMENTED`, and the refusal propagates to
-the caller instead. Eleven wrappers whose sentinel is distinguishable
-from an answer catch `DatabaseCallFailed` to keep it (see
-[coding rules](coding_rules.md)); the rest propagate. The blast radius
+sentinel could then see only `UNIMPLEMENTED`, and the refusal propagated
+to the caller instead. #5019 finished the job by removing those 203
+clauses, so a sentinel return is now unreachable rather than merely
+unused. Thirteen wrappers whose sentinel is distinguishable from an
+answer catch `DatabaseCallFailed` to keep it, and four more catch it
+only to choose a mixed-version fallback, re-raising every other status
+(see [coding rules](coding_rules.md)); the rest propagate. Eleven more
+catch `DatabaseUnavailable` to answer with a result dict which says it
+failed -- the placement and claim calls, chiefly. The blast radius
 is what the servicer can actually answer with, which today is:
 
 * `INTERNAL`, from the handlers which catch an unexpected exception and
@@ -464,11 +470,14 @@ claimed for the stuck-row reaper, which both dispatchers' workers
 already handle; `dequeue_work_items()` used to answer `[]`, and both of
 its callers -- sf-queues' main loop and the network dispatcher -- now
 back off on a refusal as for an empty queue, rather than treating it as
-an outage and reissuing the same Dequeue forever. The surviving
-`except grpc.RpcError` clauses are reachable only for `UNIMPLEMENTED`,
-so one which has no mixed-version fallback is dead code rather than a
-deliberate swallow; issue 5019 tracks narrowing them so the two can be
-told apart.
+an outage and reissuing the same Dequeue forever.
+
+Two flags survive from when a wrapper could still answer an empty read:
+`raise_on_error` on the cluster-operation target listings, and `strict`
+on `get_instance()` and `list_stuck_work_queue_rows()`. On the gRPC path
+a failed call raises whoever asks, so each flag now shapes only the
+direct path, where an `OperationalError` is still answered with no rows
+unless the caller asks otherwise.
 
 The servicer has the matching obligation. A reply whose only payload is
 a `repeated` field has nowhere to say "the read failed", so
