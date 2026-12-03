@@ -11,6 +11,10 @@
 # timestamp the enforcement phase will read rather than the relative
 # seconds the caller sent.
 #
+# agent/put's mode is here for the first of those reasons and one more:
+# the number the agent is sent is resolved by the handler now, so what
+# reached AgentOperation.new() is the whole question again.
+#
 # The dependency edge parameters are here for the same reasons, plus one
 # of their own: their refusal says the same thing however the edge is
 # wrong, so that a caller cannot learn from it that an operation they may
@@ -304,9 +308,9 @@ class AgentOperationParametersTestCase(base.ShakenFistTestCase):
     def _put(self, **extra):
         # Unlike execute and get, put reaches a blob lookup on its way
         # to AgentOperation.new(), so the success path needs one to
-        # exist. mode is numeric to skip the symbolic parse.
+        # exist. mode is octal digits to skip the symbolic parse.
         body = {'blob_uuid': str(uuid4()), 'path': '/tmp/README.md',
-                'mode': '33188'}
+                'mode': '644'}
         body.update(extra)
         with mock.patch('shakenfist.external_api.instance.Blob.from_db',
                         return_value=mock.MagicMock()):
@@ -323,7 +327,7 @@ class AgentOperationParametersTestCase(base.ShakenFistTestCase):
                         return_value=None):
             resp, new = self._post(
                 {'blob_uuid': str(uuid4()), 'path': '/tmp/README.md',
-                 'mode': '33188'},
+                 'mode': '644'},
                 path='agent/put')
         self.assertEqual(404, resp.status_code, resp.get_json())
         self.assertEqual(
@@ -686,7 +690,7 @@ class AgentOperationParametersTestCase(base.ShakenFistTestCase):
             'agent/execute': {'command_line': 'id'},
             'agent/get': {'path': '/etc/hostname'},
             'agent/put': {'blob_uuid': str(uuid4()),
-                          'path': '/tmp/README.md', 'mode': '33188'},
+                          'path': '/tmp/README.md', 'mode': '644'},
         }
         for (path, body) in bodies.items():
             for parameter in ('depends_on', 'runs_after'):
@@ -712,7 +716,7 @@ class AgentOperationParametersTestCase(base.ShakenFistTestCase):
             'agent/execute': {'command_line': 'id'},
             'agent/get': {'path': '/etc/hostname'},
             'agent/put': {'blob_uuid': str(uuid4()),
-                          'path': '/tmp/README.md', 'mode': '33188'},
+                          'path': '/tmp/README.md', 'mode': '644'},
         }
         for (path, body) in bodies.items():
             for parameter in ('depends_on', 'runs_after'):
@@ -729,3 +733,74 @@ class AgentOperationParametersTestCase(base.ShakenFistTestCase):
                          'status': 400},
                         resp.get_json())
                     new.assert_not_called()
+
+
+class AgentPutModeTestCase(AgentOperationParametersTestCase):
+    """What agent/put's mode parameter means, and what it stores.
+
+    The published description has always said symbolic or numeric, and a
+    numeric mode means octal wherever a person meets one. Two int() calls
+    read it base ten instead -- one here and one in the sidechannel
+    dispatcher -- so '644' asked the agent for 0o1204, the sticky bit and
+    permissions nobody named, and the only value which produced 0o644 was
+    the decimal spelling of it. These tests pin the octal reading, and
+    that the number the agent will be sent is resolved here rather than
+    being parsed a second time somewhere the caller cannot be told about
+    it.
+    """
+
+    def _mode(self, mode):
+        resp, new = self._put(mode=mode)
+        if resp.status_code != 200:
+            return resp, None
+        chmod = [c for c in new.call_args.args[3]
+                 if c['command'] == 'chmod']
+        self.assertEqual(1, len(chmod), new.call_args.args[3])
+        return resp, chmod[0]['mode']
+
+    def test_a_digit_mode_is_octal(self):
+        resp, mode = self._mode('644')
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(0o644, mode)
+
+    def test_an_octal_prefix_is_accepted(self):
+        resp, mode = self._mode('0o600')
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(0o600, mode)
+
+    def test_a_symbolic_mode_is_resolved_too(self):
+        # Stored as a number, not as the caller's spelling: the
+        # dispatcher reads what is stored, and a second parse of the
+        # string is a second chance for the two to disagree.
+        resp, mode = self._mode('ugo+r')
+        self.assertEqual(200, resp.status_code, resp.get_json())
+        self.assertEqual(0o444, mode)
+
+    def test_a_decimal_st_mode_is_refused(self):
+        # str(os.stat(path).st_mode), which worked only because a digit
+        # string meant base ten. Refused rather than reinterpreted: it
+        # is not an octal mode and guessing which number the caller
+        # meant is how this went wrong in the first place.
+        resp, new = self._put(mode='33188')
+        self.assertEqual(406, resp.status_code, resp.get_json())
+        self.assertIn('invalid mode', resp.get_json()['error'])
+        new.assert_not_called()
+
+    def test_nonsense_is_refused_before_anything_is_created(self):
+        resp, new = self._put(mode='nonsense')
+        self.assertEqual(406, resp.status_code, resp.get_json())
+        new.assert_not_called()
+
+    def test_a_null_mode_is_refused_rather_than_faulting(self):
+        # Issue 4195: int(None) raises TypeError, which nothing caught,
+        # so a null mode was a 500. Enforcement answers 400 for a null
+        # required parameter before the handler runs, so the handler's
+        # own guard is only reachable at the rollback modes -- and it is
+        # what answers there.
+        self.set_validation_mode('warn')
+        resp, new = self._put(mode=None)
+        self.assertEqual(406, resp.status_code, resp.get_json())
+        self.assertEqual(
+            {'error': 'invalid mode: a mode must be a string', 'status': 406},
+            resp.get_json())
+        new.assert_not_called()

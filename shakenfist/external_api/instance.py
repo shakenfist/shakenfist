@@ -14,7 +14,6 @@ from functools import partial
 
 import flask
 import marshmallow
-import symbolicmode
 import validators
 from flasgger import swag_from
 from shakenfist_utilities import api as sf_api  # noreorder
@@ -67,6 +66,7 @@ from shakenfist import namespace_claim
 from shakenfist.network.interface import NetworkInterface
 from shakenfist.node import Node
 from shakenfist.util.access_tokens import request_namespace
+from shakenfist.util import filemode as util_filemode
 from shakenfist.util import general as util_general
 from shakenfist.util import keymap as util_keymap
 from shakenfist.util import network as util_network
@@ -2920,7 +2920,9 @@ class InstanceAgentPutEndpoint(api_base.Resource):
             ('path', 'body', 'string',
              'The path to write the file at inside the instance.', True),
             ('mode', 'body', 'string',
-             'The mode of the file once written, in symbolic or numeric form.', True),
+             'The mode of the file once written, either as octal digits '
+             '("644") or in symbolic form ("ugo+r"). A digit string is '
+             'octal, the way chmod spells a mode.', True),
             ('deadline_seconds', 'body', 'number',
              DEADLINE_SECONDS_DESCRIPTION, False,
              {'minimum': 0, 'maximum': config.AGENT_OPERATION_MAX_DEADLINE}),
@@ -2965,25 +2967,21 @@ class InstanceAgentPutEndpoint(api_base.Resource):
             return error
         depends_on, runs_after = edges
 
-        # Refuse a mode which is not a string before either parse sees it.
-        # int() raises TypeError rather than ValueError for a non-number,
-        # and symbolic_to_numeric_permissions() calls .split() on its
-        # argument and so raises AttributeError; neither is caught below,
-        # so a null mode became a recorded 500 (issue 4195). Enforcement
-        # closes the omission, but warn and off are rollbacks and must not
-        # turn a caller mistake into a server fault. Numbers are let
-        # through because int() has always accepted them here.
-        if not isinstance(mode, (str, int, float)):
-            return sf_api.error(406, 'invalid mode: a mode must be a string')
-
+        # Resolve the mode here and queue the number, not the spelling.
+        # util_filemode.parse_mode() is also what the sidechannel
+        # dispatcher reads a mode with, so the two cannot disagree about
+        # one; resolving it now means the caller is told about a mode
+        # which cannot be applied, rather than the dispatcher dropping
+        # the chmod with nothing but an event to say so. A non-string is
+        # refused rather than faulted because warn and off are rollbacks
+        # and must not turn a caller mistake into a server fault (issue
+        # 4195); a number is accepted as the numeric mode it already is,
+        # as it always has been here.
         try:
-            int(mode)
-        except (TypeError, ValueError):
-            try:
-                symbolicmode.symbolic_to_numeric_permissions(mode)
-            except ValueError as e:
-                return sf_api.error(406, 'invalid mode: %s' % e,
-                                    suppress_traceback=True)
+            mode = util_filemode.parse_mode(mode)
+        except ValueError as e:
+            return sf_api.error(406, 'invalid mode: %s' % e,
+                                suppress_traceback=True)
 
         b = Blob.from_db(blob_uuid)
         if not b:

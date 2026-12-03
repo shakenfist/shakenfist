@@ -225,6 +225,26 @@ class TestAgentOperations(instance_hotplug.InstanceHotplugTestsMixin,
             f'Cluster hash {cluster_hash} does not match remote hash'
             f'{remote_hash}')
 
+        # A numeric mode is octal, as chmod and the API reference both
+        # say. This is asserted against a real agent because the whole
+        # defect was a disagreement between what the API published and
+        # what the guest ended up with: read base ten, 640 arrives as
+        # 0o1200, and a unit test of either parse on its own cannot see
+        # that. The put above used a symbolic mode, which never had the
+        # problem, so this needs its own path.
+        aop = self.test_client.instance_put_blob(
+            inst['uuid'], blob_uuid, '/tmp/octal-mode', '640')
+        aop = self._await_agentop_complete(
+            inst['uuid'], aop, 60, 'put /tmp/octal-mode')
+
+        aop = self.test_client.instance_execute(
+            inst['uuid'], 'stat -c %a /tmp/octal-mode')
+        aop = self._await_agentop_complete(
+            inst['uuid'], aop, 60, 'stat /tmp/octal-mode')
+        self.assertEqual(
+            '640', aop['results']['0']['stdout'].strip(),
+            f'A put with mode 640 did not produce 0o640 in the guest: {aop}')
+
         # Now fetch the data back. get-file is the heaviest operation (the
         # agent reads the file, hashes it and uploads it back as a new blob),
         # so it gets a more generous independent budget.

@@ -464,7 +464,13 @@ API_CAPABILITIES = {
         'cluster-capacity', 'cluster-resources-excluded', 'cluster-claims'],
     'agent-operations': [
         'agentoperations-crud', 'instance-agentoperations',
-        'instance-agentoperations-all', 'agentoperations-put-with-mode'],
+        'instance-agentoperations-all', 'agentoperations-put-with-mode',
+        # agentoperations-octal-mode says that a digit string in
+        # agent/put's mode is read as octal, the way chmod reads one.
+        # A server without this token read it as base ten, so '644'
+        # asked for 0o1204 there and a client which wants 0o644 has to
+        # send the decimal spelling of it instead.
+        'agentoperations-octal-mode'],
     'artifacts': [
         'artifact-metadata', 'artifact-upload-types',
         'artifact-clusteroperations'],

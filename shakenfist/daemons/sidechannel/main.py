@@ -15,7 +15,6 @@ from google.protobuf.message import DecodeError
 from google.protobuf.json_format import MessageToDict
 from shakenfist_utilities import random as sf_random        # noreorder
 from shakenfist_utilities import logs                       # noreorder
-import symbolicmode
 
 from shakenfist import blob
 from shakenfist.config import config
@@ -37,6 +36,7 @@ from shakenfist.protos import common_pb2
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import exceptions as util_exceptions
+from shakenfist.util import filemode as util_filemode
 from shakenfist.util import general as util_general
 from shakenfist.util import libvirt as util_libvirt
 
@@ -631,29 +631,23 @@ class ChmodCommand(AgentCommandHandler):
             'outstanding_messages': self.job.outstanding_message_count
         }).debug('...chmod request')
 
-        mode = None
+        # The API resolves a mode to its number before queueing the
+        # command, so this is normally the identity. It still parses,
+        # because an operation queued before that change -- or by an
+        # older API server during an upgrade -- carries the caller's
+        # string, and the one function is what stops the two readings of
+        # it from drifting apart again: a digit string is octal.
         try:
-            mode = int(cmd['mode'])
-        except ValueError:
-            ...
-
-        if not mode:
-            try:
-                mode = symbolicmode.symbolic_to_numeric_permissions(
-                    cmd['mode'])
-            except Exception as e:
-                self.job.log.with_fields({
-                    'outstanding_messages': self.job.outstanding_message_count
-                }).debug(f'symbolic mode conversion failed: {e}')
-
-        if not mode:
+            mode = util_filemode.parse_mode(cmd['mode'])
+        except (KeyError, ValueError) as e:
             add_event_multi(
                 EVENT_TYPE_AUDIT, self.job.affected_objects,
                 'failed to decode chmod mode argument',
                 extra=cmd)
             self.job.log.with_fields({
                 'outstanding_messages': self.job.outstanding_message_count,
-                'command': cmd
+                'command': cmd,
+                'error': str(e)
             }).error('Ignoring chmod command with undecoded mode argument')
             return
 
