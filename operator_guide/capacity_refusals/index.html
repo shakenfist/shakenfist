@@ -14208,6 +14208,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#refusals-of-a-claim-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals of a claim request
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Refusals of a claim request">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-create-which-names-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A create which names a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-retained-hold-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The retained hold fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-refusal-on-the-instance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14870,6 +14909,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#refusals-of-a-claim-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals of a claim request
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Refusals of a claim request">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-create-which-names-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A create which names a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-retained-hold-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The retained hold fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-refusal-on-the-instance" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14987,7 +15065,9 @@ A namespace which has used all of the capacity its own
 HTTP <code>403</code> instead, described
 <a href="#the-403-for-a-namespace-over-its-claim">below</a>. A <code>507</code> whose cause is
 room that a claim has booked, rather than room which is in use, is described
-<a href="#the-507-for-booked-room">below</a>. This document describes these responses and
+<a href="#the-507-for-booked-room">below</a>. The requests which make claims and book
+holds are refused with the same contract, described
+<a href="#refusals-of-a-claim-request">below</a>. This document describes these responses and
 what they mean.</p>
 <h2 id="which-refusals-are-transient">Which refusals are transient<a class="headerlink" href="#which-refusals-are-transient" title="Permanent link">&para;</a></h2>
 <p>Not every <code>507</code> is worth retrying, and not even every <em>scheduling</em> <code>507</code> is.
@@ -15128,8 +15208,10 @@ namespace over its claim carries two more, described
 <li>
 <p><strong><code>capacity_claim</code></strong> -- the namespace has used the capacity its own claim
   declared, and every candidate in the scheduler's walk was refused for that
-  reason. This is the one stage published with a <code>403</code> rather than a <code>507</code>; see
-  <a href="#the-403-for-a-namespace-over-its-claim">below</a>.</p>
+  reason. On a create this is the one stage published with a <code>403</code> rather than
+  a <code>507</code>; see <a href="#the-403-for-a-namespace-over-its-claim">below</a>. A shape hold
+  booking refused by the claim's own limits publishes it as a <code>507</code>; see
+  <a href="#refusals-of-a-claim-request">claim refusals</a>.</p>
 </li>
 <li>
 <p><strong><code>capacity_held</code></strong> -- every candidate in the scheduler's walk was refused
@@ -15168,9 +15250,10 @@ wait for capacity that is already free.</p>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nt">"transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="nt">"claim"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uuid of the claim which refused"</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="p">{</span><span class="nt">"dimension"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpus"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mf">16.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"used"</span><span class="p">:</span><span class="w"> </span><span class="mf">14.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"shortfall"</span><span class="p">:</span><span class="w"> </span><span class="mf">4.0</span><span class="p">}</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="p">]</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="p">{</span><span class="nt">"dimension"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpus"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mf">16.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"used"</span><span class="p">:</span><span class="w"> </span><span class="mf">14.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"requested"</span><span class="p">:</span><span class="w"> </span><span class="mf">6.0</span><span class="p">,</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">     </span><span class="nt">"shortfall"</span><span class="p">:</span><span class="w"> </span><span class="mf">4.0</span><span class="p">}</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>error</code>, <code>status</code>, <code>stage</code> and <code>transient</code> mean what they mean in a <code>507</code>.
 <code>stage</code> is always <code>capacity_claim</code> and <code>transient</code> is always <code>false</code>. The
@@ -15179,9 +15262,12 @@ recommend: the capacity is not scarce on the cluster, it is held by the
 namespace's own instances.</p>
 <ul>
 <li><strong><code>claim</code></strong> is the uuid of the claim which refused.</li>
-<li><strong><code>dimensions</code></strong> lists <em>only</em> the dimensions which are actually over, each as
-  <code>dimension</code> plus, where the refusal could report them, <code>limit</code>, <code>used</code> and
-  <code>shortfall</code>. <code>shortfall</code> is defined in
+<li><strong><code>dimensions</code></strong> carries the entries every capacity refusal in this API
+  carries, built in one place and described once under
+  <a href="#refusals-of-a-claim-request">refusals of a claim request</a>: the
+  dimensions which actually failed where the refusal says which, the whole set
+  otherwise, each as <code>dimension</code> plus, where the refusal could report them,
+  <code>limit</code>, <code>used</code>, <code>requested</code> and <code>shortfall</code>. <code>shortfall</code> is defined in
   <a href="../../developer_guide/subsystem_internals/#scheduler-and-node-capacity-metrics">the subsystem internals</a>.</li>
 </ul>
 <p><strong><code>dimensions</code> can be empty, and that is meaningful.</strong> The claim's
@@ -15190,7 +15276,11 @@ read after that transaction rolled back. If the claim was deleted or replaced in
 between, the response still says which claim refused but has no figures, and its
 message deliberately recommends nothing: telling an operator to grow a claim by
 four vCPUs is worse than saying nothing when the claim is already gone. Read
-<code>dimensions</code> as detail if there is any, never as a required field.</p>
+<code>dimensions</code> as detail if there is any, never as a required field. A read-back
+which did return figures but shows nothing over its limit -- a sibling delete
+between the refusal and the read is enough -- is that situation one step along:
+the dimensions are named, because the figures are worth having, and no
+<code>shortfall</code> is quoted for them.</p>
 <p>The same claim, and the same figures, are on the refused instance's own
 events as <code>claim</code> and <code>claim_dimensions</code>, so a client which did not keep the
 response body can read back what refused it. That is deliberate and is the one
@@ -15268,18 +15358,210 @@ which was refused after it was accepted.</p>
 <p>A create which names a hold with the <code>hold</code> parameter and cannot use it is not
 this refusal. It is a <code>404</code> or a <code>409</code> with a <code>reason</code> key, described with the
 <a href="../scheduler/#how-a-create-uses-a-hold">hold parameter</a>.</p>
+<h2 id="refusals-of-a-claim-request">Refusals of a claim request<a class="headerlink" href="#refusals-of-a-claim-request" title="Permanent link">&para;</a></h2>
+<p>Everything above is about a create. The requests which make and change a
+<a href="../scheduler/#namespace-capacity-claims">claim</a> and its
+<a href="../scheduler/#shape-holds">shape holds</a> are refused with the same contract
+where the refusal is a capacity refusal. A capacity refusal of a
+claim request carries <code>error</code>, <code>status</code>, <code>stage</code>, <code>transient</code> and a
+<code>dimensions</code> array, and a transient one carries a <code>Retry-After</code> header:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the cluster does not have the capacity to promise this claim: cpus (limit 4096, used 4090, requested 16)"</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">507</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">"stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_guard"</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">"transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="p">{</span><span class="nt">"dimension"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpus"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mf">4096.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"used"</span><span class="p">:</span><span class="w"> </span><span class="mf">4090.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"requested"</span><span class="p">:</span><span class="w"> </span><span class="mf">16.0</span><span class="p">}</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Refusal</th>
+<th>Status</th>
+<th><code>stage</code></th>
+<th><code>transient</code></th>
+<th><code>Retry-After</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The cluster cannot promise a claim being created or grown</td>
+<td><code>507</code></td>
+<td><code>capacity_guard</code></td>
+<td><code>true</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The claim's own limits are too small to book a shape</td>
+<td><code>507</code></td>
+<td><code>capacity_claim</code></td>
+<td><code>false</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>No node has the room left to book a shape, and booked room alone refused the node</td>
+<td><code>507</code></td>
+<td><code>capacity_held</code></td>
+<td><code>false</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>No node has the room left to book a shape, otherwise</td>
+<td><code>507</code></td>
+<td><code>capacity_guard</code></td>
+<td><code>true</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The cluster capacity accounting is not available yet</td>
+<td><code>503</code></td>
+<td>none</td>
+<td>not published</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The claim was changed concurrently and the update gave up</td>
+<td><code>503</code></td>
+<td>none</td>
+<td>not published</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>The namespace already holds an active claim</td>
+<td><code>409</code></td>
+<td>none</td>
+<td>not published</td>
+<td>no</td>
+</tr>
+<tr>
+<td>The claim cannot shrink below what it is using</td>
+<td><code>409</code></td>
+<td>none</td>
+<td>not published</td>
+<td>no</td>
+</tr>
+<tr>
+<td>The claim is no longer active</td>
+<td><code>409</code></td>
+<td>none</td>
+<td>not published</td>
+<td>no</td>
+</tr>
+<tr>
+<td>The claim was deleted before the request reached it</td>
+<td><code>404</code></td>
+<td>none</td>
+<td>not published</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>A refusal with no <code>stage</code> is not a capacity refusal, and its body is the
+ordinary <code>error</code> and <code>status</code> and nothing else. The two <code>503</code>s say "please
+retry" in their message and carry a <code>Retry-After</code> for the same reason, without
+a stage: the first means the accounting is not built yet, which is normal for a
+cluster's first few minutes, and the second means a concurrent update beat the
+request, and neither refused anywhere in a capacity walk. Both belong to
+creating and growing a claim: <strong>booking shape holds cannot be refused for
+either</strong>, so a <code>503</code> from that request is the generic one every endpoint in
+this API can answer -- the database tier or the lock service out of reach --
+and it carries the same <code>Retry-After</code>. As everywhere in this
+API, read <code>transient</code> rather than the status code or the stage name.</p>
+<p><strong>Why the claim's own ceiling is a <code>507</code> here and a <code>403</code> for a create.</strong> A
+create refused by the namespace's own ceiling is a
+<a href="#the-403-for-a-namespace-over-its-claim"><code>403</code></a>, and the reasoning for that
+status applies to a booking too: the cluster could have served the request, and
+the ceiling the namespace set for itself is what said no. A booking which hits
+the claim's ceiling is nevertheless still a <code>507</code>. That is deliberate and is
+not an oversight. The status is the one part of this response which existing
+callers already switch on, and the field which tells a caller what to do is
+<code>transient</code>, which is now published and is <code>false</code> here, so a caller does not
+wait for room that is not coming. A non-transient <code>507</code> is also not a novelty:
+<code>capacity_held</code> is exactly that. If you are writing a client, do not infer
+anything from the status beyond the class of the failure; read <code>stage</code> and
+<code>transient</code>.</p>
+<p><strong><code>dimensions</code> and the sentence agree by construction.</strong> Each entry in
+<code>dimensions</code> carries <code>dimension</code> and, where the refusal could report them,
+<code>limit</code>, <code>used</code>, <code>requested</code> and <code>shortfall</code>. Which dimensions are listed is
+decided in one place for every capacity refusal in the API: only the
+dimensions which actually failed, when the refusal says which, and all of them
+otherwise. The sentence in <code>error</code> is rendered from that array, so it names
+exactly the dimensions the array lists and no others. An empty array means no
+detail was reported, never that nothing was over.</p>
+<h3 id="a-create-which-names-a-hold">A create which names a hold<a class="headerlink" href="#a-create-which-names-a-hold" title="Permanent link">&para;</a></h3>
+<p>A create which names a hold with the <code>hold</code> parameter is placed on the node
+that hold is booked on, or not at all. If the placement walk dropped that node
+before the create could use it, the answer depends on why, and it is one of two
+responses:</p>
+<ul>
+<li><strong>A <code>507</code> naming the filter stage which dropped the node</strong>, with
+  <code>transient: true</code> and a <code>Retry-After</code>, when a wait would clear it: the
+  stages <code>sufficient_idle_cpu</code>, <code>sufficient_idle_memory</code>,
+  <code>sufficient_free_disk</code>, <code>sufficient_idle_disk</code> and <code>queue_state</code>. This is
+  the same momentary shortage any other create would be refused with on that
+  node, and it is classified by the same function, so a client which retries
+  transient refusals retries this one without knowing a hold was involved.</li>
+<li><strong>A <code>409</code> with <code>reason: node_not_a_candidate</code></strong>, not transient and with no
+  <code>Retry-After</code>, when no wait would clear it, because the node was dropped at
+  <code>is_hypervisor</code>, <code>cpu_max_per_instance</code> or <code>affinity_constraints</code>; or when
+  the walk recorded no stage against that node at all.</li>
+</ul>
+<p>The second condition needs explaining, because absence is an answer here and
+not a gap. Only the scheduler's filter stages record a node they drop. The
+narrowing which keeps only the highest-scoring affinity group is not a filter
+stage: it sets nodes aside because of the company they would keep, and records
+nothing against them. So for a node set aside that way there is no stage which
+could honestly be named, and publishing one would be a guess presented as a
+fact. The <code>409</code> is the truthful answer, and it is why <code>node_not_a_candidate</code>
+is wider than any one cause. Waiting does not help there either, because the
+instance's own affinity is what excluded the node.</p>
+<p>The hard constraint stage is the recorded half of that same story:
+<code>affinity_constraints</code> drops the nodes a <code>require_with_tag</code> or
+<code>require_without_tag</code> excludes, so a booked node excluded that way <em>is</em> named
+in the map and still gets the <code>409</code>, because the exclusion is the instance's
+own and no wait changes it. The two affinity tiers therefore reach the same
+answer by different routes, one with a stage and one without.</p>
+<p><code>pre_schedule</code> is not in that list, and cannot be: it publishes the candidate
+set before any node has been dropped, so it never records a node. A walk which
+had nothing to start with raises there and is answered by the <code>507</code> for an
+empty walk, not by this refusal.</p>
+<h3 id="the-retained-hold-fields">The retained hold fields<a class="headerlink" href="#the-retained-hold-fields" title="Permanent link">&para;</a></h3>
+<p>A refused create which named a hold also carries <code>hold</code>, the uuid it named, and
+<code>hold_retained: true</code>, saying the room is still booked. It always is: nothing on
+a refusal path releases or consumes a hold, so a caller which was refused does
+not need a second request to find out whether it still has its room.</p>
+<p>This applies to every refusal answered once the instance exists: the <code>507</code>s
+above, a <code>507</code> from the walk emptying, the <code>409</code> with
+<code>reason: node_not_a_candidate</code>, and the <code>409</code> for an unsatisfiable hard
+affinity, which carries no <code>reason</code> key because the constraint is in its
+sentence. That last one is not about the booked node at all -- the instance's
+own affinity emptied the walk -- but the room is booked after it exactly as it
+is after the others, and a client is not asked to know which refusals are the
+exceptions.</p>
+<p>It does not apply to the other <code>409</code> reasons, which are answered before the
+instance exists: <code>consumed</code> is precisely a hold which did not survive for this
+caller, and reporting it as retained would be untrue.</p>
+<p><strong>The fields appear only where the caller named a hold.</strong> A create which
+named nothing can still consume a hold: the placement walk resolves whichever
+of the namespace's holds fits best, and the request handler is never told that
+one was involved. So a refusal of such a create carries no <code>hold</code> field even
+when a hold was in play. What a caller needs in order to decide whether to
+come back is the <code>stage</code> and <code>transient</code>, and both paths publish those. Do not
+read the absence of <code>hold</code> as meaning no hold was booked.</p>
 <h2 id="the-refusal-on-the-instance">The refusal on the instance<a class="headerlink" href="#the-refusal-on-the-instance" title="Permanent link">&para;</a></h2>
 <p>Not every refusal is a <code>507</code>. A create which the scheduler accepted can still
 be refused later, when the chosen node runs preflight and finds it no longer
 has room: there is no request left to answer by then, so the server errors the
 instance and queues its delete instead. The instance carries the same two
 fields in that case, beside the message:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">"error_message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Unable to find suitable node"</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">"error_stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_guard"</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">"error_transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"error"</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"error_message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Unable to find suitable node"</span><span class="p">,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nt">"error_stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"capacity_guard"</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nt">"error_transient"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>error_stage</code> and <code>error_transient</code> mean exactly what <code>stage</code> and <code>transient</code>
 mean in a <code>507</code> body, and are computed by the same helper, so the two cannot
@@ -15296,14 +15578,15 @@ falls back to matching the two historical abort messages only against a server
 which does not publish the field.</p>
 <h2 id="retry-after-header">Retry-After header<a class="headerlink" href="#retry-after-header" title="Permanent link">&para;</a></h2>
 <p>A transient <code>507</code> includes an HTTP <code>Retry-After</code> header:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Retry-After: 15
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Retry-After: 15
 </code></pre></div>
 <p>The value is <strong>always 15 seconds</strong> for all transient capacity refusals. It is not
 computed per-refusal.</p>
 <p>The same header, with the same figure, is also sent on the <code>503</code> the API
 answers when the database tier or a node's lock service cannot be reached, so
 a <code>Retry-After</code> in a client's log is not by itself evidence of a capacity
-refusal -- read the status code with it. Those two conditions are retryable for
+refusal -- read the status code with it. The two <code>503</code>s a claim request can be
+answered with carry it too, for the same reason. Those two conditions are retryable for
 their own reasons, and share the figure rather than inventing a second one; see
 <a href="../../developer_guide/writing_an_endpoint/">writing an endpoint</a>.</p>
 <h3 id="why-15-seconds">Why 15 seconds<a class="headerlink" href="#why-15-seconds" title="Permanent link">&para;</a></h3>
@@ -15341,9 +15624,9 @@ transient refusals. It is <strong>off by default</strong>.</p>
 <h3 id="enabling-the-retry">Enabling the retry<a class="headerlink" href="#enabling-the-retry" title="Permanent link">&para;</a></h3>
 <p>To enable automatic retry on transient refusals, pass the <code>retry_transient_capacity=True</code>
 flag when constructing a <code>Client</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">retry_transient_capacity</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">retry_transient_capacity</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="retry-behavior">Retry behavior<a class="headerlink" href="#retry-behavior" title="Permanent link">&para;</a></h3>
 <p>When enabled, the client will:</p>

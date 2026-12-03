@@ -15303,7 +15303,9 @@ refusals (<code>consumed</code>, <code>displaced</code>, <code>too_small</code>,
 hold row and the requested shape and are answered before <code>Instance.new()</code>.
 <code>node_not_a_candidate</code> needs the candidate list, which is computed from the
 instance's own placement and affinity attributes, so it is answered after the
-instance exists and tears it down. The shape is <code>Instance._capacity_claim</code>,
+instance exists and tears it down. It is a <code>409</code> only where no wait would
+clear the node's absence; a node the walk dropped at a stage a wait clears is
+answered with that stage as a transient <code>507</code>. The shape is <code>Instance._capacity_claim</code>,
 built by <code>requested_capacity()</code>, so a hold is matched against exactly the size
 the admission will charge.</p>
 <p><strong>Delete and move.</strong> <code>_direct_release_instance_placement()</code> returns a consumed
@@ -15470,7 +15472,8 @@ and booked room alone caused each one, the create's <code>507</code> carries
 <code>CAPACITY_HELD_STAGE</code>, classified in neither <code>TRANSIENT_CAPACITY_STAGES</code> nor
 <code>PERMANENT_CAPACITY_STAGES</code>, so <code>capacity_refusal_is_transient()</code> answers
 <code>False</code> by the absence of an entry, as it does for <code>capacity_claim</code>. The test
-is made on the denial's numbers by <code>_held_only_dimensions()</code>: on every
+is made on the denial's numbers by <code>held_only_walk()</code> in <code>external_api/base.py</code>, which both the create path and the
+booking refusal call: on every
 dimension carrying a booked figure, <code>used - held + requested &lt;= limit</code>, and on
 at least one, <code>limit &lt; used + requested</code>. A dimension with no <code>held</code> figure
 that is exceeded (the <code>demand</code> clause, or a reply from an sf-database that

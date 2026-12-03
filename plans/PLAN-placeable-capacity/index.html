@@ -15456,13 +15456,13 @@ landed reads <code>—</code>. Phases that land in client-python record
 <tr>
 <td>4. Shape holds: consumption, release and displacement</td>
 <td><a href="../PLAN-placeable-capacity-phase-04-holds-lifecycle/">PLAN-placeable-capacity-phase-04-holds-lifecycle.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td><code>c9615ab0ad</code> (#5154)</td>
 </tr>
 <tr>
 <td>5. The refusal contract</td>
-<td>PLAN-placeable-capacity-phase-05-refusal-contract.md (to be written)</td>
-<td>Not started</td>
+<td><a href="../PLAN-placeable-capacity-phase-05-refusal-contract/">PLAN-placeable-capacity-phase-05-refusal-contract.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 <tr>
@@ -15859,6 +15859,11 @@ stale (see the Prompt).</p>
 </ul>
 <h3 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong><code>book_claim_holds</code> gives up after four InnoDB deadlocks on
+  <code>scheduler_node_capacity</code></strong> (<a href="https://github.com/shakenfist/shakenfist/issues/5139">#5139</a>),
+  which the concurrent-bookings test found while phase 4 was in
+  flight. The booking transaction's retry budget is the question,
+  not the refusal contract, so it is not phase 5's.</li>
 <li><strong>The preflight redirect publishes the guard stage for every
   refusal.</strong> <code>operations/node_inst_netdesc_op.py</code>'s re-placement
   walk builds the same denials the create path does, so it could
