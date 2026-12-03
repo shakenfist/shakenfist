@@ -1273,6 +1273,21 @@ anchoring on the traceback alone is what stops a test that merely
 prints the phrase from making a complete run unreportable, and the
 copy this replaced matched the phrase anywhere.
 
+It reports a test stestr never resolved -- printed with an empty
+elapsed time and left at `inprogress` -- as a failure, naming the test.
+This matters because of how a failing `subTest` is reported: testtools
+records the failure against the parent test's id, as a detail named
+`traceback (params)`, and stestr's reporter leaves it out of the parent's
+outcome. The subunit stream carries the failure, the totals block counts
+it nowhere, and the worker loses its elapsed time, so a real assertion
+failure arrives looking like a crashed worker with the rest of that
+worker's tests silently dropped. `self.subTest` is this suite's dominant
+per-fixture idiom, at 141 call sites across 18 modules, and testtools,
+python-subunit and stestr are each already at their newest release, so
+there is no version that reports it properly. Writing a per-fixture loop
+with `subTest` is still fine; what it costs is that the failure is named
+by the guard rather than by stestr's own totals.
+
 The **`ci-tooling` CI job** guards against both. It runs
 `tools/ci/check-test-partition.sh`, which enumerates the suite with
 `stestr list`, reads the *actual* job selectors from the Makefile and
@@ -1685,7 +1700,19 @@ vary between runs rather than between qemu versions:
 - **Disk size / actual-size** is substituted from the live filesystem
   (`st_blocks * 512`, `helpers/comparators.get_disk_size`), because it
   reflects the current file's allocation, not a format decision. instar
-  computes it the same way, so it always matches.
+  computes it the same way, so it always matches. An image that is more
+  than one file -- a VMDK descriptor with separate extents -- is the sum
+  over the descriptor and every extent, which is what qemu-img reports,
+  and that sum is all or nothing: if the output names several files and
+  only some of them resolve, the comparison is refused naming the
+  unresolved paths rather than summing the subset that happened to stat.
+  A short sum reads exactly like a correct one, and the test then fails
+  on a size difference pointing at the allocation logic instead of at
+  the missing path -- usually a relative filename, an un-substituted
+  `$TESTDATA_ROOT`, or an LFS pointer that was never fetched. The
+  concatenated human output of `info --chain` is split per image first,
+  so one image's total is never summed over the chain and no image
+  inherits its neighbour's child-node path.
 - **vmdk `cid`/`parent-cid`, the dirty flag, and vhdx log-size** are
   stripped by `assert_info_equivalent` — a vmdk content-ID is a random
   nonce written at creation, not a stable output.
@@ -2176,6 +2203,25 @@ records them as `libyal_tools` in `summary-<seed>.json`, so a degraded
 run is distinguishable from a clean one after the fact.
 `tools/ci/test_differential_fuzz_oracles.py` holds this, in
 `ci-tooling`.
+
+The VHDX structural comparison has the same bargain, for the same
+reason. It can referee an iteration only when the pin set holds the
+geometry that iteration produced; when it does not, the comparison
+returns no divergence, which is indistinguishable from a clean one. The
+outcomes are counted per operation -- `compared`, `no_pin_for_geometry`,
+`no_virtual_size`, `parse_failure`, `truncated_inside_region` -- and a
+run in which an operation reached the comparison and compared *none* of
+it has a degraded oracle. `INSTAR_REQUIRE_STRUCTURAL`, which the
+nightly workflow sets, makes that a failure naming the operation and
+its outcomes; without it the run logs the problem and carries on, since
+a short local run legitimately lands on no pinned geometry. The verdict
+is recorded as `structural_problems` in `summary-<seed>.json` beside the
+raw `structural_outcomes`, so a reader of the summary need not
+re-derive it. The rule is "compared nothing" rather than a minimum
+ratio because there is no legitimate ratio to compare against: how many
+iterations land on a pinned geometry depends on the seed and the
+generator, so any fraction would need tuning and would eventually be
+tuned down.
 
 ### Reproducing a divergence
 

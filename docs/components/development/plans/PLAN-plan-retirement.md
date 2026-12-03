@@ -40,24 +40,45 @@ written from this template:
   on the next run, so a plan should say how many repositories --
   including this one -- it newly fails.
 
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-file-conventions.md`):
 
 - All planning documents live in `docs/plans/`.
-- Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append `-phase-NN-descriptive` before the `.md` extension.
-- The master plan tracks its phases in a table under its Execution
-  section. `Merged` is last, and the push audit is the last row,
-  for the reasons given in `plan-push-audit-phase`:
+- A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in `docs/plans/index.md`, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends `-phase-NN-descriptive` before the
+  `.md` extension.
+- Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. `Merged` is last, and the push
+  audit is the last row, for the reasons given in
+  `plan-push-audit-phase`. The `Plan` column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:
 
   | Phase | Plan | Status | Merged |
   |-------|------|--------|--------|
   | 1. Schema migration | PLAN-thing-phase-01-schema.md | Not started | |
   | 2. Public API | PLAN-thing-phase-02-api.md | Not started | |
   | 3. Push audit | - | Not started | |
+
+  Or, where the phases are sections and there is no file to name:
+
+  | Phase | Status | Merged |
+  |-------|--------|--------|
+  | 1. Schema migration | Not started | |
+  | 2. Public API | Not started | |
+  | 3. Push audit | Not started | |
+
+  A plan that tracks its phases in prose alone, with no table,
+  records each landing as the `Merged:` line in that phase's own
+  section, which is the form `plan-push-audit-phase` describes.
+  Where `plan-phase-landing` says `Merged` cell, that line is the
+  cell.
 
 - One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.
@@ -276,7 +297,7 @@ reads that table, and this repository is inside its own audit
 matrix, so a status that drifts out of the vocabulary fails our
 own tooling before it fails anybody else's.
 
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -305,7 +326,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its `first..last`
   range. A single commit is only ever enough when it is a merge
-  commit.
+  commit. `first..last` is the label, not the range to diff: `A..B`
+  excludes `A`, so a direct landing is read as `<first>^..<last>`.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.
 - Where the Execution phases are a table, that record is a `Merged`
   column, added last so that a row which omits it still reaches
   `Status`; where they are prose sections it is a `Merged:` line in
@@ -351,9 +376,9 @@ copy lives in shakenfist/development at
   1. Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its `first..last`
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.
+     range read as `<first>^..<last>`; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.
   2. Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.
@@ -371,12 +396,17 @@ copy lives in shakenfist/development at
 
 **In this repository.** `PUSH-AUDIT.md` exists at the repository
 root and is referenced from `AGENTS.md`, so the final phase runs
-it rather than explaining its absence. Note that every diff
-command in it is written against `main...HEAD`: a stale local
-`main` silently widens the audit to unrelated history, so fetch
-before starting, or read it as `origin/main...HEAD`.
+it rather than explaining its absence. Every diff command in it
+takes its range from `AUDIT_RANGE`, written
+`"${AUDIT_RANGE:-origin/main...HEAD}"` so that an unset variable
+diffs `origin/main...HEAD` rather than the working tree, which on
+a clean checkout is empty and passes every check over nothing.
+Work that has already landed sets `AUDIT_RANGE` explicitly; the
+runbook says what to set it to for each shape of landing, and
+requires a `git fetch origin` first, because `origin/main` is
+itself a cached ref.
 
-<!-- shared-block: plan-phase-landing v1 -->
+<!-- shared-block: plan-phase-landing v2 -->
 Phase landing (shared block; do not edit -- the canonical copy
 lives in shakenfist/development at
 `templates/shared-blocks/plan-phase-landing.md`):
@@ -403,15 +433,25 @@ Three rules keep them out of the way.
 - **The last phase closes itself out.** The push-audit phase is
   the last row of every plan, so no next phase will carry its
   close-out. Where the audit raises findings, the plan is not
-  complete until they are resolved or declined, and those land as
-  their own pull request after the audit phase has merged -- so
-  that pull request is the carrier, and it can record the audit
-  phase's merge commit, which by then is known. Where the audit
-  finds nothing there is no carrier, and no follow-up pull
-  request is opened for the sake of one cell: the phase sets its
-  own `Status`, and the plan's index row, to `Complete` in its
-  own pull request, and records no `Merged` cell. It is the only
-  row permitted to omit one. The column exists so that the
+  complete until they are resolved or declined. The test for who
+  carries the cell is whether a pull request lands *after* the
+  audit phase's own: that one is the carrier, and it can record
+  the audit phase's merge commit, which by then is known.
+
+  Two orderings leave no carrier, and neither is worth a
+  follow-up pull request opened for the sake of one cell. Where
+  the audit finds nothing, nothing follows the audit phase. Where
+  the audit raised findings but their pull requests landed while
+  the audit phase was still in review, nothing follows it either
+  -- and that is the common ordering rather than the exception,
+  because an audit phase that runs more than one review round is
+  most of them, and a finding is usually fixed as soon as it is
+  found. In both the phase sets its own `Status`, and the plan's
+  index row, to `Complete` in its own pull request and records no
+  `Merged` cell; where the findings landed first it names their
+  pull requests in the row instead, so what the audit produced is
+  still reachable from the table. The push-audit row is the only
+  row permitted to omit the cell. The column exists so that the
   push-audit phase can reconstruct what to audit; the audit phase
   is last, so nothing ever reads its own row.
 

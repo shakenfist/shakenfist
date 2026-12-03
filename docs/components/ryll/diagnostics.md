@@ -672,17 +672,23 @@ Pressing **F11** or using **Menu → Traffic** toggles a
 right-side panel showing a live feed of recent SPICE
 protocol messages from the ring buffer.
 
-The viewer collects entries from all four channels via
-`TrafficBuffers::recent_view_entries()`, which returns lightweight
+The viewer collects entries from every channel that has a ring buffer
+via `TrafficBuffers::recent_view_entries()`, which returns lightweight
 `TrafficViewEntry` structs (no pcap frame data).  Entries are cached
 in `RyllApp` and refreshed every 250ms to minimise mutex contention.
 
 Features:
-- **Channel filters**: checkboxes to hide/show individual channels
+- **Channel filters**: one checkbox per channel, built from
+  `TrafficBuffers`' own `CHANNELS` list rather than written out again,
+  so a channel that records nothing cannot be offered a filter and a
+  channel that starts recording gets one without a second edit. The
+  webdav channel has no ring buffer, so it has no checkbox; it used to
+  have one that could not affect any row
+  ([#838](https://github.com/shakenfist/ryll/issues/838)).
 - **Pause/Resume**: freezes the display for inspection
 - **Auto-scroll**: sticks to the bottom when not paused
 - **Colour-coded channels**: main=blue, display=green, inputs=orange,
-  cursor=purple
+  cursor=purple, usbredir=red, playback=teal
 
 Each row shows: relative timestamp, channel name, direction arrow
 (sent/received), message name, and wire size.

@@ -173,6 +173,7 @@ nav:
                 - "Audit: Workflow standards": components/development/audits/workflow-standards.md
                 - "Consistency audit compliance": components/development/audits/compliance.md
                 - "Consistency Audit Specifications": components/development/audits/README.md
+                - "Shared blocks in plan files": components/development/audits/plan-shared-blocks.md
             - Plans:
                 - "Plans index": components/development/plans/index.md
                 - "Advisory ignore review": components/development/plans/PLAN-advisory-ignore-review.md
@@ -406,6 +407,7 @@ nav:
                 - "Occystrap Compatibility Enhancement Plan": components/occystrap/plans/PLAN-compatibility.md
                 - "Phase 1: Quay.io API client": components/occystrap/plans/PLAN-quay-label-search-phase-01-api-client.md
                 - "Phase 1: Replace requests with httpx": components/occystrap/plans/PLAN-make-the-speed-phase-01-httpx.md
+                - "Phase 1: Upstream freshness checking and layer cache proxy tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness.md
                 - "Phase 1: Verification framework and DirWriter verifier": components/occystrap/plans/PLAN-post-write-verification-phase-01-framework.md
                 - "Phase 2: Parallel Quay API resolution": components/occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution.md
                 - "Phase 2: quay:// URI parsing and multi-image resolution": components/occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input.md
@@ -431,10 +433,11 @@ nav:
             - "Channel diagnostics audit": components/ryll/channel-diagnostics-audit.md
             - "Configuration": components/ryll/configuration.md
             - "Continuous integration": components/ryll/ci.md
-            - "Control Socket Protocol — Version 1.7": components/ryll/control-socket-protocol.md
+            - "Control Socket Protocol — Version 1.8": components/ryll/control-socket-protocol.md
             - "Development": components/ryll/development.md
             - "Device redirection": components/ryll/device-redirection.md
             - "Diagnostics and instrumentation": components/ryll/diagnostics.md
+            - "Extending ryll": components/ryll/extending.md
             - "Features": components/ryll/features.md
             - "Installation": components/ryll/installation.md
             - "Key design decisions": components/ryll/design-decisions.md

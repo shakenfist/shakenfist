@@ -1,4 +1,4 @@
-# Control Socket Protocol — Version 1.7
+# Control Socket Protocol — Version 1.8
 
 This document specifies the wire protocol spoken between a Ryll session
 with no host window — `--headless` or `--web` — and any external driver
@@ -8,7 +8,7 @@ such as latency loadtests and Sextant scenario tests implement against
 this document. Read the whole document before writing a client or
 implementing a verb.
 
-Protocol version: **1.7**
+Protocol version: **1.8**
 
 Version history:
 
@@ -64,6 +64,15 @@ Version history:
   change: in such a session v1.6 answered `ok` and then typed nothing
   and sent no event, so a client that took that `ok` as success was
   already wrong, and now hears so.
+- **1.8** — added `channel_id` to [`screenshot`](#screenshot)'s
+  params.  A multi-monitor SPICE session gives each monitor its own
+  display channel, each with its own surface 0, so before this only
+  the primary channel's surfaces could be captured: `status` listed a
+  second monitor as `{"channel_id": 1, "surface_id": 0}` and no
+  `screenshot` request could name it.  Additive, and omitting the
+  field keeps v1.7's behaviour exactly.  The `no_such_surface` message
+  also now names the pair that was asked for rather than the one the
+  server resolved.
 
 ---
 
@@ -314,7 +323,7 @@ Parameters:
 ### Hello response — success
 
 ```json
-{"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.7", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+{"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 ```
 
 Result fields:
@@ -322,7 +331,7 @@ Result fields:
 | Field | Type | Description |
 |-------|------|-------------|
 | `server_name` | string | Always `"ryll"` in this implementation. |
-| `protocol_version` | string | The version the server will speak. In v1.x this is `"1.7"`; older servers reported `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"` or `"1.6"`. Clients should not compare for exact equality — see the compat note below. |
+| `protocol_version` | string | The version the server will speak. In v1.x this is `"1.8"`; older servers reported `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"`, `"1.6"` or `"1.7"`. Clients should not compare for exact equality — see the compat note below. |
 | `supported_methods` | array of string | The complete set of verb names the server recognises. Clients should use this list rather than hard-coding expectations, especially when connecting to a newer server. It is the server's verb catalogue, not a promise about this session: a listed verb can still be refused because of how the session was started -- `paste` answers `paste_not_enabled` in a session without paste-as-keystrokes. |
 | `supported_events` | array of string | The complete set of event names the server can emit. |
 
@@ -339,7 +348,7 @@ error and then **closes the connection**:
 The server writes the error line and then closes the socket. The client
 will see EOF immediately after reading that line.
 
-**Minor version mismatches are accepted in both directions.** A v1.7
+**Minor version mismatches are accepted in both directions.** A v1.8
 client connecting to a v1.0 server, or vice versa, is fine: the server
 responds with whatever minor version *it* speaks (e.g. `"1.0"` or
 `"1.1"`), and both sides behave according to the features they each
@@ -412,7 +421,7 @@ Worked example:
 
 ```
 → {"id": 1, "method": "hello", "params": {"client_name": "demo", "protocol_version": "1.1"}}
-← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.7", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 ```
 
 ---
@@ -636,8 +645,18 @@ Params:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `surface_id` | u32 or null | The surface to capture. Defaults to surface 0 (the primary surface) if omitted or null. |
+| `channel_id` | u8 or null | From v1.8. The display channel whose surface to capture. Defaults to the primary surface's channel if omitted or null. Each monitor of a multi-monitor session is its own display channel, so this is how a monitor other than the primary is named; `status` reports the pair for every surface. |
+| `surface_id` | u32 or null | The surface to capture. Defaults to surface 0 (the primary surface) if omitted or null. Given without `channel_id` it means that surface of the primary's channel, which is where a QXL guest's secondary surfaces are. |
 | `format` | string or null | `"png"` (default) or `"rgba"`. |
+
+The four combinations, so a driver does not have to infer them:
+
+| Given | Captured |
+|-------|----------|
+| neither | The primary surface. |
+| `surface_id` only | That surface of the primary's display channel. |
+| `channel_id` only | Surface 0 of that channel — the surface a monitor of a multi-monitor session has. |
+| both | Exactly that pair, as `status` reports them. |
 
 Result on success:
 
@@ -652,7 +671,7 @@ Verb-specific error codes:
 
 | Code | When |
 |------|------|
-| `no_such_surface` | No surface with the requested `surface_id` exists in the current session. Check `status` for the available surface list. |
+| `no_such_surface` | No surface with the requested `channel_id` and `surface_id` exists in the current session. The message names the pair it looked for. Check `status` for the available surface list. |
 | `unsupported_format` | The `format` field contains a value other than `"png"` or `"rgba"`. |
 
 Worked example:
@@ -660,6 +679,14 @@ Worked example:
 ```
 → {"id": 7, "method": "screenshot", "params": {"surface_id": 0, "format": "png"}}
 ← {"id": 7, "ok": true, "result": {"width": 1024, "height": 768, "format": "png", "data_base64": "iVBORw0KGgo..."}}
+```
+
+The second monitor of a multi-monitor session, named as `status`
+reports it:
+
+```
+→ {"id": 8, "method": "screenshot", "params": {"channel_id": 1, "format": "png"}}
+← {"id": 8, "ok": true, "result": {"width": 1280, "height": 1024, "format": "png", "data_base64": "iVBORw0KGgo..."}}
 ```
 
 The `data_base64` value above is truncated; a real PNG will be
@@ -1410,7 +1437,7 @@ added in v1.7):
 | `bad_params` | The `params` object is missing a required field, has a field of the wrong type, or is not a JSON object at all. |
 | `bad_state` | The `state` field in a `send_key` request is not `"down"`, `"up"`, or `"press"`. |
 | `agent_not_connected` | Defined in v1.0 and returned by no verb in this implementation. `paste` does not use the vdagent, and `clipboard_set` and `resize` hold their request until the agent connects. |
-| `no_such_surface` | A `screenshot` was requested for a `surface_id` that does not exist in the current session. |
+| `no_such_surface` | A `screenshot` was requested for a `channel_id` and `surface_id` pair that does not exist in the current session. |
 | `unsupported_format` | A `screenshot` was requested with a `format` value other than `"png"` or `"rgba"`. |
 | `queue_full` | A queue into the session was full, so nothing was queued. Retryable after a short delay. Returned by `resize`. |
 | `paste_not_enabled` | A `paste` was requested in a session that does not have paste-as-keystrokes enabled — `--enable-paste-as-keystrokes` was not passed, or the mode (`--web`, `--rdp`) does not honour it — so there is nothing to type with. Not retryable. Returned by `paste`. |
@@ -1421,7 +1448,7 @@ Additional error codes may be added in future **minor** version bumps.
 Clients should treat any unrecognised `code` value as a generic error
 (print the `message` and fail the operation) rather than treating it as
 `internal_error`. This ensures forward compatibility when a client
-compiled against v1.0 connects to a v1.7 server that has added new
+compiled against v1.0 connects to a v1.8 server that has added new
 domain-specific codes.
 
 ---
@@ -1429,7 +1456,7 @@ domain-specific codes.
 ## Versioning
 
 The protocol version is a dotted `major.minor` string. The current
-version is **1.7**.
+version is **1.8**.
 
 Rules:
 
@@ -1479,10 +1506,12 @@ socket to `--web` mode and corrected `send_key`'s extended-scancode
 encoding. Version 1.3 added the clipboard and `resize` verbs and the
 `clipboard_changed` event. Version 1.4 added the `stats` verb. Version
 1.5 added the `input_rtt` event. Version 1.6 added the `stats`
-result's `playback` object. Version 1.7 (the current version) added
-the `stats` result's `frames_dropped_empty_dest` stream counter and
-the `paste_not_enabled` error code; see the version history at the top
-of this document.
+result's `playback` object. Version 1.7 added the `stats` result's
+`frames_dropped_empty_dest` stream counter and the
+`paste_not_enabled` error code. Version 1.8 (the current version)
+added `channel_id` to `screenshot`'s params, so a monitor other than
+the primary can be captured; see the version history at the top of
+this document.
 
 ---
 
@@ -1495,7 +1524,7 @@ indicates the sender: `→` is client-to-server, `←` is server-to-client.
 
 ```
 → {"id": 1, "method": "hello", "params": {"client_name": "demo-client", "protocol_version": "1.0"}}
-← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.7", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 → {"id": 2, "method": "status", "params": {}}
 ← {"id": 2, "ok": true, "result": {"spice_connected": true, "agent_connected": true, "surfaces": [{"channel_id": 1, "surface_id": 0, "width": 1024, "height": 768}]}}
 → {"id": 3, "method": "subscribe", "params": {"events": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
@@ -1519,7 +1548,7 @@ Key observations from this transcript:
 
 - The `hello` handshake always comes first and its response lists the
   full verb and event catalogue. Note the minor-version interop at
-  work: the client requested `"1.0"` and the v1.7 server accepted it,
+  work: the client requested `"1.0"` and the v1.8 server accepted it,
   responding with the version *it* speaks and advertising verbs and
   events this v1.0 client simply never uses.
 - `status` gives a snapshot of the session state at that instant. The
