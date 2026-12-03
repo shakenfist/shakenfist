@@ -8,6 +8,7 @@ from shakenfist.config import SECRET_CONFIG_KEY_RE
 from shakenfist.config import SFConfig
 from shakenfist.config import UNCONFIGURED_AUTH_SECRET_SEED
 from shakenfist.config import _exportable_cluster_config_key
+from shakenfist.config import config_value_rejection
 from shakenfist.config import load_cluster_config
 from shakenfist.config import verify_config
 from shakenfist.tests import base
@@ -347,6 +348,107 @@ class SecretConfigFieldTestCase(base.ShakenFistTestCase):
         conf = SFConfig()
         self.assertNotEqual(
             UNCONFIGURED_AUTH_SECRET_SEED, conf.AUTH_SECRET_SEED)
+
+
+class ConfigValueRejectionTestCase(base.ShakenFistTestCase):
+    """A cluster_config value SFConfig would refuse must be refusable.
+
+    load_cluster_config() exports every declared row into os.environ
+    and ``config = SFConfig()`` is built from it at import time, so a
+    stored value which violates a field's constraint does not degrade
+    one feature -- it stops every daemon, and sf-ctl with them,
+    including the unset-config which would remove the row (#5183).
+    sf-ctl set-config asks this before it writes.
+    """
+
+    def test_an_in_range_value_is_accepted(self):
+        self.assertIsNone(
+            config_value_rejection('AGENT_OPERATION_MAX_ATTEMPTS', 3))
+
+    def test_a_boundary_value_is_accepted(self):
+        # ge=0, so zero is a legitimate setting and must not be caught
+        # by a check written as "anything falsey looks wrong".
+        self.assertIsNone(config_value_rejection(
+            'FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS', 0))
+
+    def test_a_value_below_a_bound_names_the_constraint(self):
+        rejection = config_value_rejection(
+            'AGENT_OPERATION_MAX_ATTEMPTS', 0)
+        self.assertIsNotNone(rejection)
+        self.assertIn('greater than or equal to 1', rejection)
+
+    def test_a_value_above_a_bound_names_the_constraint(self):
+        rejection = config_value_rejection('DELETED_OBJECT_BATCH_SIZE', 1001)
+        self.assertIsNotNone(rejection)
+        self.assertIn('less than or equal to 1000', rejection)
+
+    def test_a_value_outside_a_literal_names_the_choices(self):
+        rejection = config_value_rejection('API_VALIDATION_MODE', 'warned')
+        self.assertIsNotNone(rejection)
+        self.assertIn("'off', 'warn' or 'enforce'", rejection)
+
+    def test_the_rejection_does_not_quote_the_value(self):
+        # The caller prints this, and the value may be a credential --
+        # which is the whole point of set-config --value-from-stdin.
+        rejection = config_value_rejection(
+            'AGENT_OPERATION_MAX_ATTEMPTS', 'sekrit')
+        self.assertIsNotNone(rejection)
+        self.assertNotIn('sekrit', rejection)
+
+    def test_an_undeclared_name_has_nothing_to_check(self):
+        # Deliberate, not an oversight: cluster_config is also a
+        # general key/value store, and set-config is how a row is
+        # seeded before the code which reads it ships.
+        self.assertIsNone(config_value_rejection('NOT_A_DECLARED_FIELD', 0))
+        self.assertIsNone(
+            config_value_rejection('KERBSIDE_JWT_SIGNING_KEY', '{}'))
+
+    def test_a_lowercase_name_gets_the_same_answer(self):
+        # pydantic-settings matches the environment case-insensitively,
+        # so a lower-case row sets the same field and bricks the
+        # cluster just as well (#4702).
+        self.assertIsNotNone(
+            config_value_rejection('agent_operation_max_attempts', 0))
+
+    def test_the_candidate_is_validated_as_the_exported_string(self):
+        # set-config coerces an all-digit value to an int, and
+        # load_cluster_config() then exports str() of it, which
+        # pydantic reads back into a str field quite happily. Checking
+        # the Python object instead would refuse a NODE_NAME of 12345,
+        # which works today.
+        self.assertIsNone(config_value_rejection('NODE_NAME', 12345))
+
+    def test_every_bounded_field_is_covered(self):
+        # The hazard is not specific to a field: it is reachable for
+        # every bound in SFConfig, and a field which grows one later
+        # must be refused without anybody remembering this test. So
+        # walk the declared constraints rather than listing names.
+        checked = 0
+        for name, field in SFConfig.model_fields.items():
+            if field.annotation not in (int, float):
+                continue
+            for constraint in field.metadata:
+                offending = None
+                if hasattr(constraint, 'ge'):
+                    offending = constraint.ge - 1
+                elif hasattr(constraint, 'gt'):
+                    offending = constraint.gt
+                elif hasattr(constraint, 'le'):
+                    offending = constraint.le + 1
+                elif hasattr(constraint, 'lt'):
+                    offending = constraint.lt
+                if offending is None:
+                    continue
+                checked += 1
+                self.assertIsNotNone(
+                    config_value_rejection(name, offending),
+                    '%s accepts %s, which SFConfig would refuse at the '
+                    'next process start' % (name, offending))
+
+        # A floor rather than an exact count: the point is that the
+        # walk found the bounds, so a refactor which silently stopped
+        # discovering them fails here.
+        self.assertGreater(checked, 10)
 
 
 class ClusterConfigExportFilterTestCase(base.ShakenFistTestCase):

@@ -592,6 +592,123 @@ class CliCommandsTestCase(base.ShakenFistTestCase):
         self.assertIn("<class 'float'>", result.output)
 
     @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refuses_a_value_below_a_bound(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # The row is read back by shakenfist.config at every process
+        # start, so storing a value SFConfig refuses stops every daemon
+        # -- and this command, the only way to undo it -- at import
+        # time (#5183). It has to be refused before the write.
+        result = self.runner.invoke(
+            set_config, ['AGENT_OPERATION_MAX_ATTEMPTS', '0'])
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+        self.assertIn('AGENT_OPERATION_MAX_ATTEMPTS', result.output)
+        self.assertIn('greater than or equal to 1', result.output)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refuses_a_value_above_a_bound(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        result = self.runner.invoke(
+            set_config, ['DELETED_OBJECT_BATCH_SIZE', '1001'])
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+        self.assertIn('less than or equal to 1000', result.output)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refuses_a_value_outside_a_literal(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # The constraint kinds fail differently inside pydantic, so a
+        # Literal is checked as well as the numeric bounds: an operator
+        # reaching for 'warn' in an incident and typing 'warned' gets
+        # told what the choices are rather than a cluster which will
+        # not start.
+        result = self.runner.invoke(
+            set_config, ['API_VALIDATION_MODE', 'warned'])
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+        self.assertIn("'off', 'warn' or 'enforce'", result.output)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refuses_a_value_of_the_wrong_type(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # 'true' is coerced to a bool before the check, and a bool is
+        # not an int as far as the environment path is concerned, so
+        # this is the same brick by another route.
+        result = self.runner.invoke(
+            set_config, ['AGENT_OPERATION_MAX_ATTEMPTS', 'true'])
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+        self.assertIn('valid integer', result.output)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refusal_does_not_echo_the_value(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # --value-from-stdin exists to keep a credential out of the
+        # process table, so the refusal must not put it in the
+        # terminal (or the deploy log) instead. Only pydantic's message
+        # is rendered, never its input.
+        result = self.runner.invoke(
+            set_config,
+            ['AGENT_OPERATION_MAX_ATTEMPTS', '--value-from-stdin'],
+            input='sekrit\n')
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+        self.assertNotIn('sekrit', result.output)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_accepts_a_boundary_value(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # ge=0 means zero is a legitimate setting -- here, rotation
+        # cooldown disabled -- and the check must not over-refuse the
+        # edge of the range it enforces.
+        result = self.runner.invoke(
+            set_config,
+            ['FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS', '0'])
+
+        self.assertEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_called_once_with(
+            'FEDERATION_JWKS_ROTATION_COOLDOWN_SECONDS', 0)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_still_stores_an_undeclared_flag(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # Deliberate: cluster_config is also a general key/value store,
+        # and set-config is how a row is seeded before the code which
+        # reads it ships. An undeclared name has no constraint to check,
+        # so it is stored whatever it holds.
+        result = self.runner.invoke(
+            set_config, ['NOT_A_DECLARED_FIELD', '0'])
+
+        self.assertEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_called_once_with(
+            'NOT_A_DECLARED_FIELD', 0)
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
+    def test_set_config_refuses_by_the_canonical_name(self, mock_mariadb):
+        from shakenfist.client.ctl import set_config
+
+        # A lower-case row is the same row to pydantic-settings, so it
+        # bricks the cluster just as effectively and has to be refused
+        # the same way.
+        result = self.runner.invoke(
+            set_config, ['agent_operation_max_attempts', '0'])
+
+        self.assertNotEqual(result.exit_code, 0)
+        mock_mariadb.set_cluster_config.assert_not_called()
+
+    @mock.patch('shakenfist.client.ctl.mariadb')
     def test_set_config_stores_the_canonical_name(self, mock_mariadb):
         from shakenfist.client.ctl import set_config
 

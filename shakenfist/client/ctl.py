@@ -300,6 +300,19 @@ def set_config(flag: str, value: Optional[str],
         except ValueError:
             pass
 
+    # Refuse a value SFConfig would not accept, before it is stored
+    # rather than after. The next process start reads this row back
+    # through load_cluster_config() and builds SFConfig from it, so a
+    # value which violates a field's constraint stops every daemon --
+    # and this command, which is the way to undo it -- at import time.
+    # The message names the constraint but never the value, which may
+    # be a credential.
+    rejection = sf_config.config_value_rejection(flag, converted_value)
+    if rejection:
+        raise click.UsageError(
+            f'{flag} will not accept that value: {rejection}. '
+            'Nothing was stored.')
+
     if value_from_stdin or sf_config.SECRET_CONFIG_KEY_RE.search(flag):
         click.echo(f'Setting {flag} to {type(converted_value)}(<redacted>)')
     else:

@@ -11,7 +11,7 @@
 # Comments here are not preserved when the tool rewrites this file.
 
 1546 shakenfist/blob.py
-1724 shakenfist/config.py
+1772 shakenfist/config.py
 2644 shakenfist/daemons/cluster/scheduled_tasks.py
 7643 shakenfist/daemons/database/main.py
 3110 shakenfist/daemons/sidechannel/main.py
