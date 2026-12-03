@@ -14070,6 +14070,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -14214,8 +14225,30 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#does-deduplication-need-blob-ownership-at-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does deduplication need blob ownership at all?
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#future-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Future work
+      
+    </span>
+  </a>
   
 </li>
       
@@ -15043,6 +15076,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#what-the-survey-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15187,8 +15231,30 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#does-deduplication-need-blob-ownership-at-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does deduplication need blob ownership at all?
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#future-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Future work
+      
+    </span>
+  </a>
   
 </li>
       
@@ -15256,10 +15322,11 @@ itself, and #3089 finished the residual etcd usage in the scheduled tasks.</p>
 <p><strong>Merged</strong>: <code>5b1483be2</code> (#2929), <code>47ccb2d4a</code> (#2930), <code>3c413ddc4</code> (#3089)</p>
 <p><strong>Prerequisites</strong>: PLAN-reference-counts.md (COMPLETE)</p>
 <p><strong>What it enables</strong>:
-- O(1) "find blob by hash" queries via <code>idx_hash_lookup</code> index
+- O(1) "find blob by hash" queries via the <code>(algorithm, hash_value)</code> index
 - Proper separation of hash values from verification metadata
 - Foundation for duplicate detection in Phase 2
-- Support for additional hash algorithms (BLAKE3, etc.)</p>
+- Room in the <code>algorithm</code> column for additional hash algorithms (BLAKE3, etc.), though adding one
+  is not only a schema question: see phase 3's note</p>
 <h4 id="schema">Schema<a class="headerlink" href="#schema" title="Permanent link">&para;</a></h4>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">blob_hashes</span><span class="w"> </span><span class="p">(</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="n">blob_uuid</span><span class="w"> </span><span class="n">UUID</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
@@ -15279,6 +15346,18 @@ itself, and #3089 finished the residual etcd usage in the scheduled tasks.</p>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">    </span><span class="k">INDEX</span><span class="w"> </span><span class="n">idx_hash_lookup</span><span class="w"> </span><span class="p">(</span><span class="n">algorithm</span><span class="p">,</span><span class="w"> </span><span class="n">hash_value</span><span class="p">)</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="p">);</span>
 </code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">The index names above are not the names that were built</p>
+<p>This block is the design sketch, kept as history. The table is declared as a Pydantic model
+(<code>shakenfist/schema/blob_hash.py:21</code>) and the indexes come from its <code>sql_indexes</code> config
+(<code>:47-58</code>), which <code>pydantic_to_sqlalchemy_table()</code> names <code>idx_{table}_{columns}</code>
+(<code>shakenfist/schema/sqlalchemy.py:703</code>). So the index that serves the hash lookup is
+<code>idx_blob_hashes_algorithm_hash_value</code>, not <code>idx_hash_lookup</code>. The name <code>idx_hash_lookup</code>
+was never created in any database: it survives only in this document and in five code
+comments (<code>mariadb.py:3921</code>, <code>:10067</code>, <code>:11099</code>, <code>schema/blob_hash.py:5</code>,
+<code>external_api/blob.py:437</code>). Correcting those comments is a cleanup this roadmap has not
+taken; it is recorded under Future work.</p>
+</div>
 <h4 id="migration-strategy">Migration Strategy<a class="headerlink" href="#migration-strategy" title="Permanent link">&para;</a></h4>
 <p>Hard cutover using <code>sf-client migrate-checksums-to-mariadb</code>:</p>
 <ol>
@@ -15302,7 +15381,15 @@ itself, and #3089 finished the residual etcd usage in the scheduled tasks.</p>
 <p><strong>Goal</strong>: Enable storage deduplication by converting duplicate blobs to composites that reference shared content.</p>
 <p><strong>Status</strong>: Not started</p>
 <p><strong>Merged</strong>: —</p>
-<p><strong>Prerequisites</strong>: Phase 1 (blob_hashes table with <code>idx_hash_lookup</code>)</p>
+<p><strong>Prerequisites</strong>: Phase 1 (the <code>blob_hashes</code> table and its <code>(algorithm, hash_value)</code> index). The
+parts-table shape this phase was blocked on has been decided: it belonged to
+<a href="../PLAN-blob-containers/">blobs as containers</a> open question 1, that plan's phase 0 decisions pass
+ran on 2026-12-03, and the answer is written into <em>Chunk Storage</em> below. Chunks get their own
+<code>blob_chunks</code> table rather than <code>object_references</code> rows, so this phase can now be planned. Two
+things it should settle before it is: the ownership question under <em>Open Questions</em>, which the
+decisions pass deliberately did not answer, and whether it still wants
+<a href="https://github.com/shakenfist/shakenfist/issues/5181">#5181</a> fixed first — the containers plan
+treats that fix as a hard prerequisite of its own table for the same reason this phase should.</p>
 <p><strong>What it enables</strong>:
 - Storage savings when identical content is uploaded multiple times
 - Incremental deduplication (happens lazily, no big migration)
@@ -15321,49 +15408,225 @@ itself, and #3089 finished the residual etcd usage in the scheduled tasks.</p>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>  # Only one copy on disk
 </code></pre></div>
 <h4 id="ownership-model">Ownership Model<a class="headerlink" href="#ownership-model" title="Permanent link">&para;</a></h4>
-<p>Content blobs (type=content) are always system-owned. User-facing blobs are composites that reference shared content:</p>
+<p>!!! danger "This section describes an ownership model that does not exist, and inventing one is the
+    largest single piece of work in this phase"</p>
+<div class="highlight"><pre><span></span><code>Blobs have no namespace and no owner today, by design. `BlobData`
+(`shakenfist/schema/blob_data.py`) carries uuid, modified, fetched_at and version, and nothing
+else; `docs/developer_guide/authentication.md:36-42` states the rule plainly — blobs are not
+within namespaces, and knowing a blob's UUID implies you can access it. Ownership and
+permissions live on the artifacts, instances and labels that *reference* blobs. The word
+"system" in this codebase is a request-namespace identity used to widen what an API response
+shows (`blob.py:302`, `artifact.py:318`), not a thing that owns bytes.
+
+So "system-owned content blob" and "user-owned composite" are not a use of existing
+machinery. They would give blobs their first ownership concept, and that change lands on the
+authentication model rather than on blob storage. Treat what follows as a sketch of a
+direction to be decided, not as a description of how it will work. Whether deduplication needs
+blob ownership at all is itself open: content is already shared across namespaces today, via
+artifacts that reference the same blob, without any blob-level owner.
+</code></pre></div>
+<p>The sketch, retained for the shape of the argument:</p>
 <ul>
 <li>When User A uploads content, system creates content blob C (system-owned) and composite blob A (user-owned) pointing to C</li>
 <li>When User B uploads identical content, system reuses C and creates composite blob B (user-owned) pointing to C</li>
 <li>When User A deletes blob A, composite A is deleted, C's ref_count decreases</li>
 <li>Content blob C only deleted when ref_count hits 0 (no composites reference it)</li>
 </ul>
-<p>This cleanly separates user identity/permissions (on composite blobs) from content storage (on system-owned content blobs).</p>
+<p>The intent is to separate user identity and permissions (on composite blobs) from content storage
+(on content blobs). The last two bullets are the parts that already work: <code>Blob.ref_count</code>
+(<code>blob.py:454-465</code>) is computed live from <code>object_references</code> and excludes only <code>BLOB_LOCATION</code>, so
+a new reference type counts towards it without further change, and a blob's transition to
+<code>STATE_DELETED</code> calls <code>_remove_references_held()</code> (<code>blob.py:703-712</code>), which drops every reference
+it held. Note that a <code>blob_chunks</code> table is not a reference type, so this phase has to add a chunk
+term to the count itself — in <code>_direct_count_references_to</code> (<code>mariadb.py:9768</code>) and nowhere else,
+which is the containers plan's own rule and the whole of its rolling-upgrade answer.</p>
+<p>One exposure remains: <code>count_references_to</code> returns 0 on a database error
+(<code>mariadb.py:10914</code>), and a content blob referenced only by chunks has no artifact refreshing its
+<code>last_used</code>, so a single failed count followed by the 300 second grace period would delete it. The
+two reapers are <code>daemons/cluster/main.py:451-466</code> and
+<code>daemons/cluster/scheduled_tasks.py:647-662</code>. That is now filed as
+<a href="https://github.com/shakenfist/shakenfist/issues/5181">#5181</a>, which found four sites rather than
+two, and it is fixed outside both plans precisely so that neither has to land before it is safe.</p>
 <h4 id="how-deduplication-works">How Deduplication Works<a class="headerlink" href="#how-deduplication-works" title="Permanent link">&para;</a></h4>
 <ol>
 <li>Lazy hashing computes hashes for blobs (existing behavior)</li>
-<li><code>idx_hash_lookup</code> finds blobs with matching hashes</li>
+<li>The <code>(algorithm, hash_value)</code> index finds blobs with matching hashes</li>
 <li>Create system-owned content blob (or reuse existing)</li>
 <li>Convert user blobs to composites pointing to content blob</li>
 <li>Delete duplicate files, keep only one copy</li>
 </ol>
+<p>Steps 1 and 2 lean on less than they appear to. Hashing exists, but it is a periodic
+re-verification of whole blobs, not a duplicate-detection pass: the cluster sweep
+(<code>daemons/cluster/scheduled_tasks.py:589-740</code>) queues a <code>verify_size_and_checksum</code> operation per
+<em>location</em> when that node's sha512 row is older than <code>CHECKSUM_VERIFICATION_FREQUENCY</code>, and
+<code>blob_hashes</code> is keyed on <code>(blob_uuid, node, algorithm)</code>, so a blob with N replicas has N rows per
+algorithm. A duplicate-detection pass has to decide whether it requires agreement between nodes
+before it will collapse two blobs into one. The lookup is also single-row: <code>find_blob_by_hash</code>
+(<code>mariadb.py:11096</code>, direct version <code>:10061-10091</code>) is <code>WHERE algorithm=? AND hash_value=? AND
+verification_status='valid' LIMIT 1</code>, with one caller, the <code>/blob_checksums/&lt;algorithm&gt;/&lt;hash&gt;</code>
+endpoint (<code>external_api/blob.py:437</code>). Finding <em>all</em> blobs sharing a hash is a new query.</p>
+<p>That new query is also what the containers plan's server-side extraction would have needed, and it
+is why that plan declined by-hash reuse rather than deferring it: extraction reuses a member blob
+only when the request matches an existing <code>(container, offset, length)</code> exactly, which needs no
+hash at all, and it will not grow a by-hash path. So this phase should design lazy deduplication
+without assuming an extraction path has pre-empted any of it. If this phase lands a working "every
+blob with this hash" query with an agreement rule, extraction becomes a caller of that machinery
+rather than a second implementation of it.</p>
 <h4 id="chunk-storage">Chunk Storage<a class="headerlink" href="#chunk-storage" title="Permanent link">&para;</a></h4>
-<p>Chunk references stored in <code>object_references</code> table:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1">-- RelationshipType.CHUNK added to enum</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">source_type</span><span class="o">=</span><span class="nb">BLOB</span><span class="p">,</span><span class="w"> </span><span class="n">source_uuid</span><span class="o">=</span><span class="n">composite_blob</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">relationship</span><span class="o">=</span><span class="n">CHUNK</span><span class="p">,</span><span class="w"> </span><span class="n">relationship_value</span><span class="o">=</span><span class="ss">"0"</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">target_type</span><span class="o">=</span><span class="nb">BLOB</span><span class="p">,</span><span class="w"> </span><span class="n">target_uuid</span><span class="o">=</span><span class="n">content_blob</span>
+<p><strong>Decided on 2026-12-03, jointly with <a href="../PLAN-blob-containers/">blobs as containers</a>, whose open
+question 1 this was. Chunks get a table of their own, <code>blob_chunks</code>, and not <code>object_references</code>
+rows — and not a shared "blob parts" table with the containers plan's named entries either. Two
+tables, which share an arithmetic and nothing else.</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">CREATE</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">blob_chunks</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="n">blob_uuid</span><span class="w"> </span><span class="nb">CHAR</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">       </span><span class="c1">-- the composite</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="o">`</span><span class="k">offset</span><span class="o">`</span><span class="w"> </span><span class="nb">BIGINT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w">          </span><span class="c1">-- where this chunk starts in the composite</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="k">length</span><span class="w"> </span><span class="nb">BIGINT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="n">chunk_blob_uuid</span><span class="w"> </span><span class="nb">CHAR</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="c1">-- the content blob holding the bytes</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="k">PRIMARY</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">blob_uuid</span><span class="p">,</span><span class="w"> </span><span class="o">`</span><span class="k">offset</span><span class="o">`</span><span class="p">),</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="k">INDEX</span><span class="w"> </span><span class="p">(</span><span class="n">chunk_blob_uuid</span><span class="p">)</span><span class="w">            </span><span class="c1">-- the reverse lookup</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">);</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1">-- The index names are generated idx_{table}_{columns}, as the phase 1 note</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="c1">-- above records, so do not write one into a comment.</span>
 </code></pre></div>
-<p>This provides:
-- "What chunks make up blob X?" → <code>get_references_from(BLOB, X, relationship=CHUNK)</code>
-- "What blobs use chunk C?" → <code>get_references_to(BLOB, C, relationship=CHUNK)</code>
-- Ref counting works naturally - chunk can't be deleted while referenced</p>
+<p>The key costs 128 + 8 = 136 bytes of InnoDB's 3,072 (<code>MAX_INDEX_KEY_BYTES</code>,
+<code>schema/sqlalchemy.py:328</code>), confirmed by running the schema builder's own <code>_check_table_limits()</code>
+over a throwaway model rather than by arithmetic alone. The reasons that bear on <em>this</em> phase
+rather than on the containers plan:</p>
+<ul>
+<li><strong>A repeated chunk records correctly.</strong> Each position is its own row, so a composite holding the
+  same content blob at two offsets — which disk images do constantly, in runs of zeros — stores
+  both. That is the failure the warning box below describes, and it is the whole reason this
+  decision was needed.</li>
+<li><strong>Keyed on the byte offset, deliberately, not on an abstract position.</strong> The offset <em>is</em> the
+  position and it is monotonic, so a read at byte N is one backwards index seek
+  (<code>WHERE blob_uuid=? AND offset &lt;= N ORDER BY offset DESC LIMIT 1</code>) rather than a prefix sum over
+  the whole list. This also kills the two smaller complaints in the warning box outright: the list
+  needs no sorting by the caller because the key orders it, and the <code>"10"</code> sorts before <code>"2"</code>
+  problem cannot arise because the column is a <code>BIGINT</code>.</li>
+<li><strong>The tiling invariant becomes checkable in SQL.</strong> "The rows of X cover X exactly, once" is
+  expressible against offsets and lengths; it is not expressible against an abstract position
+  without a prefix sum, and it would be meaningless against the containers plan's sparse, named
+  entries — which is one of the arguments against sharing a table with them.</li>
+<li><strong>No new <code>RelationshipType</code> member is needed</strong>, which removes a rolling-upgrade hazard rather
+  than managing one. The three sites that read a relationship back with
+  <code>RelationshipType(row.relationship)</code> catch only <code>OperationalError</code> (<code>mariadb.py:9690</code>, <code>:9746</code>,
+  <code>:9933</code>), and the servicer answers <code>[]</code> or INTERNAL for a type it does not know
+  (<code>daemons/database/main.py:1749-1753</code>, <code>:1803-1812</code>); an old daemon never sees a <code>blob_chunks</code>
+  row at all, because it does not know the table exists. The cost of that, stated plainly, is the
+  other direction: a table only new code declares is absent from an old gateway's
+  <code>EXPECTED_SCHEMA_VERSIONS</code>, so an old gateway starts happily against a forward-migrated
+  database. The hazard that remains is a count served by a gateway that does not know about
+  chunks, which is why the chunk term belongs in <code>_direct_count_references_to</code> and nowhere else.</li>
+<li><strong>It can be a plain builder-made Pydantic model</strong>, because it has no text column and therefore
+  no collation question, so <code>_check_table_limits()</code> keeps running over it in the unit suite. The
+  containers plan's <code>blob_entries</code> has to be hand-built for its collation and loses that guard; a
+  shared table would have dragged this one into hand-building for a collation it does not need.</li>
+<li><strong>This phase creates it at version 1.</strong> A shared table would have meant a hand-written
+  <code>ALTER TABLE ... ADD COLUMN</code> migration against every populated production cluster, bought for
+  nothing, because the two plans land at different times.</li>
+<li><strong>The shape already exists in this tree.</strong> <code>artifact_indexes</code> is an <code>(artifact_uuid,
+  index_number)</code> compound key over a uuid and an integer with a reverse index on <code>blob_uuid</code>
+  (<code>mariadb.py:4178-4186</code>); <code>blob_chunks</code> is that table with byte offsets instead of version
+  numbers. Its three-layer accessors are the pattern to copy — with one caveat this phase must
+  honour: the public <code>get_references_from</code> collapses a failed read to <code>[]</code>
+  (<code>mariadb.py:10911</code>), and a chunk-list reader must not, because an empty chunk list is a
+  different blob.</li>
+</ul>
+<p>Still this phase's to decide, and not decided here: the blob <code>type</code> discriminator, chunk sizing,
+whether <code>length</code> is stored or derived, and whether a duplicate-detection pass requires agreement
+between nodes before it collapses two blobs.</p>
+<p>What the table gives the queries this section originally wanted:</p>
+<ul>
+<li>"What chunks make up blob X?" → the rows of <code>blob_chunks</code> for X, in key order, no sort needed</li>
+<li>"What blobs use chunk C?" → the reverse index on <code>chunk_blob_uuid</code></li>
+<li>Ref counting still works, but not for free: the chunk term is added to
+  <code>_direct_count_references_to</code>, in that one function, so that every reader of an upgraded gateway
+  counts chunks whatever version the reader is</li>
+</ul>
 <div class="admonition warning">
-<p class="admonition-title">This shape cannot record a repeated chunk</p>
+<p class="admonition-title">Why not <code>object_references</code>: that shape cannot record a repeated chunk</p>
+<p>This is the design that was planned until 2026-12-03, kept because it is the argument for the
+table above. Chunk references were to be <code>object_references</code> rows with the position as
+<code>relationship_value</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1">-- RelationshipType.CHUNK added to enum</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">source_type</span><span class="o">=</span><span class="nb">BLOB</span><span class="p">,</span><span class="w"> </span><span class="n">source_uuid</span><span class="o">=</span><span class="n">composite_blob</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">relationship</span><span class="o">=</span><span class="n">CHUNK</span><span class="p">,</span><span class="w"> </span><span class="n">relationship_value</span><span class="o">=</span><span class="ss">"0"</span><span class="p">,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">target_type</span><span class="o">=</span><span class="nb">BLOB</span><span class="p">,</span><span class="w"> </span><span class="n">target_uuid</span><span class="o">=</span><span class="n">content_blob</span>
+</code></pre></div>
 <p><code>object_references</code> is keyed on <code>(source_object_type, source_uuid, relationship,
 target_object_type, target_uuid)</code>, and <code>relationship_value</code> is not part of that key
-(<code>mariadb.py:3028-3031</code>). A duplicate insert keeps the first value. So a composite that holds
-the same chunk at two positions, which disk images do constantly, can record only one of them.
-<a href="../PLAN-blob-containers/">Blobs as containers</a> found the same limitation for named entries,
-and its open question 1 asks whether the two should share one positional parts table. Settle
-that before this phase is planned.</p>
+(<code>mariadb.py:3766-3775</code>, restated at <code>schema/object_reference.py:4-6</code>). The write path is a
+single <code>INSERT ... ON DUPLICATE KEY UPDATE last_active = VALUES(last_active)</code>
+(<code>_direct_record_relationship</code>, <code>mariadb.py:9579-9588</code>), so a duplicate insert refreshes
+<code>last_active</code> and leaves <code>relationship_value</code> as first written: the first position wins and
+the second is dropped silently, with no error for a caller to notice. So a composite that
+holds the same chunk at two positions, which disk images do constantly, can record only one of
+them. <a href="../PLAN-blob-containers/">Blobs as containers</a> found the same limitation for named
+entries, and its open question 1 asked whether the two should share one positional parts
+table. They should not, and the section above is the answer.</p>
+<p>Two smaller consequences of the same shape, found by the survey below, and both removed by
+that answer. A reference row carries no ordering, so a chunk list read through
+<code>get_references_from</code> must be sorted by the caller, and <code>relationship_value</code> is a string
+(<code>String(64)</code> column, capped at 255 characters by <code>RELATIONSHIP_VALUE_MAX_LENGTH</code>,
+<code>schema/object_reference.py:29</code>), so <code>"10"</code> sorts before <code>"2"</code> unless positions are
+zero-padded or the column is given a type. And <code>object_references</code> has nowhere to put an
+offset and a length, which a byte-range member needs — the gap that led the containers plan to
+propose a table of its own.</p>
 </div>
+<h4 id="what-the-survey-found">What the survey found<a class="headerlink" href="#what-the-survey-found" title="Permanent link">&para;</a></h4>
+<p>This section was written in January 2026 and surveyed against <code>develop</code> at <code>1e4deca8aa</code> on
+2026-12-02, when an attempt was made to plan the phase. The attempt stopped, because the warning
+box's instruction was unmet and the decision it deferred to belonged to another plan. That
+decision has since been taken — see <em>Chunk Storage</em> above, decided 2026-12-03 — so the survey
+below is the state of the tree a planning run starts from rather than a reason it cannot start.
+The false claims the survey found have been corrected in place above, so this is a record of what
+changed and what was checked, not a list of outstanding edits.</p>
+<p>Still true: no part of this phase has shipped anywhere. Blobs have no <code>type</code> field or any other
+discriminator (<code>Blob</code> is at <code>current_version = 11</code>, <code>blob.py:97</code>, with states
+initial/created/error/deleted); <code>RelationshipType</code> has no <code>CHUNK</code> member
+(<code>schema/relationship_types.py</code>, members <code>DISK</code> through <code>INSTANCE_LOCATION</code>, proto ids 1-8); and
+the only matches in the tree for composite, chunk, dedup or FastCDC are unrelated — HTTP chunk
+iteration and cluster-operation coalescing. <code>get_references_from</code> and <code>get_references_to</code> exist
+with the optional <code>relationship</code> filter the section assumes (<code>mariadb.py:10883</code> and <code>:10849</code>), with
+the caveat that the public <code>get_references_from</code> collapses a failed read to <code>[]</code>, so a chunk-list
+reader wants the raising <code>_get_references_from</code> (<code>:10866</code>) instead. The warning box's description
+of the primary key was correct; only its citation had moved.</p>
+<p>Corrected above: the index name (<code>idx_hash_lookup</code> was never built), the warning box's line
+citation, the ownership model (blobs have no owner), and the "existing behavior" of lazy hashing.</p>
+<p>Costed, so a later plan does not re-derive it: adding a <code>RelationshipType</code> member needs no database
+migration, because the column is a plain <code>String(64)</code> written as a string
+(<code>schema/sqlalchemy.py:457</code>). It does need a <code>proto_id</code>, a matching value in
+<code>protos/shakenfist_enums.proto</code> beside <code>RELATIONSHIP_TYPE_INSTANCE_LOCATION = 8</code> (<code>:81</code>), a
+<code>tox -e genprotos</code> run, and an extension to the hard-coded expected list in
+<code>tests/schema/test_object_reference.py:36</code>. Adding a blob <code>type</code> field does need a schema version
+bump and a migration. The <code>RelationshipType</code> route carries a rolling-upgrade hazard that the
+<code>blob_chunks</code> table of <em>Chunk Storage</em> avoids: reads do <code>RelationshipType(row.relationship)</code> and
+catch only <code>OperationalError</code> (<code>mariadb.py:9690</code>, <code>:9746</code>, <code>:9933</code>), so an old node meeting a new
+member raises <code>ValueError</code>. Those two line numbers were wrong when this paragraph was written —
+they named a <code>sa.select</code> and an <code>if</code> — and are corrected here, with the third site added.</p>
+<p>The containers plan raised the same concern as its open question 7 and attached a worse case, an
+old reaper deleting a member kept alive only by a new reference type. Its phase 0 found that
+worse case cannot happen as described: no reaper and no daemon computes a reference count, because
+the <code>COUNT(*)</code> executes inside <code>sf-database</code>. The hazard that survives is a mixed tier of
+<code>sf-database</code> gateways part way through its own <code>serial: 1</code> roll, where one gateway commits a row
+the other does not count, and that applies to a chunk exactly as it does to an entry. A blob
+<code>type</code> discriminator adds a second shape of the same problem, because no code reads a blob's bytes
+through a discriminator today, there being none to read. Both are this phase's to work through
+when it is planned, in the three directions the containers plan's phase 0 uses.</p>
+<p>Documentation that would need to change if composites landed:
+<code>docs/developer_guide/subsystem_internals.md:1089-1130</code> (the <code>object_references</code> section),
+<code>docs/developer_guide/api_reference/blobs.md</code> and <code>blob_checksums.md</code>,
+<code>docs/developer_guide/authentication.md:36-42</code> (the rule that blobs are not in namespaces),
+<code>docs/developer_guide/state_machine.md</code>, <code>docs/operator_guide/database.md:1753</code>,
+<code>docs/user_guide/artifacts.md</code>, and <code>ARCHITECTURE.md:156</code> and <code>:389</code>.</p>
 <hr />
 <h3 id="phase-3-content-defined-chunking">Phase 3: Content-Defined Chunking<a class="headerlink" href="#phase-3-content-defined-chunking" title="Permanent link">&para;</a></h3>
 <p><strong>Goal</strong>: Break large blobs into variable-sized chunks based on content boundaries, enabling cross-blob deduplication.</p>
 <p><strong>Status</strong>: Not started</p>
 <p><strong>Merged</strong>: —</p>
-<p>A prototype exists in <code>src/private/flywheel</code>.</p>
+<p>A prototype was recorded as existing in <code>src/private/flywheel</code>. It is not on the machine this
+roadmap was last surveyed from (2026-12-02), under either <code>src/</code> root, so it cannot be relied on
+as a starting point until someone confirms where it lives.</p>
 <p><strong>Prerequisites</strong>: Phase 2 (composite blobs)</p>
 <p><strong>What it enables</strong>:
 - Deduplication at sub-blob granularity
@@ -15371,16 +15634,20 @@ that before this phase is planned.</p>
 - Reduced transfer sizes for incremental updates</p>
 <h4 id="key-concept">Key Concept<a class="headerlink" href="#key-concept" title="Permanent link">&para;</a></h4>
 <p>Instead of storing a 10GB VM image as one blob, break it into ~1000 chunks of ~10MB each based on content boundaries (using algorithms like FastCDC with BLAKE3 hashing).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Blob X (composite) → [C1, C2, C3, C4, ...]  ←── Ubuntu 22.04 image
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>Blob Y (composite) → [C1, C2, C5, C6, ...]  ←── Ubuntu 22.04 with customizations
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>                       ↑   ↑
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>                 Shared chunks (base OS)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Blob X (composite) → [C1, C2, C3, C4, ...]  ←── Ubuntu 22.04 image
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>Blob Y (composite) → [C1, C2, C5, C6, ...]  ←── Ubuntu 22.04 with customizations
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>                       ↑   ↑
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>                 Shared chunks (base OS)
 </code></pre></div>
 <h4 id="implementation-notes">Implementation Notes<a class="headerlink" href="#implementation-notes" title="Permanent link">&para;</a></h4>
 <ul>
 <li>Uses same composite blob infrastructure from Phase 2</li>
 <li>Chunks are just content blobs referenced via CHUNK relationships</li>
-<li>BLAKE3 hashing for efficient chunk identification (schema already supports it)</li>
+<li>BLAKE3 hashing for efficient chunk identification. Only the schema supports it: <code>algorithm</code> is a
+  free-form <code>VARCHAR(32)</code> (<code>schema/blob_hash.py:69</code>), so a new row value needs no DDL, but
+  <code>BLOB_HASH_ALGORITHMS</code> (<code>constants.py:135</code>) lists sha1, sha256, sha512 and xxh128, and both the
+  mapping in <code>util/concurrency.py:242</code> and the <code>HashAlgorithm</code> enum in <code>protos/privexec.proto:6-11</code>
+  hard-code those four. Adding BLAKE3 means a proto change and a hasher in privexec</li>
 <li>Content-defined chunking only for new uploads; existing blobs can be lazily re-chunked</li>
 </ul>
 <hr />
@@ -15430,8 +15697,8 @@ or declined in writing here. If the audit finds nothing, that is recorded in one
 </table>
 <p><strong>Decision</strong>: Option D (Composite Blobs)</p>
 <p>Key insight: Option D achieves Option A's architecture using a single object type. Chunks <em>are</em> blobs - they just play a different role (system-owned, only referenced via CHUNK relationships, hold actual bytes).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Option A: Blob (public) → ContentStore (internal, new type)
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>Option D: Blob (composite, user-owned) → Blob (content, system-owned)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>Option A: Blob (public) → ContentStore (internal, new type)
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>Option D: Blob (composite, user-owned) → Blob (content, system-owned)
 </code></pre></div>
 <p>This allows incremental migration:
 - Day 1: All blobs are <code>type=content</code> (current state)
@@ -15472,6 +15739,14 @@ or declined in writing here. If the audit finds nothing, that is recorded in one
 </table>
 <p><strong>Decision</strong>: Use <code>object_references</code> table</p>
 <p>This avoids creating another "two storage locations" problem and leverages infrastructure already built for PLAN-reference-counts.md.</p>
+<p><strong>Superseded on 2026-12-03.</strong> A fourth option was not considered here and is the one taken: a
+<code>blob_chunks</code> table of its own, decided jointly with
+<a href="../PLAN-blob-containers/">blobs as containers</a> and recorded under <em>Chunk Storage</em>. This decision
+does not survive because <code>object_references</code> cannot record a repeated chunk at all — its primary
+key excludes <code>relationship_value</code>, so a second position is dropped silently — which the "Cons"
+column above did not know. The "two storage locations" objection does not reach a purpose-built
+table in the same database, read through the same three-layer accessors and registered in the same
+hard-delete batch.</p>
 <h3 id="why-varchar-instead-of-enum-for-status">Why VARCHAR Instead of ENUM for Status?<a class="headerlink" href="#why-varchar-instead-of-enum-for-status" title="Permanent link">&para;</a></h3>
 <p>The <code>verification_status</code> column uses <code>VARCHAR(16)</code> instead of <code>ENUM('valid', 'invalid', 'pending')</code> because ENUMs are painful to modify in MySQL. Using VARCHAR allows adding states like <code>'quarantined'</code> or <code>'verifying'</code> without schema migration.</p>
 <hr />
@@ -15486,6 +15761,45 @@ or declined in writing here. If the audit finds nothing, that is recorded in one
 - Smaller chunks = more deduplication, more metadata overhead
 - Larger chunks = less deduplication, simpler management
 - Need benchmarking with real workloads</p>
+<h3 id="does-deduplication-need-blob-ownership-at-all">Does deduplication need blob ownership at all?<a class="headerlink" href="#does-deduplication-need-blob-ownership-at-all" title="Permanent link">&para;</a></h3>
+<p>Phase 2's ownership model gives blobs their first owner. The alternative is that it does not need
+to: blobs are already shared between namespaces today, through artifacts that reference the same
+blob, and the thing a user holds is the artifact. A deduplication design that leaves blobs
+ownerless would be a smaller change and would not touch the authentication model.</p>
+<p>This was recorded as belonging with the table-shape decision, since both are about what a blob is.
+The table-shape decision has now been taken and did <strong>not</strong> answer it, which is a result rather
+than an omission: <code>blob_chunks</code> is namespace-free because chunks are machine-made, and the
+containers plan's <code>blob_entries</code> keys the namespace that <em>asked</em> for an entry rather than one that
+owns a blob. So neither table needs a blob owner, and the question is now standalone and entirely
+this phase's. Two things it inherits. The containers plan rejected charging extracted bytes to a
+namespace quota partly because there is no owner to charge, so if this phase invents one, that
+rejection is worth revisiting. And a member blob can be shared by entries in several namespaces,
+so an owner would have to say what happens to a blob two namespaces have a claim on.</p>
+<hr />
+<h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The <code>idx_hash_lookup</code> comments are wrong.</strong> Five code comments name an index that was never
+  created (<code>mariadb.py:3921</code>, <code>:10067</code>, <code>:11099</code>, <code>schema/blob_hash.py:5</code>,
+  <code>external_api/blob.py:437</code>). The index they mean is
+  <code>idx_blob_hashes_algorithm_hash_value</code>. A comment-only fix, worth doing the next time any of
+  those files is touched rather than on its own.</li>
+<li><strong>A failed reference count reads as zero.</strong> Now filed as
+  <a href="https://github.com/shakenfist/shakenfist/issues/5181">#5181</a>, so this entry is a pointer rather
+  than a finding. <code>count_references_to</code> returns 0 on a database error (<code>mariadb.py:10914</code>), and
+  the reapers delete at <code>ref_count &lt; 1</code> after a 300 second grace period on <code>last_used</code>. Today
+  every blob that matters is kept warm by an artifact; a content blob referenced only by chunks
+  would not be, so this becomes a data-loss path exactly when this roadmap's phase 2 lands. The
+  issue carries four sites rather than the two recorded here: two inside the <code>CountReferencesTo</code>
+  servicer flatten the same failure over an OK gRPC status, so a caller cannot tell them from a
+  genuine zero, and that is the path every node without direct MariaDB access uses. It is fixed
+  outside both plans, on its own merits, and phase 2 should treat it as a prerequisite.</li>
+<li><strong>The reapers delete a blob with an operation pending against it.</strong> Filed as
+  <a href="https://github.com/shakenfist/shakenfist/issues/5182">#5182</a>, found by the same decisions pass.
+  Neither reaper consults a blob's cluster operations, so any work that creates a blob and takes
+  longer than the 300 second grace period to attach a reference can have it deleted mid-write.
+  <code>http_fetch()</code> is protected by a hand-written <code>last_used</code> heartbeat; nothing else is. It matters
+  to this phase for the same reason as #5181: a chunk-producing pass is exactly such work.</li>
+</ul>
 
 
 
