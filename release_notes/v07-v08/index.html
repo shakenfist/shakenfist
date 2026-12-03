@@ -16284,7 +16284,10 @@
   networks it health checked, how long the pass took, and how much of that
   was inside the health checks. A pass slower than the thirty second
   interval it runs at also records an event against the node, because its
-  own sleep cannot claw the overrun back.</li>
+  own sleep cannot claw the overrun back -- once when a run of overrunning
+  passes starts and once when it ends, rather than every thirty seconds for
+  the length of an incident, with the per-pass durations left on the log
+  line.</li>
 <li><code>MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS</code> (ten seconds by default) bounds how
   long one maintenance pass spends health checking networks before deferring
   the rest to a later pass; zero disables the bound. A healthy network costs
@@ -16301,10 +16304,27 @@
   healthy; one near or above it should be watched after upgrading, where a
   non-zero <code>networks_deferred</code> on the pass cost line says it is deferring.
   Raise the budget towards the interval to check every network every pass,
-  or set it to zero to keep the old behaviour. Networks
-  with an interface attached are checked before empty ones, so the scarce
-  budget is spent where guests are, and a pass which defers says so in an
-  event against the node. See
+  or set it to zero to keep the old behaviour; a negative value is now
+  refused at startup, because it would have deferred every network on every
+  pass forever. <strong>The refusal happens while <code>shakenfist.config</code> is imported,
+  so a <code>cluster_config</code> row holding a negative value stops every daemon and
+  <code>sf-ctl</code> from starting -- including the <code>sf-ctl</code> you would reach for to
+  correct the row.</strong> Check with <code>sf-ctl show-config</code> before upgrading and
+  clear it with <code>sf-ctl unset-config MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS</code>
+  while the old version still starts. On a cluster which has already
+  upgraded into this state the only way out is a direct <code>DELETE FROM
+  cluster_config WHERE key_name = 'MAINTAIN_HEALTH_CHECK_BUDGET_SECONDS'</code>
+  against MariaDB. Note that <code>sf-ctl set-config</code> does not validate against
+  the configuration schema, so it will still store a negative value after
+  this release and leave the cluster in that state; that is true of every
+  bounded setting rather than this one, and <a href="https://github.com/shakenfist/shakenfist/issues/5183">issue
+  5183</a> tracks
+  refusing such a value at the point it is set. Networks with a
+  guest or a routed address on them are checked before the rest, so the
+  scarce budget is spent where something can actually break -- a routed
+  address belongs to the network rather than to a guest, and deferring the
+  network defers its route repair with its health check -- and a pass which
+  defers says so in an event against the node. See
   <a href="/operator_guide/networking/overview/">the networking overview</a>.</li>
 </ul>
 <h3 id="instances">Instances<a class="headerlink" href="#instances" title="Permanent link">&para;</a></h3>
@@ -16838,7 +16858,10 @@ for the multi-phase rollout details.</p>
   handed out, so a redelivery after a worker which crashed holding it is no
   longer read as a first attempt. <code>deliveries</code> crosses the database tier, so
   it is absent rather than wrong while an older <code>sf-database</code> is still
-  answering claims during an upgrade.</li>
+  answering claims during an upgrade. All three are on the event stream
+  only for now: <code>tools/queue-wait-report.py</code> still aggregates <code>wait_seconds</code>
+  and <code>defer_count</code> as it did, and reporting the split and the redelivery
+  count across the stream is a follow-up.</li>
 <li>An image fetch now records an <code>image fetch complete</code> event carrying
   where the image came from -- already on the node, replicated from
   elsewhere in the cluster, or pulled from the source -- with the bytes, the
