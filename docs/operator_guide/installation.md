@@ -217,6 +217,18 @@ are:
 | `kerbside_allow_insecure_api_url` | Only with a `kerbside` group. Accept a cleartext (`http://`) `api_url` which does not point at the Kerbside host itself, which the deploy otherwise refuses because Kerbside posts `kerbside_system_key` to it on every scrape. Defaults to false. Most multi-node clusters need this (or an `https://` `api_url`) before they can add a `kerbside` group, since the deploy does not put TLS in front of `sf-api`. Set it only when the network between the Kerbside hosts and the API is trusted, such as a private CI network. |
 | `extra_config` | A JSON list of additional cluster configuration settings, for example `[{"name": "INCLUDE_TRACEBACKS", "value": "1"}]`. Optional. |
 
+A value `sf-ctl set-config` writes -- by hand, or through `extra_config` --
+is checked against the option's declared constraint before it is stored, and
+the command refuses the write and names the constraint if the value does not
+fit: an `API_VALIDATION_MODE` of `warned`, say, or an
+`AGENT_OPERATION_MAX_ATTEMPTS` of zero. The check is not tidiness. Every
+daemon reads these rows back into its environment at startup, so a value the
+configuration will not load stops the whole cluster at its next restart --
+including the `sf-ctl unset-config` which would remove the row, which leaves
+deleting it in MariaDB by hand as the only way back. A name Shaken Fist does
+not declare is stored whatever it holds, because `cluster_config` is also a
+general cluster-wide key/value store.
+
 To offer users proxied graphical consoles via Kerbside, set `kerbside_url`
 and, optionally, `kerbside_token_duration` and `kerbside_system_key`. The
 deploy then ensures the console token signing key exists before any daemon

@@ -15,6 +15,7 @@ from pydantic import AnyHttpUrl
 from pydantic import BeforeValidator
 from pydantic import Field
 from pydantic import SecretStr
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 from pydantic_settings import NoDecode
 
@@ -1623,6 +1624,53 @@ class SFConfig(BaseSettings):
 
 load_cluster_config()
 config = SFConfig()
+
+
+def config_value_rejection(key: str, value: Any) -> Optional[str]:
+    """Why SFConfig would refuse this value for this item, or None.
+
+    A cluster_config row is not just stored, it is read back by this
+    module at every process start: load_cluster_config() exports it
+    into os.environ and ``config = SFConfig()`` above builds the
+    settings object from it. A value which violates a field's declared
+    constraint is therefore not a bad row an operator can go and fix,
+    it is a row which makes importing shakenfist.config raise -- in
+    every daemon, and in sf-ctl itself, including the ``sf-ctl
+    unset-config`` which would take the row back out again. The only
+    remaining remedy is a DELETE against MariaDB by hand (#5183), so
+    the write has to be refused before it happens and sf-ctl
+    set-config asks here first.
+
+    The candidate is validated as the string load_cluster_config()
+    will export, not as the Python object set-config coerced it to,
+    because the string is what SFConfig will actually see. Those differ
+    in both directions: pydantic will not coerce an int into a ``str``
+    field, so validating the object would refuse ``NODE_NAME 12345``,
+    which the environment path accepts quite happily.
+
+    None for a name SFConfig does not declare. The table is also a
+    general cluster-wide key/value store (see
+    _exportable_cluster_config_key() above), and set-config is how a
+    row is seeded before the code which reads it ships; neither kind of
+    row has a declared constraint to check.
+
+    Only pydantic's ``msg`` is returned, never its ``input``: the
+    caller prints this, and the value may be a credential.
+    """
+    field_name = canonical_config_key_name(key)
+    if field_name not in SFConfig.model_fields:
+        return None
+
+    # model_construct() skips validation, so this instance is cheap and
+    # cannot fail over some unrelated field's value; validate_assignment
+    # then runs exactly the named field's validators and constraints.
+    scratch = SFConfig.model_construct()
+    try:
+        SFConfig.__pydantic_validator__.validate_assignment(
+            scratch, field_name, str(value))
+    except ValidationError as e:
+        return '; '.join(error['msg'] for error in e.errors())
+    return None
 
 
 def config_field_is_numeric(key: str) -> bool:
