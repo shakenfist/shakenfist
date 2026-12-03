@@ -169,6 +169,7 @@ occystrap proxy --downstream REGISTRY [-f FILTER]... [--listen HOST:PORT] [--con
 | `--listen HOST:PORT`, `-l` | Listen address (default: `127.0.0.1:5050`) |
 | `-f FILTER` | Filter(s) to apply (can be specified multiple times) |
 | `--concurrency N`, `-c` | Max concurrent image processing (default: 4) |
+| `--upstream-check-interval N` | Minimum seconds between upstream freshness checks for a given `repo:tag` (default: 0, check on every request). Has no effect without `--upstream` |
 
 The proxy also respects global options `--layer-cache`, `--temp-dir`,
 `--username`, `--password`, `--insecure`, `--compression`, and
@@ -184,8 +185,18 @@ The proxy also respects global options `--layer-cache`, `--temp-dir`,
 - Docker sees 201 on success and 500 on failure
 - Repository names from the push are passed through to the downstream
   registry as-is (e.g., `localhost:5050/kolla/nova-api:latest` becomes
-  `REGISTRY/kolla/nova-api:latest`)
-- Manifest lists (multi-arch) are rejected (single-platform only)
+  `REGISTRY/kolla/nova-api:latest`), but they must first satisfy the
+  registry V2 API's grammar: lowercase components joined by `.`, `_`,
+  `__` or runs of `-`, a whole name of at most 255 characters, and a
+  reference which is a tag of at most 128 characters or a digest. A
+  path which does not is rejected with a 400 on the push path and a
+  404 on the pull path, before anything is sent to the downstream or
+  upstream registry
+- On the push path, manifest lists (multi-arch) are rejected with a 400
+  (single-platform only). The pull path (`--upstream`) has no such check:
+  it silently resolves a manifest list to the single platform matching
+  the input's os, architecture and variant, and fails if none matches
+  (tracked as GitHub issue #215)
 - On shutdown, the proxy waits for in-flight processing to complete
   (up to 5 minutes), saves the layer cache, and cleans up temporary
   files
@@ -195,10 +206,59 @@ The proxy also respects global options `--layer-cache`, `--temp-dir`,
     to downstream, then serves the result
   - `GET /v2/{name}/blobs/sha256:{digest}` proxies blobs from
     downstream
-  - `HEAD` requests check downstream for existence
+  - `HEAD` requests check downstream for existence, and check
+    freshness the same way `GET` does (see below)
   - Upstream credentials can be embedded: `user:pass@host`
   - Per-image locks prevent duplicate upstream fetches for concurrent
     requests
+  - A downstream hit is only served if it is still current upstream.
+    The proxy asks upstream for the tag's current manifest digest
+    (a HEAD request) and compares it with the upstream digest it
+    recorded when it cached the tag. If they differ, the tag is
+    fetched, filtered and pushed again before being served. With
+    the default `--upstream-check-interval 0` this check happens on
+    every request; a higher value rate-limits the check to once per
+    `repo:tag` per interval, and requests inside the interval are
+    served from the cache without contacting upstream. The default of
+    `0` therefore adds an upstream round trip to every cached pull: a
+    small non-zero value such as `60` is worth setting for a
+    latency-sensitive workload
+  - A manifest requested by digest rather than by tag
+    (`/v2/{name}/manifests/sha256:...`) is never checked, because a
+    digest names immutable content: if downstream holds it, it is
+    current by definition and no upstream request is made
+  - If upstream cannot be reached for a check, the cached content is
+    served rather than an error, so an upstream outage does not take
+    the cache down with it. A check which failed still counts as a
+    check, so `--upstream-check-interval` rate-limits the retrying
+  - Freshness state is held in memory only, so after a proxy restart
+    each `repo:tag` is fetched from upstream once more on its first
+    request, even though downstream holds it. This is deliberate:
+    the alternative is serving content whose freshness is unknown
+  - If a registry does not send a `Docker-Content-Digest` header,
+    freshness cannot be verified, so tags from it are re-fetched.
+    `--upstream-check-interval` rate-limits those re-fetches like any
+    other check
+  - A `HEAD` on a tag whose upstream digest has changed re-processes
+    the image before answering, because a client that already holds
+    an image sends a `HEAD` first and stops if the digest matches. A
+    `HEAD` on a tag downstream does not hold at all is still a 404
+    and does not trigger an upstream fetch. That re-processing is a
+    full image fetch, so such a `HEAD` blocks for as long as a pull
+    and consumes a `--concurrency` slot; see
+    [internals](/components/occystrap/internals/) for what that costs a `HEAD`-heavy
+    workload
+  - The shutdown summary reports how many tags were re-fetched
+    because upstream had changed or because their freshness could
+    not be verified -- the latter includes the one re-fetch per
+    `repo:tag` a proxy restart causes, and tags from a registry
+    which sends no `Docker-Content-Digest` header, so on a
+    freshly started proxy the count is dominated by those rather
+    than by real upstream changes. A `GET`'s re-fetch also counts as
+    a cache miss; a `HEAD`'s does not, since a `HEAD` is not a pull,
+    so this count is not a subset of the misses. A re-fetch which
+    failed, or which left the downstream registry unable to answer
+    for the tag, is reported as a failed image instead
 
 **Docker insecure-registry configuration:**
 

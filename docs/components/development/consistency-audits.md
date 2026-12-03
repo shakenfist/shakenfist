@@ -792,6 +792,26 @@ directories with no rule telling them apart. A suite written anywhere
 else is a suite no hook runs, and `SuiteLocationTest` in
 `scripts/tests/test_hooks.py` fails on one.
 
+A test whose subject is a *document* rather than a check goes in
+`test_plan_documents.py`: a tripwire asserting that `PUSH-AUDIT.md`,
+a canonical file under `templates/shared-blocks/`, or a plan file
+that copies one still says what some other code or a convention
+rests on, whose failure means the prose was reworded rather than that
+a criterion regressed. It is the one suite named after neither a
+check module nor a script, because the alternative is each tripwire
+landing in whichever criterion's suite happened to want it first.
+
+A test whose subject is a check stays with its check, which is what
+a `CheckTestCase` or a `Repo` nearly always means. The subject
+decides it and not the instrument: a tripwire may build a fixture
+tree to run a command the document spells, as
+`PushAuditPlanReferenceGrepTest` does, and the fixture is then how
+the document's claim is tested rather than the thing being tested.
+Read the other way round -- as "no fixture tree" -- this rule would
+evict that class from the suite it was written for, and put
+`PlanSharedBlocksDeploymentTest`, which runs `plan-shared-blocks`
+against this repository, somewhere it does not belong either.
+
 The issue scripts are tested against `FakeIssueTracker` in
 `scripts/tests/fake_issues.py`, which answers their `gh` invocations
 out of an in-memory tracker and records every write, so a test asserts
@@ -826,10 +846,11 @@ over a throwaway checkout (`write()`, `write_all()`, `workflow()`,
 `self.fresh_fixture()`, which replaces it with an empty one;
 `self.check(**props)`, which runs `check_class` against the fixture
 with repository properties supplied directly rather than detected;
-`check_args=` on `self.check()` for the three checks whose
-constructors take an argument (`PushAudit`, `PlanTemplate` and
-`SfuiVendor` -- a set `ContractTest` pins against the registry, so a
-fourth cannot appear without this sentence failing); and the
+`check_args=` on `self.check()` for the four checks whose
+constructors take an argument (`PushAudit`, `PlanTemplate`,
+`PlanSharedBlocks` and `SfuiVendor` -- a set `ContractTest` pins
+against the registry, so a fifth cannot appear without this sentence
+failing); and the
 `assert_pass(result)` / `assert_fail(result, containing=)` /
 `assert_skip(result, containing=)` triple in place of a bare
 `assertEqual` against `result['status']`. A class that tests a pure

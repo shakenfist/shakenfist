@@ -95,16 +95,24 @@ and automated review as a code change, and both sit behind the
 skip it. In the merge queue only
 `functional-tests.yml` runs its filter, so a review-marks-only or
 docs-only queue entry skips `sanity_checks` too — confirmed live
-on the queue entry for PR 304. The one job exempt from all of
-this is the [credential scan](#the-credential-scan): a credential
-pasted into a code sample is still a credential, so it runs on every
-change.
+on the queue entry for PR 304. Three jobs are exempt from all of
+this. The [credential scan](#the-credential-scan) is, because a
+credential pasted into a code sample is still a credential;
+`docs_checks` is, because the claims it checks live in the
+documentation a path filter would call "no code"; and
+`source_size_ratchet` is, because its verdict depends on
+`tools/source-size-baseline` and `tools/source-size-exclude` as much
+as on the source, so a pull request editing only the baseline is
+exactly the one worth measuring. All three are seconds of python on a
+static runner, which is what makes running them on every change cost
+nothing worth saving.
 
 | Workflow | Runs on | Tier |
 |----------|---------|------|
 | `functional-tests.yml` (`sanity_checks`) | pull_request, merge_group | smoke |
 | `functional-tests.yml` (`credential_scan`) | pull_request, merge_group, never path-filtered | smoke |
 | `functional-tests.yml` (`docs_checks`) | pull_request, merge_group, never path-filtered | smoke |
+| `functional-tests.yml` (`source_size_ratchet`) | pull_request (same-repo only), merge_group, never path-filtered | smoke |
 | `functional-tests.yml` (`ovirt_matrix`, `openstack_matrix`) | workflow_dispatch only: the conductor's nightly dispatch of `develop`, which selects both lanes, or one by hand | nightly |
 | `proxmox-functional.yml` | workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand), and pull_request path-filtered to the Proxmox path; see "The Proxmox end-to-end lane" below (advisory, never in the merge queue) | nightly |
 | `direct-qemu-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
@@ -294,10 +302,10 @@ assert that everything it depends on succeeded or skipped:
 | Check | Asserts |
 |-------|---------|
 | `Can see status` | nothing; it always succeeds, proving the workflow was evaluated at all |
-| `Can enqueue` | the smoke-tier jobs in `functional-tests.yml`, including the credential scan, on non-merge_group events |
+| `Can enqueue` | the smoke-tier jobs in `functional-tests.yml`, including the credential scan and the source size ratchet, on non-merge_group events |
 | `Can enqueue: direct-qemu` | the direct-qemu lane |
 | `Can enqueue: sf-e2e` | the Shaken Fist end-to-end lane |
-| `Can merge` | `sanity_checks`, the docs checks and the credential scan, on merge_group events only |
+| `Can merge` | `sanity_checks`, the docs checks, the credential scan and the source size ratchet, on merge_group events only |
 
 Those five names are the entire required-check list on the develop
 ruleset. Because a skipped required check satisfies the rule, one
@@ -362,6 +370,19 @@ a tempting simplification that breaks it.
   unquoted**, byte-identical with the shakenfist/shakenfist template.
   It fails closed either way, so review has declined to change one
   copy on its own.
+- **Which jobs are fork-guarded is not yet a rule, and a new job
+  should not guess at one.** `source_size_ratchet` is skipped on a
+  fork's pull request (`head.repo.full_name == github.repository`),
+  as `proxmox-functional.yml`, `mermaid-lint.yml` and
+  `pin-indirect-dependencies.yml` are; `sanity_checks`, which runs
+  `tox` from the branch, and `docs_checks`, which runs a script from
+  the checkout, are not. A guarded job reports nothing on a fork pull
+  request, and because the gates count a skipped need as satisfied,
+  such a pull request can still enqueue without that verdict. That
+  inconsistency is real and is tracked in
+  [kerbside#797](https://github.com/shakenfist/kerbside/issues/797);
+  until it is settled, copy the neighbouring job in the same tier and
+  say in a comment which one you copied.
 
 ### Bypassing the queue
 
@@ -519,10 +540,11 @@ For the constraints the rest of the gate design rests on, see
 
 The `credential_scan` job runs `gitleaks` over every commit reachable
 from `HEAD` — on a pull request that is the branch under test plus all
-of develop — and fails the build on any finding. It is the only job in
-either tier which is not gated on `check_paths`: every other lane can
-skip a documentation-only change, but a credential pasted into a code
-sample is a credential, and the review notes under `.vscode/` are
+of develop — and fails the build on any finding. It is one of the
+three jobs in either tier which are not gated on `check_paths`, and
+the first of them: every lane that can skip a documentation-only
+change does, but a credential pasted into a code sample is a
+credential, and the review notes under `.vscode/` are
 prose the rewriting pre-commit hooks deliberately leave alone so that
 a content scanner can read them.
 

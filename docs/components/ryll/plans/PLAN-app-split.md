@@ -220,7 +220,7 @@ with web mode).
 | 4. Split `ui` into per-panel files | [PLAN-app-split-phase-04-panels.md](/components/ryll/plans/PLAN-app-split-phase-04-panels/) | Complete | ecf54b5 (#726) |
 | 5. Panel state sub-structs | [PLAN-app-split-phase-05-substructs.md](/components/ryll/plans/PLAN-app-split-phase-05-substructs/) | Complete | e2b1fd3 (#804) |
 | 6. Function-length lint | shakenfist/development `PLAN-size-ratchet.md`, phase 3; landed in this repository | Complete | debf8b1 (#746) |
-| 7. Push audit | [PLAN-app-split-phase-07-push-audit.md](/components/ryll/plans/PLAN-app-split-phase-07-push-audit/) | Complete | |
+| 7. Push audit | [PLAN-app-split-phase-07-push-audit.md](/components/ryll/plans/PLAN-app-split-phase-07-push-audit/) | Complete | b011175 (#828) |
 
 Phase plans are written at the start of each phase (see the
 `next-phase` skill), so each can react to what the previous one
@@ -583,24 +583,36 @@ commits) on 2026-11-29. Wave 1 passed with 1 845 tests. Four judgement
 agents raised **no high-severity findings**; the refactor moved no
 trust boundary.
 
-Because the audit did raise findings, this plan is **not complete**
-until each is resolved or declined. They land as their own pull
-request, which is the carrier for phase 7's `Merged` cell and for this
-plan's index row reaching `Complete`.
+Because the audit did raise findings, this plan was **not complete**
+when phase 7 merged. The findings landed as their own pull request,
+which carried phase 7's `Merged` cell and this plan's index row to
+`Complete`.
 
-### To fix in the findings pull request
+### Fixed in the findings pull request
 
 1. **The three panel sub-structs have no tests.** `UsbPanel`,
    `WebdavPanel` and `TrafficViewer` carry zero `#[test]` functions,
    and the only constructions of them in the tree are in production
    `RyllApp::new`. Their transition methods encode a distinction a
    reader cannot guess -- `channel_disconnected` keeps the error
-   fields, `reset_for_session` clears seven and keeps three -- and
-   phase 5's own risk 3 named that split as the phase's main
-   future-bug risk, mitigated by a doc comment alone. `UsbPanel::new`
-   and `WebdavPanel::new` take only an mpsc sender, so the usual
-   obstacle (nothing can construct a `RyllApp`) does not apply.
-   Found independently by the code-quality and test agents.
+   fields, `reset_for_session` clears seven and carries seven across
+   -- and phase 5's own risk 3 named that split as the phase's main
+   future-bug risk, mitigated by a doc comment alone.
+   `WebdavPanel::new` takes only an mpsc sender and `UsbPanel::new` a
+   sender and the virtual-disk list, so the usual obstacle (nothing
+   can construct a `RyllApp`) does not apply. Found independently by
+   the code-quality and test agents.
+
+   Fixed: twenty-two tests across the three files, each in its own
+   `#[cfg(test)] mod tests` so they read the private fields without
+   production accessors that `make lint` would reject as dead code.
+   Nine pin the USB panel's transitions, including both halves of
+   the split -- `channel_disconnected` keeping the error that
+   explains it, and `reset_for_session` clearing all seven fields its
+   comment lists and carrying across all seven it says it carries.
+   Six mirror that for the folders panel, including `read_only`
+   outliving `sharing_stopped`. Seven cover the traffic viewer, one
+   per condition that stops `refresh`.
 
 2. **`ui_element_flags_stay_with_their_names` pins one of ten
    bindings.** `ryll/src/app/trigger_snapshot.rs` sets a single flag
@@ -610,6 +622,13 @@ plan's index row reaching `Complete`.
    published contract that bug reports carry and `docs/diagnostics.md`
    lists. The companion test does pin all ten names and their order,
    so the gap is the binding only. Found independently by two agents.
+
+   Fixed: the test now walks all ten positions, setting one flag at a
+   time and asserting that the element at that position, and no
+   other, is open. It takes the expected name from the array rather
+   than a literal, because the companion test already pins the names
+   and their order against literals; that keeps a deliberate rename a
+   two-place change.
 
 3. **The usbredir `#[expect]` reason describes state the struct does
    not hold.** `shakenfist-spice-renderer/src/channels/usbredir.rs`
@@ -624,6 +643,15 @@ plan's index row reaching `Complete`.
    read, so a reason that misdescribes the code buys the exemption
    without paying for it.
 
+   Fixed: the reason now says what the code does -- fifteen arms, one
+   per packet the parser produces, plus a debug fallthrough; the
+   control, bulk and interrupt arms doing their transfer bookkeeping
+   inline; and what the arms share being `backend` and the
+   `send_usbredir` helper, nine uses each over the function's body.
+   The function is 316 lines against a threshold of 200, so the
+   exemption itself is still warranted; only its justification was
+   wrong.
+
 4. **Ten documentation pointers name a directory where a file is now
    nameable.** The `app.rs` to `ryll/src/app/` substitution left
    `docs/design-decisions.md` (four), `docs/session-lifecycle.md`
@@ -631,6 +659,14 @@ plan's index row reaching `Complete`.
    `AGENTS.md` pointing at a directory of a dozen files. Criteria
    that are legitimately directory-scoped, such as "no file under
    `ryll/src/app/` exceeds 800 lines", are not affected.
+
+   Fixed: nine of the ten now name a file. The tenth,
+   `STYLEGUIDE.md`'s `error!` row, is one of the directory-scoped
+   cases the sentence above carves out, and the count should not have
+   included it: `error!` is used in seven files under
+   `ryll/src/app/`, so naming one of them would be wrong. That row
+   was corrected for accuracy instead -- it named one place too few,
+   because `ryll/src/main.rs` logs the web mode's connection error.
 
 ### Declined, with reasons
 
@@ -653,22 +689,51 @@ plan's index row reaching `Complete`.
    dispatch was phase 1's purpose and the GUI's behaviour is
    deliberate. Worth an issue if headless log volume ever bites.
 
-### Pre-existing, to be filed as issues rather than findings
+### Pre-existing, filed as issues rather than findings
 
-7. `UsbPanel` and `WebdavPanel` duplicate roughly sixty lines of
-   skeleton, including the ten-second error auto-clear.
-8. `connection.rs`'s `reconnect()` still hand-lists about forty reset
-   fields as a parallel copy of `RyllApp::new`.
-9. `WebdavPanel::show` is a single long function while
-   `UsbPanel::show` is split into helpers.
+Each was re-verified against the tree before it was filed, because
+three of the audit's recorded figures had already proved wrong. Item 12
+did not survive that check and is not filed; the rest are #833 to #838.
+
+7. `UsbPanel` and `WebdavPanel` duplicate their panel skeleton,
+   including the ten-second error auto-clear, which is an identical
+   `error_time.elapsed() > Duration::from_secs(10)` in each `show`.
+   Filed as #833.
+8. `connection.rs`'s `reconnect()` still hand-lists its reset fields
+   as a parallel copy of a subset of `RyllApp::new`: 34
+   `self.<field> = ...` assignments over 184 lines, against the
+   constructor's 97 field initialisers. The audit said "about forty",
+   which was loose. Filed as #834.
+9. `WebdavPanel::show` is a single 118-line function with no helpers
+   while `UsbPanel::show` is 56 lines delegating to seven `draw_*`
+   helpers. Neither is over the 200-line threshold, so nothing flags
+   it. Filed as #835.
 10. The GUI draw order has no automated test. The plans acknowledge
     this openly; the only check in existence is a manual guest run,
-    last recorded on 2026-11-15.
+    last recorded on 2026-11-15. Filed as #836.
 11. USB `is_connected` compares a formatted description string against
     a device label, so a label format change would silently break the
-    Disconnect button. Moved unchanged by this plan.
-12. `SurfaceMirror::surfaces` is unbounded; a server may create
-    surfaces without destroying them. Unchanged by this plan.
+    Disconnect button. Moved unchanged by this plan. Filed as #837.
+12. **Withdrawn: `SurfaceMirror::surfaces` is not unbounded.** The
+    audit recorded it as unbounded, and it is not. `refusal()` in
+    `shakenfist-spice-renderer/src/surface_mirror.rs` turns away any
+    create whose id is not below `MAX_SURFACE_ID` (1024, matching
+    spice-server's `NUM_SURFACES`) or that would take the mirror past
+    `MAX_TOTAL_SURFACE_PIXELS`, and returns a `Refused` outcome for
+    each. Both bounds landed in d9fa5f9 on 2026-11-12, seventeen days
+    before the audit ran, so this was an error in the audit rather
+    than a record that went stale. No issue filed.
+13. The traffic viewer's "WebDAV" filter checkbox cannot affect
+    anything. `recent_view_entries` walks `bugreport.rs`'s `CHANNELS`,
+    which has no `webdav` entry and no ring buffer for one, so
+    `entry.channel` is never `"webdav"` and both the `filter_webdav`
+    arm and the colour arm beside it are unreachable. Found by
+    sweeping the class of finding 2 -- a name-to-flag mapping a swap
+    would not disturb -- rather than by the audit. Pre-existing:
+    `filter_webdav` predates this plan's first phase, and the plan
+    moved it unchanged. Whether to drop the checkbox or give the
+    webdav channel a ring buffer of its own is a decision for the
+    issue, not for a findings pull request. Filed as #838.
 
 ### What the audit found correct
 

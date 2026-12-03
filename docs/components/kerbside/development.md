@@ -940,6 +940,126 @@ and the publishing jobs, and only builds and checks the packages. The
 one-time setup, and how to verify a release, are in
 [`RELEASE-SETUP.md`](https://github.com/shakenfist/kerbside/blob/develop/RELEASE-SETUP.md).
 
+## Source file size
+
+Every tracked source file over 1,500 lines is listed in
+`tools/source-size-baseline` with its current length. A listed file may
+stay that long for ever. It may not grow, and no new file may cross
+the line, unless the same pull request also edits its baseline entry.
+
+The point is that a file which is already too long rarely got there in
+one pull request. It grows a few dozen lines at a time, each change
+reviewed on its own merits, and none of them is the one that made the
+file large. A review scoped to a diff cannot see growth that only
+shows up across fifty diffs; a one-line change to the baseline is a
+diff a reviewer cannot scroll past.
+
+`tools/source-size-ratchet.py` is the enforcement. It is a
+byte-for-byte copy of the script in
+[templates/source-size-ratchet/](https://github.com/shakenfist/development/tree/main/templates/source-size-ratchet)
+in shakenfist/development, and the 1,500-line threshold is a constant
+in it rather than a flag, so that one review of the template is a
+review of every copy in the fleet. **Change it there and re-sync, never
+here** -- a copy differing by a byte is a blob somebody has to review
+again everywhere it is carried, and the `source-size-ratchet`
+consistency audit fails the repository for it.
+
+It runs in two places:
+
+- the `source-size-ratchet` pre-commit hook, which gates a commit made
+  by somebody who has pre-commit installed;
+- the `source_size_ratchet` job in `functional-tests.yml`, which is
+  what gates the merge. CI here runs its hooks one job at a time
+  rather than with a single `pre-commit run --all-files`, so without
+  that job a branch pushed with `--no-verify` would never be measured.
+  The job is fork-guarded, because it runs a script from the checkout
+  on a self-hosted runner; a pull request from a fork therefore reports
+  no ratchet verdict, and the merge-queue gates treat the skipped job
+  as satisfied. Do not drop the guard to regain coverage.
+
+### Growing a file past its entry
+
+Raise the number on that file's line in `tools/source-size-baseline`
+in the pull request that grows the file, and say in the description
+why the file should grow rather than split. Adding a file that has
+just crossed 1,500 lines is the same edit. Shrinking needs no hand
+edit: `python3 -I tools/source-size-ratchet.py --update` lowers
+entries that fell and drops files that went under the threshold, and
+never raises or adds one.
+
+`--init` rewrites the baseline from scratch from the current tree. It
+is for adopting the tool and nothing else: run it later and it
+silently accepts everything that has grown since, which is the drift
+the ratchet exists to stop.
+
+### What the ratchet does not measure
+
+It counts hand-written source in the languages the fleet uses, which is
+the `SOURCE_EXTENSIONS` tuple in the script: Python, Rust, C/C++, Go,
+shell, JavaScript/TypeScript and CSS. **Nothing else is counted**, and
+that is a wider gap here than it sounds. YAML, Jinja templates, HTML,
+`.pyi` stubs and markdown carry no extension it measures, so
+`.github/workflows/functional-tests.yml` -- the largest hand-written
+non-test file in the repository, and over the threshold -- is not
+ratcheted at all. Growth there is caught by review, or not at all; the
+push auditor is told as much in
+[`PUSH-AUDIT.md`](https://github.com/shakenfist/kerbside/blob/develop/PUSH-AUDIT.md).
+
+The tuple is deliberately fleet-wide, for the same reason the threshold
+is: one review of the template is a review of every copy. Widening it
+to CI YAML is therefore a change to make in shakenfist/development and
+re-sync, never here; shakenfist/development#500 weighs the argument for
+it.
+
+`tools/source-size-exclude` is one glob per line, anchored at the
+repository root, with a comment on every line saying why that tree is
+not measured here. It holds generated and vendored code only --
+currently the vendored sfui tree, which is refreshed wholesale from
+[shakenfist/sfui](https://github.com/shakenfist/sfui) and whose length
+is that repository's business. The generated protobuf stubs under
+`kerbside/rpc/` need no line: `*_pb2.py` and `*_pb2_grpc.py` are in
+the script's own built-in excludes, and the `.pyi` stubs beside them
+carry no extension it counts.
+
+A file we wrote that is merely long belongs in the baseline, where its
+length is visible and a reviewer sees it grow -- not in the exclude
+file, where it is not.
+
+The baseline itself is out of review scope in
+`.vscode/review-scope.toml`: the tool rewrites the whole file, so no
+review mark on it survives. `tools/source-size-exclude` is in scope,
+because every line of it is reasoning somebody wrote, and so is
+`tools/source-size-ratchet.py` -- vendored from the template, but it
+executes in our CI and decides whether a merge is allowed, so a copy
+that has drifted from the template is what a local reviewer should be
+the one to notice.
+
+### Keeping the threshold and the prose in step
+
+`AGENTS.md`, this page, `.pre-commit-config.yaml` and
+`.vscode/review-scope.toml` all spell 1,500 out in prose or
+configuration, while the authority is `THRESHOLD` in a file nobody
+here may edit. A template bump therefore arrives as a re-sync and
+would leave every one of them quietly wrong, so
+`kerbside/tests/unit/test_source_size_ratchet.py` fails when any of
+them disagrees with the script, or stops naming the threshold at all.
+The baseline's own header needs no such check: the tool rewrites it.
+`PUSH-AUDIT.md` states the threshold inside a shared block, which
+arrives from the same re-sync.
+
+The same test asserts every pattern in `tools/source-size-exclude`
+still matches a tracked source file, which the script itself reports
+as a note and does not fail on: a stale exclusion is a hole that hides
+holes.
+
+`tools/mutate-source-size-ratchet.py` is what proves that test, in the
+same way `tools/mutate-backend-tls-claims.py` proves the documentation
+guard's. It breaks each property in turn -- in the working tree, with
+a restore that survives `SIGTERM` -- and asserts the suite notices
+each one. Ten mutations now; add one whenever a file starts spelling
+the threshold out. It is a manual proof and no CI lane runs it. What
+CI enforces is the unit test.
+
 ## Dependency pinning
 
 Indirect (transitive) dependencies are pinned in `pyproject.toml`

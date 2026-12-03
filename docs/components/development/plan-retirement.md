@@ -51,6 +51,73 @@ one page people read to decide what wants attention is worse than
 none. A repository that keeps such a table should say in its index
 why, as `private-ci` does.
 
+**What the subject column is called does not matter, and neither
+does the `PLAN-` prefix.** A repository may keep a second table for
+documents that are not plans -- point-in-time investigations, a
+measurement several plans rest on -- and name its subject column
+`Document` rather than `Plan` so that the prefix keeps meaning
+"intended work". Such a document still retires: it is in
+`docs/plans/`, its row records a terminal status, the clock reads
+that status the same way, and what it holds is exactly what
+retirement exists to preserve -- a measurement, with what it was
+measured on and when. Naming is about what a reader should expect
+of a document, not about whether its reasoning is maintained.
+
+So retirement takes the subject column to be the one beside `Date`,
+which is where `plan-index` requires it in the plans table and where
+every such second table puts it too, rather than matching the
+heading text. Retirement only: the `plan-index` and
+`plan-shared-blocks` criteria read the index through a second reader
+that records only a link whose basename starts with `PLAN-`, so an
+investigation headed `Document` retires on this clock but its shared
+blocks are not checked. That is deliberate --
+[plan-shared-blocks](/components/development/audits/plan-shared-blocks/) says why under
+*What we deliberately do not check* -- and it is why this paragraph
+says retirement rather than the readers.
+
+A column found that way has to show what it holds, because its
+heading does not: a row counts as a subject only where its cell
+links a document in `docs/plans/`, either as a local path or as a
+permalink into this repository. A table headed `| Date | Release |`
+whose second cell links `../releases/2026.1.md` is therefore not
+read as a document that retires -- a `Plan` heading asserts its
+cells are plans, a column found by its position asserts nothing,
+and without that bound such a row would be dated off the index's
+own history and named for deletion after ninety days. Nothing else
+about the row is reported either, for the reason the paragraph
+below gives about rows that carry no link at all.
+
+A table with neither a `Date` column nor a `Plan` column names no
+subject retirement can read, so it is skipped here rather than
+reported. Where such a table carries a link,
+[`plan-index`](/components/development/audits/plan-index/) already fails the repository for
+it, under its own title, because it holds every linked table in the
+index to the `Date` then `Plan` lead -- and one cause failing two
+criteria is what the rest of this tooling avoids. Where it carries no
+link at all it is not an index of documents, and a subject column
+read out of it positionally would report every one of its rows as a
+plan nothing links. Neither case is a plan that retirement should be
+naming, and neither is silent: the first is somebody else's finding
+and the second is not a finding.
+
+One caveat, which is why no audited repository keeps such a table
+today. [`plan-index`](/components/development/audits/plan-index/) holds every table in the
+index that carries a link to the `Date` then `Plan` lead, so a
+second table headed `Date | Document` fails it. `mach33labs/33fl`,
+where this was found, is not in the audit matrix, so nothing there
+measures it. Retirement and `plan-index` therefore disagree about
+such a table, and an audited repository that wants one needs that
+settled first. Retirement's answer is written here because it is the
+question that was asked, and it is the half that decides whether the
+reasoning in those documents is maintained at all; whether
+`plan-index` should learn the same rule is a separate judgement about
+a criterion whose lead requirement exists to keep the plans table
+machine-readable, tracked as
+[shakenfist/development#499](https://github.com/shakenfist/development/issues/499).
+Until that is settled, a repository that wants such a table should
+raise it there rather than adding one and collecting a `plan-index`
+finding for it.
+
 ## What retiring involves
 
 1. **`docs/` describes what the plan built.** Usually it already

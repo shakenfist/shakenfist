@@ -192,18 +192,40 @@ rendered alongside the traffic viewer panel (both use `egui::Panel::right`
 with different IDs).
 
 **State tracking on `UsbPanel`** (`ryll/src/app/ui/usb_panel.rs`, held by
-`RyllApp`):
+`RyllApp`). The open flag, the command sender, the channel-ready flag,
+the elapsed timer and the error pair live in a shared
+`ChannelPanel` (`ryll/src/app/ui/channel_panel.rs`) that the
+shared-folders panel uses too, along with the rules about which of them
+a new session clears and which a channel drop leaves alone; the rest is
+the redirection itself:
 
-- `tx` — mpsc sender to the UsbredirChannel, created in `RyllApp::new()`
-  and threaded through `run_connection()`; installed on the panel by
-  `UsbPanel::reset_for_session`. Mirrors the `input_tx` pattern.
-- `channel_ready` — set when `UsbChannelReady` event arrives, cleared on
-  usbredir channel disconnect.
+- `channel.tx` — mpsc sender to the UsbredirChannel, created in
+  `RyllApp::new()` and threaded through `run_connection()`; installed on
+  the panel by `UsbPanel::reset_for_session`. Mirrors the `input_tx`
+  pattern.
+- `channel.channel_ready` — set when `UsbChannelReady` event arrives,
+  cleared on usbredir channel disconnect.
+- `channel.error_message` / `channel.error_time` — the error on screen
+  and when it was recorded, so it clears itself after
+  `channel_panel::ERROR_DISPLAY` (ten seconds). A channel drop keeps
+  them, because they are the best account of why it dropped; a new
+  session clears them, because a new guest never had the old guest's
+  failure.
 - `connecting` / `disconnecting` — operation in progress flags, cleared
   on success/failure events.
-- `device_description` — set by `UsbDeviceConnected`, cleared by
-  `UsbDeviceDisconnected` and channel disconnect.
-- `connected_at` — timestamp for the elapsed connection timer.
+- `connected_source` — the `DeviceSource` the channel reported with
+  `UsbDeviceConnected`, cleared by `UsbDeviceDisconnected` and channel
+  disconnect. This is what the device list recognises the attached
+  device by, so the green dot and the Disconnect button appear on the
+  right row. It is an identity rather than a label on purpose: the
+  panel's `UsbDeviceInfo::label` and the channel's `description` are
+  formatted separately for a human to read, and for a physical device
+  they never matched.
+- `device_description` — the human-readable name that came with the same
+  event, set and cleared with `connected_source`. It is shown to the
+  reader (panel row, status bar, bug report) and never compared.
+- `channel.connected_at` — timestamp for the elapsed connection timer,
+  rendered by `ChannelPanel::attached_for`.
 - `available_devices` — enumerated device list, refreshed on panel open
   and via Refresh button.
 - `virtual_disks` — session-scoped virtual disk paths from CLI flags and
@@ -215,7 +237,8 @@ The GUI sends identity-based `UsbCommand` variants (`ConnectPhysical { bus,
 address }` (Linux only), `ConnectVirtualDisk { path, read_only }`,
 `DisconnectDevice`) via the panel's `tx`. The channel handler does
 async device lookup and open in its tokio context, sending
-`UsbDeviceConnected`, `UsbDeviceDisconnected`, or
+`UsbDeviceConnected` (carrying the same identity back, so the frontend
+can tell which device it was), `UsbDeviceDisconnected`, or
 `UsbConnectFailed` events back to the app. If a device is already connected
 when a connect command arrives, the handler disconnects it first.
 

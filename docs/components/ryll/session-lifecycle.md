@@ -16,9 +16,10 @@ SIGHUP, so both Ctrl+C and a service manager's stop trigger a clean shutdown
 instead of killing the process immediately. Ryll has no configuration reload,
 so SIGHUP shutting down costs nothing.
 
-- **GUI mode**: `RyllApp::logic` in `ryll/src/app/` checks the flag on every pass
-  and calls `ctx.send_viewport_cmd(ViewportCommand::Close)` when set, which
-  lets eframe run its normal teardown path and finalize the capture session.
+- **GUI mode**: `RyllApp::logic` in `ryll/src/app/mod.rs` checks the flag on
+  every pass and calls `ctx.send_viewport_cmd(ViewportCommand::Close)` when
+  set, which lets eframe run its normal teardown path and finalize the
+  capture session.
   eframe calls `logic` even while the window is hidden, so Ctrl+C works on a
   minimised window too.
 - **Headless mode**: The tokio `select!` loop polls the flag alongside channel
@@ -63,7 +64,7 @@ When the SPICE main channel closes or any secondary channel
 reports an unrecoverable error, ryll surfaces a "Disconnected"
 dialog with two buttons: Close and Reconnect. The Reconnect
 path is implemented in
-`RyllApp::reconnect` (`ryll/src/app/`) and is a user gesture.
+`RyllApp::reconnect` (`ryll/src/app/connection.rs`) and is a user gesture.
 Before that dialog appears the GUI retries on its own, as
 described under [Auto-reconnect with
 backoff](#auto-reconnect-with-backoff). `--rdp` does the same

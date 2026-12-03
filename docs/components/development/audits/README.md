@@ -241,6 +241,7 @@ attached rather than quietly disappearing from the table.
 | [push-audit.md](/components/development/audits/push-audit/) | PUSH-AUDIT.md naming, versioned shared blocks, and an AGENTS.md reference to it |
 | [plan-template.md](/components/development/audits/plan-template/) | PLAN-TEMPLATE.md shared blocks, including the sub-agent model roster and the push-audit phase |
 | [plan-retirement.md](/components/development/audits/plan-retirement/) | Plans whose index row went terminal more than 90 days ago have been retired |
+| [plan-shared-blocks.md](/components/development/audits/plan-shared-blocks/) | Plans still being executed carry the current version of every shared block they embed |
 | [test-coverage.md](/components/development/audits/test-coverage/) | Unit and functional test coverage |
 | [secret-handling.md](/components/development/audits/secret-handling/) | Secret scanner in CI, credentials kept out of logs |
 | [review-coverage.md](/components/development/audits/review-coverage/) | Human review backlog stays under threshold in repos with review tracking |
