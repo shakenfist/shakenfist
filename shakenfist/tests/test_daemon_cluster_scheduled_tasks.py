@@ -18,6 +18,7 @@ from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
 from shakenfist.constants import get_object_class
 from shakenfist.daemons.cluster import main as cluster_main
 from shakenfist.daemons.cluster import scheduled_tasks as st
+from shakenfist.exceptions import DatabaseCallFailed
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import HardDeleteBatchUnavailable
 from shakenfist.exceptions import InvalidStateException
@@ -109,10 +110,14 @@ class FakeBlob:
     STATE_ERROR = dbo.STATE_ERROR
 
     def __init__(self, uuid, state='created', ref_count=1, locations=None,
-                 last_used=None, fetched_at=None, state_update_time=0.0):
+                 last_used=None, fetched_at=None, state_update_time=0.0,
+                 ref_count_error=None):
         self.uuid = uuid
         self._state_value = state
         self._ref_count = ref_count
+        # When set, reading ref_count raises it: a count which did not
+        # happen, which the sweep must not read as zero (issue 5181).
+        self._ref_count_error = ref_count_error
         self._locations = locations or []
         # Default to "old enough" so existing tests bypass the grace
         # period; new tests pass explicit timestamps.
@@ -135,6 +140,8 @@ class FakeBlob:
 
     @property
     def ref_count(self):
+        if self._ref_count_error is not None:
+            raise self._ref_count_error
         return self._ref_count
 
     @property
@@ -472,6 +479,24 @@ class ProcessPerBlobQueueTestCase(base.ShakenFistTestCase):
 
         # Completed ops should not block scheduling
         mock_create_and_enqueue.assert_called_once()
+
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')
+    @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_blob_hashes')
+    def test_an_unreadable_ref_count_does_not_delete_the_blob(
+            self, mock_get_hashes, mock_get_targets,
+            mock_create_and_enqueue):
+        # The per-blob sweep's half of issue 5181. A count which could
+        # not be read is not a count of zero, and this blob's every
+        # other attribute says reap it.
+        blob = FakeBlob(
+            BLOB_UUID_1,
+            ref_count_error=DatabaseCallFailed('refused'))
+        st.BLOB_CHECKS_QUEUE.put(blob)
+
+        st._process_per_blob_queue(execution_limit=5)
+
+        self.assertNotEqual(dbo.STATE_DELETED, blob._state_value)
 
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.nbo_schema.create_and_enqueue')
     @mock.patch('shakenfist.daemons.cluster.scheduled_tasks.mariadb.get_cluster_operation_targets_for_object')

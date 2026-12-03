@@ -18,6 +18,7 @@ from shakenfist.constants import final_object_states
 from shakenfist.constants import get_object_class
 from shakenfist.constants import NoSuchObject
 from shakenfist.constants import OBJECT_NAMES_TO_CLASSES
+from shakenfist.exceptions import DatabaseCallFailed
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import HardDeleteBatchUnavailable
 from shakenfist.exceptions import InvalidStateException
@@ -768,7 +769,19 @@ def _process_per_blob_queue(execution_limit=10):
                 b.state = Blob.STATE_DELETED
             continue
 
-        if b.ref_count == 0:
+        # A count which could not be read is not a count of zero
+        # (issue 5181): deleting on it destroys the blob and every
+        # replica of it. Skip the blob for this pass instead, as the
+        # cluster-wide sweep does.
+        try:
+            reference_count = b.ref_count
+        except DatabaseCallFailed as e:
+            LOG.with_fields({'blob': b.uuid, 'error': str(e)}).warning(
+                'Could not count references to blob, leaving it alone '
+                'this pass')
+            continue
+
+        if reference_count == 0:
             # Grace period prevents racing freshly-registered blobs whose
             # owning reference (e.g. an artifact_index) has not yet been
             # written. snapshot_disk() registers the blob before the

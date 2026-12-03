@@ -9675,7 +9675,14 @@ def _direct_count_references_to(
             from the count.
 
     Returns:
-        The count of references, or 0 on error.
+        The count of references.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the count could not be read. It
+            must not be answered with a number: zero means "nothing uses
+            this" to both blob reapers, which delete the blob and every
+            replica of it on that basis, so a lock wait timeout here used
+            to be an instruction to destroy data (issue 5181).
     """
     engine = _get_engine()
     table = _get_object_references_table()
@@ -9696,8 +9703,9 @@ def _direct_count_references_to(
             row = result.fetchone()
             return row[0] if row else 0
     except OperationalError as e:
-        LOG.warning(f'MariaDB count_references_to failed: {e}')
-        return 0
+        raise exceptions.DatabaseUnavailable(
+            f'MariaDB count of references to {target_type}/{target_uuid} '
+            f'failed: {e}') from e
 
 
 @util_callstack.restrict_caller(
@@ -10753,7 +10761,13 @@ def count_references_to(
             from the count.
 
     Returns:
-        The count of references, or 0 on error.
+        The count of references.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the count could not be read, on
+            either path. A count has no value which means "I could not
+            count", and zero is read as "nothing uses this" by the blob
+            reapers, so this raises instead (issue 5181).
     """
     if _use_database_service():
         return _grpc_count_references_to(
