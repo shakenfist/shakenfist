@@ -96,9 +96,66 @@ inherits that scope. To lint the whole tree:
 flake8 --max-line-length=120 occystrap/
 ```
 
-Functional tests are in `deploy/occystrap_ci/tests/` and are run in CI,
-against a local registry at `localhost:5000` that the workflow populates
-with test images.
+Functional tests are in `deploy/occystrap_ci/tests/` and are run in CI.
+They need Docker and two local registries. The upstream registry at
+`localhost:5000` is populated with test images by the workflow. The
+downstream registry at `localhost:5001` starts empty, and is the
+downstream the pull-through tests point the proxy at.
+`tools/push-pull-through-tags.sh` pushes one busybox tag per pull-through
+test to the upstream registry. Each such test needs its own tag, because
+the suite runs concurrently and two tests sharing a downstream `repo:tag`
+would see each other's cache state. Someone adding a pull-through test
+therefore adds a tag to the script, rather than reusing an existing one.
+
+The suite can be run on any machine with Docker, not just in CI:
+
+```
+docker run -d -p 5000:5000 --name registry mirror.gcr.io/registry:2
+docker run -d -p 5001:5000 --name registry-downstream mirror.gcr.io/registry:2
+docker pull mirror.gcr.io/library/busybox:latest
+docker tag mirror.gcr.io/library/busybox:latest \
+    localhost:5000/library/busybox:latest
+docker push localhost:5000/library/busybox:latest
+tools/push-pull-through-tags.sh localhost:5000
+cd deploy && stestr run test_pull_through
+```
+
+The images come from `mirror.gcr.io` rather than Docker Hub because that
+is what CI uses, which avoids both Hub's rate limits and the proxy
+problems the workflow records.
+
+`stestr` runs from `deploy/`, so the `occystrap` these tests import is
+whichever one is installed, which need not be the tree being edited: an
+editable install pointing at another clone or worktree is tested instead,
+silently and successfully. Prefix the run with
+`PYTHONPATH=$(git rev-parse --show-toplevel)` to be sure the tests
+exercise this checkout. CI does not have the problem, because it installs
+the pull request's own tree.
+
+The script takes the upstream registry as its first argument, defaulting
+to `localhost:5000`. The downstream registry starts empty in CI, and
+recreating its container resets it, but a second local run against a
+downstream that is already populated is still valid: each test starts
+its own proxy, a fresh proxy holds no freshness record for a tag the
+downstream has cached, and so re-fetches it -- which is why the cache
+assertions name `hits` and `misses` and leave `stale` alone. The test
+module says so at each assertion and is the authority. If port 5000 or
+5001 is already taken, set
+`OCCYSTRAP_CI_UPSTREAM` and `OCCYSTRAP_CI_DOWNSTREAM` to override the
+two registry locations, for example
+`OCCYSTRAP_CI_UPSTREAM=localhost:5100 OCCYSTRAP_CI_DOWNSTREAM=localhost:5101`,
+and pass the matching upstream to the script.
+
+CI runs the whole functional suite under `sudo`, because some of its
+tests need root. The pull-through tests do not, so the commands above
+run as an ordinary user. If you copy CI's invocation anyway, pass the
+environment through with `sudo -E`: `sudo` strips
+`OCCYSTRAP_CI_UPSTREAM` and `OCCYSTRAP_CI_DOWNSTREAM` otherwise, and the
+suite silently falls back to ports 5000 and 5001 -- exactly the case the
+overrides exist for. The same applies to `no_proxy`: the pull-through
+tests set a loopback `no_proxy` for themselves and for the proxy they
+start, but an `http_proxy` which `sudo` keeps while dropping `no_proxy`
+would send the rest of the suite's registry traffic off the machine.
 
 Both CI lanes -- `Sanity checks` and `Functional tests` -- run on
 ephemeral VM runners. A pull request that touches only `docs/**` or

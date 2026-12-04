@@ -203,7 +203,7 @@ repository that App was installed on -- `actions` among them since
 2026-11-11. The chain ended in a bypass of the very ruleset this
 criterion measures, and was accepted knowingly rather than treated as a
 finding here, because narrowing another App's permission was its own
-piece of work. 33fl's `PLAN-k3s-ci-runners.md` phase 5 did that work:
+piece of work. 33fl's `PLAN-k3s-ci-runners.md` did that work:
 the scale set is organisation-scoped since 2026-11-28 and the
 permission was dropped the next day.
 [bypass-actor-identity.md](/components/development/audits/bypass-actor-identity/) carries the check

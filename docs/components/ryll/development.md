@@ -45,10 +45,17 @@ make test-qemu-stop
 
 `make build`, `make release` and `make test` first run `make fetch`
 to populate the cargo cache over the network, then compile inside
-the devcontainer with networking disabled and the cache mounted
-read-only, so a dependency's `build.rs` cannot phone home at compile
-time (see [build network isolation](/components/ryll/ci/#build-network-isolation)).
-Run `make fetch` on its own to pre-download without building. After
+the devcontainer with networking disabled, the cache mounted
+read-only, and the checkout mounted read-only with only `target/`
+writable — so a dependency's `build.rs` cannot phone home at compile
+time, poison the cache, or write to the tree it is building (see
+[build network isolation](/components/ryll/ci/#build-network-isolation)). The one
+consequence for everyday work: a compile cannot write anywhere but
+`target/`, so a target that needs to write elsewhere in the checkout
+belongs on the networked `DOCKER_RUN`, as `make lock` is, with a
+comment saying why. `make lint-fix` is the documented exception, and
+is for trusted code only. Run `make fetch` on its own to pre-download
+without building. After
 adding or bumping a dependency in a `Cargo.toml`, run `make lock`
 first: `fetch` is `--locked` and every compile is `--frozen`, so
 `make lock` is the only target that will write `Cargo.lock`, and
@@ -356,12 +363,40 @@ pre-commit run --all-files
 ./scripts/check-rust.sh fix     # Auto-fix mode
 ```
 
-The pre-commit hooks run:
+The hooks need `python3` with **PyYAML** on the host (Debian:
+`python3-yaml`). Two hooks are `language: system` and run the host's
+interpreter rather than an environment pre-commit builds:
+`check-fork-guards` reads `.github/workflows/` with it, and
+`source-size-ratchet` is stdlib only. Without PyYAML the fork-guard
+hook fails rather than passing quietly.
 
-- **rustfmt** - Code formatting
-- **clippy** - Linting with warnings as errors
-- **shellcheck** - Shell script linting
-- **source-size-ratchet** - File-length ratchet, described below
+The pre-commit hooks run, as `.pre-commit-config.yaml` defines them:
+
+- **rustfmt** and **clippy** - formatting, and linting with warnings
+  as errors
+- **shellcheck** - shell script linting, over `scripts/` and `tools/`
+- **actionlint** - the workflow files, described in
+  [docs/ci.md](/components/ryll/ci/#linting-the-workflow-files)
+- **gitleaks** - credentials
+- **skillsaw** - the agent context (`AGENTS.md` and anything else an
+  agent is given)
+- **bidi-check** - bidi and zero-width Unicode
+- **docs-line-references** - documentation naming source by line number
+- **parity-matrix** - the shape and verdicts of
+  `docs/multi-mode-parity.md`
+- **source-size-ratchet** - file-length ratchet, described below
+- **check-fork-guards** - that every self-hosted job reachable from a
+  fork pull request keeps its guard, described with the threat model
+  in [docs/ci.md](/components/ryll/ci/)
+- Smoke tests for the scripts whose own failure mode is silence, each
+  described where its subject is: `check-fork-guards-test`,
+  `wave0-scan-test`, `audit-range-test`, `wave1-style-test`,
+  `fuzz-reporter-test`, `fuzz-run-report-test`, `fuzz-targets-test`,
+  `proxmox-smoke-test` and `rdp-smoke-test`
+
+Most are cheap. `wave0-scan-test` runs the real gitleaks and skillsaw
+through pre-commit, so its first run needs network to build their
+environments.
 
 ## The function-length lint
 

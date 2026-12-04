@@ -319,7 +319,7 @@ Not covered, and worth knowing before you deploy:
 |------------|--------|
 | One node tested | The lane runs a single PVE 9 node. A cluster, where `spiceproxy` on the API host relays to VMs on other nodes, has not been tested. |
 | Proxmox VE 9 only | No other version is tested. |
-| Live migration during a session | Not tested; expected from the code to break briefly. When a VM migrates, its next mint finds the new node, but its console keeps the old node's subject until the next scrape, so for up to a minute the backend connection fails its subject check. See [Which VMs are listed](/components/kerbside/console-sources/#which-vms-are-listed). |
+| Live migration during a session | Still untested -- it needs a two-node cluster the CI lane does not build ([actions#216](https://github.com/shakenfist/actions/issues/216)) -- but no longer expected to break: a mint finds the VM's current node, and where `spiceproxy` reports that node's certificate subject, the backend leg is pinned against it for the rest of the session instead of the console row's stale one. The row itself catches up on the next scrape. See [Which VMs are listed](/components/kerbside/console-sources/#which-vms-are-listed). |
 | Ticket lifetime | Set by Proxmox, not Kerbside: 30 seconds from the mint, whatever `CONSOLE_TOKEN_DURATION` says. A channel connecting after the reuse window mints again, which changes the VM's SPICE password. |
 | No direct consoles | `/console/direct` answers 409 for a Proxmox console. Every console is proxied. |
 | One client per VM | A second session on a VM displaces the first, as qemu's SPICE server does for any client. |

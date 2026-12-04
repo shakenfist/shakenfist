@@ -649,7 +649,7 @@ table**, with whose record covers each:
 * `PLAN-review-import.md`: #177, #186, #203, #249, #251, #254, and
   the re-syncs in actions, hunkydory, kerbside and ryll. Its phase 5
   audited them.
-* `PLAN-audit-scripts-restructure.md`: #79, which moved every check
+* [`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md): #79, which moved every check
   out of `audit-check.py`.
 * `PLAN-review-unit-size.md`: #160.
 * `PLAN-consistency-audits-v2.md`: #47 (`e3d1333`) as a whole,

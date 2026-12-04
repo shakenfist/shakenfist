@@ -174,7 +174,7 @@ moved tests "are kept verbatim -- they are the coverage this
 refactor must not lose, and rewriting thousands of lines of
 assertions by hand is how coverage goes missing quietly." That was
 the right call for the restructure (see
-`PLAN-audit-scripts-restructure.md`, which introduced the base
+[`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md), which introduced the base
 class). It is not a resting place.
 
 The suite is 25 classes on `CheckTestCase` and 68 still on bare
@@ -263,7 +263,7 @@ true here, and make it advisory -- a candidate a reviewer may
 raise, never a gate.
 
 Second, finish the `CheckTestCase` migration that
-`PLAN-audit-scripts-restructure.md` started and deliberately left
+[`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md) started and deliberately left
 half done. (The figure carried into this plan was 25 of 61
 applicable classes; phase 3's inventory re-derived it from the
 source rather than from a substring heuristic and got 25 of 55.
@@ -401,7 +401,7 @@ this repository's convention.
 
 **All six phases ship as a single pull request.** That is an
 operator decision taken when this plan was written, and it has
-precedent: `PLAN-audit-scripts-restructure.md` landed six phases
+precedent: [`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md) landed six phases
 and seventeen commits the same way. It has three consequences the
 shared blocks below would otherwise dictate differently, and they
 are recorded here rather than left to be discovered.

@@ -185,7 +185,6 @@ nav:
                 - "Plan: a ratchet on source size": components/development/plans/PLAN-size-ratchet.md
                 - "Plan: give the pre-push audit a trigger": components/development/plans/PLAN-push-audit-phase.md
                 - "Plan: onboarding hunkydory, and what TypeScript means for the fleet": components/development/plans/PLAN-typescript-onboarding.md
-                - "Plan: restructure the audit scripts into a package of check classes": components/development/plans/PLAN-audit-scripts-restructure.md
                 - "Plan: shared blocks for PLAN-TEMPLATE.md, and a managed sub-agent model roster": components/development/plans/PLAN-plan-template-blocks.md
                 - "Plan: split the generated compliance tables out of the audit specifications": components/development/plans/PLAN-audit-compliance-split.md
                 - "Plan: stestr / testtools version pin": components/development/plans/PLAN-stestr-testtools.md
@@ -410,6 +409,7 @@ nav:
                 - "Phase 1: Upstream freshness checking and layer cache proxy tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness.md
                 - "Phase 1: Verification framework and DirWriter verifier": components/occystrap/plans/PLAN-post-write-verification-phase-01-framework.md
                 - "Phase 2: Parallel Quay API resolution": components/occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution.md
+                - "Phase 2: Pull-through functional tests": components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests.md
                 - "Phase 2: quay:// URI parsing and multi-image resolution": components/occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input.md
                 - "Phase 2: TarWriter and DockerWriter verifiers": components/occystrap/plans/PLAN-post-write-verification-phase-02-tar-docker.md
                 - "Phase 3: Concurrent multi-image processing": components/occystrap/plans/PLAN-make-the-speed-phase-03-multi-image-concurrency.md

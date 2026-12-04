@@ -170,7 +170,7 @@ repository whose composite actions and reusable workflows run inside
 every other repository's jobs at `@main`, so the chain ended in a bypass
 of the pull-request ruleset that step created.
 
-33fl's `PLAN-k3s-ci-runners.md` phase 5 removed it. The scale set was
+33fl's `PLAN-k3s-ci-runners.md` removed it. The scale set was
 widened from hunkydory to the whole organisation on 2026-11-28, which
 registers runners through `organization_self_hosted_runners: write`;
 GitHub requires `administration` only at repository scope, so the

@@ -677,9 +677,10 @@ non-null `SpiceQMask`). Each such fallback fires a
 `warn_once!` with a stable registry key (see
 STYLEGUIDE.md §"warn_once for protocol gaps" for the
 convention) so the fallback is visible exactly once per
-session. The `--pedantic` mode and always-visible
-`Gaps: N` status-bar counter surface these the moment
-they happen. See the pedantic-mode entry below.
+session. The `--pedantic` mode and the notification bell
+surface these the moment they happen, and Menu → Protocol
+gaps lists the distinct keys fired so far. See the
+pedantic-mode entry below.
 
 ### What the draw ops deliberately do not do
 
@@ -840,10 +841,11 @@ the app constructor (`RyllApp::new` for the GUI,
 `TrafficBuffers` and `ChannelSnapshots` at the moment
 the gap fires.
 
-The always-visible `Gaps: N` button in the bottom status
-panel polls `warn_once_count()` each frame; clicking opens
-a floating window listing every fired key. The counter
-works without `--pedantic` — `--pedantic` only adds the
+In the GUI each new key also raises a notification on the
+bell, through the same observer hook, and Menu → Protocol
+gaps opens a floating window that reads `warn_once_keys()`
+on demand and lists every fired key. Both work without
+`--pedantic` — `--pedantic` only adds the
 bug-report-per-gap automation on top.
 
 The design choices behind that, so they are not reopened:

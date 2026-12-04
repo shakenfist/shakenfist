@@ -227,9 +227,11 @@ produced.
     `register_gap_observer(Fn(&'static str))` hook. The observer fires
     once per newly-inserted key (with replay-on-late-registration so
     observers don't miss keys fired before they registered). Two
-    layers sit on top today: an always-visible `Gaps: N` status-bar
-    widget that polls `warn_once_count()` each frame (no observer
-    needed), and `--pedantic` mode which registers an observer that
+    layers sit on top today: the GUI's notification store, which
+    registers an observer so each new key becomes a bell
+    notification (the `☰` Protocol gaps window then reads
+    `warn_once_keys()` on demand, needing no observer of its own),
+    and `--pedantic` mode which registers an observer that
     spawns a tokio task per new gap to write a bug-report zip via
     `BugReport::write_pedantic`. The observer is registered inside
     `RyllApp::new` / `run_headless` so it captures live

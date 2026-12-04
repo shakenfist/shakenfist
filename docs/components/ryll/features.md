@@ -50,7 +50,7 @@ for how each subsystem works internally see
 - **PING interval sparkline** - Bottom stats panel shows client-observed inter-PING interval from the main channel. It is mostly the server's ping cadence (about 30 s against andris), not a round trip; spikes beyond the cadence indicate network or server stalls.
 - **Streaming indicator** - Small triangle (▶) glyph in the status bar reflects the live SPICE display-stream state: grey (off), green (active), amber (a stream was destroyed in the last 5 s), red (≥3 destroys in 30 s with mean lifetime <3 s — fires a `Warn` notification once per minute). Hover for per-stream codec, dimensions, and decoded-frame counts. See [troubleshooting § Streaming indicator](/components/ryll/troubleshooting/#streaming-indicator).
 - **Guest agent indicator** - `Agent` label in the status bar shows the SPICE guest agent, which carries clipboard sync and guest resizing: green when connected, grey when the server has none (or before the session connects), amber when it was connected and went away. Hover for what that means for the clipboard and resizing.
-- **Protocol-gap counter** - `Gaps: N` button in the status bar tracks the number of distinct protocol edge cases seen this session (unknown opcodes, deferred ops, recoverable decode failures). Highlights red when N > 0; click to open a floating window listing the keys. Complements `--pedantic` mode.
+- **Protocol-gap surfaces** - Each distinct protocol edge case seen this session (unknown opcodes, deferred ops, recoverable decode failures) raises a notification on the bell, and Menu → Protocol gaps opens a floating window listing the distinct keys fired so far. Complements `--pedantic` mode.
 - **File logging** - Verbose mode writes to `/tmp/ryll.log` for debugging.
 - **Unbuffered pcap I/O** - Packet writes go directly to disk so pcap data survives abrupt termination.
 - **Bug reports** - Press F12 or use Menu → Report to capture a self-contained zip with metadata, channel state, pcap traffic, runtime metrics, and a screenshot taken the moment the dialog opened so transient display artefacts survive the form-filling delay; Display reports with a region selection also include a crop of the submit-time surface.
@@ -169,9 +169,13 @@ operator notices a symptom — useful for intermittent issues like
 audio silences that last only 30 seconds mid-session.
 
 A startup `Info` notification confirms the mode is active. The
-status bar shows `Auto-snapshot: {saved}/{cap}` while the mode
-is enabled. The default rolling cap is 20 zips; oldest are pruned
-when the cap is exceeded.
+status bar shows `Auto-snapshot: {on disk}/{cap}` while the mode
+is enabled -- the zips in the directory, which the cap bounds, not
+a lifetime count; hover for how many this session wrote and pruned.
+The numerator is `?` until a listing of the directory succeeds, so
+a directory nothing can read never reads as an empty one.
+The default rolling cap is 20 zips; oldest are pruned when the cap
+is exceeded.
 
 Each zip is a full bug-report artefact (channel-state.json with
 all channels merged, traffic.pcap covering all channels, metadata,
@@ -202,9 +206,9 @@ each distinct protocol gap is seen — unsupported opcodes,
 unhandled sub-features, recoverable decode errors.
 Capped at 50 reports per session. Useful for surfacing
 implementation gaps against a specific guest workload.
-The always-visible `Gaps: N` status-bar counter works
-without `--pedantic` too; the counter only counts, it
-doesn't write.
+The bell notification and the Menu → Protocol gaps
+window work without `--pedantic` too; they only report,
+they don't write.
 
 ```bash
 ryll --file connection.vv --pedantic

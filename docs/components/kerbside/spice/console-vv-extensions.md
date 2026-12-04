@@ -143,7 +143,7 @@ and logs a warning about possible clock skew.
 Kerbside issues short-lifetime tickets. The `password` it
 writes is a console token which expires a minute after it is
 minted, rather than one invalidated when it is first used.
-The recommended console.vv shape:
+Its proxied console.vv sets both keys:
 
 ```ini
 [virt-viewer]
@@ -161,6 +161,22 @@ expired tickets at `reds.cpp` ticket-validation, so a
 producer-side value that doesn't match the server-side
 lifetime will produce surprising behaviour (UI says "valid
 until 14:30" but server rejects at 14:25).
+
+Kerbside's proxied file matches by construction rather than by
+arithmetic: the password is a console token, and Kerbside's own
+proxy is the server which will refuse it, checked against the
+same `consoletokens` row the key is read from. So the value is
+that row's `expires` and nothing recomputes it.
+
+Kerbside's **direct** console.vv, the administrator-only file
+which points a client past the proxy at the hypervisor, carries
+no `ticket-valid-until`. Its password is the hypervisor's own
+ticket, so the expiry that matters is the source's and not
+Kerbside's: oVirt reports one, and the `shakenfist` and
+`openstack` source types report none at all. Reporting a value
+Kerbside merely assumed would be exactly the mismatch the
+paragraph above warns about, so the key is left out until the
+direct file is scoped on its own.
 
 ### oVirt
 

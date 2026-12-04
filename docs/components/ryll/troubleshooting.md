@@ -986,8 +986,24 @@ ryll --file connection.vv --auto-snapshot-interval 60 \
 
 At session start, an `Info` notification confirms auto-snapshot mode is enabled
 with the interval, cap, and target path. The status bar shows
-`Auto-snapshot: N/{cap}` while the mode runs; the counter increments every N
-seconds. No per-snapshot notifications are sent so the panel doesn't spam.
+`Auto-snapshot: N/{cap}` while the mode runs, where N is the number of zips in
+the directory: it rises with each write until the cap is reached and then stays
+there, because pruning keeps it bounded. Reusing a `--bug-report-dir` starts it
+at whatever the previous run left behind, counted at startup — so an N *above*
+the cap means that directory was inherited with more zips than the current cap
+allows, which happens when the cap was lowered between runs or a previous run
+died mid-prune. The startup count is a listing and not a prune, deliberately, so
+nothing of the previous run is deleted before this session writes a snapshot of
+its own; the first write's prune then brings N down to the cap. Hover the line
+for how many this session wrote and pruned. N comes from a listing taken after
+each write, so it holds its last value — rather than dropping to zero — if the
+directory ever cannot be read; a `cannot read output dir` warning in the log is
+the reason when it stops advancing. Where *no* listing has succeeded yet, N is
+`?` rather than 0: a directory carrying the write bit but not the read bit lets
+every snapshot land while no listing ever counts them, and `0/{cap}` would be a
+number nothing measured. The same warning says why, and the report JSON carries
+`auto_snapshots_on_disk` as null in that case. No per-snapshot notifications are
+sent so the panel doesn't spam.
 
 ### Finding and reading auto-snapshot files
 

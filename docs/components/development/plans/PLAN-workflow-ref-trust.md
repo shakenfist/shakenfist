@@ -4437,7 +4437,7 @@ intend to do aligns with that plan.
 - Three criteria fail on this repository's main, two of them found
   by phase 6's survey on 2026-11-29 and deliberately left there (that
   phase's decision 9), and the third observed by 6b on 2026-11-30:
-  `plan-retirement`, reporting `PLAN-audit-scripts-restructure.md`
+  `plan-retirement`, reporting [`PLAN-audit-scripts-restructure.md`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md)
   terminal for more than ninety days against fifteen terminal plans
   not yet eligible. That one is a retirement run's work, not a
   criterion to fix, and it is outside this plan.
