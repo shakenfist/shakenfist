@@ -952,6 +952,8 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
             'remove_all_references_from',
             mariadb_hard_delete.HARD_DELETE_BATCH_FUNCTIONS[ObjectType.BLOB])
 
+    @mock.patch(
+        'shakenfist.mariadb.delete_cluster_operation_targets_for_object')
     @mock.patch('shakenfist.blob.Blob.add_event')
     @mock.patch('shakenfist.mariadb.delete_object_events')
     @mock.patch('shakenfist.mariadb.delete_object_metadata')
@@ -965,14 +967,17 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
     def test_hard_delete_per_call_removes_references_held(
             self, mock_batch, mock_hashes, mock_transfers, mock_attributes,
             mock_delete, mock_delete_state, mock_metadata, mock_events,
-            mock_add_event):
+            mock_add_event, mock_targets):
         # Against an sf-database without the batch, the per-call fallback
-        # makes the same removal.
+        # makes the same removal, and the targets delete Blob gained with
+        # DatabaseBackedObjectWithOperations runs here too.
         self.blob.hard_delete()
 
         self.db.remove_all_references_from.assert_called_once_with(
             ObjectType.BLOB, str(self.blob.uuid))
         mock_delete.assert_called_once_with(self.blob.uuid)
+        mock_targets.assert_called_once_with(
+            ObjectType.BLOB, str(self.blob.uuid))
 
 
 class BlobFromDbMalformedUuidTestCase(base.ShakenFistTestCase):
