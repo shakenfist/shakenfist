@@ -33,6 +33,7 @@ from uuid import uuid4
 
 from shakenfist.artifact import Artifact
 from shakenfist.baseobject import DatabaseBackedObject
+from shakenfist.baseobject import DatabaseBackedObjectWithOperations
 from shakenfist.blob import Blob
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import get_object_class
@@ -270,6 +271,35 @@ class ClassificationTestCase(base.ShakenFistTestCase):
 
     def test_every_literal_type_has_a_builder(self):
         self.assertEqual(set(EXPECTED_DELETES), set(BUILDERS))
+
+    def test_batched_operation_targets_delete_their_targets(self):
+        # DatabaseBackedObjectWithOperations.hard_delete() skips the
+        # per-object targets delete for a batchable type, on the stated
+        # grounds that "the batch deletes a batchable type's targets
+        # itself". That is a contract between the override and this
+        # declaration, and nothing checked it: Blob joined the class
+        # without joining the batch sequence, which left its target rows
+        # to the operation's own hard delete (issue 5189). Asserted over
+        # the class rather than the three types known today, so the next
+        # type to gain operations cannot repeat it.
+        #
+        # One assertion rather than a subTest per type: subunit reports a
+        # failure inside a subTest without a test name a caller can read
+        # back, and a reader wants every offender rather than the first.
+        step = 'delete_cluster_operation_targets_for_object'
+        missing = []
+        for object_type, deletes in sorted(
+                mariadb_hard_delete.HARD_DELETE_BATCH_FUNCTIONS.items(),
+                key=str):
+            cls = get_object_class(str(object_type))
+            if not issubclass(cls, DatabaseBackedObjectWithOperations):
+                continue
+            if step not in deletes:
+                missing.append(f'{object_type} ({cls.__name__})')
+        self.assertEqual(
+            [], missing,
+            'batchable DatabaseBackedObjectWithOperations types whose '
+            f'declaration omits {step}: ' + ', '.join(missing))
 
 
 def _batch_deletes_all(object_type, object_uuids, **kwargs):

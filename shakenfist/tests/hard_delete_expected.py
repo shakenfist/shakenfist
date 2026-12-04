@@ -77,13 +77,15 @@ EXPECTED_DELETES = {
         'delete_network',
         'delete_cluster_operation_targets_for_object',
     ),
-    # The references-held backstop from issue 4558, then Blob's own rows.
+    # The references-held backstop from issue 4558, then Blob's own rows,
+    # then the targets delete from DatabaseBackedObjectWithOperations.
     ObjectType.BLOB: (
         'remove_all_references_from',
         'delete_blob_hashes',
         'delete_blob_transfers_for_blob',
         'delete_blob_attributes',
         'delete_blob',
+        'delete_cluster_operation_targets_for_object',
     ),
     ObjectType.DHCP: (
         'delete_dnsmasq',

@@ -1215,6 +1215,21 @@ from destroying work which has not finished:
   `interface` and `agentoperation` are still missing theirs and are
   allow-listed there, tracked as
   [#5190](https://github.com/shakenfist/shakenfist/issues/5190).
+
+  Joining that class has a second half, on the delete side.
+  `DatabaseBackedObjectWithOperations.hard_delete()` deletes the
+  object's `cluster_operation_targets` rows itself only for a type that
+  is *not* batchable, because for a batchable type the batch is supposed
+  to delete them -- so a class which gains the mixin has to gain
+  `delete_cluster_operation_targets_for_object` in its
+  `HARD_DELETE_BATCH_FUNCTIONS` sequence at the same time, as `Artifact`
+  and `Network` already had. Missing it does not leak rows forever,
+  since a cluster operation's own hard delete removes the target rows it
+  wrote and blob uuids are not reused; it just retains them until that
+  operation is swept. `test_batched_operation_targets_delete_their_targets`
+  in `shakenfist/tests/test_hard_delete_batch_parity.py` asserts the
+  pairing over the class rather than over the three types that have it
+  today.
 * **A writer may also heartbeat.** `http_fetch()` calls `record_usage()`
   on every progress tick, which keeps `last_used` moving while data
   flows (#4000). That is belt and braces now rather than the only thing
