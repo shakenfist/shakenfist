@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10746,6 +10718,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15109,9 +15109,59 @@ commit (it runs <code>tools/flake8wrap.sh -HEAD</code>), and the pre-commit hook
 inherits that scope. To lint the whole tree:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>flake8 --max-line-length=120 occystrap/
 </code></pre></div>
-<p>Functional tests are in <code>deploy/occystrap_ci/tests/</code> and are run in CI,
-against a local registry at <code>localhost:5000</code> that the workflow populates
-with test images.</p>
+<p>Functional tests are in <code>deploy/occystrap_ci/tests/</code> and are run in CI.
+They need Docker and two local registries. The upstream registry at
+<code>localhost:5000</code> is populated with test images by the workflow. The
+downstream registry at <code>localhost:5001</code> starts empty, and is the
+downstream the pull-through tests point the proxy at.
+<code>tools/push-pull-through-tags.sh</code> pushes one busybox tag per pull-through
+test to the upstream registry. Each such test needs its own tag, because
+the suite runs concurrently and two tests sharing a downstream <code>repo:tag</code>
+would see each other's cache state. Someone adding a pull-through test
+therefore adds a tag to the script, rather than reusing an existing one.</p>
+<p>The suite can be run on any machine with Docker, not just in CI:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>docker run -d -p 5000:5000 --name registry mirror.gcr.io/registry:2
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>docker run -d -p 5001:5000 --name registry-downstream mirror.gcr.io/registry:2
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>docker pull mirror.gcr.io/library/busybox:latest
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>docker tag mirror.gcr.io/library/busybox:latest \
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    localhost:5000/library/busybox:latest
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>docker push localhost:5000/library/busybox:latest
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>tools/push-pull-through-tags.sh localhost:5000
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>cd deploy &amp;&amp; stestr run test_pull_through
+</code></pre></div>
+<p>The images come from <code>mirror.gcr.io</code> rather than Docker Hub because that
+is what CI uses, which avoids both Hub's rate limits and the proxy
+problems the workflow records.</p>
+<p><code>stestr</code> runs from <code>deploy/</code>, so the <code>occystrap</code> these tests import is
+whichever one is installed, which need not be the tree being edited: an
+editable install pointing at another clone or worktree is tested instead,
+silently and successfully. Prefix the run with
+<code>PYTHONPATH=$(git rev-parse --show-toplevel)</code> to be sure the tests
+exercise this checkout. CI does not have the problem, because it installs
+the pull request's own tree.</p>
+<p>The script takes the upstream registry as its first argument, defaulting
+to <code>localhost:5000</code>. The downstream registry starts empty in CI, and
+recreating its container resets it, but a second local run against a
+downstream that is already populated is still valid: each test starts
+its own proxy, a fresh proxy holds no freshness record for a tag the
+downstream has cached, and so re-fetches it -- which is why the cache
+assertions name <code>hits</code> and <code>misses</code> and leave <code>stale</code> alone. The test
+module says so at each assertion and is the authority. If port 5000 or
+5001 is already taken, set
+<code>OCCYSTRAP_CI_UPSTREAM</code> and <code>OCCYSTRAP_CI_DOWNSTREAM</code> to override the
+two registry locations, for example
+<code>OCCYSTRAP_CI_UPSTREAM=localhost:5100 OCCYSTRAP_CI_DOWNSTREAM=localhost:5101</code>,
+and pass the matching upstream to the script.</p>
+<p>CI runs the whole functional suite under <code>sudo</code>, because some of its
+tests need root. The pull-through tests do not, so the commands above
+run as an ordinary user. If you copy CI's invocation anyway, pass the
+environment through with <code>sudo -E</code>: <code>sudo</code> strips
+<code>OCCYSTRAP_CI_UPSTREAM</code> and <code>OCCYSTRAP_CI_DOWNSTREAM</code> otherwise, and the
+suite silently falls back to ports 5000 and 5001 -- exactly the case the
+overrides exist for. The same applies to <code>no_proxy</code>: the pull-through
+tests set a loopback <code>no_proxy</code> for themselves and for the proxy they
+start, but an <code>http_proxy</code> which <code>sudo</code> keeps while dropping <code>no_proxy</code>
+would send the rest of the suite's registry traffic off the machine.</p>
 <p>Both CI lanes -- <code>Sanity checks</code> and <code>Functional tests</code> -- run on
 ephemeral VM runners. A pull request that touches only <code>docs/**</code> or
 markdown skips them, because nothing they run reads those files: a
@@ -15146,8 +15196,8 @@ on every pull request, on pushes to <code>develop</code>, and weekly. It is
 deliberately not path filtered: a credential pasted into a documentation
 code sample is still a credential.</p>
 <p>To run the same scan locally:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>sudo apt-get install -y gitleaks    # Debian 13 or later
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>tools/gitleaks-scan.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>sudo apt-get install -y gitleaks    # Debian 13 or later
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>tools/gitleaks-scan.sh
 </code></pre></div>
 <p>The script needs a full clone, not a shallow one -- a secret which was
 committed and later reverted is still in the history, and still needs
@@ -15181,8 +15231,8 @@ diagram commits cleanly and then shows an error box on the rendered
 page. The <code>Mermaid lint</code> workflow renders every tracked markdown file
 that contains a diagram and fails if any of them does not parse. To run
 it locally, with a docker daemon available:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>tools/mermaid-lint.sh              # every tracked markdown file
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>tools/mermaid-lint.sh docs/foo.md  # just this one
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>tools/mermaid-lint.sh              # every tracked markdown file
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>tools/mermaid-lint.sh docs/foo.md  # just this one
 </code></pre></div>
 <p>It is not in the <code>Supply chain</code> workflow because it needs a docker
 daemon and therefore a different runner image.</p>
@@ -15255,8 +15305,8 @@ or published, so every failure is recoverable: the template's
 <a href="https://github.com/shakenfist/development/blob/main/templates/release-automation/README.md#recovering-from-a-gate-failure">recovery table</a>
 says what to do for each cause, which is usually moving the tag or
 re-running CI and then the <code>ci-gate</code> job.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git tag -s v0.5.0 -m "Release v0.5.0"
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git push origin v0.5.0
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git tag -s v0.5.0 -m "Release v0.5.0"
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git push origin v0.5.0
 </code></pre></div>
 <p>Running <code>release.yml</code> by hand with <code>workflow_dispatch</code> skips the gate
 and the publishing jobs, and only builds and checks the packages. See

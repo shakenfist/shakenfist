@@ -4107,34 +4107,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10920,6 +10892,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15795,7 +15795,7 @@ places, both of which bear on this plan specifically.</strong> The 2a
 brief states the four-file rule as "a check function in
 <code>scripts/audit-check.py</code>, metadata in <code>scripts/audit_common.py</code>
 (<code>AUDIT_METADATA</code> and <code>ISSUE_TITLES</code>)". Neither is true since
-<code>PLAN-audit-scripts-restructure</code> landed: <code>scripts/audit-check.py</code>
+<a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> landed: <code>scripts/audit-check.py</code>
 is 71 lines and contains no check functions, and
 <code>scripts/audit_common.py:48-50</code> <em>derives</em> <code>AUDIT_METADATA</code> and
 <code>ISSUE_TITLES</code> from the registry rather than declaring them. The
@@ -15837,7 +15837,7 @@ one range that fits on a line. Recorded under Future work.</p>
 before wave 1 runs.</strong> This is the decision most likely to be argued
 with, because an audit phase's job is to find findings, not to
 repair the tool it is holding, and the staleness is
-<code>PLAN-audit-scripts-restructure</code>'s leftover rather than this plan's.
+<a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a>'s leftover rather than this plan's.
 The argument for fixing it here is that the two paragraphs are
 precisely the ones that review a criterion addition, which is what
 this plan did: leaving them stale spends the 2a agent's whole
@@ -15877,7 +15877,7 @@ rather than at the start.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Correct the two stale passages in <code>PUSH-AUDIT.md</code>, and nothing else in that file. First, the four-file rule in the 2a brief at lines 125-127: it says a criterion spans a check function in <code>scripts/audit-check.py</code> and metadata in <code>scripts/audit_common.py</code> (<code>AUDIT_METADATA</code> and <code>ISSUE_TITLES</code>). Since <code>PLAN-audit-scripts-restructure</code> landed, a criterion spans a <code>Check</code> subclass in <code>scripts/audit/checks/&lt;family&gt;.py</code>, its registration in <code>CHECKS</code> in <code>scripts/audit/registry.py</code>, a spec in <code>docs/audits/&lt;name&gt;.md</code>, a row in <code>docs/audits/README.md</code>, and its frozen lines in <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> in <code>scripts/tests/test_metadata.py</code>. Read <code>scripts/audit_common.py:35-50</code> before writing: <code>AUDIT_METADATA</code> and <code>ISSUE_TITLES</code> are now derived from the registry by <code>_metadata()</code> and <code>_issue_titles()</code>, so they cannot be edited directly and the issue title is still the fleet-wide idempotency key -- keep that warning, move it to where the title is now declared. Second, the wave 1 grep at lines 64-67 watches <code>scripts/audit_common.py</code> for <code>ISSUE_TITLES</code> changes and can no longer fire for the case it was written for; retarget it at <code>scripts/tests/test_metadata.py</code>. The <strong>Duplicated logic.</strong> bullet already says <code>scripts/audit/checks/</code> and is correct -- do not touch it. Every line number in this brief is as of <code>8b77b32</code>, before 5a's own edit moved them. Do not touch any <code>&lt;!-- shared-block: --&gt;</code> region: a bump files issues fleet-wide. Wrap at the file's existing width. Commit subject: "Correct the push audit runbook after the restructure."</td>
+<td>Correct the two stale passages in <code>PUSH-AUDIT.md</code>, and nothing else in that file. First, the four-file rule in the 2a brief at lines 125-127: it says a criterion spans a check function in <code>scripts/audit-check.py</code> and metadata in <code>scripts/audit_common.py</code> (<code>AUDIT_METADATA</code> and <code>ISSUE_TITLES</code>). Since <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> landed, a criterion spans a <code>Check</code> subclass in <code>scripts/audit/checks/&lt;family&gt;.py</code>, its registration in <code>CHECKS</code> in <code>scripts/audit/registry.py</code>, a spec in <code>docs/audits/&lt;name&gt;.md</code>, a row in <code>docs/audits/README.md</code>, and its frozen lines in <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> in <code>scripts/tests/test_metadata.py</code>. Read <code>scripts/audit_common.py:35-50</code> before writing: <code>AUDIT_METADATA</code> and <code>ISSUE_TITLES</code> are now derived from the registry by <code>_metadata()</code> and <code>_issue_titles()</code>, so they cannot be edited directly and the issue title is still the fleet-wide idempotency key -- keep that warning, move it to where the title is now declared. Second, the wave 1 grep at lines 64-67 watches <code>scripts/audit_common.py</code> for <code>ISSUE_TITLES</code> changes and can no longer fire for the case it was written for; retarget it at <code>scripts/tests/test_metadata.py</code>. The <strong>Duplicated logic.</strong> bullet already says <code>scripts/audit/checks/</code> and is correct -- do not touch it. Every line number in this brief is as of <code>8b77b32</code>, before 5a's own edit moved them. Do not touch any <code>&lt;!-- shared-block: --&gt;</code> region: a bump files issues fleet-wide. Wrap at the file's existing width. Commit subject: "Correct the push audit runbook after the restructure."</td>
 </tr>
 <tr>
 <td>5b</td>

@@ -3728,34 +3728,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10937,6 +10909,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15658,7 +15658,7 @@ moved tests "are kept verbatim -- they are the coverage this
 refactor must not lose, and rewriting thousands of lines of
 assertions by hand is how coverage goes missing quietly." That was
 the right call for the restructure (see
-<code>PLAN-audit-scripts-restructure.md</code>, which introduced the base
+<a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure.md</code></a>, which introduced the base
 class). It is not a resting place.</p>
 <p>The suite is 25 classes on <code>CheckTestCase</code> and 68 still on bare
 <code>unittest.TestCase</code>:</p>
@@ -15873,7 +15873,7 @@ rather than as taste, because that is the argument that is actually
 true here, and make it advisory -- a candidate a reviewer may
 raise, never a gate.</p>
 <p>Second, finish the <code>CheckTestCase</code> migration that
-<code>PLAN-audit-scripts-restructure.md</code> started and deliberately left
+<a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure.md</code></a> started and deliberately left
 half done. (The figure carried into this plan was 25 of 61
 applicable classes; phase 3's inventory re-derived it from the
 source rather than from a substring heuristic and got 25 of 55.
@@ -16050,7 +16050,7 @@ this repository's convention.</p>
 </table>
 <p><strong>All six phases ship as a single pull request.</strong> That is an
 operator decision taken when this plan was written, and it has
-precedent: <code>PLAN-audit-scripts-restructure.md</code> landed six phases
+precedent: <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure.md</code></a> landed six phases
 and seventeen commits the same way. It has three consequences the
 shared blocks below would otherwise dictate differently, and they
 are recorded here rather than left to be discovered.</p>

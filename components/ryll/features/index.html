@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15091,7 +15091,7 @@ for how each subsystem works internally see
 <li><strong>PING interval sparkline</strong> - Bottom stats panel shows client-observed inter-PING interval from the main channel. It is mostly the server's ping cadence (about 30 s against andris), not a round trip; spikes beyond the cadence indicate network or server stalls.</li>
 <li><strong>Streaming indicator</strong> - Small triangle (▶) glyph in the status bar reflects the live SPICE display-stream state: grey (off), green (active), amber (a stream was destroyed in the last 5 s), red (≥3 destroys in 30 s with mean lifetime &lt;3 s — fires a <code>Warn</code> notification once per minute). Hover for per-stream codec, dimensions, and decoded-frame counts. See <a href="/components/ryll/troubleshooting/#streaming-indicator">troubleshooting § Streaming indicator</a>.</li>
 <li><strong>Guest agent indicator</strong> - <code>Agent</code> label in the status bar shows the SPICE guest agent, which carries clipboard sync and guest resizing: green when connected, grey when the server has none (or before the session connects), amber when it was connected and went away. Hover for what that means for the clipboard and resizing.</li>
-<li><strong>Protocol-gap counter</strong> - <code>Gaps: N</code> button in the status bar tracks the number of distinct protocol edge cases seen this session (unknown opcodes, deferred ops, recoverable decode failures). Highlights red when N &gt; 0; click to open a floating window listing the keys. Complements <code>--pedantic</code> mode.</li>
+<li><strong>Protocol-gap surfaces</strong> - Each distinct protocol edge case seen this session (unknown opcodes, deferred ops, recoverable decode failures) raises a notification on the bell, and Menu → Protocol gaps opens a floating window listing the distinct keys fired so far. Complements <code>--pedantic</code> mode.</li>
 <li><strong>File logging</strong> - Verbose mode writes to <code>/tmp/ryll.log</code> for debugging.</li>
 <li><strong>Unbuffered pcap I/O</strong> - Packet writes go directly to disk so pcap data survives abrupt termination.</li>
 <li><strong>Bug reports</strong> - Press F12 or use Menu → Report to capture a self-contained zip with metadata, channel state, pcap traffic, runtime metrics, and a screenshot taken the moment the dialog opened so transient display artefacts survive the form-filling delay; Display reports with a region selection also include a crop of the submit-time surface.</li>
@@ -15190,9 +15190,13 @@ mode captures full session state regardless of whether the
 operator notices a symptom — useful for intermittent issues like
 audio silences that last only 30 seconds mid-session.</p>
 <p>A startup <code>Info</code> notification confirms the mode is active. The
-status bar shows <code>Auto-snapshot: {saved}/{cap}</code> while the mode
-is enabled. The default rolling cap is 20 zips; oldest are pruned
-when the cap is exceeded.</p>
+status bar shows <code>Auto-snapshot: {on disk}/{cap}</code> while the mode
+is enabled -- the zips in the directory, which the cap bounds, not
+a lifetime count; hover for how many this session wrote and pruned.
+The numerator is <code>?</code> until a listing of the directory succeeds, so
+a directory nothing can read never reads as an empty one.
+The default rolling cap is 20 zips; oldest are pruned when the cap
+is exceeded.</p>
 <p>Each zip is a full bug-report artefact (channel-state.json with
 all channels merged, traffic.pcap covering all channels, metadata,
 runtime-metrics, notifications) equivalent to a manual F12 report.</p>
@@ -15217,9 +15221,9 @@ each distinct protocol gap is seen — unsupported opcodes,
 unhandled sub-features, recoverable decode errors.
 Capped at 50 reports per session. Useful for surfacing
 implementation gaps against a specific guest workload.
-The always-visible <code>Gaps: N</code> status-bar counter works
-without <code>--pedantic</code> too; the counter only counts, it
-doesn't write.</p>
+The bell notification and the Menu → Protocol gaps
+window work without <code>--pedantic</code> too; they only report,
+they don't write.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ryll<span class="w"> </span>--file<span class="w"> </span>connection.vv<span class="w"> </span>--pedantic
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ryll<span class="w"> </span>--file<span class="w"> </span>connection.vv<span class="w"> </span>--pedantic<span class="w"> </span>--pedantic-dir<span class="w"> </span>/tmp/my-gaps
 </code></pre></div>

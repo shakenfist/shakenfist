@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15528,9 +15528,12 @@ hostnames, paths, and error strings.</p>
 <p>The store replaced three unrelated surfaces: a <code>Gaps: N</code> badge with a
 popup, a five-second status string beside the Report button that left
 no scrollback, and <code>SPICE_MSG_NOTIFY</code> messages, which fell through to
-the per-channel unknown-message log and were then lost. virt-viewer does
-not surface server notifications either, so QEMU's "channel is
-insecure" warnings are something ryll shows that it does not.</p>
+the per-channel unknown-message log and were then lost. Only the badge
+went: its popup is still there, reached from the <code>☰</code> panel menu,
+because it lists the distinct <code>warn_once</code> keys for the session and the
+store does not. virt-viewer does not surface server notifications
+either, so QEMU's "channel is insecure" warnings are something ryll
+shows that it does not.</p>
 <ul>
 <li><strong>One producer boundary.</strong> Every status the old status string
   carried (bug-report success and failure, screenshot success, failure

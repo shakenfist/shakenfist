@@ -3908,34 +3908,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10721,6 +10693,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -16909,7 +16909,7 @@ for this repository, which nobody has run yet", and that this run
 "adds the first evidence about a repository whose product is
 automation rather than a service". Three plans here have completed
 a push audit phase since: <code>PLAN-audit-compliance-split.md</code> phase 4
-(<code>7843932</code>), <code>PLAN-audit-scripts-restructure.md</code> phase 6
+(<code>7843932</code>), <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure.md</code></a> phase 6
 (<code>76975d9..42565c2</code>) and <code>PLAN-scope-coverage.md</code> phase 5
 (<code>c24636a, 0759e46</code>). The evidence the old section wanted has
 already been gathered three times, and it is written down: this
@@ -16918,7 +16918,7 @@ phase starts from those records rather than rediscovering them.</p>
 fixed none.</strong> Every diff command in <code>PUSH-AUDIT.md</code> is written
 <code>git diff main...HEAD</code>. <code>PLAN-audit-compliance-split.md:656</code> filed
 it as Future work after a stale local <code>main</code> silently widened its
-first wave 1 run; <code>PLAN-audit-scripts-restructure.md:564</code> recorded
+first wave 1 run; <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md#L564"><code>PLAN-audit-scripts-restructure.md:564</code></a> recorded
 running against <code>origin/main...HEAD</code> instead; and
 <code>PLAN-scope-coverage.md:384</code> hit the other half of it -- against
 already-merged work <code>main...HEAD</code> is <em>empty</em>, which reads as a
@@ -16949,7 +16949,7 @@ not already reach. Spanning them instead --
 path-union tool naturally produces -- gives 11,579 insertions and
 9,279 deletions across 213 commits that touch those paths and are
 not merges, because
-<code>PLAN-audit-scripts-restructure</code> moved roughly 13,000 lines through
+<a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> moved roughly 13,000 lines through
 <code>scripts/audit/</code> in the middle of the window. Eight of the thirty
 files are created by <em>other</em> plans inside the window and do not
 exist at <code>5b1fb74^1</code> at all -- <code>PLAN-TEMPLATE.md</code>,
@@ -17109,7 +17109,7 @@ finishes.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Wave 1 of <code>PUSH-AUDIT.md</code>, over this plan's six diffs. Run <code>pre-commit run --all-files</code> first, on a clean tree -- <code>git status --short</code> empty before you start, because <code>review-tracking.py stamp</code> takes its SHAs from the git <strong>index</strong>, so an unstaged edit is attested at the staged content and the run gives a false pass for exactly the check that guards the attestations. Then run every check in the wave 1 block six times, once per diff, setting <code>AUDIT_RANGE</code> to each of the six ranges listed in decision 1 in that order -- the one variable 5a leaves in the runbook, not a second one. Before the checks for each diff, run <code>git diff --numstat "$AUDIT_RANGE" | awk '{i+=$1; d+=$2} END {print i, d, NR}'</code> and record the three numbers. Insertions and deletions sum across the six to 5,186 and 356 for the five merges plus 340 and 55 for the direct landing, so 5,526 and 411 in total, which is measured under <em>What the survey found</em>. <strong><code>NR</code> does not sum to 30.</strong> It is a per-diff file count, and the six are 16, 7, 14, 11, 2 and 8, totalling 58; the 30 is the size of the <em>union</em> of the six path sets, which no sum of that awk's output can produce. Check it separately and once, with <code>for r in &lt;the six ranges&gt;; do git diff --numstat $r; done | cut -f3 | sort -u | wc -l</code>, which must print 30. A run that does not reproduce the insertion and deletion figures, or whose union is not 30 paths, is reading the wrong range and stops there rather than reporting a clean audit over nothing -- but a per-diff <code>NR</code> that is not 30 is the arithmetic working, not a mismatch. Do not use a single spanning range: <code>5b1fb74^1..a19b706</code> sweeps in 213 commits that touch those paths and are not merges, and roughly 9,000 deletions from <code>PLAN-audit-scripts-restructure</code>'s move through <code>scripts/audit/</code>, which is measured under <em>What the survey found</em>. Report every hit with a verdict -- hit, looked at, accepted or blocking, and why -- and say explicitly which checks were empty in all six, because a silent check is indistinguishable from an unrun one. Expect and explain rather than ignore: <code>templates/shared-blocks/plan-push-audit-phase.md</code> changed in three of the five merges and in the direct landing, and the version marker moved in three of those four -- <code>5b1fb74</code> creates it carrying v1, <code>ac34b76</code> takes it to v2 and <code>fd0678c</code> to v3, while <code>ff92357</code> adds six lines of rule text to it with <strong>no</strong> bump. So wave 1's "a shared block edited without its version bumped" check has a genuine hit on <code>ff92357</code>, and it is the check whose blast radius is sixteen repositories. Report it with a verdict rather than treating it as expected; the mitigating facts, which are for the verdict rather than instead of it, are that <code>ff92357</code> is 32 minutes after <code>5b1fb74</code> on 2026-08-24, before any repository had embedded the block, and that <code>ac34b76</code> superseded the wording the next day. <code>REVIEWS.md</code> changed in three of them and the prunes it records are the convention working; it will <strong>not</strong> have changed on this branch, because 5a staled the <code>PUSH-AUDIT.md</code> mark and deliberately left it for <code>prune-reviews</code>; <code>docs/audits/compliance.md</code> is not in this range at all. Report, do not fix.</td>
+<td>Wave 1 of <code>PUSH-AUDIT.md</code>, over this plan's six diffs. Run <code>pre-commit run --all-files</code> first, on a clean tree -- <code>git status --short</code> empty before you start, because <code>review-tracking.py stamp</code> takes its SHAs from the git <strong>index</strong>, so an unstaged edit is attested at the staged content and the run gives a false pass for exactly the check that guards the attestations. Then run every check in the wave 1 block six times, once per diff, setting <code>AUDIT_RANGE</code> to each of the six ranges listed in decision 1 in that order -- the one variable 5a leaves in the runbook, not a second one. Before the checks for each diff, run <code>git diff --numstat "$AUDIT_RANGE" | awk '{i+=$1; d+=$2} END {print i, d, NR}'</code> and record the three numbers. Insertions and deletions sum across the six to 5,186 and 356 for the five merges plus 340 and 55 for the direct landing, so 5,526 and 411 in total, which is measured under <em>What the survey found</em>. <strong><code>NR</code> does not sum to 30.</strong> It is a per-diff file count, and the six are 16, 7, 14, 11, 2 and 8, totalling 58; the 30 is the size of the <em>union</em> of the six path sets, which no sum of that awk's output can produce. Check it separately and once, with <code>for r in &lt;the six ranges&gt;; do git diff --numstat $r; done | cut -f3 | sort -u | wc -l</code>, which must print 30. A run that does not reproduce the insertion and deletion figures, or whose union is not 30 paths, is reading the wrong range and stops there rather than reporting a clean audit over nothing -- but a per-diff <code>NR</code> that is not 30 is the arithmetic working, not a mismatch. Do not use a single spanning range: <code>5b1fb74^1..a19b706</code> sweeps in 213 commits that touch those paths and are not merges, and roughly 9,000 deletions from <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a>'s move through <code>scripts/audit/</code>, which is measured under <em>What the survey found</em>. Report every hit with a verdict -- hit, looked at, accepted or blocking, and why -- and say explicitly which checks were empty in all six, because a silent check is indistinguishable from an unrun one. Expect and explain rather than ignore: <code>templates/shared-blocks/plan-push-audit-phase.md</code> changed in three of the five merges and in the direct landing, and the version marker moved in three of those four -- <code>5b1fb74</code> creates it carrying v1, <code>ac34b76</code> takes it to v2 and <code>fd0678c</code> to v3, while <code>ff92357</code> adds six lines of rule text to it with <strong>no</strong> bump. So wave 1's "a shared block edited without its version bumped" check has a genuine hit on <code>ff92357</code>, and it is the check whose blast radius is sixteen repositories. Report it with a verdict rather than treating it as expected; the mitigating facts, which are for the verdict rather than instead of it, are that <code>ff92357</code> is 32 minutes after <code>5b1fb74</code> on 2026-08-24, before any repository had embedded the block, and that <code>ac34b76</code> superseded the wording the next day. <code>REVIEWS.md</code> changed in three of them and the prunes it records are the convention working; it will <strong>not</strong> have changed on this branch, because 5a staled the <code>PUSH-AUDIT.md</code> mark and deliberately left it for <code>prune-reviews</code>; <code>docs/audits/compliance.md</code> is not in this range at all. Report, do not fix.</td>
 </tr>
 <tr>
 <td>5c</td>
@@ -17123,7 +17123,7 @@ finishes.</p>
 <td>high</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Wave 2b, test review, per the brief in <code>PUSH-AUDIT.md</code>, over the six ranges of decision 1. Set <code>AUDIT_RANGE</code> to each of the six ranges in decision 1 in turn -- do not leave it unset, because 5a's <code>origin/main...HEAD</code> default against already-merged work is the empty diff this phase exists to avoid -- and report the insertion total you saw for each. <code>scripts/tests/test_plans.py</code> gained 1,568 lines over the union and is 2,754 lines now, and <code>scripts/test_audit_check.py</code> gained 238 over the union, 49 of them in the sixth range alone -- that is the pre-restructure path, which <code>PLAN-audit-scripts-restructure</code> has since carved up into <code>scripts/tests/</code>, so it exists in the diff but not in the tree, and <code>scripts/tests/test_markdown.py</code> and <code>scripts/tests/test_metadata.py</code> are two of the files carved out of it. Establish that the tests test what their names say rather than that they pass: phase 4's decision 2 is the contested one and its worked example has moved repositories since, so read <code>test_bullet_list_index_records_no_status_and_is_not_judged</code>, <code>test_an_index_of_only_statusless_plans_is_not_n_a</code>, <code>test_a_statusless_link_to_no_file_is_named_as_unresolved</code> and <code>test_a_statusless_unphased_plan_is_named_as_statusless</code> against the real shapes they claim to cover -- occystrap's bullet list, which the fleet sweep found has since been rewritten into a status table, and ryll's <code>## Standalone plans</code> second table, which is now the only live example. A test whose fixture no longer matches any repository is not wrong, but it is worth knowing which of these are the last copy of a shape. Name any assertion in the diff that would still pass if the behaviour it names were removed.</td>
+<td>Wave 2b, test review, per the brief in <code>PUSH-AUDIT.md</code>, over the six ranges of decision 1. Set <code>AUDIT_RANGE</code> to each of the six ranges in decision 1 in turn -- do not leave it unset, because 5a's <code>origin/main...HEAD</code> default against already-merged work is the empty diff this phase exists to avoid -- and report the insertion total you saw for each. <code>scripts/tests/test_plans.py</code> gained 1,568 lines over the union and is 2,754 lines now, and <code>scripts/test_audit_check.py</code> gained 238 over the union, 49 of them in the sixth range alone -- that is the pre-restructure path, which <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> has since carved up into <code>scripts/tests/</code>, so it exists in the diff but not in the tree, and <code>scripts/tests/test_markdown.py</code> and <code>scripts/tests/test_metadata.py</code> are two of the files carved out of it. Establish that the tests test what their names say rather than that they pass: phase 4's decision 2 is the contested one and its worked example has moved repositories since, so read <code>test_bullet_list_index_records_no_status_and_is_not_judged</code>, <code>test_an_index_of_only_statusless_plans_is_not_n_a</code>, <code>test_a_statusless_link_to_no_file_is_named_as_unresolved</code> and <code>test_a_statusless_unphased_plan_is_named_as_statusless</code> against the real shapes they claim to cover -- occystrap's bullet list, which the fleet sweep found has since been rewritten into a status table, and ryll's <code>## Standalone plans</code> second table, which is now the only live example. A test whose fixture no longer matches any repository is not wrong, but it is worth knowing which of these are the last copy of a shape. Name any assertion in the diff that would still pass if the behaviour it names were removed.</td>
 </tr>
 <tr>
 <td>5e</td>

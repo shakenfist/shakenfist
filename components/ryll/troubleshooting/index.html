@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -17031,8 +17031,24 @@ regardless of whether you noticed a problem in real time.</p>
 </code></pre></div>
 <p>At session start, an <code>Info</code> notification confirms auto-snapshot mode is enabled
 with the interval, cap, and target path. The status bar shows
-<code>Auto-snapshot: N/{cap}</code> while the mode runs; the counter increments every N
-seconds. No per-snapshot notifications are sent so the panel doesn't spam.</p>
+<code>Auto-snapshot: N/{cap}</code> while the mode runs, where N is the number of zips in
+the directory: it rises with each write until the cap is reached and then stays
+there, because pruning keeps it bounded. Reusing a <code>--bug-report-dir</code> starts it
+at whatever the previous run left behind, counted at startup — so an N <em>above</em>
+the cap means that directory was inherited with more zips than the current cap
+allows, which happens when the cap was lowered between runs or a previous run
+died mid-prune. The startup count is a listing and not a prune, deliberately, so
+nothing of the previous run is deleted before this session writes a snapshot of
+its own; the first write's prune then brings N down to the cap. Hover the line
+for how many this session wrote and pruned. N comes from a listing taken after
+each write, so it holds its last value — rather than dropping to zero — if the
+directory ever cannot be read; a <code>cannot read output dir</code> warning in the log is
+the reason when it stops advancing. Where <em>no</em> listing has succeeded yet, N is
+<code>?</code> rather than 0: a directory carrying the write bit but not the read bit lets
+every snapshot land while no listing ever counts them, and <code>0/{cap}</code> would be a
+number nothing measured. The same warning says why, and the report JSON carries
+<code>auto_snapshots_on_disk</code> as null in that case. No per-snapshot notifications are
+sent so the panel doesn't spam.</p>
 <h3 id="finding-and-reading-auto-snapshot-files">Finding and reading auto-snapshot files<a class="headerlink" href="#finding-and-reading-auto-snapshot-files" title="Permanent link">&para;</a></h3>
 <p>Snapshots are written to <code>&lt;bug-report-dir&gt;/auto-snapshots/</code> with filenames that
 encode the UTC timestamp and session uptime:</p>

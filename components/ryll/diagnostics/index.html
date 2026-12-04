@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15256,8 +15256,38 @@ a directory.</p>
   boundaries (true frame completions), not individual draw operations.
   The window keeps the most recent 120 timestamps for an accurate
   short-term reading.</li>
-<li><strong>Bytes in/out</strong>: Network throughput per channel</li>
-<li><strong>RTT</strong>: Round trip on the inputs channel, in milliseconds, shown in
+<li><strong>Frames received</strong>: Draw ops that landed on a surface, including
+  the one that auto-created the surface it landed on. Not
+  <code>DisplayMark</code> boundaries (those drive FPS above) and not image draws
+  alone: a <code>FillRect</code> that painted counts, and a draw naming a surface
+  that does not exist does not. One definition,
+  <code>DrawOutcome::landed_on_a_surface</code> in
+  <code>shakenfist-spice-renderer/src/surface_mirror.rs</code>, so the number
+  means the same thing in every mode: the GUI counts it as it applies
+  events to its own surfaces (<code>frames_received</code> in the bug report's
+  <code>app_snapshot</code>), and headless, web and RDP count it in the event
+  bus's surface-mirror task (read with
+  <code>EventBus::frames_drawn_handle</code>, which headless logs as <code>frames=</code> in
+  its periodic <code>Stats:</code> line). The headless count
+  used to be <code>ImageReady</code> events off the bus whether or not they
+  landed, so a draw-heavy workload such as a boot console reported far
+  fewer frames headless than in the GUI under the same name
+  (issue #479).</li>
+</ul>
+<p>Two things the count deliberately does not promise. It measures
+  landing, not pixels: a draw whose rect clips away entirely still
+  counts, because the draw found its surface. And the bus-side count
+  is taken by the surface-mirror task, which reads a <code>broadcast</code>, so a
+  <code>surface mirror lagged by N events</code> warning in the log means those
+  N draws went uncounted and <code>frames=</code> undercounts by at least that
+  much from then on. The GUI's count has no such gap -- it counts off
+  an mpsc, which drops nothing -- so a lagging session is the one case
+  where the two readings legitimately differ.</p>
+<p>Not to be confused with the control socket's per-video-stream
+  <code>frames_received</code> (see <code>docs/control-socket-protocol.md</code>), which is
+  a decode count for one stream rather than this app-level total.
+- <strong>Bytes in/out</strong>: Network throughput per channel
+- <strong>RTT</strong>: Round trip on the inputs channel, in milliseconds, shown in
   the status bar as <code>RTT</code> once the pointer has moved. SPICE has no
   client-originated probe (<code>SPICE_MSG_PING</code> is server→client only), but
   the server acknowledges every fourth pointer message with
@@ -15267,8 +15297,8 @@ a directory.</p>
   <code>ChannelEvent::InputRoundTrip</code>. It includes the server's time to read
   and answer, and is only sampled while the pointer moves. Recorded as
   <code>last_input_rtt_ms</code> in <code>session.json</code>, <code>last_round_trip_ms</code> in the
-  inputs channel's state, and the control socket's <code>input_rtt</code> event.</li>
-<li><strong>PING interval</strong>: Client-observed interval between server PINGs on the
+  inputs channel's state, and the control socket's <code>input_rtt</code> event.
+- <strong>PING interval</strong>: Client-observed interval between server PINGs on the
   main channel, in milliseconds, shown in the status bar under that
   label. It is not a round trip: the main-channel PING handler records
   <code>Instant::now()</code> and emits the gap to the previous PING as
@@ -15277,12 +15307,12 @@ a directory.</p>
   Spikes beyond the cadence indicate a network or server stall.
   Sparkline mirrors the bandwidth one (60-sample rolling history, amber
   bars). Implemented via <code>LatencyTracker</code> in <code>ryll/src/app/stats.rs</code>,
-  and recorded as <code>last_ping_interval_ms</code> in <code>session.json</code>.</li>
-<li><strong>Bandwidth sparkline</strong>: A rolling 60-sample history of bytes/sec is
+  and recorded as <code>last_ping_interval_ms</code> in <code>session.json</code>.
+- <strong>Bandwidth sparkline</strong>: A rolling 60-sample history of bytes/sec is
   displayed in the status bar as a small bar chart. Channel read loops
   increment a shared <code>AtomicU64</code> byte counter; the <code>BandwidthTracker</code>
-  in <code>ryll/src/app/stats.rs</code> samples it once per second and renders the sparkline.</li>
-<li><strong>Runtime metrics in bug reports</strong>: each bug-report ZIP includes a
+  in <code>ryll/src/app/stats.rs</code> samples it once per second and renders the sparkline.
+- <strong>Runtime metrics in bug reports</strong>: each bug-report ZIP includes a
   <code>runtime-metrics.json</code> file with process and per-thread CPU%, RSS,
   and VmSize sampled over a 2-second window. On <strong>Linux</strong> the data
   comes from <code>/proc/self/stat</code>, <code>/proc/self/status</code>, and
@@ -15296,8 +15326,18 @@ a directory.</p>
   platforms emit a graceful "unavailable" payload. The <code>MacOS</code>
   enum variant has the same JSON shape as <code>Linux</code>, distinguished
   by the <code>platform</code> field. Implemented in
-  <code>shakenfist-spice-renderer/src/metrics.rs</code>.</li>
-</ul>
+  <code>shakenfist-spice-renderer/src/metrics.rs</code>.</p>
+<p>Every figure above is per session: a reconnect clears the FPS window,
+the three sparklines (bandwidth, PING interval, RTT) and the recent
+render-lag rings, so what the status bar shows is the session in front
+of you. That matters most for the PING sparkline, whose 60 samples
+arrive at the server's ping cadence -- about one every 30 s against
+andris -- so the previous session's trace would otherwise still be on
+screen half an hour later. <code>RyllApp::reset_for_session</code> in
+<code>ryll/src/app/connection.rs</code> is the one place that decides what a new
+session inherits and what it does not; it names every field on the
+struct, so the compiler refuses a new one until it has been
+classified.</p>
 <p>This instrumentation is the primary purpose of ryll -- measuring kerbside proxy
 performance.</p>
 <h3 id="runtime-metrics-on-macos-why-it-is-built-this-way">Runtime metrics on macOS: why it is built this way<a class="headerlink" href="#runtime-metrics-on-macos-why-it-is-built-this-way" title="Permanent link">&para;</a></h3>
@@ -16269,8 +16309,11 @@ like audio silences that last only 30 seconds.</p>
   freeze the GUI for seconds. Outgoing handles are held in a
   retiring set instead, reaped non-blockingly with
   <code>JoinHandle::is_finished</code>, and a session declines to spawn at
-  all once more than four are still winding down (logged at
-  <code>warn!</code>). If the dedicated runtime cannot be built, the mode
+  all once the cap of four is reached -- four still winding down
+  is already a refusal, not five (logged at <code>warn!</code>). A session
+  that reconnects faster than its outgoing tasks finish their
+  zip writes therefore loses auto-snapshot at the fourth
+  outstanding handle. If the dedicated runtime cannot be built, the mode
   simply does not start for that session and logs a warning.</li>
 <li>Two independent bounds keep a hostile server from driving
   respawns. A repeated <code>SPICE_MSG_MAIN_INIT</code> naming the session
@@ -16285,9 +16328,40 @@ like audio silences that last only 30 seconds.</p>
 <li>A startup <code>NotifySeverity::Info</code> notification confirms the mode
   is active: <code>"Auto-snapshot mode enabled — every {N}s, max {cap}
   snapshots / {byte cap} MiB, saving to {path}"</code>.</li>
-<li>The stats panel renders <code>"Auto-snapshot: {saved}/{cap}"</code> when
-  the mode is active; the line is hidden when disabled.</li>
-<li>Rolling cap: after each successful write, <code>prune_to_cap</code> lists
+<li>The stats panel renders <code>"Auto-snapshot: {on disk}/{cap}"</code> when
+  the mode is active; the line is hidden when disabled. The
+  numerator is <code>auto_snapshots_on_disk</code>, which the prune records
+  from its own listing of the directory, so both numbers are the
+  same quantity and the <code>/</code> reads as the ratio it looks like.
+  Rendering the lifetime <code>auto_snapshots_saved</code> there instead gave
+  an operator <code>97/20</code>, which they reasonably read as pruning having
+  failed when the directory held exactly 20 zips (issue #433).</li>
+</ul>
+<p>Three things follow from the numerator being a listing. One listing
+  runs at startup, before the first write, so a directory inherited
+  from an earlier run reads correctly from session start rather than
+  showing <code>0/{cap}</code> for a full interval. A listing that fails --
+  a permission change, the directory swapped under the process, a
+  file-descriptor exhaustion -- leaves the last reading standing
+  instead of replacing it with a zero: the line can therefore be up
+  to one interval stale (the hover says "as of the last directory
+  listing", which covers both the startup seed and a prune), but it
+  never claims an empty directory it has not seen. A listing that
+  genuinely finds nothing does render <code>0/{cap}</code>.</p>
+<p>And when <em>no</em> listing has ever succeeded, the numerator is <code>?</code>:
+  <code>Auto-snapshot: ?/20</code>, with a hover saying so and pointing at the
+  log. <code>auto_snapshots_on_disk</code> is an <code>Option&lt;u64&gt;</code> in <code>AppSnapshot</code>
+  (null in the report JSON) for that reason, the same reading as
+  <code>audio_volume_percent</code>. The case is reachable rather than
+  theoretical: a directory carrying the write and execute bits but
+  not the read bit lets every write land while every <code>read_dir</code>
+  fails, so a plain <code>u64</code> would hold its 0 default for the entire
+  session and render <code>0/20</code> over 20 real zips. The <code>warn</code> for an
+  unreadable output directory is where to look when the number stops
+  advancing or never arrives; a missing directory at startup is
+  routine and logs at <code>debug</code>, since the first write is what creates
+  it.
+- Rolling cap: after each successful write, <code>prune_to_cap</code> lists
   <code>ryll-auto-snapshot-*.zip</code> in the output dir, sorts
   lexicographically (= chronologically by filename construction),
   and deletes the oldest until both budgets are satisfied — at
@@ -16297,16 +16371,19 @@ like audio silences that last only 30 seconds.</p>
   <code>traffic.pcap</code> is stored uncompressed and merges all six rings,
   so a busy session's zip approaches the 50 MiB ring budget and
   20 of those are roughly a gigabyte. <code>auto_snapshots_pruned</code> in
-  <code>AppSnapshot</code> tracks the total deleted.</li>
-<li>Write failures: <code>warn!</code> always; a <code>NotifySeverity::Warn</code>
+  <code>AppSnapshot</code> tracks the total this session deleted, and
+  <code>auto_snapshots_on_disk</code> what the last successful listing counted
+  as left -- which includes zips an earlier run against the same
+  directory wrote, so it is not derivable from this session's
+  counters, and is null rather than 0 until one succeeds.
+- Write failures: <code>warn!</code> always; a <code>NotifySeverity::Warn</code>
   notification is pushed at most once per 5-minute cool-down so a
   persistent disk error does not spam the panel. The interval task
-  continues regardless.</li>
-<li>Filename scheme:
+  continues regardless.
+- Filename scheme:
   <code>ryll-auto-snapshot-2026-05-18T20-37-42Z-T+47.3s.zip</code> —
   UTC ISO timestamp (colons replaced with hyphens for Windows
-  filesystem portability) plus session uptime suffix.</li>
-</ul>
+  filesystem portability) plus session uptime suffix.</p>
 <p>The button's visual state reflects which path a click would
 take: weak/dimmed text + a "snapshot expired" hover tooltip
 when no live snapshot exists. <code>BugReport::write_notification</code>

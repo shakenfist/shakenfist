@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10724,6 +10696,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15045,6 +15045,7 @@
         string backend_proxy_uri "nullable, tunnelled consoles only"
         string backend_connect_host "nullable, secret"
         integer backend_port "nullable, TLS port through the tunnel"
+        string backend_host_subject "nullable, the host minted on"
     }
 
     consoletokens ||--o{ proxychannels: "consoletokens authenticate proxychannels"
@@ -15359,6 +15360,11 @@ allowlist that protects everything else.</p>
 <td>backend_port</td>
 <td>integer</td>
 <td>Nullable; the console's TLS port through the tunnel</td>
+</tr>
+<tr>
+<td>backend_host_subject</td>
+<td>string</td>
+<td>Nullable; the certificate subject of the host the ticket was minted on, which the backend leg is pinned against instead of the console row's</td>
 </tr>
 </tbody>
 </table>

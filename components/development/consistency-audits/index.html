@@ -1438,6 +1438,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-the-checker-is-shaped-this-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the checker is shaped this way
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adding-a-criterion" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3864,34 +3875,6 @@
     
   
     Plan: onboarding hunkydory, and what TypeScript means for the fleet
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
   
 
     
@@ -10697,6 +10680,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -14862,6 +14873,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-the-checker-is-shaped-this-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the checker is shaped this way
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adding-a-criterion" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15490,6 +15512,41 @@ one", exactly.</p>
 raises unexpectedly still fails them. A test of a tool-failure path
 asserts that <code>run()</code> raises ToolFailure instead, with
 <code>CheckTestCase.assert_tool_failure()</code>.</p>
+<h2 id="why-the-checker-is-shaped-this-way">Why the checker is shaped this way<a class="headerlink" href="#why-the-checker-is-shaped-this-way" title="Permanent link">&para;</a></h2>
+<p><code>ARCHITECTURE.md</code> lists the modules of <code>scripts/audit/</code>. This is why
+they are those modules, so that a change to the package does not undo
+a choice it did not know had been made.</p>
+<p><strong>Three classes, and no more.</strong> <code>Check</code>, <code>Repo</code> and <code>GitHubClient</code>
+are the only types, because each holds something that otherwise had
+nowhere to live. <code>Check</code> holds the id, written once rather than as a
+string literal in every result. <code>Repo</code> holds the cached reads.
+<code>GitHubClient</code> holds a fake response, and it is the one that paid for
+itself: before it existed, every check that queried the GitHub API was
+untested, because there was nothing to substitute for <code>gh</code>. Everything
+else is a module-level function and stays one. <code>mask_source()</code>,
+<code>evaluate_merge_queue_rules()</code>, <code>split_runner_labels()</code>,
+<code>blank_generated_blocks()</code> and their kin are the most testable code in
+the package. Turning them into methods to tidy a diagram would make
+their tests worse.</p>
+<p><strong>Modules by specification family, not one file per check.</strong> The
+checks in a family share their parsing: the plan checks share their
+<code>PLAN_*</code> patterns, the runner checks share label parsing, and the
+LLM-document checks share heading iteration. One file per check would
+scatter that across dozens of modules. Parsing used by more than one
+family lives in <code>audit/text/</code>.</p>
+<p><strong><code>scripts/audit-check.py</code> is a shim at its old path.</strong> The workflows,
+<code>README.md</code> and these documents name it by path, so it keeps the path,
+the arguments and the JSON. Its hyphen means it cannot be imported,
+which is why the implementation is a package beside it rather than the
+script itself. <code>scripts/audit_common.py</code> survives for the same reason:
+<code>audit-manage-issues.py</code> and <code>audit-update-docs.py</code> import the same
+names from it as before, now views over the registry.</p>
+<p><strong>Some criteria have neither <code>applies()</code> nor a <code>skip()</code> path, on
+purpose.</strong> They are pass-or-fail: every repository in scope is held to
+them. A reviewer looking for a lost <code>not_applicable</code> guard should not
+read their absence as one. When the checks moved into classes, seven
+such criteria were checked against the tree from before the move.
+None had ever reported <code>not_applicable</code>, so no guard had been dropped.</p>
 <h2 id="adding-a-criterion">Adding a criterion<a class="headerlink" href="#adding-a-criterion" title="Permanent link">&para;</a></h2>
 <p>Six files, all in this repository. This is the one list of them:
 <code>PUSH-AUDIT.md</code> and <code>AGENTS.md</code> link here rather than keep their own,
@@ -15793,6 +15850,17 @@ moment old, and <code>plan-retirement</code>'s cases are built around the
 ninety-day boundary, so they pass git the raw <code>&lt;seconds&gt; &lt;offset&gt;</code>
 form computed from the same clock the check reads rather than a
 formatted date.</p>
+<p>A fixture's git commands must not inherit the environment of a
+<code>git commit</code>. Git exports <code>GIT_INDEX_FILE</code> and similar variables to
+its hooks, and a pre-commit hook runs these suites. A fixture
+<code>git add</code> that inherits them writes into the outer repository's
+index, not the fixture's, so the next commit records fixture files.
+<code>FixtureRepo</code> does not clear these variables itself. The hook is safe
+only because discovery imports <code>test_review_tracking.py</code>, which
+deletes every <code>GIT_*</code> variable from the process as it loads. A single
+fixture suite run on its own under a hook is not protected. Moving the
+scrub into <code>scripts/tests/base.py</code> is
+<a href="https://github.com/shakenfist/development/issues/501">#501</a>.</p>
 <p>The tests cover the machinery, not what a check <em>decides</em> about a real
 repository. Test that half against local clones:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>mkdir -p /tmp/results
@@ -15841,6 +15909,19 @@ repository in the organisation -- rather than because the code did.
 They are reported under their own heading and do not affect the exit
 code. Read the list there rather than from a copy on this page, which
 is how this paragraph once fell two checks behind.</p>
+<p>The API checks among them could be compared exactly. Recording <code>gh</code>
+responses on the first run and replaying them on the second would
+remove anything outside the tree from the comparison.
+<code>RecordingGitHubClient</code> in <code>scripts/audit/github.py</code> can do that, but
+the harness does not use it yet:
+<a href="https://github.com/shakenfist/development/issues/502">#502</a>.
+<code>sfui-vendor</code> would stay advisory even then. It does not read a
+response. It clones the canonical sfui repository and runs that
+repository's <code>tools/vendor.sh</code> against the result, and recording a
+working tree is a different problem from recording a response. It has
+the seam it needs already: <code>canonical_url</code> is a constructor argument,
+and <code>SfuiVendorTest</code> drives the check against a local fixture
+repository.</p>
 <p><code>NetworkCheckListTest</code> in <code>scripts/tests/test_audit_snapshot.py</code>
 keeps the list honest. It takes the schedule from <code>CHECKS</code> in
 <code>scripts/audit/registry.py</code>, and for each check follows its class

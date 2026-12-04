@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10980,6 +10952,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -16617,6 +16617,12 @@ that fetch started only with the instance it raced the six minutes
 Shaken Fist gives an instance start to wait for its dependencies: the
 instance never left <code>initial</code>, which read as an under-cloud capacity
 problem (#284) but was a slow download.</p>
+<p>Pre-caching does not remove the dependence on the under-cloud: on 2026-12-03
+(#773) the cache request itself stayed in <code>initial</code> for the full 25 minute
+wait, so no fetch was ever started and the later instance start gave up on
+it. The script now says so in its warning, and dumps the artifact record,
+because "never left <code>initial</code>" is an under-cloud queueing problem to chase on
+sfcbr, not a download speed one.</p>
 <p>The runner-side scripts live in <code>tools/ovirt-e2e/</code> and are
 documented in <code>tools/ovirt-e2e/README.md</code>.
 The lane is a worked example of the deployment described in

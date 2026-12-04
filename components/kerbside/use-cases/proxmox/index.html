@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10704,6 +10676,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15254,7 +15254,7 @@ merge, and the next nightly files a
 </tr>
 <tr>
 <td>Live migration during a session</td>
-<td>Not tested; expected from the code to break briefly. When a VM migrates, its next mint finds the new node, but its console keeps the old node's subject until the next scrape, so for up to a minute the backend connection fails its subject check. See <a href="/components/kerbside/console-sources/#which-vms-are-listed">Which VMs are listed</a>.</td>
+<td>Still untested -- it needs a two-node cluster the CI lane does not build (<a href="https://github.com/shakenfist/actions/issues/216">actions#216</a>) -- but no longer expected to break: a mint finds the VM's current node, and where <code>spiceproxy</code> reports that node's certificate subject, the backend leg is pinned against it for the rest of the session instead of the console row's stale one. The row itself catches up on the next scrape. See <a href="/components/kerbside/console-sources/#which-vms-are-listed">Which VMs are listed</a>.</td>
 </tr>
 <tr>
 <td>Ticket lifetime</td>

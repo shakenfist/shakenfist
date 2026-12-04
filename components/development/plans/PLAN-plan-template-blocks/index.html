@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://shakenfist.com/components/development/plans/PLAN-plan-template-blocks/">
       
       
-        <link rel="prev" href="../PLAN-audit-scripts-restructure/">
+        <link rel="prev" href="../PLAN-typescript-onboarding/">
       
       
         <link rel="next" href="../PLAN-audit-compliance-split/">
@@ -3708,34 +3708,6 @@
     
   
     Plan: onboarding hunkydory, and what TypeScript means for the fleet
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
   
 
     
@@ -10842,6 +10814,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15357,7 +15357,7 @@ landed; how is under <em>Push audit</em>.</p>
 </table>
 <h2 id="implementation">Implementation<a class="headerlink" href="#implementation" title="Permanent link">&para;</a></h2>
 <p>The sections below describe the implementation as it landed, in
-August 2026. <code>PLAN-audit-scripts-restructure</code> has since moved the
+August 2026. <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> has since moved the
 code: <code>check_plan_template</code> is now the <code>PlanTemplate</code> class in
 <code>scripts/audit/checks/plans.py</code>, registered in
 <code>scripts/audit/registry.py</code>, the spec is
@@ -15633,7 +15633,7 @@ as work below.</p>
   <code>audits/</code> to <code>docs/audits/plan-template.md</code>; and <code>AUDIT_METADATA</code>
   and <code>ISSUE_TITLES</code> are now derived from the registry, with the
   titles frozen at <code>scripts/tests/test_metadata.py:359</code> and <code>:362</code>.
-  <code>PLAN-audit-scripts-restructure</code> did that move and is <code>Complete</code>.</li>
+  <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> did that move and is <code>Complete</code>.</li>
 <li><strong>The block list is ten, not nine.</strong> <code>plan-phase-landing</code> was
   added on 2026-09-19 (<code>9bfc0e8</code>), by <code>PLAN-review-unit-size</code>.</li>
 <li><strong>#49 and #50 are already audited.</strong> They are phases 1 and 2 of
@@ -15684,7 +15684,7 @@ as work below.</p>
    its subject. This is the decision a reviewer is most likely to
    dispute, because it means no agent reviews the original
    <code>check_plan_template</code> as written. The answer is that
-   <code>PLAN-audit-scripts-restructure</code> already reviewed its translation
+   <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a> already reviewed its translation
    into the class, and the class is what runs every morning.</li>
 <li><strong>The eight migration pull requests get the floor checklist,
    not eight runbooks.</strong> They predate the per-repository obligation,
@@ -15824,7 +15824,7 @@ contiguous, so there is no single range.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Wave 1 of <code>PUSH-AUDIT.md</code>, run twice: <code>AUDIT_RANGE=2468dda^..2468dda</code>, then <code>AUDIT_RANGE=5918f5b^..5918f5b</code>. <code>git fetch origin</code> first. Run <code>pre-commit run --all-files</code> once, on a clean tree (<code>git status --short</code> empty), because <code>review-tracking.py stamp</code> reads SHAs from the index. Before the greps for each range run <code>git diff --numstat "$AUDIT_RANGE" \| awk '{i+=$1; d+=$2} END {print i, d, NR}'</code>: expect <code>628 4 14</code> and <code>696 4 9</code>, and a union of 17 paths from <code>for r in 2468dda^..2468dda 5918f5b^..5918f5b; do git diff --numstat $r; done \| cut -f3 \| sort -u \| wc -l</code>. Anything else means the wrong range: stop and report rather than auditing it. These commits predate <code>PLAN-audit-scripts-restructure</code>, so several greps name paths that did not exist yet (<code>scripts/tests/test_metadata.py</code>, <code>docs/audits/</code>) and will be empty by construction. Say so per grep, and run the question the grep was asking against the paths that did exist: for the issue-title check, read what each commit added to <code>ISSUE_TITLES</code> in <code>scripts/audit_common.py</code> and confirm the titles (<code>Plan template</code>, <code>Plan index</code>) match <code>FROZEN_ISSUE_TITLES</code> at <code>scripts/tests/test_metadata.py:359</code> and <code>:362</code> today; for the shared-block check, <code>2468dda</code> creates seven blocks at v1, which is not an edit, and <code>5918f5b</code> creates <code>plan-status-vocabulary</code> and edits <code>templates/shared-blocks/README.md</code> and <code>audits/plan-template.md</code>, neither of which carries a marker -- confirm both rather than assuming. Report every hit with a verdict (looked at, accepted or blocking, and why) and name the checks that were empty in both ranges. Report, do not fix. No commit.</td>
+<td>Wave 1 of <code>PUSH-AUDIT.md</code>, run twice: <code>AUDIT_RANGE=2468dda^..2468dda</code>, then <code>AUDIT_RANGE=5918f5b^..5918f5b</code>. <code>git fetch origin</code> first. Run <code>pre-commit run --all-files</code> once, on a clean tree (<code>git status --short</code> empty), because <code>review-tracking.py stamp</code> reads SHAs from the index. Before the greps for each range run <code>git diff --numstat "$AUDIT_RANGE" \| awk '{i+=$1; d+=$2} END {print i, d, NR}'</code>: expect <code>628 4 14</code> and <code>696 4 9</code>, and a union of 17 paths from <code>for r in 2468dda^..2468dda 5918f5b^..5918f5b; do git diff --numstat $r; done \| cut -f3 \| sort -u \| wc -l</code>. Anything else means the wrong range: stop and report rather than auditing it. These commits predate <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure</code></a>, so several greps name paths that did not exist yet (<code>scripts/tests/test_metadata.py</code>, <code>docs/audits/</code>) and will be empty by construction. Say so per grep, and run the question the grep was asking against the paths that did exist: for the issue-title check, read what each commit added to <code>ISSUE_TITLES</code> in <code>scripts/audit_common.py</code> and confirm the titles (<code>Plan template</code>, <code>Plan index</code>) match <code>FROZEN_ISSUE_TITLES</code> at <code>scripts/tests/test_metadata.py:359</code> and <code>:362</code> today; for the shared-block check, <code>2468dda</code> creates seven blocks at v1, which is not an edit, and <code>5918f5b</code> creates <code>plan-status-vocabulary</code> and edits <code>templates/shared-blocks/README.md</code> and <code>audits/plan-template.md</code>, neither of which carries a marker -- confirm both rather than assuming. Report every hit with a verdict (looked at, accepted or blocking, and why) and name the checks that were empty in both ranges. Report, do not fix. No commit.</td>
 </tr>
 <tr>
 <td>4b</td>

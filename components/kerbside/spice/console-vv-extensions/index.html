@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10738,6 +10710,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15142,7 +15142,7 @@ and logs a warning about possible clock skew.</p>
 <p>Kerbside issues short-lifetime tickets. The <code>password</code> it
 writes is a console token which expires a minute after it is
 minted, rather than one invalidated when it is first used.
-The recommended console.vv shape:</p>
+Its proxied console.vv sets both keys:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[virt-viewer]</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="na">type</span><span class="o">=</span><span class="s">spice</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="na">host</span><span class="o">=</span><span class="s">{{ gateway_host }}</span>
@@ -15157,6 +15157,20 @@ expired tickets at <code>reds.cpp</code> ticket-validation, so a
 producer-side value that doesn't match the server-side
 lifetime will produce surprising behaviour (UI says "valid
 until 14:30" but server rejects at 14:25).</p>
+<p>Kerbside's proxied file matches by construction rather than by
+arithmetic: the password is a console token, and Kerbside's own
+proxy is the server which will refuse it, checked against the
+same <code>consoletokens</code> row the key is read from. So the value is
+that row's <code>expires</code> and nothing recomputes it.</p>
+<p>Kerbside's <strong>direct</strong> console.vv, the administrator-only file
+which points a client past the proxy at the hypervisor, carries
+no <code>ticket-valid-until</code>. Its password is the hypervisor's own
+ticket, so the expiry that matters is the source's and not
+Kerbside's: oVirt reports one, and the <code>shakenfist</code> and
+<code>openstack</code> source types report none at all. Reporting a value
+Kerbside merely assumed would be exactly the mismatch the
+paragraph above warns about, so the key is left out until the
+direct file is scoped on its own.</p>
 <h3 id="ovirt">oVirt<a class="headerlink" href="#ovirt" title="Permanent link">&para;</a></h3>
 <p>oVirt issues per-VM-console tickets via the engine API. The
 existing console.vv emitted by oVirt sets <code>delete-this-file=1</code>

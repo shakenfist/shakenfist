@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -14923,9 +14923,11 @@ produced.</p>
     <code>register_gap_observer(Fn(&amp;'static str))</code> hook. The observer fires
     once per newly-inserted key (with replay-on-late-registration so
     observers don't miss keys fired before they registered). Two
-    layers sit on top today: an always-visible <code>Gaps: N</code> status-bar
-    widget that polls <code>warn_once_count()</code> each frame (no observer
-    needed), and <code>--pedantic</code> mode which registers an observer that
+    layers sit on top today: the GUI's notification store, which
+    registers an observer so each new key becomes a bell
+    notification (the <code>☰</code> Protocol gaps window then reads
+    <code>warn_once_keys()</code> on demand, needing no observer of its own),
+    and <code>--pedantic</code> mode which registers an observer that
     spawns a tokio task per new gap to write a bug-report zip via
     <code>BugReport::write_pedantic</code>. The observer is registered inside
     <code>RyllApp::new</code> / <code>run_headless</code> so it captures live

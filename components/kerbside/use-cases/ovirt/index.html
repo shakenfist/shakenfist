@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10704,6 +10676,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15103,7 +15103,11 @@ plaintext port, which answers the link handshake with
 gave one, verifying against the engine CA and pinning the
 subject discovered in step A where there is one. It then
 authenticates with the oVirt ticket and relays — inspecting as
-it goes.</p>
+it goes. Where the engine reports a console with a <code>tls_port</code>
+and no plaintext port at all, there is no first attempt to
+escalate from, so Kerbside connects over the TLS port
+immediately; the leg is verified and pinned exactly as an
+escalated one is.</p>
 <p><strong>One proxy layer, not two.</strong> The chain people expect when they
 hear "SPICE proxy plus kerbside" —
 <code>client -&gt; kerbside -&gt; squid -&gt; hypervisor</code> — never forms.

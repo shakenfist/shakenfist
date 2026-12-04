@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15431,6 +15431,13 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>partial (no FPS is computed; the control socket's <code>stats</code> verb returns <code>marks_received</code>)</td>
 </tr>
 <tr>
+<td>Frames received (draw ops that landed on a surface)</td>
+<td>available (counted per draw as the GUI applies events to its own surfaces; surfaced in the bug report's <code>app_snapshot</code>, not in the status bar — the bar's <code>FPS</code> is a <code>DisplayMark</code> rate, a different quantity)</td>
+<td>available (read with <code>EventBus::frames_drawn_handle</code>, logged as <code>frames=</code> in the periodic <code>Stats:</code> line)</td>
+<td>partial (counted on the bus, but nothing calls <code>EventBus::frames_drawn_handle</code>, so no mode-specific surface exposes it)</td>
+<td>partial (counted on the bus; <code>run_rdp</code> reads it nowhere and logs no periodic stats line)</td>
+</tr>
+<tr>
 <td>Bandwidth sparkline (rolling bytes/sec graph)</td>
 <td>available</td>
 <td>partial (no graph; the control socket's <code>stats</code> verb returns the display channel's <code>bytes_in</code>, whose rate between polls is its bandwidth)</td>
@@ -15454,7 +15461,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 <tr>
 <td>Periodic stats to stdout (headless only)</td>
 <td>n/a — intrinsic (GUI shows live stats in status bar)</td>
-<td>available (every 10 s: DISPLAY_MARKs, image draws, and bytes in and out across every channel)</td>
+<td>available (every 10 s: DISPLAY_MARKs, frames received, and bytes in and out across every channel; the <code>frames=</code> field replaced an <code>images=</code> count of <code>ImageReady</code> events in issue #479)</td>
 <td>n/a — intrinsic (browser context)</td>
 <td>missing (<code>run_rdp</code> logs no periodic stats line)</td>
 </tr>
@@ -15487,14 +15494,14 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td></td>
 </tr>
 <tr>
-<td>Protocol gap counter (<code>Gaps: N</code> status bar)</td>
-<td>available</td>
+<td>Protocol gap notification (bell)</td>
+<td>available (each newly fired <code>warn_once</code> key becomes a bell notification through <code>register_gap_observer</code>; the <code>Gaps: N</code> status-bar counter it replaced is gone, so no mode shows a running count)</td>
 <td>missing (ryll's <code>run_headless()</code> — gap observer registered; warn_once fires; but the renderer's event loop has no handler to surface the count)</td>
 <td>missing (out of MVP scope)</td>
 <td>missing (<code>run_rdp</code> registers the gap observer but nothing surfaces the count)</td>
 </tr>
 <tr>
-<td>Protocol gap floating window (click Gaps button)</td>
+<td>Protocol gap floating window (<code>☰</code> → Protocol gaps)</td>
 <td>available</td>
 <td>n/a — intrinsic (no GUI)</td>
 <td>missing (out of MVP scope)</td>

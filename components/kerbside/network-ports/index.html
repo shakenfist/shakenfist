@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10658,6 +10630,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15002,7 +15002,7 @@ co-locating.</p>
 <tr>
 <td>Hypervisor SPICE, <strong>plaintext and TLS</strong> ports, per console</td>
 <td>Rust proxy</td>
-<td>The backend leg. The proxy dials the plaintext port first and escalates to TLS only when the hypervisor answers <code>NEED_SECURED</code> and the console has a TLS port (<code>rust/kerbside-proxy/src/backend.rs</code>). So both ports must be reachable, and a hypervisor that accepts plaintext is relayed in plaintext. A console that carries a tunnel is the exception: the proxy dials only the HTTP CONNECT proxy it names, sends a plaintext CONNECT to it, and runs a TLS-only SPICE session inside the tunnel.</td>
+<td>The backend leg. The proxy dials the plaintext port first and escalates to TLS only when the hypervisor answers <code>NEED_SECURED</code> and the console has a TLS port (<code>rust/kerbside-proxy/src/backend.rs</code>). So both ports must be reachable, and a hypervisor that accepts plaintext is relayed in plaintext. A console whose source reports a TLS port and no plaintext one is dialled over TLS straight away, since there is no plaintext attempt for an escalation to start from; only the TLS port need be reachable for it. A console that carries a tunnel is the exception: the proxy dials only the HTTP CONNECT proxy it names, sends a plaintext CONNECT to it, and runs a TLS-only SPICE session inside the tunnel.</td>
 </tr>
 <tr>
 <td>MariaDB/MySQL (<code>SQL_URL</code>, usually 3306)</td>

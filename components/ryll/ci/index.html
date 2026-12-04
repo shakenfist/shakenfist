@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -11273,6 +11273,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#linting-the-workflow-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linting the workflow files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-windows-cross-check-is-a-proxy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11484,6 +11495,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-24-hour-queue-limit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 24-hour queue limit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -14984,6 +15012,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#linting-the-workflow-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Linting the workflow files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-windows-cross-check-is-a-proxy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15196,6 +15235,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-24-hour-queue-limit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 24-hour queue limit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15307,7 +15363,7 @@ enqueue</code> status check:</p>
 <tr>
 <td><code>shellcheck</code></td>
 <td>self-hosted <code>s</code></td>
-<td><code>tools/run-shellcheck.sh</code>, then <code>tools/audit/test-audit-range.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code> and <code>tools/test-fuzz-targets.sh</code></td>
+<td><code>tools/run-shellcheck.sh</code>, <code>pre-commit run actionlint</code> and <code>tools/check-fork-guards.py</code>, then <code>tools/audit/test-audit-range.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code>, <code>tools/test-fuzz-targets.sh</code> and <code>tools/test-check-fork-guards.sh</code></td>
 </tr>
 <tr>
 <td><code>bidi and zero-width</code></td>
@@ -15318,6 +15374,11 @@ enqueue</code> status check:</p>
 <td><code>source size ratchet</code></td>
 <td>self-hosted <code>s</code></td>
 <td><code>tools/source-size-ratchet.py</code>, which fails when a source file over 1,500 lines grows past its entry in <code>tools/source-size-baseline</code>, or when a new file crosses that line with no entry</td>
+</tr>
+<tr>
+<td><code>runner label contract</code></td>
+<td>self-hosted <code>s</code></td>
+<td><code>tools/check-runner-labels.py</code>, which fails when a <code>runs-on</code> carrying a <code>bind-</code> token carries anything but <code>self-hosted</code> and <code>bound-*</code> labels, when a <code>bound-*</code> label appears with no token, when a <code>bind-</code> token is not per-run, or when it cannot read a <code>runs-on</code> at all (see <a href="#the-proxmox-lane">"The Proxmox lane"</a>), then <code>tools/test-check-runner-labels.py</code></td>
 </tr>
 <tr>
 <td><code>skillsaw</code></td>
@@ -15338,7 +15399,8 @@ every fresh runner.</p>
 <p>Each of those jobs runs something a fork can edit — the Makefile and
 dependencies' <code>build.rs</code> for the three build lanes, <code>tools/*.sh</code> for
 <code>shellcheck</code> and <code>bidi and zero-width</code>, <code>tools/source-size-ratchet.py</code>
-for <code>source size ratchet</code>, <code>.pre-commit-config.yaml</code> and
+for <code>source size ratchet</code>, <code>tools/check-runner-labels.py</code> for <code>runner
+label contract</code>, <code>.pre-commit-config.yaml</code> and
 <code>.skillsaw.yaml</code> (whose <code>custom-rules</code> skillsaw imports as Python) for
 <code>skillsaw</code>, and <code>.cargo/config.toml</code>, whose <code>[alias]</code> and <code>[build]</code>
 keys cargo honours, for <code>cargo audit</code> and <code>cargo deny</code>. <code>gitleaks</code> is
@@ -15348,31 +15410,44 @@ so it is both safe to run and the one CI signal a fork pull request
 still gets. It does read its configuration from the tree it scans, so
 on a fork pull request <code>.gitleaks.toml</code> and <code>.gitleaksignore</code> are first
 replaced with the base branch's; a fork that needs an ignore entry has
-to have it added on <code>develop</code>. That swap leaves three other ways to
-hide a credential, so a fork pull request's <code>gitleaks</code> job scans the
-pull request's own commits a second time with each one closed:</p>
+to have it added on <code>develop</code>.</p>
+<p><strong>Every</strong> pull request's <code>gitleaks</code> job then scans the pull request's
+own commits a second time, each merge diffed against its first parent.
+That second scan is not a fork measure: <code>git log -p</code> prints no patch
+for a merge commit, so content that exists only in a merge resolution
+— a conflict resolved by pasting a credential — reaches no scan at
+all, and a branch on this repository can do that as easily as a fork
+can. The history scan does not catch it even when the credential
+survives into the final tree, because it reads patches.</p>
+<p>The configuration swap leaves a fork two further ways to hide a
+credential, and the second scan closes both for a fork only:</p>
 <ul>
 <li>An inline <code>gitleaks:allow</code> comment silences the finding on its line
-  whatever the configuration says. The second scan reads every file
-  through a textconv that renames the comment, so it suppresses
-  nothing, and prose that only mentions it, with no credential on the
-  line, is still not a finding. (Debian's gitleaks 8.16 has no
-  <code>--ignore-gitleaks-allow</code>; <code>tools/wave0-scan.sh</code> uses that flag.)</li>
+  whatever the configuration says. On a fork pull request the scan
+  reads every file through a textconv that renames the comment, so it
+  suppresses nothing, and prose that only mentions it, with no
+  credential on the line, is still not a finding. (Debian's gitleaks
+  8.16 has no <code>--ignore-gitleaks-allow</code>; <code>tools/wave0-scan.sh</code> uses
+  that flag.) It stays fork-only because someone with write access may
+  legitimately add an allow for a false positive in the very pull
+  request that adds the line, and neutralising it would reject their
+  own exemption.</li>
 <li>A <code>.gitattributes</code> marking a file <code>-diff</code>, or a NUL byte in the
   file, makes <code>git log -p</code> print <code>Binary files differ</code> instead of its
-  patch. The textconv is attached in <code>.git/info/attributes</code>, which
-  outranks every <code>.gitattributes</code>, and git diffs a file with a
-  textconv as text.</li>
-<li><code>git log -p</code> prints no patch for a merge commit, so content that
-  exists only in a merge resolution would reach no scan. The second
-  scan diffs each merge against its first parent.</li>
+  patch. The same textconv closes that, since git diffs a file with a
+  textconv as text, and it is attached in <code>.git/info/attributes</code>,
+  which outranks every <code>.gitattributes</code>.</li>
 </ul>
 <p>The range starts at the merge ref's first parent rather than the
 event's <code>base.sha</code>, which is stale when a run is repeated after
-<code>develop</code> has moved, and a step before both checks that the checkout
-really is that merge ref.</p>
-<p>A merge of <code>develop</code> into the fork's branch, diffed against its first
-parent, shows everything <code>develop</code> brought across as added by that
+<code>develop</code> has moved, and a step before it checks that the checkout
+really is that merge ref — on every pull request, since the range
+depends on it.</p>
+<p>There is no <code>merge_group</code> copy of the second scan. The queue builds
+its own merge commit and ejects the entry if it conflicts, so no queue
+merge carries a resolution a human wrote.</p>
+<p>A merge of <code>develop</code> into the pull request's branch, diffed against
+its first parent, shows everything <code>develop</code> brought across as added by that
 merge. So a finding attributed to a merge commit may be content
 <code>develop</code> already carries, which <code>.gitleaksignore</code> cannot match: its
 fingerprints name the commit that added the line. Check the line on
@@ -15381,7 +15456,62 @@ merge-attributed fingerprint gitleaks printed to <code>develop</code>'s
 <code>.gitleaksignore</code>, or ask the contributor to rebase rather than merge.</p>
 <p><code>Check paths</code> and the three gates are unguarded too, because they run
 nothing from the tree: <code>Check paths</code> checks out only on <code>merge_group</code>,
-and reads a pull request's changed files from the API.</p>
+and reads a pull request's changed files from the API. <code>Automated
+reviewer</code> is unguarded here for a different reason: it is a
+cross-repository <code>uses:</code> call, and the guard lives on the <code>review</code> job
+in shakenfist/actions' <code>pr-auto-review.yml</code>, which is a stronger place
+for it — a pull request to this repository cannot edit that file.</p>
+<p><code>tools/check-fork-guards.py</code> is what keeps that list honest. It walks
+<code>.github/workflows/*.yml</code> and <code>*.yaml</code> and fails if any job that a
+pull request can start on a self-hosted runner does not carry the
+guard, unless the job is in the script's <code>ALLOWED</code> table — seven entries
+across six job names: <code>gitleaks</code>, <code>can_see_status</code>, <code>can_enqueue</code>,
+<code>can_merge</code> and <code>automated_reviewer</code> in <code>ci.yml</code>, plus <code>check_paths</code>
+in both <code>ci.yml</code> and <code>codeql-analysis.yml</code>, each with the reason it
+needs none. Adding a job to <code>ALLOWED</code> is a security decision and reads
+like one in a diff; a <em>stale</em> entry is a finding too, because an
+allowlist nobody is forced to prune stops reading like a decision at
+all.</p>
+<p>It refuses a <code>pull_request_target</code> trigger outright, because the
+guard's own <code>github.event_name != 'pull_request'</code> arm is true for that
+event and would permit it, and it fails rather than assuming a job is
+GitHub-hosted whenever it cannot tell: a <code>runs-on</code> built from an
+expression it cannot evaluate, a <code>runs-on: {group: ...}</code> with no
+labels (a runner group's membership is not in this repository), a
+<code>uses:</code> naming a local workflow that is not in the tree, or a
+cross-repository <code>uses:</code> with neither the guard nor an <code>ALLOWED</code>
+entry. "Self-hosted" is decided by the fleet's whole label set —
+<code>vm</code>, <code>static</code>, <code>debian-13</code>, <code>debian-13-docker</code>, <code>claude-code</code> and the
+<code>xs</code>–<code>xl</code> sizes — not by the literal <code>self-hosted</code> label, because
+GitHub matches a runner on any subset of its labels and
+<code>runs-on: [vm, debian-13, s]</code> reaches the pool without naming it. That
+list is kept in the script rather than read from
+<code>.github/actionlint.yaml</code>, since a pull request can edit that file and
+<code>tools/wave0-scan.sh</code> runs the base branch's checker against the pull
+request's tree; the check fails when actionlint knows a label the
+script does not, so the two cannot drift apart quietly.</p>
+<p>Its scope is workflows triggered by <code>pull_request</code>, plus local
+<code>workflow_call</code> workflows, since a <code>pull_request</code> workflow can call
+one. It does <strong>not</strong> cover the <code>issue_comment</code> lanes: <code>pr-re-review.yml</code>
+checks out <code>refs/pull/N/merge</code> on <code>[self-hosted, claude-code]</code> and
+<code>pr-retest.yml</code> on <code>[self-hosted, static]</code>, both gated by
+<code>shakenfist/actions/pr-bot-trigger</code>'s <code>authorized</code> and <code>same-repo</code>
+outputs rather than by this guard. Nothing checks that gating, so it
+is the second load-bearing control in this document with no red light
+behind it, after the fork-PR approval policy below.</p>
+<p>Without it the guard's failure mode is silence: a new self-hosted job
+added without one, or one copy dropped in a merge resolution, runs a
+fork's code on a runner holding <code>/srv/github/id_ci</code> and turns nothing
+red. The check reports how many guarded jobs it verified, and fails
+when that count is zero, because every guard removed at once would
+otherwise read exactly like a clean tree.</p>
+<p>It runs in pre-commit, in the <code>shellcheck</code> job, and — because that job
+is itself fork-guarded, so it does not run on the pull requests this
+matters most for — in <code>tools/wave0-scan.sh</code>, from the base branch's
+copy of the script and its allowlist. <code>tools/test-check-fork-guards.sh</code>
+tests the checker itself, for the same reason the fuzz reporting has a
+test: a checker that resolves no <code>runs-on</code> or reads no workflow passes
+exactly as a clean tree does.</p>
 <p>The guard is defence in depth, not the boundary. A pull request's
 workflows run from the pull request's own copy of <code>ci.yml</code>, so a fork
 can delete the guard in the same pull request that carries the hostile
@@ -15389,12 +15519,59 @@ code. What stops that is GitHub's fork workflow approval — on this
 repository it requires approval for all external contributors, not
 only first-time ones — together with the reviewer reading the diff to
 <code>.github/</code> before approving. If that setting is ever relaxed, the guard
-stops being worth much. The daily configuration export does not
-capture it, so check it directly; this should print
+stops being worth much.</p>
+<p>Nothing checks it automatically, and nothing in this repository can.
+The endpoint is an administration-scoped read, and <code>GITHUB_TOKEN</code>
+cannot be granted that scope at all: <code>administration</code> is not one of
+the keys a workflow's <code>permissions:</code> block accepts. That is the same
+limit that makes the daily configuration export record no
+<code>bypass_actors</code> for any ruleset — see "Branch protection and the bot"
+below — so adding the policy to the export would not capture it
+either. An automated check needs a credential with
+<code>Administration: read</code>, which means a stored PAT or a GitHub App
+installation token: a decision about a new standing credential on the
+fleet, not a workflow edit, and it is not made here.</p>
+<p>So this is a by-hand check, and it is one of the two load-bearing
+controls in this document with no red light behind it — the other
+being <code>pr-bot-trigger</code>'s <code>same-repo</code> gating of the <code>issue_comment</code>
+lanes, named above. Run it after any change to
+the repository's Actions settings. It should print
 <code>all_external_contributors</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/ryll/actions/permissions/fork-pr-contributor-approval<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--jq<span class="w"> </span>.approval_policy
 </code></pre></div>
+<h3 id="linting-the-workflow-files">Linting the workflow files<a class="headerlink" href="#linting-the-workflow-files" title="Permanent link">&para;</a></h3>
+<p><code>actionlint</code> lints <code>.github/workflows/*.yml</code> from the
+<code>actionlint</code> pre-commit hook, and <code>ci.yml</code>'s <code>shellcheck</code> job runs
+that hook over the whole tree. It is there because a workflow's
+mistakes are quiet ones: a <code>needs:</code> entry naming a job that does
+not exist, a runner label the fleet does not have, or an
+expression that cannot evaluate, each skip a job rather than
+failing it, and <code>Can enqueue</code>'s jq counts a skipped dependency as
+success. The gate then goes green having run less than its table
+says.</p>
+<p><code>.github/actionlint.yaml</code> carries the configuration, and did so
+for some time before anything ran it: the fleet's runner labels,
+and the four shellcheck rules exempted inside <code>run:</code> blocks. Add
+a new label there when a job starts using one, or actionlint
+fails on it.</p>
+<p>The hook is <code>actionlint</code>, not <code>actionlint-docker</code>, so the version
+comes from <code>.pre-commit-config.yaml</code>'s <code>rev</code> rather than a
+mutable image tag, and Renovate's pre-commit manager moves it.
+pre-commit builds a Go toolchain and that release into the hook's
+own environment, so neither the runner nor a developer's machine
+installs anything.</p>
+<p>One asymmetry is deliberate. actionlint shells out to
+<code>shellcheck</code> for the shell inside each <code>run:</code> block and skips
+that rule in silence when <code>shellcheck</code> is not on <code>PATH</code>, which is
+the usual case on a developer's machine. The CI step therefore
+runs after the job installs <code>shellcheck</code>, so the shell in a
+<code>run:</code> block is linted there even when the hook alone did not
+lint it locally. Nothing <em>executes</em> a <code>run:</code> block, which is why
+anything in one whose failure mode is silence belongs in a
+<code>tools/</code> script with a test instead, which is why the nightly
+fuzz lane's reporting lives in <code>tools/</code> rather than in
+<code>fuzz.yml</code>.</p>
 <p>The trade-off is that a fork pull request is otherwise untested by CI,
 and <code>Can enqueue</code>'s jq treats a skipped dependency as success, so the
 gate goes green having run almost nothing. <code>MERGE-TEMPLATE.md</code>'s Wave 0
@@ -15508,10 +15685,9 @@ module dropped in the directory, and would miss a <code>[[bin]]</code> whose
 inline in the workflow. It decides which targets get fuzzed at
 all, which makes its failure mode silence — a target it drops is
 never built, never fails, and so is never reported — and nothing
-in this repository lints or tests a workflow <code>run:</code> block, since
-<code>tools/run-shellcheck.sh</code> globs <code>scripts/</code> and <code>tools/</code> and no
-job invokes <code>actionlint</code>. As a script it gets both, the second
-through <code>tools/test-fuzz-targets.sh</code>.</p>
+in this repository <em>tests</em> a workflow <code>run:</code> block: <code>actionlint</code>
+lints the shell in one, but no lane executes it. As a script it
+gets both, the second through <code>tools/test-fuzz-targets.sh</code>.</p>
 <p>The extraction is an <code>awk</code> pattern, not a TOML parser, so it can
 be shown valid TOML it does not understand — <code>name="x"</code> without
 the spaces is the practical one, and <code>cargo fuzz</code> accepts it. The
@@ -15881,6 +16057,95 @@ lanes, it carries a fork guard: the runners hold
 <code>/srv/github/id_ci</code>, the key to every node in the CI mesh, and
 this lane uses it to create a Shaken Fist instance, so it does
 not run against a pull request from a fork.</p>
+<p>It is also the one ryll lane whose runner is <strong>bound</strong>, and for
+the same reason it carries the fork guard: it creates a Shaken
+Fist instance. That instance is admitted against the capacity
+claim on the runner's own namespace, and the runner itself
+already occupies that claim, so the claim has to cover the
+runner <em>plus</em> the node. An unbound runner's claim is sized for
+whichever jobs the conductor saw pending in its <code>(image, size)</code>
+pool, and GitHub will then hand that runner any job whose labels
+the runner's own labels cover — which is how this lane once
+landed on a runner claimed for jobs that create nothing and had
+its node refused with a non-transient 403
+(<code>shakenfist/private-ci#337</code>). Binding gives the lane a pool of
+one:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">runs-on</span><span class="p">:</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">self-hosted</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bound-debian-13-docker</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bound-l</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"bind-${{</span><span class="nv"> </span><span class="s">github.run_id</span><span class="nv"> </span><span class="s">}}-${{</span><span class="nv"> </span><span class="s">github.run_attempt</span><span class="nv"> </span><span class="s">}}-proxmox-functional"</span>
+</code></pre></div>
+<p>A bound runner advertises nothing beyond its <code>bound-</code> labels,
+its <code>bind-</code> token and the <code>self-hosted</code>, <code>linux</code> and <code>x64</code>
+labels GitHub adds to every self-hosted runner itself — so the
+usual <code>vm</code> label is absent, because the conductor refuses a
+binding carrying any other label and a runner advertising <code>vm</code>
+could be taken by any unbound job asking for a subset of its
+labels. <code>linux</code> and <code>x64</code> being advertised does not make them
+writable in <code>runs-on</code>: the conductor reads the label set the job
+<em>requests</em>, and refuses a binding that requests anything beyond
+<code>self-hosted</code>, <code>bound-*</code> and the token — which is why the lint
+below allows only those three, <code>linux</code> and <code>x64</code> included.</p>
+<p>It is still a conductor-provisioned virtual machine,
+with <code>/srv/github/id_ci</code> and <code>~/.shakenfist</code> written by the same
+cloud-init as every other runner, which is why dropping <code>vm</code>
+costs this lane nothing and why the fork guard above is
+unchanged.</p>
+<p>That label set is a contract, and breaking it is silent: the
+conductor refuses a binding carrying anything else, so a future
+edit "restoring" <code>vm</code> or <code>l</code> beside the bind token produces a job
+that queues with no runner rather than a job that fails. Since
+every other lane in the repository does carry those labels, that
+is an easy edit to wave through — so it is checked rather than
+left to the comment above.
+<code>tools/check-runner-labels.py</code> reads every <code>runs-on</code> in
+<code>.github/workflows/</code> and fails when a list carrying a <code>bind-</code>
+token carries anything but <code>self-hosted</code> and <code>bound-*</code> labels,
+when a <code>bound-*</code> label appears with no token to claim it, or when
+a <code>bind-</code> token does not interpolate both <code>github.run_id</code> and
+<code>github.run_attempt</code> — a token that is the same on every run is
+shared between runs, which is the sharing binding exists to
+prevent. It runs as a pre-commit hook and as the <code>runner label
+contract</code> job in <code>ci.yml</code>, which <code>Can enqueue</code> and the automated
+reviewer both depend on, so breaking the contract blocks the pull
+request rather than only colouring a check red.</p>
+<p>Because the whole point is to remove a silent pass, a <code>runs-on</code>
+the checker cannot read as a list of labels — the
+<code>{group:, labels:}</code> mapping form, an unterminated flow sequence,
+a <code>runs-on:</code> with nothing under it — is a violation rather than a
+block it skips. Only a single <code>${{ }}</code> expression, which names no
+labels to check, is skipped. Two sentinels cover the parser
+breaking wholesale: a scan that reads labels from no <code>runs-on</code> at
+all fails, and so does one that finds no <code>bind-</code> token anywhere,
+since the flow-style lanes alone would keep the first count
+healthy while the one block-style bound lane went unread.
+<code>tools/test-check-runner-labels.py</code> covers each of those shapes
+and pins the real bound lane's parse, because an exit code of
+zero is also what a parser that never saw that lane returns.</p>
+<p>Binding trades the 403 for a dependency on the conductor, and
+the shape of that failure is worth knowing because it is quieter
+than the one it replaces. A bound job whose runner never appears
+does not go red promptly: it sits queued, because
+<code>timeout-minutes</code> bounds execution once a runner picks the job
+up and not the wait beforehand, so the check stays pending for
+about a day before GitHub's own job-queue limit ends it. Do not
+plan around <em>how</em> it ends — see <a href="#the-24-hour-queue-limit">"The 24-hour queue
+limit"</a> — because the useful signal
+arrives long before that: read a <strong>Proxmox functional</strong> check
+that sits pending with no runner as a binding that was never
+satisfied rather than as a GitHub outage, and look in that
+order: that the run's <code>bind-</code> token appears as a registered
+runner label on the repository, then the conductor's claim log.
+A run cut short by <code>cancel-in-progress</code> is cheaper than it looks,
+on the other hand — its runner is surplus for a token no job will
+ever claim, and is reaped like any other idle runner.</p>
+<p>Any future ryll lane that creates a Shaken Fist instance wants
+the same treatment. The claim machinery, the label contract and
+the roster of who binds live in <code>shakenfist/private-ci</code>, which
+is private and so not reachable from the published copy of these
+docs, in <code>docs/capacity-claims.md</code> under "Binding a job to its
+runner".</p>
 <h2 id="the-rdp-smoke-lane">The RDP smoke lane<a class="headerlink" href="#the-rdp-smoke-lane" title="Permanent link">&para;</a></h2>
 <p><code>rdp-smoke.yml</code> proves that <code>ryll --rdp</code> serves a real RDP client
 end to end. It builds ryll with the default-off <code>rdp</code> feature
@@ -15935,7 +16200,7 @@ anywhere but its launch line.</p>
 <p>To run it locally, which takes about half a minute once the image
 and the build are warm (the checks themselves take under twenty
 seconds with KVM, and barely longer without):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>rdp-smoke
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>make<span class="w"> </span>rdp-smoke
 </code></pre></div>
 <p>It boots its own QEMU on a port it picks inside the container, so
 it does not disturb a <code>make test-qemu</code> guest or anything listening
@@ -15976,10 +16241,10 @@ jobs that do:</p>
 failed or was skipped, and then evaluates a jq expression over
 the <code>needs</code> context that maps each dependency to "success or
 skipped" and requires all of them:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>jq<span class="w"> </span><span class="s1">'. | to_entries</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="s1">      | map([.value.result == "success",</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="s1">             .value.result == "skipped"] | any)</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="s1">      | all'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>jq<span class="w"> </span><span class="s1">'. | to_entries</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="s1">      | map([.value.result == "success",</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="s1">             .value.result == "skipped"] | any)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="s1">      | all'</span>
 </code></pre></div>
 <p>Treating a skipped dependency as success is what makes the
 review-only fast path work — see below. A failed or cancelled
@@ -15999,6 +16264,11 @@ anything.</p>
 <p>There is one deliberate exception: the mermaid lint lane,
 which is path-filtered and so cannot be required. See <a href="#the-mermaid-lint-lane">the
 mermaid lint lane</a>.</p>
+<p>Nothing checks this: a job added to no gate's <code>needs</code> list
+looks exactly like a job that passes. The <code>runner label
+contract</code> job was added that way and caught in review, not by
+CI. A lint over <code>ci.yml</code> would make it derivable; tracked as
+<a href="https://github.com/shakenfist/ryll/issues/868">shakenfist/ryll#868</a>.</p>
 </div>
 <h2 id="the-life-of-a-pull-request">The life of a pull request<a class="headerlink" href="#the-life-of-a-pull-request" title="Permanent link">&para;</a></h2>
 <ol>
@@ -16165,7 +16435,14 @@ template, not the copy.</p>
 <p>Ruleset changes are captured under <code>.github/exported-config/</code>
 by <code>export-repo-config.yml</code>, which runs daily and on demand. The
 export currently shows <code>"bypass_actors": []</code> although the live
-ruleset has two, so the audit trail does not record who can bypass.</p>
+ruleset has two, so the audit trail does not record who can bypass.
+That is not a bug in the export: GitHub omits the field from a
+ruleset's representation for a reader without administration access,
+and <code>GITHUB_TOKEN</code> cannot be granted it — <code>administration</code> is not one
+of the keys a <code>permissions:</code> block accepts. The shared workflow
+therefore says it could not look rather than claiming there was
+nothing to see. The same limit is why the fork-PR approval policy
+above has no automated check.</p>
 <p>Two properties of the ruleset bite when editing it. <code>PUT
 /rulesets/{id}</code> replaces the <code>rules</code> array and <code>bypass_actors</code>
 wholesale, so a change must restate <code>deletion</code>, <code>non_fast_forward</code>
@@ -16187,13 +16464,13 @@ maintains.</p>
 <h2 id="reproducing-ci-locally">Reproducing CI locally<a class="headerlink" href="#reproducing-ci-locally" title="Permanent link">&para;</a></h2>
 <p>Every Linux x86_64 job runs inside the devcontainer via the
 Makefile, so the local commands are the ones CI runs:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>make<span class="w"> </span>lint<span class="w">            </span><span class="c1"># rustfmt + clippy, as the Lint job</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>make<span class="w"> </span>check-windows<span class="w">   </span><span class="c1"># the Windows cross-check</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>make<span class="w"> </span><span class="nb">test</span><span class="w">            </span><span class="c1"># the unit test suite</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>make<span class="w"> </span>test-crates<span class="w">     </span><span class="c1"># each published crate in its own resolution (slower: rebuilds)</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>make<span class="w"> </span>web-smoke<span class="w">       </span><span class="c1"># --web startup and shutdown</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>make<span class="w"> </span>web-smoke-tls<span class="w">   </span><span class="c1"># the same, with TLS</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>make<span class="w"> </span>rdp-smoke<span class="w">       </span><span class="c1"># the RDP smoke lane (rdp-smoke.yml)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>lint<span class="w">            </span><span class="c1"># rustfmt + clippy, as the Lint job</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>make<span class="w"> </span>check-windows<span class="w">   </span><span class="c1"># the Windows cross-check</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>make<span class="w"> </span><span class="nb">test</span><span class="w">            </span><span class="c1"># the unit test suite</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>make<span class="w"> </span>test-crates<span class="w">     </span><span class="c1"># each published crate in its own resolution (slower: rebuilds)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>make<span class="w"> </span>web-smoke<span class="w">       </span><span class="c1"># --web startup and shutdown</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>make<span class="w"> </span>web-smoke-tls<span class="w">   </span><span class="c1"># the same, with TLS</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>make<span class="w"> </span>rdp-smoke<span class="w">       </span><span class="c1"># the RDP smoke lane (rdp-smoke.yml)</span>
 </code></pre></div>
 <p>The merge tier cannot be reproduced locally — we own no macOS,
 Windows, or aarch64 Linux hardware, which is also why those jobs
@@ -16289,16 +16566,16 @@ queues behind it.</p>
 <p>Use the job-level form rather than the workflow-level one, so
 that unrelated jobs in the same workflow do not cancel each
 other:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">jobs</span><span class="p">:</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">my-job</span><span class="p">:</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">self-hosted</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">vm</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">debian-12</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">s</span><span class="p p-Indicator">]</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">concurrency</span><span class="p">:</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.workflow }}-${{ github.ref }}-my-job</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">jobs</span><span class="p">:</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">my-job</span><span class="p">:</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">self-hosted</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">vm</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">debian-12</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">s</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">concurrency</span><span class="p">:</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.workflow }}-${{ github.ref }}-my-job</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </code></pre></div>
 <p>Comment-triggered workflows (<code>pr-retest</code>, <code>pr-re-review</code>) need a
 different group key:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pr-retest-${{ github.event.issue.number }}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pr-retest-${{ github.event.issue.number }}</span>
 </code></pre></div>
 <p><code>github.ref</code> points at the default branch for <code>issue_comment</code>
 events, so it does not distinguish one pull request from
@@ -16311,11 +16588,11 @@ every push to <code>develop</code>. A group keyed on it is therefore unique
 per rebuild, <code>cancel-in-progress</code> never matches, and superseded
 merge groups run to completion holding runners the whole fleet
 shares. Branch the key on the event:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">        </span><span class="no">${{ github.workflow }}-my-job-${{</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">        </span><span class="no">github.event_name == 'merge_group'</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">        </span><span class="no">&amp;&amp; format('merge_group-{0}', github.event.merge_group.base_ref)</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">        </span><span class="no">|| github.ref }}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="w">      </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">        </span><span class="no">${{ github.workflow }}-my-job-${{</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">        </span><span class="no">github.event_name == 'merge_group'</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">        </span><span class="no">&amp;&amp; format('merge_group-{0}', github.event.merge_group.base_ref)</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">        </span><span class="no">|| github.ref }}</span>
 </code></pre></div>
 <p>The <code>merge_group-</code> prefix keeps a queue run from sharing a group
 with a <code>workflow_dispatch</code> run on <code>develop</code>, whose <code>github.ref</code>
@@ -16337,7 +16614,7 @@ takes a <code>workflow_dispatch</code>, and a manual run <em>should</em> superse
 an in-flight nightly rather than queue behind it. It resolves
 that by making the flag an expression rather than choosing one
 answer for both events:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.event_name == 'workflow_dispatch' }}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.event_name == 'workflow_dispatch' }}</span>
 </code></pre></div>
 <p>A flat <code>true</code> there is the general rule's case exactly. The job
 waits on the same starved <code>l</code> pool the lane exists to get out of
@@ -16347,17 +16624,19 @@ members of a group as well as running ones. Night N would be
 cancelled by night N+1; the report job skips <code>cancelled</code>; and
 the lane goes silent every night the pool stays starved — in
 precisely the condition it was written for. Left to queue, night
-N is failed by GitHub after 24 hours and correctly files
-<code>--no-artifact</code>. The only cancellation left is a dispatch
-superseding a nightly, which is the one the report job is right
-to ignore.</p>
+N is ended by GitHub's job-queue limit after 24 hours instead,
+which is at worst no worse: see <a href="#the-24-hour-queue-limit">"The 24-hour queue
+limit"</a> for why that lane's
+<code>--no-artifact</code> filing cannot be relied on either. The only
+cancellation left is a dispatch superseding a nightly, which is
+the one the report job is right to ignore.</p>
 <p><code>rdp-smoke.yml</code> has the same problem with a third event: it also
 runs on <code>pull_request</code>, where the general rule wants superseded runs
 cancelled. Its flag is therefore true only for a pull request. A
 dispatch on <code>develop</code> shares the nightly's group, and must not
 cancel a running nightly whose result is part of the lane's flake
 record:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.event_name == 'pull_request' }}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="w">      </span><span class="nt">cancel-in-progress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.event_name == 'pull_request' }}</span>
 </code></pre></div>
 <p>The flag governs running jobs only. GitHub keeps at most one
 pending run per concurrency group whatever it says, so a new run on
@@ -16365,6 +16644,41 @@ pending run per concurrency group whatever it says, so a new run on
 starved <code>l</code> pool collapse into one, and a dispatch replaces a queued
 nightly (or a nightly a queued dispatch). On other refs, dispatches
 no longer cancel each other's running jobs.</p>
+<h3 id="the-24-hour-queue-limit">The 24-hour queue limit<a class="headerlink" href="#the-24-hour-queue-limit" title="Permanent link">&para;</a></h3>
+<p>A job no runner picks up does not queue forever: GitHub ends it
+after about 24 hours. Two lanes here care what that ending looks
+like — the nightly fuzz lane, whose report job skips a
+<code>cancelled</code> result, and <a href="#the-proxmox-lane">the Proxmox lane</a>,
+whose binding can go unsatisfied — so it is worth saying plainly
+that <strong>GitHub's own documentation gives both answers, and this
+repository has never observed which one arrives.</strong></p>
+<p>The usage-limits page for self-hosted runners puts it as a
+cancellation: "A job can be in the queue for 24 hours before it
+is automatically cancelled", and that page's preamble says the
+expected behaviour at any limit is a cancellation. The
+self-hosted runners reference page puts the same bound as a
+failure: "If the job remains queued for more than 24 hours, the
+job will fail". The distinction is not pedantry — a <code>failure</code>
+reaches a <code>needs:</code>-gated reporting job that skips <code>cancelled</code>,
+and a <code>cancellation</code> does not.</p>
+<p>So do not write a lane that depends on the difference, and do
+not read either sentence as settled. Concretely:</p>
+<ul>
+<li>The fuzz lane's <code>cancel-in-progress</code> expression is still the
+  right choice, because being cancelled by the <em>next nightly</em> is
+  strictly worse than reaching the queue limit — it happens
+  within a day instead of after one, every night the pool stays
+  starved. But its <code>--no-artifact</code> filing on a starved night is
+  contingent on the limit arriving as <code>failure</code>, not guaranteed;
+  that is tracked as
+  <a href="https://github.com/shakenfist/ryll/issues/867">#867</a>.</li>
+<li>The Proxmox lane's triage guidance deliberately keys off the
+  <em>pending</em> check with no runner, which is visible for the whole
+  24 hours and means the same thing either way.</li>
+</ul>
+<p>Settling it needs an observation, not another reading of the
+docs: register a job against a token no runner advertises, leave
+it, and record the <code>conclusion</code> it ends with.</p>
 <h2 id="build-network-isolation">Build network isolation<a class="headerlink" href="#build-network-isolation" title="Permanent link">&para;</a></h2>
 <p>Cargo runs a dependency's <code>build.rs</code> as ordinary code at compile
 time, so a compromised crate can execute during a plain <code>cargo
@@ -16376,12 +16690,38 @@ compiles. To contain that, the Makefile splits the build in two:</p>
   is the only build step allowed network access.</li>
 <li>the targets that compile the workspace — <code>build</code>,
   <code>build-tokio-console</code>, <code>release</code>, <code>release-rdp</code>, <code>check-windows</code>,
-  <code>test</code>, <code>lint</code>, <code>lint-fix</code> and <code>package-check</code> — then run in the devcontainer with
-  <code>--network none</code> and the cargo cache mounted read-only. A malicious build
-  script cannot reach a C2 or exfiltrate secrets (its download call
-  fails and the build aborts loudly), and it cannot poison the
-  cache for the rest of the job.</li>
+  <code>test</code>, <code>test-crates</code>, <code>lint</code> and <code>package-check</code> — then run in
+  the devcontainer with <code>--network none</code>, the cargo cache mounted
+  read-only, and the checkout mounted read-only with only <code>target/</code>
+  writable. A malicious build script cannot reach a C2 or exfiltrate
+  secrets (its download call fails and the build aborts loudly), and
+  it cannot poison the cache or rewrite the tree for the rest of the
+  job.</li>
 </ul>
+<p>The read-only checkout is not redundant with the read-only cache.
+<code>CARGO_CACHE</code> defaults to <code>.cargo-cache</code> <em>inside</em> the checkout, so
+with a writable <code>/workspace</code> a build script could rewrite
+<code>/workspace/.cargo-cache/registry/src</code> — which cargo trusts once a
+source is marked <code>.cargo-ok</code>, and which CI's cargo-cache action then
+saves and carries forward through its prefix <code>restore-keys</code> — or
+plant <code>core.fsmonitor</code> or <code>core.hooksPath</code> in <code>/workspace/.git/config</code>
+and have it run on the host, with network, at the next <code>git</code> command
+there: pre-commit's own <code>git diff</code>, or a developer's <code>git status</code>.
+Measured on this tree: under the old mount a container could write
+<code>.git/config</code>, <code>.cargo-cache/</code> and <code>ryll/src/main.rs</code>; under the new
+one all three are refused and <code>target/</code> still is not.</p>
+<p>What a build script can still write is <code>target/</code>, so treat <code>target/</code>
+as being exactly as trustworthy as the code compiled into it.</p>
+<p>The <code>target-dir</code> prerequisite creates <code>target/</code> on the host first,
+because docker cannot create a mountpoint inside a read-only mount,
+and refuses to proceed if <code>target</code> is a symlink: it is gitignored
+only as a directory, so a branch could commit a <code>target</code> symlink and
+mounting that writable would hand a build script whatever it points
+at.</p>
+<p><code>lint-fix</code> is the one exception. <code>cargo fmt</code> and <code>clippy --fix</code>
+rewrite sources, and clippy compiles the dependency tree to do it, so
+its build scripts run with the whole checkout writable. It is
+documented as trusted-code-only and CI never runs it.</p>
 <p>This is the same reason docs.rs builds every crate offline, and is
 what would have turned the 2026-08-20 <code>arrayref</code> / <code>proc-macro1</code>
 build-script dropper (RUSTSEC-2026-0260 and RUSTSEC-2026-0265;

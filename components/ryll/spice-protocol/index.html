@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -16289,9 +16289,10 @@ non-null <code>SpiceQMask</code>). Each such fallback fires a
 <code>warn_once!</code> with a stable registry key (see
 STYLEGUIDE.md §"warn_once for protocol gaps" for the
 convention) so the fallback is visible exactly once per
-session. The <code>--pedantic</code> mode and always-visible
-<code>Gaps: N</code> status-bar counter surface these the moment
-they happen. See the pedantic-mode entry below.</p>
+session. The <code>--pedantic</code> mode and the notification bell
+surface these the moment they happen, and Menu → Protocol
+gaps lists the distinct keys fired so far. See the
+pedantic-mode entry below.</p>
 <h3 id="what-the-draw-ops-deliberately-do-not-do">What the draw ops deliberately do not do<a class="headerlink" href="#what-the-draw-ops-deliberately-do-not-do" title="Permanent link">&para;</a></h3>
 <p>The reference clients differ on how much of a draw op to honour:
 spice-html5 warns and ignores any non-<code>SPICE_ROPD_OP_PUT</code> ROP and
@@ -16441,10 +16442,11 @@ the app constructor (<code>RyllApp::new</code> for the GUI,
 <code>run_headless</code> for headless) so the zips capture live
 <code>TrafficBuffers</code> and <code>ChannelSnapshots</code> at the moment
 the gap fires.</p>
-<p>The always-visible <code>Gaps: N</code> button in the bottom status
-panel polls <code>warn_once_count()</code> each frame; clicking opens
-a floating window listing every fired key. The counter
-works without <code>--pedantic</code> — <code>--pedantic</code> only adds the
+<p>In the GUI each new key also raises a notification on the
+bell, through the same observer hook, and Menu → Protocol
+gaps opens a floating window that reads <code>warn_once_keys()</code>
+on demand and lists every fired key. Both work without
+<code>--pedantic</code> — <code>--pedantic</code> only adds the
 bug-report-per-gap automation on top.</p>
 <p>The design choices behind that, so they are not reopened:</p>
 <ul>

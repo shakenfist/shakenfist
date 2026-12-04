@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10537,6 +10509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15338,10 +15338,17 @@ coding assistant conventions see
 </code></pre></div>
 <p><code>make build</code>, <code>make release</code> and <code>make test</code> first run <code>make fetch</code>
 to populate the cargo cache over the network, then compile inside
-the devcontainer with networking disabled and the cache mounted
-read-only, so a dependency's <code>build.rs</code> cannot phone home at compile
-time (see <a href="/components/ryll/ci/#build-network-isolation">build network isolation</a>).
-Run <code>make fetch</code> on its own to pre-download without building. After
+the devcontainer with networking disabled, the cache mounted
+read-only, and the checkout mounted read-only with only <code>target/</code>
+writable — so a dependency's <code>build.rs</code> cannot phone home at compile
+time, poison the cache, or write to the tree it is building (see
+<a href="/components/ryll/ci/#build-network-isolation">build network isolation</a>). The one
+consequence for everyday work: a compile cannot write anywhere but
+<code>target/</code>, so a target that needs to write elsewhere in the checkout
+belongs on the networked <code>DOCKER_RUN</code>, as <code>make lock</code> is, with a
+comment saying why. <code>make lint-fix</code> is the documented exception, and
+is for trusted code only. Run <code>make fetch</code> on its own to pre-download
+without building. After
 adding or bumping a dependency in a <code>Cargo.toml</code>, run <code>make lock</code>
 first: <code>fetch</code> is <code>--locked</code> and every compile is <code>--frozen</code>, so
 <code>make lock</code> is the only target that will write <code>Cargo.lock</code>, and
@@ -15641,13 +15648,39 @@ investigation should not have to rediscover:</p>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>./scripts/check-rust.sh<span class="w"> </span>check<span class="w">   </span><span class="c1"># Check mode</span>
 <a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>./scripts/check-rust.sh<span class="w"> </span>fix<span class="w">     </span><span class="c1"># Auto-fix mode</span>
 </code></pre></div>
-<p>The pre-commit hooks run:</p>
+<p>The hooks need <code>python3</code> with <strong>PyYAML</strong> on the host (Debian:
+<code>python3-yaml</code>). Two hooks are <code>language: system</code> and run the host's
+interpreter rather than an environment pre-commit builds:
+<code>check-fork-guards</code> reads <code>.github/workflows/</code> with it, and
+<code>source-size-ratchet</code> is stdlib only. Without PyYAML the fork-guard
+hook fails rather than passing quietly.</p>
+<p>The pre-commit hooks run, as <code>.pre-commit-config.yaml</code> defines them:</p>
 <ul>
-<li><strong>rustfmt</strong> - Code formatting</li>
-<li><strong>clippy</strong> - Linting with warnings as errors</li>
-<li><strong>shellcheck</strong> - Shell script linting</li>
-<li><strong>source-size-ratchet</strong> - File-length ratchet, described below</li>
+<li><strong>rustfmt</strong> and <strong>clippy</strong> - formatting, and linting with warnings
+  as errors</li>
+<li><strong>shellcheck</strong> - shell script linting, over <code>scripts/</code> and <code>tools/</code></li>
+<li><strong>actionlint</strong> - the workflow files, described in
+  <a href="/components/ryll/ci/#linting-the-workflow-files">docs/ci.md</a></li>
+<li><strong>gitleaks</strong> - credentials</li>
+<li><strong>skillsaw</strong> - the agent context (<code>AGENTS.md</code> and anything else an
+  agent is given)</li>
+<li><strong>bidi-check</strong> - bidi and zero-width Unicode</li>
+<li><strong>docs-line-references</strong> - documentation naming source by line number</li>
+<li><strong>parity-matrix</strong> - the shape and verdicts of
+  <code>docs/multi-mode-parity.md</code></li>
+<li><strong>source-size-ratchet</strong> - file-length ratchet, described below</li>
+<li><strong>check-fork-guards</strong> - that every self-hosted job reachable from a
+  fork pull request keeps its guard, described with the threat model
+  in <a href="/components/ryll/ci/">docs/ci.md</a></li>
+<li>Smoke tests for the scripts whose own failure mode is silence, each
+  described where its subject is: <code>check-fork-guards-test</code>,
+  <code>wave0-scan-test</code>, <code>audit-range-test</code>, <code>wave1-style-test</code>,
+  <code>fuzz-reporter-test</code>, <code>fuzz-run-report-test</code>, <code>fuzz-targets-test</code>,
+  <code>proxmox-smoke-test</code> and <code>rdp-smoke-test</code></li>
 </ul>
+<p>Most are cheap. <code>wave0-scan-test</code> runs the real gitleaks and skillsaw
+through pre-commit, so its first run needs network to build their
+environments.</p>
 <h2 id="the-function-length-lint">The function-length lint<a class="headerlink" href="#the-function-length-lint" title="Permanent link">&para;</a></h2>
 <p><code>clippy::too_many_lines</code> is set to <code>warn</code> in the root <code>Cargo.toml</code>'s
 <code>[workspace.lints.clippy]</code>, so every crate carrying

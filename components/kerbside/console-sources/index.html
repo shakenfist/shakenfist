@@ -3724,34 +3724,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-scripts-restructure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: restructure the audit scripts into a package of check classes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
@@ -10780,6 +10752,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 2: Pull-through functional tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
@@ -15486,10 +15486,13 @@ marked errored for that scrape and keeps every console it had. A scrape that
 finished without those consoles would remove them, and with them the tokens
 of any session using them. While a source is errored, no new consoles are
 discovered in it.</p>
-<p>A VM which migrates to another node still mints on its new node, but its
-console keeps the old node's pinned subject until the next scrape, so for up
-to a minute after a migration the backend connection fails its subject check
-and the console cannot be reached.</p>
+<p>A VM which migrates to another node still mints on its new node, and the
+mint reports that node's certificate subject, which the backend leg is then
+pinned against for the rest of the session. The console row keeps the old
+node's subject until the next scrape, but nothing is pinned against it while
+a minted one is stored, so a migration no longer leaves the console
+unreachable for up to a scrape interval. This is not tested end to end: the
+CI lane builds a single node.</p>
 <h3 id="proxmox-ve-console-uuid">Proxmox VE console uuid<a class="headerlink" href="#proxmox-ve-console-uuid" title="Permanent link">&para;</a></h3>
 <p>A Proxmox console's <code>uuid</code> has the form <code>&lt;vmid&gt;-&lt;smbios uuid&gt;</code>, with the SMBIOS
 UUID lower-cased (e.g., <code>101-0b3c9d6a-1f4e-4c8a-9d52-7a1e5f0c2b44</code>). Proxmox
@@ -15516,7 +15519,12 @@ ticket, and each request is bounded at 5 seconds. A failure denies the channel
 An unreachable API therefore breaks connection setup as well as discovery.</p>
 <p>The API's response also names a CA. Kerbside ignores it and verifies the
 connection against the source's <code>ca_cert</code>, so the API cannot choose what the
-connection is checked against.</p>
+connection is checked against. It does read the response's host subject,
+which is the subject of the node the mint went to: that is how a migrated
+VM's backend leg is pinned against where it is now rather than where it was
+discovered. The subject is checked for control characters like a stored one,
+and a mint which reports an unusable subject denies the channel; a mint
+which reports none at all leaves the console row's subject as the pin.</p>
 <h3 id="proxmox-ve-has-no-direct-consoles">Proxmox VE has no direct consoles<a class="headerlink" href="#proxmox-ve-has-no-direct-consoles" title="Permanent link">&para;</a></h3>
 <p>A Proxmox console is proxied only. There is no direct <code>.vv</code> file for it: a
 30 second ticket is too short for a file to be downloaded and opened, and only
@@ -15715,6 +15723,15 @@ answered with a 502 instead. A console's <code>name</code> and <code>ticket</cod
 checked, because neither is a connect target: they are escaped where
 they enter a structured format (the <code>.vv</code> file and the audit log), so a
 source may report them verbatim.</p>
+<p>The same check runs again when a channel is authorized, on the row as
+stored, and a console which fails it is denied with an audit event
+naming the field. Storing is the first line and this is the second,
+because a row can outlive the check that admitted it: an OpenStack
+console is never re-scraped, so nothing removes it when its target goes
+bad, and a row written by a Kerbside older than the check was never
+checked at all. The denial happens before any ticket is minted, so a
+target which will never be dialled does not set a password on a
+hypervisor on its way to being refused.</p>
 <p>Kerbside reads every unquoted number in <code>sources.yaml</code> exactly as it is
 written. A text field such as <code>ticket: 012345</code> is the text <code>012345</code>, not
 the octal number 5349 that YAML 1.1 would make of it, and the same holds
