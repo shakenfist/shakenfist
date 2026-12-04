@@ -567,6 +567,47 @@ raises unexpectedly still fails them. A test of a tool-failure path
 asserts that `run()` raises ToolFailure instead, with
 `CheckTestCase.assert_tool_failure()`.
 
+## Why the checker is shaped this way
+
+`ARCHITECTURE.md` lists the modules of `scripts/audit/`. This is why
+they are those modules, so that a change to the package does not undo
+a choice it did not know had been made.
+
+**Three classes, and no more.** `Check`, `Repo` and `GitHubClient`
+are the only types, because each holds something that otherwise had
+nowhere to live. `Check` holds the id, written once rather than as a
+string literal in every result. `Repo` holds the cached reads.
+`GitHubClient` holds a fake response, and it is the one that paid for
+itself: before it existed, every check that queried the GitHub API was
+untested, because there was nothing to substitute for `gh`. Everything
+else is a module-level function and stays one. `mask_source()`,
+`evaluate_merge_queue_rules()`, `split_runner_labels()`,
+`blank_generated_blocks()` and their kin are the most testable code in
+the package. Turning them into methods to tidy a diagram would make
+their tests worse.
+
+**Modules by specification family, not one file per check.** The
+checks in a family share their parsing: the plan checks share their
+`PLAN_*` patterns, the runner checks share label parsing, and the
+LLM-document checks share heading iteration. One file per check would
+scatter that across dozens of modules. Parsing used by more than one
+family lives in `audit/text/`.
+
+**`scripts/audit-check.py` is a shim at its old path.** The workflows,
+`README.md` and these documents name it by path, so it keeps the path,
+the arguments and the JSON. Its hyphen means it cannot be imported,
+which is why the implementation is a package beside it rather than the
+script itself. `scripts/audit_common.py` survives for the same reason:
+`audit-manage-issues.py` and `audit-update-docs.py` import the same
+names from it as before, now views over the registry.
+
+**Some criteria have neither `applies()` nor a `skip()` path, on
+purpose.** They are pass-or-fail: every repository in scope is held to
+them. A reviewer looking for a lost `not_applicable` guard should not
+read their absence as one. When the checks moved into classes, seven
+such criteria were checked against the tree from before the move.
+None had ever reported `not_applicable`, so no guard had been dropped.
+
 ## Adding a criterion
 
 Six files, all in this repository. This is the one list of them:
@@ -898,6 +939,18 @@ ninety-day boundary, so they pass git the raw `<seconds> <offset>`
 form computed from the same clock the check reads rather than a
 formatted date.
 
+A fixture's git commands must not inherit the environment of a
+`git commit`. Git exports `GIT_INDEX_FILE` and similar variables to
+its hooks, and a pre-commit hook runs these suites. A fixture
+`git add` that inherits them writes into the outer repository's
+index, not the fixture's, so the next commit records fixture files.
+`FixtureRepo` does not clear these variables itself. The hook is safe
+only because discovery imports `test_review_tracking.py`, which
+deletes every `GIT_*` variable from the process as it loads. A single
+fixture suite run on its own under a hook is not protected. Moving the
+scrub into `scripts/tests/base.py` is
+[#501](https://github.com/shakenfist/development/issues/501).
+
 The tests cover the machinery, not what a check *decides* about a real
 repository. Test that half against local clones:
 
@@ -958,6 +1011,20 @@ repository in the organisation -- rather than because the code did.
 They are reported under their own heading and do not affect the exit
 code. Read the list there rather than from a copy on this page, which
 is how this paragraph once fell two checks behind.
+
+The API checks among them could be compared exactly. Recording `gh`
+responses on the first run and replaying them on the second would
+remove anything outside the tree from the comparison.
+`RecordingGitHubClient` in `scripts/audit/github.py` can do that, but
+the harness does not use it yet:
+[#502](https://github.com/shakenfist/development/issues/502).
+`sfui-vendor` would stay advisory even then. It does not read a
+response. It clones the canonical sfui repository and runs that
+repository's `tools/vendor.sh` against the result, and recording a
+working tree is a different problem from recording a response. It has
+the seam it needs already: `canonical_url` is a constructor argument,
+and `SfuiVendorTest` drives the check against a local fixture
+repository.
 
 `NetworkCheckListTest` in `scripts/tests/test_audit_snapshot.py`
 keeps the list honest. It takes the schedule from `CHECKS` in

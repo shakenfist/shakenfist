@@ -97,6 +97,17 @@ connection state (channel-ready, shared-dir, sharing
 flag, connected-at, error message), and the disconnect
 dialog itself.
 
+The measurements are reset with it: all three status-bar
+sparklines (bandwidth, PING interval and input RTT) and the
+two render-lag rings behind `session.json`'s min / max / mean.
+A reconnect is the moment an operator reads the PING and RTT
+traces to judge the new link, and a PING sample arrives at the
+server's ping cadence — about one every 30 s against andris —
+so the previous session's trace would otherwise still be on
+screen half an hour later, and the render-lag figures would be
+averaging two sessions together. See
+[Diagnostics](/components/ryll/diagnostics/).
+
 ### What survives
 
 A reader investigating "did my settings carry over?" wants
@@ -136,7 +147,15 @@ this list first. The reconnect path **does not** touch:
 
 Anything not in either list above is unintentional and
 should be considered a documentation bug; cross-check
-against `RyllApp::reconnect` if in doubt.
+against `RyllApp::reset_for_session` if in doubt. That
+function is the authority on this question, and it is
+compiler-enforced rather than hand-maintained: it
+destructures `RyllApp` exhaustively with no rest pattern, so
+every field is either reset there or named as carried across
+with a reason, and a field added to the struct does not
+compile until it has been classified. Both lists above are
+derived from it, which is why a field can only go missing
+from this page, never from the reset.
 
 ### Threading and runtime lifecycle
 

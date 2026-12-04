@@ -511,9 +511,12 @@ hostnames, paths, and error strings.
 The store replaced three unrelated surfaces: a `Gaps: N` badge with a
 popup, a five-second status string beside the Report button that left
 no scrollback, and `SPICE_MSG_NOTIFY` messages, which fell through to
-the per-channel unknown-message log and were then lost. virt-viewer does
-not surface server notifications either, so QEMU's "channel is
-insecure" warnings are something ryll shows that it does not.
+the per-channel unknown-message log and were then lost. Only the badge
+went: its popup is still there, reached from the `☰` panel menu,
+because it lists the distinct `warn_once` keys for the session and the
+store does not. virt-viewer does not surface server notifications
+either, so QEMU's "channel is insecure" warnings are something ryll
+shows that it does not.
 
 - **One producer boundary.** Every status the old status string
   carried (bug-report success and failure, screenshot success, failure

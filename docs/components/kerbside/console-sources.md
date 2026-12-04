@@ -337,10 +337,13 @@ finished without those consoles would remove them, and with them the tokens
 of any session using them. While a source is errored, no new consoles are
 discovered in it.
 
-A VM which migrates to another node still mints on its new node, but its
-console keeps the old node's pinned subject until the next scrape, so for up
-to a minute after a migration the backend connection fails its subject check
-and the console cannot be reached.
+A VM which migrates to another node still mints on its new node, and the
+mint reports that node's certificate subject, which the backend leg is then
+pinned against for the rest of the session. The console row keeps the old
+node's subject until the next scrape, but nothing is pinned against it while
+a minted one is stored, so a migration no longer leaves the console
+unreachable for up to a scrape interval. This is not tested end to end: the
+CI lane builds a single node.
 
 ### Proxmox VE console uuid
 
@@ -373,7 +376,12 @@ An unreachable API therefore breaks connection setup as well as discovery.
 
 The API's response also names a CA. Kerbside ignores it and verifies the
 connection against the source's `ca_cert`, so the API cannot choose what the
-connection is checked against.
+connection is checked against. It does read the response's host subject,
+which is the subject of the node the mint went to: that is how a migrated
+VM's backend leg is pinned against where it is now rather than where it was
+discovered. The subject is checked for control characters like a stored one,
+and a mint which reports an unusable subject denies the channel; a mint
+which reports none at all leaves the console row's subject as the pin.
 
 ### Proxmox VE has no direct consoles
 
@@ -491,6 +499,16 @@ answered with a 502 instead. A console's `name` and `ticket` are not
 checked, because neither is a connect target: they are escaped where
 they enter a structured format (the `.vv` file and the audit log), so a
 source may report them verbatim.
+
+The same check runs again when a channel is authorized, on the row as
+stored, and a console which fails it is denied with an audit event
+naming the field. Storing is the first line and this is the second,
+because a row can outlive the check that admitted it: an OpenStack
+console is never re-scraped, so nothing removes it when its target goes
+bad, and a row written by a Kerbside older than the check was never
+checked at all. The denial happens before any ticket is minted, so a
+target which will never be dialled does not set a password on a
+hypervisor on its way to being refused.
 
 Kerbside reads every unquoted number in `sources.yaml` exactly as it is
 written. A text field such as `ticket: 012345` is the text `012345`, not

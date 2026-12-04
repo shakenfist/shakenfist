@@ -4,9 +4,10 @@ Status: In progress. Written 2026-06-20 as the follow-up list for
 [PLAN-registry-proxy.md](/components/occystrap/plans/PLAN-registry-proxy/), and left in the
 repository root until 2026-12-01, when it was moved here and
 registered. The pull-through proxy and `--layer-cache` have since
-shipped, and the `mix_stderr` known issue has been handled in the
-tests, but HEAD-based cache invalidation, the layer cache unit
-tests and the pull-through functional test are still open. This
+shipped, the `mix_stderr` known issue has been handled in the
+tests, and HEAD-based cache invalidation and the layer cache unit
+tests landed in phase 1 on 2026-12-02. The pull-through functional
+tests are phase 2 and are the only work item still open. This
 document predates `PLAN-TEMPLATE.md`, so it does not carry the
 Prompt, Situation and Mission sections a new plan would; it has
 since acquired the Execution table those conventions require.
@@ -18,6 +19,16 @@ over, and each correction below says what it previously claimed.
 The most consequential: the original design for cache invalidation
 compared the wrong two digests, and would have disabled the cache
 it was meant to validate.
+
+On 2026-12-03 the surviving section -- *3. Functional Tests* -- was
+surveyed in turn while planning phase 2, and most of its detail did
+not hold either. Its test code placed a group-level option where
+Click rejects it, assumed an ephemeral port the proxy has no way to
+report, specified a cache-hit test that asserts nothing, and shared
+one downstream tag between five tests that CI runs concurrently.
+That section now records what it got wrong and defers to phase 2.
+Both surveys found the same pattern: the plan was written before
+the code and reads as though it were written after.
 
 ## Known Issues
 
@@ -192,65 +203,76 @@ with a mock, so a test asserting a real sha256 must patch only
 
 ### 3. Functional Tests
 
-#### CI changes (`.github/workflows/functional-tests.yml`)
+**Rewritten 2026-12-03.** This section was surveyed against the
+tree at `b91b43e` while planning phase 2, and most of its detail
+did not survive. The specification below is replaced by phase 2:
+[PLAN-registry-proxy-future-phase-02-functional-tests.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/),
+which carries the corrected tests and the reasoning. What follows
+records what was wrong, so that the next reader does not
+reconstruct it.
 
-Add second registry container after existing registry start:
-```yaml
-docker run -d -p 5001:5000 --restart=always \
-  --name registry-downstream mirror.gcr.io/registry:2
-```
+The shape of the work holds: a second, empty registry on port 5001
+to act as the proxy's downstream cache, and a new
+`deploy/occystrap_ci/tests/test_pull_through.py` with
+`_start_proxy` / `_stop_proxy` helpers and five tests. The
+`docker run -d -p 5001:5000 --restart=always --name
+registry-downstream mirror.gcr.io/registry:2` line is correct as
+written, including the image and flags, and `GET /v2/` is a sound
+readiness probe (`occystrap/proxy.py:426-440`). There is no
+existing proxy-starting helper to reuse, so those two are
+genuinely new, and a subprocess is required rather than an
+in-process server, because `run_proxy` installs signal handlers
+(`occystrap/proxy.py:1387-1396`) and `signal.signal` only works on
+the main thread.
 
-#### New file: `deploy/occystrap_ci/tests/test_pull_through.py`
+Five things it got wrong:
 
-**Helper: `_start_proxy(...)`** -- starts `occystrap proxy` as
-a subprocess, polls `GET /v2/` until ready (timeout 10s),
-returns the subprocess. Uses `--insecure` for localhost
-registries.
+* **`--insecure` is not a `proxy` option.** It is a group-level
+  option on `cli` (`occystrap/main.py:108-109`) and must precede
+  the subcommand. This section previously wrote
+  `occystrap process registry://... tar://temp.tar --insecure` and
+  `occystrap info --insecure registry://localhost:5001/...`; the
+  first is rejected by Click. The correct form is
+  `occystrap --insecure process ...`, as every existing functional
+  test already does (`deploy/occystrap_ci/tests/test_check.py:31-37`).
+  One flag covers upstream and downstream both; there is no
+  per-registry scheme selection.
+* **The proxy cannot report its ephemeral port.** This section
+  said "ephemeral port via `--listen`". Port 0 parses
+  (`occystrap/main.py:1160-1168`) and binds
+  (`occystrap/proxy.py:1362-1364`), but the resulting port appears
+  only in a human-readable log line
+  (`occystrap/proxy.py:1367-1369`). There is no port file and no
+  machine-readable output, so a harness must parse stdout -- and
+  must set `PYTHONUNBUFFERED=1` in the child, because console
+  logging is `print()` and block-buffers into a pipe.
+* **`test_cache_hit_on_second_pull` asserted nothing.** Its steps
+  were "pull, pull again, both succeed", which passes with caching
+  entirely broken. Hit, miss and stale counts are observable only
+  from the shutdown summary (`occystrap/proxy.py:1436-1447`),
+  printed on SIGTERM. Phase 1's freshness rule also means a fresh
+  proxy treats every tag as stale, so the hit and the miss must
+  happen within one proxy lifetime.
+* **The five tests cannot share one downstream tag.** CI runs
+  `stestr run --concurrency=5`
+  (`.github/workflows/functional-tests.yml:206`), which partitions
+  by test id, so these tests can run simultaneously in separate
+  processes. All five as specified pulled
+  `library/busybox:latest` and so wrote the same downstream
+  `repo:tag`, with the filter test writing *filtered* content to
+  the tag the others read. This section did not mention isolation.
+  Phase 2 gives each test its own upstream tag.
+* **`_stop_proxy`'s 10 second kill was too short.** The graceful
+  SIGTERM path is allowed 300 seconds for in-flight images
+  (`occystrap/proxy.py:1415-1431`), and killing early discards the
+  stats line the cache test needs.
 
-**Helper: `_stop_proxy(proc)`** -- sends SIGTERM, waits up to
-10s, kills if needed.
-
-**Test class: `PullThroughTestCase(testtools.TestCase)`**
-
-Uses:
-- Upstream: `localhost:5000` (populated with test images)
-- Downstream: `localhost:5001` (empty cache registry)
-- Proxy: `127.0.0.1:PORT` (ephemeral port via `--listen`)
-
-**test_pull_through_serves_image**:
-1. Start proxy with `--upstream localhost:5000
-   --downstream localhost:5001`
-2. Pull `library/busybox:latest` through proxy using
-   `occystrap process registry://127.0.0.1:PORT/...
-   tar://temp.tar --insecure`
-3. Verify exit code 0
-4. Verify tarball is valid via `occystrap check tar://temp.tar`
-5. Stop proxy
-
-**test_pull_through_populates_downstream**:
-1. Start proxy, pull image through it
-2. Verify image exists in downstream:
-   `occystrap info --insecure
-   registry://localhost:5001/library/busybox:latest`
-3. Stop proxy
-
-**test_pull_through_with_filter**:
-1. Start proxy with `-f normalize-timestamps`
-2. Pull image through proxy to tarball
-3. Check tarball passes validation
-4. Stop proxy
-
-**test_pull_through_blob_get**:
-1. Start proxy, pull manifest through proxy
-2. Extract a blob digest from the manifest
-3. GET blob through proxy, verify 200
-4. Stop proxy
-
-**test_cache_hit_on_second_pull**:
-1. Start proxy, pull image (populates downstream)
-2. Pull same image again
-3. Both succeed
-4. Stop proxy
+Two smaller notes. `deploy/requirements.txt` carries no HTTP
+client -- `oslo.concurrency`, `testtools` and `stestr` only -- so
+the blob test uses stdlib `urllib.request`. And
+`deploy/ansible/ci.yml:163-164` starts its own registry on 5000 and
+is referenced by no workflow; phase 2 leaves it alone and files an
+issue asking whether it is still live.
 
 ## Files Modified
 
@@ -263,8 +285,11 @@ Uses:
 | `occystrap/tests/test_registry_input_digest.py` | New: digest capture tests |
 | `occystrap/tests/test_proxy_freshness.py` | New: freshness tests |
 | `occystrap/tests/test_proxy_layer_cache.py` | New: layer cache wiring tests |
+| `occystrap/tests/test_proxy_streaming.py` | New: that downstream responses are copied with the httpx API |
 | `deploy/occystrap_ci/tests/test_pull_through.py` | New: functional pull-through tests |
 | `.github/workflows/functional-tests.yml` | Add second registry on port 5001 |
+| `tools/push-pull-through-tags.sh` | New: per-test upstream tags, so concurrent tests do not share a downstream tag |
+| `docs/development.md` | Document both CI registries and how to run the pull-through tests locally |
 | `docs/command-reference.md`, `docs/internals.md` | Document freshness; fix the manifest-list claim |
 
 `occystrap/tests/test_proxy.py` carries no *new* tests for that
@@ -280,8 +305,8 @@ length, so new tests go in new modules.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Upstream freshness and layer cache tests | PLAN-registry-proxy-future-phase-01-freshness.md | In progress | |
-| 2. Pull-through functional tests | - | Not started | |
+| 1. Upstream freshness and layer cache tests | [PLAN-registry-proxy-future-phase-01-freshness.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/) | Complete | b91b43e (#216) |
+| 2. Pull-through functional tests | [PLAN-registry-proxy-future-phase-02-functional-tests.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/) | In progress | |
 | 3. Push audit | - | Not started | |
 
 Phase 1 covers the cache invalidation work of *Planned Work* item 1
@@ -307,11 +332,76 @@ tox -epy3
 # log level check
 pre-commit run --all-files
 
-# Functional tests (CI only, requires Docker + two registries)
+# Functional tests. These need Docker and two registries: a
+# populated upstream on 5000 and an empty downstream on 5001. CI
+# starts both, and they can be started by hand to run these
+# locally -- see docs/development.md.
 cd deploy && stestr run test_pull_through
 ```
 
+The "CI only" note this section previously carried was wrong, and
+it mattered: it discouraged running these tests before pushing
+them. Two `docker run` commands and
+`tools/push-pull-through-tags.sh` reproduce the CI fixture on any
+host with Docker.
+
+## Bugs fixed during this work
+
+### Pull-through served a truncated body from the cache
+
+`_proxy_downstream_response` iterated the downstream registry's
+response with `iter_content()`, the `requests` API, on what
+`util.request_url()` returns as an httpx response. The call raised
+`AttributeError` after the status line and headers had already been
+sent, so every serve from the downstream cache failed and the
+client received a truncated body. Both pull-through read paths
+reach it, which means pull-through only ever appeared to work when
+it went to upstream instead.
+
+Broken by `db9e826` (2026-03-24, "Replace requests with httpx for
+HTTP/2 and pooling"), which rewrote `occystrap/util.py` and did not
+touch `occystrap/proxy.py`. It survived eight months because every
+unit test covering those paths mocked `iter_content`, and a
+`MagicMock` answers whatever attribute it is asked for, so the
+tests passed against a response API that does not exist.
+
+Found by phase 2's functional tests on their first run against
+real registries, which is the case for writing them. Fixed in
+phase 2 as a deliberate exception to its own scope, with
+`occystrap/tests/test_proxy_streaming.py` covering it using real
+httpx responses and an autospec of `httpx.Response` that raises
+for any method httpx does not define. Recorded as issue #217.
+
+The general lesson is worth keeping: a `MagicMock` standing in for
+a library object will satisfy an API that library does not have,
+so a mock is not evidence that a call is right. Where the shape of
+a third-party object is the thing under test, autospec it.
+
 ## Deferred Work
+
+### A machine-readable view of the proxy's own state
+
+The proxy's cache counters -- images pulled, cache hits, misses and
+stale re-fetches -- exist only in the shutdown summary it prints on
+SIGTERM (`occystrap/proxy.py:1436-1447`), and the port it bound when
+given `--listen host:0` exists only in a startup log line
+(`occystrap/proxy.py:1367-1369`). Neither has an interface.
+
+Phase 2 works around both by parsing the proxy's stdout, which
+couples its functional tests to two log messages' wording. The
+better answer is a small JSON endpoint on the registry port -- a
+`/stats` or `/healthz` returning the counters and the bound address
+-- which anyone operating the proxy would also want, since today
+there is no way to ask a running proxy how its cache is doing.
+
+It was not built in phase 2 because that phase exists to test what
+phase 1 shipped, and adding production surface to make tests
+cleaner is how a testing phase becomes a feature phase. It also
+needs a decision this plan has not taken: whether exposing
+internals on the same port that serves the registry API is
+acceptable, or whether it wants its own listener. Raised here so
+that the next person to touch the proxy's observability finds the
+reasoning rather than the workaround.
 
 ### containerd-snapshotter TLS compatibility
 

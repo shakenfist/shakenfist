@@ -144,7 +144,11 @@ plaintext port, which answers the link handshake with
 gave one, verifying against the engine CA and pinning the
 subject discovered in step A where there is one. It then
 authenticates with the oVirt ticket and relays — inspecting as
-it goes.
+it goes. Where the engine reports a console with a `tls_port`
+and no plaintext port at all, there is no first attempt to
+escalate from, so Kerbside connects over the TLS port
+immediately; the leg is verified and pinned exactly as an
+escalated one is.
 
 **One proxy layer, not two.** The chain people expect when they
 hear "SPICE proxy plus kerbside" —

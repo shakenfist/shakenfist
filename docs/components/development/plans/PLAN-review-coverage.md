@@ -785,7 +785,7 @@ against the tree at `5861c0a`:
   the five other test files still sitting in `scripts/`. Only the
   audit criterion's own tests did.
 
-`PLAN-audit-scripts-restructure` did that, and its own push audit
+[`PLAN-audit-scripts-restructure`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md) did that, and its own push audit
 (`76975d9..42565c2`) read the moved code in its new shape. That is
 not the same as auditing what this plan wrote, but it does mean a
 finding reported against an August path has probably already been
@@ -988,7 +988,7 @@ to 6f write no code at all, and 6g edits only this plan file.
   no longer exist. *Mitigation:* D6.3 requires every finding to
   resolve to a current path or to be marked as already resolved;
   6g declines any finding whose subject is the August layout
-  itself, citing `PLAN-audit-scripts-restructure`.
+  itself, citing [`PLAN-audit-scripts-restructure`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md).
 * **A retrospective audit has no gate.** This work merged six
   weeks ago and the criterion has been filing and closing real
   issues across five repositories since. A blocking finding is a
@@ -1638,7 +1638,7 @@ proposed; the Python follows the house style (single quotes,
 * `scripts/test_review_tracking.py` and the criterion's own tests
   pass, with new cases covering the scenarios listed above.
   *Corrected on 2026-09-19: this named `scripts/test_audit_check.py`,
-  which `PLAN-audit-scripts-restructure` deleted; the criterion's
+  which [`PLAN-audit-scripts-restructure`](https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md) deleted; the criterion's
   tests are now `scripts/tests/test_review.py`. See phase 6's
   survey.*
 * A daily audit run on the current matrix produces: ryll pass (or

@@ -88,6 +88,13 @@ hostname verification, so a mis-issued or substituted backend certificate is
 rejected. When the console has no `host_subject`, the CA chain is the only
 identity check. The rustls `ring` crypto provider is installed at startup.
 
+The `host_subject` in the `Target` is the console row's, except where the
+source reported the host it minted this session's ticket on -- Proxmox VE
+does, in the `spiceproxy` response -- in which case that one is used and is
+stored on the session's token row, so every channel of the session pins
+against the same host. The row's subject is the host the console was
+discovered on, which a VM that has live-migrated since has left.
+
 A console whose `Target` carries a `tunnel` takes a different route. The
 proxy reaches qemu's TLS port only through the HTTP CONNECT proxy named by
 `tunnel.proxy_uri`, asking it for `tunnel.connect_host`, and dials nothing
@@ -477,12 +484,14 @@ is:
    refused if it does not finish. Otherwise the late worker could replace
    the hypervisor's password after a newer mint had set and stored its
    own, and every later channel would be refused. The Proxmox VE driver
-   narrows that further: once `MINT_POST_CUTOFF` (10 seconds,
-   `kerbside/sources/proxmox.py`) has passed since it started, it no
-   longer sends the request that sets the password, so a slow mint gives
-   up before changing it. The cutoff counts from the driver's start, not
-   from when its caller began waiting
-   ([#656](https://github.com/shakenfist/kerbside/issues/656)). A worker
+   narrows that further: once fewer than `MINT_POST_MIN_REMAINING` (10
+   seconds, `kerbside/sources/proxmox.py`) of its caller's wait are left,
+   it no longer sends the request that sets the password, so a slow mint
+   gives up before changing it. Each driver is handed what remains of the
+   deadline when it is called, so the wait a queued mint spent behind an
+   earlier one for the same console counts against this cutoff -- the
+   queueing and the cutoff then defend the same password from the same
+   direction. A worker
    still running after five minutes (`MINT_STUCK_AFTER`) stops holding
    mints up. Daemons
    on different nodes do not see each other's workers, nor does the direct

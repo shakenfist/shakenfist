@@ -50,6 +50,7 @@ erDiagram
         string backend_proxy_uri "nullable, tunnelled consoles only"
         string backend_connect_host "nullable, secret"
         integer backend_port "nullable, TLS port through the tunnel"
+        string backend_host_subject "nullable, the host minted on"
     }
 
     consoletokens ||--o{ proxychannels: "consoletokens authenticate proxychannels"
@@ -220,6 +221,7 @@ Time-limited access tokens for console connections.
 | backend_proxy_uri | string | Nullable; the HTTP CONNECT proxy minted with the ticket |
 | backend_connect_host | string | Nullable; the signed host to ask that proxy for |
 | backend_port | integer | Nullable; the console's TLS port through the tunnel |
+| backend_host_subject | string | Nullable; the certificate subject of the host the ticket was minted on, which the backend leg is pinned against instead of the console row's |
 
 There is one row per session: the `.vv` file a user is issued carries
 the token, and every channel of the session presents it to the proxy.

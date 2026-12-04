@@ -127,7 +127,39 @@ into the binary so there is no directory to ship beside it.
   bridge exists closes that bridge before returning, because on
   webrtc-rs 0.20 dropping one detaches the driver rather than
   stopping it, and a client posting malformed SDP in a loop would
-  otherwise accumulate sockets and tasks.
+  otherwise accumulate sockets and tasks. It is the *last* of the
+  three gates below to run, because it is the only one that writes:
+  it stamps the window, and the two refusals above it must not, or a
+  flood of offers refused for free would keep the window fresh and
+  hold a legitimate browser at 429 for as long as it lasted — the
+  same flood that used to end the session would stop the viewer
+  getting one back instead. The parse is therefore unrated, bounded
+  by the token and by axum's 2 MB body limit.
+- **One offer at a time.** A second offer arriving while one is
+  between retiring the previous viewer and installing its
+  replacement is answered with 409, not queued. The rate limit
+  bounds how often an offer may *start*, and gathering may take up
+  to `GATHER_TIMEOUT` (20 s), so without this twenty requests could
+  be in flight at once, each holding a bridge and restarting the
+  encoder in turn; it is also what stops two overlapping offers both
+  reaching the install step, where the later one to finish would
+  replace a bridge the other had just installed without closing it.
+  One viewer is the design, so there is nothing a second concurrent
+  offer could be right about. A browser that retries while a gather
+  is wedged waits for it to give up.
+- **The offer is parsed before anything is retired.** Replacing the
+  viewer is the handler's first act and the SDP exchange is its
+  sixth, so the part of accepting an offer that needs nothing but the
+  text — is it a session description at all? — is hoisted ahead of
+  both, and ahead of the rate limit, and answered with 400. Without
+  it any request that got past
+  the token, including `{"type": "offer", "sdp": "v=0"}`, ended the
+  attached viewer's session, and one such request per second kept it
+  down. It is the parse alone: an offer that parses can still be
+  refused at the SDP exchange for having no media section this bridge
+  can answer, and that still costs the previous viewer its session,
+  because deciding it needs a peer connection and building one needs
+  the encoder the restart step provides.
 - **Plain HTTP by default.** The browser only *receives* media, and
   `RTCPeerConnection`, keyboard and pointer events all work in
   non-secure contexts, so the default needs no certificate. The cost
@@ -1164,6 +1196,16 @@ change takes effect on the next move:
   consecutive browser positions. Zero deltas are dropped, because
   each `MouseMotion` occupies a slot in an ack window that only
   drains on `MOUSE_MOTION_ACK`.
+
+The mouse mode is shared state on purpose: it belongs to the SPICE
+session, which outlives any one viewer, and a mid-session change has
+to reach whichever relay is running. Whether the viewer negotiated a
+video codec is the opposite — it belongs to one bridge's
+offer/answer — so it is passed into the relay by value when the
+relay is spawned, which is after the SDP exchange and so after the
+answer is known. It was an `Arc<AtomicBool>` on `WebState` until
+#314: one viewer's offer landing between another's negotiation and
+its `hello` left the older viewer reading the newer one's outcome.
 
 That choice lives in `PointerTranslator`
 (`shakenfist-spice-renderer/src/pointer.rs`), which the egui

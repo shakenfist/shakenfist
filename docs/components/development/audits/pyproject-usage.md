@@ -21,6 +21,19 @@ root of the clone and exempts the repository on that alone. The rest
 are declared `not_python` or `is_docs_only` in `REPO_OVERRIDES` in
 `scripts/audit/repo.py`.
 
+A file that is a byte-for-byte copy of a Python file under this
+repository's `templates/` is not counted, wherever it sits. The source
+size ratchet's `tools/source-size-ratchet.py` is the case this exists
+for: every repository adopting that template carries it, whatever the
+repository is written in, so a TypeScript or Go repository that adopted
+it would otherwise be told to add a `pyproject.toml` for the fleet's
+own tooling. Only an exact copy is set aside. A copy that has drifted
+is counted as the repository's own Python, and the template's own
+criterion reports the drift; Python of the repository's own beside an
+exact copy still fails. The templates are found by walking
+`templates/` rather than from a list, so a second Python template is
+recognised the moment it lands.
+
 Note that `requirements.txt` / `test-requirements.txt` removal is
 covered by the [release process audit](/components/development/audits/release-process/), and the
 generated version file rules are covered by the

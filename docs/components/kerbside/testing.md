@@ -1134,6 +1134,13 @@ Shaken Fist gives an instance start to wait for its dependencies: the
 instance never left `initial`, which read as an under-cloud capacity
 problem (#284) but was a slow download.
 
+Pre-caching does not remove the dependence on the under-cloud: on 2026-12-03
+(#773) the cache request itself stayed in `initial` for the full 25 minute
+wait, so no fetch was ever started and the later instance start gave up on
+it. The script now says so in its warning, and dumps the artifact record,
+because "never left `initial`" is an under-cloud queueing problem to chase on
+sfcbr, not a download speed one.
+
 The runner-side scripts live in `tools/ovirt-e2e/` and are
 documented in `tools/ovirt-e2e/README.md`.
 The lane is a worked example of the deployment described in

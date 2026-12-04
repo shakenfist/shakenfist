@@ -14,6 +14,37 @@ Ryll tracks:
   boundaries (true frame completions), not individual draw operations.
   The window keeps the most recent 120 timestamps for an accurate
   short-term reading.
+- **Frames received**: Draw ops that landed on a surface, including
+  the one that auto-created the surface it landed on. Not
+  `DisplayMark` boundaries (those drive FPS above) and not image draws
+  alone: a `FillRect` that painted counts, and a draw naming a surface
+  that does not exist does not. One definition,
+  `DrawOutcome::landed_on_a_surface` in
+  `shakenfist-spice-renderer/src/surface_mirror.rs`, so the number
+  means the same thing in every mode: the GUI counts it as it applies
+  events to its own surfaces (`frames_received` in the bug report's
+  `app_snapshot`), and headless, web and RDP count it in the event
+  bus's surface-mirror task (read with
+  `EventBus::frames_drawn_handle`, which headless logs as `frames=` in
+  its periodic `Stats:` line). The headless count
+  used to be `ImageReady` events off the bus whether or not they
+  landed, so a draw-heavy workload such as a boot console reported far
+  fewer frames headless than in the GUI under the same name
+  (issue #479).
+
+  Two things the count deliberately does not promise. It measures
+  landing, not pixels: a draw whose rect clips away entirely still
+  counts, because the draw found its surface. And the bus-side count
+  is taken by the surface-mirror task, which reads a `broadcast`, so a
+  `surface mirror lagged by N events` warning in the log means those
+  N draws went uncounted and `frames=` undercounts by at least that
+  much from then on. The GUI's count has no such gap -- it counts off
+  an mpsc, which drops nothing -- so a lagging session is the one case
+  where the two readings legitimately differ.
+
+  Not to be confused with the control socket's per-video-stream
+  `frames_received` (see `docs/control-socket-protocol.md`), which is
+  a decode count for one stream rather than this app-level total.
 - **Bytes in/out**: Network throughput per channel
 - **RTT**: Round trip on the inputs channel, in milliseconds, shown in
   the status bar as `RTT` once the pointer has moved. SPICE has no
@@ -55,6 +86,18 @@ Ryll tracks:
   enum variant has the same JSON shape as `Linux`, distinguished
   by the `platform` field. Implemented in
   `shakenfist-spice-renderer/src/metrics.rs`.
+
+Every figure above is per session: a reconnect clears the FPS window,
+the three sparklines (bandwidth, PING interval, RTT) and the recent
+render-lag rings, so what the status bar shows is the session in front
+of you. That matters most for the PING sparkline, whose 60 samples
+arrive at the server's ping cadence -- about one every 30 s against
+andris -- so the previous session's trace would otherwise still be on
+screen half an hour later. `RyllApp::reset_for_session` in
+`ryll/src/app/connection.rs` is the one place that decides what a new
+session inherits and what it does not; it names every field on the
+struct, so the compiler refuses a new one until it has been
+classified.
 
 This instrumentation is the primary purpose of ryll -- measuring kerbside proxy
 performance.
@@ -982,8 +1025,11 @@ Key design points:
   freeze the GUI for seconds. Outgoing handles are held in a
   retiring set instead, reaped non-blockingly with
   `JoinHandle::is_finished`, and a session declines to spawn at
-  all once more than four are still winding down (logged at
-  `warn!`). If the dedicated runtime cannot be built, the mode
+  all once the cap of four is reached -- four still winding down
+  is already a refusal, not five (logged at `warn!`). A session
+  that reconnects faster than its outgoing tasks finish their
+  zip writes therefore loses auto-snapshot at the fourth
+  outstanding handle. If the dedicated runtime cannot be built, the mode
   simply does not start for that session and logs a warning.
 - Two independent bounds keep a hostile server from driving
   respawns. A repeated `SPICE_MSG_MAIN_INIT` naming the session
@@ -998,8 +1044,40 @@ Key design points:
 - A startup `NotifySeverity::Info` notification confirms the mode
   is active: `"Auto-snapshot mode enabled — every {N}s, max {cap}
   snapshots / {byte cap} MiB, saving to {path}"`.
-- The stats panel renders `"Auto-snapshot: {saved}/{cap}"` when
-  the mode is active; the line is hidden when disabled.
+- The stats panel renders `"Auto-snapshot: {on disk}/{cap}"` when
+  the mode is active; the line is hidden when disabled. The
+  numerator is `auto_snapshots_on_disk`, which the prune records
+  from its own listing of the directory, so both numbers are the
+  same quantity and the `/` reads as the ratio it looks like.
+  Rendering the lifetime `auto_snapshots_saved` there instead gave
+  an operator `97/20`, which they reasonably read as pruning having
+  failed when the directory held exactly 20 zips (issue #433).
+
+  Three things follow from the numerator being a listing. One listing
+  runs at startup, before the first write, so a directory inherited
+  from an earlier run reads correctly from session start rather than
+  showing `0/{cap}` for a full interval. A listing that fails --
+  a permission change, the directory swapped under the process, a
+  file-descriptor exhaustion -- leaves the last reading standing
+  instead of replacing it with a zero: the line can therefore be up
+  to one interval stale (the hover says "as of the last directory
+  listing", which covers both the startup seed and a prune), but it
+  never claims an empty directory it has not seen. A listing that
+  genuinely finds nothing does render `0/{cap}`.
+
+  And when *no* listing has ever succeeded, the numerator is `?`:
+  `Auto-snapshot: ?/20`, with a hover saying so and pointing at the
+  log. `auto_snapshots_on_disk` is an `Option<u64>` in `AppSnapshot`
+  (null in the report JSON) for that reason, the same reading as
+  `audio_volume_percent`. The case is reachable rather than
+  theoretical: a directory carrying the write and execute bits but
+  not the read bit lets every write land while every `read_dir`
+  fails, so a plain `u64` would hold its 0 default for the entire
+  session and render `0/20` over 20 real zips. The `warn` for an
+  unreadable output directory is where to look when the number stops
+  advancing or never arrives; a missing directory at startup is
+  routine and logs at `debug`, since the first write is what creates
+  it.
 - Rolling cap: after each successful write, `prune_to_cap` lists
   `ryll-auto-snapshot-*.zip` in the output dir, sorts
   lexicographically (= chronologically by filename construction),
@@ -1010,7 +1088,11 @@ Key design points:
   `traffic.pcap` is stored uncompressed and merges all six rings,
   so a busy session's zip approaches the 50 MiB ring budget and
   20 of those are roughly a gigabyte. `auto_snapshots_pruned` in
-  `AppSnapshot` tracks the total deleted.
+  `AppSnapshot` tracks the total this session deleted, and
+  `auto_snapshots_on_disk` what the last successful listing counted
+  as left -- which includes zips an earlier run against the same
+  directory wrote, so it is not derivable from this session's
+  counters, and is null rather than 0 until one succeeds.
 - Write failures: `warn!` always; a `NotifySeverity::Warn`
   notification is pushed at most once per 5-minute cool-down so a
   persistent disk error does not spam the panel. The interval task
