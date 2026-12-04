@@ -597,7 +597,7 @@ provides a modular architecture with:
  builds at ~73 KiB / 384 KiB.
 - **operations/map/** - Allocation-map operation. Reads a
  `MapConfig` (sector_size, input_device_count, start_offset,
- max_length window) from `OPERATION_CONFIG_ADDR`, detects the
+ max_length window, input_byte_length) from `OPERATION_CONFIG_ADDR`, detects the
  source format on input device 0, refuses sources with chain
  composition (qcow2 backing-file references, vhd differencing
  disks, and vhdx differencing in an arm of its own, since

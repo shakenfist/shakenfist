@@ -294,15 +294,10 @@ Each entry is documented in [quirks.md](/components/instar/quirks/) with the
 rationale and the future-work pointer.
 
 - **Raw source sparseness is not detected** — instar reports raw
-  as one fully-allocated extent; `qemu-img map` walks `SEEK_HOLE`.
+  as one fully-allocated extent (plus the zero tail of a final
+  partial sector, which qemu-img also emits); `qemu-img map` walks
+  `SEEK_HOLE`.
   See [docs/quirks.md § Raw source sparseness is not detected](/components/instar/quirks/#raw-source-sparseness-is-not-detected).
-- **A raw source's extent is padded to the input sector size** —
-  a 1536-byte raw file maps as one extent of `length: 65536` where
-  `qemu-img map` says 1536, because the guest reads the virtio
-  device's capacity rather than the file's length. `instar info` and
-  the chain-reading operations report 1536 for the same file.
-  Tracked as [#907](https://github.com/shakenfist/instar/issues/907).
-  See [docs/quirks.md § A raw source's virtual size is padded to 64 KiB in `map` and `measure`](/components/instar/quirks/#a-raw-sources-virtual-size-is-padded-to-64-kib-in-map-and-measure).
 - **VHD unallocated blocks are reported as `present: false`** —
   instar reports `present=false, zero=true, data=false` (faithful
   to BAT `0xFFFFFFFF`); qemu-img reports

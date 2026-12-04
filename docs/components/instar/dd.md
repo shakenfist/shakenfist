@@ -73,9 +73,11 @@ A decimal fraction may precede any suffix that scales: `bs=0.5k` is
 512 and `count=1.5M` is 1572864. A fraction with no suffix, or with
 `b`/`B`, is refused, because a fraction of a byte is not a size, and a
 fraction that is not a whole number of bytes rounds to the nearest
-byte, halves upwards. See
+byte, halves upwards. A hexadecimal value is accepted, without a
+multiplier suffix after it: `bs=0x1000` is 4096 and `bs=0x10M` is
+refused. See
 [docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line)
-for the full grammar and the two places it differs from qemu-img.
+for the full grammar and the places it differs from qemu-img.
 
 Tokens without an `=` separator or with an unrecognised key are
 rejected:
