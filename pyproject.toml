@@ -49,7 +49,7 @@ dependencies = [
     "click==8.5.1",                       # bsd
     "werkzeug==3.1.9",                    # bsd
     "prometheus-client==0.26.0",          # apache2
-    "bcrypt==5.0.0",                      # apache2
+    "bcrypt==5.1.0",                      # apache2
     "cryptography==50.0.2",               # apache2
     "python-magic==0.4.27",               # mit
     "webargs==8.7.1",                     # mit
