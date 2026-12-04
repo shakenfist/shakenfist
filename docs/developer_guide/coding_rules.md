@@ -1308,11 +1308,40 @@ Everything the rule names now holds it (issue 5128):
   on exactly the decision it exists to make. A caller with figures and
   no node to address them to drops them for the same reason.
 
-One residue is deliberate rather than left over: a tenant still reads
-node *identity*, both the candidate lists each stage left standing and
-the node its instance landed on, and can therefore tell that some stage
-dropped some node. That is the choice the denial split already made
-when it kept `node` on the tenant's copy -- what a namespace may not
-read is the arithmetic, not the fact that a cluster has other nodes in
-it. Narrowing that further is a separate question from this rule, and
-would have to start with `instance placed`.
+One residue is deliberate rather than left over, and it is worth stating
+at its real strength rather than at the strength it first reads as. A
+tenant still gets node *identity*: the starting candidate list from
+`schedule initial candidates` or `schedule forced candidates`, the
+survivors each stage left standing, and the node its instance landed
+on. Those are consecutive, so a namespace which diffs them attributes
+every dropped node to the *exact* stage which dropped it -- and since a
+stage is named for what it tests, that is a coarse per-node capacity
+fact: "node7 was short of idle memory". Not how short, which is the
+arithmetic; but more than "some stage dropped some node".
+
+That is the choice the denial split already made when it kept `node` on
+the tenant's copy -- what a namespace may not read is the arithmetic,
+not the fact that a cluster has other nodes in it, and a per-stage
+survivor list is the shape a decision trace has. `schedule keeping
+affinity despite transient load` is this residue restated and not a
+further disclosure: its `load_shed_candidates` is the set the two
+load-shedding stages left standing, which each of those stages has
+already published to the instance as its own `candidates`
+(`test_the_load_shedding_fallback_discloses_no_new_node_state` pins
+that, so a change which makes it something else fails rather than
+quietly widening the surface).
+
+Narrowing the residue further is a separate question from this rule,
+and would have to start with `instance placed`. What the rule does
+enforce mechanically is that nothing *else* joins it:
+`test_no_tenant_half_carries_a_field_outside_the_vocabulary` schedules
+every shape the pipeline has a writer for and fails on any field in a
+tenant-addressed `extra` which is not in an allow-list, and
+`test_no_ledger_event_publishes_a_figure_to_the_namespace` does the
+same for the four placement-ledger writers. An allow-list and not a
+list of banned figure names, because the next leak is a key nobody has
+thought of yet -- which is how the four exemptions this change closes
+came to exist. Both derive what they must cover rather than listing
+it: the scheduler's from `scheduler.py`'s own stage literals, so a
+stage added to the pipeline needs a scenario before the guard passes
+again.

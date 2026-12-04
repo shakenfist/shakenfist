@@ -664,6 +664,101 @@ def affinity_reading(detail, affine_node, drops):
 AFFINITY_EVENT = 'schedule have highest affinity'
 SCHEDULE_INPUTS_EVENT = 'schedule inputs'
 
+# The events endpoint's hard cap. Both arguments of the reads below
+# matter: the rows come back newest first and an instance's scheduling
+# events are its oldest -- behind all of its networking, image, boot
+# and agent events -- so the endpoint's default of 100 returns the
+# newest hundred and drops exactly the ones an affinity assertion
+# needs. The audit filter is what keeps a busy create inside the cap
+# rather than being tidiness.
+EVENT_READ_LIMIT = 1000
+
+
+def scheduler_events(client, instance_uuid, limit=EVENT_READ_LIMIT):
+    """One instance's scheduler audit trail, both halves.
+
+    Returns an ``(events, incomplete)`` pair, where ``incomplete`` is
+    the reads which cannot be relied upon -- ``truncation_note()`` turns
+    it into a sentence.
+
+    The arithmetic behind each stage -- the dropped maps, the affinity
+    breakdown, the load detail and the selection weights -- is not on
+    the instance at all. It is recorded against the node which *made*
+    the decision, because per-node capacity and load figures are
+    administrator-only and an instance's events are readable by the
+    namespace which owns it (issue 5128). Which node that was is not
+    knowable from a test, so every node's audit trail is read and the
+    copies belonging to this instance are selected by the instance uuid
+    each one carries in its extra. Both halves come back as one list: a
+    reader which wants the arithmetic asks for the half carrying
+    ``extra.instance``.
+
+    Two things put a read on ``incomplete``, and they have the same
+    consequence for a caller. One is a read which came back at the cap,
+    which the rows themselves do not distinguish from a complete one --
+    and that matters for a node in a way it does not for an instance,
+    because a node's event log is shared by the whole cluster and the
+    newest thousand audit rows of a busy cluster-CI node can begin
+    after this instance was placed.
+
+    The other is a read which raised. Every read here is contained,
+    because no read here is an assertion: the client is a separately
+    versioned package, and these reads walk a cluster the suite is
+    actively creating and deleting instances on, so a node which goes
+    away between the node list and its own read answers 404 and a client
+    whose signature has moved raises a TypeError. Propagating either
+    fails an affinity test as a scheduler regression, which is the
+    reading ``truncation_note()`` exists to prevent -- the same
+    containment, and for the same reason, as the diagnostic read in
+    ``cluster_ci_tests/test_stray_vxlan.py``.
+
+    This lives here rather than in the cluster test which calls it for
+    the reason ``unforced_affinity_event()`` does: that file runs only
+    in the merge queue, so a skip which swallows something it should not
+    is otherwise found nowhere. A failed read that returns no events and
+    says nothing about why is indistinguishable from a scheduler which
+    stopped publishing, which is the failure this function is written to
+    avoid, so the branch which produces it needs a test.
+    """
+    incomplete = []
+    events = []
+
+    try:
+        read = client.get_instance_events(
+            instance_uuid, event_type='audit', limit=limit)
+        if len(read) >= limit:
+            incomplete.append('instance %s' % instance_uuid)
+        events.extend(e for e in read
+                      if str(e.get('message', '')).startswith('schedule'))
+    except Exception as exc:
+        incomplete.append('instance %s unreadable (%s: %s)'
+                          % (instance_uuid, type(exc).__name__, exc))
+
+    try:
+        nodes = client.get_nodes()
+    except Exception as exc:
+        incomplete.append('the node list is unreadable (%s: %s), so no '
+                          'deciding node was read at all'
+                          % (type(exc).__name__, exc))
+        nodes = []
+
+    for node in nodes:
+        try:
+            read = client.get_node_events(
+                node['name'], event_type='audit', limit=limit)
+        except Exception as exc:
+            incomplete.append('node %s unreadable (%s: %s)'
+                              % (node['name'], type(exc).__name__, exc))
+            continue
+        if len(read) >= limit:
+            incomplete.append('node %s' % node['name'])
+        events.extend(
+            e for e in read
+            if str(e.get('message', '')).startswith('schedule')
+            and (e.get('extra') or {}).get('instance') == instance_uuid)
+
+    return events, incomplete
+
 
 def unforced_affinity_event(events):
     """The deciding node's affinity event for the create-path pass.
@@ -756,9 +851,11 @@ def unforced_affinity_event(events):
 
 
 def truncation_note(truncated):
-    """A sentence naming the reads which came back at the API's cap.
+    """A sentence naming the reads which did not return a whole log.
 
-    Empty when none did. A read which returns exactly the limit is
+    Empty when every read was complete. Each entry describes one read
+    which cannot be relied upon: one which came back at the API's cap,
+    or one which raised. A read which returns exactly the limit is
     indistinguishable from a complete one -- the same reasoning
     ``Census.truncated`` uses in ``tools/ci_headroom_report.py`` -- and
     it matters more for a node than for an instance: a node's event log
@@ -770,10 +867,15 @@ def truncation_note(truncated):
     Saying so is the whole point. A caller which cannot find an event
     has to be able to distinguish "the read was cut short" from "the
     scheduler stopped publishing", because the second reads as a
-    product regression and gets chased as one.
+    product regression and gets chased as one. A read which raised
+    needs the same treatment and gets it here rather than by
+    propagating: the client is a separately versioned package against a
+    cluster being torn down around the test, so a 404 for a node which
+    has just gone away is a harness limit of exactly the kind this
+    sentence exists to report.
     """
     if not truncated:
         return ''
-    return (' The event read was cut short at the API limit for %s, so '
-            'this is a truncated read rather than a missing event.'
+    return (' The event read was incomplete for %s, so this is an '
+            'incomplete read rather than a missing event.'
             % ', '.join(truncated))

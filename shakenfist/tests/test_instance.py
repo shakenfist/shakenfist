@@ -4590,6 +4590,70 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         self.assertEqual(8192, released_figures['node_used_memory_mb'])
         self.assertEqual(32, released_figures['node_used_disk_gb'])
 
+    # Every field the namespace's half of a placement-ledger event may
+    # carry, and the same reasoning scheduler.py's side of this
+    # boundary is tested with -- see
+    # test_scheduler.DecisionEventAudienceTestCase.TENANT_EXTRA_FIELDS.
+    #
+    # COUNTER_KEYS above is a list of the figure names that exist
+    # today, which cannot see a figure whose name nobody has thought of
+    # yet. The split itself fails closed on an unrecognised field, by
+    # taking two dicts rather than filtering one; this is the test which
+    # fails closed the same way, so a new key on any of these four
+    # writers has to be put on one side of the boundary deliberately.
+    TENANT_LEDGER_FIELDS = frozenset({
+        # Node identity, which is the residue the coding rule records as
+        # deliberate -- the instance's own namespace asked for the
+        # placement and reads the node it landed on.
+        'node',
+        'previous_node',
+        # This request, and what it asked for.
+        'placement_attempts',
+        'enforce',
+        'enforce_demand',
+        'cpus',
+        'memory_mb',
+        'disk_gb',
+        'released',
+    })
+
+    LEDGER_MESSAGES = ('instance placed', 'instance placement released',
+                       'capacity counter clamped at zero')
+
+    def test_no_ledger_event_publishes_a_figure_to_the_namespace(self):
+        # Drive each writer: a placement, a move (which clamps the old
+        # node, and is the only path publishing previous_node), and a
+        # release which clamps.
+        row = self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node3, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        seen = []
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            self.inst.place_instance(self.node2)
+            row['used_cpus'] = 0
+            self.inst.place_instance(self.node3)
+            self.inst._release_placement()
+            for call in add_event.call_args_list:
+                if call.args[1] in self.LEDGER_MESSAGES:
+                    seen.append((call.args[1], call.kwargs.get('extra') or {}))
+
+        self.assertSetEqual(
+            set(self.LEDGER_MESSAGES), {m for m, _ in seen},
+            'a writer was not reached, so this guard checked less than '
+            'it claims: %s' % sorted({m for m, _ in seen}))
+        for message, extra in seen:
+            unexpected = set(extra) - self.TENANT_LEDGER_FIELDS
+            self.assertEqual(
+                set(), unexpected,
+                '%r publishes %s to the namespace which owns the '
+                'instance. Either pass it to _event_node_figures() as a '
+                'figure, or add it to TENANT_LEDGER_FIELDS deliberately.'
+                % (message, sorted(unexpected)))
+
     def test_the_placement_event_names_every_counter_the_release_does(self):
         # G4's done-criterion, as a set relation rather than as a list
         # nobody remembers to update: every name the release half
@@ -5017,6 +5081,57 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             'shortfall_cpus': 2,
             'shortfall_memory_mb': 2048,
             'shortfall_disk_gb': 8}], self._clamp_figures(node_event)['clamps'])
+
+    def test_a_clamp_with_no_nameable_node_drops_its_figures(self):
+        # The one shape with nowhere admin-only to put the drift: a
+        # release spanning two nodes names no counters node, and the
+        # hard_delete() sweep passes no node_uuid either, so
+        # _event_node_figures() has no address and fails closed --
+        # publishing the clamps to the namespace instead is the leak it
+        # exists to close.
+        #
+        # Pinned rather than fixed. The obvious fallback is to address
+        # the record to a node named in clamps[].counter, but that is
+        # the choice _event_node_figures() documents as not open to it:
+        # one clamp event can carry several counters, and two of the
+        # three kinds a counter can be -- a namespace claim and the
+        # cluster unclaimed sums -- are not nodes at all, so there is no
+        # rule that picks a node without sometimes picking the wrong
+        # object to address an audit record to. The log.warning() is the
+        # durable record on this path, and it carries the clamps.
+        row = self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node3, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.inst.place_instance(self.node2)
+        self.mock_mariadb._mariadb_record_relationship(
+            ObjectType.NODE, self.node3,
+            RelationshipType.INSTANCE_LOCATION, None,
+            ObjectType.INSTANCE, self.instance_uuid)
+        row['used_cpus'] = 0
+
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event, \
+                mock.patch.object(self.inst, 'log') as log:
+            self.inst._release_placement()
+
+        # The namespace's half is published, and without the figures.
+        extra = self._clamp_event_extra(add_event)
+        self.assertNotIn('clamps', extra)
+        # And there is no node-addressed half at all, rather than one
+        # addressed to a guess.
+        self.assertEqual(
+            [], [c for c in node_event.call_args_list
+                 if c.args[3] == 'capacity counter clamped at zero'],
+            node_event.call_args_list)
+        # The warning is what is left, so it has to carry them.
+        fields = [c for c in log.with_fields.call_args_list
+                  if 'clamps' in (c.args[0] if c.args else {})]
+        self.assertEqual(1, len(fields), log.with_fields.call_args_list)
+        self.assertNotEqual([], fields[0].args[0]['clamps'])
 
     def test_a_failed_placement_write_echoes_as_an_error(self):
         failure = {

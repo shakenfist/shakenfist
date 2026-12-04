@@ -3,6 +3,7 @@ import collections
 import importlib.util
 import os
 import random
+import re
 import time
 from unittest import mock
 
@@ -2165,7 +2166,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
             nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertEqual(self._node_uuid('node4'), nodes[0])
-        detail = self._events(
+        detail = self._figure_events(
             aem, 'schedule have lowest cpu load')[0].kwargs['extra']
         bands = {n: d['bucket'] for n, d in detail['load_detail'].items()}
         self.assertEqual(
@@ -2248,7 +2249,7 @@ class PressureBandScaleTestCase(SchedulerTestCase):
         with mock.patch('shakenfist.scheduler.config', cfg):
             with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
                 scheduler.Scheduler().find_candidates(fake_inst)
-        detail = self._events(
+        detail = self._figure_events(
             aem, 'schedule have lowest cpu load')[0].kwargs['extra']
         return {n: d['bucket'] for n, d in detail['load_detail'].items()}
 
@@ -5227,3 +5228,206 @@ class DecisionEventAudienceTestCase(SchedulerTestCase):
 
         self.assertEqual([], [c for c in debug.call_args_list
                               if 'discarded' in str(c.args[0])])
+
+    # Every field the namespace's half of a scheduling event may carry.
+    #
+    # An allow-list rather than a list of banned figure names, because
+    # the leak this boundary has to stop is a *new* writer or a new key
+    # on an existing one, and a named-figures test cannot see a figure
+    # whose name nobody has thought of yet -- which is how the four
+    # exemptions issue 5128 closes came to exist. Failing on an
+    # unrecognised key is the same decision _publish_decision() makes
+    # by taking two dicts rather than filtering one: an unknown field
+    # is not assumed to be harmless.
+    #
+    # So a test failure here is not necessarily a defect. It means a
+    # field reached the namespace's half without anyone deciding it
+    # should, and the fix is either to pass it as a figure instead or to
+    # add it here, deliberately.
+    TENANT_EXTRA_FIELDS = frozenset({
+        # Which candidates a stage left standing, and the deliberate
+        # residue documented in coding_rules.md: node identity, at
+        # per-stage granularity.
+        'candidates',
+        'load_shed_candidates',
+        # About this request rather than about any node.
+        'requested_affinity',
+        'requested_cpus',
+        'requested_memory_mb',
+        'requested_disk_gb',
+        'disk_spec',
+        'namespace',
+        'forced_candidates',
+        'highest_affinity',
+        # About the decision's own inputs and the cluster's state as a
+        # whole, not any node's figures.
+        'metrics_age_seconds',
+        'metrics_refreshed',
+        'oldest_node_metrics_age_seconds',
+        'degraded_stages',
+        'effect',
+    })
+
+    def _tenant_extras(self, aem):
+        """Every namespace-addressed publication's extra, by message."""
+        return [(c.args[2], c.kwargs.get('extra') or {})
+                for c in aem.call_args_list
+                if c.args[1] and c.args[1] != self.DECIDING_NODE]
+
+    def test_no_tenant_half_carries_a_field_outside_the_vocabulary(self):
+        # Drive the shapes which between them run every writer in the
+        # pipeline, rather than one create: the writers which only fire
+        # on an unusual decision are exactly the ones a per-message test
+        # does not cover, and `schedule keeping affinity despite
+        # transient load` had no audience test at all before this.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        seen = []
+
+        # An ordinary create, and a forced one.
+        seen.extend(self._tenant_extras(self._schedule(inst)))
+        seen.extend(self._tenant_extras(self._schedule(
+            inst, candidates=[self._node_uuid('node3')])))
+
+        # A forced node which is not in the active list, and a shape no
+        # node can host: the two aborting paths.
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            self.assertRaises(
+                exceptions.CandidateNodeNotFoundException,
+                scheduler.Scheduler().find_candidates, inst,
+                candidates=['6d1f1e2a-0000-4000-8000-000000000001'])
+        seen.extend(self._tenant_extras(aem))
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            self.assertRaises(
+                exceptions.LowResourceException,
+                scheduler.Scheduler().find_candidates,
+                self.mock_mariadb.create_instance('instance-2', cpus=10000))
+        seen.extend(self._tenant_extras(aem))
+
+        # A decision which could not read the capacity counters.
+        self.mock_mariadb.node_capacity_read_degraded = True
+        seen.extend(self._tenant_extras(self._schedule(inst)))
+        self.mock_mariadb.node_capacity_read_degraded = False
+
+        # A hard affinity constraint, which is the only thing that runs
+        # the affinity_constraints stage.
+        self.mock_mariadb.create_instance(
+            'instance-5', place_on_node='node3',
+            metadata={'tags': ['database']})
+        seen.extend(self._tenant_extras(self._schedule(
+            self.mock_mariadb.create_instance(
+                'instance-6',
+                metadata={'affinity': {
+                    'require_with_tag': ['database']}}))))
+
+        # And one where load shedding ejected the whole winning
+        # affinity tier, which is the only path publishing 'schedule
+        # keeping affinity despite transient load'.
+        self.mock_mariadb.create_instance(
+            'instance-3', place_on_node='node3',
+            metadata={'tags': ['socialite']})
+        self.mock_mariadb.update_node_metrics(
+            'node3', {DISK_BUSY_PER_SECOND_METRIC: '2000.5'})
+        seen.extend(self._tenant_extras(self._schedule(
+            self.mock_mariadb.create_instance(
+                'instance-4', metadata={'affinity': {'socialite': 100}}))))
+
+        # The guard is only as good as the writers the scenarios above
+        # reach, and that coverage rots silently: a scenario which stops
+        # reaching one leaves the test green with nothing to check. So
+        # assert the coverage too. This is every message
+        # find_candidates_for_shapes() publishes to a tenant, with the
+        # stage and node names each family interpolates stripped off --
+        # if the pipeline gains a writer, it needs a scenario here as
+        # well as an entry.
+        reached = set()
+        for message, _ in seen:
+            for prefix in ('schedule at stage ',
+                           'schedule has no candidates at stage ',
+                           'schedule candidate '):
+                if message.startswith(prefix):
+                    reached.add(prefix.strip())
+                    break
+            else:
+                reached.add(message)
+        self.assertSetEqual(
+            {'started scheduling',
+             'schedule inputs',
+             'schedule initial candidates',
+             'schedule forced candidates',
+             'schedule candidate',
+             'schedule at stage',
+             'schedule has no candidates at stage',
+             'schedule could not read the capacity counters',
+             'schedule have highest affinity',
+             'schedule keeping affinity despite transient load',
+             'schedule have lowest cpu load',
+             'schedule final candidates'},
+            reached)
+
+        # The stage family is one message with a name interpolated into
+        # it, so the set above collapses nine writers into one entry and
+        # a scenario which stopped reaching a stage would not show
+        # there. Count the stages separately, and derive the expected
+        # set from the scheduler's own literals rather than listing them
+        # -- a stage added to the pipeline then needs a scenario here,
+        # which is the coverage that keeps the vocabulary check honest.
+        # Same reading as StageVocabularyTestCase in
+        # test_ci_affinity_reading.py, and the same drift it guards.
+        with open(scheduler.__file__) as f:
+            published = set(re.findall(
+                r"_log_and_raise_on_error\(\s*\n?\s*[a-z_]+,\s*'([a-z_]+)'",
+                f.read()))
+        self.assertTrue(
+            published,
+            'no stage literals were found in scheduler.py, so this test '
+            'is not reading what it believes it is')
+        stages = set()
+        for message, _ in seen:
+            for prefix in ('schedule at stage ',
+                           'schedule has no candidates at stage '):
+                if message.startswith(prefix):
+                    stages.add(message[len(prefix):].split(',')[0])
+        self.assertSetEqual(published, stages)
+
+        self.assertNotEqual([], seen)
+        for message, extra in seen:
+            unexpected = set(extra) - self.TENANT_EXTRA_FIELDS
+            self.assertEqual(
+                set(), unexpected,
+                '%r publishes %s to the namespace which owns the '
+                'instance. Either pass it to _publish_decision() as a '
+                'figure, or add it to TENANT_EXTRA_FIELDS deliberately.'
+                % (message, sorted(unexpected)))
+
+    def test_the_load_shedding_fallback_discloses_no_new_node_state(self):
+        # 'schedule keeping affinity despite transient load' is a plain
+        # add_event_multi() to the instance and carries
+        # load_shed_candidates, which looks like per-node load state on
+        # the tenant's half. It is not new disclosure: it is the set the
+        # two load-shedding stages left standing, and each of those
+        # stages already published that same set to the instance as its
+        # own 'schedule at stage' candidates. So it restates the
+        # identity residue coding_rules.md records rather than being an
+        # exemption from the rule, and this pins that -- if the field
+        # ever stops being that set, it needs the split.
+        self.mock_mariadb.create_instance(
+            'instance-1', place_on_node='node3',
+            metadata={'tags': ['socialite']})
+        self.mock_mariadb.update_node_metrics(
+            'node3', {DISK_BUSY_PER_SECOND_METRIC: '2000.5'})
+        inst = self.mock_mariadb.create_instance(
+            'instance-2', metadata={'affinity': {'socialite': 100}})
+
+        aem = self._schedule(inst)
+
+        kept = self._tenant_events(
+            aem, 'schedule keeping affinity despite transient load')
+        self.assertEqual(1, len(kept), aem.call_args_list)
+        self.assertEqual([], self._figure_events(
+            aem, 'schedule keeping affinity despite transient load'))
+        shed = self._tenant_events(
+            aem, 'schedule at stage sufficient_idle_disk')
+        self.assertEqual(1, len(shed))
+        self.assertEqual(
+            shed[0].kwargs['extra']['candidates'],
+            kept[0].kwargs['extra']['load_shed_candidates'])

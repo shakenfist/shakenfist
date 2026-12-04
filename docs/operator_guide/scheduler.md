@@ -1362,8 +1362,8 @@ The stages, in order:
   includes the reservation subtracted, or the committed memory
   compared against the counters' limit. A stage which dropped nothing
   has no second copy, so the absence of one usually means nothing was
-  excluded there -- but see the caveat below before reading it that
-  way.
+  excluded there -- but read the unresolved-`NODE_UUID` caveat above,
+  just before this list, before taking it that way.
 - `schedule could not read the capacity counters` appears only when
   the read of `scheduler_node_capacity` itself failed, and says the
   CPU and RAM pre-filters ran on the live measurements alone for this
@@ -1396,10 +1396,16 @@ The stages, in order:
   in `affinity_detail`. The two are easy to confuse and answer
   different questions. `schedule keeping affinity despite
   transient load` follows it when load shedding was ignored to
-  honour that group. **The event has a second shape**: an instance
-  which requested no soft affinity at all -- which is most of them
-  -- gets `affinity_detail: {}` and `highest_affinity: 0`, with
-  `candidates` and `by_affinity` still holding every candidate.
+  honour that group; its `load_shed_candidates` is what the two
+  load-shedding stages had left, so it is the set the affinity tier
+  was readmitted *over*. That event is not split and has no
+  deciding-node copy: the list is the same one the
+  `sufficient_idle_disk` stage already published to the instance, so
+  there are no figures on it to address elsewhere. **The event has
+  a second shape**: an instance which requested no soft affinity at
+  all -- which is most of them -- gets `affinity_detail: {}` and
+  `highest_affinity: 0`, with `candidates` and `by_affinity` still
+  holding every candidate.
   The scorer is skipped outright when there is nothing to score,
   because walking every candidate's placed instances is not free,
   so an empty breakdown there means "nothing was asked for" and

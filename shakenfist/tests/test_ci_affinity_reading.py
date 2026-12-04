@@ -414,6 +414,18 @@ class TruncationNoteTestCase(base.ShakenFistTestCase):
         # The whole point: it must not read as a missing event.
         self.assertIn('rather than a missing event', note)
 
+    def test_a_failed_read_reads_the_same_way_as_a_capped_one(self):
+        # _scheduler_events() contains a read which raised rather than
+        # propagating it, and reports it here, so the note has to say
+        # "not a missing event" for a 404 or a client signature change
+        # as well as for a read which came back at the API's cap --
+        # those are the shapes a cluster being torn down under the
+        # suite produces, and the whole reason the read is contained.
+        note = sizing.truncation_note(
+            ['node sf-2 unreadable (APIException: 404)'])
+        self.assertIn('node sf-2 unreadable (APIException: 404)', note)
+        self.assertIn('rather than a missing event', note)
+
     def test_the_note_composes_onto_a_problem_sentence(self):
         # The caller writes '%s: %s.%s' % (name, problem, note), so the
         # note has to begin with its own separator and end its sentence.
@@ -425,6 +437,155 @@ class TruncationNoteTestCase(base.ShakenFistTestCase):
         self.assertNotIn('..', message)
         self.assertNotIn('  ', message)
         self.assertTrue(message.endswith('event.'))
+
+
+class _FakeClient:
+    """The three reads sizing.scheduler_events() makes, scripted.
+
+    A value raises when it is an exception instance, which is how the
+    failure shapes a cluster being torn down under the suite produces --
+    a 404 for a node which has just gone away, a TypeError from a client
+    whose signature moved -- are expressed.
+    """
+
+    def __init__(self, instance_events=None, nodes=None, node_events=None):
+        self.instance_events = instance_events or []
+        self.nodes = nodes or []
+        self.node_events = node_events or {}
+        self.limits = []
+
+    def _answer(self, value):
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    def get_instance_events(self, uuid, event_type=None, limit=None):
+        self.limits.append(('instance', event_type, limit))
+        return self._answer(self.instance_events)
+
+    def get_nodes(self):
+        return self._answer(self.nodes)
+
+    def get_node_events(self, name, event_type=None, limit=None):
+        self.limits.append((name, event_type, limit))
+        return self._answer(self.node_events.get(name, []))
+
+
+def _row(message, instance=None):
+    extra = {} if instance is None else {'instance': instance}
+    return {'message': message, 'extra': extra}
+
+
+class SchedulerEventsTestCase(base.ShakenFistTestCase):
+    """The read which feeds every affinity assertion.
+
+    Its two wrong answers are the ones the whole reading path is written
+    around: returning nothing while saying nothing about why, which
+    reads as a scheduler that stopped publishing, and raising, which
+    fails the test as a scheduler regression. Both are only reachable
+    from a cluster job, which is why the read is in sizing.py.
+    """
+
+    def test_both_halves_are_read_and_the_rest_left_out(self):
+        client = _FakeClient(
+            instance_events=[_row('schedule inputs'),
+                             _row('instance created')],
+            nodes=[{'name': 'sf-1'}, {'name': 'sf-2'}],
+            node_events={
+                'sf-1': [_row('schedule at stage queue_state', 'i1'),
+                         # Another instance's decision on the same node.
+                         _row('schedule at stage queue_state', 'i2'),
+                         # And a node row which is not a decision at all.
+                         _row('resources updated', 'i1')],
+                'sf-2': [_row('schedule final candidates', 'i1')]})
+
+        events, incomplete = sizing.scheduler_events(client, 'i1')
+
+        self.assertEqual([], incomplete)
+        self.assertEqual(
+            ['schedule inputs', 'schedule at stage queue_state',
+             'schedule final candidates'],
+            [e['message'] for e in events])
+        # Audit-filtered and at the cap, on every read: the rows come
+        # back newest first and a decision's events are an instance's
+        # oldest, so a default read of 100 returns exactly the wrong
+        # hundred.
+        self.assertEqual(
+            [('instance', 'audit', 1000), ('sf-1', 'audit', 1000),
+             ('sf-2', 'audit', 1000)], client.limits)
+
+    def test_a_read_at_the_cap_is_reported_rather_than_trusted(self):
+        client = _FakeClient(
+            instance_events=[_row('schedule inputs')] * 4,
+            nodes=[{'name': 'sf-1'}],
+            node_events={'sf-1': [_row('schedule inputs', 'i1')] * 4})
+
+        events, incomplete = sizing.scheduler_events(client, 'i1', limit=4)
+
+        self.assertEqual(8, len(events))
+        self.assertEqual(['instance i1', 'node sf-1'], incomplete)
+        self.assertIn('rather than a missing event',
+                      sizing.truncation_note(incomplete))
+
+    def test_one_unreadable_node_does_not_lose_the_others(self):
+        # The shape this containment exists for: a node which went away
+        # between the node list and its own read. The decision may well
+        # have been made on another node, so the read must carry on --
+        # and must say that it did not see everything.
+        client = _FakeClient(
+            instance_events=[_row('schedule inputs')],
+            nodes=[{'name': 'sf-1'}, {'name': 'sf-2'}],
+            node_events={'sf-1': ValueError('404 not found'),
+                         'sf-2': [_row('schedule final candidates', 'i1')]})
+
+        events, incomplete = sizing.scheduler_events(client, 'i1')
+
+        self.assertEqual(['schedule inputs', 'schedule final candidates'],
+                         [e['message'] for e in events])
+        self.assertEqual(1, len(incomplete))
+        self.assertIn('node sf-1 unreadable (ValueError: 404 not found)',
+                      incomplete[0])
+
+    def test_an_unreadable_instance_still_reads_the_deciding_node(self):
+        client = _FakeClient(
+            instance_events=TypeError('unexpected keyword event_type'),
+            nodes=[{'name': 'sf-1'}],
+            node_events={'sf-1': [_row('schedule final candidates', 'i1')]})
+
+        events, incomplete = sizing.scheduler_events(client, 'i1')
+
+        self.assertEqual(['schedule final candidates'],
+                         [e['message'] for e in events])
+        self.assertIn('instance i1 unreadable (TypeError:', incomplete[0])
+
+    def test_an_unreadable_node_list_says_so_rather_than_reading_none(self):
+        # Without the node list there is no deciding node to read, so
+        # every admin half is missing -- which is indistinguishable from
+        # a scheduler which stopped publishing them unless the read says
+        # which of the two happened.
+        client = _FakeClient(
+            instance_events=[_row('schedule inputs')],
+            nodes=ValueError('503 service unavailable'))
+
+        events, incomplete = sizing.scheduler_events(client, 'i1')
+
+        self.assertEqual(['schedule inputs'],
+                         [e['message'] for e in events])
+        self.assertEqual(1, len(incomplete))
+        self.assertIn('the node list is unreadable', incomplete[0])
+        self.assertIn('no deciding node was read at all', incomplete[0])
+
+    def test_a_read_which_fails_everywhere_still_returns(self):
+        # The worst case has to be a verdict of "the read did not
+        # complete" and not a traceback out of the harness.
+        client = _FakeClient(
+            instance_events=ValueError('boom'), nodes=ValueError('boom'))
+
+        events, incomplete = sizing.scheduler_events(client, 'i1')
+
+        self.assertEqual([], events)
+        self.assertEqual(2, len(incomplete))
+        self.assertNotEqual('', sizing.truncation_note(incomplete))
 
 
 class StageVocabularyTestCase(base.ShakenFistTestCase):

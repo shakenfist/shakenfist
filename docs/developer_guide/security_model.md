@@ -141,11 +141,17 @@ counter clamped at zero` split the same way, against the node their
 `node_used_*`, `node_expected_demand` and `clamps` are denominated in (issue
 5128).
 
-What a namespace still reads is node *identity*: which candidates each stage
-left standing, and the node its own instance landed on. That is the same
-choice the denial split made in keeping `node` on the tenant's copy -- the
-boundary is drawn around the arithmetic, not around the existence of other
-nodes.
+What a namespace still reads is node *identity*: the starting candidate list,
+which candidates each stage left standing, and the node its own instance
+landed on. Those lists are consecutive, so diffing them attributes each
+dropped node to the exact stage which dropped it, and a stage is named for
+the dimension it tests -- so the residue is a coarse per-node capacity fact
+("node7 was short of idle memory") and not merely "a cluster has other nodes
+in it". The figures are what the boundary is drawn around: how short, by how
+much, against which limit. That is the same choice the denial split made in
+keeping `node` on the tenant's copy, and
+[the coding rule](coding_rules.md#an-event-on-a-tenants-object-is-published-to-the-tenant)
+records both the reasoning and the test which stops anything else joining it.
 
 ### Resolving a name
 
