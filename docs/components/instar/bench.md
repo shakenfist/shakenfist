@@ -76,6 +76,11 @@ Options:
 `FILENAME` is the image to benchmark. The full flag surface is
 reported by `instar bench --help`.
 
+The three `<SIZE>` options take qemu-img's full size grammar, including
+a hexadecimal value without a multiplier suffix after it (`-s 0x1000` is
+4096 bytes); see
+[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+
 ## What the number means
 
 The timing bracket is a **host wall-clock measurement**: it starts

@@ -203,16 +203,43 @@ division would make instar disagree with the oracle, so the inexactness
 is pinned rather than fixed
 (`qemu_img_size_fractions_carry_the_same_double_qemu_carries`).
 
-Two things differ from qemu-img 10.0.13, both deliberate:
+A hexadecimal size -- `0x` or `0X` and hex digits -- is accepted, as
+qemu accepts one. Two points of its grammar are not obvious:
 
-* **A hexadecimal size is refused.** `qemu-img create -f qcow2 h 0x10`
-  creates a 16-byte (512-byte, rounded) image; `instar create` answers
-  `invalid memory size: '0x10'`. qemu's own behaviour here moved
-  between versions -- qemu 7.0.0 accepted a multiplier on a hex number
-  with a deprecation warning, and 10.0.13 refuses `0x10M` outright --
-  so matching it means picking a version's behaviour and measuring the
-  boundary across the pinned builds. Nothing instar does needs a hex
-  size, and the refusal is a clear message rather than a wrong answer.
+* **`b` and `e` after `0x` are digits, not suffixes.** The base-16
+  parse consumes hex digits greedily, so `0x200b` is 8203 bytes rather
+  than 0x200 bytes and `0x1000e` is 65550 rather than 0x1000
+  exbibytes. Measured on every static build from 6.0.0 to 10.2.0.
+
+* **The `0x` has to start the number.** `00x10`, `10x5` and `0.0x10`
+  keep the `x` as trailing input and are refused, by qemu-img as well.
+
+A multiplier suffix on a hex number (`0x200k`, `0x10g`) is refused,
+and that is where the versions disagree. Measured across all 80 static
+builds, creating a raw file and reading its length back:
+
+| | `0x10` | `0x10g` |
+|---|---|---|
+| qemu-img 6.0.0 - 7.2.22 | 16 bytes | 16 GiB, with `warning: Using a multiplier suffix on hex numbers is deprecated` |
+| qemu-img 8.0.0 - 10.2.0 | 16 bytes | `Invalid image size specified` |
+| instar | 16 bytes | refused |
+
+So the boundary is **8.0.0**, not 10.0 as the deprecation text's age
+suggests. instar takes the 8.0.0 rule on every profile, which leaves
+one divergence: emulating a qemu-img older than 8.0 (`--qemu-version
+7.2`, or a distro that ships one) refuses `0x10g` where the real
+qemu-img would warn and accept it as 16 GiB. Gating it on the profile
+would mean threading the resolved profile into every size-parsing call
+site -- `create`, `resize`, `measure`, `bench`, `map` and `dd` all
+parse before a profile is resolved -- for a syntax qemu deprecated and
+then removed, so the divergence is recorded rather than implemented.
+
+Two further things differ from qemu-img 10.0.13, both deliberate:
+
+* **A size wider than `u64` is a range error.** `0xffffffffffffffffff`
+  gets instar's overflow message rather than its syntax message, which
+  is the distinction `bench` renders; qemu-img answers `Must be between
+  0 and 9223372036854775807` for it, and for any size above `i64::MAX`.
 
 * **A trailing space is tolerated.** instar's parsers trim their input,
   so `1.5M ` is a size; qemu-img refuses it, because its parser
@@ -252,6 +279,11 @@ Rounds to nearest integer using "round half to even" (banker's rounding):
 Standard rounding applies:
 - 20.6875 MiB → "20.7 MiB" (rounds from 20.6875)
 - 15.44 KiB → "15.4 KiB" (rounds from 15.44)
+
+**A zero size** is `0 B`, with its unit like any other value:
+`size_to_str` has no zero case, so for `val == 0` it takes `i = 0` and
+`div = 1` and prints the empty prefix. instar rendered a bare `0` until
+#941.
 
 ### Technical Details
 
@@ -509,8 +541,9 @@ instar writes `qem2` — qemu's `force_size` marker — as the creator app of
 every VHD it produces, which makes every qemu-img version read the size from
 the disk_size field.
 
-This is deliberate and load-bearing. instar preserves the exact requested
-virtual size rather than rounding it up to a CHS-representable value the way
+This is deliberate and load-bearing. instar preserves the requested
+virtual size (rounded up to a 512-byte sector, as every create does)
+rather than rounding it up to a CHS-representable value the way
 `qemu-img create -f vpc` does, so its footers can declare a size the CHS
 geometry does not fully address (for a 2 MiB image, by 8192 bytes). Under any
 creator app that resolves to CHS, every qemu-img before 10.0 would read those
@@ -522,6 +555,27 @@ declared size is authoritative, which is what instar means.
 **Default behavior**: instar matches qemu-img by checking the creator_app field
 and using CHS calculation for "vpc " and "qemu" creators (unless CHS is at
 maximum), or disk_size field for all others.
+
+The rule is `VhdFooter::resolved_virtual_size` in `crates/vhd`. It was
+implemented twice until #1015 -- once in `info`, which applied it, and
+nowhere in the scanner path, which read `current_size` directly -- so
+`instar measure` and `instar map` answered about 2 MiB more than `instar
+info` for the same Virtual PC image.
+
+Every reader of a VHD's size is one of these three, and which one any
+call site is can be checked rather than taken on trust: grep for
+`current_size` outside `crates/vhd` and every hit that *reads* a VHD's
+size is in the table below. The grep also shows three kinds of hit
+that do not -- `src/vmm/src/backing.rs`'s identically-named
+`BackingStore` field, which has nothing to do with VHD; the `create`
+and `resize` code that *writes* the field; and the fuzz targets and
+crate tests.
+
+| Reader | Size it uses | Why |
+|---|---|---|
+| `info`, `measure`, `map`, and every scanner-path operation (`convert`, `compare`, `dd`, `copy`, `bench`, `commit`, `rebase`) | resolved | they report or walk the disk a reader sees; the scanner path reaches it as `VhdState::virtual_size` |
+| `create`'s `-b BACKING` probe | resolved | the parent is being read, and `qemu-img create` takes the inherited size from `bs->total_sectors`, which `vpc_open` has already resolved. Fixed in the same series as #1015: the rename that found the scanner path did not catch this one, because it goes through `VhdFooter` rather than `VhdState` |
+| `check`, and `resize`'s current-size probe | declared (`current_size`) | neither is the virtual size the rule resolves. `check`'s cluster counts come from the BAT length and its fixed-VHD layout checks compare the file's length against the size the file was laid out for; `resize` rewrites that declared field and its planner verifies the old value first. qemu-img refuses to `check` or `resize` a VPC image at all, so there is no oracle either way |
 
 **With `--ignore-quirks` flag**: Currently no change; the VHD size calculation
 always matches qemu-img for maximum compatibility.
@@ -1007,6 +1061,29 @@ instar's gate is a 4+4 byte peek of the source's first
 sector (magic + version field). See `src/vmm/src/chain.rs`
 for the helper `peek_is_qcow2_v3`.
 
+### `--size` has qemu-img's ceiling, and the top 511 bytes of it are unanswerable
+
+`qemu-img measure` refuses a `--size` above `i64::MAX` --
+`Invalid image size specified. Must be between 0 and
+9223372036854775807.` -- and so does instar, with its own wording,
+matching `create`'s ceiling message.
+
+Below that ceiling the two agree except at the very top. `-O raw`
+rounds the size up to a 512-byte sector (qemu's `raw_measure` does the
+same), so every size from `2^63 - 511` to `i64::MAX` rounds to exactly
+`2^63`. instar's `MeasureOutput` carries a summability invariant --
+`required + fully_allocated` must fit in a `u64`, which
+`fuzz_measure_calc` checks and which fifteen issues were filed against
+-- and two values of `2^63` sum to `2^64`, so those 511 sizes answer an
+overflow error where qemu-img answers `required size:
+9223372036854775808` (measured against qemu-img 10.0.13).
+
+This is a chosen failure mode rather than an oversight: before the
+#903 rounding those sizes answered the unrounded size, which was
+simply the wrong number, and an error for an absurd input is better
+than a wrong answer for one. Pinned by
+`raw_measure_near_the_i64_ceiling_chooses_its_failure_mode`.
+
 ### Convert-vs-measure size bounds for vmdk / vpc / vhdx
 
 For target formats qemu-img cannot measure, the bound that
@@ -1068,8 +1145,6 @@ Categories:
   entries are `FULLY_PRESENT` and the two agree.
 - VMDK multi-extent source layouts: instar's extent map
   propagation differs.
-- VHD legacy CHS-only sources: instar's reported
-  virtual_size differs by approximately 2 MiB.
 
 See `docs/measure.md` for the user-facing presentation of
 these divergences.
@@ -1103,9 +1178,11 @@ sparse vs. dense regions as separate extents
 (`present: true, zero: true, data: false` for the sparse
 runs). instar's no_std raw walker has no syscall surface
 inside the guest and reports one fully-allocated `data:
-true` extent covering the whole virtual size. A host-side
-`SEEK_HOLE` pre-pass that feeds an extent list through
-`MapConfig` is tracked as future work.
+true` extent covering the file's own bytes -- plus, where
+the file's length is not a whole sector, the padding to the
+virtual size as a zero extent, which qemu-img reports too
+(#907). A host-side `SEEK_HOLE` pre-pass that feeds an
+extent list through `MapConfig` is tracked as future work.
 
 ### VHD unallocated blocks are reported as `present: false`
 
@@ -1307,39 +1384,43 @@ Functionally equivalent for downstream consumers that
 care about byte ranges; visually different in human
 output.
 
-## A raw source's virtual size is padded to 64 KiB in `map` and `measure`
+## A raw source's virtual size is its file length, rounded to a sector
 
-**Classification: Safe Quirk** (a wrong number, not a wrong read; tracked)
+**Classification: Not a quirk** (recorded because it was one)
 
 A raw or otherwise unidentified image has no header stating a virtual
-size, so the guest reports the capacity of the virtio device the VMM
-handed it, and that capacity is counted in input sectors -- 64 KiB by
-default. `qemu-img` reports such an image's own file length rounded up
-to a 512-byte sector instead, and so do `instar info` and the backing
-chain discovery that `convert`, `dd`, `compare`, `rebase`, `commit` and
-`bench` read (#821): a 1536-byte raw file is 1536 bytes to all of them.
+size. `qemu-img` reports such an image's own file length rounded up to
+a 512-byte sector, and so does every instar operation: `info`, the
+backing chain discovery that `convert`, `dd`, `compare`, `rebase`,
+`commit` and `bench` read (#821), and -- since #907 -- `map` and
+`measure`, which have their own paths to the guest.
 
-`map` and `measure` do not go through chain discovery. Each hands the
-image to its own guest operation, which still sees only the padded
-capacity, so for a raw source whose length is not a multiple of the
-input sector size:
+What made this a divergence is that the guest cannot see the file. It
+sees a virtio device whose capacity is counted in input sectors, 64 KiB
+by default, so a 1536-byte raw file looked 65536 bytes long from
+inside: `map` emitted one extent of that length and `measure -O raw`
+answered it, while `instar info` said 1536 for the same file. The host
+now states the length in the operation's config
+(`MapConfig::input_byte_length`, `MeasureConfig::input_byte_length`)
+and the guest rounds that rather than the geometry.
+
+One input shape still answers differently, and it is a refusal rather
+than a wrong size: a raw input whose `stat` length is zero -- an empty
+file, or a block or character device, for which Linux reports no length
+-- is attached with no capacity and errors out of `info`, `map` and
+`measure`, where qemu-img answers `0` for the empty file and the real
+disk size for a block device. That predates #907, because the stated
+length and the capacity it falls back to come from the same `stat`, so
+there is no shape in which the padded answer survives -- see #1030.
+
+`map` also splits the final partial sector, as qemu-img does, because
+the file's own bytes end before the virtual size does:
 
 ```
-$ instar map --output=json a.raw        # 1536-byte file
-[{ "start": 0, "length": 65536, ... }]  # qemu-img: "length": 1536
-$ instar measure -O raw a.raw
-required size: 65536                    # qemu-img: 1536
+$ instar map --output=json odd.raw      # 1025-byte file
+[{ "start": 0, "length": 1025, ... "zero": false, "data": true, "offset": 0},
+ { "start": 1025, "length": 511, ... "zero": true, "data": false, "offset": 1025}]
 ```
-
-Fixing it at the root means telling the guest the image's byte length
-rather than letting it infer one from the device geometry, which is a
-call-table change every operation shares; tracked as
-[#907](https://github.com/shakenfist/instar/issues/907). Until then the
-padded answers are pinned by tests that name the divergence
-(`TestMapRawVirtualSize`, `TestMeasureRawVirtualSize`) so the day they
-change is a deliberate one. A size that is already a multiple of the
-input sector size, which every fixture in the matrix uses, is
-unaffected.
 
 ## create subcommand quirks
 

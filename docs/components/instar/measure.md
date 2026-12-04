@@ -161,6 +161,17 @@ oracle. It is checked against the length of the file `convert -O vhdx
 
 No options accepted. Any `-o` key with `-O raw` is rejected with an error.
 
+A raw target's `required` and `fully allocated` are the virtual size
+rounded up to a 512-byte sector, which is what qemu's `raw_measure`
+answers: `--size 1025` is 1536 and `--size 1` is 512.
+
+`--size` takes qemu-img's full size grammar, including a hexadecimal
+value without a multiplier suffix after it (`--size 0x10` is 16 bytes);
+see
+[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+The largest accepted size is `i64::MAX`, as `qemu-img measure`'s is;
+above that instar refuses with a message naming the limit.
+
 ## Known divergences from qemu-img
 
 For raw and qcow2 targets, instar measure matches qemu-img exactly on the
@@ -170,15 +181,6 @@ qemu-img's:
 
 - **Raw sources with on-disk sparse extents**: instar over-reports `required`
   because the raw scanner does not use `SEEK_HOLE`/`SEEK_DATA`. qemu-img does.
-- **Raw sources whose length is not a multiple of the input sector
-  size**: instar measures the virtio device's capacity rather than the
-  file's own length, so a 1536-byte raw source measures to `-O raw` as
-  65536 where qemu-img says 1536. `-O qcow2` agrees with qemu-img
-  (393216 either way), because the target's cluster rounding swallows
-  the difference. `instar info` reports 1536 for the same file, so this
-  is instar disagreeing with itself; tracked as
-  [#907](https://github.com/shakenfist/instar/issues/907) and pinned by
-  `TestMeasureRawVirtualSize`.
 - **QCOW2 sources for some real-world images**: instar's scanner counts
   allocated bytes slightly differently. Likely a compressed-cluster or
   extended-L2 subcluster edge case under investigation.
@@ -218,8 +220,6 @@ qemu-img's:
   [quirks.md](/components/instar/quirks/#vmdk-multi-extent-sources-are-refused).
 - **VMDK multi-extent source layouts**: instar's extent map propagation
   differs from qemu-img for some non-trivial layouts.
-- **VHD legacy CHS-only sources**: instar's reported virtual_size differs
-  by approximately 2 MiB.
 
 The canonical list of test cases skipped due to these divergences is
 `KNOWN_SOURCE_SCANNER_DIVERGENCES` in `tests/test_measure.py`. Each entry

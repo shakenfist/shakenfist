@@ -51,7 +51,13 @@ is qemu-img's grammar. The suffix is case-insensitive, so `1g` is `1G`.
 `B` is one byte, as is `b`, so a fraction with no suffix or a `b` suffix
 is refused, as a fraction of a byte is not a size. A fraction that is
 not a whole number of bytes is rounded to the nearest byte, with a half
-rounding upwards. `SIZE` is required unless `-b BACKING` is given, in
+rounding upwards. The resulting byte count is then rounded **up** to a
+512-byte sector, which is the size the image records and the length a
+raw file gets: `create -f raw x 1025` writes 1536 bytes, as `qemu-img
+create` does for every format. A hexadecimal `SIZE` is accepted (`0x10` is 16 bytes),
+without a multiplier suffix after it; see
+[the size grammar](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+`SIZE` is required unless `-b BACKING` is given, in
 which case it defaults to the backing file's virtual size. A monolithicFlat or twoGbMaxExtentFlat VMDK
 cannot have a backing file, so it always needs `SIZE`.
 
