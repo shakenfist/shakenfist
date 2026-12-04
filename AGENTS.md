@@ -248,6 +248,21 @@ metrics. The headlines:
   next test inherits. See
   [docs/developer_guide/standards.md](docs/developer_guide/standards.md#a-test-run-is-bounded-and-growth-is-attributed).
 
+- **The unit suite has a cpu budget, and slowing it down is a line in
+  the diff.** The suite's cost is ratcheted in *cpu-seconds*, not
+  wall-clock, because the same work takes 1.52x as long on the runner
+  pool depending on what it is sharing a node with -- the extra is
+  spent waiting for a core, so a wall-clock ratchet would be a flake. `tools/bounded-test-run.sh` records the cost and
+  `tools/unit-suite-cost-ratchet.py` reports it against
+  `tools/unit-suite-cost-baseline.json`; a change that spends more than
+  the tolerance wants `--update` and the baseline committed with it.
+  There is one answer to how many workers a run has:
+  `bounded-test-run.sh` works it out from `SF_TEST_CONCURRENCY` (or
+  `nproc`) and substitutes it for the `@WORKERS@` that `tox.ini` passes
+  to stestr, so the count stestr uses and the count the memory bound
+  divides by cannot disagree. See
+  [docs/developer_guide/ci.md](docs/developer_guide/ci.md#the-unit-suites-budget-and-why-it-is-measured-in-cpu-seconds).
+
 - **An unlanded plan may already own the code you are changing.** A fix
   landed across a partially implemented plan has to be unpicked later,
   which is why the automated fixer reads `docs/plans/` before writing

@@ -15,6 +15,7 @@ anybody makes go through tox.
 """
 
 import gc
+import json
 import os
 import re
 import resource
@@ -35,6 +36,13 @@ WRAPPER = os.path.join(REPO_ROOT, 'tools', 'bounded-test-run.sh')
 TOX_INI = os.path.join(REPO_ROOT, 'tox.ini')
 MEGABYTE = 1024 * 1024
 RLIMIT_PROBE = 'import resource; print(resource.getrlimit(resource.RLIMIT_DATA))'
+# Burns about a second of cpu, so a cost record has something to hold.
+# process_time() rather than a sleep: the record measures cpu, and a
+# sleeping command would record none of it.
+CPU_BURN = ('import time\n'
+            'start = time.process_time()\n'
+            'while time.process_time() - start < 1.0:\n'
+            '    pass\n')
 
 # A `stestr run` in a tox.ini command line, and the wrapper it has to be
 # reached through.
@@ -265,8 +273,12 @@ class BaseClassEnforcementTestCase(base.ShakenFistTestCase):
         self.assertEqual([], self._run_inner(leak, 'none'))
 
 
-class BoundedTestRunWrapperTestCase(base.ShakenFistTestCase):
-    """tools/bounded-test-run.sh, exercised as CI and a developer run it."""
+class _WrapperRunner:
+    """Helpers for running tools/bounded-test-run.sh from a test.
+
+    A mixin rather than a base test case: a subclass of the case below
+    would inherit and re-run all of its tests as well.
+    """
 
     def _run(self, arguments, extra_environment=None):
         environment = dict(os.environ)
@@ -275,11 +287,46 @@ class BoundedTestRunWrapperTestCase(base.ShakenFistTestCase):
         # are about the RLIMIT_DATA fallback, so the scope is refused
         # here rather than left to depend on the host.
         environment['SF_TEST_MEMORY_MAX'] = 'none'
+        # Never the default path: that is where a real run leaves the
+        # figure the cost report reads, and a test must not write it.
+        environment.setdefault(
+            'SF_TEST_COST_RECORD',
+            os.path.join(self.useFixture(fixtures.TempDir()).path,
+                         'cost.json'))
         environment.update(extra_environment or {})
         return subprocess.run(
             ['bash', WRAPPER] + arguments, env=environment,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             universal_newlines=True, timeout=120)
+
+    def _run_with_cgroup(self, limit, arguments, extra_environment=None):
+        """Run the wrapper against a stated cgroup memory ceiling.
+
+        A real cgroup needs a user systemd session, which CI has not
+        got, so the wrapper reads the ceiling from a named file when
+        SF_TEST_CGROUP_LIMIT_FILE says so. Without that seam the
+        container case -- the one this arithmetic exists for -- would be
+        the one case never tested.
+        """
+        path = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'memory.max')
+        with open(path, 'w') as f:
+            f.write(str(limit))
+        environment = {'SF_TEST_CGROUP_LIMIT_FILE': path}
+        environment.update(extra_environment or {})
+        return self._run(arguments, environment)
+
+    def _rlimit_megabytes(self, completed):
+        """The soft RLIMIT_DATA the wrapper announced, in megabytes."""
+        match = re.search(r'RLIMIT_DATA=(\d+) KiB', completed.stdout)
+        self.assertIsNotNone(
+            match, 'the wrapper did not say what it bounded: %s'
+            % completed.stdout)
+        return int(match.group(1)) // 1024
+
+
+class BoundedTestRunWrapperTestCase(_WrapperRunner, base.ShakenFistTestCase):
+    """tools/bounded-test-run.sh, exercised as CI and a developer run it."""
 
     def test_no_command_is_a_usage_error(self):
         completed = self._run([])
@@ -317,6 +364,153 @@ class BoundedTestRunWrapperTestCase(base.ShakenFistTestCase):
         self.assertEqual(0, completed.returncode, completed.stdout)
         self.assertIn(str(inherited), completed.stdout)
 
+    def test_a_signal_killed_command_reports_its_own_status(self):
+        # 128+SIGKILL, and the reason this is worth a test: the wrapper
+        # waits again when a trap interrupts `wait`, and telling that
+        # case apart by testing the status for >128 would mistake a
+        # signalled child for an interrupted wait -- then wait for a
+        # child already reaped and report 127 instead.
+        completed = self._run(['sh', '-c', 'kill -9 $$'])
+        self.assertEqual(137, completed.returncode, completed.stdout)
+
+
+class CgroupReportingTestCase(_WrapperRunner, base.ShakenFistTestCase):
+    """The wrapper says when its bound cannot bite before the kernel does.
+
+    Issue #4928's bound is per process and derived from the worker
+    count; a runner pod caps the whole cgroup at 2 GiB. Four workers
+    bounded at 2048 MB each is 8 GiB of permission inside a 2 GiB
+    cgroup, so the kernel kills the container and the bound never names
+    the test -- the guard has never once worked in CI (issue #5123).
+
+    Deriving a smaller per-worker bound from the cgroup was tried and
+    reverted. A worker needs more than 512 MB -- measured by running
+    the suite at a bound: at 409 and at 512 the tests which ast.parse
+    the whole tree raise MemoryError, at 1024 it passes -- while four
+    workers inside 2 GiB cap each at 512 MB. No figure is both, so the
+    constraint is unsatisfiable at this concurrency in this pod, which
+    makes saying so the useful thing to do. These cases are about that
+    report, and about the bounds *not* moving.
+    """
+
+    def _warned(self, completed):
+        return 'guard is inoperative' in completed.stdout
+
+    def test_a_cgroup_too_small_for_the_bounds_is_reported(self):
+        # The runner pod: four workers, 2 GiB, 2048 MB apiece.
+        completed = self._run_with_cgroup(
+            2 * 1024 * MEGABYTE, ['true'], {'SF_TEST_CONCURRENCY': '4'})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertTrue(
+            self._warned(completed),
+            'the wrapper did not say its guard cannot bite: %s'
+            % completed.stdout)
+        # And it says what to do about it, because the fix is not here.
+        self.assertIn('SF_TEST_CONCURRENCY', completed.stdout)
+
+    def test_a_cgroup_with_room_is_not_reported(self):
+        completed = self._run_with_cgroup(
+            16 * 1024 * MEGABYTE, ['true'], {'SF_TEST_CONCURRENCY': '4'})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertFalse(self._warned(completed), completed.stdout)
+
+    def test_no_cgroup_limit_is_not_reported(self):
+        # cgroup v2 writes the literal string when nothing limits it.
+        completed = self._run_with_cgroup(
+            'max', ['true'], {'SF_TEST_CONCURRENCY': '4'})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertFalse(self._warned(completed), completed.stdout)
+
+    def test_a_cgroup_does_not_move_the_bound(self):
+        # The point of the revert. The bound a tiny cgroup produces is
+        # the same one it produces with no cgroup at all: this script
+        # reports the conflict and changes nothing, because every
+        # figure small enough to fit was too small to run.
+        asked = '600'
+        roomy = self._run_with_cgroup(
+            16 * 1024 * MEGABYTE, ['true'],
+            {'SF_TEST_CONCURRENCY': '4', 'SF_TEST_HEAP_MAX_MB': asked})
+        cramped = self._run_with_cgroup(
+            300 * MEGABYTE, ['true'],
+            {'SF_TEST_CONCURRENCY': '4', 'SF_TEST_HEAP_MAX_MB': asked})
+        self.assertEqual(0, roomy.returncode, roomy.stdout)
+        self.assertEqual(0, cramped.returncode, cramped.stdout)
+        self.assertEqual(self._rlimit_megabytes(roomy),
+                         self._rlimit_megabytes(cramped))
+        self.assertEqual(int(asked), self._rlimit_megabytes(roomy))
+
+    def test_the_worker_count_divides_nothing_it_should_not(self):
+        # The worker count decides whether the report fires, so it has
+        # to be the count asked for. One worker at 2048 MB fits a 4 GiB
+        # cgroup; four do not.
+        one = self._run_with_cgroup(
+            4 * 1024 * MEGABYTE, ['true'],
+            {'SF_TEST_CONCURRENCY': '1', 'SF_TEST_HEAP_MAX_MB': '2048'})
+        four = self._run_with_cgroup(
+            4 * 1024 * MEGABYTE, ['true'],
+            {'SF_TEST_CONCURRENCY': '4', 'SF_TEST_HEAP_MAX_MB': '2048'})
+        self.assertFalse(self._warned(one), one.stdout)
+        self.assertTrue(self._warned(four), four.stdout)
+
+
+class CostRecordTestCase(_WrapperRunner, base.ShakenFistTestCase):
+    """The wrapper records what a run cost, for the cost report.
+
+    tools/unit-suite-cost-ratchet.py reads this. It is written here
+    because this is the one wrapper every run of the suite goes
+    through, so the figure cannot disagree with the run it describes.
+    """
+
+    def _record(self, extra_environment=None, arguments=None):
+        path = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'cost.json')
+        environment = {'SF_TEST_COST_RECORD': path}
+        environment.update(extra_environment or {})
+        completed = self._run(
+            arguments or [sys.executable, '-I', '-c', CPU_BURN],
+            environment)
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        return path, completed
+
+    def test_a_run_records_the_cpu_it_spent(self):
+        path, completed = self._record()
+        with open(path) as f:
+            record = json.load(f)
+        # The command burns about a second of cpu, so the figure has to
+        # be positive and in the same world as that. Wall-clock is
+        # recorded too, because the ratchet needs both to tell a
+        # starved run from an expensive one.
+        self.assertGreater(record['cpu_seconds'], 0.3)
+        self.assertLess(record['cpu_seconds'], 30)
+        self.assertEqual(0, record['exit_status'])
+        self.assertIn('wall_seconds', record)
+        self.assertIn('workers', record)
+
+    def test_the_recorded_worker_count_is_the_one_asked_for(self):
+        # The same number has to reach stestr, or the memory bound
+        # divides by a worker count the run never had.
+        path, _ = self._record({'SF_TEST_CONCURRENCY': '3'})
+        with open(path) as f:
+            self.assertEqual(3, json.load(f)['workers'])
+
+    def test_a_failing_run_still_records_its_status(self):
+        path = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'cost.json')
+        completed = self._run([sys.executable, '-I', '-c',
+                               'raise SystemExit(7)'],
+                              {'SF_TEST_COST_RECORD': path})
+        self.assertEqual(7, completed.returncode, completed.stdout)
+        with open(path) as f:
+            self.assertEqual(7, json.load(f)['exit_status'])
+
+    def test_an_opt_out_writes_no_record(self):
+        path = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'cost.json')
+        completed = self._run(
+            ['true'], {'SF_TEST_COST_RECORD': 'none'})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertFalse(os.path.exists(path))
+
 
 class ToxWiringTestCase(base.ShakenFistTestCase):
     def test_every_tox_stestr_run_is_bounded(self):
@@ -346,6 +540,46 @@ class ToxWiringTestCase(base.ShakenFistTestCase):
             'Expected the testenv and cover stestr runs, found %r. Either '
             'tox.ini gained or lost a full-suite run, or this scan has gone '
             'blind.' % matched)
+
+    def test_tox_passes_the_wrappers_environment_through(self):
+        # tox passes only the variables it is told to, so without this
+        # every SF_TEST_* override the wrapper documents was silently
+        # ignored under tox -- which is how CI and everybody else runs
+        # the suite. The guard was correct and unreachable, which is
+        # the failure this whole class exists to catch.
+        with open(TOX_INI) as f:
+            body = f.read().split('[testenv]')[1].split('\n[')[0]
+        self.assertIn(
+            'SF_TEST_*', body,
+            'tox.ini does not pass_env SF_TEST_*, so nothing can change '
+            'what tools/bounded-test-run.sh bounds, and the worker count '
+            'the memory bound divides by cannot reach it.')
+
+    def test_the_worker_count_comes_from_one_place(self):
+        # The wrapper substitutes @WORKERS@ with the count it worked
+        # out, so stestr runs the same number of workers that the
+        # memory bound was reasoned about. If a run autodetects its own
+        # instead, the two can differ -- which is the shape of the bug
+        # in issue #5123, where nproc reported the node's cores and not
+        # the pod's share.
+        with open(TOX_INI) as f:
+            runs = [line for line in f if STESTR_RUN_RE.match(line)]
+        unset = [line.rstrip() for line in runs
+                 if '--concurrency @WORKERS@' not in line]
+        self.assertEqual(
+            [], unset,
+            'a full-suite stestr run does not take its concurrency from '
+            '@WORKERS@: %s. stestr would autodetect from nproc, which in '
+            'a container is the node and not the pod.' % unset)
+
+    def test_the_wrapper_substitutes_the_placeholder(self):
+        # The other half: a placeholder tox passes and the wrapper does
+        # not replace would reach stestr as the literal string.
+        with open(WRAPPER) as f:
+            self.assertIn(
+                '@WORKERS@', f.read(),
+                '%s does not substitute @WORKERS@, which tox.ini passes '
+                'to stestr.' % WRAPPER)
 
     def test_the_cover_environment_inherits_the_base_setenv(self):
         # A testenv which declares setenv replaces the base one rather

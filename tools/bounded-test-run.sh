@@ -33,19 +33,147 @@
 #
 # Set SF_TEST_MEMORY_MAX (the scope's MemoryMax), SF_TEST_SWAP_MAX (its
 # MemorySwapMax) or SF_TEST_HEAP_MAX_MB (the RLIMIT_DATA fallback, in
-# megabytes) to override, or any of them to 'none' to go without.
+# megabytes) to override, or any of them to 'none' to go without. Two
+# more are read: SF_TEST_CONCURRENCY, how many workers the run will
+# have (nproc when it says nothing), and SF_TEST_COST_RECORD, where the
+# cost record is written ('none' to write none). tox.ini has to
+# pass_env SF_TEST_* for any of them to arrive, which it did not, so
+# under tox -- which is how CI and everybody else runs the suite --
+# none of these knobs could be turned at all.
+#
+# An argument of @WORKERS@ is replaced with that worker count. That is
+# how the command being run is told the same number this script
+# reasoned about, instead of working it out again and possibly
+# differently.
+#
+# Both defaults used to be derived from nproc alone, which is a host
+# assumption, and in a container it is the wrong one twice over (issue
+# #5123):
+#
+#  * nproc reports the *node's* cores, not the pod's share. A runner pod
+#    on the k3s-static pool requests one cpu and carries no cpu limit on
+#    a 4-vcpu node shared with two more pods, so nproc says 4 where the
+#    guarantee is 1. SF_TEST_CONCURRENCY is how an environment that
+#    knows better says so, and it is also what stestr should be told --
+#    the two have to agree or this bounds the wrong number of workers.
+#
+#  * The resulting bound sits *above* the ceiling that actually kills.
+#    nproc 4 gives RLIMIT_DATA 2048M per process inside a pod limited to
+#    2 GiB in total, so the kernel OOM-kills the pod -- the confusing
+#    MemoryError this script exists to prevent, arriving as an
+#    unexplained container kill instead. Deriving a smaller per-worker
+#    bound from the cgroup does not fix it, and cannot: a worker needs
+#    more than 512 MB (measured -- at 409 and at 512 the tests which
+#    ast.parse the whole tree raise MemoryError, at 1024 the suite
+#    passes), while four workers inside 2 GiB cap each at 512 MB. There
+#    is no figure above 512 and at or below it, so the constraint is
+#    unsatisfiable at this concurrency in this pod and trying it broke
+#    the suite. This script reports the conflict and leaves the bounds
+#    alone. The fix is a
+#    bigger memory limit or fewer workers, which is 33fl's call.
 
 set -u
 
-workers="$(nproc 2>/dev/null || echo 4)"
-memory_max="${SF_TEST_MEMORY_MAX:-$((workers * 768))M}"
-swap_max="${SF_TEST_SWAP_MAX:-1G}"
+# 0 and unset both mean autodetect, which is what stestr's
+# --concurrency does with 0, so the two cannot disagree about what a
+# blank setting means.
+workers="${SF_TEST_CONCURRENCY:-0}"
+case "${workers}" in
+    ''|*[!0-9]*|0) workers="$(nproc 2>/dev/null || echo 4)" ;;
+esac
+
+# The memory ceiling this run will actually be killed at, in bytes, or
+# empty when nothing limits it. cgroup v2 first (memory.max, which is
+# the literal string 'max' when unset), then v1, whose
+# memory.limit_in_bytes is a near-word-sized number rather than absent
+# when there is no limit -- so anything at or above 2^53 is read as no
+# limit rather than as a budget to divide up.
+#
+# SF_TEST_CGROUP_LIMIT_FILE names a file to read instead, and exists so
+# that shakenfist/tests/test_suite_memory_bounds.py can exercise this
+# arithmetic anywhere. A real cgroup can only be arranged with a user
+# systemd session, which is exactly what CI does not have, so without a
+# seam the container case would be the one case never tested.
+cgroup_limit=''
+_own_cgroup="$(awk -F: '$1 == "0" {print $3; exit}' /proc/self/cgroup \
+    2>/dev/null)"
+for _candidate in "${SF_TEST_CGROUP_LIMIT_FILE:-/sys/fs/cgroup/memory.max}" \
+                  "/sys/fs/cgroup${_own_cgroup}/memory.max" \
+                  /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+    if [ -r "${_candidate}" ]; then
+        _value="$(cat "${_candidate}" 2>/dev/null)"
+        case "${_value}" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        if [ "${_value}" -lt 9007199254740992 ]; then
+            cgroup_limit="${_value}"
+            break
+        fi
+    fi
+    # A test naming the seam gets only the seam: falling through to the
+    # host's own cgroup would make "no limit" untestable.
+    if [ -n "${SF_TEST_CGROUP_LIMIT_FILE:-}" ]; then
+        break
+    fi
+done
+
+# The defaults are the ones this script always used. The cgroup is read
+# to *report*, not to clamp, and that is a measured decision rather than
+# caution: a worker of this suite needs more than 409 MB of heap -- the
+# tests which ast.parse the whole tree fail below that -- so in a 2 GiB
+# pod running four workers there is no per-worker figure that is both
+# enough for the suite and small enough that four of them fit under the
+# limit. Deriving one broke the suite when it was tried. The constraint
+# is unsatisfiable at this concurrency in this pod, so the useful thing
+# a bound can do is say so.
+run_budget_mb=$(( workers * 768 ))
 heap_max_mb="${SF_TEST_HEAP_MAX_MB:-2048}"
+memory_max="${SF_TEST_MEMORY_MAX:-${run_budget_mb}M}"
+swap_max="${SF_TEST_SWAP_MAX:-1G}"
+
+# Say when the guard cannot do its job, because a guard that is
+# silently inoperative is worse than none: issue #4928's bound has
+# never bitten in a runner pod, and the symptom is an unexplained
+# container kill rather than the named test it was built to give.
+if [ -n "${cgroup_limit}" ] && [ "${heap_max_mb}" != 'none' ]; then
+    cgroup_limit_mb=$(( cgroup_limit / 1048576 ))
+    bounded_total_mb=$(( workers * heap_max_mb ))
+    if [ "${bounded_total_mb}" -gt "${cgroup_limit_mb}" ]; then
+        echo "WARNING: this run is bounded at ${heap_max_mb}MB per worker" \
+            "across ${workers} workers (${bounded_total_mb}MB in all)," \
+            "but its cgroup is capped at ${cgroup_limit_mb}MB. The kernel" \
+            "will kill the cgroup before the bound names a test, so issue" \
+            "#4928's guard is inoperative here. Give the cgroup more" \
+            "memory, or run fewer workers (SF_TEST_CONCURRENCY)." 1>&2
+    fi
+fi
+
+# Where the cost record goes, for tools/unit-suite-cost-ratchet.py. The
+# measurement is taken here because this is the one wrapper every run of
+# the suite goes through, so the figure cannot disagree with the run it
+# describes. Cpu-seconds, not wall-clock: see that tool.
+cost_record="${SF_TEST_COST_RECORD:-/tmp/sf-unit-suite-cost.json}"
 
 if [ "$#" -lt 1 ]; then
     echo "usage: $0 <command> [argument ...]" 1>&2
     exit 2
 fi
+
+# Any argument that is exactly @WORKERS@ becomes the worker count this
+# run was sized for. tox.ini uses it to tell stestr the same number the
+# memory bound was divided by, which is the invariant issue #5123 broke:
+# a run sized for the node's cores while being guaranteed one cpu. Doing
+# it here rather than in tox.ini keeps one answer to "how many workers",
+# and keeps it out of reach of a set-but-empty variable.
+_substituted=()
+for _argument in "$@"; do
+    if [ "${_argument}" = '@WORKERS@' ]; then
+        _substituted+=("${workers}")
+    else
+        _substituted+=("${_argument}")
+    fi
+done
+set -- "${_substituted[@]}"
 
 # The probe is the only honest test of whether a scope can be created:
 # systemd-run may be installed with no session bus to talk to, and
@@ -54,11 +182,9 @@ if [ "${memory_max}" != 'none' ] \
         && systemd-run --user --scope -q -p MemoryMax="${memory_max}" \
             -p MemorySwapMax="${swap_max}" -- true >/dev/null 2>&1; then
     echo "Bounding this run: MemoryMax=${memory_max} MemorySwapMax=${swap_max}"
-    exec systemd-run --user --scope -q -p MemoryMax="${memory_max}" \
+    set -- systemd-run --user --scope -q -p MemoryMax="${memory_max}" \
         -p MemorySwapMax="${swap_max}" -- "$@"
-fi
-
-if [ "${heap_max_mb}" = 'none' ]; then
+elif [ "${heap_max_mb}" = 'none' ]; then
     echo "Not bounding this run: SF_TEST_HEAP_MAX_MB=none"
 else
     ulimit -d "$((heap_max_mb * 1024))" \
@@ -66,4 +192,101 @@ else
     echo "Bounding this run: RLIMIT_DATA=$(ulimit -d) KiB per process"
 fi
 
-exec "$@"
+# Signal the whole process group, not just the child. stestr's workers
+# are the child's children, and a TERM delivered only to the child
+# leaves them orphaned and still running -- which, for a test run, is a
+# machine working on a suite nobody is waiting for. Job control
+# (`set -m`) is what puts the child in a process group of its own so
+# there is a group to signal; the bare pid is the fallback for a shell
+# that cannot provide one.
+forward_signal() {
+    local signal=$1 child=$2
+    kill -"${signal}" -- -"${child}" 2>/dev/null \
+        || kill -"${signal}" "${child}" 2>/dev/null \
+        || true
+}
+
+# Run the command and return its status. This is deliberately not an
+# exec any more: the cpu time has to be read after the run, and this is
+# the one wrapper every run of the suite already goes through, so it is
+# the only place the figure cannot drift from the run it describes. The
+# price of giving up exec is a shell sitting between the signal and the
+# test run, which is what forward_signal is for -- a timed-out CI step
+# must not leave a suite running. (`timeout` cannot do that job here:
+# the budget belongs to the CI step, not to this script.)
+run_and_record() {
+    local child status
+
+    set -m
+    "$@" &
+    child=$!
+    set +m
+
+    # Forward the signals a CI step or a developer actually sends, so
+    # the test run dies with this script rather than outliving it.
+    trap 'forward_signal TERM "${child}"' TERM
+    trap 'forward_signal INT "${child}"' INT
+    trap 'forward_signal HUP "${child}"' HUP
+
+    # A trap firing makes `wait` return 128+signal with the child still
+    # running, so the status has to be waited for again. Testing the
+    # status for >128 is not how to tell those apart: a child *killed*
+    # by a signal exits 128+signal too, and waiting again for a child
+    # already reaped returns 127 and would hide the real answer. So the
+    # question asked is whether the child is still alive, which is the
+    # thing that actually decides it.
+    while :; do
+        wait "${child}"
+        status=$?
+        kill -0 "${child}" 2>/dev/null || break
+    done
+
+    trap - TERM INT HUP
+    return "${status}"
+}
+
+start_seconds=${SECONDS}
+run_and_record "$@"
+status=$?
+wall_seconds=$(( SECONDS - start_seconds ))
+
+# The shell's own accounting of its children: the second line of `times`
+# is their user and system time. A builtin rather than /usr/bin/time,
+# which the runner image does not ship.
+#
+# `times` is redirected to a file rather than read through a command
+# substitution, and that is not a style choice: RUSAGE_CHILDREN is reset
+# by fork, so a subshell's `times` reports the subshell's own children
+# and the figure comes back 0.0. A redirection does not fork.
+if [ "${cost_record}" != 'none' ]; then
+    times_file="$(mktemp)"
+    times > "${times_file}"
+    cpu_seconds="$(tail -n 1 "${times_file}" | awk '
+        {
+            total = 0
+            for (i = 1; i <= NF; i++) {
+                # Fields look like 12m34.567s.
+                if (split($i, part, "m") == 2) {
+                    sub("s$", "", part[2])
+                    total += part[1] * 60 + part[2]
+                }
+            }
+            printf "%.1f", total
+        }')"
+    rm -f "${times_file}"
+    if [ -n "${cpu_seconds}" ]; then
+        cat > "${cost_record}" <<RECORD_EOF
+{
+  "cpu_seconds": ${cpu_seconds},
+  "wall_seconds": ${wall_seconds},
+  "workers": ${workers},
+  "exit_status": ${status}
+}
+RECORD_EOF
+        echo "This run cost ${cpu_seconds} cpu-seconds over" \
+            "${wall_seconds}s of wall-clock on ${workers} worker(s);" \
+            "recorded in ${cost_record}"
+    fi
+fi
+
+exit "${status}"
