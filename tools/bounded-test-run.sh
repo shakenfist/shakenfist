@@ -94,12 +94,26 @@ esac
 # arithmetic anywhere. A real cgroup can only be arranged with a user
 # systemd session, which is exactly what CI does not have, so without a
 # seam the container case would be the one case never tested.
+#
+# A test naming the seam gets only the seam. That is arranged by
+# building the candidate list, rather than by breaking out of a loop
+# over all of them: 'max' is not a number, so the reject-and-continue
+# below skips the rest of the iteration -- a break among them included
+# -- and the next candidate is the host's own cgroup. The runner pod
+# this arithmetic exists for has a 2 GiB limit of its own to find, so
+# that fallthrough made "no limit" report the pod's limit and the one
+# case the seam exists to test unprovable.
 cgroup_limit=''
-_own_cgroup="$(awk -F: '$1 == "0" {print $3; exit}' /proc/self/cgroup \
-    2>/dev/null)"
-for _candidate in "${SF_TEST_CGROUP_LIMIT_FILE:-/sys/fs/cgroup/memory.max}" \
-                  "/sys/fs/cgroup${_own_cgroup}/memory.max" \
-                  /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+if [ -n "${SF_TEST_CGROUP_LIMIT_FILE:-}" ]; then
+    _candidates=("${SF_TEST_CGROUP_LIMIT_FILE}")
+else
+    _own_cgroup="$(awk -F: '$1 == "0" {print $3; exit}' /proc/self/cgroup \
+        2>/dev/null)"
+    _candidates=(/sys/fs/cgroup/memory.max \
+                 "/sys/fs/cgroup${_own_cgroup}/memory.max" \
+                 /sys/fs/cgroup/memory/memory.limit_in_bytes)
+fi
+for _candidate in "${_candidates[@]}"; do
     if [ -r "${_candidate}" ]; then
         _value="$(cat "${_candidate}" 2>/dev/null)"
         case "${_value}" in
@@ -109,11 +123,6 @@ for _candidate in "${SF_TEST_CGROUP_LIMIT_FILE:-/sys/fs/cgroup/memory.max}" \
             cgroup_limit="${_value}"
             break
         fi
-    fi
-    # A test naming the seam gets only the seam: falling through to the
-    # host's own cgroup would make "no limit" untestable.
-    if [ -n "${SF_TEST_CGROUP_LIMIT_FILE:-}" ]; then
-        break
     fi
 done
 
