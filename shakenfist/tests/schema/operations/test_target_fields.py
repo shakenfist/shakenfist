@@ -32,6 +32,8 @@ from typing import ClassVar
 from pydantic import BaseModel
 
 import shakenfist
+from shakenfist.baseobject import DatabaseBackedObjectWithOperations
+from shakenfist.constants import get_object_class
 from shakenfist.operations.clusteroperationmapping import (
     OPERATION_NAMES_TO_CLASSES)
 from shakenfist.schema.object_types import ObjectType
@@ -196,6 +198,129 @@ class TargetFieldsPinTestCase(base.ShakenFistTestCase):
             f'{missing}. Without it the target declaration is never '
             f'read and no cluster_operation_targets rows are written; '
             f'{GUIDE}')
+
+
+class TargetsHaveAReaderTestCase(base.ShakenFistTestCase):
+    """A declared target type's class must be able to answer about it.
+
+    Writing cluster_operation_targets rows is only half of the
+    mechanism: something has to read them back. Every by-target reader
+    -- has_pending_cluster_operation(), latest_cluster_operation(),
+    get_cluster_operations(), cluster_operation_views() -- lives on
+    DatabaseBackedObjectWithOperations, so a class which derives from
+    the plain DatabaseBackedObject has rows written about it which it
+    cannot be asked about.
+
+    That is not a quiet reporting gap but an AttributeError, and it
+    fires wherever the first caller appears. Blob was declared a target
+    by node_blob_op and imgcache_op while deriving from the plain base,
+    which the blob reapers' pending-operation guard found the hard way
+    (issue 5182): the guard raised on the reap path, which is reached
+    only for a blob which is unreferenced and past its grace period, so
+    no test covering the ordinary path saw it.
+
+    Pinned here rather than at the reader, because the declaration is
+    the thing a new operation schema adds and the obligation it incurs.
+    """
+
+    # Declared target types which still have no reader. BLOB is the
+    # last of the three issue 5190 enumerated: interface and
+    # agentoperation are fixed in the change which added this test, and
+    # the blob rebase belongs to the issue-5182 change which needs it,
+    # where it is the root fix for a live AttributeError rather than a
+    # reporting gap. Entering it here rather than fixing it alongside
+    # keeps one base class move in one change.
+    #
+    # An entry here is a known gap, not a licence: a new declaration
+    # must give its type a reader rather than join this list, and
+    # test_known_missing_readers_is_not_stale() fails once the entry is
+    # no longer true.
+    KNOWN_MISSING_READERS = frozenset({
+        ObjectType.BLOB,
+    })
+
+    def test_declared_target_types_have_a_reader(self):
+        # One assertion rather than a subTest per declaration: a
+        # subTest failure is reported without a test name a caller can
+        # read back, and a reader of the failure wants every offending
+        # declaration at once rather than the first.
+        missing = []
+        for name, model in sorted(_operation_models().items()):
+            for field_name, object_type in sorted(
+                    _declared_target_fields(model).items(),
+                    key=lambda kv: str(kv[0])):
+                if object_type in self.KNOWN_MISSING_READERS:
+                    continue
+                cls = get_object_class(str(object_type))
+                if not issubclass(cls, DatabaseBackedObjectWithOperations):
+                    missing.append(
+                        f'{name}.target_fields[{field_name}] -> '
+                        f'{object_type} ({cls.__name__})')
+
+        self.assertEqual(
+            [], missing,
+            f'target declaration(s) whose object class derives from '
+            f'DatabaseBackedObject rather than '
+            f'DatabaseBackedObjectWithOperations: {missing}. Target rows '
+            f'are written about those objects that they cannot be asked '
+            f'about, and any caller which asks raises AttributeError; '
+            f'{GUIDE}')
+
+    def test_known_missing_readers_is_not_stale(self):
+        """The allow-list shrinks as the gaps are closed.
+
+        Without this, giving one of those types a reader leaves its
+        entry behind, and the entry then silently excuses the next
+        declaration which maps a field to it.
+        """
+        declared = set()
+        for model in _operation_models().values():
+            declared.update(_declared_target_fields(model).values())
+
+        stale = []
+        for object_type in sorted(self.KNOWN_MISSING_READERS, key=str):
+            if object_type not in declared:
+                stale.append(
+                    f'{object_type}: no operation declares it as a target, '
+                    f'so the entry excuses nothing')
+                continue
+            cls = get_object_class(str(object_type))
+            if issubclass(cls, DatabaseBackedObjectWithOperations):
+                stale.append(
+                    f'{object_type}: {cls.__name__} now derives from '
+                    f'DatabaseBackedObjectWithOperations, so it has a '
+                    f'reader')
+
+        self.assertEqual(
+            [], stale,
+            f'stale KNOWN_MISSING_READERS entr(ies) to remove: {stale}; '
+            f'{GUIDE}')
+
+    def test_the_sweep_reads_the_base_class(self):
+        """Negative control for the sweep.
+
+        It passes over the real declarations, all of which are clean now
+        bar the allow-listed one, so this proves it is reading the base
+        class rather than vacuously finding nothing. Node is the
+        stand-in: it is the one type a declaration is forbidden to name,
+        and it derives from the plain base.
+        """
+        cls = get_object_class(str(ObjectType.NODE))
+        self.assertFalse(
+            issubclass(cls, DatabaseBackedObjectWithOperations))
+
+    def test_every_declared_target_type_resolves_to_a_class(self):
+        # get_object_class() raises NoSuchObject for a type with no
+        # class at all, which would make the sweep above error rather
+        # than report. Asserted separately so that failure reads as
+        # what it is.
+        for name, model in sorted(_operation_models().items()):
+            for field_name, object_type in sorted(
+                    _declared_target_fields(model).items(),
+                    key=lambda kv: str(kv[0])):
+                with self.subTest(model=name, field=field_name):
+                    self.assertIsNotNone(
+                        get_object_class(str(object_type)))
 
 
 class TargetFieldsResolutionTestCase(base.ShakenFistTestCase):

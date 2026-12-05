@@ -12,6 +12,7 @@ from shakenfist.constants import EVENT_TYPE_MUTATE
 from shakenfist.network import network
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
+from shakenfist.baseobject import DatabaseBackedObjectWithOperations as dbowo
 from shakenfist.schema.network_interface_attributes import NetworkInterfaceAttributesData
 from shakenfist.schema.network_interface_data import NetworkInterfaceData
 from shakenfist.schema.object_types import ObjectType
@@ -27,7 +28,19 @@ from shakenfist.util import network as util_network
 LOG, _ = logs.setup(__name__)
 
 
-class NetworkInterface(dbo):
+# An interface is the target of a cluster operation -- net_iface_op,
+# net_iface_ip_op and node_inst_net_iface_op all declare it in their
+# target_fields -- so it derives from DatabaseBackedObjectWithOperations
+# rather than the plain base. Every by-target reader lives there, and a
+# declared target type whose class has none writes
+# cluster_operation_targets rows that nothing can answer a question from:
+# the first caller to ask gets AttributeError rather than an answer.
+# TargetsHaveAReaderTestCase in
+# shakenfist/tests/schema/operations/test_target_fields.py pins this for
+# every declared target type. INTERFACE is in
+# HARD_DELETE_BATCH_FUNCTIONS, so the mixin's hard_delete() override
+# delegates straight to super() and nothing else changes.
+class NetworkInterface(dbowo):
     object_type = ObjectType.INTERFACE
     initial_version = 4
     current_version = 5

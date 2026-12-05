@@ -1132,8 +1132,11 @@ def targeted_cluster_operation_views(
     per-object routes reach it through
     ``DatabaseBackedObjectWithOperations.cluster_operation_views()``,
     which has an object in hand; this entry point takes a type and a
-    uuid so that the by-target route can list a target whose type is not
-    one of the three which carry operations.
+    uuid so that the by-target route can list a target whose type has no
+    per-object route of its own. More types can answer a by-target
+    question than have a route to ask it through: an interface and an
+    agent operation are declared targets and carry the readers below,
+    with no listing endpoint between them.
     """
     return cluster_operation_views_of(targeted_cluster_operations(
         target_object_type, target_uuid,

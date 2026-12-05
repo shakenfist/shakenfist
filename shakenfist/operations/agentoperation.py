@@ -8,6 +8,7 @@ from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.baseobject import DatabaseBackedObject as dbo
 from shakenfist.baseobject import DatabaseBackedObjectIterator as dbo_iter
+from shakenfist.baseobject import DatabaseBackedObjectWithOperations as dbowo
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import EVENT_TYPE_MUTATE
@@ -35,7 +36,28 @@ CASCADE_EVENT_NONZERO_EXIT = (
     'operation aborted by a dependency command which failed')
 
 
-class AgentOperation(BaseOperation):
+# An agent operation is the target of a cluster operation -- node_aop_op
+# declares it in its target_fields, so a target row is written about it
+# every time a preflight is enqueued -- so it needs the by-target
+# readers, all of which live on DatabaseBackedObjectWithOperations. A
+# declared target type whose class has none writes
+# cluster_operation_targets rows that nothing can answer a question from:
+# the first caller to ask gets AttributeError rather than an answer.
+# TargetsHaveAReaderTestCase in
+# shakenfist/tests/schema/operations/test_target_fields.py pins this for
+# every declared target type.
+#
+# The reader arrives by multiple inheritance rather than by moving
+# BaseOperation onto the mixin, because BaseOperation's other subclass is
+# BaseClusterOperation and no operation schema declares a cluster
+# operation as a target: every cluster operation class would gain four
+# readers which can only ever answer "nothing targets me". The MRO is
+# AgentOperation -> BaseOperation -> DatabaseBackedObjectWithOperations
+# -> DatabaseBackedObject, and neither of the first two defines any
+# member the mixin defines. AGENTOPERATION is in
+# HARD_DELETE_BATCH_FUNCTIONS, so the mixin's hard_delete() override
+# delegates straight to super() and nothing else changes.
+class AgentOperation(BaseOperation, dbowo):
     object_type = ObjectType.AGENTOPERATION
     initial_version = 2
     current_version = 3

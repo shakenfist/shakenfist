@@ -609,6 +609,23 @@ every `enqueue_cluster_operation()` call passes its `model_class`, which
 is the other half of the same default. An empty declaration reaching the
 enqueue at runtime is logged at ERROR level.
 
+Declaring a target also puts an obligation on the *target's* class, which
+is the other half of the same mechanism: every by-target reader lives on
+`DatabaseBackedObjectWithOperations`, so a declared target type whose
+class derives from the plain `DatabaseBackedObject` has rows written
+about it that it cannot be asked about, and the first caller to ask gets
+`AttributeError` rather than an answer. That is how the blob reapers'
+pending-operation guard failed (issue 5182), on a path reached only for a
+blob already past its grace period. `NetworkInterface` and
+`AgentOperation` were the same gap without a caller to expose it (issue
+5190); `AgentOperation` reaches the readers by multiple inheritance
+(`BaseOperation` plus the mixin) rather than by moving `BaseOperation`
+onto the mixin, because no schema declares a *cluster* operation as a
+target, so every cluster operation class would gain four readers which
+could only ever answer "nothing targets me".
+`TargetsHaveAReaderTestCase` in the same test file fails the build for a
+declared target type whose class has no reader.
+
 Each target row also carries an `observational` flag (schema v3), derived
 at enqueue time by `is_observational()` in `schema/operations/util.py`. A
 model may declare `observational_tasks: ClassVar[frozenset[...]]` beside
