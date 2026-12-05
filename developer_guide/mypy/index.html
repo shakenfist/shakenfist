@@ -15228,13 +15228,23 @@
 documents the rollout strategy and guidelines for adding type annotations to
 the codebase.</p>
 <h2 id="current-status">Current Status<a class="headerlink" href="#current-status" title="Permanent link">&para;</a></h2>
-<p>Type checking is enforced for:</p>
+<p>The authoritative list of what is type checked is the <code>[testenv:mypy]</code>
+section of <code>tox.ini</code>: one <code>mypy</code> invocation per module, each carrying the
+strictness that module has reached. Read it there rather than here, because
+a list in this file goes stale every time a module joins the rollout -- and
+did, naming three modules of which two were never in it while the rollout
+had grown to forty.</p>
+<p>Each module joins at the strictness it can meet, and the flags on its line
+record which checks it is not yet clean under. Three tiers are in use:</p>
 <ul>
-<li><code>shakenfist/schema/sqlalchemy.py</code> - Pydantic to SQLAlchemy conversion</li>
-<li><code>shakenfist/schema/ipam_reservation.py</code> - IPAM reservation Pydantic schema</li>
-<li><code>shakenfist/ipam.py</code> - IPAM (IP Address Manager) class</li>
+<li><code>--strict</code>, for modules annotated throughout;</li>
+<li><code>--disallow-untyped-defs</code>, for modules whose every function is annotated
+  but whose bodies still lean on untyped neighbours;</li>
+<li>the relaxed set which also disables <code>no-untyped-def</code>, for large modules
+  joining to catch argument and assignment mistakes before every function
+  in them is annotated.</li>
 </ul>
-<p>Additional modules will be added over time as they are annotated.</p>
+<p>Additional modules are added over time as they are annotated.</p>
 <h2 id="running-mypy">Running mypy<a class="headerlink" href="#running-mypy" title="Permanent link">&para;</a></h2>
 <p>To run type checking locally:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Run mypy via tox (recommended)</span>
