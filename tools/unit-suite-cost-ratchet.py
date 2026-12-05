@@ -83,9 +83,13 @@ Modes:
   --init     Write a baseline where there is none.
 
 Neither --update nor --init will bank a figure from a run that was
-starved or that did not finish, because a baseline nobody measured
-conceals real growth for good and does it silently. --force says you
-know why this one is right.
+starved or that did not finish, nor from a record that cannot say
+whether either happened, because a baseline nobody measured conceals
+real growth for good and does it silently. "Cannot tell" is
+deliberately on that list rather than treated as "fine": a record whose
+exit_status, worker count or wall-clock is missing is exactly the case
+where the record is the thing that went wrong. --force says you know
+why this one is right.
 
 Exit status: 0 clean (or a regression without --strict), 1 a
 regression under --strict, 2 the tool could not do its job -- a
@@ -99,7 +103,16 @@ import json
 import os
 import stat
 import sys
+import tempfile
 import time
+
+
+#: What SF_TEST_COST_RECORD means when it says "do not record".
+#: tools/bounded-test-run.sh writes no record for this value, so it is
+#: not a path and must not be stat'ed as one -- the two halves of the
+#: seam have to agree about the sentinel or this tool reports "no cost
+#: record at none", which is true and tells a reader nothing.
+RECORD_DISABLED = 'none'
 
 
 def default_record(environment=None):
@@ -123,8 +136,12 @@ def default_record(environment=None):
 #: The record this invocation reads unless --record says otherwise.
 DEFAULT_RECORD = default_record()
 
-#: The baseline, one json object, in the tree.
-BASELINE = 'tools/unit-suite-cost-baseline.json'
+#: The baseline, one json object, in the tree. Beside this file rather
+#: than relative to the current directory: the whole enforcement
+#: mechanism is that --update's edit lands in the diff, and a relative
+#: path run from a subdirectory writes a stray baseline that does not.
+BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'unit-suite-cost-baseline.json')
 
 #: What a run has to have been measuring for its figure to be
 #: comparable. tools/bounded-test-run.sh records which it was.
@@ -283,7 +300,21 @@ def _unfinished(record):
 
 def _write_baseline(record, path, force=False):
     """Write the baseline through a temporary file renamed into place."""
-    if not force and _unfinished(record):
+    unfinished = _unfinished(record)
+    if not force and unfinished is None:
+        # "Cannot tell" is not "finished". Banking a record whose
+        # exit_status is missing or malformed would silently bank a
+        # killed run's figure whenever the field is the thing that went
+        # wrong, which is the same silent skip the mode check above
+        # refuses.
+        raise ToolFailure(
+            'this record does not say whether the run finished (exit_status '
+            '%r), so nothing here can tell a complete run from one that was '
+            'killed part way -- and a killed run\'s figure is a fraction of '
+            'what the suite costs. Re-run the suite to make a record this '
+            'tool can trust, or pass --force if you know why this figure is '
+            'the right one.' % record.get('exit_status'))
+    if not force and unfinished:
         raise ToolFailure(
             'this run exited %r, so it did not finish the suite and its %.1f '
             'cpu-seconds are a fraction of what the suite costs. Banking them '
@@ -292,7 +323,22 @@ def _write_baseline(record, path, force=False):
             'know why this figure is the right one.'
             % (record.get('exit_status'), _cost(record, 'record')))
     starvation = _starvation(record)
-    if not force and starvation is not None and starvation > STARVATION_LIMIT:
+    if not force and starvation is None:
+        # The same "cannot tell" as exit_status above, and the same
+        # answer. _starvation needs workers and wall_seconds, so None
+        # means the record is missing one of them -- and a figure whose
+        # starvation nobody can assess is exactly the figure that must
+        # not become the baseline every later run is judged against.
+        raise ToolFailure(
+            'this record does not carry the worker count and wall-clock '
+            'that say whether the run was starved (workers %r, wall_seconds '
+            '%r), so nothing here can tell its %.1f cpu-seconds from a '
+            'figure a quarter inflated by contention. Re-run the suite to '
+            'make a record this tool can trust, or pass --force if you know '
+            'why this figure is the right one.'
+            % (record.get('workers'), record.get('wall_seconds'),
+               _cost(record, 'record')))
+    if not force and starvation > STARVATION_LIMIT:
         # A starved run's cpu figure is inflated by up to about a
         # quarter, so banking one hides that much real growth for good
         # -- and silently, because every later comparison then has a
@@ -314,11 +360,35 @@ def _write_baseline(record, path, force=False):
                  'says whether the run was coverage-instrumented, because a '
                  'figure is only comparable with another of the same mode.'),
     }
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(baseline, f, indent=2, sort_keys=True)
-        f.write('\n')
-    os.replace(tmp, path)
+    # mkstemp rather than path + '.tmp', for the same reason
+    # _require_regular_file guards the baseline itself: the tree is pull
+    # request content, and a symlink committed at
+    # unit-suite-cost-baseline.json.tmp would have open(..., 'w') follow
+    # it and os.replace then move the symlink onto the baseline path.
+    # mkstemp creates the file itself with O_EXCL, so there is nothing
+    # to follow. This is what tools/source-size-ratchet.py's
+    # write_baseline already does, and this tool is deliberately the
+    # same shape as that one; the two should not differ here.
+    directory = os.path.dirname(os.path.abspath(path))
+    handle, tmp = tempfile.mkstemp(
+        dir=directory, prefix='.' + os.path.basename(path) + '.')
+    try:
+        # mkstemp creates the file 0600; give it what open() would.
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)
+        with os.fdopen(handle, 'w', encoding='utf-8') as f:
+            json.dump(baseline, f, indent=2, sort_keys=True)
+            f.write('\n')
+        os.replace(tmp, path)
+    except BaseException:
+        # Leaving the temporary file behind would be litter in the tree
+        # that a reviewer then has to wonder about.
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return baseline
 
 
@@ -418,6 +488,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
+        if args.record == RECORD_DISABLED:
+            # tools/bounded-test-run.sh reads this value as "write no
+            # record", so there is no file here and nothing to stat.
+            # Saying so beats reporting "no cost record at none", which
+            # is honest and leaves a reader hunting for a file called
+            # none. Only --check is satisfied by it: an --init or
+            # --update that banked nothing and exited 0 would be the
+            # silent skip this tool is otherwise careful about.
+            if args.check:
+                print('Cost recording is disabled '
+                      '(SF_TEST_COST_RECORD=%s), so this run wrote no '
+                      'record and there is nothing to report.'
+                      % RECORD_DISABLED)
+                return 0
+            raise ToolFailure(
+                'cost recording is disabled (SF_TEST_COST_RECORD=%s), so '
+                'there is no figure to bank. Re-run the suite with it unset, '
+                'or point --record at a record you kept.' % RECORD_DISABLED)
+
         record = _read_json(args.record, 'cost record')
         cost = _report(record)
         # After the report, not before: what a run cost is worth

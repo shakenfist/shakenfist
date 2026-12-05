@@ -301,16 +301,25 @@ jobs:
       contents: read
       pull-requests: write
     runs-on: [self-hosted, static]
-    # The steps below carry their own timeouts, and they add up to more
-    # than this (85 minutes, once the unit test step went to 25 from
-    # 10). That is deliberate: this is the backstop for the checkout
-    # and for any step added later without a timeout of its own, not a
-    # sum anybody is meant to reach. A job still going at 45 minutes
-    # has something wrong with it that a per-step budget will not name.
-    # Measured for comparison: everything before the unit test step
-    # takes 9-11 minutes depending on contention (issue #5123), so 45
-    # covers that plus the unit step's full 25 with room to spare.
-    timeout-minutes: 45
+    # Every step below carries its own timeout bar the checkout, and
+    # they add up to more than this. That is deliberate: this is the
+    # backstop for the checkout and for any step added later without
+    # one, not a sum anybody is meant to reach. A job still going at an
+    # hour has something wrong with it that a per-step budget will not
+    # name.
+    #
+    # It has to clear the slowest path a *legitimate* run can take,
+    # though, or a step budget becomes a job timeout and the author is
+    # never told which test failed. Measured: everything before the
+    # unit test step takes 9-11 minutes depending on contention (issue
+    # #5123). Add the unit step's full 25 and the cost report's 5 and
+    # that is 41 minutes before the failure-reporting steps run at all
+    # -- which is why this is 60 and not the 45 it was when the unit
+    # step was budgeted 10 minutes. Raising a backstop nothing normally
+    # reaches is free; a job killed at 44 minutes is a red pull request
+    # with no reason attached, which is issue #5123 again in a
+    # different place.
+    timeout-minutes: 60
     needs: [check_paths]
     if: >-
       needs.check_paths.outputs.code_changed != 'false'
@@ -520,9 +529,18 @@ jobs:
         timeout-minutes: 5
         run: python3 -I tools/unit-suite-cost-ratchet.py --check
 
+      # Everything from here on runs after the unit step has already
+      # spent most of the job's budget, and the first two are what tell
+      # the author which test failed. None of them carried a timeout of
+      # its own, which left the job backstop above as the thing that
+      # killed them -- and a job timeout names nothing. The budgets are
+      # deliberately small: `tox -efailing` is `stestr failing` over an
+      # envdir the earlier lint steps already built, and the rest are
+      # one API call, one upload and one `rm`.
       - name: List failing tests
         if: ${{ failure() && steps.py3_tests.outcome == 'failure' }}
         id: failures
+        timeout-minutes: 5
         run: |
           echo "Gathering list of failed tests..."
           touch /tmp/failed
@@ -545,6 +563,7 @@ jobs:
 
       - name: Post failing tests to PR
         if: ${{ failure() && steps.py3_tests.outcome == 'failure' && github.event_name == 'pull_request' }}
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -569,11 +588,25 @@ jobs:
           gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/pr-comment.md
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        timeout-minutes: 10
         with:
           name: coverage
           retention-days: 90
           if-no-files-found: error
           path: cover.zip
+
+      # SF_TEST_COST_RECORD names a new file every run, so on a static
+      # self-hosted runner -- which these are, and which keep their
+      # /tmp for the life of the machine -- the records would otherwise
+      # accumulate one per job for ever. always(), so a cancelled or
+      # failed job still tidies up after itself; the per-run naming it
+      # cleans up is still wanted, because two jobs for different pull
+      # requests can share a runner and a fixed name would have them
+      # overwrite each other's figures.
+      - name: Remove this run's cost record
+        if: ${{ always() }}
+        timeout-minutes: 2
+        run: rm -f "${SF_TEST_COST_RECORD}"
 
   # Runs if the "Lint with flake8" step in the sanity_checks job fails.
   # Uses always() so it runs even when sanity_checks fails.
