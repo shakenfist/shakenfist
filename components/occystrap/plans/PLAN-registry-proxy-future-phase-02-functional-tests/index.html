@@ -10799,6 +10799,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -15291,9 +15319,11 @@ nobody has run is a liability.</p>
 <h2 id="definition-of-done">Definition of done<a class="headerlink" href="#definition-of-done" title="Permanent link">&para;</a></h2>
 <p>Falsifiable items:</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>pre-commit run --all-files</code> passes, including <code>shellcheck</code> on
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>pre-commit run --all-files</code> passes, including <code>shellcheck</code> on
       the new <code>tools/</code> script, <code>source-size-ratchet</code>,
-      <code>check-log-levels</code>, <code>tox -eflake8</code> and <code>tox -epy3</code>.</li>
+      <code>check-log-levels</code>, <code>tox -eflake8</code> and <code>tox -epy3</code>. Re-run at
+      phase 3's close-out against <code>develop</code> at <code>dc4aa1c</code> plus plan
+      files: all seven hooks pass.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <strong>Revised during implementation.</strong> This item originally
       required <code>git diff develop --stat</code> to show no file under
       <code>occystrap/</code> changed, on the reasoning that this phase adds
@@ -15310,9 +15340,16 @@ nobody has run is a liability.</p>
       <code>git diff develop --stat -- occystrap/</code> listing exactly
       <code>proxy.py</code>, <code>tests/test_proxy.py</code>,
       <code>tests/test_proxy_freshness.py</code> and
-      <code>tests/test_proxy_streaming.py</code>, and
-      <code>git diff develop -- occystrap/proxy.py</code> being a one-line
-      change. Recorded as issue #217.</li>
+      <code>tests/test_proxy_streaming.py</code>. Recorded as issue #217.
+      <strong>The "one-line change" this item originally asked for is
+      stale</strong>, and was corrected when phase 3 closed the phase out:
+      <code>git diff develop -- occystrap/proxy.py</code> is about 99 lines, not
+      one. The review rounds grew it -- <code>c3f44ff</code> closed the streamed
+      downstream response and <code>6dc4146</code> narrowed the blob 404 -- and
+      the round 2 revision below records the resulting 1520-line
+      baseline entry without having revised this wording to match.
+      The criterion that still holds is the file list, not the line
+      count.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <strong>Revised during review round 2.</strong> This item originally
       required <code>tools/source-size-baseline</code> to be unmodified and
       <code>wc -l occystrap/proxy.py occystrap/main.py</code> to report fewer
@@ -15328,7 +15365,7 @@ nobody has run is a liability.</p>
       exactly one entry, <code>1520 occystrap/proxy.py</code>, that
       <code>occystrap/main.py</code> is still under the threshold, and that the
       pull request says why the file grew rather than split.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>docker run -d -p 5001:5000 --name registry-downstream</code> appears
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>docker run -d -p 5001:5000 --name registry-downstream</code> appears
       in <code>.github/workflows/functional-tests.yml</code>, and
       <code>grep -c 'runs-on' .github/workflows/functional-tests.yml</code> is
       unchanged with <code>vm, debian-13, m</code> still on line 94.</li>
@@ -15341,15 +15378,15 @@ nobody has run is a liability.</p>
       <code>PULL_THROUGH_TAGS</code>, so the revised requirement is that the
       test exists and that adding a tag to either side alone fails
       it.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Each of the five tests uses a distinct tag, and no two use the
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Each of the five tests uses a distinct tag, and no two use the
       same one. The <code>diff</code> above plus five tests means a bijection;
       confirm by reading.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Every <code>CliRunner</code> invocation and the proxy subprocess put
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Every <code>CliRunner</code> invocation and the proxy subprocess put
       <code>--insecure</code> before the subcommand. Verify with
       <code>grep -n "insecure" deploy/occystrap_ci/tests/test_pull_through.py</code>
       and reading each hit -- no occurrence follows <code>'process'</code>,
       <code>'check'</code>, <code>'info'</code> or <code>'proxy'</code> in an argument list.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>PYTHONUNBUFFERED</code> appears in the <code>_start_proxy</code> environment.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>PYTHONUNBUFFERED</code> appears in the <code>_start_proxy</code> environment.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>_stop_proxy</code> raises rather than returning when the shutdown
       summary line is not found. Verify by pointing its regex at a
       string that cannot match and confirming a test errors.</li>
@@ -15378,13 +15415,33 @@ nobody has run is a liability.</p>
       isolation and the test cannot distinguish a write that never
       happened from one it could not read back. The assertion is
       still the right one.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>docs/development.md</code> describes both registries, and no fact
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>docs/development.md</code> describes both registries, and no fact
       about which port is populated is stated differently there and
       in the workflow.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> An issue exists asking whether <code>deploy/ansible/</code> is live, and
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> An issue exists asking whether <code>deploy/ansible/</code> is live, and
       a comment exists on #206 explaining why it is being left.</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>README.md</code> and <code>ARCHITECTURE.md</code> are unchanged.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>README.md</code> and <code>ARCHITECTURE.md</code> are unchanged.</li>
 </ul>
+<p><strong>Verified at close-out, 2026-12-04.</strong> Phase 3's completion check
+re-read this list against <code>develop</code> at <code>dc4aa1c</code> and ticked the seven
+items above that the tree supports; they had been left unticked at
+the end of the phase. Four items above that the tree supports, and re-ran
+<code>pre-commit run --all-files</code>, which passes. Three items are
+deliberately still open rather than ticked, because nothing has
+re-run them: the <code>_stop_proxy</code> regex inversion, the five tests
+against two real registries, and the freshness-verdict inversion. All
+three need Docker and a mutated tree. They passed in CI and during the
+phase, and the record says so here rather than claiming a
+verification that was not repeated.</p>
+<p><strong>What the review rounds declined.</strong> Two issues carry the <code>consider</code>
+items this phase did not take, and neither is named anywhere in this
+file: #220 (a 404 after a started 200 -- since half-fixed by
+<code>6dc4146</code> -- and a decoded body behind a verbatim <code>Content-Length</code>)
+and #221 (the pull-through coverage this phase did not write: stale
+re-fetches, the check interval, error paths and the push path). They
+are the phase's deferred work, and phase 3's audit reads them under
+<code>PUSH-AUDIT.md</code>'s "is all deferred work listed in a plan file"
+check.</p>
 <p>The two inversions are the load-bearing items. The specific failure
 this phase is exposed to is five tests that pass whether or not
 pull-through caching works -- which is what the master plan's

@@ -1149,6 +1149,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#source-file-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source file size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#mermaid-diagrams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10792,6 +10803,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -14807,6 +14846,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#source-file-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source file size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#mermaid-diagrams" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14916,7 +14966,8 @@
 <code>develop</code>, on merge queue entries, and when dispatched by hand (which
 is what the retest bot comment listed in <code>AGENTS.md</code> does, through
 <code>pr-retest.yml</code>).
-Its <code>sanity_checks</code> job lints with flake8 and checks that the
+Its <code>sanity_checks</code> job lints with flake8, checks the source files
+against the size baseline described below, and checks that the
 dependencies in <code>pyproject.toml</code> install. On a pull request the
 automated reviewer then runs, and the "Can enqueue" check collects the
 result (it also runs on a dispatched run). On a merge queue entry the
@@ -14938,6 +14989,46 @@ should block it -- <code>check_paths</code> included -- rather than reaching it
 through <code>sanity_checks</code>.</p>
 <p>A dispatched run has no diff to filter, so <code>check_paths</code> defaults its
 verdict to <code>true</code> and the lane runs.</p>
+<h3 id="source-file-size">Source file size<a class="headerlink" href="#source-file-size" title="Permanent link">&para;</a></h3>
+<p>Every tracked source file longer than 1,500 lines is listed in
+<code>tools/source-size-baseline</code> with its current length, and
+<code>tools/source-size-ratchet.py</code> fails when a listed file grows past its
+entry, or when a file crosses the threshold with no entry at all. The
+script is a byte-for-byte copy of
+<code>templates/source-size-ratchet/source-size-ratchet.py</code> in
+shakenfist/development, so that one review of the template is a review
+of every copy in the fleet: change it there and re-sync, never here.
+Its threshold is a constant rather than a flag for the same reason.</p>
+<p>What it is for is growth no single diff shows. A file that is already
+too long rarely got there in one pull request -- it grows a few dozen
+lines at a time, each landing reviewed on its own merits, and none of
+them is the one that made it large -- so a review scoped to a diff
+cannot see it. The baseline turns that drift into a decision. A listed
+file may stay exactly as long as it is for ever; making it longer means
+editing the baseline in the same pull request, which is a one-line diff
+a reviewer cannot scroll past.</p>
+<p>So when a change has a good reason to grow an oversize file, raise that
+file's entry by hand to the new length and say in the pull request
+description why the file should grow rather than split. A file newly
+crossing the threshold is the same: add its line, sorted by path.
+Shrinking needs no edit at all -- an entry higher than its file is not
+a failure -- and <code>python3 -I tools/source-size-ratchet.py --update</code>
+tightens the baseline when you want it tightened. It lowers entries and
+drops files that fell under the threshold, and never raises an entry,
+because that edit is the reviewable decision. Comments in the baseline
+are not preserved when the tool rewrites it, which is why the reason
+lives in the pull request description.</p>
+<p>Nothing here forces a split: the ratchet only stops the numbers getting
+worse. It was adopted while nothing in this repository was near the
+threshold, so the baseline starts empty and the first file to approach
+the line arrives with the mechanism already in place.</p>
+<p>The hook in <code>.pre-commit-config.yaml</code> only gates commits made by
+somebody who has pre-commit installed, which is not a merge, so
+<code>sanity_checks</code> runs the script itself as well: a branch pushed with
+<code>--no-verify</code> is still measured. The policy half of this -- what to ask
+of a long file, and why splitting at a line number rather than a seam
+is worse than not splitting -- is the <code>source-file-size</code> block in
+shakenfist/development's <code>templates/shared-blocks/</code>.</p>
 <h3 id="mermaid-diagrams">Mermaid diagrams<a class="headerlink" href="#mermaid-diagrams" title="Permanent link">&para;</a></h3>
 <p>Mermaid fails at render time, not at commit time: a diagram with a
 syntax error commits cleanly, passes every other linter, and then

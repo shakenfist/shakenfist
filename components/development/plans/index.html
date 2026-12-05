@@ -10663,6 +10663,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -14804,7 +14832,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-03</td>
 <td><a href="/components/development/plans/PLAN-renovate-cadence/">Renovate cadence</a></td>
-<td>Cut the pull requests Renovate opens, and the CI they cost, to 100 a month from the 417 Renovate now opens across the organisation, without slowing security fixes: one central runner instead of a copy per repository, dispatched by the private-ci conductor because GitHub delivers few of its scheduled events, the fleet policy in a shared preset with tiered schedules, and CI-tooling updates grouped monthly. Phases 1 (the preset) and 2 (the central runner, dispatched hourly by the conductor since 2026-11-23, 24 runs in its first 24 hours against the cron's median gap of 4h47m) are complete. Phase 3, planned 2026-11-25, makes the <code>renovate</code> criterion require the preset and refuse a per-repository <code>renovate.yml</code>, then sweeps 22 repositories onto it; its survey found every one overriding the preset's schedule with a local <code>after 9pm</code>, so the criterion also fails a top-level key the preset sets, and found that the organisation <code>RENOVATE_TOKEN</code> secret can be deleted outright because the runner reads its environment copy</td>
+<td>Cut the pull requests Renovate opens, and the CI they cost, to 100 a month from the 417 Renovate now opens across the organisation, without slowing security fixes: one central runner instead of a copy per repository, dispatched by the private-ci conductor because GitHub delivers few of its scheduled events, the fleet policy in a shared preset with tiered schedules, and CI-tooling updates grouped monthly. Phases 1 (the preset) and 2 (the central runner, dispatched hourly by the conductor since 2026-11-23, 24 runs in its first 24 hours against the cron's median gap of 4h47m) are complete. Phase 3, planned 2026-11-25, made the <code>renovate</code> criterion require the preset and refuse a per-repository <code>renovate.yml</code>, then swept the fleet onto it; its survey found every repository overriding the preset's schedule with a local <code>after 9pm</code>, so the criterion also fails a top-level key the preset sets. The sweep has landed in all 24 managed repositories (the plan's 23 plus <code>teneral</code>, created mid-sweep), every one as a pull request, though only 18 of the 23 others used the dedicated form the step table describes and five came through wider consistency-fix pull requests off the audit's own issues; step 3f's staged table and the judgment-tier audit decision 7 asked for were never recorded and cannot be reconstructed, which phase 5 has to account for. The organisation <code>RENOVATE_TOKEN</code> secret was deleted on 2026-12-04 after a read of all 243 workflows in the fleet found only the central runner referencing it. Open question 1 is answered: the runner reads Dependabot alerts, proved by a <code>[SECURITY]</code> pull request it opened 4h19m after the advisory on a Tuesday, which also confirms in production that <code>vulnerabilityAlerts</code> drops both the weekly schedule and <code>minimumReleaseAge</code>. Phase 4's window is set to 2027-01-01 to 2027-01-31, avoiding the Renovate v45 major, the digest pin sweep and the first-ever monthly CI-tooling batch, and its survey found there is no measurement tooling at all, so writing it is most of that phase. The first fleet pass after the secret deletion, run 47437882592, succeeded on its push probe with the organisation secret gone, which demonstrates the documented precedence rather than citing it and is why #402 is closed; that pass waited 81 minutes for a runner, a divergence between dispatch and start that the cadence gate cannot see and phase 4 has to decide whether to measure. The first Sydney Saturday after the sweep opened 22 Renovate pull requests across eight repositories in its first ten passes with a third of the window still to run, which at four or five Saturdays a month puts the runtime stream alone past the ceiling of 100 a month for everything, and is phase 4's eighth survey finding</td>
 <td>In progress</td>
 </tr>
 <tr>

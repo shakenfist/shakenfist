@@ -10653,6 +10653,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -10942,24 +10970,6 @@
         
       
       
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Registry Proxy: Future Work and Known Issues
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -10976,270 +10986,6 @@
   
 
       </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#known-issues" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Known Issues
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Known Issues">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#clirunner-mix_stderr-in-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CliRunner mix_stderr in tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#planned-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Planned Work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Planned Work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-cache-invalidation-head-based-freshness" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Cache Invalidation (HEAD-based freshness)
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="1. Cache Invalidation (HEAD-based freshness)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#design" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Design
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#implementation-notes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Implementation notes
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#unit-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Unit tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-layer-cache-unit-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. Layer Cache Unit Tests
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="2. Layer Cache Unit Tests">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#test-class-testlayercacheproxy-in-test_proxypy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Test class: TestLayerCacheProxy (in test_proxy.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-functional-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. Functional Tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#files-modified" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Files Modified
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#execution" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Execution
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#verification" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verification
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Bugs fixed during this work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#pull-through-served-a-truncated-body-from-the-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pull-through served a truncated body from the cache
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#deferred-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Deferred Work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Deferred Work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#a-machine-readable-view-of-the-proxys-own-state" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A machine-readable view of the proxy's own state
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#containerd-snapshotter-tls-compatibility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        containerd-snapshotter TLS compatibility
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#multi-architecture-support" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multi-architecture support
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-    </ul>
-  
-</nav>
       
     </li>
   
@@ -14941,259 +14687,6 @@
     
   
   
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#known-issues" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Known Issues
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Known Issues">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#clirunner-mix_stderr-in-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CliRunner mix_stderr in tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#planned-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Planned Work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Planned Work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-cache-invalidation-head-based-freshness" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. Cache Invalidation (HEAD-based freshness)
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="1. Cache Invalidation (HEAD-based freshness)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#design" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Design
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#implementation-notes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Implementation notes
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#unit-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Unit tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-layer-cache-unit-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. Layer Cache Unit Tests
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="2. Layer Cache Unit Tests">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#test-class-testlayercacheproxy-in-test_proxypy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Test class: TestLayerCacheProxy (in test_proxy.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-functional-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. Functional Tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#files-modified" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Files Modified
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#execution" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Execution
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#verification" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verification
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Bugs fixed during this work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Bugs fixed during this work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#pull-through-served-a-truncated-body-from-the-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pull-through served a truncated body from the cache
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#deferred-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Deferred Work
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Deferred Work">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#a-machine-readable-view-of-the-proxys-own-state" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A machine-readable view of the proxy's own state
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#containerd-snapshotter-tls-compatibility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        containerd-snapshotter TLS compatibility
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#multi-architecture-support" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multi-architecture support
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-    </ul>
-  
 </nav>
                   </div>
                 </div>
@@ -15221,7 +14714,12 @@ registered. The pull-through proxy and <code>--layer-cache</code> have since
 shipped, the <code>mix_stderr</code> known issue has been handled in the
 tests, and HEAD-based cache invalidation and the layer cache unit
 tests landed in phase 1 on 2026-12-02. The pull-through functional
-tests are phase 2 and are the only work item still open. This
+tests landed in phase 2 on 2026-12-04, which also fixed the
+truncated-body bug they found. Every work item of this plan has now
+shipped, and the push audit over both landings ran on 2026-12-04. The
+plan is not complete: the audit's findings are filed as issues #222 to</p>
+<h1 id="228-and-a-follow-up-pull-request-resolves-or-declines-them-records">228 and a follow-up pull request resolves or declines them, records<a class="headerlink" href="#228-and-a-follow-up-pull-request-resolves-or-declines-them-records" title="Permanent link">&para;</a></h1>
+<p>this phase's merge commit and closes the plan. This
 document predates <code>PLAN-TEMPLATE.md</code>, so it does not carry the
 Prompt, Situation and Mission sections a new plan would; it has
 since acquired the Execution table those conventions require.</p>
@@ -15318,10 +14816,14 @@ implemented the broken digest comparison described above, and it
 had drifted from the real signatures in <code>occystrap/proxy.py</code>.</p>
 <p>Two constraints it did not anticipate:</p>
 <ul>
-<li><code>occystrap/proxy.py</code> is 1400 lines against the 1500-line
-  <code>source-size-ratchet</code> threshold, and carries 9 of the 10
-  <code>LOG.info</code> calls <code>tools/check-log-levels.sh</code> permits. The
-  freshness logic does not fit there.</li>
+<li><code>occystrap/proxy.py</code> was 1400 lines against the 1500-line
+  <code>source-size-ratchet</code> threshold when this was written, and
+  carried 9 of the 10 <code>LOG.info</code> calls
+  <code>tools/check-log-levels.sh</code> permits. The freshness logic does
+  not fit there, which is why <code>occystrap/proxy_freshness.py</code>
+  exists. The file is now 1520 lines, over the threshold, with a
+  hand-raised baseline entry: phase 2's review round took it
+  across, and phase 3 audits that.</li>
 <li>The upstream HEAD must send the same four manifest media types
   <code>Image.get_manifest()</code> sends
   (<code>occystrap/inputs/registry.py:191-199</code>). A narrower <code>Accept</code>
@@ -15349,7 +14851,14 @@ added to it, as this section previously assumed.</p>
   upstream digest has changed must not serve the downstream answer</li>
 </ul>
 <h3 id="2-layer-cache-unit-tests">2. Layer Cache Unit Tests<a class="headerlink" href="#2-layer-cache-unit-tests" title="Permanent link">&para;</a></h3>
-<h4 id="test-class-testlayercacheproxy-in-test_proxypy">Test class: <code>TestLayerCacheProxy</code> (in <code>test_proxy.py</code>)<a class="headerlink" href="#test-class-testlayercacheproxy-in-test_proxypy" title="Permanent link">&para;</a></h4>
+<h4 id="layer-cache-test-classes-in-test_proxy_layer_cachepy">Layer cache test classes, in <code>test_proxy_layer_cache.py</code><a class="headerlink" href="#layer-cache-test-classes-in-test_proxy_layer_cachepy" title="Permanent link">&para;</a></h4>
+<p><strong>Corrected 2026-12-04.</strong> This heading read "Test class:
+<code>TestLayerCacheProxy</code> (in <code>test_proxy.py</code>)", which contradicted
+the paragraph eighteen lines above it: <code>tools/source-size-baseline</code>
+pins <code>test_proxy.py</code> at its exact length, so these tests could not
+go there and did not. The test names below are the plan's original
+specification and do not map one to one onto what landed; read
+<code>occystrap/tests/test_proxy_layer_cache.py</code> for what exists.</p>
 <ul>
 <li>
 <p><strong>test_layer_cache_passed_to_pipeline</strong>: Push an image
@@ -15486,6 +14995,10 @@ issue asking whether it is still live.</p>
 <td>New: the freshness checker and its state</td>
 </tr>
 <tr>
+<td><code>occystrap/proxy_paths.py</code></td>
+<td>New: V2 path parsing, so a rejected path is answered rather than renamed. Added in phase 1's review round as <code>f6e7a76</code> and missing from this table until 2026-12-04</td>
+</tr>
+<tr>
 <td><code>occystrap/proxy.py</code></td>
 <td>Call sites in both manifest handlers, state, stats</td>
 </tr>
@@ -15500,6 +15013,10 @@ issue asking whether it is still live.</p>
 <tr>
 <td><code>occystrap/tests/test_proxy_freshness.py</code></td>
 <td>New: freshness tests</td>
+</tr>
+<tr>
+<td><code>occystrap/tests/test_proxy_paths.py</code></td>
+<td>New: V2 path parsing tests. Added with <code>occystrap/proxy_paths.py</code> and likewise missing from this table until 2026-12-04</td>
 </tr>
 <tr>
 <td><code>occystrap/tests/test_proxy_layer_cache.py</code></td>
@@ -15559,13 +15076,13 @@ length, so new tests go in new modules.</p>
 <tr>
 <td>2. Pull-through functional tests</td>
 <td><a href="/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/">PLAN-registry-proxy-future-phase-02-functional-tests.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>dc4aa1c (#219)</td>
 </tr>
 <tr>
 <td>3. Push audit</td>
-<td>-</td>
-<td>Not started</td>
+<td><a href="/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/">PLAN-registry-proxy-future-phase-03-push-audit.md</a></td>
+<td>Complete</td>
 <td></td>
 </tr>
 </tbody>
@@ -15581,19 +15098,358 @@ push-audit phase convention in <code>PLAN-TEMPLATE.md</code>.</p>
 The plan predates <code>PLAN-TEMPLATE.md</code> and had no phase structure, so
 there was nowhere to record a phase's status, nor the merge commit
 the push-audit phase needs to know what to audit.</p>
+<h2 id="push-audit">Push audit<a class="headerlink" href="#push-audit" title="Permanent link">&para;</a></h2>
+<p>Run 2026-12-04 as phase 3, over the accumulated work of phases 1 and 2.
+The phase plan is
+<a href="/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/">PLAN-registry-proxy-future-phase-03-push-audit.md</a>;
+the runbook is <a href="/components/occystrap/PUSH-AUDIT/">PUSH-AUDIT.md</a>.</p>
+<h3 id="scope">Scope<a class="headerlink" href="#scope" title="Permanent link">&para;</a></h3>
+<p>Two merges, read against their first parents. The range is re-runnable:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>diff<span class="w"> </span>b91b43e^1<span class="w"> </span>b91b43e<span class="w">   </span><span class="c1"># phase 1, PR #216: 18 files, +3622 / -270</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>git<span class="w"> </span>diff<span class="w"> </span>dc4aa1c^1<span class="w"> </span>dc4aa1c<span class="w">   </span><span class="c1"># phase 2, PR #219: 13 files, +1801 / -95</span>
+</code></pre></div>
+<p><code>git log --first-parent --oneline b91b43e^1..dc4aa1c</code> is exactly those two
+merges, so no commit of this plan landed directly and no unrelated work
+sits between them to exclude. About 1,160 lines of new production code
+against 2,480 lines of new tests.</p>
+<p>Findings were judged against the tree at <code>dc4aa1c</code>, not against the diff,
+because a later phase may have fixed an earlier one's defect -- phase 2
+did exactly that to an eight-month-old bug. Whole files were read where
+the diff touched them, as <code>PUSH-AUDIT.md:63-70</code> requires.</p>
+<p>The audit ran as five read-only sub-agents across the sixteen audit
+blocks, after one mechanical step gathered the greps and the builds once.
+Every finding was re-verified in the management session against the tree
+before being recorded; the verifications are in this phase's pull request
+discussion rather than here. Two reported findings did not survive that
+check unchanged and are recorded below as they stand after it.</p>
+<p><strong>No fix landed in this phase.</strong> Per <code>PLAN-TEMPLATE.md</code>'s
+<code>plan-phase-landing</code>, findings land as their own pull request after this
+one merges, so the dispositions below are issues rather than commits.</p>
+<h3 id="verdicts-by-block">Verdicts, by block<a class="headerlink" href="#verdicts-by-block" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Lines</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code quality</td>
+<td>4-14</td>
+<td><strong>Findings 3, 4.</strong> No TODO/FIXME/XXX in added lines; nothing over 120 columns; no double-quoted non-docstring strings added. The extraction phase 1 performed is real: it deleted ~103 lines duplicated three times across the manifest handlers, and <code>_parse_v2_path</code> was moved, not copied.</td>
+</tr>
+<tr>
+<td>comment-proportion v1</td>
+<td>16-36</td>
+<td><strong>Advisory 20.</strong></td>
+</tr>
+<tr>
+<td>source-file-size v2</td>
+<td>38-89</td>
+<td><strong>Finding 2.</strong> Process clean: the baseline was raised by hand in the pull request that grew the file, with the reason in PR #219's body as 68-70 requires.</td>
+</tr>
+<tr>
+<td>plan-references-in-code v1</td>
+<td>91-123</td>
+<td><strong>Finding 7.</strong> One hit.</td>
+</tr>
+<tr>
+<td>Style conformance</td>
+<td>125-135</td>
+<td><strong>Clean.</strong> <code>logs.setup_console(__name__)</code> in both new modules, per-request detail at DEBUG, the outage at WARNING, new modules at <code>occystrap/</code> top level beside <code>layer_cache.py</code>. <code>--upstream-check-interval</code> matches the non-credential option pattern and is stricter than its neighbours (<code>IntRange(min=0)</code>). CLI and pipeline sub-bullets do not apply: the diff adds no pipeline component. The registry-auth sub-bullet does not apply: phase 1's 28 lines in <code>inputs/registry.py</code> expose <code>manifest_digest</code>, not auth.</td>
+</tr>
+<tr>
+<td>python-version-discipline v1</td>
+<td>137-158</td>
+<td><strong>Clean on the floor, typing unmet tree-wide.</strong> No syntax or API newer than <code>requires-python = "&gt;=3.7"</code> (<code>pyproject.toml:17</code>) in any target. <code>time.monotonic()</code> is the right clock. Typing is a stated gap, below.</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>160-169</td>
+<td><strong>Finding 1.</strong> <code>tox -epy3</code> is 446 passed, 0 failed, 0 skipped; all seven pre-commit hooks pass; <code>flake8 --max-line-length=120 occystrap/</code> run literally reports nothing.</td>
+</tr>
+<tr>
+<td>functional-test-coverage v1</td>
+<td>171-195</td>
+<td><strong>Findings 1, 10, 11</strong> and a recorded gap.</td>
+</tr>
+<tr>
+<td>Documentation</td>
+<td>197-286</td>
+<td><strong>Findings 6, 12, 14, 15, 16, 17, 21.</strong> The deferred-work check (284-285) passes: the Deferred Work section below carries <code>/stats</code>, multi-arch, containerd TLS and the ansible question, and the issue numbers are now named.</td>
+</tr>
+<tr>
+<td>readme-discipline v1</td>
+<td>211-227</td>
+<td><strong>Does not apply.</strong> <code>README.md</code> is in neither phase's diff. Its existing proxy mentions are generic and already link into <code>docs/</code>.</td>
+</tr>
+<tr>
+<td>llm-doc-discipline v1</td>
+<td>229-251</td>
+<td><strong>Findings 7, 18.</strong> <code>ARCHITECTURE.md</code>'s two added lines are module-inventory entries, which is its genre.</td>
+</tr>
+<tr>
+<td>diagram-discipline v1</td>
+<td>253-281</td>
+<td><strong>Clean.</strong> Both phases' documentation diffs contain no box-drawing characters and no new ASCII diagram. The only new fence is captured shell commands, which the block exempts.</td>
+</tr>
+<tr>
+<td>plan-phase-references v1</td>
+<td>287-308</td>
+<td><strong>Clean.</strong> <code>phase [0-9]</code> across <code>README.md</code>, <code>docs/</code> excluding <code>docs/plans/</code>, <code>AGENTS.md</code> and <code>ARCHITECTURE.md</code> returns nothing, and no <code>PLAN-</code> citation appears in <code>docs/</code> outside the plans directory.</td>
+</tr>
+<tr>
+<td>Security review</td>
+<td>310-316</td>
+<td><strong>Findings 5, 8, 19.</strong> No shell anywhere in the proxy path. Header injection is closed twice over: <code>SafeHeaderMixin</code> is the first base so every <code>send_header</code> strips CR/LF, and call sites also call <code>sanitize_header_value</code>.</td>
+</tr>
+<tr>
+<td>path-traversal-review v1</td>
+<td>318-343</td>
+<td><strong>Nothing found,</strong> and that is a real result. No filesystem path in <code>proxy.py</code>, <code>proxy_paths.py</code> or <code>proxy_freshness.py</code> is built from request data: uploads and decompressed layers are <code>tempfile.NamedTemporaryFile(dir=temp_dir)</code>, the blob store is a dict of digest to process-generated path consumed by key, and the layer cache is one operator-given JSON file whose client data are keys inside it. So <code>safe_path_join()</code> is genuinely not needed here rather than missing. Percent-encoding is never decoded before parsing -- <code>urlparse().path</code> does not unquote -- so <code>%2e%2e</code> and <code>%2f</code> survive as literals and the grammar rejects them, and nothing normalises anywhere.</td>
+</tr>
+<tr>
+<td>Build verification</td>
+<td>345-348</td>
+<td><strong>Clean.</strong> <code>pip install -e .</code> succeeds in a fresh venv; <code>tox</code> passes.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="findings-and-dispositions">Findings and dispositions<a class="headerlink" href="#findings-and-dispositions" title="Permanent link">&para;</a></h3>
+<p>No finding was fixed in this pull request. Each is either filed as an
+issue or declined in writing below.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Finding</th>
+<th>Severity</th>
+<th>Disposition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>occystrap/tests/test_proxy_freshness.py:914-916</code> patches <code>input_registry.Image</code> without <code>autospec</code>, so <code>UpstreamManifestProbe</code> can be entirely dead and all 446 tests stay green. <code>is_fresh</code> (<code>occystrap/proxy_freshness.py:231-245</code>) then catches the failure and returns <code>True</code>, so freshness checking switches off for ever and the proxy looks like a perfect cache. Proven by mutation: renaming <code>Image.__init__</code>'s <code>retries=</code> to <code>max_retries=</code> leaves the suite at 446 passed, 0 failed, against a control at the same count.</td>
+<td>High</td>
+<td>#222</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>occystrap/proxy.py</code> is 1520 lines, over the 1500-line threshold, with <code>tools/source-size-baseline:13</code> hand-raised to pin it at exactly that. The seam is costed in the issue: the pull-through read path, <code>occystrap/proxy.py:906-1339</code>, 434 lines, into a new <code>occystrap/proxy_pull.py</code>, which drops the file off the baseline entirely.</td>
+<td>Moderate</td>
+<td>#224</td>
+</tr>
+<tr>
+<td>3</td>
+<td>The push path counts in-flight work before acquiring the concurrency semaphore (<code>occystrap/proxy.py:759</code>, <code>:763</code>); the pull path, new in phase 1, acquires first and counts second (<code>occystrap/proxy_freshness.py:511</code>, <code>:513</code>). A pull thread blocked on the semaphore is invisible to the shutdown drain (<code>occystrap/proxy.py:1472-1486</code>), which can reach zero and proceed to save the cache, log the summary and unlink blobs while that thread begins a full pull -- then kills it mid-push, uncounted, because <code>daemon_threads</code> is <code>True</code>.</td>
+<td>Moderate</td>
+<td>#225</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The four manifest media types are hand-listed twice, at <code>occystrap/inputs/registry.py:212-215</code> and <code>occystrap/proxy_freshness.py:361-364</code>. Divergence makes the probe content-negotiate to a different manifest with a different digest, so <code>is_fresh</code> returns <code>False</code> for ever and every request re-pulls the whole image. Nothing raises; only <code>pull_cache_stale</code> climbs.</td>
+<td>Moderate</td>
+<td>#226</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>occystrap/proxy_paths.py:37-39</code> admits a digest reference, <code>occystrap/proxy.py:834-835</code> rejoins repository and reference with a colon, and <code>occystrap/uri.py:191-196</code> splits on the last one -- so a validated repository of <code>foo</code> with reference <code>sha256:&lt;64 hex&gt;</code> becomes repository <code>foo:sha256</code>. That name reaches downstream URLs and the auth scope sent with the downstream credentials, and a pull-by-digest that misses downstream can never be read back, answering 502. Verified by composing and re-parsing the URI.</td>
+<td>Medium-high</td>
+<td>#223</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>docs/internals.md:394-395</code> states outage tolerance unconditionally. It holds only once a freshness record exists: an absent record short-circuits to stale before any probe, so after a restart an outage means 502 on GET and 404 on HEAD for content downstream holds, with none of the promised rate limiting.</td>
+<td>Moderate</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>AGENTS.md</code> contains no mention of <code>_parse_v2_path</code>, <code>V2PathMixin</code> or <code>proxy_paths</code>, so the invariant that a new proxy route must validate client paths before any downstream or upstream request is recorded nowhere an agent would look.</td>
+<td>Moderate</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>REFERENCE_RE</code>'s digest branch is unbounded in both halves while the tag branch is capped at 128 and the repository name at 255, so a 65,000-character reference is accepted and becomes a permanent key in <code>_ProxyState.pull_locks</code>.</td>
+<td>Low-medium</td>
+<td>#223</td>
+</tr>
+<tr>
+<td>9</td>
+<td>No proxy test outside <code>occystrap/tests/test_proxy_streaming.py</code> asserts a response body; the surviving guard against #217 elsewhere depends incidentally on a <code>Content-Length</code> in a fixture, and removing that line lets the regression pass 50 of 50.</td>
+<td>Low-medium</td>
+<td>#222</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>deploy/occystrap_ci/tests/test_pull_through.py:420</code> asserts only that <code>occystrap check</code> exits 0, so it passes whether or not the filter chain is wired into the pull-through pipeline.</td>
+<td>Low-medium</td>
+<td>#221</td>
+</tr>
+<tr>
+<td>11</td>
+<td>The blob functional test (<code>:478-481</code>) asserts only a non-empty body, so a truncated copy or a length mismatch passes.</td>
+<td>Low-medium</td>
+<td>#221</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Phase 2 changed proxy HTTP behaviour -- truncate-and-close on a mid-copy failure, and the narrowed blob 404 -- and added nothing to <code>docs/</code>. The operator-visible signal of the bug it fixed is described only in code comments and a plan.</td>
+<td>Low-medium</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>13</td>
+<td>A recorded gap rather than a defect: no functional test issues a HEAD at all, so the HEAD manifest pull-through path and its freshness check are covered by unit tests only -- the commonest real request shape, since a Docker client HEADs before pulling.</td>
+<td>Low-medium</td>
+<td>#221</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>docs/internals.md:355-356</code> lists three pull statistics; four are logged at shutdown, including the <code>pull_cache_stale</code> phase 1 added and which the same page explains 95 lines later.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>docs/command-reference.md:218-225</code> offers <code>--upstream-check-interval</code> as the latency remedy without saying the first request per <code>repo:tag</code> after start re-fetches whatever it is set to.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>docs/internals.md:334-339</code>'s pull-through flow still says a downstream 200 is served, which freshness checking made untrue.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>docs/command-reference.md:192-194</code> over-claims the push path's rejection: only the manifest PUT validates, while the upload handlers never parse the repository name.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>AGENTS.md:222-226</code> restates <code>docs/internals.md</code>'s digest reasoning instead of linking to it.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>occystrap/proxy_freshness.py:151-161</code>: <code>_mark_checked()</code> updates whatever record the key holds, so with an interval set one thread's in-flight probe can mark another's just-written record as checked and the next request skips a check that never happened. <strong>Declined.</strong> It errs toward serving a just-fetched copy, so the cost is one skipped check on a tag known to be current. Recorded here rather than filed; carrying the record's revision into <code>_mark_checked</code> is the fix if it ever matters.</td>
+<td>Informational</td>
+<td>Declined</td>
+</tr>
+<tr>
+<td>20</td>
+<td>The two new modules are 69% and 77% comment and docstring by non-blank line, against 27-38% in the modules they came from. <strong>Declined.</strong> Most of that length is genuine rationale and the runbook makes these findings advisory only. Four spots restate the code rather than explain it (<code>occystrap/proxy_freshness.py:43-56</code>, <code>:459-465</code>, <code>:469-479</code>, <code>:529-542</code>), about 25 lines; worth trimming on the next visit, not worth a pull request.</td>
+<td>Advisory</td>
+<td>Declined</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>occystrap/proxy_paths.py</code>'s only prose is 24 lines under an <strong>Upstream freshness</strong> heading in <code>docs/internals.md</code>, though its subject is which request paths the proxy acts on and it guards every downstream URL.</td>
+<td>Minor</td>
+<td>#227</td>
+</tr>
+</tbody>
+</table>
+<h3 id="stated-gaps">Stated gaps<a class="headerlink" href="#stated-gaps" title="Permanent link">&para;</a></h3>
+<p>Two things the runbook asks for that this repository cannot currently
+satisfy. Neither is a finding against this plan's work, and neither was
+fixed here -- adding a type checker to satisfy an audit is a feature.</p>
+<ul>
+<li><strong>mypy.</strong> <code>PUSH-AUDIT.md:149-151</code> expects mypy clean on new code. There
+  is no mypy configuration in <code>pyproject.toml</code>, <code>tox.ini</code> or
+  <code>.github/</code>, and the tree carries no type hints anywhere, so the check
+  cannot be run or met. The new code is consistent with the tree.</li>
+<li><strong>The Python floor.</strong> <code>pyproject.toml:17</code> declares
+  <code>requires-python = "&gt;=3.7"</code>. The diff complies -- no 3.8-or-newer
+  syntax or API in any target -- against a floor that is itself worth
+  revisiting.</li>
+</ul>
+<p>One process note: <code>tox -eflake8</code> runs <code>tools/flake8wrap.sh -HEAD</code>, which
+checks only files in the HEAD patch, so the literal
+<code>flake8 --max-line-length=120 occystrap/</code> that <code>PUSH-AUDIT.md:167-168</code>
+asks for has to be run separately. An audit that relies on <code>tox -eflake8</code>
+checks almost nothing.</p>
+<h3 id="problems-that-predate-this-plan">Problems that predate this plan<a class="headerlink" href="#problems-that-predate-this-plan" title="Permanent link">&para;</a></h3>
+<p>Per the push-audit convention these are issues, not findings. The first
+is filed; the rest are recorded here, and the security pair in particular
+is worth filing if anyone picks this area up.</p>
+<ul>
+<li><strong>Filed as #228, graded high.</strong> Push and pull share one layer cache and
+  one <code>filters_hash</code>, and <code>diff_id</code>s taken from a pushed config are never
+  verified against the layer bytes, so a push can seed a mapping a later
+  pull-through consumes and can assemble a manifest from blobs it never
+  supplied. Dates to <code>bc48bb6</code>; phase 1's <code>TestPushSharesLayerCache</code> pins
+  the sharing as intended, so closing it needs a decision about the
+  threat model before a patch.</li>
+<li><strong>Not filed, security, worth filing.</strong> The token realm is taken from
+  the registry's own <code>Www-Authenticate</code> and the configured credentials
+  are sent there with no same-host or https check
+  (<code>occystrap/inputs/registry.py:148-177</code>,
+  <code>occystrap/outputs/registry.py:156-178</code>). Phase 1's probe widens who
+  can trigger it.</li>
+<li><strong>Not filed, security, worth filing.</strong> <code>occystrap/outputs/directory.py:499</code>,
+  <code>:504</code> and <code>occystrap/outputs/mounts.py:171</code> call <code>tarfile.extract()</code>
+  with no <code>filter=</code> and no member-name check. The base is
+  <code>safe_path_join</code>'d; the member is not. Unreachable from the proxy,
+  which always builds a <code>registry://</code> destination, but it is exactly the
+  case <code>PUSH-AUDIT.md:338-340</code> names.</li>
+<li>Unbounded caches keyed by a client-supplied string: one
+  <code>input_registry.Image</code> -- a thread pool plus httpx clients -- per
+  distinct repository name (<code>occystrap/proxy.py:908-946</code>), never evicted
+  or closed, and <code>pull_locks</code> likewise. The probe's equivalent is
+  documented as deliberate and needs a successful pull first; these two
+  do not.</li>
+<li>The 24-line push-only <code>served_manifests</code> responder is duplicated
+  verbatim at <code>occystrap/proxy.py:1093-1117</code> and <code>:1228-1251</code>, differing
+  only by the body write HEAD correctly omits. Present at <code>b91b43e^1</code>.
+  Factoring it out is a prerequisite for #224's seam.</li>
+<li><code>occystrap/inputs/dockerpush.py</code> -- the tree's other Registry V2 server
+  -- still splits paths by hand at <code>:198</code>, <code>:258</code>, <code>:281</code>, <code>:316</code> and
+  <code>:356</code> with no grammar check. <code>V2PathMixin</code> is exactly the shared logic
+  <code>PUSH-AUDIT.md:9-10</code> asks about.</li>
+<li><code>occystrap.inputs.registry.Image.clear_manifest_cache()</code>
+  (<code>occystrap/inputs/registry.py:86-90</code>) has had no production caller
+  since phase 1 removed its only one, and phase 1 extended it in the same
+  pull request. It is now exercised only by tests.</li>
+<li><code>occystrap/main.py</code> is 1485 lines, fifteen under the threshold; noted
+  in #224 because the next option or two meets the ratchet mid-review.</li>
+<li><code>_make_cli_runner</code> is defined twice, at
+  <code>occystrap/tests/test_check.py:21</code> and
+  <code>occystrap/tests/test_quay.py:481</code>. The new tests add no third copy.</li>
+<li><code>--concurrency</code> takes a bare <code>type=int</code> where <code>Semaphore(0)</code> would
+  deadlock; the new option's <code>IntRange(min=0)</code> sets the better precedent.</li>
+</ul>
+<h3 id="what-the-audit-did-not-find">What the audit did not find<a class="headerlink" href="#what-the-audit-did-not-find" title="Permanent link">&para;</a></h3>
+<p>Worth stating, because a clean result is a result and this diff produced
+several. There is <strong>no cross-phase damage</strong>: no helper or constant is
+defined twice across the two phases' additions, no test module duplicates
+another's coverage, and no documentation page phase 1 wrote was made
+wrong by phase 2 -- the documentation findings above are omissions and
+inherited inaccuracies, not collisions between the phases. Neither phase
+deleted rationale comments from a baselined file; comment lines in
+<code>occystrap/proxy.py</code> went 123 to 168 to 187, so both phases traded line
+count for rationale in the direction the runbook wants.</p>
 <h2 id="verification">Verification<a class="headerlink" href="#verification" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Unit tests</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>tox<span class="w"> </span>-epy3
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># All pre-commit hooks, including the source size ratchet and the</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># log level check</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1"># Functional tests. These need Docker and two registries: a</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># populated upstream on 5000 and an empty downstream on 5001. CI</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># starts both, and they can be started by hand to run these</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1"># locally -- see docs/development.md.</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="nb">cd</span><span class="w"> </span>deploy<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>stestr<span class="w"> </span>run<span class="w"> </span>test_pull_through
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Unit tests</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>tox<span class="w"> </span>-epy3
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># All pre-commit hooks, including the source size ratchet and the</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># log level check</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># Functional tests. These need Docker and two registries: a</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># populated upstream on 5000 and an empty downstream on 5001. CI</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># starts both, and they can be started by hand to run these</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="c1"># locally -- see docs/development.md.</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nb">cd</span><span class="w"> </span>deploy<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>stestr<span class="w"> </span>run<span class="w"> </span>test_pull_through
 </code></pre></div>
 <p>The "CI only" note this section previously carried was wrong, and
 it mattered: it discouraged running these tests before pushing
@@ -15654,7 +15510,7 @@ Docker to use containerd's own push resolver for image pushes.
 This resolver ignores Docker's <code>insecure-registries</code> daemon.json
 setting, always attempting HTTPS even to <code>127.0.0.1</code>. The error
 manifests as:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tls: first record does not look like a TLS handshake
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>tls: first record does not look like a TLS handshake
 </code></pre></div>
 <p>We tried three approaches, none of which worked:</p>
 <ol>

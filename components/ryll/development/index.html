@@ -10649,6 +10649,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -15350,16 +15378,23 @@ comment saying why. <code>make lint-fix</code> is the documented exception, and
 is for trusted code only. Run <code>make fetch</code> on its own to pre-download
 without building. After
 adding or bumping a dependency in a <code>Cargo.toml</code>, run <code>make lock</code>
-first: <code>fetch</code> is <code>--locked</code> and every compile is <code>--frozen</code>, so
-<code>make lock</code> is the only target that will write <code>Cargo.lock</code>, and
-without it the next build stops with "the lock file needs to be
-updated". The cache lives in <code>.cargo-cache</code>;
+first: <code>fetch</code> is <code>--locked</code> and every compile of this workspace is
+<code>--frozen</code>, so <code>make lock</code> is the only target that will write
+<code>Cargo.lock</code>, and without it the next build stops with "the lock
+file needs to be updated". The detached fuzz workspace has its own
+lockfile and its own <code>make fuzz-fetch</code>, which is <code>--locked</code> too;
+cargo-fuzz takes no <code>--frozen</code>, so its builds are held offline by
+<code>CARGO_NET_OFFLINE</code> and the severed network instead. The cache lives in <code>.cargo-cache</code>;
 override <code>CARGO_CACHE</code> to move it (for example to a location a CI
 runner keeps between jobs). <code>make clean</code> removes the build output,
-including the fuzz crate's separate <code>target/</code>, and removes the
-cache only when it sits inside the checkout, so a shared
-out-of-tree cache survives. Fuzzing corpora and crash artifacts
-are kept.</p>
+including <code>target/fuzz</code>, where the fuzz targets build (their
+default, <code>fuzz/target</code>, is inside the read-only mount they now
+compile under), and removes the cache only when it sits inside the
+checkout, so a shared out-of-tree cache survives. Fuzzing corpora
+and crash artifacts are kept: <code>cargo fuzz run</code> writes them to
+<code>fuzz/corpus</code> and <code>fuzz/artifacts</code>, which are mounted writable over
+the read-only checkout and which the nightly lane reads
+reproducers from.</p>
 <h2 id="building-with-a-local-rust-installation">Building with a local Rust installation<a class="headerlink" href="#building-with-a-local-rust-installation" title="Permanent link">&para;</a></h2>
 <p>If you have Rust installed locally with the required dependencies:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release
@@ -15651,9 +15686,9 @@ investigation should not have to rediscover:</p>
 <p>The hooks need <code>python3</code> with <strong>PyYAML</strong> on the host (Debian:
 <code>python3-yaml</code>). Two hooks are <code>language: system</code> and run the host's
 interpreter rather than an environment pre-commit builds:
-<code>check-fork-guards</code> reads <code>.github/workflows/</code> with it, and
-<code>source-size-ratchet</code> is stdlib only. Without PyYAML the fork-guard
-hook fails rather than passing quietly.</p>
+<code>check-fork-guards</code> and <code>ci-gates</code> read <code>.github/workflows/</code> with it,
+and <code>source-size-ratchet</code> is stdlib only. Without PyYAML those two
+fail rather than passing quietly.</p>
 <p>The pre-commit hooks run, as <code>.pre-commit-config.yaml</code> defines them:</p>
 <ul>
 <li><strong>rustfmt</strong> and <strong>clippy</strong> - formatting, and linting with warnings
@@ -15672,8 +15707,12 @@ hook fails rather than passing quietly.</p>
 <li><strong>check-fork-guards</strong> - that every self-hosted job reachable from a
   fork pull request keeps its guard, described with the threat model
   in <a href="/components/ryll/ci/">docs/ci.md</a></li>
+<li><strong>ci-gates</strong> - that every job in <code>ci.yml</code> is required by one of the
+  gates, described under <a href="/components/ryll/ci/#the-three-gates">the three
+  gates</a></li>
 <li>Smoke tests for the scripts whose own failure mode is silence, each
   described where its subject is: <code>check-fork-guards-test</code>,
+  <code>ci-gates-test</code>,
   <code>wave0-scan-test</code>, <code>audit-range-test</code>, <code>wave1-style-test</code>,
   <code>fuzz-reporter-test</code>, <code>fuzz-run-report-test</code>, <code>fuzz-targets-test</code>,
   <code>proxmox-smoke-test</code> and <code>rdp-smoke-test</code></li>

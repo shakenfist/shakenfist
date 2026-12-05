@@ -10786,6 +10786,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -15725,7 +15753,17 @@ provides a modular architecture with:
  VERSION 17→18→19; bench appends two — <code>send_bench_start</code> (the
  timing-bracket start marker)
  and <code>send_bench_result</code> (the terminal result) — bumping VERSION
- from 19 to 20, same append-at-end discipline throughout.</p>
+ from 19 to 20, same append-at-end discipline throughout. The
+ multi-extent output work appends one more, <code>get_output_config</code>
+ (the <code>OutputConfig</code> page describing a multi-extent output's
+ extents, at <code>OUTPUT_CONFIG_ADDR</code>), bumping VERSION from 20 to
+ 21. <code>validate_call_table!</code> compares the version for <strong>exact
+ equality</strong> rather than against a floor, so an append is a bump
+ both sides must agree on: an operation binary built against 20
+ refuses a core offering 21 as readily as the other way round.
+ That is why the discipline is append-at-end and the version
+ moves with every append — a new entry is never a widening a
+ stale operation can ignore.</p>
 <p><strong>Chain validation in check (<code>--chain</code>):</strong>
 The check operation supports an optional <code>--chain</code> flag that uses the host-side
 chain discovery infrastructure (same as <code>instar info --chain</code>) to discover the
@@ -15806,25 +15844,27 @@ region (<code>VQ_BASE_START</code>) moved.</p>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>0x0003_0000    768 KiB  Operation binary (whichever op is loaded)
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>0x000F_0000      4 KiB  Call table
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>0x000F_1000      4 KiB  Operation config
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>0x000F_2000      1 KiB  Chain config
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>0x000F_2000      4 KiB  Chain config
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>0x000F_3000      4 KiB  VMM params
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>0x000F_4000     48 KiB  ── guard gap ──
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>0x0010_0000      1 MiB  Virtqueue memory (16 devices × 64 KiB)
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>0x0020_0000     64 KiB  DMA pool
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>0x0030_0000   12.9 MiB  Scratch memory (temporary bitmaps/buffers)
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>0x00FF_0000     64 KiB  ── guard gap ──
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>0x0100_0000      4 MiB  Stack (grows down from STACK_TOP)
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>0x0140_0000   12.0 MiB  (unused)
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>0x0200_0000             End of guest memory
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>0x000F_4000      4 KiB  Output config
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>0x000F_5000     44 KiB  ── guard gap ──
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>0x0010_0000      1 MiB  Virtqueue memory (16 devices × 64 KiB)
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>0x0020_0000     64 KiB  DMA pool
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>0x0030_0000   12.9 MiB  Scratch memory (temporary bitmaps/buffers)
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>0x00FF_0000     64 KiB  ── guard gap ──
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>0x0100_0000      4 MiB  Stack (grows down from STACK_TOP)
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>0x0140_0000   12.0 MiB  (unused)
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>0x0200_0000             End of guest memory
 </code></pre></div>
 <p><code>GUEST_CODE_BASE</code>/core loads at <code>0x10000</code> and may extend to
 <code>OPERATION_LOAD_ADDR</code> (<code>0x30000</code>, 128 KiB max); the operation binary
 loads at <code>0x30000</code> and may extend to <code>CALL_TABLE_ADDR</code> (<code>0xF0000</code>,
 768 KiB max). <code>scripts/check-binary-sizes.sh</code> enforces both budgets
 against each binary's <code>.bss</code>-inclusive ELF memory extent, not just the
-flat <code>.bin</code> file size. The four data pages (call table, operation
-config, chain config, VMM params) occupy <code>[0xF0000, 0xF4000)</code>,
-followed by a 48 KiB guard gap up to <code>VQ_BASE_START</code> (<code>0x100000</code>).
+flat <code>.bin</code> file size. The five data pages (call table, operation
+config, chain config, VMM params, output config) occupy
+<code>[0xF0000, 0xF5000)</code>, followed by a 44 KiB guard gap up to
+<code>VQ_BASE_START</code> (<code>0x100000</code>).
 Virtqueue memory and everything above it (DMA pool, scratch, the
 64 KiB pre-stack guard gap, and the stack) is unchanged by the lift.</p>
 <p>See <a href="/components/instar/chain-config/">docs/chain-config.md</a> for the chain config

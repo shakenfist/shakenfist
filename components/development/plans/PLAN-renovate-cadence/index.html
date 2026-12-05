@@ -11054,6 +11054,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase 3: Push audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
@@ -15733,13 +15761,15 @@ costs a full CI run plus a merge-queue run: 227 in the Situation's
 window, and the target is 100 or fewer. The target is derived from
 the post-change shape rather than chosen, and so is unaffected by
 the baseline having moved (phase 1's survey, item 2, measures it at
-roughly twice the Situation's figure): about 4 bumps of the npm
-<code>renovate</code> pin in <code>renovate-fleet.yml</code> (weekly, see phase 2), about
-14 monthly CI-tooling pull requests, and about 82 runtime pull
-requests, which stay one per pull request and which a weekly window
-barely folds. Phase 4 measures the before and the after with one
-method, because the Situation's number predates both the move to npm
-and the drift audit. Runtime dependencies are therefore most of what
+roughly twice the Situation's figure): row <strong>A</strong>, about 4 bumps of
+the npm <code>renovate</code> pin in <code>renovate-fleet.yml</code> (weekly, see phase
+2); row <strong>B</strong>, about 14 monthly CI-tooling pull requests; and row
+<strong>C</strong>, about 82 runtime pull requests, which stay one per pull
+request and which a weekly window barely folds. The rows are
+lettered so that phase 4 can name the one that missed its estimate.
+Phase 4 measures the before and the after with one method, because
+the Situation's number predates both the move to npm and the drift
+audit. Runtime dependencies are therefore most of what
 remains, and the lever that would cut further is grouping them, which
 this plan declines for the bisection reason below. The Renovate share
 of CI time is recorded alongside it, but it is not the target,
@@ -15810,16 +15840,23 @@ run.</p>
    path with a <code>RENOVATE_DRY_RUN=lookup</code> run and the write path
    separately, because a lookup dry run creates no branch and opens
    no pull request, so an under-scoped token passes it. Both happen
-   before any per-repository workflow is disabled. <em>Mostly
+   before any per-repository workflow is disabled. <em>Answered</em>; <em>mostly
    answered</em> by cutover step 1 (2026-11-14, with the secret scopes
    read on 2026-11-15): the token pushes to all 23 managed
    repositories, and it lives in an organisation secret with
    <code>selected</code> visibility plus an environment copy on this
    repository, with no repository-level copy anywhere in the 23.
    Phase 2's Record holds the detail, including the one managed
-   repository the organisation list is missing. Whether the runner
-   reads Dependabot alerts is still unconfirmed, because neither dry
-   run logs it at INFO, and that half is carried to phase 3.</li>
+   repository the organisation list is missing. The remaining half --
+   whether the runner reads Dependabot alerts, which neither dry run
+   logs at INFO -- was answered in phase 3 by a security pull request
+   the runner opened in production, <code>shakenfist</code>#5170 on a
+   <code>renovate/pypi-semver-vulnerability</code> branch, 4 hours 19 minutes
+   after the advisory was published and outside both the weekly
+   schedule and <code>minimumReleaseAge</code>; phase 3's Record has it. The
+   organisation secret itself was deleted on 2026-12-04, so the
+   question's subject is now one environment secret on this
+   repository.</li>
 <li><strong>Which timezone do schedules use?</strong> Renovate reads schedules in
    UTC unless <code>timezone</code> is set, and today's <code>after 9pm</code> is UTC.
    <em>Answered</em> on 2026-11-11: the operator chose <code>Australia/Sydney</code>,
@@ -18890,6 +18927,356 @@ so survey item 14's <code>schedule</code> is named in all 21.</p>
 <code>agent-python#159</code>, <code>client-python#437</code>, <code>client-python-k3s#158</code>,
 <code>client-python-ova#64</code>, <code>cloudgood#26</code> and <code>divergulent#150</code>. That is
 the count survey item 16 predicted, so nothing stops the merge.</p>
+<p><strong>Steps 3f and 3g: the sweep landed across all 24 managed
+repositories</strong> (2026-11-25 to 2026-11-29). Read against the API on
+2026-12-04 rather than taken from the merge list: every managed
+repository's <code>renovate.json</code> extends the preset and overrides none
+of its top-level keys, and none of the 24 carries
+<code>.github/workflows/renovate.yml</code>. The landings, which are what
+phase 5 cites:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>Pull request</th>
+<th>Merge commit</th>
+<th>Merged (UTC)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>actions</code></td>
+<td>#269</td>
+<td><code>c6208c5</code></td>
+<td>2026-11-26 19:05</td>
+</tr>
+<tr>
+<td><code>agent-python</code></td>
+<td>#167</td>
+<td><code>055eb93</code></td>
+<td>2026-11-28 21:39</td>
+</tr>
+<tr>
+<td><code>andris</code></td>
+<td>#121</td>
+<td><code>762c066</code></td>
+<td>2026-11-28 22:16</td>
+</tr>
+<tr>
+<td><code>client-python</code></td>
+<td>#463</td>
+<td><code>53cfb1e</code></td>
+<td>2026-11-28 22:25</td>
+</tr>
+<tr>
+<td><code>client-python-k3s</code></td>
+<td>#180</td>
+<td><code>ff8f390</code></td>
+<td>2026-11-28 22:05</td>
+</tr>
+<tr>
+<td><code>client-python-ova</code></td>
+<td>#66</td>
+<td><code>0d19145</code></td>
+<td>2026-11-28 21:44</td>
+</tr>
+<tr>
+<td><code>clingwrap</code></td>
+<td>#161</td>
+<td><code>13b6640</code></td>
+<td>2026-11-28 02:45</td>
+</tr>
+<tr>
+<td><code>cloudgood</code></td>
+<td>#37</td>
+<td><code>4dc8cb7</code></td>
+<td>2026-11-28 06:05</td>
+</tr>
+<tr>
+<td><code>development</code></td>
+<td>#445</td>
+<td><code>1fbec56</code></td>
+<td>2026-11-25 07:08</td>
+</tr>
+<tr>
+<td><code>divergulent</code></td>
+<td>#162</td>
+<td><code>d0e78f3</code></td>
+<td>2026-11-28 21:39</td>
+</tr>
+<tr>
+<td><code>hunkydory</code></td>
+<td>#178</td>
+<td><code>1322b93</code></td>
+<td>2026-11-28 04:24</td>
+</tr>
+<tr>
+<td><code>images</code></td>
+<td>#62</td>
+<td><code>9503ab5</code></td>
+<td>2026-11-30 09:45</td>
+</tr>
+<tr>
+<td><code>instar</code></td>
+<td>#988</td>
+<td><code>33e8a46</code></td>
+<td>2026-11-28 02:17</td>
+</tr>
+<tr>
+<td><code>kerbside</code></td>
+<td>#784</td>
+<td><code>fff79c8</code></td>
+<td>2026-11-28 08:17</td>
+</tr>
+<tr>
+<td><code>kerbside-client</code></td>
+<td>#39</td>
+<td><code>ef20b92</code></td>
+<td>2026-11-28 21:38</td>
+</tr>
+<tr>
+<td><code>kerbside-patches</code></td>
+<td>#2152</td>
+<td><code>c80dec8</code></td>
+<td>2026-11-27 02:18</td>
+</tr>
+<tr>
+<td><code>library-utilities</code></td>
+<td>#106</td>
+<td><code>28fef1d</code></td>
+<td>2026-11-28 06:07</td>
+</tr>
+<tr>
+<td><code>occystrap</code></td>
+<td>#209</td>
+<td><code>306e76d</code></td>
+<td>2026-11-28 04:18</td>
+</tr>
+<tr>
+<td><code>ryll</code></td>
+<td>#822</td>
+<td><code>86aeeb9</code></td>
+<td>2026-11-27 05:37</td>
+</tr>
+<tr>
+<td><code>sfui</code></td>
+<td>#85</td>
+<td><code>909849c</code></td>
+<td>2026-11-28 08:02</td>
+</tr>
+<tr>
+<td><code>shakenfist</code></td>
+<td>#5092</td>
+<td><code>f6b08a4</code></td>
+<td>2026-11-27 07:03</td>
+</tr>
+<tr>
+<td><code>teneral</code></td>
+<td>#5</td>
+<td><code>3ad2609</code></td>
+<td>2026-11-29 10:55</td>
+</tr>
+<tr>
+<td><code>uncalibrated-sextant</code></td>
+<td>#39</td>
+<td><code>be742fb</code></td>
+<td>2026-11-28 02:40</td>
+</tr>
+<tr>
+<td><code>visual-digest-rust</code></td>
+<td>#84</td>
+<td><code>87246c4</code></td>
+<td>2026-11-28 21:37</td>
+</tr>
+</tbody>
+</table>
+<p><code>teneral</code> is not among the 23 of phase 2's <em>Cutover</em> step 3: it was
+created on 2026-11-27, during the sweep, and arrived on the preset
+with its own pull request two days later. It is in the audit matrix,
+and the managed set is now 24. The counts of 23 elsewhere in this
+plan are the set as it stood when they were written; what makes a
+new repository manage itself without an edit here is the derivation
+in <code>scripts/renovate-check-push.py</code> -- every unarchived repository
+whose default branch carries a Renovate configuration.</p>
+<p><strong>The sweep did not take the form steps 3f and 3g describe, and
+this records what happened rather than what was planned.</strong> Those
+steps called for a staging script and 22 pull requests on a branch
+<code>renovate-fleet-preset</code> with the subject <code>Move Renovate onto the
+fleet preset.</code>. In the event, 18 of the 23 other repositories
+landed a pull request whose subject names the move, and five --
+<code>client-python</code> (#463), <code>kerbside</code> (#784), <code>occystrap</code> (#209),
+<code>ryll</code> (#822) and <code>uncalibrated-sextant</code> (#39) -- landed it inside a
+wider consistency-fix pull request, driven by the <code>Consistency:
+Renovate</code> issues the audit filed. That is the issue-driven route the
+scope paragraph above names as the sweep's work queue, so it is this
+plan's own second route rather than a departure from it. Every one
+of the 24 landed as a pull request and none as a direct commit, so
+each ran its own repository's mechanical push-audit tier as it
+landed, and phase 5's citation of those tiers holds. A search by
+branch name alone finds only part of the set and reads as though
+commits had been pushed directly; the table above was built from the
+commit that last touched each repository's deleted workflow and the
+pull request that carried that commit.</p>
+<p>What is <strong>not</strong> recorded, and cannot now be reconstructed: step
+3f's staged table of every dropped and kept rule per repository,
+and the single judgment-tier push audit over the script and that
+table that decision 7 called for. The outcome is verifiable -- the
+API read at the head of this entry -- but the per-repository
+rationale is not, because it lived in a session scratchpad. Where a
+step stages work outside the repository, its table belongs in the
+plan as the step runs.</p>
+<p><strong>Open question 1's second half is answered, from production rather
+than from a debug run</strong> (2026-12-01). The sweep's step 2 planned a
+<code>log_level: debug</code> dispatch to see whether the central runner reads
+Dependabot alerts. It did not need to run. <code>shakenfist</code>#5170,
+"Update dependency semver to v3.1.3 [SECURITY]", was opened on
+2026-12-01 23:27 UTC on the branch
+<code>renovate/pypi-semver-vulnerability</code>; the <code>-vulnerability</code> suffix is
+Renovate's own branch naming for a <code>vulnerabilityAlerts</code> match,
+<code>shakenfist</code>'s per-repository workflow was deleted on 2026-11-27,
+and the fleet runner is the only Renovate touching the organisation.
+The alert path is therefore confirmed end to end in production. No
+debug run was dispatched, so none needs deleting.</p>
+<p>That pull request also measures what the Mission's safety claim
+rests on. GHSA-3qgw-g8j9-rcg4 (CVE-2026-140095, high) was published
+2026-12-01 19:08:01 UTC and the pull request was opened 4 hours 19
+minutes later, on a Tuesday, against a preset whose ordinary
+schedule is <code>on saturday</code> and whose <code>minimumReleaseAge</code> is 3 days.
+So <code>vulnerabilityAlerts</code> does drop both, in this fleet, at the
+Renovate version it runs -- which the Mission took from Renovate's
+documented defaults and phase 1 could check only against Renovate's
+source. Phase 4 records the latency of any <code>[SECURITY]</code> pull request
+in its window; this is the first data point, and the method is a
+manual comparison of the pull request's creation time against the
+advisory's <code>published_at</code> from <code>gh api /advisories/&lt;ghsa&gt;</code>.</p>
+<p><strong>The organisation secret is deleted</strong> (2026-12-04 21:36 UTC), with
+<code>gh secret delete RENOVATE_TOKEN --org shakenfist</code>. Three things
+were established first, because the deletion cannot be undone
+without the token's value: the <code>renovate-write</code> environment on this
+repository holds its own <code>RENOVATE_TOKEN</code>, created 2026-11-13, and
+an environment secret outranks an organisation one for a job that
+names the environment; this repository has no repository-level copy,
+only <code>AUDIT_READ_TOKEN</code>; and of the 243 workflow files across all 24
+managed repositories, exactly one references <code>RENOVATE_TOKEN</code> at all
+-- this repository's <code>renovate-fleet.yml</code>. The organisation secret's
+<code>selected</code> list held 23 repositories, each of which used it only for
+the per-repository workflow the sweep deleted. GitHub's code search
+is not a safe way to establish this: it missed <code>renovate-fleet.yml</code>
+itself, so the check was a per-repository read of every workflow
+file.</p>
+<p><strong>The first pass after the deletion succeeded</strong>: run 47437882592,
+dispatched 2026-12-04 22:24:42 UTC, job 23:45:47 to 00:01:14 UTC,
+every step green. The step that settles the question is the second
+one, <code>Check the push token reaches every managed repository</code>: it
+reads <code>secrets.RENOVATE_TOKEN</code> and asserts <code>permissions.push</code> on
+each repository Renovate will manage, so with the organisation
+secret gone it can only have passed by resolving the
+<code>renovate-write</code> environment copy. That is the documented
+precedence demonstrated rather than cited, and it is why #402 could
+be closed. Renovate itself then ran and opened two more pull
+requests, counted in the Saturday window below.</p>
+<p>That pass also sat in the queue for 81 minutes before a runner took
+it, which is worth recording because it is a failure mode phase 2's
+gate cannot see. Every job in this repository asking for the
+ephemeral VM labels -- <code>self-hosted, vm, debian-13, s</code> -- stopped
+being picked up between 22:15 and 22:24 UTC, three runs deep by
+22:26, while the organisation's only registered runner was the
+static ARC pool, online and idle; nothing carrying the VM labels was
+registered at all. The pool recovered unattended. The conductor's
+dispatch was punctual throughout, so the cadence figures above,
+which are gaps between dispatches, record nothing unusual for this
+hour: a pass can be dispatched on time and still not start for an
+hour and a half. Phase 4 should decide whether its measurement
+counts dispatches, starts, or both, because only the second notices
+this.</p>
+<p><strong>The central runner's cadence, against the gate phase 2 set</strong>
+(measured 2026-12-04 over the 284 runs the API holds, the oldest
+2026-11-14 01:54 UTC). In the conductor era, from its first dispatch
+on 2026-11-23 09:28 UTC: 273 runs, median gap 60.1 minutes, mean
+60.9, longest 208.9 minutes (3.5 hours), and exactly one gap over 90
+minutes. Every completed run succeeded, 283 of 283, with the 284th
+in flight. Phase 2's gate was a median at or under 90 minutes and a
+longest at or under the cron's 4h47m, and both are met -- though the
+longest gap is a measured 3.5 hours rather than the 60.5 minutes its
+first 24 hours suggested, which is the figure phase 4 should carry
+rather than phase 2's.</p>
+<p><strong>The first Saturday after the sweep</strong> (2026-12-05 Sydney, which is
+the window from 2026-12-04 13:00 UTC to 2026-12-05 13:00 UTC; the
+last sweep pull request merged on Monday 2026-11-30). Ten passes
+ran inside it, dispatched 13:23 to 22:24 UTC, every one successful
+including its push probe, and between them they opened 22 Renovate
+pull requests across eight repositories:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>Pull requests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>shakenfist</code></td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>ryll</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>kerbside</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>andris</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>development</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>hunkydory</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>teneral</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>uncalibrated-sextant</code></td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>Three things in that shape are worth keeping. The preset's
+<code>prHourlyLimit: 2</code> is visibly binding rather than theoretical: the
+first pass opened 12 pull requests and gave exactly two to each of
+the four repositories that had more than two waiting, and the
+remainder arrived over the five passes after it, tailing off to one
+each. Nothing in the window came from the monthly CI-tooling group,
+as expected -- 2026-12-01 Sydney was its firing, and the next is
+January, which is what phase 4 measures. And <code>development</code>#506, the
+npm <code>renovate</code> pin, arrived on a Saturday, which confirms from
+production what decision 7's reasoning asserted: the pin is matched
+by <code>customManagers:githubActionsVersions</code>, a <code>custom.regex</code> manager,
+so it sits outside the <code>github-actions</code> group and takes the weekly
+schedule rather than the monthly one. Row <strong>A</strong> is on the weekly
+tier as derived, but its <em>rate</em> is not: #506 merged at 21:40 UTC
+with v45.10.0 and #509 opened at 23:54 with v45.11.1, two bumps of
+the same pin inside one Saturday. With survey item 6's six bumps
+over 2026-11-27 and 11-28, the "about 4 a month" estimate looks
+low enough that phase 4 should re-derive it from the window rather
+than carry it.</p>
+<p>The count is as at 2026-12-05 00:16 UTC, with about 13 hours of the
+window still to run, so it can only grow. Twenty-two in the first
+ten passes is the number phase 4 should sit up at: four or five
+Saturdays a month puts the runtime stream alone past the Mission's
+ceiling of 100 pull requests a month, before the monthly batch is
+added. This Saturday is not a fair sample of the steady
+state -- it is the first after a fortnight in which the fleet moved
+onto the shared preset, so it is draining a backlog -- but it is the
+only Saturday measured so far, and phase 4 should treat the ceiling
+as likely to bind rather than comfortably clear.</p>
 <h4 id="execution-notes_2">Execution notes<a class="headerlink" href="#execution-notes_2" title="Permanent link">&para;</a></h4>
 <p>Dates are Australian Eastern Daylight Time (UTC+11).</p>
 <p><strong>The back brief's answers</strong> (2026-11-25). The operator agreed
@@ -18920,6 +19307,19 @@ The 3c sub-agent reported four failures in <code>test_audit_update_docs</code>
 and said they failed on a clean tree too. The management session's
 run of the whole suite straight afterwards, 2,827 tests, passed, as
 did every run since, so nothing was changed for them.</p>
+<p><strong>Step 3h ran in the management session, and its rule was already
+inert</strong> (2026-12-04). The step was written as a sub-agent's, but by
+the time it ran there was nothing to decide: the sweep had deleted
+every <code>.github/workflows/renovate.yml</code> in the fleet, so the
+temporary <code>packageRules</code> entry matched no file in any repository and
+suppressed nothing. Removing it changes no behaviour, which is why
+the rest of this phase's tail is bookkeeping rather than a change
+anybody has to watch. The one mutant the step asks for -- the rule
+restored -- was applied to <code>renovate-runner.json</code> under <code>timeout</code>
+and killed by two tests, the new
+<code>test_the_runner_config_holds_no_package_rules</code> and
+<code>test_the_runner_config_holds_exactly_these_keys</code>; the file was
+restored and the class passes.</p>
 <h4 id="risks-and-mitigations_3">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations_3" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>A sweep that keeps a local override changes nothing, quietly.</strong>
@@ -19037,30 +19437,121 @@ repository, with the staged table and the audit; and again before
 step 7, the secret deletion, which cannot be undone.</p>
 <h3 id="phase-4-re-measure">Phase 4: re-measure<a class="headerlink" href="#phase-4-re-measure" title="Permanent link">&para;</a></h3>
 <p>Planning effort: medium.</p>
-<p><strong>Scope.</strong> Thirty days after phase 3 completes, repeat the
-Situation section's measurements: Renovate pull request count by
-package and by the Situation table's rows, Renovate share of CI time
-including merge-queue runs, and runs of <code>renovate-fleet.yml</code> per day
-with the longest gap between them. Those runs are on a VM since
-phase 2, and dispatched by the conductor since its cutover step 5. Record before and after here, and
-say whether the Mission's target -- 100 or fewer Renovate pull
-requests in 30 days, against the baseline this phase
-re-establishes -- was met, and if not, which row
-of the Mission's derivation missed its estimate. Record also the
-latency of any <code>[SECURITY]</code> pull request opened in the window,
-measured from the advisory's publication, and whether any
+<p><strong>The window is 2027-01-01 to 2027-01-31</strong>, chosen by the operator
+on 2026-12-04 rather than derived from "thirty days after phase 3
+completes", which the original scope said and which is the wrong
+rule here. The sweep's last landing was 2026-11-30, so a window
+could open then; but 2026-11-30 also carried the Renovate v45 major
+and the fleet-wide digest pin sweep, and 2026-12-01 Sydney was the
+<em>first</em> firing of the monthly CI-tooling group, which batched
+everything accumulated since the preset landed. A December window
+would measure that transient and would likely miss the target for
+reasons that are not the steady state. January is the second monthly
+firing, has five Saturdays, and is clear of all three one-offs. The
+preset's windows -- <code>on saturday</code> weekly, the first of the month for
+majors and CI tooling, <code>Australia/Sydney</code> -- are what make a 30-day
+window either representative or not, so the window is picked to hold
+one monthly firing and four or five weekly ones.</p>
+<p><strong>Scope.</strong> Re-measure, and record before and after here: Renovate
+pull request count across the organisation; Renovate's share of CI
+time including merge-queue runs; and runs of <code>renovate-fleet.yml</code>
+per day with the longest gap between them. Those runs are on a VM
+since phase 2, and dispatched by the conductor since its cutover
+step 5; phase 3's Record already holds 273 runs at a median gap of
+60.1 minutes and a longest of 3.5 hours, which is the "after" for
+that measure and needs only extending across the window. Say whether
+the Mission's target -- 100 or fewer Renovate pull requests in 30
+days, against the baseline this phase re-establishes -- was met, and
+if not, which of the Mission's rows A, B or C missed its estimate.
+Record also the latency of any <code>[SECURITY]</code> pull request opened in
+the window, measured from the advisory's publication, and whether any
 repository's dependency dashboard showed updates held by
-<code>prHourlyLimit</code> or <code>prConcurrentLimit</code>, since a held update lowers
-the count without being a saving. If grouping has made a failure
-hard to attribute, say so here and adjust the preset; that is the
-trade-off the operator asked to keep visible.</p>
+<code>prHourlyLimit</code> or <code>prConcurrentLimit</code> (2 and 10 in the preset),
+since a held update lowers the count without being a saving. If
+grouping has made a failure hard to attribute, say so here and adjust
+the preset; that is the trade-off the operator asked to keep visible.</p>
+<p><strong>What the survey found</strong> (2026-12-04), which changes the method
+rather than the intent:</p>
+<ol>
+<li><strong>There is no measurement tooling, and never was.</strong> The
+   Situation's figures were ad hoc <code>gh</code> queries whose text was not
+   recorded, so none of them can be re-run as written. The only
+   baseline with a stated query is phase 1's survey item 2 -- 417
+   organisation-wide <code>shakenfist-bot</code> pull requests titled <code>Update</code>
+   plus 10 <code>Lock file maintenance</code>, in the 30 days to 2026-11-11.
+   Writing the measurement as a script is therefore most of this
+   phase's work, and is what makes "one method at both ends" true
+   rather than asserted. It belongs beside
+   <code>scripts/renovate-check-push.py</code>, which is the house pattern for
+   a standard-library-only script that reads the GitHub API.</li>
+<li><strong><code>--author shakenfist-bot</code> is not a Renovate filter.</strong> Of 909
+   such pull requests since 2026-10-15, 257 were not Renovate at all
+   -- review-mark prunes and consistency fixes -- so the author alone
+   overstates the count by roughly a quarter. Filter on the
+   <code>renovate/</code> branch prefix, or on the title forms Renovate emits
+   (<code>Update</code>, <code>Pin</code>, <code>Lock file maintenance</code>, and the <code>[SECURITY]</code>
+   <em>suffix</em>, which is not a prefix).</li>
+<li><strong>Retention is not the obstacle; the result cap is.</strong> The runs
+   API still holds <code>occystrap</code> runs back to 2026-02-03, so CI time
+   for a January window is reachable. What bites is the 1,000-result
+   cap per listing -- which is why the Situation's busiest
+   repositories had the shortest windows -- so the script must slice
+   by <code>created=</code> date rather than page. The search API caps at 1,000
+   too and is rate-limited to 30 requests a minute.</li>
+<li><strong><code>[SECURITY]</code> latency has no tooling and a small sample.</strong> Three
+   such pull requests in the seven weeks to 2026-12-04. The method is
+   a manual comparison against the advisory's <code>published_at</code>; phase
+   3's Record works one example through. Report the sample size, not
+   just a mean.</li>
+<li><strong>The managed set is 24, not 23.</strong> <code>teneral</code> joined during the
+   sweep. Derive the set at measurement time the way
+   <code>scripts/renovate-check-push.py</code> does rather than copying a list,
+   and note that <code>images</code> is scoped out of the <em>audit</em> but is still
+   Renovate-managed and so counts here, while <code>private-ci</code> carries no
+   Renovate configuration and does not.</li>
+<li><strong>Row A is not weekly in practice.</strong> The npm <code>renovate</code> pin is
+   matched by <code>customManagers:githubActionsVersions</code>, which Renovate
+   treats as <code>custom.regex</code> rather than <code>github-actions</code>, so it is
+   correctly <em>outside</em> the monthly CI-tooling group. But six pin
+   bumps landed across 2026-11-27 and 11-28 plus a major on 11-30,
+   so the estimate of about 4 a month wants re-deriving from the
+   window rather than assuming.</li>
+<li><strong>Row B's premise has grown.</strong> "About 14" came from the 14
+   repositories that saw a pre-commit hook update in October 2026.
+   The group now also carries <code>helpers:pinGitHubActionDigests</code>
+   digests, across 24 repositories.</li>
+<li><strong>The ceiling looks likely to bind.</strong> The first Saturday after
+   the sweep opened 22 Renovate pull requests across eight
+   repositories in its first ten passes, with a third of the window
+   still to run, recorded in phase 3's Record. At four or five
+   Saturdays a month that is 88 to 110 from the runtime stream
+   alone, against the Mission's ceiling of 100 a month for
+   everything. That Saturday was draining a backlog and so is not a
+   fair sample, which is the point: this phase should be prepared
+   for a measurement that exceeds the target, and should say in
+   advance what it would then recommend, rather than treating a
+   figure over 100 as a surprise that needs a new plan to answer.
+   The lever nearest to hand is <code>prHourlyLimit</code>, which that Saturday
+   showed is doing real work, so what the window measures is partly
+   a throttle setting and not only the fleet's dependency churn.</li>
+</ol>
 <h3 id="phase-5-push-audit">Phase 5: push audit<a class="headerlink" href="#phase-5-push-audit" title="Permanent link">&para;</a></h3>
 <p>Run <code>PUSH-AUDIT.md</code> over the union of the <code>Merged</code> ranges of
-phases 1 to 3 in this repository. Phase 3's per-repository sweep
-pull requests each run their own repository's mechanical push-audit
-tier as they land, and the judgment tier ran once over the script
-and the staged table that produced all 22 (phase 3, decision 7);
-cite both here rather than re-running them.</p>
+phases 1 to 3 in this repository.</p>
+<p>The 23 other repositories are not audited here. Each of phase 3's
+landings was a pull request in its own repository -- all 24 of them,
+with no direct commits -- so each ran that repository's mechanical
+push-audit tier as it landed, and phase 3's Record tables them with
+their merge commits. Cite that table rather than re-running those
+tiers.</p>
+<p>Decision 7's judgment tier is the one thing that cannot be cited: it
+was to run once over step 3f's staging script and its table, and
+neither the script nor the table was recorded, so there is no
+artifact to point at and nothing to re-run it over. Treat the
+judgment tier for the sweep as not done. What is auditable after the
+fact is the outcome, which phase 3's Record establishes against the
+API repository by repository; say so here rather than implying an
+audit happened.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>
 <!-- shared-block: subagent-execution-model v1 -->
@@ -19362,6 +19853,20 @@ canonical copy lives in shakenfist/development at
 encountered, and anything else we should one day do but have
 chosen to defer to here, so that we do not forget them.</p>
 <ul>
+<li><strong>The push probe's floor is slack by one.</strong>
+  <code>.github/workflows/renovate-fleet.yml</code> runs
+  <code>scripts/renovate-check-push.py --expect-at-least 23</code>, and the
+  managed set reached 24 when <code>teneral</code> joined on 2026-11-27. The
+  floor still passes, and it is deliberately a floor rather than a
+  list -- it catches a token that has lost sight of most of the
+  fleet, not a fleet that has grown -- but it is now one repository
+  looser than the fleet it guards. Raising it to 24 is a one-line
+  change; the reason it is not made here is that phase 3 is the
+  sweep's closing pull request and the number wants deciding
+  alongside whatever rule keeps it current, since the fleet will grow
+  again. Note that the comment above the flag already says retiring a
+  repository means moving the number, and says nothing about adding
+  one.</li>
 <li><strong>Shared workflows instead of copied templates.</strong> Renovate is the
   extreme case of a wider problem: on 2026-10-03, the 17 live copies
   of <code>codeql-analysis.yml</code> came in 12 versions. Converting the other

@@ -905,6 +905,10 @@
          <lastmod>2026-12-05</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/</loc>
+         <lastmod>2026-12-05</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk/</loc>
          <lastmod>2026-12-05</lastmod>
     </url>
@@ -1506,6 +1510,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/</loc>
+         <lastmod>2026-12-05</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/</loc>
          <lastmod>2026-12-05</lastmod>
     </url>
     <url>
