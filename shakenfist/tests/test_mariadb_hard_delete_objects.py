@@ -503,6 +503,8 @@ class PerCallTestCase(base.ShakenFistTestCase):
              mock.call.delete_agent_operation(UUID(uuid)),
              mock.call.remove_all_references_from(
                  ObjectType.AGENTOPERATION, uuid),
+             mock.call.delete_cluster_operation_targets_for_object(
+                 ObjectType.AGENTOPERATION, uuid),
              mock.call.delete_state(ObjectType.AGENTOPERATION, uuid),
              mock.call.delete_object_metadata(
                  ObjectType.AGENTOPERATION, uuid),
