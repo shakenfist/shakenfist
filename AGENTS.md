@@ -252,10 +252,16 @@ metrics. The headlines:
   the diff.** The suite's cost is ratcheted in *cpu-seconds*, not
   wall-clock, because the same work takes 1.52x as long on the runner
   pool depending on what it is sharing a node with -- the extra is
-  spent waiting for a core, so a wall-clock ratchet would be a flake. `tools/bounded-test-run.sh` records the cost and
+  spent waiting for a core, so a wall-clock ratchet would be a flake.
+  `tools/bounded-test-run.sh` records the cost and
   `tools/unit-suite-cost-ratchet.py` reports it against
   `tools/unit-suite-cost-baseline.json`; a change that spends more than
   the tolerance wants `--update` and the baseline committed with it.
+  The baseline is **not seeded yet** (issue #5203), so today the report
+  prints the cost and says there is nothing to compare. A figure is
+  only comparable with one measured the same way, so a baseline has to
+  come from a coverage-instrumented run (`tox -ecover`) on the runner
+  pool, and never from a starved one.
   There is one answer to how many workers a run has:
   `bounded-test-run.sh` works it out from `SF_TEST_CONCURRENCY` (or
   `nproc`) and substitutes it for the `@WORKERS@` that `tox.ini` passes

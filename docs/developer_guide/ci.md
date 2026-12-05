@@ -579,6 +579,61 @@ would report a regression on the first run that was nothing of the kind.
 So `--check` prints the cost and says there is nothing to compare until
 someone runs `--init` against a real run's record and commits it.
 
+**`tools/unit-suite-cost-baseline.json` is not seeded yet**, and until
+it is the ratchet half of this cannot fire: every run prints its cost
+and its headroom and says there is nothing to compare. Issue
+[#5203](https://github.com/shakenfist/shakenfist/issues/5203) carries
+the seeding, which needs the output of a real `Sanity checks` run on
+the k3s-static pool. The measurement is useful on its own in the
+meantime -- the cost and the projected worst-case headroom are in the
+log of the job that spent them -- but a reviewer does not yet see a
+baseline move in a diff.
+
+`--update` and `--init` refuse a starved run rather than banking a
+figure that is up to a quarter high, because a baseline nobody measured
+conceals that much real growth for good. `--force` overrides that, for
+when you know why the figure is the right one.
+
+### What the record has to say about itself
+
+Some of the record is about trusting it rather than reading it, and
+each of these was a way for this tooling to be confidently wrong:
+
+- **`mode`**, `coverage` or `plain`. CI measures `tox -ecover`, where
+  `PYTHON` is a `coverage run` and every test is instrumented; a
+  developer measuring `tox -epy3` gets a substantially smaller figure
+  for the same suite. They are different measurements, so the tool
+  compares a baseline only with a record of its own mode and says so
+  rather than reporting the difference as growth. An `--update` after a
+  plain run would otherwise ratchet the baseline down to the
+  uninstrumented cost, and every CI run afterwards would report a large
+  regression that was nothing of the kind.
+- **`run_id`** and **`recorded_at`**, from `GITHUB_RUN_ID`. A record is
+  a file at a path with nothing to say which run wrote it, so a step
+  that died before stestr started, or a runner whose `/tmp` outlived
+  the job, offers an earlier run's cost as this one's. `--check`
+  refuses a record whose run id is not this run's -- and refuses one
+  with no run id at all when `GITHUB_RUN_ID` is set, because that means
+  the variable never reached the wrapper and the check is silently
+  doing nothing. `tox.ini` has to `pass_env` it, exactly as it has to
+  for `SF_TEST_*`.
+- **`exit_status`**. The step that times out is the one whose cost is
+  most worth printing and the one whose cost means least: the wrapper
+  records what the suite had spent when it was killed, which is a
+  fraction of what the suite costs rather than a smaller cost. So a run
+  that did not finish is reported and not compared -- otherwise the
+  tool would call a killed run cheaper than the baseline and offer to
+  bank it.
+
+The workflow names `SF_TEST_COST_RECORD` for the whole `Sanity checks`
+job, with the run id in the path, so the step that writes the record
+and the step that reads it cannot look in different places and no
+earlier job's file can be in the way. A developer run falls back to
+`${TMPDIR:-/tmp}/sf-unit-suite-cost-$(id -u).json`; the uid is in the
+name because the directory is shared, and the wrapper refuses to write
+through anything that is not a regular file for the same reason the
+tool refuses to read one.
+
 ### The worker count is decided once
 
 The count stestr runs and the count the memory bound divides by have to
@@ -604,6 +659,19 @@ Note that `tox.ini` has to `pass_env SF_TEST_*` for any of this to
 arrive. Without it every `SF_TEST_*` override the wrapper documents was
 silently ignored under tox, which is how CI and everybody else runs the
 suite: the knobs existed and nothing could turn them.
+
+### One thing the wrapper costs an interactive run
+
+Taking the measurement means the wrapper can no longer `exec` the
+command -- the cpu time has to be read after the run -- so the command
+is a background job in a process group of its own, which is also what
+makes a timed-out CI step able to kill the whole test run rather than
+orphan its workers. The price is paid by a developer at a terminal: a
+test that reads stdin, such as a `pdb` breakpoint, is reading from a
+background process group and gets `SIGTTIN`, which stops the run
+instead of prompting. `SF_TEST_COST_RECORD=none` skips the record but
+not the backgrounding. Run the command without the wrapper when you
+need an interactive session in a test.
 
 ### The memory guard does not work in a runner pod, and now says so
 

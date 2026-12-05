@@ -46,6 +46,25 @@ worker count, as json. This tool only reads that record -- it never
 runs the suite itself, so `--check` costs nothing and cannot disagree
 with the run it is reporting on.
 
+Two things the record carries are about trusting it rather than reading
+it, and both are failures this tool refuses to paper over:
+
+* **mode.** 'coverage' for an instrumented run (tox -ecover, which is
+  what CI runs) and 'plain' for one that is not. Instrumenting every
+  test costs substantially more cpu, so the two are different
+  measurements and comparing them would report a regression or conceal
+  one. A baseline is only compared with a record of its own mode.
+* **run_id.** A record is a file at a fixed path with no owner, so a
+  run that died before the suite started, or a /tmp that outlived the
+  job which wrote it, leaves a plausible-looking record of somebody
+  else's work. Where GITHUB_RUN_ID says which run this is, the record
+  has to agree with it.
+* **exit_status.** A timed-out step records the cost it had reached,
+  which is worth printing and is not what the suite costs: it is what
+  the part of it that ran cost, so it is always low. Comparing it would
+  report a killed run as cheaper than the baseline, and banking it
+  would ratchet the baseline down to a fraction of the real figure.
+
 Why it does not fail the build. A tool that reddens a pull request for
 a number it measured on a contended shared runner is the problem this
 whole change is about, so --check reports and exits 0. What stops
@@ -63,10 +82,16 @@ Modes:
              point: it goes in the pull request that spent the cost.
   --init     Write a baseline where there is none.
 
+Neither --update nor --init will bank a figure from a run that was
+starved or that did not finish, because a baseline nobody measured
+conceals real growth for good and does it silently. --force says you
+know why this one is right.
+
 Exit status: 0 clean (or a regression without --strict), 1 a
-regression under --strict, 2 the tool could not do its job -- a missing
-or malformed record or baseline. A tool failure is never reported as a
-cost regression.
+regression under --strict, 2 the tool could not do its job -- a
+missing, stale, malformed or incomparable record or baseline, which
+under --strict includes a baseline nobody has seeded yet. A tool
+failure is never reported as a cost regression.
 """
 
 import argparse
@@ -74,15 +99,41 @@ import json
 import os
 import stat
 import sys
+import time
 
-#: Where tools/bounded-test-run.sh leaves its record. Overridable so a
-#: developer can point the tool at a run they kept; the default is the
-#: one the CI step just wrote.
-DEFAULT_RECORD = os.environ.get(
-    'SF_TEST_COST_RECORD', '/tmp/sf-unit-suite-cost.json')
+
+def default_record(environment=None):
+    """Where tools/bounded-test-run.sh leaves its record.
+
+    This has to be the same expression the wrapper uses for its own
+    default: a reader looking in the wrong place reports "no record"
+    for a run that made one. A test pins that the two agree. The uid is
+    in the name because the directory is shared, so the name is
+    otherwise another user's to squat; see the wrapper.
+    SF_TEST_COST_RECORD overrides it, which is how a developer points
+    the tool at a run they kept and how CI names one path for both of
+    its steps.
+    """
+    environment = os.environ if environment is None else environment
+    return environment.get('SF_TEST_COST_RECORD') or os.path.join(
+        environment.get('TMPDIR') or '/tmp',
+        'sf-unit-suite-cost-%d.json' % os.getuid())
+
+
+#: The record this invocation reads unless --record says otherwise.
+DEFAULT_RECORD = default_record()
 
 #: The baseline, one json object, in the tree.
 BASELINE = 'tools/unit-suite-cost-baseline.json'
+
+#: What a run has to have been measuring for its figure to be
+#: comparable. tools/bounded-test-run.sh records which it was.
+MODES = ('coverage', 'plain')
+
+#: The mode CI measures, and therefore the only mode a baseline in the
+#: tree is useful in. tox -ecover is the environment the "Run python3
+#: unit tests and gather coverage data" step runs.
+CI_MODE = 'coverage'
 
 #: How much more than the baseline is not worth a comment, for a run
 #: that was not starved. Measured: the same suite run twice on one
@@ -164,14 +215,104 @@ def _cost(record, what):
     return float(value)
 
 
-def _write_baseline(record, path):
+def _mode(record, what):
+    """What the run was measuring: 'coverage' or 'plain'.
+
+    A figure from an instrumented run is not comparable with one from a
+    plain run, so a record which does not say which it was cannot be
+    compared with anything. Only an old wrapper writes one.
+    """
+    value = record.get('mode')
+    if value not in MODES:
+        raise ToolFailure(
+            'the %s does not say what it measured (mode %r, expected one of '
+            '%s); it was written by a tools/bounded-test-run.sh that did not '
+            'record it, so re-run the suite to make a record this tool can '
+            'use' % (what, value, ', '.join(MODES)))
+    return value
+
+
+def _require_this_runs_record(record):
+    """Refuse a record left behind by some other run.
+
+    The record is a file at a path, with nothing in the filesystem to
+    say which run wrote it: a step that died before the suite started,
+    or a /tmp that outlived the job, leaves a perfectly readable record
+    of work this invocation did not do. Where the environment says
+    which run this is, the record has to agree -- including by having a
+    run id at all, because a record without one in CI means
+    GITHUB_RUN_ID never reached the wrapper (tox.ini has to pass_env
+    it) and this check is quietly doing nothing.
+    """
+    run_id = os.environ.get('GITHUB_RUN_ID')
+    if not run_id:
+        return
+    recorded = record.get('run_id')
+    if recorded == run_id:
+        return
+    if recorded:
+        raise ToolFailure(
+            'the cost record is from run %s and this is run %s, so it is not '
+            'this run\'s cost; it was left behind by an earlier job'
+            % (recorded, run_id))
+    raise ToolFailure(
+        'the cost record carries no run id while GITHUB_RUN_ID is set, so '
+        'nothing can tell it apart from a record an earlier job left behind. '
+        'GITHUB_RUN_ID has to reach tools/bounded-test-run.sh, which under '
+        'tox means tox.ini has to pass_env it')
+
+
+def _unfinished(record):
+    """Whether the run this records stopped before the suite did.
+
+    The step that matters most is the one that timed out, and the
+    wrapper records that run's cost on its way out -- which is wanted,
+    because the cost a timed-out run had reached is worth seeing. It is
+    not a figure for the *suite*, though: it is the part of the suite
+    that got to run, so it is always too low. Comparing it would call a
+    killed run cheaper than the baseline, and banking it would ratchet
+    the baseline down to a fraction of the real cost.
+
+    None when the record cannot say.
+    """
+    status = record.get('exit_status')
+    if not isinstance(status, int):
+        return None
+    return status != 0
+
+
+def _write_baseline(record, path, force=False):
     """Write the baseline through a temporary file renamed into place."""
+    if not force and _unfinished(record):
+        raise ToolFailure(
+            'this run exited %r, so it did not finish the suite and its %.1f '
+            'cpu-seconds are a fraction of what the suite costs. Banking them '
+            'would ratchet the baseline down to a run that was killed. Take '
+            'the measurement from a run that passed, or pass --force if you '
+            'know why this figure is the right one.'
+            % (record.get('exit_status'), _cost(record, 'record')))
+    starvation = _starvation(record)
+    if not force and starvation is not None and starvation > STARVATION_LIMIT:
+        # A starved run's cpu figure is inflated by up to about a
+        # quarter, so banking one hides that much real growth for good
+        # -- and silently, because every later comparison then has a
+        # baseline nobody measured. The regression path already
+        # declines to read such a run; so does this one.
+        raise ToolFailure(
+            'this run was starved (%.2fx, limit %.1f), so its %.1f '
+            'cpu-seconds are inflated and banking them would conceal real '
+            'growth. Take the measurement on a quiet runner, or pass --force '
+            'if you know why this figure is the right one.'
+            % (starvation, STARVATION_LIMIT, _cost(record, 'record')))
     baseline = {
         'cpu_seconds': round(_cost(record, 'record'), 1),
+        'mode': _mode(record, 'record'),
         'note': ('Cpu-seconds (user+sys) of one run of the unit suite, as '
                  'recorded by tools/bounded-test-run.sh. Wall-clock is '
                  'deliberately not the measure here; see '
-                 'tools/unit-suite-cost-ratchet.py and issue #5123.'),
+                 'tools/unit-suite-cost-ratchet.py and issue #5123. The mode '
+                 'says whether the run was coverage-instrumented, because a '
+                 'figure is only comparable with another of the same mode.'),
     }
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
@@ -208,10 +349,24 @@ def _report(record):
     workers = record.get('workers')
     wall = record.get('wall_seconds')
 
-    print('Unit suite cost: %.1f cpu-seconds' % cost)
+    print('Unit suite cost: %.1f cpu-seconds (mode %s)'
+          % (cost, record.get('mode', 'unrecorded')))
     if isinstance(wall, (int, float)) and wall > 0:
         print('  wall-clock this run: %.1fs across %s worker(s)'
               % (wall, workers if workers else '?'))
+
+    # Which run this is a record of, so a reader of a log can see for
+    # themselves that it is the run above and not a leftover.
+    recorded_at = record.get('recorded_at')
+    if isinstance(recorded_at, (int, float)) and recorded_at > 0:
+        print('  recorded %.0fs ago%s'
+              % (max(0.0, time.time() - recorded_at),
+                 '' if not record.get('run_id')
+                 else ', by run %s' % record['run_id']))
+
+    if _unfinished(record):
+        print('  this run exited %r, so this is what the suite had cost when '
+              'it stopped' % record.get('exit_status'))
 
     starvation = _starvation(record)
     if starvation is not None:
@@ -257,48 +412,95 @@ def main(argv=None):
     parser.add_argument('--strict', action='store_true',
                         help='exit 1 on a regression; for a scheduled job on '
                              'a quiet runner, not for the pull request path')
+    parser.add_argument('--force', action='store_true',
+                        help='with --init or --update: bank a figure from a '
+                             'run that was starved or did not finish')
     args = parser.parse_args(argv)
 
     try:
         record = _read_json(args.record, 'cost record')
         cost = _report(record)
+        # After the report, not before: what a run cost is worth
+        # printing even when it turns out not to be this run's, or not
+        # to be comparable with the baseline.
+        _require_this_runs_record(record)
 
         if args.init:
             if _require_regular_file(args.baseline):
                 raise ToolFailure(
                     '%s already exists; --update rewrites it'
                     % args.baseline)
-            written = _write_baseline(record, args.baseline)
-            print('Wrote %s at %.1f cpu-seconds.'
-                  % (args.baseline, written['cpu_seconds']))
+            written = _write_baseline(record, args.baseline, args.force)
+            print('Wrote %s at %.1f cpu-seconds (mode %s).'
+                  % (args.baseline, written['cpu_seconds'], written['mode']))
+            if written['mode'] != CI_MODE:
+                print('Note: CI measures mode %s (tox -ecover), so a baseline '
+                      'in mode %s will not be compared with it. Seed it from '
+                      'a %s run.' % (CI_MODE, written['mode'], CI_MODE))
             return 0
 
         if args.update:
-            written = _write_baseline(record, args.baseline)
-            print('Set %s to %.1f cpu-seconds. Commit it with the change that '
-                  'spent them.' % (args.baseline, written['cpu_seconds']))
+            written = _write_baseline(record, args.baseline, args.force)
+            print('Set %s to %.1f cpu-seconds (mode %s). Commit it with the '
+                  'change that spent them.'
+                  % (args.baseline, written['cpu_seconds'], written['mode']))
             return 0
 
         if not _require_regular_file(args.baseline):
             # No baseline yet is the normal state when this tool is
             # first deployed, and the cost of a run is worth printing
-            # even then. It is not a failure: the figure has to come
-            # from a real run on the pool before anybody can ratchet
-            # against it, which is a --init in a later pull request.
+            # even then. On the pull request path it is not a failure:
+            # the figure has to come from a real run on the pool before
+            # anybody can ratchet against it, which is issue #5203.
+            # Under --strict it is, and exit 2 rather than 1 -- a
+            # scheduled job has to be able to tell "nobody has seeded
+            # this" from "the suite grew".
             print('')
             print('No baseline at %s yet, so there is nothing to compare.'
                   % args.baseline)
-            print('Seed it from a run on the runner pool this step uses:')
+            print('Seed it from a %s run on the runner pool this step uses '
+                  '(issue #5203):' % CI_MODE)
             print('    python3 -I %s --init' % os.path.basename(__file__))
-            return 1 if args.strict else 0
+            if args.strict:
+                raise ToolFailure('no baseline at %s to compare against'
+                                  % args.baseline)
+            return 0
 
         baseline = _read_json(args.baseline, 'baseline')
         was = _cost(baseline, 'baseline')
+        # Only against a figure of its own kind. An instrumented run
+        # costs substantially more cpu than a plain one, so comparing
+        # the two reports a regression that is not there or conceals
+        # one that is -- the false-positive class this tool exists to
+        # remove.
+        baseline_mode = _mode(baseline, 'baseline')
+        record_mode = _mode(record, 'record')
+        if baseline_mode != record_mode:
+            raise ToolFailure(
+                'this run measured mode %s and the baseline at %s is mode %s, '
+                'so the two are not comparable. CI measures %s (tox -ecover); '
+                'take the measurement the same way, or reseed the baseline '
+                'from a %s run.'
+                % (record_mode, args.baseline, baseline_mode, CI_MODE,
+                   CI_MODE))
         allowed = was * (1.0 + TOLERANCE)
         change = (cost - was) / was
 
         print('Baseline: %.1f cpu-seconds (%+.1f%% this run, %.0f%% tolerance)'
               % (was, 100.0 * change, 100.0 * TOLERANCE))
+
+        if _unfinished(record):
+            # The timed-out step is exactly when the figure is worth
+            # printing and exactly when it must not be compared: a run
+            # that stopped early is cheap by definition, so the
+            # comparison would say the suite got faster and offer to
+            # bank the cost of the part of it that ran.
+            print('')
+            print('But this run exited %r, so it did not finish the suite '
+                  'and this is a' % record.get('exit_status'))
+            print('fraction of its cost, not a smaller one. Nothing to '
+                  'compare; fix the run first.')
+            return 0
 
         if cost <= allowed:
             if cost < was:
@@ -331,6 +533,10 @@ def main(argv=None):
         return 1 if args.strict else 0
 
     except ToolFailure as e:
+        # Flushed first, or a CI log shows the complaint above the
+        # report it is about: stdout is block-buffered into a file and
+        # stderr is not.
+        sys.stdout.flush()
         print('unit-suite-cost-ratchet: %s' % e, file=sys.stderr)
         if args.check and not args.strict:
             # --check runs next to the suite in the pull request path,

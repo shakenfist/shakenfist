@@ -41,6 +41,28 @@
 # under tox -- which is how CI and everybody else runs the suite --
 # none of these knobs could be turned at all.
 #
+# The cost record says what the run cost, for
+# tools/unit-suite-cost-ratchet.py. It names what it measured, because
+# a cpu figure is only comparable with another figure of the same kind:
+# 'mode' is 'coverage' when the run was instrumented (tox -ecover, the
+# environment CI uses) and 'plain' when it was not, and a baseline is
+# only comparable with a record of the same mode. 'recorded_at',
+# 'run_id' and 'commit' are there so a reader can tell this run's
+# record from one left behind by an earlier one. run_id and commit come
+# from GITHUB_RUN_ID and GITHUB_SHA, which tox.ini also has to pass_env
+# or they arrive empty and the staleness check they exist for is
+# silently inoperative.
+#
+# This script is deliberately no longer an exec (see run_and_record),
+# so the command runs as a background job in its own process group.
+# That costs an interactive developer something CI never notices: a
+# test which reads the terminal -- a pdb breakpoint, or a prompt --
+# is reading from a background process group and gets SIGTTIN, which
+# stops the run instead of prompting, and bash may add job-control
+# notices on stderr. SF_TEST_COST_RECORD=none skips the record but not
+# the backgrounding; there is no way back to exec while the cpu time
+# has to be read after the run.
+#
 # An argument of @WORKERS@ is replaced with that worker count. That is
 # how the command being run is told the same number this script
 # reasoned about, instead of working it out again and possibly
@@ -161,7 +183,15 @@ fi
 # measurement is taken here because this is the one wrapper every run of
 # the suite goes through, so the figure cannot disagree with the run it
 # describes. Cpu-seconds, not wall-clock: see that tool.
-cost_record="${SF_TEST_COST_RECORD:-/tmp/sf-unit-suite-cost.json}"
+#
+# The default carries the uid because the name is predictable and the
+# directory is shared: /tmp/sf-unit-suite-cost.json is a name any other
+# user on a multi-user box can squat. DEFAULT_RECORD in
+# unit-suite-cost-ratchet.py is the same expression, and a test pins
+# that the two agree -- a reader looking in the wrong place would
+# report "no record" for a run that made one. CI does not rely on that
+# agreement: it sets SF_TEST_COST_RECORD for both steps.
+cost_record="${SF_TEST_COST_RECORD:-${TMPDIR:-/tmp}/sf-unit-suite-cost-$(id -u).json}"
 
 if [ "$#" -lt 1 ]; then
     echo "usage: $0 <command> [argument ...]" 1>&2
@@ -267,34 +297,88 @@ wall_seconds=$(( SECONDS - start_seconds ))
 # substitution, and that is not a style choice: RUSAGE_CHILDREN is reset
 # by fork, so a subshell's `times` reports the subshell's own children
 # and the figure comes back 0.0. A redirection does not fork.
+#
+# It accounts for every child this script has reaped, so the figure also
+# carries nproc, awk, cat, id and the systemd-run probe. Those are
+# milliseconds against a suite costing about 1800 cpu-seconds, which is
+# why it is still reported as the run's cost.
 if [ "${cost_record}" != 'none' ]; then
-    times_file="$(mktemp)"
-    times > "${times_file}"
-    cpu_seconds="$(tail -n 1 "${times_file}" | awk '
-        {
-            total = 0
-            for (i = 1; i <= NF; i++) {
-                # Fields look like 12m34.567s.
-                if (split($i, part, "m") == 2) {
-                    sub("s$", "", part[2])
-                    total += part[1] * 60 + part[2]
+    record_cpu_seconds=''
+    # A failing mktemp under `set -u` without `set -e` would otherwise
+    # become `times > ""` and a confusing error, so say so and write no
+    # record instead.
+    if times_file="$(mktemp)"; then
+        times > "${times_file}"
+        record_cpu_seconds="$(tail -n 1 "${times_file}" | awk '
+            {
+                total = 0
+                for (i = 1; i <= NF; i++) {
+                    # Fields look like 12m34.567s.
+                    if (split($i, part, "m") == 2) {
+                        sub("s$", "", part[2])
+                        total += part[1] * 60 + part[2]
+                    }
                 }
-            }
-            printf "%.1f", total
-        }')"
-    rm -f "${times_file}"
-    if [ -n "${cpu_seconds}" ]; then
+                printf "%.1f", total
+            }')"
+        rm -f "${times_file}"
+    else
+        echo "Could not create a temporary file, so this run's cost was" \
+            "not recorded." 1>&2
+    fi
+fi
+
+# What the figure measures, because it is only comparable with another
+# of the same kind: the cover environment sets PYTHON to a `coverage
+# run`, which instruments every test and costs substantially more cpu
+# than a plain run of the same suite. stestr's default test command is
+# ${PYTHON:-python3}, so this is how the instrumentation arrives.
+record_mode='plain'
+case "${PYTHON:-}" in
+    *coverage*) record_mode='coverage' ;;
+esac
+
+# Quote a value from the environment as a json string, or null when
+# there is nothing to say. Everything outside [A-Za-z0-9_.-] is dropped:
+# these are read from the environment and a record that does not parse
+# is worse than one with a field missing.
+json_string() {
+    local value
+    value="$(printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9_.-')"
+    if [ -z "${value}" ]; then
+        printf 'null'
+    else
+        printf '"%s"' "${value}"
+    fi
+}
+
+if [ "${cost_record}" != 'none' ] && [ -n "${record_cpu_seconds:-}" ]; then
+    # Refuse a record that is not a plain file of ours. The default name
+    # is predictable and sits in a shared directory, so another user can
+    # leave a symlink there and have this run truncate whatever it points
+    # at. unit-suite-cost-ratchet.py makes the same check when it reads;
+    # this is the writing half of it.
+    if [ -L "${cost_record}" ] \
+            || { [ -e "${cost_record}" ] && [ ! -f "${cost_record}" ]; }; then
+        echo "WARNING: ${cost_record} is not a regular file, so this run's" \
+            "cost was not recorded. Remove it, or set SF_TEST_COST_RECORD" \
+            "to somewhere else." 1>&2
+    else
         cat > "${cost_record}" <<RECORD_EOF
 {
-  "cpu_seconds": ${cpu_seconds},
+  "commit": $(json_string "${GITHUB_SHA:-}"),
+  "cpu_seconds": ${record_cpu_seconds},
+  "exit_status": ${status},
+  "mode": "${record_mode}",
+  "recorded_at": $(date +%s),
+  "run_id": $(json_string "${GITHUB_RUN_ID:-}"),
   "wall_seconds": ${wall_seconds},
-  "workers": ${workers},
-  "exit_status": ${status}
+  "workers": ${workers}
 }
 RECORD_EOF
-        echo "This run cost ${cpu_seconds} cpu-seconds over" \
-            "${wall_seconds}s of wall-clock on ${workers} worker(s);" \
-            "recorded in ${cost_record}"
+        echo "This run cost ${record_cpu_seconds} cpu-seconds over" \
+            "${wall_seconds}s of wall-clock on ${workers} worker(s)," \
+            "mode ${record_mode}; recorded in ${cost_record}"
     fi
 fi
 

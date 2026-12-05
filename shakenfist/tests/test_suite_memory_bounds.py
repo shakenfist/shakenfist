@@ -14,13 +14,16 @@ not reached from tox.ini protects nothing, and the only full-suite runs
 anybody makes go through tox.
 """
 
+import configparser
 import gc
 import json
 import os
 import re
 import resource
+import signal
 import subprocess
 import sys
+import time
 from unittest import mock
 
 import fixtures
@@ -280,7 +283,7 @@ class _WrapperRunner:
     would inherit and re-run all of its tests as well.
     """
 
-    def _run(self, arguments, extra_environment=None):
+    def _environment(self, extra_environment=None):
         environment = dict(os.environ)
         # The cgroup scope is the preferred mechanism but needs a user
         # systemd session, which a CI runner does not have. These cases
@@ -289,13 +292,28 @@ class _WrapperRunner:
         environment['SF_TEST_MEMORY_MAX'] = 'none'
         # Never the default path: that is where a real run leaves the
         # figure the cost report reads, and a test must not write it.
-        environment.setdefault(
-            'SF_TEST_COST_RECORD',
-            os.path.join(self.useFixture(fixtures.TempDir()).path,
-                         'cost.json'))
+        # An assignment rather than setdefault, because setdefault
+        # honours an inherited value -- and now that tox pass_env's
+        # SF_TEST_*, a developer who exported SF_TEST_COST_RECORD to
+        # watch a real run would have these cases overwrite it.
+        # extra_environment is applied below, so a case that wants its
+        # own path still gets one.
+        environment['SF_TEST_COST_RECORD'] = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'cost.json')
+        # The record names the run that made it, from the environment
+        # GitHub Actions provides and tox now passes through -- so
+        # these cases would inherit the real values when they run in
+        # CI and not when they run anywhere else. Each case says what
+        # it wants instead.
+        for inherited in ('GITHUB_RUN_ID', 'GITHUB_SHA', 'PYTHON'):
+            environment.pop(inherited, None)
         environment.update(extra_environment or {})
+        return environment
+
+    def _run(self, arguments, extra_environment=None):
         return subprocess.run(
-            ['bash', WRAPPER] + arguments, env=environment,
+            ['bash', WRAPPER] + arguments,
+            env=self._environment(extra_environment),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             universal_newlines=True, timeout=120)
 
@@ -372,6 +390,76 @@ class BoundedTestRunWrapperTestCase(_WrapperRunner, base.ShakenFistTestCase):
         # child already reaped and report 127 instead.
         completed = self._run(['sh', '-c', 'kill -9 $$'])
         self.assertEqual(137, completed.returncode, completed.stdout)
+
+    def test_the_substituted_argument_reaches_the_command(self):
+        # The end of the chain tox.ini relies on: a placeholder the
+        # wrapper does not replace reaches stestr as the literal
+        # string, and `--concurrency @WORKERS@` is not a worker count.
+        completed = self._run(
+            [sys.executable, '-I', '-c',
+             'import sys; print("argv:", sys.argv[1:])', '@WORKERS@',
+             'not-@WORKERS@-either'],
+            {'SF_TEST_CONCURRENCY': '3'})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        # Only an argument which is exactly the placeholder, so a
+        # command's own text is left alone.
+        self.assertIn("argv: ['3', 'not-@WORKERS@-either']", completed.stdout)
+
+    def test_a_term_reaches_the_whole_process_group(self):
+        # The compensation for giving up exec. stestr's workers are the
+        # child's children, so a TERM delivered only to the child
+        # leaves them orphaned and still running -- a machine burning
+        # the cpu this change exists to budget, on a suite nobody is
+        # waiting for, with nothing in the log to say so. `set -m` is
+        # what gives the child a process group of its own to signal,
+        # and this is the only case that would notice it going away.
+        temporary = self.useFixture(fixtures.TempDir()).path
+        pid_file = os.path.join(temporary, 'grandchild.pid')
+        wrapper = subprocess.Popen(
+            ['bash', WRAPPER, 'sh', '-c',
+             'sleep 120 & echo $! > %s; wait' % pid_file],
+            env=self._environment(), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, universal_newlines=True)
+        self.addCleanup(self._reap, wrapper)
+
+        grandchild = self._await_pid(pid_file)
+        wrapper.send_signal(signal.SIGTERM)
+        # The wrapper still reports the child's status rather than its
+        # own: sh dies of the forwarded TERM, which is 128+15.
+        self.assertEqual(143, wrapper.wait(timeout=30))
+        self._await_death(grandchild)
+
+    def _reap(self, wrapper):
+        """Leave nothing behind if an assertion fired mid-run."""
+        if wrapper.poll() is None:
+            wrapper.kill()
+            wrapper.wait(timeout=30)
+
+    def _await_pid(self, path, timeout=30):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                with open(path) as f:
+                    pid = f.read().strip()
+                if pid:
+                    return int(pid)
+            except OSError:
+                pass
+            time.sleep(0.1)
+        self.fail('the command never wrote a pid to %s' % path)
+
+    def _await_death(self, pid, timeout=30):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        self.fail(
+            'pid %d outlived the wrapper, so the signal did not reach the '
+            "command's process group -- an orphaned test run keeps burning "
+            'cpu until somebody notices the runner load.' % pid)
 
 
 class CgroupReportingTestCase(_WrapperRunner, base.ShakenFistTestCase):
@@ -504,12 +592,84 @@ class CostRecordTestCase(_WrapperRunner, base.ShakenFistTestCase):
             self.assertEqual(7, json.load(f)['exit_status'])
 
     def test_an_opt_out_writes_no_record(self):
-        path = os.path.join(
-            self.useFixture(fixtures.TempDir()).path, 'cost.json')
+        # Asserted on what the run says rather than on a path nobody
+        # asked it to write: 'none' suppresses the write and the
+        # summary line together, so a wrapper which ignored it would
+        # write its default path -- which a test cannot look at without
+        # being the thing that clobbers a real run's record.
         completed = self._run(
-            ['true'], {'SF_TEST_COST_RECORD': 'none'})
+            [sys.executable, '-I', '-c', CPU_BURN],
+            {'SF_TEST_COST_RECORD': 'none'})
         self.assertEqual(0, completed.returncode, completed.stdout)
-        self.assertFalse(os.path.exists(path))
+        self.assertNotIn('recorded in', completed.stdout)
+        self.assertNotIn('cpu-seconds', completed.stdout)
+
+    def test_the_record_says_what_it_measured(self):
+        # A coverage-instrumented run costs substantially more cpu than
+        # a plain one, so the two figures are not comparable and the
+        # ratchet refuses to compare them. It can only do that if the
+        # record says which it was, and the only sign available here is
+        # the PYTHON that stestr's default test command runs under --
+        # which tox -ecover sets to a `coverage run`.
+        path, _ = self._record()
+        with open(path) as f:
+            self.assertEqual('plain', json.load(f)['mode'])
+
+        path, _ = self._record(
+            {'PYTHON': 'coverage run --source shakenfist --parallel-mode'})
+        with open(path) as f:
+            self.assertEqual('coverage', json.load(f)['mode'])
+
+    def test_the_record_names_the_run_that_made_it(self):
+        # Without this a record is a file at a path with nothing to say
+        # who wrote it, so a step which died before the suite started,
+        # or a /tmp which outlived its job, offers an earlier run's
+        # figure as this one's.
+        path, _ = self._record({'GITHUB_RUN_ID': '47256756378',
+                                'GITHUB_SHA': 'cafe1234'})
+        with open(path) as f:
+            record = json.load(f)
+        self.assertEqual('47256756378', record['run_id'])
+        self.assertEqual('cafe1234', record['commit'])
+        self.assertGreater(record['recorded_at'], 1700000000)
+
+    def test_a_record_outside_a_run_says_so_rather_than_guessing(self):
+        # A developer's run has no run id, and null is the honest
+        # answer: the ratchet treats a missing one as "cannot tell"
+        # rather than as a match.
+        path, _ = self._record()
+        with open(path) as f:
+            record = json.load(f)
+        self.assertIsNone(record['run_id'])
+        self.assertIsNone(record['commit'])
+
+    def test_a_hostile_environment_cannot_break_the_record(self):
+        # The run id is quoted into json, and it comes from the
+        # environment. A record that does not parse is worse than one
+        # with a field missing.
+        path, _ = self._record({'GITHUB_RUN_ID': '12", "cpu_seconds": 1e9, "'})
+        with open(path) as f:
+            record = json.load(f)
+        self.assertEqual('12cpu_seconds1e9', record['run_id'])
+
+    def test_a_record_path_that_is_not_a_file_is_refused(self):
+        # The default name is predictable and the directory is shared,
+        # so a symlink left there by another user would have the run
+        # truncate whatever it points at. The reader makes the same
+        # check (_require_regular_file in the ratchet).
+        temporary = self.useFixture(fixtures.TempDir()).path
+        victim = os.path.join(temporary, 'victim')
+        with open(victim, 'w') as f:
+            f.write('not the cost record')
+        link = os.path.join(temporary, 'cost.json')
+        os.symlink(victim, link)
+
+        completed = self._run([sys.executable, '-I', '-c', CPU_BURN],
+                              {'SF_TEST_COST_RECORD': link})
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertIn('is not a regular file', completed.stdout)
+        with open(victim) as f:
+            self.assertEqual('not the cost record', f.read())
 
 
 class ToxWiringTestCase(base.ShakenFistTestCase):
@@ -547,10 +707,15 @@ class ToxWiringTestCase(base.ShakenFistTestCase):
         # ignored under tox -- which is how CI and everybody else runs
         # the suite. The guard was correct and unreachable, which is
         # the failure this whole class exists to catch.
-        with open(TOX_INI) as f:
-            body = f.read().split('[testenv]')[1].split('\n[')[0]
+        #
+        # The pass_env value, not the text of the file: the comment
+        # above the directive names SF_TEST_* as well, so a substring
+        # search of tox.ini passes whether the directive is there or
+        # not.
+        parser = configparser.ConfigParser()
+        parser.read(TOX_INI)
         self.assertIn(
-            'SF_TEST_*', body,
+            'SF_TEST_*', parser['testenv'].get('pass_env', '').split(),
             'tox.ini does not pass_env SF_TEST_*, so nothing can change '
             'what tools/bounded-test-run.sh bounds, and the worker count '
             'the memory bound divides by cannot reach it.')

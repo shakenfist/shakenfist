@@ -325,6 +325,17 @@ jobs:
         && format('merge_group-{0}', github.event.merge_group.base_ref)
         || github.ref }}
       cancel-in-progress: true
+    env:
+      # Where tools/bounded-test-run.sh writes what the unit suite cost
+      # and tools/unit-suite-cost-ratchet.py reads it from. Named here
+      # rather than left to each program's default so the writer and
+      # the reader cannot look in different places, and named per run
+      # because a record is a file with nothing to say which run made
+      # it: a runner whose /tmp outlives the job would otherwise offer
+      # the last job's figure as this one's. The `runner` context is
+      # not available in a job's env, hence /tmp rather than
+      # RUNNER_TEMP.
+      SF_TEST_COST_RECORD: /tmp/sf-unit-suite-cost-${{ github.run_id }}-${{ github.run_attempt }}.json
 
     steps:
       - name: Checkout code with two commits
@@ -475,6 +486,7 @@ jobs:
         id: py3_tests
         timeout-minutes: 25
         run: |
+          rm -f "${SF_TEST_COST_RECORD}"
           . /tmp/venv-test/bin/activate
           tox -ecover
           zip -r cover.zip cover
@@ -492,6 +504,14 @@ jobs:
       # would report on a run that did not happen. A failed run is
       # wanted: a timed-out step is exactly when the cost it had reached
       # is worth seeing.
+      #
+      # It reads SF_TEST_COST_RECORD, set for the job above, so this
+      # step and the run it reports on name the same file rather than
+      # two programs agreeing on a default. Three things could
+      # otherwise make this report somebody else's number, and all
+      # three are covered: the run id is in the path, the step above
+      # removes the file before it starts, and the tool refuses a
+      # record whose own run id is not this run's.
       - name: Report the unit suite's cost against its baseline
         if: >-
           ${{ always()
