@@ -6,13 +6,24 @@ the codebase.
 
 ## Current Status
 
-Type checking is enforced for:
+The authoritative list of what is type checked is the `[testenv:mypy]`
+section of `tox.ini`: one `mypy` invocation per module, each carrying the
+strictness that module has reached. Read it there rather than here, because
+a list in this file goes stale every time a module joins the rollout -- and
+did, naming three modules of which two were never in it while the rollout
+had grown to forty.
 
-- `shakenfist/schema/sqlalchemy.py` - Pydantic to SQLAlchemy conversion
-- `shakenfist/schema/ipam_reservation.py` - IPAM reservation Pydantic schema
-- `shakenfist/ipam.py` - IPAM (IP Address Manager) class
+Each module joins at the strictness it can meet, and the flags on its line
+record which checks it is not yet clean under. Three tiers are in use:
 
-Additional modules will be added over time as they are annotated.
+- `--strict`, for modules annotated throughout;
+- `--disallow-untyped-defs`, for modules whose every function is annotated
+  but whose bodies still lean on untyped neighbours;
+- the relaxed set which also disables `no-untyped-def`, for large modules
+  joining to catch argument and assignment mistakes before every function
+  in them is annotated.
+
+Additional modules are added over time as they are annotated.
 
 ## Running mypy
 

@@ -17,6 +17,7 @@ import base64
 import hashlib
 import secrets
 import time
+from collections.abc import Iterator
 from typing import Any
 from typing import Optional
 from uuid import uuid4
@@ -137,7 +138,9 @@ class NamespaceKey(dbo):
     # states. Key operations are atomic, so there is no error state. The
     # standard reaper hard deletes soft deleted keys once they have been
     # in the deleted state for config.CLEANER_DELAY.
-    state_targets = {
+    state_targets: dict[
+            Optional[str],
+            Optional[tuple[str, ...]]] = {  # type: ignore[assignment]
         None: (dbo.STATE_INITIAL,),
         dbo.STATE_INITIAL: (dbo.STATE_CREATED, dbo.STATE_DELETED),
         dbo.STATE_CREATED: (dbo.STATE_DELETED,),
@@ -149,8 +152,8 @@ class NamespaceKey(dbo):
 
         super().__init__(static_values['uuid'], static_values.get('version'))
 
-        self.__namespace = static_values['namespace']
-        self.__name = static_values['name']
+        self.__namespace: str = static_values['namespace']
+        self.__name: str = static_values['name']
 
         # The nonce this call minted, when this object came from new()
         # or rotate(). It is None on an object read from the database,
@@ -174,7 +177,8 @@ class NamespaceKey(dbo):
         }
 
     @classmethod
-    def _db_create(cls, object_uuid, metadata):
+    def _db_create(cls, object_uuid: str,
+                   metadata: dict[str, Any]) -> None:
         """Create the static and attributes rows for a new key.
 
         Note that the base class writes the metadata dict verbatim into
@@ -204,7 +208,7 @@ class NamespaceKey(dbo):
         ))
 
     @classmethod
-    def _db_get(cls, object_uuid) -> Optional[dict[str, Any]]:
+    def _db_get(cls, object_uuid: str) -> Optional[dict[str, Any]]:
         """Get NamespaceKey static values from MariaDB."""
         data = mariadb.get_namespace_key(as_uuid(object_uuid))
         if not data:
@@ -311,7 +315,8 @@ class NamespaceKey(dbo):
             'provenance': provenance
         })
 
-        k = cls.from_db(key_uuid, suppress_failure_audit=True)
+        k: Optional['NamespaceKey'] = cls.from_db(
+            key_uuid, suppress_failure_audit=True)
         if not k:
             # Another writer inserted a key of this name between the
             # lookup above and our insert, and the unique (namespace,
@@ -329,8 +334,8 @@ class NamespaceKey(dbo):
             return existing
 
         k.minted_nonce = nonce
-        k.state = cls.STATE_INITIAL
-        k.state = cls.STATE_CREATED
+        k.state = cls.STATE_INITIAL  # type: ignore[misc]
+        k.state = cls.STATE_CREATED  # type: ignore[misc]
         return k
 
     def _heal_missing_state(self) -> None:
@@ -393,8 +398,8 @@ class NamespaceKey(dbo):
 
         try:
             if value is None:
-                self.state = self.STATE_INITIAL
-            self.state = self.STATE_CREATED
+                self.state = self.STATE_INITIAL  # type: ignore[misc]
+            self.state = self.STATE_CREATED  # type: ignore[misc]
         except (exceptions.InvalidStateException,
                 exceptions.StateWriteFailed,
                 exceptions.DatabaseUnavailable) as e:
@@ -549,7 +554,7 @@ class NamespaceKey(dbo):
         rather than from this. This is the whole view, for a reader
         entitled to the whole of it.
         """
-        retval = self._external_view()
+        retval: dict[str, Any] = self._external_view()
         retval.update({
             'namespace': self.namespace,
             'name': self.name,
@@ -561,7 +566,7 @@ class NamespaceKey(dbo):
 
     def delete(self) -> None:
         """Soft delete. The reaper hard deletes later."""
-        self.state = self.STATE_DELETED
+        self.state = self.STATE_DELETED  # type: ignore[misc]
 
 
 def keys_with_attributes(
@@ -637,14 +642,17 @@ def key_with_attributes(
 class NamespaceKeys(dbo_iter):
     base_object = NamespaceKey
 
-    def __init__(self, filters=None, prefilter=None, namespace=None,
-                 suppress_failure_audit=False, include_expired=True):
+    def __init__(self, filters: Optional[list[Any]] = None,
+                 prefilter: Optional[str] = None,
+                 namespace: Optional[str] = None,
+                 suppress_failure_audit: bool = False,
+                 include_expired: bool = True) -> None:
         super().__init__(filters=filters, prefilter=prefilter,
                          namespace=namespace,
                          suppress_failure_audit=suppress_failure_audit)
         self.include_expired = include_expired
 
-    def _find(self, criteria: ObjectFilterCriteria):
+    def _find(self, criteria: ObjectFilterCriteria) -> Iterator[Any]:
         # Listing one namespace's keys is served by the leading column
         # of the (namespace, name) unique index, with the expiry filter
         # pushed into SQL as well. The find accessor does not join
@@ -666,12 +674,12 @@ class NamespaceKeys(dbo_iter):
                     continue
             yield static_data
 
-    def _to_static_values(self, data):
+    def _to_static_values(self, data: Any) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
         return NamespaceKey._static_values_to_dict(data)
 
-    def get_iterator(self):
+    def get_iterator(self) -> Iterator[tuple[str, dict[str, Any]]]:
         # The base class treats namespace='system' as "no namespace
         # filter", because for most objects the system namespace is the
         # administrator's view of everything. That is wrong for keys:
@@ -687,7 +695,7 @@ class NamespaceKeys(dbo_iter):
                 objuuid = data.uuid
             yield str(objuuid), self._to_static_values(data)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Any]:
         for _, static_values in self.get_iterator():
             k = NamespaceKey(static_values)
             if not k:
