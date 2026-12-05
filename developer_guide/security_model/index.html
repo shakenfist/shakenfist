@@ -14859,16 +14859,28 @@ those travel as <code>claim_dimensions</code> on the tenant's copy as well: with
 them would leave the record and the refusal disagreeing about one fact while
 hiding nothing from anybody. <code>instance.tenant_claim_dimensions()</code> is the one
 place that decides which of the three stages qualifies.</p>
-<p><strong>An instance's event log is not yet free of per-node capacity figures.</strong>
-The denial path holds this boundary; four older writers on the same path do
-not, and are tracked as known exemptions in
-<a href="https://github.com/shakenfist/shakenfist/issues/5128">issue 5128</a>: <code>instance
-placed</code>'s <code>node_used_*</code> and <code>node_expected_demand</code>, the scheduler pre-filters'
-per-candidate <code>dropped</code> reasons, <code>schedule final candidates</code>' per-node
-<code>weights</code>, and <code>capacity counter clamped at zero</code>'s <code>clamps</code>. Read this
-section as the rule and the direction, not as a description of a boundary the
-whole tree already holds. The coding rule carries the same list and says why
-each one is harder than the denial split.</p>
+<p>The same split covers the whole of the placement path, not only its
+refusals. A decision's per-node working -- each dropped candidate's reason
+dict, the affinity scorer's breakdown, the ranking's load detail and the
+selection weights -- is published against the node the decision was <em>made</em>
+on, because a pre-filter drops a candidate before any node is chosen and
+there is no refusing node to address it to. One decision therefore stays one
+trace on one admin-only event log rather than being scattered across every
+candidate. <code>instance placed</code>, <code>instance placement released</code> and <code>capacity
+counter clamped at zero</code> split the same way, against the node their
+<code>node_used_*</code>, <code>node_expected_demand</code> and <code>clamps</code> are denominated in (issue
+5128).</p>
+<p>What a namespace still reads is node <em>identity</em>: the starting candidate list,
+which candidates each stage left standing, and the node its own instance
+landed on. Those lists are consecutive, so diffing them attributes each
+dropped node to the exact stage which dropped it, and a stage is named for
+the dimension it tests -- so the residue is a coarse per-node capacity fact
+("node7 was short of idle memory") and not merely "a cluster has other nodes
+in it". The figures are what the boundary is drawn around: how short, by how
+much, against which limit. That is the same choice the denial split made in
+keeping <code>node</code> on the tenant's copy, and
+<a href="../coding_rules/#an-event-on-a-tenants-object-is-published-to-the-tenant">the coding rule</a>
+records both the reasoning and the test which stops anything else joining it.</p>
 <h3 id="resolving-a-name">Resolving a name<a class="headerlink" href="#resolving-a-name" title="Permanent link">&para;</a></h3>
 <p>Guarding a lookup is a separate problem from performing one, and for a name
 the two have to agree. <code>{artifact_ref}</code> accepts a UUID or a name; a UUID

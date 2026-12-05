@@ -15923,14 +15923,18 @@ echo, and the instance uuid travels inside <code>extra</code>. That applies to
 denied</code> and <code>placement recorded despite exceeding capacity guard</code>, so
 a query or dashboard keyed on the <code>instance</code> field must read
 <code>extra.instance</code> for these three.</p>
-<p>Be aware that an instance's event log is not yet free of per-node
-capacity figures outside this path: <code>instance placed</code> carries the
-chosen node's ledger usage and demand estimate, the pre-filter stage
-events below carry each candidate's <code>dropped</code> reasons, <code>schedule final
-candidates</code> carries per-node <code>weights</code>, and <code>capacity counter clamped
-at zero</code> carries per-dimension <code>clamps</code>. Those are tracked as known
-exemptions in <a href="https://github.com/shakenfist/shakenfist/issues/5128">issue
-5128</a>.</p>
+<p>The same split now covers the rest of the placement path. A
+decision's per-node working -- each dropped candidate's <code>dropped</code>
+reason, the affinity breakdown, the load detail and the selection
+<code>weights</code> -- is recorded against the node the decision was <em>made</em> on,
+and so are <code>instance placed</code>'s and <code>instance placement released</code>'s
+<code>node_used_*</code> and <code>node_expected_demand</code>, and <code>capacity counter clamped
+at zero</code>'s <code>clamps</code>. The instance keeps the shape of the decision
+without its arithmetic: which candidates each stage left standing, the
+node it landed on and what it drew down. See <a href="#diagnosing-a-placement-decision">Diagnosing a placement
+decision</a> for how to read the two
+halves together (issue
+<a href="https://github.com/shakenfist/shakenfist/issues/5128">5128</a>).</p>
 <p>The filter pipeline in front of that walk is evaluated for a requested
 shape -- vCPUs, memory, disk, affinity and namespace -- rather than for
 an instance, and it can evaluate several shapes at once, all or
@@ -16642,9 +16646,34 @@ reconcile pass, not load.</p>
   the #3813 fix, where they could not be satisfied at all.</li>
 </ul>
 <h2 id="diagnosing-a-placement-decision">Diagnosing a placement decision<a class="headerlink" href="#diagnosing-a-placement-decision" title="Permanent link">&para;</a></h2>
-<p>Every stage of the pipeline records an audit event on the
-instance (and the candidate nodes), so <code>sf-client instance events</code>
-tells the whole story:</p>
+<p>Every stage of the pipeline records an audit event, so <code>sf-client
+instance events</code> tells the whole story -- but it tells it in two
+halves, and a diagnosis usually needs both.</p>
+<p>The instance's half is the shape of the decision: what was asked for,
+which candidates each stage left standing, and the node it ended up
+on. The other half is the arithmetic each stage did, and it is
+recorded against <strong>the node the decision was made on</strong> -- the API or
+daemon node which ran the scheduler, not the candidates being scored
+-- because per-node capacity and load figures are administrator-only
+and an instance's events are readable by the namespace which owns it
+(issue 5128). Read it with <code>sf-client node events &lt;node&gt;</code>, matching on
+<code>extra.instance</code>, which every one of those records carries. Addressing
+it to the deciding node rather than to each candidate is what keeps
+one decision in one event log, in the order its stages ran.</p>
+<p>On the log stream (Loki) the admin half is the one which echoes, so a
+query for these messages finds the line with the figures on it,
+labelled with the deciding node and carrying <code>extra.instance</code>.</p>
+<p>One caveat before reading an absent second copy as "nothing was
+excluded". Publishing it needs the deciding process to know its own
+node uuid, and a process whose <code>NODE_UUID</code> is unresolved has no
+administrator-only event log to address the working to, so it drops it
+rather than publishing it to the tenant. The symptom is a cluster
+which appears never to exclude anything -- in these events, and in
+<code>tools/ci_headroom_report.py</code>'s census, which reads the same stream.
+A <code>Scheduler working ... discarded</code> line at debug level on the
+scheduling node is what distinguishes the two; a cluster showing it
+has a node configuration problem rather than infinite headroom.</p>
+<p>The stages, in order:</p>
 <ul>
 <li><code>schedule inputs</code> records what was asked for (vCPUs, memory,
   disk, affinity, namespace) and the freshness of the metrics the
@@ -16659,13 +16688,16 @@ tells the whole story:</p>
   on the resources daemon's own cadence (null when no node carried a
   usable row).</li>
 <li>Each pre-filter stage emits <code>schedule at stage &lt;name&gt;</code> with the
-  surviving candidates and a <code>dropped</code> map giving each excluded
-  node's reason dict -- for the CPU pre-filter that includes the
-  schedulable base used, whether it came from the <code>cpu_schedulable</code>
-  field or the pre-reservation fallback, and the measured vCPU count
-  compared against the hard maximum; for RAM it includes the
-  reservation subtracted, or the committed memory compared against
-  the counters' limit.</li>
+  surviving candidates. The deciding node's copy adds a <code>dropped</code> map
+  giving each excluded node's reason dict -- for the CPU pre-filter
+  that includes the schedulable base used, whether it came from the
+  <code>cpu_schedulable</code> field or the pre-reservation fallback, and the
+  measured vCPU count compared against the hard maximum; for RAM it
+  includes the reservation subtracted, or the committed memory
+  compared against the counters' limit. A stage which dropped nothing
+  has no second copy, so the absence of one usually means nothing was
+  excluded there -- but read the unresolved-<code>NODE_UUID</code> caveat above,
+  just before this list, before taking it that way.</li>
 <li><code>schedule could not read the capacity counters</code> appears only when
   the read of <code>scheduler_node_capacity</code> itself failed, and says the
   CPU and RAM pre-filters ran on the live measurements alone for this
@@ -16684,32 +16716,43 @@ tells the whole story:</p>
   repeatedly points at the database tier rather than at the
   scheduler.</li>
 <li><code>schedule at stage affinity_constraints</code> is the hard constraint
-  filter, with a <code>dropped</code> map naming which of <code>require_with_tag</code> or
-  <code>require_without_tag</code> ejected each node. It is absent when no hard
-  constraint was requested.</li>
-<li><code>schedule have highest affinity</code> includes the winning score and
-  a per-candidate <code>affinity_detail</code> breakdown of which neighbouring
-  instances contributed what. Its <code>candidates</code> field is the
-  <strong>winning tier after scoring</strong>, not the set the scorer was given;
-  the size of the set it considered is the number of entries in
-  <code>affinity_detail</code>. The two are easy to confuse and answer
+  filter, and its deciding-node copy's <code>dropped</code> map names which of
+  <code>require_with_tag</code> or <code>require_without_tag</code> ejected each node. The
+  stage is absent entirely when no hard constraint was requested.</li>
+<li><code>schedule have highest affinity</code> includes the winning score, and
+  on the deciding node's copy a per-candidate <code>affinity_detail</code>
+  breakdown of which neighbouring instances contributed what, plus
+  <code>by_affinity</code>. That breakdown names co-located instances and, for a
+  neighbour skipped as belonging to another namespace, that namespace
+  -- which is why it is on the admin half. Its <code>candidates</code> field is
+  the <strong>winning tier after scoring</strong>, not the set the scorer was
+  given; the size of the set it considered is the number of entries
+  in <code>affinity_detail</code>. The two are easy to confuse and answer
   different questions. <code>schedule keeping affinity despite
   transient load</code> follows it when load shedding was ignored to
-  honour that group. <strong>The event has a second shape</strong>: an instance
-  which requested no soft affinity at all -- which is most of them
-  -- gets <code>affinity_detail: {}</code> and <code>highest_affinity: 0</code>, with
-  <code>candidates</code> and <code>by_affinity</code> still holding every candidate.
+  honour that group; its <code>load_shed_candidates</code> is what the two
+  load-shedding stages had left, so it is the set the affinity tier
+  was readmitted <em>over</em>. That event is not split and has no
+  deciding-node copy: the list is the same one the
+  <code>sufficient_idle_disk</code> stage already published to the instance, so
+  there are no figures on it to address elsewhere. <strong>The event has
+  a second shape</strong>: an instance which requested no soft affinity at
+  all -- which is most of them -- gets <code>affinity_detail: {}</code> and
+  <code>highest_affinity: 0</code>, with <code>candidates</code> and <code>by_affinity</code> still
+  holding every candidate.
   The scorer is skipped outright when there is nothing to score,
   because walking every candidate's placed instances is not free,
   so an empty breakdown there means "nothing was asked for" and
   not "the events went missing".</li>
-<li><code>schedule have lowest cpu load</code> includes per-node <code>load_detail</code>:
-  raw <code>cpu_load_1</code>, the denominator used, the normalised load, that
-  load as a fraction of <code>SCHEDULER_TARGET_LOAD</code>
-  (<code>cpu_load_fraction</code>), the charged-RAM fraction, how much of it is
-  room a capacity claim has booked (<code>ram_held_mb</code>) and the band.</li>
-<li><code>schedule final candidates</code> records the weighted ordering and
-  each node's selection weight.</li>
+<li><code>schedule have lowest cpu load</code> names the surviving candidates, and
+  its deciding-node copy carries the winning band as <code>lowest_load</code>
+  and a per-node <code>load_detail</code>: raw <code>cpu_load_1</code>, the denominator
+  used, the normalised load, that load as a fraction of
+  <code>SCHEDULER_TARGET_LOAD</code> (<code>cpu_load_fraction</code>), the charged-RAM
+  fraction, how much of it is room a capacity claim has booked
+  (<code>ram_held_mb</code>) and the band.</li>
+<li><code>schedule final candidates</code> records the weighted ordering, with each
+  node's selection <code>weight</code> on the deciding node's copy.</li>
 <li>Once a candidate is walked for admission, <code>schedule candidate
   refused by capacity guard</code> records the failing stage (<code>cluster</code>,
   <code>claim</code> or <code>node</code>) from the guarded capacity claim itself --
@@ -16743,8 +16786,15 @@ tells the whole story:</p>
   without being refusable.</li>
 <li>A schedule with no surviving pre-filter candidates raises an error
   recorded as <code>schedule has no candidates at stage &lt;name&gt;, aborting</code>
-  -- the stage name plus the previous event's <code>dropped</code> map identify
-  exactly which constraint eliminated the last node.</li>
+  -- the stage name plus that event's own <code>dropped</code> map, on the
+  deciding node's copy, identify exactly which constraint eliminated
+  the last node.</li>
+<li><code>instance placed</code> and <code>instance placement released</code> record what the
+  instance drew down or gave back (<code>cpus</code>, <code>memory_mb</code>, <code>disk_gb</code>) on
+  the instance, and where the node's counters stand afterwards
+  (<code>node_used_*</code> and <code>node_expected_demand</code>) on that node. <code>capacity
+  counter clamped at zero</code> splits the same way, with the per-dimension
+  drift in <code>clamps</code> on the node's copy.</li>
 </ul>
 <p><code>sf-client node capacity</code> renders the admin resources API's response,
 with each hypervisor's committed and measured ledgers side by side;
@@ -16979,11 +17029,26 @@ candidate and was never going to be in <code>per_node</code>, so it has nothing 
 explain.</p>
 <h3 id="was-affinity-ignored-or-was-there-no-choice">Was affinity ignored, or was there no choice?<a class="headerlink" href="#was-affinity-ignored-or-was-there-no-choice" title="Permanent link">&para;</a></h3>
 <p>This is the question almost every affinity report turns out to be,
-and the events answer it directly. Read them at the API's maximum
-limit, because the scheduling events are the <em>oldest</em> an instance has
-and a default read of 100 returns the newest:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sf-client instance events ...uuid... | head -50
+and the events answer it directly. The scoring breakdown this recipe
+reads is on the <em>deciding</em> node's copy of the event, so read that
+node's events rather than the instance's. Narrow both reads to audit
+events at the API's maximum limit, because the scheduling events are
+the <em>oldest</em> an instance has and a default read of 100 returns the
+newest -- and a node's log is busier still, since the resources daemon
+writes to it continuously and every scheduling decision the node made
+for anyone else is on it too:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sf-client instance events ...uuid... --type audit --limit 1000 | head -50
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>sf-client node events ...deciding-node... --type audit --limit 1000 \
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    | grep ...uuid...
 </code></pre></div>
+<p>The deciding node is not recorded on the instance's half, so finding
+it is a search rather than a lookup. It is whichever API or daemon
+node ran the scheduler for this create -- the node which served the
+<code>POST /instances</code> request, or, for a preflight re-run, the queue
+daemon node which picked the work up. If that is not already known,
+run the second command above against each node in turn and keep the
+one which returns rows: the records carry <code>extra.instance</code>, so the
+<code>grep</code> is the test.</p>
 <p>Two events decide it, and they must come from the <strong>create-path</strong>
 scheduling pass. <code>find_candidates()</code> runs more than once per
 instance -- once unforced from the create path, and again forced
