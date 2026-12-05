@@ -10,10 +10,11 @@
 # pull request description why the file should grow rather than split.
 # Comments here are not preserved when the tool rewrites this file.
 
-1546 shakenfist/blob.py
+1563 shakenfist/blob.py
 1772 shakenfist/config.py
-2676 shakenfist/daemons/cluster/scheduled_tasks.py
-7643 shakenfist/daemons/database/main.py
+1526 shakenfist/daemons/cluster/main.py
+2697 shakenfist/daemons/cluster/scheduled_tasks.py
+7670 shakenfist/daemons/database/main.py
 3104 shakenfist/daemons/sidechannel/main.py
 1668 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
@@ -21,7 +22,7 @@
 3908 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
 4269 shakenfist/instance.py
-36095 shakenfist/mariadb.py
+35116 shakenfist/mariadb.py
 2328 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
 1725 shakenfist/tests/external_api/test_claims.py
@@ -31,22 +32,23 @@
 1653 shakenfist/tests/operations/test_baseoperation.py
 2540 shakenfist/tests/test_ansible_sf_instance.py
 3245 shakenfist/tests/test_ci_headroom_report.py
-1520 shakenfist/tests/test_cluster_operation_targets.py
+1521 shakenfist/tests/test_cluster_operation_targets.py
 2749 shakenfist/tests/test_daemon_cleaner.py
-4472 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
+4537 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
 2397 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2564 shakenfist/tests/test_daemon_sidechannel_executor.py
+1582 shakenfist/tests/test_database_unavailable.py
 2101 shakenfist/tests/test_events_storage.py
 3020 shakenfist/tests/test_external_api.py
 1714 shakenfist/tests/test_federation.py
 6413 shakenfist/tests/test_instance.py
 3743 shakenfist/tests/test_mariadb_capacity_admission.py
 2173 shakenfist/tests/test_mariadb_capacity_admission_live.py
-3282 shakenfist/tests/test_mariadb_capacity_holds.py
+3285 shakenfist/tests/test_mariadb_capacity_holds.py
 3052 shakenfist/tests/test_mariadb_capacity_holds_live.py
 2419 shakenfist/tests/test_mariadb_capacity_reconcile.py
-1723 shakenfist/tests/test_mariadb_coalescing.py
+1725 shakenfist/tests/test_mariadb_coalescing.py
 2250 shakenfist/tests/test_mariadb_find.py
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py
