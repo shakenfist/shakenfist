@@ -25,9 +25,19 @@
       ]
     },
     {
-      "description": "Group grpcio updates together. grpcio and protobuf are coupled (each grpcio release pins a protobuf range), so major and minor updates must land in a single PR or neither can pass dependency resolution",
+      "description": "Group grpcio updates together. grpcio and protobuf are coupled (each grpcio release pins a protobuf range), so major and minor updates must land in a single PR or neither can pass dependency resolution. The generated stubs in shakenfist/protos/ record the grpcio-tools that wrote them, and test_generated_proto_stubs.py fails the bump until they are regenerated, so the postUpgradeTasks entry regenerates them in the same branch. It needs the Renovate runner to list the command in allowedCommands (renovate-runner.json in shakenfist/development); without that Renovate reports an artifact update problem on the pull request rather than skipping the task. See docs/developer_guide/grpc-stub-regeneration.md",
       "groupName": "grpcio",
       "separateMajorMinor": false,
+      "postUpgradeTasks": {
+        "commands": [
+          "bash tools/regen-grpc-stubs.sh"
+        ],
+        "fileFilters": [
+          "shakenfist/protos/**",
+          "protos/shakenfist_enums.proto"
+        ],
+        "executionMode": "branch"
+      },
       "matchPackageNames": [
         "/grpcio/",
         "/protobuf/"
