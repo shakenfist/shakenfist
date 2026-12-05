@@ -4513,6 +4513,21 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             f'got {len(extras)}')
         return extras[0]
 
+    def _node_event_extra(self, node_event, message):
+        """The extra dict of the one node-addressed event with this message.
+
+        The counters a placement event reports are the node's own
+        figures, so they ride the half addressed to the node rather
+        than the half addressed to the instance -- see
+        Instance._event_node_figures() (issue 5128).
+        """
+        extras = [c.kwargs['extra'] for c in node_event.call_args_list
+                  if c.args[3] == message]
+        self.assertEqual(
+            1, len(extras), 'expected exactly one node-addressed '
+            f'{message!r} event, got {len(extras)}')
+        return extras[0]
+
     def test_the_release_event_carries_the_placement_vocabulary(self):
         row = self.mock_mariadb.set_node_capacity(
             self.node2, limit_cpus=16, limit_memory_mb=16384,
@@ -4523,12 +4538,18 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         row['used_memory_mb'] = 8192
         row['used_disk_gb'] = 32
 
-        with mock.patch.object(self.inst, 'add_event') as add_event:
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
             self.inst.place_instance(self.node2)
             placed = self._event_extra(add_event, 'instance placed')
+            placed_figures = self._node_event_extra(
+                node_event, 'instance placed')
             self.inst._delete_globally()
             released = self._event_extra(
                 add_event, 'instance placement released')
+            released_figures = self._node_event_extra(
+                node_event, 'instance placement released')
 
         # Strictly more than the node it used to carry on its own.
         self.assertTrue(
@@ -4537,14 +4558,25 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
 
         # And the counters are named the way the drawdown half names
         # them, so a consumer reading both halves of the ledger needs
-        # one vocabulary rather than two.
+        # one vocabulary rather than two. They are on the node's copy of
+        # each event, because they are the node's own figures and an
+        # instance's event log is read by its namespace (issue 5128).
         self.assertTrue(
-            self.COUNTER_KEYS <= set(placed),
-            f'the placement event lost a counter: {sorted(placed)}')
+            self.COUNTER_KEYS <= set(placed_figures),
+            f'the placement event lost a counter: {sorted(placed_figures)}')
         self.assertTrue(
-            self.COUNTER_KEYS <= set(released),
+            self.COUNTER_KEYS <= set(released_figures),
             "the release event does not use the placement event's counter "
-            f'names: {sorted(released)}')
+            f'names: {sorted(released_figures)}')
+
+        # And not one of them reaches the namespace's copy.
+        self.assertEqual(set(), self.COUNTER_KEYS & set(placed))
+        self.assertEqual(set(), self.COUNTER_KEYS & set(released))
+
+        # Both node-addressed copies name the instance they are about,
+        # because the object they are addressed to does not.
+        self.assertEqual(str(self.inst.uuid), placed_figures['instance'])
+        self.assertEqual(str(self.inst.uuid), released_figures['instance'])
 
         # What was given back: the same triple handed to the RPC.
         self.assertEqual(
@@ -4554,9 +4586,73 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
 
         # And where the node's counters stand afterwards -- the other
         # instance's usage, with this one's contribution credited back.
-        self.assertEqual(8, released['node_used_cpus'])
-        self.assertEqual(8192, released['node_used_memory_mb'])
-        self.assertEqual(32, released['node_used_disk_gb'])
+        self.assertEqual(8, released_figures['node_used_cpus'])
+        self.assertEqual(8192, released_figures['node_used_memory_mb'])
+        self.assertEqual(32, released_figures['node_used_disk_gb'])
+
+    # Every field the namespace's half of a placement-ledger event may
+    # carry, and the same reasoning scheduler.py's side of this
+    # boundary is tested with -- see
+    # test_scheduler.DecisionEventAudienceTestCase.TENANT_EXTRA_FIELDS.
+    #
+    # COUNTER_KEYS above is a list of the figure names that exist
+    # today, which cannot see a figure whose name nobody has thought of
+    # yet. The split itself fails closed on an unrecognised field, by
+    # taking two dicts rather than filtering one; this is the test which
+    # fails closed the same way, so a new key on any of these four
+    # writers has to be put on one side of the boundary deliberately.
+    TENANT_LEDGER_FIELDS = frozenset({
+        # Node identity, which is the residue the coding rule records as
+        # deliberate -- the instance's own namespace asked for the
+        # placement and reads the node it landed on.
+        'node',
+        'previous_node',
+        # This request, and what it asked for.
+        'placement_attempts',
+        'enforce',
+        'enforce_demand',
+        'cpus',
+        'memory_mb',
+        'disk_gb',
+        'released',
+    })
+
+    LEDGER_MESSAGES = ('instance placed', 'instance placement released',
+                       'capacity counter clamped at zero')
+
+    def test_no_ledger_event_publishes_a_figure_to_the_namespace(self):
+        # Drive each writer: a placement, a move (which clamps the old
+        # node, and is the only path publishing previous_node), and a
+        # release which clamps.
+        row = self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node3, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+
+        seen = []
+        with mock.patch.object(self.inst, 'add_event') as add_event:
+            self.inst.place_instance(self.node2)
+            row['used_cpus'] = 0
+            self.inst.place_instance(self.node3)
+            self.inst._release_placement()
+            for call in add_event.call_args_list:
+                if call.args[1] in self.LEDGER_MESSAGES:
+                    seen.append((call.args[1], call.kwargs.get('extra') or {}))
+
+        self.assertSetEqual(
+            set(self.LEDGER_MESSAGES), {m for m, _ in seen},
+            'a writer was not reached, so this guard checked less than '
+            'it claims: %s' % sorted({m for m, _ in seen}))
+        for message, extra in seen:
+            unexpected = set(extra) - self.TENANT_LEDGER_FIELDS
+            self.assertEqual(
+                set(), unexpected,
+                '%r publishes %s to the namespace which owns the '
+                'instance. Either pass it to _event_node_figures() as a '
+                'figure, or add it to TENANT_LEDGER_FIELDS deliberately.'
+                % (message, sorted(unexpected)))
 
     def test_the_placement_event_names_every_counter_the_release_does(self):
         # G4's done-criterion, as a set relation rather than as a list
@@ -4571,16 +4667,31 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
             self.node2, limit_cpus=16, limit_memory_mb=16384,
             limit_disk_gb=100)
 
-        with mock.patch.object(self.inst, 'add_event') as add_event:
+        # Read over both halves of each event, because the counters are
+        # on the node's and the request is on the namespace's: the
+        # vocabulary relation is about the ledger record as a whole, and
+        # reading one half would leave the counters out of it (issue
+        # 5128).
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
             self.inst.place_instance(self.node2)
-            placed = self._event_extra(add_event, 'instance placed')
+            placed = dict(self._event_extra(add_event, 'instance placed'))
+            placed.update(self._node_event_extra(node_event,
+                                                 'instance placed'))
             self.inst._delete_globally()
-            released = self._event_extra(
-                add_event, 'instance placement released')
+            released = dict(self._event_extra(
+                add_event, 'instance placement released'))
+            released.update(self._node_event_extra(
+                node_event, 'instance placement released'))
 
         self.assertIn(
             'disk_gb', placed,
             f'the placement event does not report disk: {sorted(placed)}')
+        self.assertTrue(
+            self.COUNTER_KEYS <= set(released),
+            'the release event lost a counter: '
+            f'{sorted(self.COUNTER_KEYS - set(released))}')
         self.assertTrue(
             set(released) <= set(placed),
             'the release event uses names the placement event does not: '
@@ -4609,6 +4720,68 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             {'node': self.node2, 'cpus': 2, 'memory_mb': 2048, 'disk_gb': 8},
             released)
+
+    def test_node_figures_with_no_node_to_address_are_dropped(self):
+        # hard_delete()'s release sweep passes an empty node uuid on
+        # purpose, because it knows the instance rather than its node.
+        # There is then no admin-only object to address the figures to,
+        # so they are dropped rather than published to the namespace:
+        # fail closed on a field (issue 5128). The event itself still
+        # arrives, and keeps its own log echo because nothing else is
+        # carrying it.
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._event_node_figures(
+                'instance placement released', '',
+                {'node': self.node2}, {'node_used_cpus': 7})
+
+        self.assertEqual([], node_event.call_args_list)
+        self.assertEqual(1, len(add_event.call_args_list))
+        call = add_event.call_args_list[0]
+        self.assertEqual({'node': self.node2}, call.kwargs['extra'])
+        self.assertNotIn('suppress_event_logging', call.kwargs)
+
+    def test_figures_cannot_relabel_which_instance_a_record_is_about(self):
+        # 'instance' is the one field the Loki census and the
+        # cluster-CI reader match these node-addressed records on, so a
+        # caller which happens to use the name must not be able to
+        # replace it. _event_denial_figures() takes the same position
+        # for the same reason, and this half has to agree with it or the
+        # two siblings disagree about which one of them is structural.
+        with mock.patch.object(self.inst, 'add_event'), \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._event_node_figures(
+                'instance placed', self.node2,
+                {'instance': 'from-the-tenant-half'},
+                {'instance': 'from-the-figures', 'node_used_cpus': 7})
+
+        self.assertEqual(
+            str(self.inst.uuid),
+            node_event.call_args_list[0].kwargs['extra']['instance'])
+
+    def test_the_nodes_copy_says_what_the_figures_are_about(self):
+        # The node's copy carries the tenant's half too, as
+        # scheduler._publish_decision()'s admin copy does. An
+        # administrator reading a node's event log otherwise finds
+        # counters which moved with nothing saying what moved them, and
+        # has to cross-reference the instance to use the record. Nothing
+        # is disclosed by it: the object is admin-only either way.
+        with mock.patch.object(self.inst, 'add_event'), \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._event_node_figures(
+                'instance placed', self.node2,
+                {'node': self.node2, 'cpus': 2, 'memory_mb': 2048,
+                 'disk_gb': 8},
+                {'node_used_cpus': 7})
+
+        extra = node_event.call_args_list[0].kwargs['extra']
+        self.assertEqual(
+            {'instance', 'node', 'cpus', 'memory_mb', 'disk_gb',
+             'node_used_cpus'}, set(extra))
+        self.assertEqual(7, extra['node_used_cpus'])
 
     def test_a_release_spanning_two_nodes_reports_no_counters(self):
         # A historical duplicate -- the shape the admission RPC exists
@@ -4812,6 +4985,16 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         self.assertEqual(1, len(calls))
         return calls[0].kwargs['extra']
 
+    def _clamp_figures(self, node_event):
+        """The clamps the node-addressed half of the event reports.
+
+        Per-dimension counter drift for a named node is that node's
+        figure, so it rides the node's half -- see
+        Instance._event_node_figures() (issue 5128).
+        """
+        return self._node_event_extra(
+            node_event, 'capacity counter clamped at zero')
+
     def test_a_release_clamp_event_names_the_drifted_counter(self):
         row = self.mock_mariadb.set_node_capacity(
             self.node2, limit_cpus=16, limit_memory_mb=16384,
@@ -4823,14 +5006,54 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         # the two clean dimensions as zero.
         row['used_cpus'] = 0
 
-        with mock.patch.object(self.inst, 'add_event') as add_event:
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
             self.inst._delete_globally()
         extra = self._clamp_event_extra(add_event)
+        self.assertNotIn('clamps', extra)
         self.assertEqual([{
             'counter': self.node2,
             'shortfall_cpus': 2,
             'shortfall_memory_mb': 0,
-            'shortfall_disk_gb': 0}], extra['clamps'])
+            'shortfall_disk_gb': 0}], self._clamp_figures(node_event)['clamps'])
+
+    def test_a_sweep_clamp_still_records_the_drift_it_found(self):
+        # hard_delete()'s backstop releases with no node_uuid, because
+        # it knows the instance rather than its node. The reply names
+        # the node whose counters it actually moved, so the drift record
+        # is addressed to that -- exactly as the release event two
+        # blocks later in _release_placement() is, and for the same
+        # reason. Addressing it to the argument alone would drop the
+        # clamps on the one path where a ledger residue is most likely,
+        # leaving a log line as the only evidence.
+        row = self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.inst.place_instance(self.node2)
+        row['used_cpus'] = 0
+
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
+            self.inst._release_placement()
+
+        extra = self._clamp_event_extra(add_event)
+        self.assertNotIn('clamps', extra)
+        # Not merely present: addressed to the node whose counter
+        # drifted, which the empty argument could not have named.
+        clamp = [c for c in node_event.call_args_list
+                 if c.args[3] == 'capacity counter clamped at zero']
+        self.assertEqual(1, len(clamp))
+        self.assertEqual(self.node2, clamp[0].args[2])
+        self.assertEqual([{
+            'counter': self.node2,
+            'shortfall_cpus': 2,
+            'shortfall_memory_mb': 0,
+            'shortfall_disk_gb': 0}], clamp[0].kwargs['extra']['clamps'])
+        # And the tenant's half names the node too, rather than the
+        # empty string the caller passed.
+        self.assertEqual(self.node2, extra['node'])
 
     def test_a_move_clamp_event_names_the_old_node(self):
         old = self.mock_mariadb.set_node_capacity(
@@ -4845,16 +5068,70 @@ class InstancePlacementAdmissionTestCase(base.ShakenFistTestCase):
         old['used_memory_mb'] = 0
         old['used_disk_gb'] = 0
 
-        with mock.patch.object(self.inst, 'add_event') as add_event:
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event:
             self.inst.place_instance(self.node3)
         extra = self._clamp_event_extra(add_event)
+        self.assertNotIn('clamps', extra)
         # The counter that drifted is the *old* node's, not the target
         # the event's node field names.
         self.assertEqual([{
             'counter': self.node2,
             'shortfall_cpus': 2,
             'shortfall_memory_mb': 2048,
-            'shortfall_disk_gb': 8}], extra['clamps'])
+            'shortfall_disk_gb': 8}], self._clamp_figures(node_event)['clamps'])
+
+    def test_a_clamp_with_no_nameable_node_drops_its_figures(self):
+        # The one shape with nowhere admin-only to put the drift: a
+        # release spanning two nodes names no counters node, and the
+        # hard_delete() sweep passes no node_uuid either, so
+        # _event_node_figures() has no address and fails closed --
+        # publishing the clamps to the namespace instead is the leak it
+        # exists to close.
+        #
+        # Pinned rather than fixed. The obvious fallback is to address
+        # the record to a node named in clamps[].counter, but that is
+        # the choice _event_node_figures() documents as not open to it:
+        # one clamp event can carry several counters, and two of the
+        # three kinds a counter can be -- a namespace claim and the
+        # cluster unclaimed sums -- are not nodes at all, so there is no
+        # rule that picks a node without sometimes picking the wrong
+        # object to address an audit record to. The log.warning() is the
+        # durable record on this path, and it carries the clamps.
+        row = self.mock_mariadb.set_node_capacity(
+            self.node2, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.mock_mariadb.set_node_capacity(
+            self.node3, limit_cpus=16, limit_memory_mb=16384,
+            limit_disk_gb=100)
+        self.inst.place_instance(self.node2)
+        self.mock_mariadb._mariadb_record_relationship(
+            ObjectType.NODE, self.node3,
+            RelationshipType.INSTANCE_LOCATION, None,
+            ObjectType.INSTANCE, self.instance_uuid)
+        row['used_cpus'] = 0
+
+        with mock.patch.object(self.inst, 'add_event') as add_event, \
+                mock.patch(
+                    'shakenfist.instance.eventlog.add_event') as node_event, \
+                mock.patch.object(self.inst, 'log') as log:
+            self.inst._release_placement()
+
+        # The namespace's half is published, and without the figures.
+        extra = self._clamp_event_extra(add_event)
+        self.assertNotIn('clamps', extra)
+        # And there is no node-addressed half at all, rather than one
+        # addressed to a guess.
+        self.assertEqual(
+            [], [c for c in node_event.call_args_list
+                 if c.args[3] == 'capacity counter clamped at zero'],
+            node_event.call_args_list)
+        # The warning is what is left, so it has to carry them.
+        fields = [c for c in log.with_fields.call_args_list
+                  if 'clamps' in (c.args[0] if c.args else {})]
+        self.assertEqual(1, len(fields), log.with_fields.call_args_list)
+        self.assertNotEqual([], fields[0].args[0]['clamps'])
 
     def test_a_failed_placement_write_echoes_as_an_error(self):
         failure = {

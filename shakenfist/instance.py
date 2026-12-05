@@ -1621,6 +1621,76 @@ class Instance(dbowo):
             EVENT_TYPE_AUDIT, ObjectType.NODE, location, message,
             extra=figures)
 
+    def _event_node_figures(self, message, node_uuid, extra, figures):
+        """Publish one placement event to its namespace and to its node.
+
+        The non-denial sibling of ``_event_denial_figures()``, and the
+        same rule for the same reason: an event addressed to an instance
+        is published to the namespace which owns it, so a figure
+        denominated in a *node* -- that node's committed counters after
+        the write, its demand estimate, the per-dimension drift a clamp
+        recorded -- may only be addressed to the node itself, whose
+        ``NodeEventsEndpoint`` is ``caller_is_admin``. ``POST
+        /placement`` gates the same class of figure on
+        ``caller_has_admin_rights()``, and where two surfaces carry the
+        same figures the stricter one is the project's position (issue
+        5128).
+
+        ``extra`` is the namespace's half and ``figures`` the node's.
+        They are two dicts built by the caller rather than one dict
+        split here, because a field then has to be put on one side or
+        the other to be published at all: a filter over one dict would
+        publish a key it did not recognise to the tenant, which is
+        failing open on precisely the decision this function exists to
+        make.
+
+        The node's copy keeps the Loki echo and names the instance in
+        ``extra.instance``, exactly as the denial half does, so one fact
+        is still one line on the log stream and it is the line with the
+        figures on it. It also carries the tenant's half, as
+        ``scheduler._publish_decision()``'s admin copy does: a node's
+        event log is read by an administrator diagnosing a placement,
+        and a record saying only "these counters moved" without saying
+        what was placed or released is one they have to cross-reference
+        the instance to use. Nothing is disclosed by doing so -- the
+        object is admin-only either way.
+
+        A caller with figures but no node to address them to publishes
+        the namespace's half alone and drops the figures: fail closed on
+        a field, because publishing them to the tenant instead is the
+        leak this function closes. Callers therefore pass whichever node
+        they can name -- the ``hard_delete()`` release sweep knows the
+        instance rather than its node, so it passes the node the release
+        reply named counters for -- and what is left over is only the
+        case where no node can be named at all.
+
+        ``node_uuid`` is the node whose event log an administrator will
+        look in, which for the counter figures is the node they are
+        denominated in and for a clamp is the node the placement
+        touched. A clamp is the one set here which is not necessarily
+        the named node's: ``clamps`` can name a namespace claim, the
+        cluster unclaimed sums, or the *old* node of a move, so the
+        record is read from ``clamps[].counter`` rather than from the
+        object it is addressed to. Addressing it to the drifted counter
+        instead is not open to it -- one clamp event can carry several
+        counters, and two of the three kinds are not nodes.
+        """
+        if figures and node_uuid:
+            # Caller dicts first and the structural field last, as
+            # ``_event_denial_figures()`` spells it and for the reason
+            # it documents: ``instance`` is the one field the Loki
+            # census and the cluster-CI reader match these records on,
+            # so a caller which happens to use the name must not be
+            # able to relabel which instance the record is about.
+            eventlog.add_event(
+                EVENT_TYPE_AUDIT, ObjectType.NODE, node_uuid, message,
+                extra={**(extra or {}), **figures,
+                       'instance': str(self.uuid)})
+            self.add_event(EVENT_TYPE_AUDIT, message, extra=extra,
+                           suppress_event_logging=True)
+        else:
+            self.add_event(EVENT_TYPE_AUDIT, message, extra=extra)
+
     def _event_admission_over_limit(self, location, result):
         """Record that a ground-truth placement write exceeded a guard."""
         self.log.with_fields({
@@ -1911,9 +1981,13 @@ class Instance(dbowo):
             # particular is the summed *virtual* size of the disk spec,
             # which is not a static value a reader could recompute.
             cpus, memory_mb, disk_gb = self._capacity_claim
-            self.add_event(
-                EVENT_TYPE_AUDIT, 'instance placed',
-                extra={
+            # What the instance drew down is the instance's own; what
+            # the node's counters stand at afterwards, and what it is
+            # forecast to want, are the node's -- see
+            # _event_node_figures().
+            self._event_node_figures(
+                'instance placed', location,
+                {
                     'node': location,
                     'previous_node': old_location,
                     'placement_attempts': placement['placement_attempts'],
@@ -1922,6 +1996,8 @@ class Instance(dbowo):
                     'cpus': cpus,
                     'memory_mb': memory_mb,
                     'disk_gb': disk_gb,
+                },
+                {
                     'node_used_cpus': result['node_used_cpus'],
                     'node_used_memory_mb': result['node_used_memory_mb'],
                     'node_used_disk_gb': result['node_used_disk_gb'],
@@ -1958,10 +2034,10 @@ class Instance(dbowo):
                     'previous_node': old_location,
                     'clamps': result['clamps']}).warning(
                         'Capacity counter clamped at zero during placement')
-                self.add_event(
-                    EVENT_TYPE_AUDIT, 'capacity counter clamped at zero',
-                    extra={'node': location, 'previous_node': old_location,
-                           'clamps': result['clamps']})
+                self._event_node_figures(
+                    'capacity counter clamped at zero', location,
+                    {'node': location, 'previous_node': old_location},
+                    {'clamps': result['clamps']})
 
     def place_on_candidates(self, candidates, refusal_message, *,
                             namespace, shape, log_targets=None, hold=''):
@@ -2449,10 +2525,20 @@ class Instance(dbowo):
                 'clamps': result['clamps']}).warning(
                     'Capacity counter clamped at zero during placement '
                     'release')
-            self.add_event(
-                EVENT_TYPE_AUDIT, 'capacity counter clamped at zero',
-                extra={'node': node_uuid, 'released': result['released'],
-                       'clamps': result['clamps']})
+            # Addressed to the node the reply named counters for, as the
+            # release event below is and for the same reason: the
+            # hard_delete() sweep passes no node_uuid because it knows
+            # the instance rather than its node, and addressing the
+            # drift record to the argument alone would drop the clamps
+            # entirely on exactly the path which most needs them -- a
+            # deleted instance's ledger residue, with only a log line
+            # left to say the ledger drifted.
+            clamp_node = result['counters_node_uuid'] or node_uuid
+            self._event_node_figures(
+                'capacity counter clamped at zero', clamp_node,
+                {'node': node_uuid or result['counters_node_uuid'],
+                 'released': result['released']},
+                {'clamps': result['clamps']})
 
         if result['released']:
             # The other half of the placement ledger, in the vocabulary
@@ -2468,22 +2554,28 @@ class Instance(dbowo):
             # counters are reported only when the reply named a node for
             # them: an absent capacity row or a release spanning
             # two nodes reports zeroes that would otherwise read as "the
-            # node now holds nothing".
-            extra = {
-                'node': node_uuid or result['counters_node_uuid'],
-                'cpus': cpus,
-                'memory_mb': memory_mb,
-                'disk_gb': disk_gb
-            }
+            # node now holds nothing". The counters are the node's own
+            # half for the same reason 'instance placed' splits -- see
+            # _event_node_figures() -- and are addressed to the node the
+            # reply named them for, which need not be node_uuid.
+            figures = {}
             if result['counters_node_uuid']:
-                extra.update({
+                figures = {
                     'node_used_cpus': result['node_used_cpus'],
                     'node_used_memory_mb': result['node_used_memory_mb'],
                     'node_used_disk_gb': result['node_used_disk_gb'],
                     'node_expected_demand': result['node_expected_demand']
-                })
-            self.add_event(
-                EVENT_TYPE_AUDIT, 'instance placement released', extra=extra)
+                }
+            self._event_node_figures(
+                'instance placement released',
+                result['counters_node_uuid'],
+                {
+                    'node': node_uuid or result['counters_node_uuid'],
+                    'cpus': cpus,
+                    'memory_mb': memory_mb,
+                    'disk_gb': disk_gb
+                },
+                figures)
 
         return result
 

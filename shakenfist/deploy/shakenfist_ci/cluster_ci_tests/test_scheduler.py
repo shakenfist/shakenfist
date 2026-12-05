@@ -87,21 +87,17 @@ class TestAffinity(base.BaseNamespacedTestCase):
         self._await_networks_ready([self.net['uuid']])
 
     def _scheduler_events(self, instance_uuid):
-        """The scheduler's audit trail for an instance.
+        """The scheduler's audit trail for an instance, both halves.
 
-        Read with event_type='audit' and the API's maximum limit rather
-        than its default of 100. The rows come back newest first, and
-        the scheduling events are the *oldest* an instance has -- behind
-        all of its networking, image, boot and agent events -- so a
-        default read returns the newest hundred and drops exactly the
-        ones this test needs. Both arguments matter: 1000 is the
-        endpoint's hard cap, so the audit filter is what keeps a busy
-        create inside it rather than being tidiness.
+        sizing.scheduler_events(), which is a function of the client it
+        is handed, so the unit suite -- SchedulerEventsTestCase in
+        shakenfist/tests/test_ci_affinity_reading.py, which every pull
+        request runs -- exercises its reads and the branches which
+        contain a failed one. This file runs only in the merge queue.
+        See there for why both halves have to be read, and why no read
+        here is allowed to raise.
         """
-        return [
-            e for e in self.system_client.get_instance_events(
-                instance_uuid, event_type='audit', limit=1000)
-            if str(e.get('message', '')).startswith('schedule')]
+        return sizing.scheduler_events(self.system_client, instance_uuid)
 
     def _add_scheduler_detail(self, name, events):
         """Attach the scheduler's audit trail for an instance.
@@ -118,77 +114,29 @@ class TestAffinity(base.BaseNamespacedTestCase):
             content.text_content(json.dumps(
                 events, indent=4, sort_keys=True, default=str)))
 
-    def _unforced_affinity_event(self, name, events):
+    def _unforced_affinity_event(self, name, events, truncated=()):
         """The 'schedule have highest affinity' event of the create pass.
 
-        find_candidates() runs more than once per instance: unforced
-        from the create path, forced when the instance is already
-        placed, and forced again by preflight against the node it landed
-        on. Each forced call publishes its own affinity event carrying a
-        single candidate, so matching on the message alone finds a pass
-        that had no choice to make and reads as a degenerate run.
+        The selection is sizing.unforced_affinity_event(), a pure
+        function of the events, so it is checked in pre-commit by
+        shakenfist/tests/test_ci_affinity_reading.py rather than only in
+        a merge-queue cluster job -- which is the only place this file
+        runs, and so the only place its two wrong answers could
+        otherwise be found. Picking a forced pass skips every affinity
+        run in the suite forever; picking the instance's half of the
+        event rather than the deciding node's fails every one of them as
+        a scheduler regression.
 
-        The unforced pass is identified by its 'schedule inputs' event,
-        which publishes forced_candidates=False, and then paired to the
-        affinity event by request_id. That id is set for every API
-        request by the RequestID WSGI middleware, and is absent for the
-        preflight calls because they run in the queue daemon with no
-        flask request at all -- which is what makes it a discriminator
-        rather than merely an identifier.
+        ``truncated`` is _scheduler_events()'s second return value, and
+        is only ever reported: a read cut short at the cap is a harness
+        limit, and saying so is the difference between a diagnosable red
+        run and one chased as a product bug.
         """
-        # Oldest first, because there can be more than one unforced
-        # pass. forced_candidates is bool(candidates) and not "was an
-        # argument supplied", so the preflight redirect -- which builds
-        # its list by excluding the current node -- publishes a second
-        # unforced event whenever that exclusion empties the list, as it
-        # does on a single node cluster. The create path's pass is
-        # always the oldest of them. _scheduler_events() returns the
-        # API's newest-first order, so sort rather than index into it.
-        inputs = sorted(
-            [e for e in events
-             if str(e.get('message', '')) == 'schedule inputs'
-             and not (e.get('extra') or {}).get('forced_candidates')],
-            key=lambda e: e.get('timestamp') or 0)
-        affinity = [
-            e for e in events
-            if str(e.get('message', '')) == 'schedule have highest affinity']
-
-        if not inputs or not affinity:
-            self.fail(
-                '%s: no unforced scheduling pass in its events (%d inputs, '
-                '%d affinity). A missing event means the read is wrong, not '
-                'that the run was degenerate.' % (
-                    name, len(inputs), len(affinity)))
-
-        # Pair on request_id where there is one to pair on. A null id on
-        # both sides would match every candidate event, and taking the
-        # first or last could select a forced pass -- whose single-entry
-        # affinity_detail then reads as a degenerate run and skips
-        # forever. Fall back to adjacency only when there is no id, and
-        # fail rather than skip if that cannot identify a pass either.
-        request_id = inputs[0].get('request_id')
-        if request_id:
-            matched = [
-                e for e in affinity if e.get('request_id') == request_id]
-            if matched:
-                return matched[0]
-            self.fail(
-                '%s: no affinity event shares request_id %s with the '
-                'unforced schedule inputs event' % (name, request_id))
-
-        ordered = sorted(events, key=lambda e: e.get('timestamp') or 0)
-        try:
-            index = ordered.index(inputs[0])
-        except ValueError:
-            index = -1
-        for candidate in ordered[index + 1:]:
-            if str(candidate.get('message', '')) == \
-                    'schedule have highest affinity':
-                return candidate
-
-        self.fail(
-            '%s: the unforced schedule inputs event carries no request_id '
-            'and no affinity event follows it' % name)
+        event, problem = sizing.unforced_affinity_event(events)
+        if event is None:
+            self.fail('%s: %s.%s' % (
+                name, problem, sizing.truncation_note(truncated)))
+        return event
 
     def test_affinity(self):
         nodes = self.system_client.get_nodes()
@@ -273,10 +221,16 @@ class TestAffinity(base.BaseNamespacedTestCase):
             inst3, indent=4, sort_keys=True)))
 
         events = {}
+        truncated = {}
         for name, inst in [('inst1', inst1), ('inst2', inst2),
                            ('inst3', inst3)]:
-            events[name] = self._scheduler_events(inst['uuid'])
+            events[name], truncated[name] = self._scheduler_events(
+                inst['uuid'])
             self._add_scheduler_detail(name, events[name])
+            if truncated[name]:
+                self.addDetail(
+                    '%s truncated event reads' % name,
+                    content.text_content('\n'.join(truncated[name])))
 
         # What follows asserts what soft affinity actually promises: that
         # the scorer preferred, or avoided, the node inst1 is on. It does
@@ -286,11 +240,14 @@ class TestAffinity(base.BaseNamespacedTestCase):
         # fails on whether the cluster happened to offer a choice, which
         # is what made issue 3565 look like an affinity bug for months.
         self._assert_affinity_tier(
-            'inst2', events['inst2'], inst1['node'], expected=True)
+            'inst2', events['inst2'], inst1['node'], expected=True,
+            truncated=truncated['inst2'])
         self._assert_affinity_tier(
-            'inst3', events['inst3'], inst1['node'], expected=False)
+            'inst3', events['inst3'], inst1['node'], expected=False,
+            truncated=truncated['inst3'])
 
-    def _assert_affinity_tier(self, name, events, affine_node, expected):
+    def _assert_affinity_tier(self, name, events, affine_node, expected,
+                              truncated=()):
         """Assert whether the scorer put affine_node in the winning tier.
 
         Two degeneracies make a run say nothing about affinity, and
@@ -309,8 +266,13 @@ class TestAffinity(base.BaseNamespacedTestCase):
         reading it reached, passing runs included, because "which branch
         did this take" is otherwise only answerable for the runs which
         stopped.
+
+        ``truncated`` is _scheduler_events()'s second return value, and
+        is passed through so that an event this read could not reach
+        says so rather than reading as a scheduler which stopped
+        publishing.
         """
-        event = self._unforced_affinity_event(name, events)
+        event = self._unforced_affinity_event(name, events, truncated)
         extra = event.get('extra') or {}
 
         # The candidate count comes from affinity_detail, which has one
@@ -379,10 +341,15 @@ class TestAffinity(base.BaseNamespacedTestCase):
         inst1 = self.test_client.get_instance(inst1['uuid'])
         inst2 = self.test_client.get_instance(inst2['uuid'])
 
-        events = self._scheduler_events(inst2['uuid'])
+        events, truncated = self._scheduler_events(inst2['uuid'])
         self._add_scheduler_detail('binst2', events)
+        if truncated:
+            self.addDetail(
+                'binst2 truncated event reads',
+                content.text_content('\n'.join(truncated)))
         self._assert_affinity_tier(
-            'binst2', events, inst1['node'], expected=True)
+            'binst2', events, inst1['node'], expected=True,
+            truncated=truncated)
 
     def test_unsatisfiable_require_with_tag_is_refused(self):
         """require_with_tag names a tag nothing carries, so nothing fits.

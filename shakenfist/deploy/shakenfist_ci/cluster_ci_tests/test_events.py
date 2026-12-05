@@ -68,8 +68,10 @@ class TestEvents(base.BaseNamespacedTestCase):
 
         # The admission primitive emits an "instance placed" audit event
         # from Instance._admit_placement() on every successful
-        # placement, carrying the node it landed on and the node's
-        # post-admit capacity counters. Poll for it rather than reading
+        # placement, carrying the node it landed on and what the
+        # instance drew down. The node's own post-admit counters are on
+        # that node's copy of the event instead, because they are
+        # administrator-only (issue 5128). Poll for it rather than reading
         # once: events are eventually consistent (see the comment in
         # test_network_events), and _await_instance_ready() returning
         # does not imply the audit event has reached sf-database.
@@ -93,6 +95,29 @@ class TestEvents(base.BaseNamespacedTestCase):
         self.assertNotEqual(
             0, len(placed),
             'instance create emitted no "instance placed" audit event')
+
+        # And the namespace's copy carries none of the node's own
+        # figures. GET /instance/<ref>/events is gated on ownership
+        # alone, so what is on this event is published to whoever asked
+        # for the instance -- the node's committed counters and its
+        # demand estimate are administrator-only and live on that node's
+        # copy of the same event instead (issue 5128). Asserted against
+        # a real cluster because the boundary is a property of the
+        # deployed API surface rather than of a mocked event call.
+        admin_only = ('node_used_cpus', 'node_used_memory_mb',
+                      'node_used_disk_gb', 'node_expected_demand')
+        for event in placed:
+            extra = event.get('extra') or {}
+            for key in admin_only:
+                self.assertNotIn(
+                    key, extra,
+                    '"instance placed" publishes %s to the namespace which '
+                    'owns the instance' % key)
+            # Not merely empty: the instance's own drawdown is still
+            # there, so a passing assertion above cannot be an event
+            # which lost its payload altogether.
+            self.assertIn('cpus', extra)
+            self.assertIn('node', extra)
 
     def test_instance_domain_xml_event(self):
         """The XML libvirt was actually handed carries the silent attributes.

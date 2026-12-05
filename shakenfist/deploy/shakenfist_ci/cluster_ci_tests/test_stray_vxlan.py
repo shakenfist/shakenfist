@@ -207,12 +207,23 @@ class TestStrayVxlanReaping(StrayVxlanHostMixin, base.BaseNamespacedTestCase):
         self.addDetail('links_at_end', content.text_content(
             json.dumps(sorted(links), indent=4)))
 
-        # Diagnostics only. get_node_events() is not used by any other
-        # test in this suite, and the client is a separately versioned
-        # package -- a missing method or a changed signature here must
-        # read as a harness problem, not as a stray vxlan regression, so
-        # it must not be able to fail the test before the assertions
-        # below run.
+        # Diagnostics only. The client is a separately versioned package
+        # -- a missing method or a changed signature here must read as a
+        # harness problem, not as a stray vxlan regression, so it must
+        # not be able to fail the test before the assertions below run.
+        # shakenfist_ci/sizing.py's scheduler_events() is the one other
+        # caller, and it reads with event_type= -- containing its own
+        # failures rather than relying on a version floor, because there
+        # is no floor to rely on here. get_node_events(node, event_type,
+        # limit) has had that shape since v0.7.5, but what constrains
+        # the client this suite runs against is the node role's
+        # client_package install (shakenfist/deploy/collection/roles/
+        # node/defaults/main.yml, overridden to a git ref by the CI
+        # conductor), which names no version at all. The >=0.7.5 line in
+        # shakenfist/deploy/collection/requirements.txt governs the
+        # Ansible control node's own copy of the client and says
+        # explicitly that the conductor installs from git instead, so it
+        # is not a statement about the deployed wheel this code calls.
         try:
             events = self.system_client.get_node_events(
                 self.node['name'], limit=100)

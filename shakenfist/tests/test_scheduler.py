@@ -3,6 +3,7 @@ import collections
 import importlib.util
 import os
 import random
+import re
 import time
 from unittest import mock
 
@@ -15,6 +16,7 @@ from shakenfist.config import SFConfig
 from shakenfist.constants import DISK_BUSY_PER_SECOND_METRIC
 from shakenfist.constants import GiB
 from shakenfist.node import nodes_by_free_disk_descending
+from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
 
@@ -96,6 +98,11 @@ def _module_constants(path, names):
 
 fake_config = SFConfig(
     NODE_NAME='node01',
+    # The deciding node, which is where _publish_decision() addresses a
+    # decision's per-node working. Set here rather than left at None so
+    # that every test in this file exercises the split rather than the
+    # fallback a process without a resolved node uuid takes.
+    NODE_UUID='7a3c7a0e-2b47-4cf6-9e1a-0b1d9a0f5e01',
     SCHEDULER_CACHE_TIMEOUT=30,
     CPU_OVERCOMMIT_RATIO=16.0,
     RAM_OVERCOMMIT_RATIO=1.5,
@@ -110,6 +117,9 @@ class SchedulerTestCase(base.ShakenFistTestCase):
     # test here but the ones which need a node dropped at each of
     # several stages and survivors left over to order.
     NODE_COUNT = 4
+
+    # Where _publish_decision() addresses a decision's per-node working.
+    DECIDING_NODE = [(ObjectType.NODE, fake_config.NODE_UUID)]
 
     def setUp(self):
         super().setUp()
@@ -145,6 +155,24 @@ class SchedulerTestCase(base.ShakenFistTestCase):
         """Every call which published this event, in the order published."""
         return [c for c in aem.call_args_list if c.args[2] == name]
 
+    def _figure_events(self, aem, name):
+        """Every admin half of this event, in the order published.
+
+        A decision event which carries per-node capacity or load working
+        is published twice: the working against the node the decision
+        was made on, whose events are admin-only, and a reduced copy
+        against the instance, whose event log its own namespace reads.
+        A test reading the working reads the node's half. See
+        scheduler._publish_decision().
+        """
+        return [c for c in self._events(aem, name)
+                if c.args[1] == self.DECIDING_NODE]
+
+    def _tenant_events(self, aem, name):
+        """Every namespace-facing half of this event, in order."""
+        return [c for c in self._events(aem, name)
+                if c.args[1] != self.DECIDING_NODE]
+
     def _final_weights(self, aem):
         """The selection weights the decision published, by node uuid.
 
@@ -153,7 +181,7 @@ class SchedulerTestCase(base.ShakenFistTestCase):
         of the selection -- read it rather than estimating it from a
         sample of draws.
         """
-        final = self._events(aem, 'schedule final candidates')
+        final = self._figure_events(aem, 'schedule final candidates')
         self.assertEqual(1, len(final))
         return final[0].kwargs['extra']['weights']
 
@@ -2138,7 +2166,7 @@ class RamAwareOrderingTestCase(SchedulerTestCase):
             nodes = scheduler.Scheduler().find_candidates(fake_inst).candidates
 
         self.assertEqual(self._node_uuid('node4'), nodes[0])
-        detail = self._events(
+        detail = self._figure_events(
             aem, 'schedule have lowest cpu load')[0].kwargs['extra']
         bands = {n: d['bucket'] for n, d in detail['load_detail'].items()}
         self.assertEqual(
@@ -2221,7 +2249,7 @@ class PressureBandScaleTestCase(SchedulerTestCase):
         with mock.patch('shakenfist.scheduler.config', cfg):
             with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
                 scheduler.Scheduler().find_candidates(fake_inst)
-        detail = self._events(
+        detail = self._figure_events(
             aem, 'schedule have lowest cpu load')[0].kwargs['extra']
         return {n: d['bucket'] for n, d in detail['load_detail'].items()}
 
@@ -2935,14 +2963,16 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
         # recipe reads, and a create requesting no affinity is the one
         # an operator diagnosing an unexpected placement looks at
         # first. So: published, with candidates and a zero tier, and an
-        # empty affinity_detail because there was nothing to score.
+        # empty affinity_detail because there was nothing to score. The
+        # breakdown is on the deciding node's half of the event now, so
+        # that is the half read here.
         inst = self.mock_mariadb.create_instance('instance-1')
 
         with mock.patch('shakenfist.scheduler.add_event_multi') as events:
             scheduler.Scheduler().find_candidates(inst)
 
-        published = [c for c in events.call_args_list
-                     if c[0][2] == 'schedule have highest affinity']
+        published = self._figure_events(
+            events, 'schedule have highest affinity')
         self.assertEqual(1, len(published), events.call_args_list)
         extra = published[0][1]['extra']
         self.assertEqual({}, extra['affinity_detail'])
@@ -2983,8 +3013,8 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
         self.assertSetEqual(self._all_hypervisor_uuids(), set(nodes))
         # 'd' is the only coercible entry, so it is the only one which
         # survives the mapping -- the rest are dropped, not guessed at.
-        published = [c for c in events.call_args_list
-                     if c[0][2] == 'schedule have highest affinity']
+        published = self._figure_events(
+            events, 'schedule have highest affinity')
         self.assertEqual(1, len(published), events.call_args_list)
 
     def test_a_weighted_spec_still_populates_affinity_detail(self):
@@ -3004,8 +3034,8 @@ class WeightedAffinityMappingTestCase(SchedulerTestCase):
         with mock.patch('shakenfist.scheduler.add_event_multi') as events:
             scheduler.Scheduler().find_candidates(inst)
 
-        published = [c for c in events.call_args_list
-                     if c[0][2] == 'schedule have highest affinity']
+        published = self._figure_events(
+            events, 'schedule have highest affinity')
         self.assertEqual(1, len(published), events.call_args_list)
         extra = published[0][1]['extra']
         self.assertNotEqual({}, extra['affinity_detail'])
@@ -4675,7 +4705,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         taken = assignment[0].candidates[0]
         self.assertSetEqual(
             self._all_hypervisor_uuids(), set(assignment[1].candidates))
-        published = self._events(aem, 'schedule have lowest cpu load')
+        published = self._figure_events(aem, 'schedule have lowest cpu load')
         self.assertEqual(2, len(published))
         extra = published[1].kwargs['extra']
         self.assertEqual(0, extra['lowest_load'])
@@ -4700,7 +4730,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
                 related_objects=self._targets())
 
         taken = assignment[0].candidates[0]
-        published = self._events(aem, 'schedule have lowest cpu load')
+        published = self._figure_events(aem, 'schedule have lowest cpu load')
         self.assertEqual(2, len(published))
         extra = published[1].kwargs['extra']
         self.assertEqual(0, extra['lowest_load'])
@@ -4746,7 +4776,7 @@ class MultisetPlacementTestCase(SchedulerTestCase):
         self.assertEqual(node3, assignment[0].candidates[0])
         self.assertEqual(node3, assignment[1].candidates[0])
 
-        published = self._events(aem, 'schedule have highest affinity')
+        published = self._figure_events(aem, 'schedule have highest affinity')
         self.assertEqual(2, len(published))
         for index, call in enumerate(published):
             extra = call.kwargs['extra']
@@ -4942,9 +4972,462 @@ class MultisetPlacementTestCase(SchedulerTestCase):
             'schedule at stage sufficient_idle_disk',
             'schedule have lowest cpu load',
             'schedule final candidates',
-        ], [c.args[2] for c in aem.call_args_list])
+        ], [c.args[2] for c in aem.call_args_list
+            if c.args[1] != self.DECIDING_NODE])
+
+        # The same decision, as the node which made it records it. Only
+        # the stages with per-node working to publish have an admin
+        # half, and each one is also in the namespace-facing sequence
+        # above, reduced to what that namespace may read (issue 5128).
+        self.assertEqual([
+            'schedule at stage is_hypervisor',
+            'schedule have highest affinity',
+            'schedule have lowest cpu load',
+            'schedule final candidates',
+        ], [c.args[2] for c in aem.call_args_list
+            if c.args[1] == self.DECIDING_NODE])
+
         inputs = self._events(aem, 'schedule inputs')[0].kwargs['extra']
         self.assertFalse(inputs['forced_candidates'])
         self.assertEqual(
             [{'base': 'cirros', 'size': 21}], inputs['disk_spec'])
         self.assertEqual(21, inputs['requested_disk_gb'])
+
+
+class DecisionEventAudienceTestCase(SchedulerTestCase):
+    """A decision's per-node working is not published to the tenant.
+
+    ``GET /instance/<ref>/events`` is gated on ownership alone, so
+    everything on an event addressed to an instance is readable by the
+    namespace which asked for the instance. The filter stages' dropped
+    reasons, the affinity scorer's breakdown, the ranking's load detail
+    and the selection weights are per-node capacity and load figures of
+    the kind ``POST /placement`` gates on administrator rights, so they
+    are addressed to the node the decision was made on instead -- whose
+    events endpoint is admin-only (issue 5128).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.mock_mariadb.set_node_metrics_same()
+
+    def _schedule(self, inst, candidates=None):
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates(inst, candidates=candidates)
+        return aem
+
+    def test_a_dropped_candidates_reason_goes_to_the_deciding_node(self):
+        # node1_net is not a hypervisor, so the is_hypervisor stage
+        # drops it and has a reason dict to publish.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        aem = self._schedule(inst)
+
+        stage = 'schedule at stage is_hypervisor'
+        admin = self._figure_events(aem, stage)
+        tenant = self._tenant_events(aem, stage)
+        self.assertEqual(1, len(admin))
+        self.assertEqual(1, len(tenant))
+
+        # The reasons are on the node's half, which names the instance
+        # the decision was about because the object it is addressed to
+        # does not.
+        self.assertIn(
+            self._node_uuid('node1_net'), admin[0].kwargs['extra']['dropped'])
+        self.assertEqual(
+            str(inst.uuid), admin[0].kwargs['extra']['instance'])
+
+        # And on the namespace's half there are none at all, only which
+        # candidates the stage left standing.
+        self.assertNotIn('dropped', tenant[0].kwargs['extra'])
+        self.assertSetEqual(
+            self._all_hypervisor_uuids(),
+            set(tenant[0].kwargs['extra']['candidates']))
+
+    def test_a_stage_with_nothing_dropped_publishes_one_event(self):
+        # The split costs an event only where there is working to
+        # publish. Nothing is dropped for exceeding the per-instance
+        # vCPU maximum here, so that stage stays a single publication.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        aem = self._schedule(inst)
+
+        stage = 'schedule at stage cpu_max_per_instance'
+        self.assertEqual([], self._figure_events(aem, stage))
+        self.assertEqual(1, len(self._tenant_events(aem, stage)))
+
+    def test_the_namespaces_half_keeps_no_ranking_arithmetic(self):
+        inst = self.mock_mariadb.create_instance('instance-1')
+        aem = self._schedule(inst)
+
+        for message, keys in (
+                ('schedule have highest affinity',
+                 ('by_affinity', 'affinity_detail')),
+                ('schedule have lowest cpu load',
+                 ('lowest_load', 'load_detail')),
+                ('schedule final candidates', ('weights',))):
+            admin = self._figure_events(aem, message)
+            tenant = self._tenant_events(aem, message)
+            self.assertEqual(1, len(admin), message)
+            self.assertEqual(1, len(tenant), message)
+            for key in keys:
+                self.assertIn(key, admin[0].kwargs['extra'], message)
+                self.assertNotIn(key, tenant[0].kwargs['extra'], message)
+
+    def test_one_decision_is_still_one_line_per_stage_on_the_log_stream(self):
+        # The admin half keeps the echo and the namespace's half
+        # suppresses it, because tools/ci_headroom_report.py censuses
+        # these messages out of the log stream by message alone and
+        # tallies each occurrence's 'dropped'. Two echoes under one
+        # message would double every stage's count and report half the
+        # drops as having had no reason recorded.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        aem = self._schedule(inst)
+
+        stage = 'schedule at stage is_hypervisor'
+        self.assertFalse(
+            self._figure_events(aem, stage)[0].kwargs.get(
+                'suppress_event_logging', False))
+        self.assertTrue(
+            self._tenant_events(aem, stage)[0].kwargs[
+                'suppress_event_logging'])
+
+    def test_an_abort_publishes_its_reasons_to_the_node_as_well(self):
+        # The event behind every scheduling 507 -- and the one whose
+        # reasons an operator reads first -- splits the same way.
+        inst = self.mock_mariadb.create_instance(
+            'instance-1', cpus=10000)
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            self.assertRaises(
+                exceptions.LowResourceException,
+                scheduler.Scheduler().find_candidates, inst)
+
+        message = ('schedule has no candidates at stage '
+                   'cpu_max_per_instance, aborting')
+        admin = self._figure_events(aem, message)
+        tenant = self._tenant_events(aem, message)
+        self.assertEqual(1, len(admin))
+        self.assertEqual(1, len(tenant))
+        self.assertNotEqual({}, admin[0].kwargs['extra']['dropped'])
+        self.assertNotIn('dropped', tenant[0].kwargs['extra'])
+        self.assertEqual([], tenant[0].kwargs['extra']['candidates'])
+
+    def test_a_speculative_decision_publishes_nothing_at_all(self):
+        # find_candidates_for_shapes() with no event targets is how
+        # POST /placement asks whether a set would fit, and it must
+        # stay out of the event log entirely -- the admin half
+        # included, since a question nobody asked of an instance is
+        # still not a decision anybody made.
+        shape = scheduler.PlacementShape.from_instance(
+            self.mock_mariadb.create_instance('instance-1'))
+
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates_for_shapes([shape])
+
+        # Every publication the pipeline attempts is addressed to the
+        # empty target list add_event_multi() discards, and none of them
+        # is addressed to the deciding node.
+        self.assertEqual(
+            [], [c for c in aem.call_args_list if c.args[1]],
+            aem.call_args_list)
+
+    def test_without_a_resolved_node_uuid_the_working_is_dropped(self):
+        # Fail closed on a field: a process which has not resolved its
+        # own node uuid has no admin-only event log to write to, so the
+        # working goes nowhere rather than to the tenant.
+        inst = self.mock_mariadb.create_instance('instance-1')
+
+        with mock.patch.object(scheduler.config, 'NODE_UUID', None):
+            aem = self._schedule(inst)
+
+        stage = 'schedule at stage is_hypervisor'
+        published = self._events(aem, stage)
+        self.assertEqual(1, len(published))
+        self.assertEqual([], self._figure_events(aem, stage))
+        self.assertNotIn('dropped', published[0].kwargs['extra'])
+
+    def test_a_decision_about_no_instance_names_its_own_subject(self):
+        # Booking holds on a namespace claim asks the same pipeline
+        # about a set of shapes, and addresses its events to the claim.
+        # A null 'instance' there would read as a decision about an
+        # instance nobody can find, so the subject is named instead.
+        #
+        # ObjectType.NAMESPACE_CLAIM rather than a hand-written label:
+        # the type string is 'namespace_claim', and spelling it by hand
+        # exercises the tuple branch with a value production can never
+        # produce.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        shape = scheduler.PlacementShape.from_instance(inst)
+        claim = (ObjectType.NAMESPACE_CLAIM,
+                 'a2b1c0d9-0000-4000-8000-000000000001')
+
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates_for_shapes(
+                [shape], related_objects=[claim])
+
+        extra = self._figure_events(
+            aem, 'schedule final candidates')[0].kwargs['extra']
+        self.assertNotIn('instance', extra)
+        self.assertEqual(
+            ['namespace_claim:a2b1c0d9-0000-4000-8000-000000000001'],
+            extra['subject'])
+
+    def test_a_subject_given_as_an_object_names_itself_the_same_way(self):
+        # The branch the claims path actually takes. NamespaceClaim
+        # passes itself to find_candidates_for_shapes() rather than a
+        # tuple (namespace_claim.py's book_holds()), so the subject has
+        # to come off .object_type and .uuid -- and has to read the same
+        # as the tuple spelling, or a dashboard keyed on 'subject' sees
+        # two vocabularies for one kind of decision.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        shape = scheduler.PlacementShape.from_instance(inst)
+
+        class _Claim:
+            object_type = ObjectType.NAMESPACE_CLAIM
+            uuid = 'a2b1c0d9-0000-4000-8000-000000000001'
+
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            scheduler.Scheduler().find_candidates_for_shapes(
+                [shape], related_objects=[_Claim()])
+
+        extra = self._figure_events(
+            aem, 'schedule final candidates')[0].kwargs['extra']
+        self.assertNotIn('instance', extra)
+        self.assertEqual(
+            ['namespace_claim:a2b1c0d9-0000-4000-8000-000000000001'],
+            extra['subject'])
+
+    def test_the_discarded_working_says_so_on_the_log(self):
+        # An absent admin half reads as "this stage excluded nothing",
+        # both in the operator guide's recipe and in
+        # tools/ci_headroom_report.py's census. A cluster whose
+        # scheduler cannot resolve its own node uuid would otherwise
+        # present as one which never excludes anything, so the drop is
+        # logged rather than silent.
+        inst = self.mock_mariadb.create_instance('instance-1')
+
+        with mock.patch.object(scheduler.config, 'NODE_UUID', None), \
+                mock.patch.object(scheduler.LOG, 'debug') as debug:
+            self._schedule(inst)
+
+        discarded = [c for c in debug.call_args_list
+                     if 'discarded' in str(c.args[0])]
+        self.assertNotEqual([], discarded, debug.call_args_list)
+
+    def test_a_decision_with_nothing_to_discard_stays_quiet(self):
+        # The other half of the pair above: a stage which dropped
+        # nothing has no working to discard, so an unresolved NODE_UUID
+        # is not worth a line about it. Without this the log would carry
+        # one per stage per schedule on every ordinary cluster.
+        inst = self.mock_mariadb.create_instance('instance-1')
+
+        with mock.patch.object(scheduler.config, 'NODE_UUID', None), \
+                mock.patch.object(scheduler.LOG, 'debug') as debug:
+            scheduler._publish_decision(
+                [(ObjectType.INSTANCE, str(inst.uuid))],
+                'schedule at stage is_hypervisor',
+                extra={'candidates': ['node1']}, figures=None)
+
+        self.assertEqual([], [c for c in debug.call_args_list
+                              if 'discarded' in str(c.args[0])])
+
+    # Every field the namespace's half of a scheduling event may carry.
+    #
+    # An allow-list rather than a list of banned figure names, because
+    # the leak this boundary has to stop is a *new* writer or a new key
+    # on an existing one, and a named-figures test cannot see a figure
+    # whose name nobody has thought of yet -- which is how the four
+    # exemptions issue 5128 closes came to exist. Failing on an
+    # unrecognised key is the same decision _publish_decision() makes
+    # by taking two dicts rather than filtering one: an unknown field
+    # is not assumed to be harmless.
+    #
+    # So a test failure here is not necessarily a defect. It means a
+    # field reached the namespace's half without anyone deciding it
+    # should, and the fix is either to pass it as a figure instead or to
+    # add it here, deliberately.
+    TENANT_EXTRA_FIELDS = frozenset({
+        # Which candidates a stage left standing, and the deliberate
+        # residue documented in coding_rules.md: node identity, at
+        # per-stage granularity.
+        'candidates',
+        'load_shed_candidates',
+        # About this request rather than about any node.
+        'requested_affinity',
+        'requested_cpus',
+        'requested_memory_mb',
+        'requested_disk_gb',
+        'disk_spec',
+        'namespace',
+        'forced_candidates',
+        'highest_affinity',
+        # About the decision's own inputs and the cluster's state as a
+        # whole, not any node's figures.
+        'metrics_age_seconds',
+        'metrics_refreshed',
+        'oldest_node_metrics_age_seconds',
+        'degraded_stages',
+        'effect',
+    })
+
+    def _tenant_extras(self, aem):
+        """Every namespace-addressed publication's extra, by message."""
+        return [(c.args[2], c.kwargs.get('extra') or {})
+                for c in aem.call_args_list
+                if c.args[1] and c.args[1] != self.DECIDING_NODE]
+
+    def test_no_tenant_half_carries_a_field_outside_the_vocabulary(self):
+        # Drive the shapes which between them run every writer in the
+        # pipeline, rather than one create: the writers which only fire
+        # on an unusual decision are exactly the ones a per-message test
+        # does not cover, and `schedule keeping affinity despite
+        # transient load` had no audience test at all before this.
+        inst = self.mock_mariadb.create_instance('instance-1')
+        seen = []
+
+        # An ordinary create, and a forced one.
+        seen.extend(self._tenant_extras(self._schedule(inst)))
+        seen.extend(self._tenant_extras(self._schedule(
+            inst, candidates=[self._node_uuid('node3')])))
+
+        # A forced node which is not in the active list, and a shape no
+        # node can host: the two aborting paths.
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            self.assertRaises(
+                exceptions.CandidateNodeNotFoundException,
+                scheduler.Scheduler().find_candidates, inst,
+                candidates=['6d1f1e2a-0000-4000-8000-000000000001'])
+        seen.extend(self._tenant_extras(aem))
+        with mock.patch('shakenfist.scheduler.add_event_multi') as aem:
+            self.assertRaises(
+                exceptions.LowResourceException,
+                scheduler.Scheduler().find_candidates,
+                self.mock_mariadb.create_instance('instance-2', cpus=10000))
+        seen.extend(self._tenant_extras(aem))
+
+        # A decision which could not read the capacity counters.
+        self.mock_mariadb.node_capacity_read_degraded = True
+        seen.extend(self._tenant_extras(self._schedule(inst)))
+        self.mock_mariadb.node_capacity_read_degraded = False
+
+        # A hard affinity constraint, which is the only thing that runs
+        # the affinity_constraints stage.
+        self.mock_mariadb.create_instance(
+            'instance-5', place_on_node='node3',
+            metadata={'tags': ['database']})
+        seen.extend(self._tenant_extras(self._schedule(
+            self.mock_mariadb.create_instance(
+                'instance-6',
+                metadata={'affinity': {
+                    'require_with_tag': ['database']}}))))
+
+        # And one where load shedding ejected the whole winning
+        # affinity tier, which is the only path publishing 'schedule
+        # keeping affinity despite transient load'.
+        self.mock_mariadb.create_instance(
+            'instance-3', place_on_node='node3',
+            metadata={'tags': ['socialite']})
+        self.mock_mariadb.update_node_metrics(
+            'node3', {DISK_BUSY_PER_SECOND_METRIC: '2000.5'})
+        seen.extend(self._tenant_extras(self._schedule(
+            self.mock_mariadb.create_instance(
+                'instance-4', metadata={'affinity': {'socialite': 100}}))))
+
+        # The guard is only as good as the writers the scenarios above
+        # reach, and that coverage rots silently: a scenario which stops
+        # reaching one leaves the test green with nothing to check. So
+        # assert the coverage too. This is every message
+        # find_candidates_for_shapes() publishes to a tenant, with the
+        # stage and node names each family interpolates stripped off --
+        # if the pipeline gains a writer, it needs a scenario here as
+        # well as an entry.
+        reached = set()
+        for message, _ in seen:
+            for prefix in ('schedule at stage ',
+                           'schedule has no candidates at stage ',
+                           'schedule candidate '):
+                if message.startswith(prefix):
+                    reached.add(prefix.strip())
+                    break
+            else:
+                reached.add(message)
+        self.assertSetEqual(
+            {'started scheduling',
+             'schedule inputs',
+             'schedule initial candidates',
+             'schedule forced candidates',
+             'schedule candidate',
+             'schedule at stage',
+             'schedule has no candidates at stage',
+             'schedule could not read the capacity counters',
+             'schedule have highest affinity',
+             'schedule keeping affinity despite transient load',
+             'schedule have lowest cpu load',
+             'schedule final candidates'},
+            reached)
+
+        # The stage family is one message with a name interpolated into
+        # it, so the set above collapses nine writers into one entry and
+        # a scenario which stopped reaching a stage would not show
+        # there. Count the stages separately, and derive the expected
+        # set from the scheduler's own literals rather than listing them
+        # -- a stage added to the pipeline then needs a scenario here,
+        # which is the coverage that keeps the vocabulary check honest.
+        # Same reading as StageVocabularyTestCase in
+        # test_ci_affinity_reading.py, and the same drift it guards.
+        with open(scheduler.__file__) as f:
+            published = set(re.findall(
+                r"_log_and_raise_on_error\(\s*\n?\s*[a-z_]+,\s*'([a-z_]+)'",
+                f.read()))
+        self.assertTrue(
+            published,
+            'no stage literals were found in scheduler.py, so this test '
+            'is not reading what it believes it is')
+        stages = set()
+        for message, _ in seen:
+            for prefix in ('schedule at stage ',
+                           'schedule has no candidates at stage '):
+                if message.startswith(prefix):
+                    stages.add(message[len(prefix):].split(',')[0])
+        self.assertSetEqual(published, stages)
+
+        self.assertNotEqual([], seen)
+        for message, extra in seen:
+            unexpected = set(extra) - self.TENANT_EXTRA_FIELDS
+            self.assertEqual(
+                set(), unexpected,
+                '%r publishes %s to the namespace which owns the '
+                'instance. Either pass it to _publish_decision() as a '
+                'figure, or add it to TENANT_EXTRA_FIELDS deliberately.'
+                % (message, sorted(unexpected)))
+
+    def test_the_load_shedding_fallback_discloses_no_new_node_state(self):
+        # 'schedule keeping affinity despite transient load' is a plain
+        # add_event_multi() to the instance and carries
+        # load_shed_candidates, which looks like per-node load state on
+        # the tenant's half. It is not new disclosure: it is the set the
+        # two load-shedding stages left standing, and each of those
+        # stages already published that same set to the instance as its
+        # own 'schedule at stage' candidates. So it restates the
+        # identity residue coding_rules.md records rather than being an
+        # exemption from the rule, and this pins that -- if the field
+        # ever stops being that set, it needs the split.
+        self.mock_mariadb.create_instance(
+            'instance-1', place_on_node='node3',
+            metadata={'tags': ['socialite']})
+        self.mock_mariadb.update_node_metrics(
+            'node3', {DISK_BUSY_PER_SECOND_METRIC: '2000.5'})
+        inst = self.mock_mariadb.create_instance(
+            'instance-2', metadata={'affinity': {'socialite': 100}})
+
+        aem = self._schedule(inst)
+
+        kept = self._tenant_events(
+            aem, 'schedule keeping affinity despite transient load')
+        self.assertEqual(1, len(kept), aem.call_args_list)
+        self.assertEqual([], self._figure_events(
+            aem, 'schedule keeping affinity despite transient load'))
+        shed = self._tenant_events(
+            aem, 'schedule at stage sufficient_idle_disk')
+        self.assertEqual(1, len(shed))
+        self.assertEqual(
+            shed[0].kwargs['extra']['candidates'],
+            kept[0].kwargs['extra']['load_shed_candidates'])

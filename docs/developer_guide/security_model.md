@@ -129,16 +129,29 @@ them would leave the record and the refusal disagreeing about one fact while
 hiding nothing from anybody. `instance.tenant_claim_dimensions()` is the one
 place that decides which of the three stages qualifies.
 
-**An instance's event log is not yet free of per-node capacity figures.**
-The denial path holds this boundary; four older writers on the same path do
-not, and are tracked as known exemptions in
-[issue 5128](https://github.com/shakenfist/shakenfist/issues/5128): `instance
-placed`'s `node_used_*` and `node_expected_demand`, the scheduler pre-filters'
-per-candidate `dropped` reasons, `schedule final candidates`' per-node
-`weights`, and `capacity counter clamped at zero`'s `clamps`. Read this
-section as the rule and the direction, not as a description of a boundary the
-whole tree already holds. The coding rule carries the same list and says why
-each one is harder than the denial split.
+The same split covers the whole of the placement path, not only its
+refusals. A decision's per-node working -- each dropped candidate's reason
+dict, the affinity scorer's breakdown, the ranking's load detail and the
+selection weights -- is published against the node the decision was *made*
+on, because a pre-filter drops a candidate before any node is chosen and
+there is no refusing node to address it to. One decision therefore stays one
+trace on one admin-only event log rather than being scattered across every
+candidate. `instance placed`, `instance placement released` and `capacity
+counter clamped at zero` split the same way, against the node their
+`node_used_*`, `node_expected_demand` and `clamps` are denominated in (issue
+5128).
+
+What a namespace still reads is node *identity*: the starting candidate list,
+which candidates each stage left standing, and the node its own instance
+landed on. Those lists are consecutive, so diffing them attributes each
+dropped node to the exact stage which dropped it, and a stage is named for
+the dimension it tests -- so the residue is a coarse per-node capacity fact
+("node7 was short of idle memory") and not merely "a cluster has other nodes
+in it". The figures are what the boundary is drawn around: how short, by how
+much, against which limit. That is the same choice the denial split made in
+keeping `node` on the tenant's copy, and
+[the coding rule](coding_rules.md#an-event-on-a-tenants-object-is-published-to-the-tenant)
+records both the reasoning and the test which stops anything else joining it.
 
 ### Resolving a name
 

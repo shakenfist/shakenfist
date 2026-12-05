@@ -1265,33 +1265,83 @@ dimensions recorded. It also moves which object labels the line: the echo now
 carries `node=<uuid>` with the instance uuid inside `extra`, so a stream query
 keyed on the instance field must read `extra.instance` instead.
 
-### Where this rule is not yet held
+### Where a decision's working lives
 
-The denial path holds it. Four older writers on the same path do not, and are
-tracked as known, named exemptions in
-[issue 5128](https://github.com/shakenfist/shakenfist/issues/5128) rather than
-being left for someone to rediscover:
+The denial path was the first half of this. The filter, affinity and
+ranking pipeline in front of it is the second, and it had a question to
+settle before it could be split at all: a pre-filter drops a candidate
+*before* any node is chosen, so unlike a refusal there is no refusing
+node to address the figures to, and the "Diagnosing a placement
+decision" procedure in `docs/operator_guide/scheduler.md` reads a
+stage's `dropped` reasons as one trace. Addressing each candidate's
+reason to that candidate would have scattered one decision across as
+many event logs as the cluster has nodes -- a better boundary and a
+much worse diagnostic.
 
-- `instance placed` publishes `node_used_cpus`, `node_used_memory_mb`,
-  `node_used_disk_gb` and `node_expected_demand` for the node it landed on.
-- The scheduler pre-filters' `schedule at stage <s>` events publish each
-  candidate's `dropped` reason dict -- `limit_cpus`, `hard_max_cpus`,
-  `committed_cpus`, `held_cpus`, `cpu_schedulable`, `available_mb`,
-  `held_memory_mb` and disk busy time. For *every* candidate, which is a wider
-  disclosure than the `dimensions` issue 5111 moved.
-- `schedule final candidates` publishes per-node selection `weights`.
-- `capacity counter clamped at zero` publishes `clamps`, per-dimension counter
-  drift for a named node.
+The answer is the node which *made* the decision. It is always known,
+even when no candidate is; it is one object, so one decision is still
+one trace, in the order its stages ran; and `NodeEventsEndpoint` is
+`@caller_is_admin`, so the working is admin-only.
+`scheduler._publish_decision()` is the one place which splits it, and
+the namespace's half draws the line `tenant_denial_extra()` already
+drew for the refusal half: which candidates a stage left standing and
+what the stage was, with none of the arithmetic behind it. The admin
+half keeps the Loki echo and names the instance in `extra.instance`,
+exactly as the node side of a refusal does, so the census in
+`tools/ci_headroom_report.py` still reads one line per stage.
 
-They were not fixed alongside the denials because the filter-stage events are
-a genuinely different problem rather than more of the same one: a pre-filter
-drops a candidate before any node is chosen, so there is no refusing node to
-address the figures to, and the "Diagnosing a placement decision" procedure in
-`docs/operator_guide/scheduler.md` reads those `dropped` reasons off the
-instance's own events. Moving them would scatter one decision across N
-objects, which is a better boundary and a worse diagnostic, and that trade is
-a decision rather than a mechanical split.
+Everything the rule names now holds it (issue 5128):
 
-The point of writing them down is the rule's own position restated: the
-stricter surface is the project's position and the looser one is the defect.
-An exemption is a defect with an issue number, not a second judgement.
+- `schedule at stage <s>` and `schedule has no candidates at stage <s>,
+  aborting`, for each dropped candidate's reason dict.
+- `schedule have highest affinity`, for `by_affinity` and
+  `affinity_detail` -- which also carried another namespace's name for
+  a neighbour skipped as foreign.
+- `schedule have lowest cpu load` and `schedule final candidates`, for
+  `load_detail` and the selection `weights`.
+- `instance placed`, `instance placement released` and `capacity
+  counter clamped at zero`, whose `node_used_*`, `node_expected_demand`
+  and `clamps` go to the node they are denominated in.
+  `Instance._event_node_figures()` splits those, and takes the two
+  halves as two dicts rather than filtering one, because a filter
+  publishes a key it does not recognise to the tenant -- failing open
+  on exactly the decision it exists to make. A caller with figures and
+  no node to address them to drops them for the same reason.
+
+One residue is deliberate rather than left over, and it is worth stating
+at its real strength rather than at the strength it first reads as. A
+tenant still gets node *identity*: the starting candidate list from
+`schedule initial candidates` or `schedule forced candidates`, the
+survivors each stage left standing, and the node its instance landed
+on. Those are consecutive, so a namespace which diffs them attributes
+every dropped node to the *exact* stage which dropped it -- and since a
+stage is named for what it tests, that is a coarse per-node capacity
+fact: "node7 was short of idle memory". Not how short, which is the
+arithmetic; but more than "some stage dropped some node".
+
+That is the choice the denial split already made when it kept `node` on
+the tenant's copy -- what a namespace may not read is the arithmetic,
+not the fact that a cluster has other nodes in it, and a per-stage
+survivor list is the shape a decision trace has. `schedule keeping
+affinity despite transient load` is this residue restated and not a
+further disclosure: its `load_shed_candidates` is the set the two
+load-shedding stages left standing, which each of those stages has
+already published to the instance as its own `candidates`
+(`test_the_load_shedding_fallback_discloses_no_new_node_state` pins
+that, so a change which makes it something else fails rather than
+quietly widening the surface).
+
+Narrowing the residue further is a separate question from this rule,
+and would have to start with `instance placed`. What the rule does
+enforce mechanically is that nothing *else* joins it:
+`test_no_tenant_half_carries_a_field_outside_the_vocabulary` schedules
+every shape the pipeline has a writer for and fails on any field in a
+tenant-addressed `extra` which is not in an allow-list, and
+`test_no_ledger_event_publishes_a_figure_to_the_namespace` does the
+same for the four placement-ledger writers. An allow-list and not a
+list of banned figure names, because the next leak is a key nobody has
+thought of yet -- which is how the four exemptions this change closes
+came to exist. Both derive what they must cover rather than listing
+it: the scheduler's from `scheduler.py`'s own stage literals, so a
+stage added to the pipeline needs a scenario before the guard passes
+again.

@@ -560,14 +560,18 @@ denied` and `placement recorded despite exceeding capacity guard`, so
 a query or dashboard keyed on the `instance` field must read
 `extra.instance` for these three.
 
-Be aware that an instance's event log is not yet free of per-node
-capacity figures outside this path: `instance placed` carries the
-chosen node's ledger usage and demand estimate, the pre-filter stage
-events below carry each candidate's `dropped` reasons, `schedule final
-candidates` carries per-node `weights`, and `capacity counter clamped
-at zero` carries per-dimension `clamps`. Those are tracked as known
-exemptions in [issue
-5128](https://github.com/shakenfist/shakenfist/issues/5128).
+The same split now covers the rest of the placement path. A
+decision's per-node working -- each dropped candidate's `dropped`
+reason, the affinity breakdown, the load detail and the selection
+`weights` -- is recorded against the node the decision was *made* on,
+and so are `instance placed`'s and `instance placement released`'s
+`node_used_*` and `node_expected_demand`, and `capacity counter clamped
+at zero`'s `clamps`. The instance keeps the shape of the decision
+without its arithmetic: which candidates each stage left standing, the
+node it landed on and what it drew down. See [Diagnosing a placement
+decision](#diagnosing-a-placement-decision) for how to read the two
+halves together (issue
+[5128](https://github.com/shakenfist/shakenfist/issues/5128)).
 
 The filter pipeline in front of that walk is evaluated for a requested
 shape -- vCPUs, memory, disk, affinity and namespace -- rather than for
@@ -1304,9 +1308,38 @@ Read `waiving demand guard` events accordingly.
 
 ## Diagnosing a placement decision
 
-Every stage of the pipeline records an audit event on the
-instance (and the candidate nodes), so `sf-client instance events`
-tells the whole story:
+Every stage of the pipeline records an audit event, so `sf-client
+instance events` tells the whole story -- but it tells it in two
+halves, and a diagnosis usually needs both.
+
+The instance's half is the shape of the decision: what was asked for,
+which candidates each stage left standing, and the node it ended up
+on. The other half is the arithmetic each stage did, and it is
+recorded against **the node the decision was made on** -- the API or
+daemon node which ran the scheduler, not the candidates being scored
+-- because per-node capacity and load figures are administrator-only
+and an instance's events are readable by the namespace which owns it
+(issue 5128). Read it with `sf-client node events <node>`, matching on
+`extra.instance`, which every one of those records carries. Addressing
+it to the deciding node rather than to each candidate is what keeps
+one decision in one event log, in the order its stages ran.
+
+On the log stream (Loki) the admin half is the one which echoes, so a
+query for these messages finds the line with the figures on it,
+labelled with the deciding node and carrying `extra.instance`.
+
+One caveat before reading an absent second copy as "nothing was
+excluded". Publishing it needs the deciding process to know its own
+node uuid, and a process whose `NODE_UUID` is unresolved has no
+administrator-only event log to address the working to, so it drops it
+rather than publishing it to the tenant. The symptom is a cluster
+which appears never to exclude anything -- in these events, and in
+`tools/ci_headroom_report.py`'s census, which reads the same stream.
+A `Scheduler working ... discarded` line at debug level on the
+scheduling node is what distinguishes the two; a cluster showing it
+has a node configuration problem rather than infinite headroom.
+
+The stages, in order:
 
 - `schedule inputs` records what was asked for (vCPUs, memory,
   disk, affinity, namespace) and the freshness of the metrics the
@@ -1321,13 +1354,16 @@ tells the whole story:
   on the resources daemon's own cadence (null when no node carried a
   usable row).
 - Each pre-filter stage emits `schedule at stage <name>` with the
-  surviving candidates and a `dropped` map giving each excluded
-  node's reason dict -- for the CPU pre-filter that includes the
-  schedulable base used, whether it came from the `cpu_schedulable`
-  field or the pre-reservation fallback, and the measured vCPU count
-  compared against the hard maximum; for RAM it includes the
-  reservation subtracted, or the committed memory compared against
-  the counters' limit.
+  surviving candidates. The deciding node's copy adds a `dropped` map
+  giving each excluded node's reason dict -- for the CPU pre-filter
+  that includes the schedulable base used, whether it came from the
+  `cpu_schedulable` field or the pre-reservation fallback, and the
+  measured vCPU count compared against the hard maximum; for RAM it
+  includes the reservation subtracted, or the committed memory
+  compared against the counters' limit. A stage which dropped nothing
+  has no second copy, so the absence of one usually means nothing was
+  excluded there -- but read the unresolved-`NODE_UUID` caveat above,
+  just before this list, before taking it that way.
 - `schedule could not read the capacity counters` appears only when
   the read of `scheduler_node_capacity` itself failed, and says the
   CPU and RAM pre-filters ran on the live measurements alone for this
@@ -1346,32 +1382,43 @@ tells the whole story:
   repeatedly points at the database tier rather than at the
   scheduler.
 - `schedule at stage affinity_constraints` is the hard constraint
-  filter, with a `dropped` map naming which of `require_with_tag` or
-  `require_without_tag` ejected each node. It is absent when no hard
-  constraint was requested.
-- `schedule have highest affinity` includes the winning score and
-  a per-candidate `affinity_detail` breakdown of which neighbouring
-  instances contributed what. Its `candidates` field is the
-  **winning tier after scoring**, not the set the scorer was given;
-  the size of the set it considered is the number of entries in
-  `affinity_detail`. The two are easy to confuse and answer
+  filter, and its deciding-node copy's `dropped` map names which of
+  `require_with_tag` or `require_without_tag` ejected each node. The
+  stage is absent entirely when no hard constraint was requested.
+- `schedule have highest affinity` includes the winning score, and
+  on the deciding node's copy a per-candidate `affinity_detail`
+  breakdown of which neighbouring instances contributed what, plus
+  `by_affinity`. That breakdown names co-located instances and, for a
+  neighbour skipped as belonging to another namespace, that namespace
+  -- which is why it is on the admin half. Its `candidates` field is
+  the **winning tier after scoring**, not the set the scorer was
+  given; the size of the set it considered is the number of entries
+  in `affinity_detail`. The two are easy to confuse and answer
   different questions. `schedule keeping affinity despite
   transient load` follows it when load shedding was ignored to
-  honour that group. **The event has a second shape**: an instance
-  which requested no soft affinity at all -- which is most of them
-  -- gets `affinity_detail: {}` and `highest_affinity: 0`, with
-  `candidates` and `by_affinity` still holding every candidate.
+  honour that group; its `load_shed_candidates` is what the two
+  load-shedding stages had left, so it is the set the affinity tier
+  was readmitted *over*. That event is not split and has no
+  deciding-node copy: the list is the same one the
+  `sufficient_idle_disk` stage already published to the instance, so
+  there are no figures on it to address elsewhere. **The event has
+  a second shape**: an instance which requested no soft affinity at
+  all -- which is most of them -- gets `affinity_detail: {}` and
+  `highest_affinity: 0`, with `candidates` and `by_affinity` still
+  holding every candidate.
   The scorer is skipped outright when there is nothing to score,
   because walking every candidate's placed instances is not free,
   so an empty breakdown there means "nothing was asked for" and
   not "the events went missing".
-- `schedule have lowest cpu load` includes per-node `load_detail`:
-  raw `cpu_load_1`, the denominator used, the normalised load, that
-  load as a fraction of `SCHEDULER_TARGET_LOAD`
-  (`cpu_load_fraction`), the charged-RAM fraction, how much of it is
-  room a capacity claim has booked (`ram_held_mb`) and the band.
-- `schedule final candidates` records the weighted ordering and
-  each node's selection weight.
+- `schedule have lowest cpu load` names the surviving candidates, and
+  its deciding-node copy carries the winning band as `lowest_load`
+  and a per-node `load_detail`: raw `cpu_load_1`, the denominator
+  used, the normalised load, that load as a fraction of
+  `SCHEDULER_TARGET_LOAD` (`cpu_load_fraction`), the charged-RAM
+  fraction, how much of it is room a capacity claim has booked
+  (`ram_held_mb`) and the band.
+- `schedule final candidates` records the weighted ordering, with each
+  node's selection `weight` on the deciding node's copy.
 - Once a candidate is walked for admission, `schedule candidate
   refused by capacity guard` records the failing stage (`cluster`,
   `claim` or `node`) from the guarded capacity claim itself --
@@ -1405,8 +1452,15 @@ tells the whole story:
   without being refusable.
 - A schedule with no surviving pre-filter candidates raises an error
   recorded as `schedule has no candidates at stage <name>, aborting`
-  -- the stage name plus the previous event's `dropped` map identify
-  exactly which constraint eliminated the last node.
+  -- the stage name plus that event's own `dropped` map, on the
+  deciding node's copy, identify exactly which constraint eliminated
+  the last node.
+- `instance placed` and `instance placement released` record what the
+  instance drew down or gave back (`cpus`, `memory_mb`, `disk_gb`) on
+  the instance, and where the node's counters stand afterwards
+  (`node_used_*` and `node_expected_demand`) on that node. `capacity
+  counter clamped at zero` splits the same way, with the per-dimension
+  drift in `clamps` on the node's copy.
 
 `sf-client node capacity` renders the admin resources API's response,
 with each hypervisor's committed and measured ledgers side by side;
@@ -1594,13 +1648,29 @@ explain.
 ### Was affinity ignored, or was there no choice?
 
 This is the question almost every affinity report turns out to be,
-and the events answer it directly. Read them at the API's maximum
-limit, because the scheduling events are the *oldest* an instance has
-and a default read of 100 returns the newest:
+and the events answer it directly. The scoring breakdown this recipe
+reads is on the *deciding* node's copy of the event, so read that
+node's events rather than the instance's. Narrow both reads to audit
+events at the API's maximum limit, because the scheduling events are
+the *oldest* an instance has and a default read of 100 returns the
+newest -- and a node's log is busier still, since the resources daemon
+writes to it continuously and every scheduling decision the node made
+for anyone else is on it too:
 
 ```
-sf-client instance events ...uuid... | head -50
+sf-client instance events ...uuid... --type audit --limit 1000 | head -50
+sf-client node events ...deciding-node... --type audit --limit 1000 \
+    | grep ...uuid...
 ```
+
+The deciding node is not recorded on the instance's half, so finding
+it is a search rather than a lookup. It is whichever API or daemon
+node ran the scheduler for this create -- the node which served the
+`POST /instances` request, or, for a preflight re-run, the queue
+daemon node which picked the work up. If that is not already known,
+run the second command above against each node in turn and keep the
+one which returns rows: the records carry `extra.instance`, so the
+`grep` is the test.
 
 Two events decide it, and they must come from the **create-path**
 scheduling pass. `find_candidates()` runs more than once per
