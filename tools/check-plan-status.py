@@ -158,6 +158,7 @@ PROVISIONAL = {
     'PLAN-qemu-futures.md',         # open-ended, table ends in an ellipsis row
     'PLAN-artifact-ux-rework.md',   # "0. Decisions pass" plus "(later phases)"
     'PLAN-blob-containers.md',      # "0. Decisions pass" plus "(later phases)"
+    'PLAN-node-key-by-uuid.md',     # "0. Decisions pass" plus "(later phases)"
 }
 
 # The index status is asserted to follow the phase table, in the index
