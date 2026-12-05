@@ -10,6 +10,7 @@ import json
 import re
 import time
 from functools import partial
+from typing import Any
 
 import flask
 from flasgger import swag_from
@@ -119,6 +120,15 @@ def arg_is_namespace(func):
 def requires_namespace_ownership(func):
     def wrapper(*args, **kwargs):
         ns = kwargs.get('namespace')
+        if not ns:
+            # The sibling decorator above answers 400 for this, but
+            # this one has always answered 404 and a caller may be
+            # relying on that, so the guard only moves the answer
+            # earlier. namespace_is_trusted() reached the same 404 by
+            # way of from_db()'s falsy check.
+            LOG.info('Namespace not found, ownership test in decorator')
+            return sf_api.error(404, 'namespace not found')
+
         if not namespace_is_trusted(ns, request_namespace()):
             LOG.info('Namespace not found, ownership test in decorator')
             return sf_api.error(404, 'namespace not found')
@@ -1394,7 +1404,7 @@ def _run_discovery(issuer_url, jwks_uri, mandatory):
     disagreement would break a configuration the documentation tells
     operators to build.
     """
-    audits = []
+    audits: list[tuple[str, dict[str, Any]]] = []
     try:
         document = oidc_discovery.fetch(issuer_url)
     except exceptions.JWKSTrustAnchorUnusable as e:
@@ -2935,7 +2945,7 @@ def _hold_shapes(shapes):
     if not shapes:
         return None, sf_api.error(400, 'no shapes specified')
 
-    booked = []
+    booked: list[dict[str, int]] = []
     total = 0
     for index, shape in enumerate(shapes):
         label = 'shape %d' % index
@@ -3914,10 +3924,10 @@ class AuthLoginEndpoint(api_base.Resource):
                 'Could not read mapping rule states, refusing login')
             return sf_api.error(503, 'login is unavailable, please retry',
                                 suppress_traceback=True)
-        actionable = set(actionable)
+        actionable_uuids = set(actionable)
 
         rules = [(rule, policy) for rule, policy in rules
-                 if str(rule.uuid) in actionable]
+                 if str(rule.uuid) in actionable_uuids]
 
         # 8. Which of them does this identity satisfy? Claim matching
         #    is federation's, exact and ungloblike, and a rule which

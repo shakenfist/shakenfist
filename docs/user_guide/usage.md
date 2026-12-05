@@ -309,20 +309,25 @@ of the following keys:
   [the networkspec reference](/developer_guide/api_reference/instances/#networkspec)
   for more detail.
 * _float_ if true indicates to immediately float the interface once the instance
-  is created. `sf-client`'s own parsing of this flag currently recognises
-  fewer spellings than the API does
-  ([client-python#401](https://github.com/shakenfist/client-python/issues/401)),
-  so a spelling the API would accept can be read as false before the request
-  is sent. Which spellings survive it is a fact about a different
-  repository and is deliberately not enumerated here, because nothing in
-  this repository can keep such a list true; the advice below holds whether
-  #401 is fixed or not. The
-  API itself accepts a wider range of string spellings (see
-  [the networkspec reference](/developer_guide/api_reference/instances/#networkspec)),
-  so sending a real JSON boolean is the only form free of this kind of
-  surprise. The ansible collection's `networkspecs:` list parses its own,
-  differently narrow, set (`true`, `1` and `yes`, case-insensitively), so
-  the same string typed at `-N` and in a playbook can mean opposite things.
+  is created. `sf-client` and the API read this flag with the same set of
+  string spellings: the client reads it from marshmallow's truthy and falsy
+  sets, which is what `validation.declared_boolean()` reads it with
+  ([client-python#401](https://github.com/shakenfist/client-python/issues/401)).
+  So a spelling one accepts the other accepts, and a spelling in neither set
+  is refused rather than quietly read as false -- at the command line by the
+  client, and with a 400 by the API under its shipped `enforce` default.
+  Which spellings those are is a fact about a library and is deliberately not
+  enumerated here, because nothing in this repository can keep such a list
+  true; [the networkspec
+  reference](/developer_guide/api_reference/instances/#networkspec) does
+  enumerate them, alongside what the validation rollback modes do differently.
+  Sending a real JSON boolean remains the only form free of this kind of
+  surprise, for an API caller which is not this client. The ansible
+  collection's `networkspecs:` list still parses its own, narrower, set
+  (`true`, `1` and `yes`, case-insensitively, with every other spelling
+  silently false), so the same string typed at `-N` and in a playbook can
+  still mean opposite things -- a disagreement which is now the collection's
+  alone.
 
 Since v0.8 those five are the only keys accepted here too, and anything else is
 refused with a 400 naming it. See

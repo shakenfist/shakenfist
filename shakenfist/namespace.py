@@ -2,7 +2,12 @@
 import secrets
 import string
 import time
+from collections.abc import Iterator
+from typing import Any
 from typing import Optional
+from typing import Union
+
+from pydantic import SecretStr
 
 from shakenfist_utilities import logs  # noreorder
 
@@ -17,6 +22,8 @@ from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.eventlog import add_event
 from shakenfist.schema.namespace_attributes import NamespaceAttributesData
 from shakenfist.schema.namespace_data import NamespaceData
+from shakenfist.schema.namespace_key_attributes import \
+    NamespaceKeyAttributesData
 from shakenfist.schema.object_filter import ObjectFilterCriteria
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.util import access_tokens
@@ -25,6 +32,13 @@ from shakenfist.util import credentials
 
 
 LOG, _ = logs.setup(__name__)
+
+# The historical wire shape of the `keys` property, named because it is
+# three dicts deep and the nesting is load bearing. A key's entry holds
+# `key` and `nonce` as SecretStr -- deliberately still wrapped, see the
+# property's docstring -- and an optional `expiry` as epoch seconds.
+KeyEntry = dict[str, Union[SecretStr, float]]
+NoncedKeys = dict[str, dict[str, KeyEntry]]
 
 
 class Namespace(dbo):
@@ -35,25 +49,28 @@ class Namespace(dbo):
     # docs/developer_guide/state_machine.md has a description of these states.
     ACTIVE_STATES = {dbo.STATE_CREATED}
 
-    state_targets = {
-        None: (dbo.STATE_CREATED),
-        dbo.STATE_CREATED: (dbo.STATE_DELETED),
+    state_targets: dict[Optional[str], tuple[str, ...]] = {  # type: ignore[assignment]
+        None: (dbo.STATE_CREATED,),
+        dbo.STATE_CREATED: (dbo.STATE_DELETED,),
     }
 
-    def __init__(self, data) -> None:
+    def __init__(self, data: Union[NamespaceData, dict[str, Any]]) -> None:
         if isinstance(data, dict):
-            # Legacy dict format from etcd — convert to Pydantic
+            # Legacy dict format from etcd — convert to Pydantic.
+            # A legacy dict always carried one of the two name keys, so
+            # the Optional mypy sees here is not reachable; if it ever
+            # is, pydantic refuses the None rather than storing it.
             data = NamespaceData(
-                name=data.get('uuid', data.get('name')),
+                name=data.get('uuid', data.get('name')),  # type: ignore[arg-type]
                 version=data.get('version', self.current_version)
             )
 
         data = self.upgrade_pydantic_data(data, NamespaceData)
 
         # Namespace uses name as identifier, not a UUID.
-        self._DatabaseBackedObject__uuid = data.name  # type: ignore
-        self._DatabaseBackedObject__version = data.version  # type: ignore
-        self._DatabaseBackedObject__in_memory_only = False  # type: ignore
+        self._DatabaseBackedObject__uuid = data.name
+        self._DatabaseBackedObject__version = data.version
+        self._DatabaseBackedObject__in_memory_only = False
         self.log = LOG.with_fields({self.object_type: data.name})
 
         # Lazy-load attributes from MariaDB
@@ -61,13 +78,13 @@ class Namespace(dbo):
         self.__attributes_loaded: bool = False
 
     @property
-    def uuid(self) -> str:
+    def uuid(self) -> str:  # type: ignore[override]
         """Return the Namespace's identifier (name).
 
         This overrides the base class to return a string instead of uuid.UUID because
         namespaces use their name as their identifier for historical reasons.
         """
-        return self._DatabaseBackedObject__uuid  # type: ignore
+        return self._DatabaseBackedObject__uuid
 
     def _load_attributes(self) -> Optional[NamespaceAttributesData]:
         """Load attributes from MariaDB."""
@@ -83,7 +100,18 @@ class Namespace(dbo):
             attrs = NamespaceAttributesData(name=self.uuid)
             if not mariadb.create_namespace_attributes(attrs):
                 # Another thread/process created first; reload
-                attrs = mariadb.get_namespace_attributes(self.uuid)
+                reloaded = mariadb.get_namespace_attributes(self.uuid)
+                if reloaded is None:
+                    # The create lost its race and the row is gone
+                    # again, so a concurrent hard delete ran between
+                    # the two statements. Raised rather than returned,
+                    # because every caller dereferences the result
+                    # immediately and would otherwise fail on None far
+                    # from the cause.
+                    raise exceptions.WriteException(
+                        f'namespace {self.uuid} attributes row vanished '
+                        'during creation')
+                attrs = reloaded
             self.__attributes = attrs
         return attrs
 
@@ -107,7 +135,7 @@ class Namespace(dbo):
         self.__attributes = None
 
     @classmethod
-    def _upgrade_step_6_to_7(cls, static_values):
+    def _upgrade_step_6_to_7(cls, static_values: dict[str, Any]) -> None:
         ...
 
     @classmethod
@@ -118,7 +146,7 @@ class Namespace(dbo):
         mariadb.create_namespace(data.name, data.version)
 
     @classmethod
-    def _db_create(cls, object_uuid, metadata):
+    def _db_create(cls, object_uuid: str, metadata: dict[str, Any]) -> None:
         """Create a namespace record in MariaDB."""
         name = metadata.get('uuid', object_uuid)
         version = metadata.get('version', cls.current_version)
@@ -127,7 +155,7 @@ class Namespace(dbo):
                   extra={'version': version})
 
     @classmethod
-    def _db_get(cls, object_uuid) -> Optional[NamespaceData]:
+    def _db_get(cls, object_uuid: str) -> Optional[NamespaceData]:
         """Get namespace static values from MariaDB."""
         data = mariadb.get_namespace(object_uuid)
         if data is None:
@@ -141,7 +169,8 @@ class Namespace(dbo):
         return data
 
     @classmethod
-    def from_db(cls, identifier, suppress_failure_audit=False):
+    def from_db(cls, identifier: Optional[str],
+                suppress_failure_audit: bool = False) -> Optional['Namespace']:
         """Load a Namespace from the database."""
         if not identifier:
             return None
@@ -157,14 +186,21 @@ class Namespace(dbo):
         return cls(data)
 
     @classmethod
-    def new(cls, name):
+    def new(cls, name: str) -> 'Namespace':
         n = Namespace.from_db(name, suppress_failure_audit=True)
         if n:
             return n
 
         cls._db_create(name, {'uuid': name, 'version': cls.current_version})
         n = Namespace.from_db(name)
-        n.state = cls.STATE_CREATED
+        if n is None:
+            # The row this call just created cannot be read back, so a
+            # concurrent hard delete ran in between. Raised rather than
+            # returned, because the caller is creating a namespace and
+            # has nothing useful to do with a None.
+            raise exceptions.WriteException(
+                f'namespace {name} could not be read back after creation')
+        n.state = cls.STATE_CREATED  # type: ignore[misc]
 
         # Initialize attributes in MariaDB
         attrs = n._ensure_attributes()
@@ -173,7 +209,7 @@ class Namespace(dbo):
         return n
 
     @property
-    def keys(self):
+    def keys(self) -> NoncedKeys:
         """This namespace's usable keys, in the historical wire shape.
 
         Keys are now NamespaceKey objects, but the shape returned here is
@@ -204,17 +240,18 @@ class Namespace(dbo):
         /auth -- which unwrap at the point of use. Callers reading only
         key names (there are several) are unaffected.
         """
-        nonced_keys = {}
+        nonced_keys: dict[str, KeyEntry] = {}
         for key, attrs in namespace_key.keys_with_attributes(
                 self.uuid, now=time.time()):
-            entry = {'key': attrs.key, 'nonce': attrs.nonce}
+            entry: KeyEntry = {'key': attrs.key, 'nonce': attrs.nonce}
             if attrs.expiry is not None:
                 entry['expiry'] = attrs.expiry
             nonced_keys[key.name] = entry
 
         return {'nonced_keys': nonced_keys}
 
-    def lookup_key(self, name):
+    def lookup_key(
+            self, name: str) -> Optional[NamespaceKeyAttributesData]:
         """Point read one of this namespace's keys, honouring expiry.
 
         Token validation names exactly one key per request via the
@@ -248,7 +285,9 @@ class Namespace(dbo):
             return None
         return attrs
 
-    def add_key(self, name, value, expiry=None, scopes=None):
+    def add_key(self, name: str, value: str,
+                expiry: Optional[float] = None,
+                scopes: Optional[list[str]] = None) -> SecretStr:
         """Create one of this namespace's keys, or rotate it if it exists.
 
         Adding a key whose name is already in use has always silently
@@ -294,7 +333,7 @@ class Namespace(dbo):
                 f'namespace key {self.uuid}:{name} minted no nonce')
         return key.minted_nonce
 
-    def remove_key(self, name):
+    def remove_key(self, name: str) -> None:
         """Remove one of this namespace's keys.
 
         Key removal has always been immediate and complete: the name
@@ -314,13 +353,13 @@ class Namespace(dbo):
         key.hard_delete()
 
     @property
-    def trust(self):
+    def trust(self) -> list[str]:
         attrs = self._load_attributes()
         if not attrs:
             return []
         return list(attrs.trust)
 
-    def add_trust(self, namespace):
+    def add_trust(self, namespace: str) -> None:
         with self.get_lock_attr('trust', 'Add trust'):
             self._invalidate_attributes()
             attrs = self._ensure_attributes()
@@ -328,7 +367,7 @@ class Namespace(dbo):
                 attrs.trust = list(attrs.trust) + [namespace]
                 self._save_attributes(fields=['trust'])
 
-    def remove_trust(self, namespace):
+    def remove_trust(self, namespace: str) -> None:
         with self.get_lock_attr('trust', 'Remove trust'):
             # You cannot remove the trust of the system namespace, because if you could
             # then the cluster admin wouldn't see your resources.
@@ -342,7 +381,7 @@ class Namespace(dbo):
                 attrs.trust = new_trust
                 self._save_attributes(fields=['trust'])
 
-    def hard_delete(self):
+    def hard_delete(self) -> None:
         # Keys are owned by the namespace and are meaningless without
         # it, so they go too. This used to happen for free, because the
         # keys lived in the namespace attributes row.
@@ -467,9 +506,9 @@ class Namespace(dbo):
         mariadb.delete_namespace(self.uuid)
         super().hard_delete()
 
-    def external_view(self):
+    def external_view(self) -> dict[str, Any]:
         # If this is an external view, then mix back in attributes that users expect
-        retval = self._external_view()
+        retval: dict[str, Any] = self._external_view()
         del retval['uuid']
         retval.update({
             'name': self.uuid,
@@ -493,7 +532,7 @@ class Namespace(dbo):
         return retval
 
 
-def revoke_inbound_trust(namespace, reason):
+def revoke_inbound_trust(namespace: str, reason: str) -> list[str]:
     """Remove `namespace` from the trust list of every other namespace.
 
     A trust names a namespace by name, not by uuid, and namespace names
@@ -522,7 +561,7 @@ def revoke_inbound_trust(namespace, reason):
     already expensive, so the scan is not worth that. Revisit if either
     changes.
     """
-    revoked = []
+    revoked: list[str] = []
 
     for ns in Namespaces([], prefilter='active'):
         if ns.uuid == namespace:
@@ -546,7 +585,8 @@ def revoke_inbound_trust(namespace, reason):
     return revoked
 
 
-def revoke_trusts_naming_missing_namespaces(reason):
+def revoke_trusts_naming_missing_namespaces(
+        reason: str) -> dict[str, list[str]]:
     """Remove trust entries which name a namespace that does not exist.
 
     revoke_inbound_trust() is event driven: it fires when a namespace is
@@ -581,7 +621,7 @@ def revoke_trusts_naming_missing_namespaces(reason):
         LOG.warning('No namespaces found, skipping stale trust sweep')
         return {}
 
-    revoked = {}
+    revoked: dict[str, list[str]] = {}
     for ns in Namespaces([], prefilter='active'):
         for trusted in ns.trust:
             if trusted in existing:
@@ -633,7 +673,7 @@ class Namespaces(dbo_iter):
             return set()
         return super()._resolve_prefilter_to_states()
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Any]:
         # NamespaceData has no .uuid attribute (namespace uses name as
         # primary key), so we iterate _find directly rather than going
         # through get_iterator() which assumes a .uuid field on the data.
@@ -699,10 +739,10 @@ def usable_key_counts(
     return counts
 
 
-CACHED_TOKENS = {}
+CACHED_TOKENS: dict[str, tuple[float, str]] = {}
 
 
-def get_api_token(base_url, namespace='system'):
+def get_api_token(base_url: str, namespace: str = 'system') -> str:
     if namespace in CACHED_TOKENS:
         expiry, access_token = CACHED_TOKENS[namespace]
         if expiry - time.time() > 15:
@@ -712,6 +752,12 @@ def get_api_token(base_url, namespace='system'):
     LOG.info('Fetching %s auth token from %s', namespace, auth_url)
 
     ns = Namespace.from_db(namespace)
+    if ns is None:
+        # Nothing can mint a token for a namespace which is not there.
+        # Raised rather than returned, because every caller puts the
+        # result straight into an Authorization header.
+        raise exceptions.NamespaceMissing(
+            f'cannot mint an API token for missing namespace {namespace}')
 
     # Service keys are cluster generated, so they carry the recognisable
     # sfk_ format like any other secret we mint ourselves.
@@ -725,11 +771,12 @@ def get_api_token(base_url, namespace='system'):
     # underlying code, thus saving a network round trip.
     token = access_tokens.create_token(ns, keyname, nonce, duration=5)
 
-    CACHED_TOKENS[namespace] = (expiry, token['access_token'])
-    return 'Bearer %s' % token['access_token']
+    access_token = str(token['access_token'])
+    CACHED_TOKENS[namespace] = (expiry, access_token)
+    return 'Bearer %s' % access_token
 
 
-def namespace_is_trusted(namespace, requestor):
+def namespace_is_trusted(namespace: str, requestor: str) -> bool:
     if namespace == requestor:
         return True
 

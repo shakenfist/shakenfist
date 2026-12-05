@@ -742,6 +742,10 @@ class CannotParseJWTIdentity(AuthException):
     ...
 
 
+class NamespaceMissing(AuthException):
+    ...
+
+
 # Utility exceptions
 class MissingNodeLockSocket(Exception):
     ...
