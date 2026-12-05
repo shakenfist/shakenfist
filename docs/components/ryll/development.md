@@ -672,13 +672,15 @@ used. And it does not read the pump drop counters or reaper events,
 which ryll logs at `debug`; run ryll with `--verbose` and take them
 out of the session log.
 
-Note that `--verbose` turns on `debug` for the whole dependency tree,
-not just ryll — webrtc-rs is talkative at that level, and that is
-enough log to affect the numbers on a long run. Narrow it with
-`RUST_LOG` instead, which ryll honours in place of `--verbose`'s
-level: `RUST_LOG=info,shakenfist_spice_webrtc=debug,ryll=debug` gives
-the drop counters and the reaper events without the rest of the tree,
-so the counters can come from the session being measured. A
+Note that `--verbose` turns on `debug` for ryll's own crates only; the
+dependency tree, webrtc-rs included, stays at `info`, which keeps the
+log small enough not to affect the numbers on a long run. `RUST_LOG=debug`
+still raises every target, dependencies included, and admits guest-chosen
+text from crates ryll does not own into the log, so prefer a narrow
+directive. `RUST_LOG` is honoured in place of `--verbose`'s level:
+`RUST_LOG=info,shakenfist_spice_webrtc=debug,ryll=debug` gives the drop
+counters and the reaper events without the rest of the tree, so the
+counters can come from the session being measured. A
 `RUST_LOG` that does not parse is reported at `warn!` and ignored,
 and the run falls back to `--verbose`'s level.
 

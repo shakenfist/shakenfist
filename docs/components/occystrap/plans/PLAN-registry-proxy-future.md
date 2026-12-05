@@ -1,6 +1,6 @@
 # Registry Proxy: Future Work and Known Issues
 
-Status: In progress. Written 2026-06-20 as the follow-up list for
+Status: Complete. Written 2026-06-20 as the follow-up list for
 [PLAN-registry-proxy.md](/components/occystrap/plans/PLAN-registry-proxy/), and left in the
 repository root until 2026-12-01, when it was moved here and
 registered. The pull-through proxy and `--layer-cache` have since
@@ -9,10 +9,11 @@ tests, and HEAD-based cache invalidation and the layer cache unit
 tests landed in phase 1 on 2026-12-02. The pull-through functional
 tests landed in phase 2 on 2026-12-04, which also fixed the
 truncated-body bug they found. Every work item of this plan has now
-shipped, and the push audit over both landings ran on 2026-12-04. The
-plan is not complete: the audit's findings are filed as issues #222 to
-#228 and a follow-up pull request resolves or declines them, records
-this phase's merge commit and closes the plan. This
+shipped, and the push audit over both landings ran on 2026-12-04. Its
+findings were filed as issues #222 to #228, and the follow-up pull
+request this sentence was edited in resolved six of them and declined
+the rest in writing -- see *Findings resolution* below, which is where
+to look for what happened to each one. This
 document predates `PLAN-TEMPLATE.md`, so it does not carry the
 Prompt, Situation and Mission sections a new plan would; it has
 since acquired the Execution table those conventions require.
@@ -326,7 +327,8 @@ length, so new tests go in new modules.
 |-------|------|--------|--------|
 | 1. Upstream freshness and layer cache tests | [PLAN-registry-proxy-future-phase-01-freshness.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/) | Complete | b91b43e (#216) |
 | 2. Pull-through functional tests | [PLAN-registry-proxy-future-phase-02-functional-tests.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/) | Complete | dc4aa1c (#219) |
-| 3. Push audit | [PLAN-registry-proxy-future-phase-03-push-audit.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/) | Complete | |
+| 3. Push audit | [PLAN-registry-proxy-future-phase-03-push-audit.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/) | Complete | fa23c5f (#229) |
+| 4. Findings resolution | No phase plan: a themed batch of the audit's issues, not a planned phase | Complete | PR #230; a themed batch records no phase commit |
 
 Phase 1 covers the cache invalidation work of *Planned Work* item 1
 together with the unit tests of item 2, which share the test
@@ -340,6 +342,13 @@ This table replaced a flat implementation sequence on 2026-12-02.
 The plan predates `PLAN-TEMPLATE.md` and had no phase structure, so
 there was nowhere to record a phase's status, nor the merge commit
 the push-audit phase needs to know what to audit.
+
+Phase 4's *Merged* cell names its pull request rather than a merge
+commit. The commits of phases 1 to 3 are there because a later phase
+has to audit them: `git diff b91b43e^1 b91b43e` is what phase 3 read.
+Nothing audits phase 4 -- it *is* the audit's resolution -- so the
+pull request, where the dispositions are argued, is the useful
+reference.
 
 ## Push audit
 
@@ -427,6 +436,45 @@ issue or declined in writing below.
 | 19 | `occystrap/proxy_freshness.py:151-161`: `_mark_checked()` updates whatever record the key holds, so with an interval set one thread's in-flight probe can mark another's just-written record as checked and the next request skips a check that never happened. **Declined.** It errs toward serving a just-fetched copy, so the cost is one skipped check on a tag known to be current. Recorded here rather than filed; carrying the record's revision into `_mark_checked` is the fix if it ever matters. | Informational | Declined |
 | 20 | The two new modules are 69% and 77% comment and docstring by non-blank line, against 27-38% in the modules they came from. **Declined.** Most of that length is genuine rationale and the runbook makes these findings advisory only. Four spots restate the code rather than explain it (`occystrap/proxy_freshness.py:43-56`, `:459-465`, `:469-479`, `:529-542`), about 25 lines; worth trimming on the next visit, not worth a pull request. | Advisory | Declined |
 | 21 | `occystrap/proxy_paths.py`'s only prose is 24 lines under an **Upstream freshness** heading in `docs/internals.md`, though its subject is which request paths the proxy acts on and it guards every downstream URL. | Minor | #227 |
+
+### Findings resolution
+
+The findings landed as one themed pull request, grouped by the failure
+mode they share: an invariant the proxy depends on was maintained by
+hand with nothing proving it, so drift was silent. One commit per
+issue, each with its tests proven by mutation.
+
+| Issue | Outcome |
+|---|---|
+| #222 | **Fixed.** Every patch of the `Image` class is autospecced and every instance specced; response fixtures are `mock.create_autospec(httpx.Response)` with `Content-Length` derived from the body; two tests that asserted a header now assert the bytes, and a new one reads the socket, because a client discards whatever a HEAD answers with. Finding 9 is fixed by the same commit. |
+| #223 | **Fixed.** The repository and reference are passed to `build_output()` as the arguments it takes, and the destination URI carries the downstream host alone, so nothing a client supplied is in a string another parser will take apart. `MAX_REFERENCE_LEN` is 256, which closes finding 8. The review round that followed found that the same change had started reading the whole of `--downstream` as that host, dropping a repository prefix; see below. |
+| #225 | **Fixed.** `_ProxyState.processing()` is the one ordering: count under the lock, then wait for a slot. Both paths call it. |
+| #226 | **Fixed.** `constants.MANIFEST_ACCEPT_TYPES`, offered through a new `Image.head_manifest_digest()`, which also removes the third copy of the manifest URL template. The tests assert the relationship -- the GET's offer is the HEAD's -- rather than one side of it. |
+| #227 | **Fixed.** All seven items, in one visit to the three pages: findings 6, 7, 12, 14, 15, 16, 17, 18 and 21. |
+| #228 | **Resolved by decision.** The operator chose the audit's first recommendation -- write down the threat model -- over verifying `diff_id`s on the push path or splitting the cache namespaces. `docs/internals.md` now carries a **Trust model** block saying that a client allowed to push through the proxy is trusted as far as the operator is, what follows from that, and what an operator should therefore not do. No code changed. |
+| #224 | **Left open deliberately.** The split is its own plan, as the issue asks and as the phase 3 back brief decided; nothing moved out of `occystrap/proxy.py` here. Its stated prerequisite did land: the duplicated `served_manifests` responder is now one `_serve_session_manifest()`, so the split does not have to begin with it. Finding 2 is if anything stronger now -- this batch raised the baseline entry for `occystrap/proxy.py` from 1520 to 1547 and `occystrap/tests/test_proxy.py` from 2087 to 2112, both justified in the pull request body. |
+| #221 | **Left open.** Five functional tests against two real registries, each needing its own upstream tag pushed by `tools/push-pull-through-tags.sh`: a phase, not a batch member. Findings 10, 11 and 13 wait with it. |
+| #220 | **Left open.** Latent, and with no reproducer available in the suite: it needs a downstream which content-encodes, which the CI registry does not. It belongs with #221's coverage. |
+| #215 | **Left open.** Its documentation half landed in phase 1; the behaviour half is the multi-architecture decision, tracked as Priority 3 in [PLAN-compatibility.md](/components/occystrap/plans/PLAN-compatibility/). |
+
+Findings 19 and 20 were declined in this plan when the audit ran and
+are unchanged. Of finding 20's four spots worth trimming, none was
+touched: `occystrap/proxy_freshness.py` grew a little less than it
+shrank, and a prose trim is still its own visit.
+
+The batch's own review found one regression in it, which is recorded
+here because it is the kind of thing a reader of #223 will want: moving
+the repository name out of the destination URI took the destination
+*host* from `--downstream` as well, and `--downstream ghcr.io/myorg`
+is a host plus a repository prefix. The prefix was dropped, so a push
+went to `ghcr.io/kolla/nova-api`. `uri.split_registry_spec()` and
+`_ProxyState.downstream_repository()` now hold that split in one place
+each -- the same shape of fix as the rest of the batch -- which also
+made a prefixed `--downstream` work on the pull path, where it never
+had: those URLs put the prefix before `/v2/`. A new finding of the
+batch's own, that a pull by digest cannot fill a cold cache while a
+filter is configured, is filed as #231 and documented rather than
+fixed: the fix is an API behaviour change.
 
 ### Stated gaps
 

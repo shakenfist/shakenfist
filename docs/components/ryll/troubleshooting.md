@@ -508,6 +508,14 @@ compatibility.
 ryll --file test.vv -v 2>&1 | tee debug.log
 ```
 
+`--verbose` raises ryll's own crates to `debug` and leaves every
+dependency at `info`. Debug output from a dependency, such as the
+embedded WebDAV server's request logging, needs `RUST_LOG=debug` (or a
+directive naming that crate). Asking for it admits text the guest chose
+from crates ryll does not own into the log, unsanitised, so an escape
+sequence in a file name can drive the terminal you read it in; read such
+a log in a pager or with `cat -v`.
+
 ### Check what channels connected
 
 Look for lines like:
@@ -862,6 +870,77 @@ IDs and per-device byte counts) and `device_connect_total` /
 `device_disconnect_total` (connection event counts). For file-share issues,
 the `webdav` section includes `http_requests_received` (HTTP request count)
 and `active_session_count` (currently-open connections).
+
+## Counters for values a server chose
+
+Ryll bounds several values a server picks (see "Values a server
+chooses" in [`spice-protocol.md`](/components/ryll/spice-protocol/)) and counts each
+time a bound had to act. None of these counters is in the control
+socket's `stats` result; read them from the `channel-state.json` of
+the channel's bug report. A real server leaves all of them at zero, so
+a non-zero value means something upstream is malformed or hostile, not
+that ryll is misconfigured. Each of these also logs, once per session
+rather than once per occurrence, and the counter carries the rest; the
+level is `warn` except where a bullet below says otherwise.
+
+- **`channel_lists_refused` > 0** (main): a `CHANNELS_LIST` held more
+  than 64 entries and was dropped whole. The session carries on with
+  whatever list it had already accepted, so if the refused list was
+  the first the symptom is a connected session with no picture. Check
+  the server, not ryll's options; there is no setting to raise the cap.
+- **`activate_reports_clamped` > 0** (display): a
+  `STREAM_ACTIVATE_REPORT` asked for a window under 5 frames or a
+  timeout outside 100 to 60,000 ms and ryll used the bound instead.
+  Video is unaffected; ryll simply reports less often than the server
+  asked.
+- **`glz_dictionary_cross_refs_abandoned` > 0** (display): an image's
+  GLZ stream referenced ids the dictionary did not hold, and after the
+  first such reference spent its 100 ms wait the rest were skipped. The
+  pixels those references would have copied are missing, so look for
+  corrupted regions at the same time. A server encoding against a
+  larger window than ryll keeps (`--glz-dictionary-cap-mib`) is the
+  benign cause; see "Glz dictionary pressure" below.
+
+  Read zero here as "no image named more than one id the dictionary
+  did not hold", not as "none at all". The reference that spends an
+  image's budget is the one that waited, and it is reported by the
+  `glz: cross-image ref ... not in dictionary after 100ms timeout`
+  warning rather than by this counter, so an image with exactly one
+  unsatisfied reference leaves the counter at zero. The abandonments
+  this counter does carry are logged at `debug`, not `warn`: one image
+  can produce a great many of them, and the warning above has already
+  named the first.
+- **`bulk_writes_refused` > 0** (usbredir): a mass-storage write
+  delivered more bytes than its command declared and was refused with
+  nothing written. The guest saw a failed command and may report an
+  I/O error on the shared disk; the image is intact.
+- **`decompressed_size_limit_exceeded_count` > 0** (usbredir, and
+  separately webdav, which has a counter of the same name): a
+  `COMPRESSED_DATA` frame declared more than 64 MiB uncompressed and was
+  dropped. Read the one in the channel you are debugging.
+- **`mux_clients_dropped_backpressure` > 0** (webdav): a shared-folder
+  client's request queue filled and the client was closed. The guest
+  reconnects, so the visible symptom is a transfer that restarted. An
+  ordinary file transfer does not do this; look at what the host disk
+  or the WebDAV directory was doing. A client whose response closed
+  before the guest finished sending its request is closed too, with
+  the same `webdav: dropping client` log line, but is not counted
+  here: that is how a rejected PUT ends.
+- **`mux_frames_discarded_after_close` > 0** (webdav): request bytes
+  arrived for a shared-folder client ryll had closed, and were dropped
+  rather than being read as a new connection starting mid-request. In
+  ordinary operation the guest has finished sending before a close goes
+  out, so this stays at zero; it rises alongside a client ryll gave up
+  on, where the close and the rest of the request cross in flight. Read
+  it beside `mux_clients_dropped_backpressure` and the 64-client cap.
+  Climbing with neither of those is either a guest writing to a
+  connection it has been told is closed, or a `spice-webdavd` that
+  restarted: ryll holds a closed connection id for five seconds, and a
+  restarted daemon numbers its connections from one again, so the
+  first frames of a connection that reuses a held id are discarded.
+  That case costs one stalled request and clears itself, either when
+  the guest closes the connection or when the hold lapses; a share
+  that stays broken for longer than that is not this.
 
 ## Guest agent diagnostics
 

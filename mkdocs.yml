@@ -178,6 +178,7 @@ nav:
                 - "Plans index": components/development/plans/index.md
                 - "Advisory ignore review": components/development/plans/PLAN-advisory-ignore-review.md
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md
+                - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md
                 - "Plan references in code": components/development/plans/PLAN-plan-references-in-code.md
                 - "Plan retirement": components/development/plans/PLAN-plan-retirement.md

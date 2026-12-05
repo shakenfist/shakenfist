@@ -212,8 +212,8 @@ rather than waiting for a reviewer.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Audio geometry and notify text | This file, steps below | Complete | f452676 |
-| 2. Inventory | PLAN-untrusted-value-sweep-phase-02-inventory.md | In progress | |
-| 3. Close the gaps | - | Not started | |
+| 2. Inventory | PLAN-untrusted-value-sweep-phase-02-inventory.md | Complete | 74e1682 |
+| 3. Close the gaps | PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md | In progress | |
 | 4. Gateway validation | - | Not started | |
 | 5. Regression guards | - | Not started | |
 | 6. Push audit | - | Not started | |
@@ -349,11 +349,22 @@ plan's *Worklist for phase 3* sets out:
    whose length is the bulk packet's rather than the SCSI
    transfer's. This group goes first, because it is the one the
    convention already covers.
-2. **A dictionary-membership check in the GLZ decompressor** (one
-   row): a cross-image reference to an id that was never inserted
-   must fail at once rather than waiting 100 ms per reference on
-   the display channel's task. There is no message field here to
-   hang a predicate on.
+2. **A wait budget in the GLZ decompressor** (one row): an image
+   whose GLZ stream references ids nothing will insert must not
+   wait 100 ms per reference on the display channel's task. There
+   is no message field here to hang a predicate on. This section
+   used to ask for a *dictionary-membership check*; Phase 3's
+   survey found that unsound -- the wait exists because another
+   display channel may insert the image a moment later, and the
+   ids are server-chosen `u64`, so "never inserted" is not
+   knowable without an unbounded record of every id ever seen.
+   Phase 3's decision 4 gives the decode of one image a single
+   shared deadline instead, which reaches the same property in
+   O(1) bookkeeping. (Phase 3's own plan claimed the budget
+   also covers a self-reference; step 3d found that wrong,
+   since the decoder routes a zero image distance to the
+   same-image back-reference branch and it never reaches the
+   cross-image wait. Corrected in that plan's decision 4.)
 3. **Concurrency** (one row): the webdav channel task awaits a
    guest-sized write inline, ahead of the response queue it is the
    only drainer of, with no timeout anywhere in the cycle.
@@ -366,6 +377,25 @@ plan's *Worklist for phase 3* sets out:
 Phase 3 also carries the migration of the surviving bounds into
 `docs/spice-protocol.md`'s "Values a server chooses" section, per
 decision 1 of the Phase 2 plan.
+
+The phase is planned in
+[PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md](/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/),
+whose survey re-read all seven rows at the lines Phase 2 cited and
+found every one of them still present, with no code changed since
+the inventory was measured. Three of the seven want a different
+fix from the one the worklist proposed, and the phase plan's
+decisions say which and why: the GLZ row above, the
+mass-storage row (whose predicate cannot live on the wire type,
+because the SCSI transfer length is renderer state the usbredir
+crate cannot see), and `STREAM_ACTIVATE_REPORT`, which is clamped
+to a named floor rather than refused -- the one place this plan
+departs from its own "refuse, do not clamp" rule, with a bounded
+exception written into `STYLEGUIDE.md`. Note also that only
+`display` and `playback` appear in the control socket's `stats`
+result, so three of the phase's five counters have no `stats`
+object to go in; Phase 3 sends all of them to the bug-report
+snapshot and spends no protocol version, leaving a single bump for
+Phase 5 if its guard needs one.
 
 ### Phase 4: Gateway validation
 
