@@ -15353,6 +15353,270 @@ suites change shape, for instance after adding or substantially slowing a
 long test. Until then nothing breaks: a test the file does not name is
 still run, and stestr deals the tests it does not know round robin after
 placing the ones it does.</p>
+<h2 id="the-unit-suites-budget-and-why-it-is-measured-in-cpu-seconds">The unit suite's budget, and why it is measured in cpu-seconds<a class="headerlink" href="#the-unit-suites-budget-and-why-it-is-measured-in-cpu-seconds" title="Permanent link">&para;</a></h2>
+<p>The <code>Run python3 unit tests and gather coverage data</code> step of the
+<code>Sanity checks</code> job timed out nine times in thirty-six runs over a week,
+every one of them with no failing test (issue #5123). Nothing was wrong
+with any of those pull requests, and nothing was wrong with the suite.
+Two things were true at once, and either alone would have been harmless.</p>
+<p><strong>The suite had grown into its budget.</strong> Passes measured 413 to 570
+seconds against a 600 second budget, so a healthy run used up to 95% of
+it.</p>
+<p><strong>The runner pool does not give the suite the cores it assumes.</strong> stestr
+sizes its worker pool from <code>nproc</code>, which inside a runner pod reports
+the <em>worker node's</em> four cores. The pod requests one cpu and carries no
+cpu limit, and 33fl's <code>k3s_ci_runners_per_worker</code> packs three pods onto
+one four-vcpu node, so four test workers run against a one-cpu
+guarantee and in the worst case twelve of them share four cores. The
+pool's own fit check cannot see this, because it divides spare cpu by
+the <em>request</em>: the packing is certified correct by arithmetic that
+believes a runner needs one cpu, while this job uses four.</p>
+<p>The measurement that separates the two is a join of the per-test
+durations from two runs of the same branch head, one that passed and one
+that timed out. The 5951 tests both runs reached summed to 1532 seconds
+of test time in the first and 2323 in the second -- <strong>1.52x for
+identical work</strong>. That is wall time, and the extra was spent waiting for
+a core rather than using one. Against that ratio a budget with 5%
+headroom is decided by whichever neighbour the pod happens to land next
+to, not by the diff.</p>
+<p>So the budget is sized from how little cpu the step can be given, not
+from how long it takes when it is given enough. The suite costs about
+1800 cpu-seconds, and what that comes to in wall-clock depends entirely
+on how many of the three pods are running it at once:</p>
+<table>
+<thead>
+<tr>
+<th>Pods running the suite</th>
+<th>Cores this pod gets</th>
+<th>Step takes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>~4.0</td>
+<td>~448s (7.5 min)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>~2.0</td>
+<td>~896s (14.9 min)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>~1.3</td>
+<td>~1345s (22.4 min)</td>
+</tr>
+</tbody>
+</table>
+<p>The top row is what the passes measured. The failures are the middle
+row: the run killed at 600 seconds had finished 6035 of 9847 tests, so
+it was on course for about 979. The budget is therefore <strong>25 minutes</strong>,
+which covers the bottom row -- the worst the current packing can
+produce -- with about 10% left over. A budget that only covered the
+failures we happened to observe would still be a coin-toss the first
+time all three pods are busy.</p>
+<p>Raising it again is not the answer if the suite grows, and the packing
+is a capacity question for 33fl rather than something this repository
+can settle in a workflow file.</p>
+<h3 id="cpu-seconds-not-wall-clock">Cpu-seconds, not wall-clock<a class="headerlink" href="#cpu-seconds-not-wall-clock" title="Permanent link">&para;</a></h3>
+<p><code>tools/unit-suite-cost-ratchet.py</code> watches the margin, so that the
+growth which ate it is a line in a pull request next time rather than a
+timeout on somebody else's. It ratchets <strong>cpu-seconds</strong> (user+sys), and
+that is the whole reason it can exist.</p>
+<p>The two figures are easy to confuse. Summing what stestr prints per test
+gives <em>wall</em> time, which the 1.52x above shows is not a property of the
+suite at all, so a ratchet on it would fire on whichever pull request
+ran beside a busy neighbour -- the flake it was written to prevent.
+Cpu-seconds are what the work costs, because starvation delays cycles
+without spending more of them. On a near-idle runner the two nearly
+agree, which is why the 1800-second figure in the table above is usable
+as the suite's cost; under contention they diverge, and only one of them
+is still measuring the suite.</p>
+<p><code>tools/bounded-test-run.sh</code> takes the measurement, because it is the one
+wrapper every run of the suite already goes through, and writes it as
+json for the ratchet to read. The ratchet never runs the suite itself.</p>
+<p>Cpu time is much steadier than wall time, but it is not immune. The
+same suite run twice on one machine, once idle and once against 24
+spinners, measured:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>idle</th>
+<th>starved</th>
+<th>ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wall clock</td>
+<td>338.8s</td>
+<td>1109.5s</td>
+<td>3.27x</td>
+</tr>
+<tr>
+<td>Summed per-test time</td>
+<td>1280.3s</td>
+<td>4293.9s</td>
+<td>3.35x</td>
+</tr>
+<tr>
+<td><strong>Cpu (user+sys)</strong></td>
+<td><strong>1288.9s</strong></td>
+<td><strong>1621.7s</strong></td>
+<td><strong>1.26x</strong></td>
+</tr>
+</tbody>
+</table>
+<p>So a 3.3x wall-clock slowdown still moves the cpu figure by a quarter,
+through cache and scheduler effects. A 10% tolerance against a baseline
+from a quiet runner would therefore invent a regression on every
+contended run -- which is the failure mode this whole change exists to
+remove.</p>
+<p>The tool detects that instead of guessing. The record holds the wall
+time, the cpu time and the worker count, so it can compute how far the
+run was denied the cores it assumed: the wall-clock it had against
+<code>cpu_seconds / workers</code>, the wall-clock it would have had with a core
+per worker. That ratio was 1.05 on the idle run and 2.74 on the starved
+one. Above 1.3 the tool says the run was starved and that the comparison
+says nothing about the suite, rather than reporting growth that is not
+there -- and <code>--strict</code> will not fail on such a run either.</p>
+<p>The tool reports but does not fail the pull request path, for the same
+reason: a cost measured on a contended shared runner must not be the
+thing that reddens somebody's change. What stops silent growth is that
+the figure is printed in the log of the job that spent it, next to the
+headroom it has left, and that updating the baseline is an edit in the
+diff:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python3 -I tools/unit-suite-cost-ratchet.py --update
+</code></pre></div>
+<p>Pass <code>--strict</code> for an exit code. That is for a scheduled job on a quiet
+runner, not for a pull request.</p>
+<p>The baseline has to come from a run on the pool the step actually uses,
+because cpu-seconds are a figure for particular hardware: a developer's
+machine and a runner pod do not agree, and seeding from the wrong one
+would report a regression on the first run that was nothing of the kind.
+So <code>--check</code> prints the cost and says there is nothing to compare until
+someone runs <code>--init</code> against a real run's record and commits it.</p>
+<p><strong><code>tools/unit-suite-cost-baseline.json</code> is not seeded yet</strong>, and until
+it is the ratchet half of this cannot fire: every run prints its cost
+and its headroom and says there is nothing to compare. Issue
+<a href="https://github.com/shakenfist/shakenfist/issues/5203">#5203</a> carries
+the seeding, which needs the output of a real <code>Sanity checks</code> run on
+the k3s-static pool. The measurement is useful on its own in the
+meantime -- the cost and the projected worst-case headroom are in the
+log of the job that spent them -- but a reviewer does not yet see a
+baseline move in a diff.</p>
+<p><code>--update</code> and <code>--init</code> refuse a starved run rather than banking a
+figure that is up to a quarter high, because a baseline nobody measured
+conceals that much real growth for good. <code>--force</code> overrides that, for
+when you know why the figure is the right one.</p>
+<h3 id="what-the-record-has-to-say-about-itself">What the record has to say about itself<a class="headerlink" href="#what-the-record-has-to-say-about-itself" title="Permanent link">&para;</a></h3>
+<p>Some of the record is about trusting it rather than reading it, and
+each of these was a way for this tooling to be confidently wrong:</p>
+<ul>
+<li><strong><code>mode</code></strong>, <code>coverage</code> or <code>plain</code>. CI measures <code>tox -ecover</code>, where
+  <code>PYTHON</code> is a <code>coverage run</code> and every test is instrumented; a
+  developer measuring <code>tox -epy3</code> gets a substantially smaller figure
+  for the same suite. They are different measurements, so the tool
+  compares a baseline only with a record of its own mode and says so
+  rather than reporting the difference as growth. An <code>--update</code> after a
+  plain run would otherwise ratchet the baseline down to the
+  uninstrumented cost, and every CI run afterwards would report a large
+  regression that was nothing of the kind.</li>
+<li><strong><code>run_id</code></strong> and <strong><code>recorded_at</code></strong>, from <code>GITHUB_RUN_ID</code>. A record is
+  a file at a path with nothing to say which run wrote it, so a step
+  that died before stestr started, or a runner whose <code>/tmp</code> outlived
+  the job, offers an earlier run's cost as this one's. <code>--check</code>
+  refuses a record whose run id is not this run's -- and refuses one
+  with no run id at all when <code>GITHUB_RUN_ID</code> is set, because that means
+  the variable never reached the wrapper and the check is silently
+  doing nothing. <code>tox.ini</code> has to <code>pass_env</code> it, exactly as it has to
+  for <code>SF_TEST_*</code>.</li>
+<li><strong><code>exit_status</code></strong>. The step that times out is the one whose cost is
+  most worth printing and the one whose cost means least: the wrapper
+  records what the suite had spent when it was killed, which is a
+  fraction of what the suite costs rather than a smaller cost. So a run
+  that did not finish is reported and not compared -- otherwise the
+  tool would call a killed run cheaper than the baseline and offer to
+  bank it.</li>
+</ul>
+<p>The workflow names <code>SF_TEST_COST_RECORD</code> for the whole <code>Sanity checks</code>
+job, with the run id in the path, so the step that writes the record
+and the step that reads it cannot look in different places and no
+earlier job's file can be in the way. A developer run falls back to
+<code>${TMPDIR:-/tmp}/sf-unit-suite-cost-$(id -u).json</code>; the uid is in the
+name because the directory is shared, and the wrapper refuses to write
+through anything that is not a regular file for the same reason the
+tool refuses to read one.</p>
+<h3 id="the-worker-count-is-decided-once">The worker count is decided once<a class="headerlink" href="#the-worker-count-is-decided-once" title="Permanent link">&para;</a></h3>
+<p>The count stestr runs and the count the memory bound divides by have to
+be the same number -- a run sized for the node's cores while being
+guaranteed one cpu is the bug in issue #5123 -- so there is one answer
+and one place that produces it. <code>tools/bounded-test-run.sh</code> works it out
+from <code>SF_TEST_CONCURRENCY</code>, falling back to <code>nproc</code>, and replaces any
+argument of <code>@WORKERS@</code> with it. <code>tox.ini</code> passes
+<code>stestr run --concurrency @WORKERS@</code>, so the two cannot drift.</p>
+<p>A placeholder rather than <code>{env:SF_TEST_CONCURRENCY:0}</code> because tox uses
+that default only when the variable is <em>unset</em>: set and empty renders a
+<code>--concurrency</code> with no value, which is easy to arrange by accident from
+a workflow (<code>SF_TEST_CONCURRENCY: ${{ vars.SOMETHING }}</code> with nothing
+behind it).</p>
+<p>Setting nothing leaves the behaviour stestr always had, <code>nproc</code>. That is
+right on a host and wrong in a container, where <code>nproc</code> reports the node
+rather than the pod's share -- so a container is exactly the environment
+that should set it.</p>
+<p>Note that <code>tox.ini</code> has to <code>pass_env SF_TEST_*</code> for any of this to
+arrive. Without it every <code>SF_TEST_*</code> override the wrapper documents was
+silently ignored under tox, which is how CI and everybody else runs the
+suite: the knobs existed and nothing could turn them.</p>
+<h3 id="one-thing-the-wrapper-costs-an-interactive-run">One thing the wrapper costs an interactive run<a class="headerlink" href="#one-thing-the-wrapper-costs-an-interactive-run" title="Permanent link">&para;</a></h3>
+<p>Taking the measurement means the wrapper can no longer <code>exec</code> the
+command -- the cpu time has to be read after the run -- so the command
+is a background job in a process group of its own, which is also what
+makes a timed-out CI step able to kill the whole test run rather than
+orphan its workers. The price is paid by a developer at a terminal: a
+test that reads stdin, such as a <code>pdb</code> breakpoint, is reading from a
+background process group and gets <code>SIGTTIN</code>, which stops the run
+instead of prompting. <code>SF_TEST_COST_RECORD=none</code> skips the record but
+not the backgrounding. Run the command without the wrapper when you
+need an interactive session in a test.</p>
+<h3 id="the-memory-guard-does-not-work-in-a-runner-pod-and-now-says-so">The memory guard does not work in a runner pod, and now says so<a class="headerlink" href="#the-memory-guard-does-not-work-in-a-runner-pod-and-now-says-so" title="Permanent link">&para;</a></h3>
+<p>Issue #4928's bound is per process and derived from <code>nproc</code>, which is
+the same host assumption: four workers bounded at 2048 MB each is 8 GiB
+of permission inside a pod capped at 2 GiB. The kernel kills the
+container long before the bound names a test, so the guard has never
+once worked in CI -- and the symptom is an unexplained container kill
+rather than the readable failure it was built to give.</p>
+<p>Deriving a smaller per-worker bound from the cgroup is the obvious fix,
+and it cannot be made to work. Two constraints have to hold at once:</p>
+<ul>
+<li><strong>A worker needs more than 512 MB</strong> of heap. Measured by running the
+  suite at a bound and seeing whether it survives: at 409 MB and at
+  512 MB the tests which <code>ast.parse</code> the whole source tree raise
+  <code>MemoryError</code>; at 1024 MB the suite passes. So the real figure is
+  between 512 MB and 1024 MB.</li>
+<li><strong>Four workers have to fit under 2 GiB</strong>, which caps each at 512 MB,
+  and lower still if anything is to be left for the runner agent, tox
+  and the python that launched the run.</li>
+</ul>
+<p>There is no number above 512 and at or below 512, so the constraints
+are contradictory and the attempt to derive one broke the suite. Note
+that this is about address space a worker reserves, not what it holds:
+peak resident was a steady 419 MB across these runs, well inside 2 GiB
+for four workers. <code>RLIMIT_DATA</code> bounds the heap and private anonymous
+mappings a process has <em>asked</em> for, and CPython does not hand arenas
+back, so the reservation outgrows the live set.</p>
+<p>So <code>tools/bounded-test-run.sh</code> reads the cgroup limit
+(<code>/sys/fs/cgroup/memory.max</code>, which inside a container is the pod's
+own) to <em>report</em>, not to clamp. When <code>workers × bound</code> exceeds the
+limit it says the guard is inoperative and what would fix it -- more
+memory for the cgroup, or fewer workers. Bounds are unchanged
+everywhere, on a host and in a pod alike.</p>
+<p>This is the memory half of the same mismatch as the cpu: the pod is
+provisioned as though a runner needs one cpu and 2 GiB, while this job
+wants about four cpus and more memory headroom than that. Both fixes
+are 33fl's.</p>
 <h2 id="running-commands-from-the-functional-suite">Running commands from the functional suite<a class="headerlink" href="#running-commands-from-the-functional-suite" title="Permanent link">&para;</a></h2>
 <p><code>shakenfist_ci/process.py</code> is how the functional suite shells out. It is
 <code>subprocess.run()</code> with an acceptable-exit-code list, and it replaced
