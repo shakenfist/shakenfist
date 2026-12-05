@@ -155,11 +155,13 @@ Source citations are to `24b629cb`. Each phase re-reads the lines it
 depends on, because unrelated merges move them.
 
 The device model is already N-device capable at the virtio layer.
-`DeviceSet` (`src/vmm/src/main.rs:717`) holds a `Vec<ManagedDevice>`,
-each with an `is_input` flag (`:690-697`), assigns sequential MMIO
-bases, and dispatches MMIO by address (`:772-790`). What is capped is
-the total: `MAX_CHAIN_DEPTH = 16` (`:412`), and `add_device` *panics*
-past it (`:736-750`). Operations guard with an explicit error first --
+`DeviceSet` (`src/vmm/src/main.rs:730` at `5e085a1c`, `:717` at
+`24b629cb`) holds a `Vec<ManagedDevice>`, each with an `is_input` flag
+(`:703-710`), assigns sequential MMIO bases, and dispatches MMIO by
+address (`:796-838`). What is capped is the total:
+`MAX_CHAIN_DEPTH = 16` (`:425`, still a bare literal rather than an
+alias of `MAX_CHAIN_DEVICES`), and `add_device` *panics* past it
+(`:757-770`, the `assert!` at `:758-761`). Operations guard with an explicit error first --
 `:15088` is the convert guard that produced the message above -- so the
 panic is not reachable through the CLI today. That guard is the
 ceiling, and it counts inputs and the output together.
@@ -173,7 +175,8 @@ pub get_input_capacity: unsafe extern "C" fn(u32) -> u64,
 pub get_input_sector_size: unsafe extern "C" fn(u32) -> usize,
 ```
 
-(`src/shared/src/lib.rs:1060-1078`.) Output devices are not:
+(`src/shared/src/lib.rs:1068-1090` at `5e085a1c`; `:1060` is now the
+head of `CallTable` itself.) Output devices are not:
 
 ```rust
 // Output device functions (single device)
@@ -182,41 +185,68 @@ pub get_output_capacity: unsafe extern "C" fn() -> u64,
 pub get_output_sector_size: unsafe extern "C" fn() -> usize,
 ```
 
-(`:1083-1092`), with `read_output_sector` (`:1227-1234`) appended later
+(`:1093-1104`), with `read_output_sector` (`:1239-1246`) appended later
 for resize. The table is append-only by convention: several entries
 carry the comment "Appended at the end of `CallTable` so existing
 operation binaries do not need to recompile against shifted offsets to
-keep working". Anything this plan adds goes at the end.
+keep working". Anything this plan adds goes at the end, after
+`send_bench_result` (`:1387`).
+
+That comment is about field offsets and not about binaries, which
+phase 6's survey established and this paragraph used to obscure.
+`CallTable` carries a `version` (`:1060`), `CallTable::VERSION` is 20
+(`:1716`), and `validate_call_table!` (`:6012`) refuses on
+`version != CallTable::VERSION` -- an exact match, not a floor. So any
+append makes every operation binary built against the previous version
+refuse to run. Core and the operations are always built together by
+`make instar`, so this costs nothing in practice; it does mean the
+version bump that goes with an append is load-bearing rather than
+bookkeeping.
 
 In the guest core, inputs are an array and the output is a single
 cell: `INPUT_DEVICES: [Option<VirtioBlock>; MAX_INPUT_DEVICES]`
 (`src/core/src/main.rs:129-130`, `MAX_INPUT_DEVICES = 16` at `:49`)
 against `OUTPUT_DEVICE: SingleThreadCell<Option<VirtioBlock>>`
-(`:135`). Device init (`:176-233`) fills inputs from index 0, then
+(`:135`). Device init (`:176-231`) fills inputs from index 0, then
 places the output at index `active_count` -- so the output's device
 index already varies with chain depth -- and bounds-checks it against
-`MAX_INPUT_DEVICES` (`:211-216`).
+`MAX_INPUT_DEVICES` (the `if output_idx >= MAX_INPUT_DEVICES` at
+`:213`).
 
 The host tells the guest about devices over serial, **by name**:
-`read_config` (`src/core/src/serial.rs:130-170`) matches `"input"`,
-then `"input1"` through `"input15"` via `parse_device_index`, then
-`"output"`. Extending that to `"output1".."outputN"` needs no protobuf
-schema change, only new device names and a wider `DeviceConfig`
-(`:72-95`).
+`read_config` (`src/core/src/serial.rs:112-170`) matches `"input"`
+(`:153`), then `"input1"` through `"input15"` via `parse_device_index`
+(`:156-162`), then `"output"` (`:163`). Extending that to
+`"output1".."outputN"` would need no `.proto` change, only new device
+names, a wider `DeviceConfig` (`:73`) and an edit to
+`crates/guest-protocol/build.rs:25-26`, which caps `devices` at
+`max_len(17)` -- "16 chain inputs + 1 output". **Nothing in this plan
+now does that:** open question 1's second amendment resolves the write
+path to host-side routing, which keeps the output at one device, so
+phase 6 adds no device names. Had it, the host's builders would have
+needed fixing first, because they push with
+`let _ = config.devices.push(..)`
+(`crates/guest-protocol/src/lib.rs:1219`) and so drop an over-cap
+device silently.
 
 **The `.bss` hazard.** `OUTPUT_DEVICE` and `INPUT_DEVICES` are exactly
 the statics that have twice forced the guest memory map to move.
-`OPERATION_LOAD_ADDR` (`src/shared/src/lib.rs:632`) documents it: core's
+`OPERATION_LOAD_ADDR` (`src/shared/src/lib.rs:640`, with the history
+at `:621-639`) documents it: core's
 `.bss` once overflowed 0x20000 and device init wrote a `VirtioBlock`
 over the loaded operation's code at 0x20380-0x203c7, corrupting amend's
 header cross-check; the flat-binary size check missed it because the
 flat image excludes `.bss`. The address was raised to 0x22000, then to
 0x30000, and `scripts/check-binary-sizes.sh` now measures the
-`.bss`-inclusive ELF extent with an 85% warning threshold. Measured
-today, core sits at 68 KiB of its 128 KiB budget (53%). Turning
-`OUTPUT_DEVICE` into a 16-slot array would add roughly a second copy of
-the `INPUT_DEVICES` region to that figure. Open question 1 turns on
-this as much as on the ceiling.
+`.bss`-inclusive ELF extent with an 85% warning threshold. The 68 KiB
+of 128 KiB (53%) measured here on 2026-11-16 moved during phase 3,
+which recorded 70 KB / 128 KB (55%) both before and after itself.
+Turning `OUTPUT_DEVICE` into a 16-slot array would add roughly a second
+copy of the `INPUT_DEVICES` region to that figure. Open question 1
+turned on this as much as on the ceiling; under its second amendment
+the figure should not move at all, because there is still one output
+device and the output extent table is read in place rather than held in
+a static.
 
 Finally, the surfaces that refuse these subformats today, all of which
 this plan changes or deliberately leaves: `create` rejects
@@ -363,6 +393,53 @@ asked -- each records how.
    read side first. Whether the write path can also route host-side
    instead of rotating is left open for phases 6 to 8; this amendment
    does not decide it.
+
+   **Amended again 2026-12-02, for the write path: host-side routing,
+   not rotation.** The question the previous amendment left open is
+   resolved, and the answer reverses this question's original one for
+   writes as well as reads. Rotation is therefore not built anywhere,
+   and the plan's mechanism is one device whose address space is a
+   concatenation of extent files, in both directions.
+
+   Phase 6's survey corrected the previous amendment's premise before
+   the decision was taken. It is not true that this architecture has no
+   guest-to-host request channel: a guest `out 0x3f8` is a synchronous
+   `KVM_EXIT_IO` which the host already decodes inline and already acts
+   on (convert reads a failed `Complete` at
+   `src/vmm/src/main.rs:18313`), and the guest already requests a host
+   action in band over virtio, since `VIRTIO_BLK_T_FLUSH` runs
+   `backing.sync()` at `src/vmm/src/virtio/block.rs:500`. Rotation was
+   buildable. It lost on cost and on blast radius, not on possibility:
+
+   * The read-side mirror ships and is tested.
+     `BackingStore::open_concatenated` and `read_concatenated` are at
+     `src/vmm/src/backing.rs:138` and `:319`, and the write side is
+     refused *by design* rather than missing -- `write_at` returns
+     `InvalidInput` for `Storage::Concatenated` at `:363-370`, and
+     `sync()` already iterates members at `:411-420` against the day a
+     write path arrives. So the write mechanism is one function and a
+     layout rule.
+   * A rebind channel would be new code in seventeen places. The VMM
+     has one vCPU run loop per operation with no shared dispatch, and
+     nothing in any of them rebinds a device.
+   * The guest has no timeout on a virtio wait, so a host reaction that
+     stalls hangs the guest rather than failing it -- a worse failure
+     than the partially written image this question's cost paragraph
+     already accepted.
+   * Neither design gets more device slots: the virtqueue region is
+     exactly full, asserted at `src/shared/src/lib.rs:676`.
+
+   What host-side routing gives up is the per-extent durability point
+   rotation would have had: the host no longer closes and `fsync`s each
+   extent as the guest advances, so a multi-extent output is durable at
+   the end, like every other instar output. Phase 8 still owns
+   lifecycle and cleanup.
+
+   This amendment also makes the core `.bss` argument above moot rather
+   than merely satisfied. `OUTPUT_DEVICE` stays a single cell because
+   there is still one output device, and the output extent table is read
+   in place at a fixed guest address rather than held in a static, so
+   phase 6 adds nothing to that region at all.
 
 2. **Does lifting the read-side ceiling belong in this plan?**
    *Recommendation: yes.* It is the same mechanism and the same
@@ -615,8 +692,8 @@ this table whether it is merged.
 | 2. Fixtures and baselines | [PLAN-multi-extent-vmdk-phase-02-fixtures.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-02-fixtures/) | Complete | 2e8a3022 |
 | 3. Read side: lift the extent ceiling | [PLAN-multi-extent-vmdk-phase-03-read-ceiling.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-03-read-ceiling/) | Complete | 64e6fbc6 |
 | 4. Multi-extent descriptor emitter | [PLAN-multi-extent-vmdk-phase-04-descriptor.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/) | Complete | 3aa85cc5 |
-| 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Planned | |
-| 6. ABI: output rotation | PLAN-multi-extent-vmdk-phase-06-abi.md | Not started | |
+| 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Complete | 31e8391c |
+| 6. ABI: the output extent table | [PLAN-multi-extent-vmdk-phase-06-abi.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/) | In progress | |
 | 7. Core: rotation in the guest | PLAN-multi-extent-vmdk-phase-07-core.md | Not started | |
 | 8. VMM: extent lifecycle and safety | PLAN-multi-extent-vmdk-phase-08-vmm.md | Not started | |
 | 9. Streaming grain tables | PLAN-multi-extent-vmdk-phase-09-grain-tables.md | Not started | |
@@ -725,24 +802,45 @@ extent files of the measured lengths plus the descriptor. No ABI
 change, no guest involvement. Carries the path-derivation rules from
 open question 4 and the extent-count refusal from question 5.
 
-**6. ABI: output rotation.** The call-table change, appended at the end
-of `CallTable` for the back-compat reason the existing entries
-document, plus the serial `DeviceConfig` extension. Re-measure core's
-`.bss`-inclusive extent with `scripts/check-binary-sizes.sh` as part of
-the phase's definition of done, not afterwards.
+**6. ABI: the output extent table.** This intent was rewritten when
+phase 6 was planned, because the operator resolved the write path to
+host-side routing rather than rotation on 2026-12-02 (open question 1's
+second amendment). The phase adds an `OutputConfig` structure on its
+own guest page at `0xF4000`, out of the guard gap below the virtqueue
+region, describing the extents of a multi-extent output the way phase
+3's extent table describes a multi-extent input -- with one field
+deliberately different, a *reserved* length rather than a measured
+one, because an output extent's file does not exist yet. One appended
+`CallTable` entry hands the guest a pointer to it, which bumps
+`CallTable::VERSION` to 21: that version is checked for exact equality
+by `validate_call_table!`, so the bump is not bookkeeping and every
+operation must be rebuilt. **There is no serial `DeviceConfig`
+extension** -- the intent used to name one, and host-side routing keeps
+the output at a single device, so no `output1`..`outputN` names are
+needed. Re-measure core's `.bss`-inclusive extent with
+`scripts/check-binary-sizes.sh` as part of the phase's definition of
+done, and expect it *unchanged*: the page is read in place through a
+returned pointer and core gains no static.
 
-**7. Core: rotation in the guest.** The guest side of rotation in
-`src/core/src/main.rs` and `serial.rs`: binding, rebinding, bounds, and
-what an operation sees when rotation fails. Guest operations are
-`no_std` and panic-free; a failed rotation is an error code, never a
-fault.
+**7. Core: the guest side of a multi-extent output.** Rewritten with
+phase 6's. What an operation sees: reading the output extent table,
+resolving a virtual offset to the extent that owns it and to that
+extent's base in the device's address space, bounds, and what happens
+when the table is absent or unsound. Guest operations are `no_std` and
+panic-free; an unsound table is an error code, never a fault.
 
-**8. VMM: extent lifecycle and safety.** The host side: opening,
-`fsync`ing and closing extents as the guest advances, the path rules,
-refusing pre-existing targets, and cleanup when an operation fails
+**8. VMM: extent lifecycle and safety.** Rewritten with phase 6's. The
+host side: `write_concatenated`, the mirror of the `read_concatenated`
+phase 3 shipped, which `BackingStore` refuses today by explicit design
+rather than by omission; opening N extents read-write; computing each
+extent's reserved length and writing the `OutputConfig` page; refusing
+rather than clamping a write that would run past an extent's reserved
+run; the path rules; refusing pre-existing derived targets as phase 5
+does; flushing every extent; and cleanup when an operation fails
 part-way so a failure never leaves a descriptor pointing at a
-half-written set. This phase owns the blast radius that open question 1
-names as rotation's cost.
+half-written set. Host-side routing shrinks this phase's blast radius
+relative to rotation -- there is no mid-operation rebind that can fail
+between extents -- but it does not remove it.
 
 **9. Streaming grain tables.** The per-extent grain directory and grain
 table emitter, in the shape `PLAN-bat-population.md` established for
@@ -1008,15 +1106,34 @@ Filled in as the plan runs. Already known:
   rather than live.
 * A VMDK descriptor's extents are capped at `MAX_CHAIN_EXTENTS` (64,
   set by phase 3), which is 128 GiB at qemu's 2 GiB default. qemu has no
-  equivalent limit. The bound is the 4096-byte config page: `ChainConfig`
-  sits at `CHAIN_CONFIG_ADDR` and `VMM_PARAMS_ADDR` begins one page
-  later, so lifting it means moving the config region rather than
-  changing a constant.
+  equivalent limit. **This entry used to say the bound was the
+  4096-byte config page. Phase 6's survey measured that and it is
+  false:** `size_of::<ChainConfig>()` is 2904 bytes, asserted at
+  `src/shared/src/lib.rs:8422`, and a `ChainExtent` is 32, so the page
+  has 1192 bytes of slack -- about 37 more entries, or roughly 101
+  extents in total. 64 is a chosen number, not a measured ceiling.
+  Phase 3's own back brief has the conservative version of the same
+  arithmetic, that the region has to move "above roughly 128". Lifting
+  the cap past about 101 means moving the config region; lifting it to
+  anything below that is changing a constant, two array bounds and
+  whatever the extra 2 KiB of guest page costs.
 * An extent line with a non-zero start offset is refused
   (`src/vmm/src/chain.rs:967`). qemu's split subformats give each extent
   its own file at offset 0, so nothing this plan writes or reads needs
   it; a monolithic multi-extent descriptor that packs extents into one
   file at offsets would still be refused.
+
+* A typed VMDK subformat, in place of the bare `u8` that round-trips
+  through the fuzz-override path and lands on an `unreachable!` arm at
+  `src/vmm/src/main.rs:22150`. The arm is not reachable today -- the
+  `-o` parsers produce 0, 1, 2 and 4, and 3
+  (`twoGbMaxExtentSparse`) is refused before it gets there -- so this
+  is maintainability rather than a live panic. Phase 5's own plan calls
+  the structural fix "one source of truth for the number-to-name
+  mapping", and its review round 1 declined removing the arm on the
+  grounds that the fix is a typed subformat; neither recorded the
+  follow-up anywhere outside that phase's prose, which is why it is
+  written down here. Filed as #1026.
 
 ### Bugs fixed during this work
 

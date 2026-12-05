@@ -7,7 +7,12 @@ registered. The pull-through proxy and `--layer-cache` have since
 shipped, the `mix_stderr` known issue has been handled in the
 tests, and HEAD-based cache invalidation and the layer cache unit
 tests landed in phase 1 on 2026-12-02. The pull-through functional
-tests are phase 2 and are the only work item still open. This
+tests landed in phase 2 on 2026-12-04, which also fixed the
+truncated-body bug they found. Every work item of this plan has now
+shipped, and the push audit over both landings ran on 2026-12-04. The
+plan is not complete: the audit's findings are filed as issues #222 to
+#228 and a follow-up pull request resolves or declines them, records
+this phase's merge commit and closes the plan. This
 document predates `PLAN-TEMPLATE.md`, so it does not carry the
 Prompt, Situation and Mission sections a new plan would; it has
 since acquired the Execution table those conventions require.
@@ -126,10 +131,14 @@ had drifted from the real signatures in `occystrap/proxy.py`.
 
 Two constraints it did not anticipate:
 
-* `occystrap/proxy.py` is 1400 lines against the 1500-line
-  `source-size-ratchet` threshold, and carries 9 of the 10
-  `LOG.info` calls `tools/check-log-levels.sh` permits. The
-  freshness logic does not fit there.
+* `occystrap/proxy.py` was 1400 lines against the 1500-line
+  `source-size-ratchet` threshold when this was written, and
+  carried 9 of the 10 `LOG.info` calls
+  `tools/check-log-levels.sh` permits. The freshness logic does
+  not fit there, which is why `occystrap/proxy_freshness.py`
+  exists. The file is now 1520 lines, over the threshold, with a
+  hand-raised baseline entry: phase 2's review round took it
+  across, and phase 3 audits that.
 * The upstream HEAD must send the same four manifest media types
   `Image.get_manifest()` sends
   (`occystrap/inputs/registry.py:191-199`). A narrower `Accept`
@@ -159,7 +168,15 @@ added to it, as this section previously assumed.
 
 ### 2. Layer Cache Unit Tests
 
-#### Test class: `TestLayerCacheProxy` (in `test_proxy.py`)
+#### Layer cache test classes, in `test_proxy_layer_cache.py`
+
+**Corrected 2026-12-04.** This heading read "Test class:
+`TestLayerCacheProxy` (in `test_proxy.py`)", which contradicted
+the paragraph eighteen lines above it: `tools/source-size-baseline`
+pins `test_proxy.py` at its exact length, so these tests could not
+go there and did not. The test names below are the plan's original
+specification and do not map one to one onto what landed; read
+`occystrap/tests/test_proxy_layer_cache.py` for what exists.
 
 - **test_layer_cache_passed_to_pipeline**: Push an image
   through the proxy. Mock `PipelineBuilder.build_output` to
@@ -280,10 +297,12 @@ issue asking whether it is still live.
 |------|---------|
 | `occystrap/inputs/registry.py` | Retain and expose the upstream manifest digest |
 | `occystrap/proxy_freshness.py` | New: the freshness checker and its state |
+| `occystrap/proxy_paths.py` | New: V2 path parsing, so a rejected path is answered rather than renamed. Added in phase 1's review round as `f6e7a76` and missing from this table until 2026-12-04 |
 | `occystrap/proxy.py` | Call sites in both manifest handlers, state, stats |
 | `occystrap/main.py` | `--upstream-check-interval` option |
 | `occystrap/tests/test_registry_input_digest.py` | New: digest capture tests |
 | `occystrap/tests/test_proxy_freshness.py` | New: freshness tests |
+| `occystrap/tests/test_proxy_paths.py` | New: V2 path parsing tests. Added with `occystrap/proxy_paths.py` and likewise missing from this table until 2026-12-04 |
 | `occystrap/tests/test_proxy_layer_cache.py` | New: layer cache wiring tests |
 | `occystrap/tests/test_proxy_streaming.py` | New: that downstream responses are copied with the httpx API |
 | `deploy/occystrap_ci/tests/test_pull_through.py` | New: functional pull-through tests |
@@ -306,8 +325,8 @@ length, so new tests go in new modules.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Upstream freshness and layer cache tests | [PLAN-registry-proxy-future-phase-01-freshness.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/) | Complete | b91b43e (#216) |
-| 2. Pull-through functional tests | [PLAN-registry-proxy-future-phase-02-functional-tests.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/) | In progress | |
-| 3. Push audit | - | Not started | |
+| 2. Pull-through functional tests | [PLAN-registry-proxy-future-phase-02-functional-tests.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/) | Complete | dc4aa1c (#219) |
+| 3. Push audit | [PLAN-registry-proxy-future-phase-03-push-audit.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/) | Complete | |
 
 Phase 1 covers the cache invalidation work of *Planned Work* item 1
 together with the unit tests of item 2, which share the test
@@ -321,6 +340,177 @@ This table replaced a flat implementation sequence on 2026-12-02.
 The plan predates `PLAN-TEMPLATE.md` and had no phase structure, so
 there was nowhere to record a phase's status, nor the merge commit
 the push-audit phase needs to know what to audit.
+
+## Push audit
+
+Run 2026-12-04 as phase 3, over the accumulated work of phases 1 and 2.
+The phase plan is
+[PLAN-registry-proxy-future-phase-03-push-audit.md](/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/);
+the runbook is [PUSH-AUDIT.md](/components/occystrap/PUSH-AUDIT/).
+
+### Scope
+
+Two merges, read against their first parents. The range is re-runnable:
+
+```bash
+git diff b91b43e^1 b91b43e   # phase 1, PR #216: 18 files, +3622 / -270
+git diff dc4aa1c^1 dc4aa1c   # phase 2, PR #219: 13 files, +1801 / -95
+```
+
+`git log --first-parent --oneline b91b43e^1..dc4aa1c` is exactly those two
+merges, so no commit of this plan landed directly and no unrelated work
+sits between them to exclude. About 1,160 lines of new production code
+against 2,480 lines of new tests.
+
+Findings were judged against the tree at `dc4aa1c`, not against the diff,
+because a later phase may have fixed an earlier one's defect -- phase 2
+did exactly that to an eight-month-old bug. Whole files were read where
+the diff touched them, as `PUSH-AUDIT.md:63-70` requires.
+
+The audit ran as five read-only sub-agents across the sixteen audit
+blocks, after one mechanical step gathered the greps and the builds once.
+Every finding was re-verified in the management session against the tree
+before being recorded; the verifications are in this phase's pull request
+discussion rather than here. Two reported findings did not survive that
+check unchanged and are recorded below as they stand after it.
+
+**No fix landed in this phase.** Per `PLAN-TEMPLATE.md`'s
+`plan-phase-landing`, findings land as their own pull request after this
+one merges, so the dispositions below are issues rather than commits.
+
+### Verdicts, by block
+
+| Block | Lines | Verdict |
+|---|---|---|
+| Code quality | 4-14 | **Findings 3, 4.** No TODO/FIXME/XXX in added lines; nothing over 120 columns; no double-quoted non-docstring strings added. The extraction phase 1 performed is real: it deleted ~103 lines duplicated three times across the manifest handlers, and `_parse_v2_path` was moved, not copied. |
+| comment-proportion v1 | 16-36 | **Advisory 20.** |
+| source-file-size v2 | 38-89 | **Finding 2.** Process clean: the baseline was raised by hand in the pull request that grew the file, with the reason in PR #219's body as 68-70 requires. |
+| plan-references-in-code v1 | 91-123 | **Finding 7.** One hit. |
+| Style conformance | 125-135 | **Clean.** `logs.setup_console(__name__)` in both new modules, per-request detail at DEBUG, the outage at WARNING, new modules at `occystrap/` top level beside `layer_cache.py`. `--upstream-check-interval` matches the non-credential option pattern and is stricter than its neighbours (`IntRange(min=0)`). CLI and pipeline sub-bullets do not apply: the diff adds no pipeline component. The registry-auth sub-bullet does not apply: phase 1's 28 lines in `inputs/registry.py` expose `manifest_digest`, not auth. |
+| python-version-discipline v1 | 137-158 | **Clean on the floor, typing unmet tree-wide.** No syntax or API newer than `requires-python = ">=3.7"` (`pyproject.toml:17`) in any target. `time.monotonic()` is the right clock. Typing is a stated gap, below. |
+| Tests | 160-169 | **Finding 1.** `tox -epy3` is 446 passed, 0 failed, 0 skipped; all seven pre-commit hooks pass; `flake8 --max-line-length=120 occystrap/` run literally reports nothing. |
+| functional-test-coverage v1 | 171-195 | **Findings 1, 10, 11** and a recorded gap. |
+| Documentation | 197-286 | **Findings 6, 12, 14, 15, 16, 17, 21.** The deferred-work check (284-285) passes: the Deferred Work section below carries `/stats`, multi-arch, containerd TLS and the ansible question, and the issue numbers are now named. |
+| readme-discipline v1 | 211-227 | **Does not apply.** `README.md` is in neither phase's diff. Its existing proxy mentions are generic and already link into `docs/`. |
+| llm-doc-discipline v1 | 229-251 | **Findings 7, 18.** `ARCHITECTURE.md`'s two added lines are module-inventory entries, which is its genre. |
+| diagram-discipline v1 | 253-281 | **Clean.** Both phases' documentation diffs contain no box-drawing characters and no new ASCII diagram. The only new fence is captured shell commands, which the block exempts. |
+| plan-phase-references v1 | 287-308 | **Clean.** `phase [0-9]` across `README.md`, `docs/` excluding `docs/plans/`, `AGENTS.md` and `ARCHITECTURE.md` returns nothing, and no `PLAN-` citation appears in `docs/` outside the plans directory. |
+| Security review | 310-316 | **Findings 5, 8, 19.** No shell anywhere in the proxy path. Header injection is closed twice over: `SafeHeaderMixin` is the first base so every `send_header` strips CR/LF, and call sites also call `sanitize_header_value`. |
+| path-traversal-review v1 | 318-343 | **Nothing found,** and that is a real result. No filesystem path in `proxy.py`, `proxy_paths.py` or `proxy_freshness.py` is built from request data: uploads and decompressed layers are `tempfile.NamedTemporaryFile(dir=temp_dir)`, the blob store is a dict of digest to process-generated path consumed by key, and the layer cache is one operator-given JSON file whose client data are keys inside it. So `safe_path_join()` is genuinely not needed here rather than missing. Percent-encoding is never decoded before parsing -- `urlparse().path` does not unquote -- so `%2e%2e` and `%2f` survive as literals and the grammar rejects them, and nothing normalises anywhere. |
+| Build verification | 345-348 | **Clean.** `pip install -e .` succeeds in a fresh venv; `tox` passes. |
+
+### Findings and dispositions
+
+No finding was fixed in this pull request. Each is either filed as an
+issue or declined in writing below.
+
+| # | Finding | Severity | Disposition |
+|---|---|---|---|
+| 1 | `occystrap/tests/test_proxy_freshness.py:914-916` patches `input_registry.Image` without `autospec`, so `UpstreamManifestProbe` can be entirely dead and all 446 tests stay green. `is_fresh` (`occystrap/proxy_freshness.py:231-245`) then catches the failure and returns `True`, so freshness checking switches off for ever and the proxy looks like a perfect cache. Proven by mutation: renaming `Image.__init__`'s `retries=` to `max_retries=` leaves the suite at 446 passed, 0 failed, against a control at the same count. | High | #222 |
+| 2 | `occystrap/proxy.py` is 1520 lines, over the 1500-line threshold, with `tools/source-size-baseline:13` hand-raised to pin it at exactly that. The seam is costed in the issue: the pull-through read path, `occystrap/proxy.py:906-1339`, 434 lines, into a new `occystrap/proxy_pull.py`, which drops the file off the baseline entirely. | Moderate | #224 |
+| 3 | The push path counts in-flight work before acquiring the concurrency semaphore (`occystrap/proxy.py:759`, `:763`); the pull path, new in phase 1, acquires first and counts second (`occystrap/proxy_freshness.py:511`, `:513`). A pull thread blocked on the semaphore is invisible to the shutdown drain (`occystrap/proxy.py:1472-1486`), which can reach zero and proceed to save the cache, log the summary and unlink blobs while that thread begins a full pull -- then kills it mid-push, uncounted, because `daemon_threads` is `True`. | Moderate | #225 |
+| 4 | The four manifest media types are hand-listed twice, at `occystrap/inputs/registry.py:212-215` and `occystrap/proxy_freshness.py:361-364`. Divergence makes the probe content-negotiate to a different manifest with a different digest, so `is_fresh` returns `False` for ever and every request re-pulls the whole image. Nothing raises; only `pull_cache_stale` climbs. | Moderate | #226 |
+| 5 | `occystrap/proxy_paths.py:37-39` admits a digest reference, `occystrap/proxy.py:834-835` rejoins repository and reference with a colon, and `occystrap/uri.py:191-196` splits on the last one -- so a validated repository of `foo` with reference `sha256:<64 hex>` becomes repository `foo:sha256`. That name reaches downstream URLs and the auth scope sent with the downstream credentials, and a pull-by-digest that misses downstream can never be read back, answering 502. Verified by composing and re-parsing the URI. | Medium-high | #223 |
+| 6 | `docs/internals.md:394-395` states outage tolerance unconditionally. It holds only once a freshness record exists: an absent record short-circuits to stale before any probe, so after a restart an outage means 502 on GET and 404 on HEAD for content downstream holds, with none of the promised rate limiting. | Moderate | #227 |
+| 7 | `AGENTS.md` contains no mention of `_parse_v2_path`, `V2PathMixin` or `proxy_paths`, so the invariant that a new proxy route must validate client paths before any downstream or upstream request is recorded nowhere an agent would look. | Moderate | #227 |
+| 8 | `REFERENCE_RE`'s digest branch is unbounded in both halves while the tag branch is capped at 128 and the repository name at 255, so a 65,000-character reference is accepted and becomes a permanent key in `_ProxyState.pull_locks`. | Low-medium | #223 |
+| 9 | No proxy test outside `occystrap/tests/test_proxy_streaming.py` asserts a response body; the surviving guard against #217 elsewhere depends incidentally on a `Content-Length` in a fixture, and removing that line lets the regression pass 50 of 50. | Low-medium | #222 |
+| 10 | `deploy/occystrap_ci/tests/test_pull_through.py:420` asserts only that `occystrap check` exits 0, so it passes whether or not the filter chain is wired into the pull-through pipeline. | Low-medium | #221 |
+| 11 | The blob functional test (`:478-481`) asserts only a non-empty body, so a truncated copy or a length mismatch passes. | Low-medium | #221 |
+| 12 | Phase 2 changed proxy HTTP behaviour -- truncate-and-close on a mid-copy failure, and the narrowed blob 404 -- and added nothing to `docs/`. The operator-visible signal of the bug it fixed is described only in code comments and a plan. | Low-medium | #227 |
+| 13 | A recorded gap rather than a defect: no functional test issues a HEAD at all, so the HEAD manifest pull-through path and its freshness check are covered by unit tests only -- the commonest real request shape, since a Docker client HEADs before pulling. | Low-medium | #221 |
+| 14 | `docs/internals.md:355-356` lists three pull statistics; four are logged at shutdown, including the `pull_cache_stale` phase 1 added and which the same page explains 95 lines later. | Minor | #227 |
+| 15 | `docs/command-reference.md:218-225` offers `--upstream-check-interval` as the latency remedy without saying the first request per `repo:tag` after start re-fetches whatever it is set to. | Minor | #227 |
+| 16 | `docs/internals.md:334-339`'s pull-through flow still says a downstream 200 is served, which freshness checking made untrue. | Minor | #227 |
+| 17 | `docs/command-reference.md:192-194` over-claims the push path's rejection: only the manifest PUT validates, while the upload handlers never parse the repository name. | Minor | #227 |
+| 18 | `AGENTS.md:222-226` restates `docs/internals.md`'s digest reasoning instead of linking to it. | Minor | #227 |
+| 19 | `occystrap/proxy_freshness.py:151-161`: `_mark_checked()` updates whatever record the key holds, so with an interval set one thread's in-flight probe can mark another's just-written record as checked and the next request skips a check that never happened. **Declined.** It errs toward serving a just-fetched copy, so the cost is one skipped check on a tag known to be current. Recorded here rather than filed; carrying the record's revision into `_mark_checked` is the fix if it ever matters. | Informational | Declined |
+| 20 | The two new modules are 69% and 77% comment and docstring by non-blank line, against 27-38% in the modules they came from. **Declined.** Most of that length is genuine rationale and the runbook makes these findings advisory only. Four spots restate the code rather than explain it (`occystrap/proxy_freshness.py:43-56`, `:459-465`, `:469-479`, `:529-542`), about 25 lines; worth trimming on the next visit, not worth a pull request. | Advisory | Declined |
+| 21 | `occystrap/proxy_paths.py`'s only prose is 24 lines under an **Upstream freshness** heading in `docs/internals.md`, though its subject is which request paths the proxy acts on and it guards every downstream URL. | Minor | #227 |
+
+### Stated gaps
+
+Two things the runbook asks for that this repository cannot currently
+satisfy. Neither is a finding against this plan's work, and neither was
+fixed here -- adding a type checker to satisfy an audit is a feature.
+
+* **mypy.** `PUSH-AUDIT.md:149-151` expects mypy clean on new code. There
+  is no mypy configuration in `pyproject.toml`, `tox.ini` or
+  `.github/`, and the tree carries no type hints anywhere, so the check
+  cannot be run or met. The new code is consistent with the tree.
+* **The Python floor.** `pyproject.toml:17` declares
+  `requires-python = ">=3.7"`. The diff complies -- no 3.8-or-newer
+  syntax or API in any target -- against a floor that is itself worth
+  revisiting.
+
+One process note: `tox -eflake8` runs `tools/flake8wrap.sh -HEAD`, which
+checks only files in the HEAD patch, so the literal
+`flake8 --max-line-length=120 occystrap/` that `PUSH-AUDIT.md:167-168`
+asks for has to be run separately. An audit that relies on `tox -eflake8`
+checks almost nothing.
+
+### Problems that predate this plan
+
+Per the push-audit convention these are issues, not findings. The first
+is filed; the rest are recorded here, and the security pair in particular
+is worth filing if anyone picks this area up.
+
+* **Filed as #228, graded high.** Push and pull share one layer cache and
+  one `filters_hash`, and `diff_id`s taken from a pushed config are never
+  verified against the layer bytes, so a push can seed a mapping a later
+  pull-through consumes and can assemble a manifest from blobs it never
+  supplied. Dates to `bc48bb6`; phase 1's `TestPushSharesLayerCache` pins
+  the sharing as intended, so closing it needs a decision about the
+  threat model before a patch.
+* **Not filed, security, worth filing.** The token realm is taken from
+  the registry's own `Www-Authenticate` and the configured credentials
+  are sent there with no same-host or https check
+  (`occystrap/inputs/registry.py:148-177`,
+  `occystrap/outputs/registry.py:156-178`). Phase 1's probe widens who
+  can trigger it.
+* **Not filed, security, worth filing.** `occystrap/outputs/directory.py:499`,
+  `:504` and `occystrap/outputs/mounts.py:171` call `tarfile.extract()`
+  with no `filter=` and no member-name check. The base is
+  `safe_path_join`'d; the member is not. Unreachable from the proxy,
+  which always builds a `registry://` destination, but it is exactly the
+  case `PUSH-AUDIT.md:338-340` names.
+* Unbounded caches keyed by a client-supplied string: one
+  `input_registry.Image` -- a thread pool plus httpx clients -- per
+  distinct repository name (`occystrap/proxy.py:908-946`), never evicted
+  or closed, and `pull_locks` likewise. The probe's equivalent is
+  documented as deliberate and needs a successful pull first; these two
+  do not.
+* The 24-line push-only `served_manifests` responder is duplicated
+  verbatim at `occystrap/proxy.py:1093-1117` and `:1228-1251`, differing
+  only by the body write HEAD correctly omits. Present at `b91b43e^1`.
+  Factoring it out is a prerequisite for #224's seam.
+* `occystrap/inputs/dockerpush.py` -- the tree's other Registry V2 server
+  -- still splits paths by hand at `:198`, `:258`, `:281`, `:316` and
+  `:356` with no grammar check. `V2PathMixin` is exactly the shared logic
+  `PUSH-AUDIT.md:9-10` asks about.
+* `occystrap.inputs.registry.Image.clear_manifest_cache()`
+  (`occystrap/inputs/registry.py:86-90`) has had no production caller
+  since phase 1 removed its only one, and phase 1 extended it in the same
+  pull request. It is now exercised only by tests.
+* `occystrap/main.py` is 1485 lines, fifteen under the threshold; noted
+  in #224 because the next option or two meets the ratchet mid-review.
+* `_make_cli_runner` is defined twice, at
+  `occystrap/tests/test_check.py:21` and
+  `occystrap/tests/test_quay.py:481`. The new tests add no third copy.
+* `--concurrency` takes a bare `type=int` where `Semaphore(0)` would
+  deadlock; the new option's `IntRange(min=0)` sets the better precedent.
+
+### What the audit did not find
+
+Worth stating, because a clean result is a result and this diff produced
+several. There is **no cross-phase damage**: no helper or constant is
+defined twice across the two phases' additions, no test module duplicates
+another's coverage, and no documentation page phase 1 wrote was made
+wrong by phase 2 -- the documentation findings above are omissions and
+inherited inaccuracies, not collisions between the phases. Neither phase
+deleted rationale comments from a baselined file; comment lines in
+`occystrap/proxy.py` went 123 to 168 to 187, so both phases traded line
+count for rationale in the direction the runbook wants.
 
 ## Verification
 

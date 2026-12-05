@@ -63,6 +63,7 @@ use OnceLock), all others sound.
 | core/main.rs: ct_write_output_sector | Buffer pointer | Fragile | Buffer pointer trusted from operation |
 | core/main.rs: ct_send_info_result_* | Struct pointer | Fragile | Null-checked but non-null validity trusted |
 | core/main.rs: ct_get_chain_config | Config pointer | Sound | Magic validated before returning |
+| core/main.rs: ct_get_output_config | Config pointer | Sound | Magic validated before returning |
 | core/main.rs: setup_call_table | CallTable write | Sound | Fixed address, guaranteed by memory layout |
 | core/virtio.rs: MMIO access | Volatile read/write | Sound | Fixed addresses, bounds-checked ring indices |
 | core/serial.rs: asm! blocks | x86 I/O | Sound | Compile-time port constants |
