@@ -400,9 +400,14 @@ Still to do:
   cluster-size adapters in the safe-mode allocator).
 - `--object` / `--image-opts` for LUKS-wrapped overlays
   (depends on convert-side LUKS plumbing).
-- Targeted seed corpus for `fuzz_rebase_planners`. The
-  `scripts/generate-fuzz-seeds.py` infrastructure can
-  walk the existing testdata.
+- Targeted seed corpus for `fuzz_rebase_planners` and
+  `fuzz_commit_planners`. Both decode a structured header,
+  so neither is seeded by `scripts/extract-fuzz-corpus.py`,
+  which seeds the format parsers from whole images; a
+  planner seed is a header triple rather than an image, and
+  would need a builder of its own alongside that script's
+  `extract_snapshot_parse_seed` and
+  `extract_vhd_parent_seed`.
 - Lifting the 1 MiB cluster-size cap on safe mode (the
   per-side compare buffers are 1 MiB; larger cluster sizes
   surface `ERROR_SCRATCH_TOO_SMALL`). The migration

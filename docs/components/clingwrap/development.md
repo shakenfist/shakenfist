@@ -87,20 +87,31 @@ Mermaid fails at render time, not at commit time: a diagram with a
 syntax error commits cleanly, passes every other linter, and then
 shows an error box on GitHub and nothing at all on a mkdocs site.
 `mermaid-lint.yml` closes that gap by rendering every tracked markdown
-file that contains a `mermaid` fence, through `tools/mermaid-lint.sh`.
-Run the same check locally:
+file that contains a `mermaid` fence, through
+`shakenfist/actions/mermaid-lint@main`. Run the same check locally:
 
 ```bash
 tools/mermaid-lint.sh                 # every tracked markdown file
 tools/mermaid-lint.sh ARCHITECTURE.md # just this one
 ```
 
-Running it locally wants bash 4.4 or newer, for `mapfile -d`, and GNU
+`tools/mermaid-lint.sh` is a wrapper rather than the checker. It looks
+for a `shakenfist/actions` clone -- wherever `SHAKENFIST_ACTIONS`
+points, then beside this repository, then `~/src/shakenfist/actions`
+-- and runs `tools/mermaid-lint.sh` from there, which is the same code
+the composite action runs in CI, so a local pass and a green lane mean
+the same thing. With no clone to be found it exits non-zero and prints
+the paths it searched. There is therefore no copy of the checker here
+to keep in step: the repository carries its own choices only, which
+are the workflow's path filter and, if it ever needs one,
+`tools/mermaid-lint-exclude`.
+
+The checker wants bash 4.4 or newer, for `mapfile -d`, and GNU
 coreutils, for `realpath --relative-to`: the Debian 13 runner CI uses,
 in other words. On macOS the stock bash is 3.2 and `realpath` is BSD's,
-so the script fails partway through with an error from the shell rather
-than one of its own explanatory refusals. Use a container or a Linux
-host there.
+so it fails partway through with an error from the shell rather than
+one of its own explanatory refusals. Use a container or a Linux host
+there. It also needs docker, which is why it is not a pre-commit hook.
 
 Both files are copies of `templates/mermaid-lint/` in
 shakenfist/development and are synced from there rather than edited

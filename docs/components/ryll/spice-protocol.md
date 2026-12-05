@@ -899,8 +899,7 @@ each is checked where it is **stored into channel state**, not where it
 is eventually used, because by then the check has no way to refuse the
 message that supplied it.
 
-Three rules follow from that, and they are the same rule in three
-places:
+The rules that follow from that are the same rule in several places:
 
 - **Image geometry** is bounded by the shared caps in [Decode
   limits](#decode-limits), applied before the allocation they size.
@@ -915,6 +914,51 @@ places:
   the numerator of a ratio that never advances. The `format` field is
   *not* checked here; it selects the layout of the `DATA` that follows,
   which the data path has to recognise anyway.
+- **The channel list** is bounded by `ChannelsList::linkable()`: at most
+  `MAX_CHANNEL_ENTRIES` (64) entries. Each entry is two bytes, so a
+  64 KiB `CHANNELS_LIST` parses with about 32,000 of them, and a client
+  turns every entry into a TCP connection, a read task and a per-channel
+  memory budget. A longer list is dropped whole and counted in
+  `channel_lists_refused`; the session carries on with whatever list it
+  had already accepted, which if the refused list was the first is the
+  main channel alone and no picture. A list inside the cap is then
+  narrowed by the link planner: display and cursor channels are linked
+  at most `MAX_HEADS` (16) of each, and a later one is skipped with the
+  reason `too many heads`, while playback, inputs, usbredir and webdav
+  are linked once each and any repeat is skipped. A skip refuses nothing
+  else in the list, because a multi-monitor guest legitimately lists
+  several displays with distinct ids.
+- **The stream-report window** in `STREAM_ACTIVATE_REPORT` is raised to
+  a floor of 5 frames (`STREAM_REPORT_MIN_WINDOW_SIZE`), and its
+  timeout is held to 100 to 60,000 ms. A window of zero or one makes the
+  `num_frames >= max_window_size` test true on every frame, so a server
+  could force a `STREAM_REPORT` marshal, a socket flush and a snapshot
+  publish for each inbound `STREAM_DATA`. Unlike the rules around it
+  this one clamps rather than refuses, and counts each message that
+  needed it in `activate_reports_clamped`; the style guide says why that
+  is safe here and nowhere else.
+- **The mass-storage transfer length** is the length the `WRITE(10)`
+  command block declared. A data-out phase that delivers more than that
+  is refused: nothing is written, the command ends with a failed status
+  and the sense `ILLEGAL REQUEST` / `DATA PHASE ERROR`, and the refusal
+  is counted in `bulk_writes_refused`. The block-count checks only ever
+  saw the declared length, so an overshoot would otherwise reach the
+  backing file as extra bytes at the declared LBA, past the end of the
+  image whenever the transfer ended at the last block. It is refused
+  rather than truncated because a truncating write would report success
+  for a transfer that was malformed.
+- **The GLZ cross-reference wait** is a budget per image, not per
+  reference. A cross-image reference to an id the dictionary does not
+  hold waits up to `CROSS_REF_TIMEOUT_MS` (100 ms) for another display
+  channel to insert it, and the decode is awaited on the display
+  channel's own task, so one image naming many missing ids could hold
+  that task for many timeouts. The first miss opens a 100 ms deadline
+  shared by the whole image; every later miss in that image is skipped
+  without waiting, exactly as a reference to an evicted id is, and
+  counted in `glz_dictionary_cross_refs_abandoned`. Nothing is refused.
+  A distance of zero is not a cross-image reference at all (it is a
+  back-reference within the same image), so the budget does not apply
+  to it.
 - **Server-supplied text** is passed through `sanitise_untrusted`, which
   replaces every C0 and C1 control, `DEL`, `U+2028` and `U+2029`, and
   Unicode `Bidi_Control` character with `U+FFFD`. `SPICE_MSG_NOTIFY` is

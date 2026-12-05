@@ -390,7 +390,8 @@ files.
 ## Logging
 
 Ryll uses the `tracing` crate for logging. By default, INFO-level messages
-are shown. Use `-v` or `--verbose` for DEBUG-level output.
+are shown. Use `-v` or `--verbose` for DEBUG-level output from ryll's own
+crates; dependencies stay at INFO.
 
 `RUST_LOG` overrides that level when it is set, using `tracing`'s
 own directive syntax, so a single crate can be turned up without
@@ -412,6 +413,21 @@ stays at info under `--verbose` too, since narrowing is what
 that file is filtered by the same directive. A `RUST_LOG` that does
 not parse is reported at WARN level and ignored, leaving the level
 `--verbose` asked for.
+
+`--verbose` does not raise dependencies to debug, and `RUST_LOG=debug`
+does: it is honoured as given, so it admits every target. That is the
+way to see a dependency's debug lines, and it has a cost. A crate that
+logs a string formats the line itself, so text the guest chose (the
+embedded WebDAV server logs request paths, for one) reaches the log
+and your terminal without ryll's sanitising, and an escape sequence in
+it is acted on. Use it for a diagnosis and not as a standing setting.
+
+Holding dependencies at INFO bounds what they log *at* debug, and
+nothing above it: a crate that logged guest-chosen text at INFO or
+WARN would reach the default log whatever `--verbose` does. None of
+ryll's do today -- that was checked against the embedded WebDAV
+server and the HTTP stack behind it, whose lines above debug name no
+request path -- and it is worth re-checking when either is upgraded.
 
 `RUST_LOG` is not a replacement for `--verbose`. Many per-channel
 protocol lines are gated on `--verbose` itself as well as on the log

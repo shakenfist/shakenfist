@@ -1014,7 +1014,9 @@ emitted, and the zeros meant "nothing logged". (ryll honours
 `RUST_LOG` now; the soak section of the development guide says how to
 take the counters without perturbing the run, since `--verbose` at
 `debug` for the whole tree logged about 250 times the rate, 3,620
-lines in two minutes against 147 in twenty.)
+lines in two minutes against 147 in twenty. That figure was measured
+when `--verbose` still raised the dependency tree; it now raises only
+ryll's own crates, so the rate today is lower.)
 
 #### Firefox and the second-codec question
 

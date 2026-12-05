@@ -48,10 +48,10 @@ tox -ecover
 
 Pull requests to `develop`, and merge queue entries, run
 `.github/workflows/functional-tests.yml`. Its `sanity_checks` job
-(flake8, a dependency install check, unit tests and coverage) runs on
-an ephemeral VM runner, so a `check_paths` job skips it when a change
-touches nothing outside `docs/`. The automated reviewer still runs on
-those pull requests. Commenting
+(the source size ratchet, flake8, a dependency install check, unit
+tests and coverage) runs on an ephemeral VM runner, so a `check_paths`
+job skips it when a change touches nothing outside `docs/`. The
+automated reviewer still runs on those pull requests. Commenting
 `@shakenfist-bot please retest` re-runs the workflow by dispatch, which
 always runs the full set.
 
@@ -90,8 +90,64 @@ on the pull request but does not by itself block a merge.
 The same workflow runs [skillsaw](https://skillsaw.org/) over the agent
 context (`AGENTS.md` and anything else an agent is handed) by running
 its pre-commit hook. `.pre-commit-config.yaml` carries that hook
-alongside actionlint and shellcheck, so run `pre-commit install` once
-per clone and `pre-commit run --all-files` before proposing a change.
+alongside actionlint, shellcheck and the source size ratchet, so run
+`pre-commit install` once per clone and `pre-commit run --all-files`
+before proposing a change.
+
+### Source size ratchet
+
+A file that is already too long rarely got there in one pull request.
+It grows a few dozen lines at a time, each landing reviewed on its own
+merits, and none of them is the one that made it large. A review
+scoped to a diff cannot see growth that only shows up across fifty
+diffs, so `tools/source-size-ratchet.py` watches the totals instead.
+
+Every tracked source file longer than 1,500 lines is listed in
+`tools/source-size-baseline` with its current length. A listed file
+may stay that long for ever. It may not grow, and no new file may
+cross the line, unless the pull request that does it also raises or
+adds that file's entry by hand -- a one-line diff a reviewer cannot
+scroll past -- and says in its description why the file should grow
+rather than split. Nothing here forces a split: a ratchet that pushed
+files under a deadline would push them into splits at line numbers
+rather than seams, which is worse than the long file.
+
+Shrinking needs no edit. An entry higher than its file, or for a file
+that is gone or back under the threshold, is noted and passes, so a
+shrink is never a two-step dance. Run `python3 -I
+tools/source-size-ratchet.py --update` when you want the baseline
+tightened; it lowers entries and drops files, and never raises or adds
+one. `--init` is for adoption only -- run later it silently accepts
+whatever has grown since, which is the drift the tool exists to stop.
+
+Not every long file is a review unit. The tool itself skips the
+generated shapes that are nobody's review unit anywhere -- protobuf
+stubs and minified bundles -- so this repository's `*_pb2.py` and
+`*_pb2_grpc.py` need no help from us. Anything else generated or
+vendored goes in an optional `tools/source-size-exclude`, one glob per
+line, matched against the repository-relative path and anchored at the
+repository root unlike `.gitignore`: `vendor/` excludes `vendor/x.py`
+but not `sub/vendor/x.py`, for which write `*/vendor/`. A pattern
+naming a directory excludes the whole tree beneath it. Give every line
+a comment saying why that tree is not reviewed here. That file does
+not exist in this repository yet. Reach for it rather than a baseline
+entry when a file is machine output: the baseline is the conspicuous
+escape hatch for hand-written source that is genuinely too long.
+
+The baseline here is currently empty: no source file in this
+repository is over the threshold, and the file is kept with its header
+so the first one to cross the line finds the mechanism documented
+where it will be edited.
+
+The script comes from `templates/source-size-ratchet/` in
+shakenfist/development and is byte-identical to the copy there, which
+is checked by that repository's daily consistency audit. Its threshold
+is a constant rather than a flag so that one review of the template is
+a review of every copy in the fleet: change it there and re-sync,
+never in this copy. It runs both as a pre-commit hook and as a step of
+`sanity_checks`, because the hook alone gates only commits made by
+somebody who has hooks installed -- a branch pushed with `--no-verify`
+would otherwise never be measured.
 
 ### Merging
 

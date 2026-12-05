@@ -249,7 +249,8 @@ occystrap proxy --listen 127.0.0.1:5050 \
 The proxy consists of four main components:
 
 - `_ProxyState` - Shared state between HTTP handler threads and the main
-  process. Holds temp_dir, downstream_uri, filter_strs, layer_cache, in-progress
+  process. Holds temp_dir, the downstream registry's host and repository
+  prefix (see *The downstream registry's name*), filter_strs, layer_cache, in-progress
   uploads, completed blobs, blob reference counts, diff_id_map (cross-image
   diff_id tracking for filtered layers), and statistics. All mutations
   protected by a lock. A processing semaphore limits concurrent manifest
@@ -328,15 +329,42 @@ references them).
 When `--upstream` is specified, the proxy also serves as a pull-through
 cache. Clients can pull images via standard Docker V2 GET endpoints.
 The proxy checks the downstream registry first (acting as a persistent
-cache), and on a cache miss, fetches from the upstream registry, applies
-filters, pushes the filtered image to downstream, then serves it.
+cache); on a miss, and on a hit upstream has changed since it was
+cached, it fetches from the upstream registry, applies filters, pushes
+the filtered image to downstream, then serves it from there.
 
+```mermaid
+flowchart TD
+    req["Client GET or HEAD<br/>/v2/name/manifests/ref"]
+    parse["_parse_v2_path validates the<br/>repository and the reference"]
+    reject["404, before any downstream<br/>or upstream request"]
+    probe["Probe downstream for the reference"]
+    held{"Does downstream hold it?"}
+    headmiss["HEAD: 404, and no upstream fetch"]
+    fresh{"Does upstream still report the digest<br/>recorded when this process cached the tag?"}
+    serve["Serve the downstream copy"]
+    lock["Take the per-tag pull lock<br/>and a --concurrency slot"]
+    fetch["Fetch upstream, filter, push<br/>downstream, read it back"]
+    failed["GET: 502. HEAD: 404.<br/>Counted in images_failed"]
+
+    req --> parse
+    parse -->|rejected| reject
+    parse -->|accepted| probe
+    probe --> held
+    held -->|"no, on a HEAD"| headmiss
+    held -->|"no, on a GET"| lock
+    held -->|yes| fresh
+    fresh -->|"fresh, or a digest reference"| serve
+    fresh -->|stale| lock
+    lock --> fetch
+    fetch -->|"downstream answers for the tag"| serve
+    fetch -->|"raised, or still not there"| failed
 ```
-Client GET manifest → proxy → downstream HEAD → 200 → serve from downstream
-                                              → 404 → acquire per-image lock
-                                                     → upstream fetch → filter
-                                                     → push downstream → serve
-```
+
+A downstream hit is not served unconditionally: *Upstream freshness*
+below is what decides, and a HEAD can therefore trigger a full pull.
+The downstream probe is a GET or a HEAD according to what the client
+asked for, which is why the flowchart does not name a method for it.
 
 Pull-through reuses the existing pipeline infrastructure:
 - `_build_output_pipeline()` constructs the filter chain + registry
@@ -353,7 +381,122 @@ acquiring the lock. The processing semaphore is shared between
 push and pull paths for unified backpressure.
 
 Pull statistics (`images_pulled`, `pull_cache_hits`,
-`pull_cache_misses`) are logged at shutdown alongside push stats.
+`pull_cache_misses`, `pull_cache_stale`) are logged at shutdown
+alongside push stats. That shutdown summary is the only place the
+proxy reports them; a `/stats` endpoint is deferred work.
+
+A copy which fails after the response has started cannot be reported
+in the response: the status line and the headers have gone out, so a
+second status line would be written into the middle of the body.
+`_proxy_downstream_response()` therefore logs the cause, stops
+copying and closes the connection, which leaves the client with a
+short body on a closed connection -- how a truncated transfer is
+signalled. For the same reason the blob GET and HEAD handlers answer
+a 404 only while the response has not started yet.
+
+**Trust model: who may push through the proxy:**
+
+`occystrap proxy` can serve two populations at once -- clients which
+push images through it to be filtered, and, with `--upstream`, clients
+which pull through it from an upstream registry. Both share one layer
+cache and one `filters_hash`, and that sharing is deliberate: it is
+what lets a pull-through reuse a layer a push already filtered.
+
+The cache is keyed on `diff_id`, the digest of a layer's *uncompressed*
+bytes. On the push path that value is read from the config blob the
+pushing client supplied, and it is not verified against the layer bytes
+which arrived -- hashing every decompressed layer again on a hot path
+is real work, and the proxy exists to filter images for an operator who
+already controls what is pushed to it. **A client allowed to push
+through the proxy is therefore trusted as far as the operator who
+started it is.**
+
+Two things follow from that, and both are the cache working as designed
+with a key nobody checked:
+
+- A push which claims a `diff_id` it does not have installs that
+  association in the shared cache. A later pull-through whose upstream
+  image genuinely has that `diff_id` takes the cache hit and writes the
+  pusher's blob digest into the manifest it pushes downstream, without
+  ever fetching the real layer from upstream.
+- On a cache hit the layer is not uploaded and the recorded digest goes
+  into the manifest, so a pusher can assemble a manifest referencing
+  content it never supplied.
+
+So, operationally: do not expose a proxy's push endpoints to clients
+you would not trust with its downstream credentials, and do not mix a
+push population and a pull-through population on one proxy unless both
+are trusted equally. Separating them costs two proxies and the layer
+cache sharing between them, which is the only thing that sharing buys.
+
+Verifying the claimed `diff_id` against the bytes received -- hashing
+the decompressed layer on the push path and rejecting a mismatch --
+would remove the assumption rather than document it. That is the change
+to make if mixed populations are ever wanted; the position recorded
+here is the one the code implements today.
+
+**Request path validation:**
+
+Which request paths the proxy will act on at all is decided in one
+place, `occystrap/proxy_paths.py`, before any handler asks anything of
+the downstream or upstream registry. A reader asking why a push got a
+400, or what repository names the proxy accepts, should look here
+rather than under freshness: the answer guards every downstream URL,
+not just the freshness probe.
+
+- `V2PathMixin._parse_v2_path()` validates both halves of a V2 path
+  against the registry API's grammar: repository components of
+  `[a-z0-9]+` joined by `.`, `_`, `__` or runs of `-`, the whole
+  repository name bounded at 255 characters, and a reference which is
+  either a tag of at most 128 characters or a digest, with the whole
+  reference bounded at 256 characters -- the digest branch of the
+  pattern bounds neither of its halves, so the length is checked
+  separately. Anything else returns `(None, None)`.
+- That is not cosmetic. Every handler interpolates both halves into a
+  URL the proxy then requests of its own accord -- the downstream
+  manifest and blob URLs, and the credentialed upstream freshness
+  probe -- and httpx resolves dot segments before sending, so a path
+  component of `..` does not reach the registry as a literal: it moves
+  that request, with its credentials, to an unrelated path on that
+  host. Validating where the two halves are first extracted is what
+  keeps every caller safe, rather than each URL builder having to
+  remember.
+- The rejection is `(None, None)` rather than a placeholder repository
+  name because every name the grammar admits is also a repository a
+  client may legitimately ask for, so a placeholder leaves the callers
+  unable to tell a rejection from a real request for that name. Each
+  handler answers the rejection itself: 400 from the manifest PUT, and
+  404 from the manifest and blob GET and HEAD handlers. A rejected PUT
+  answered any other way is pushed to downstream under the
+  placeholder's name and the client is told 201; a rejected GET spends
+  a `--concurrency` slot and an upstream round trip.
+- The blob upload handlers (`do_POST`, `do_PATCH` and the upload
+  `PUT`) do not parse the repository name, and `do_HEAD`'s local-blob
+  branch answers from `state.blobs` before any validation. The
+  manifest PUT is where a push is refused, which is the point at which
+  a repository name would otherwise reach the downstream registry.
+
+**The downstream registry's name:**
+
+`--downstream` is a registry host optionally followed by a repository
+prefix, which `ghcr.io/myorg` -- the form every example here uses --
+makes the documented default rather than an edge case. The two halves
+are not interchangeable: the host is a URL's authority, while the
+prefix is part of a repository name, so it belongs after `/v2/` in a
+URL, in the name written downstream, and in the auth scope asked of
+the downstream registry.
+
+`uri.split_registry_spec()` splits them, `_ProxyState` does that once
+at construction and keeps no un-split value, and
+`_ProxyState.downstream_repository()` is what composes a client's
+repository name with the prefix. Every downstream read, write and auth
+scope goes through it, so a prefix reaches all of them or none: the
+push destination, the cached `input_registry.Image` used for
+authenticated reads, and the manifest and blob URLs. Passing the
+un-split value where a host belonged pushed `ghcr.io/myorg` plus
+`kolla/nova-api` to `ghcr.io/kolla/nova-api`, and built pull URLs of
+`https://ghcr.io/myorg/v2/...`, which no registry serves -- a registry
+answers its API at the host root.
 
 **Upstream freshness:**
 
@@ -365,12 +508,17 @@ manifest may be served lives in `occystrap/proxy_freshness.py`:
   digest observed when the cache was filled and when upstream was last
   consulted, and does the comparison. The upstream request reaches it
   as an injected callable, so it is testable without a network.
-- `UpstreamManifestProbe` is that callable: a HEAD request to upstream
-  for the tag, returning its `Docker-Content-Digest`. It offers the same
-  four manifest media types as the proxy's own fetch, because a
-  narrower `Accept` makes a registry answer a multi-arch tag with a
-  platform manifest instead of the index, and that digest would never
-  match the recorded one.
+- `UpstreamManifestProbe` is that callable, and the request itself is
+  `Image.head_manifest_digest()` in `occystrap/inputs/registry.py`: a
+  HEAD for the tag, returning its `Docker-Content-Digest`. It offers
+  `constants.MANIFEST_ACCEPT_TYPES`, which is also what the proxy's own
+  fetch of a tag offers, because a narrower `Accept` makes a registry
+  answer a multi-arch tag with a platform manifest instead of the
+  index, and that digest would never match the recorded one. The list
+  is one constant rather than a copy per call site for that reason: two
+  copies which drifted apart would report every multi-architecture tag
+  stale on every request for ever, with nothing raised and only
+  `pull_cache_stale` climbing.
 - `FreshCacheReadMixin` is the read path the manifest GET and HEAD
   handlers share: probe downstream, check freshness, and on a stale
   copy take the per-tag lock and fetch again.
@@ -392,8 +540,16 @@ Behaviour:
   interval is measured from when upstream was last consulted, whether or
   not it had changed. It has no effect without `--upstream`.
 - An unreachable upstream serves the cached content rather than
-  failing, so an upstream outage does not take the cache down. A check
-  which could not be completed still counts as a check, so
+  failing, for any tag this process has already fetched: an upstream
+  outage does not take those tags down. It is not a fallback to the
+  cache in general, though. A tag with no freshness record is stale
+  before the probe is reached -- which after a restart is every tag
+  downstream holds -- and the fetch that follows fails hard: 502 on a
+  GET, 404 on a HEAD, for content the downstream registry is still
+  holding, each attempt having taken the per-tag lock and a
+  `--concurrency` slot. Nor does the rate limiting apply to it, since
+  that path never records a check time. A check which could be
+  completed but failed does still count as a check, so
   `--upstream-check-interval` rate-limits the retrying rather than
   letting an outage mean a failed probe on every request. The probe's
   `Image` is built with `retries=0` for the same reason: a check whose
@@ -461,30 +617,10 @@ Behaviour:
   as well; a HEAD's is not, because a HEAD is not a pull, so this
   count is not a subset of the misses and can exceed them under
   HEAD-heavy traffic.
-- The freshness probe is a credentialed request to upstream built from
-  the repository and reference the client's own path supplied, so
-  `V2PathMixin._parse_v2_path()` in `occystrap/proxy_paths.py`
-  validates both halves against the registry API's grammar:
-  repository components of `[a-z0-9]+` joined by `.`, `_`, `__` or
-  runs of `-`, the whole repository name bounded at 255 characters,
-  and a reference which is either a tag or a digest. Anything else
-  returns `(None, None)`. That is not cosmetic: httpx resolves dot
-  segments before sending, so a path component of `..` does not reach
-  the registry as a literal, it moves the request elsewhere on that
-  host. The same two halves also build the downstream manifest and
-  blob URLs, which is why the validation is where they are extracted
-  rather than at the probe -- one place keeps every URL builder safe,
-  where otherwise each would have to remember.
-- The rejection is `(None, None)` rather than a placeholder
-  repository name because every name the grammar admits is also a
-  repository a client may legitimately ask for, so a placeholder
-  leaves the callers unable to tell a rejection from a real request
-  for that name. Each handler answers the rejection itself, before
-  anything is asked of downstream or upstream: 400 from the manifest
-  PUT, and 404 from the manifest and blob GET and HEAD handlers. A
-  rejected PUT answered any other way is pushed to downstream under
-  the placeholder's name and the client is told 201; a rejected GET
-  spends a `--concurrency` slot and an upstream round trip.
+- The probe is a credentialed request built from the repository and
+  reference the client's own path supplied, which is why those are
+  validated where they are extracted: see *Request path validation*
+  above.
 - Staleness is decided once per request, before the per-tag pull lock
   is taken, and the verdict is not revisited under it. What the thread
   holding the lock checks instead is whether the tag's freshness
@@ -596,7 +732,10 @@ so the entire filter chain respects the final output's ordering needs.
 ## Cross-Invocation Layer Cache
 
 The `layer_cache.py` module provides a persistent cache that maps input layer
-DiffIDs to their compressed output digests. When pushing multiple images that
+DiffIDs to their compressed output digests. Under `occystrap proxy` a
+DiffID is whatever the pushing client's config blob claimed, which is
+why that command assumes its pushing clients are trusted: see *Trust
+model* under the proxy above. When pushing multiple images that
 share base layers (common in CI), the cache allows subsequent invocations to
 skip layers entirely -- no fetch, no filter, no compress, no upload.
 

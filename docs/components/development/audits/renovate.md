@@ -119,11 +119,70 @@ so it opens no pull request to add a configuration where there is
 none. The file holds no package rules, deliberately: a rule here
 applies to every repository in the fleet at once, so fleet-wide policy
 lives in `renovate-fleet.json`, the preset each repository extends,
-and the runner configuration is confined to discovery. The file is
+and the runner configuration is confined to discovery and to the one
+global-only allowlist described under
+[Permitted post-upgrade commands](#permitted-post-upgrade-commands). The file is
 validated by its own hook in default mode, which accepts global
 options, while every other Renovate configuration is validated with
 `--no-global`; `scripts/tests/test_hooks.py` holds each configuration
 in the tree to exactly one of the two.
+
+#### Permitted post-upgrade commands
+
+`renovate-runner.json` carries an `allowedCommands` list (the current
+name of what Renovate used to call `allowedPostUpgradeCommands`; it
+is a global-only option, so it is ignored in a repository's own
+configuration). It is a list of regular expressions, and Renovate runs
+a `postUpgradeTasks` command only if one of them matches the whole
+command string after template compilation. A command that matches
+none is not skipped quietly: Renovate adds an "artifact update
+problem" to the pull request saying the command is not on the allowed
+list. The list holds exactly one entry:
+
+```
+^bash tools/regen-grpc-stubs\.sh$
+```
+
+That is the command the grpcio group rule in shakenfist/shakenfist's
+`renovate.json` runs to regenerate the committed gRPC stubs when
+Renovate bumps grpcio. The pattern is anchored at both ends because
+Renovate applies it with an unanchored regular expression test: without
+the anchors, `bash tools/regen-grpc-stubs.sh; anything` would match. It
+names one script rather than a directory or a tool, so no repository can
+reach anything else through it.
+
+The reasoning for keeping it that narrow is as follows.
+
+* The list is global. It applies to every repository the runner
+  serves, not to the repository that asked for the entry, so a command
+  allowed for one repository is allowed for all of them. Another
+  repository whose `renovate.json` names `bash tools/regen-grpc-stubs.sh`
+  would run its own script of that name.
+* The command runs code from the repository being updated. Renovate
+  executes it in the checkout of the pull request's branch, on the
+  runner VM, so whatever the script (or anything it calls) does is
+  whatever the branch says. Anyone who can push to a branch Renovate
+  will rebuild can change what the allowed command does.
+* The VM is the boundary. The runner is ephemeral, which is why this
+  is tolerable at all: nothing a command leaves behind survives the
+  job. Renovate's own `RENOVATE_TOKEN` is not handed to post-upgrade
+  commands by default (`exposeAllEnv` is off, so the child process gets
+  only a small safe set of environment variables), and nothing in the
+  runner sets it. Do not turn on `exposeAllEnv` or
+  `allowShellExecutorForPostUpgradeCommands` to make a command work.
+  The latter makes shell metacharacters meaningful and is, in
+  Renovate's own words, difficult to restrict with a regular
+  expression.
+* Therefore adding or widening an entry is a fleet-level decision. It
+  is not a local change for the repository that wants it. Treat it
+  like a change to the runner's credentials: it needs the same review
+  as the workflow, and a wildcard, a directory prefix or an
+  interpreter on its own (`bash`, `python`) is not an acceptable
+  entry.
+
+Strict JSON cannot carry a comment, so this section is the
+documentation for the entry. The repository's side of the contract
+is in shakenfist/shakenfist, `docs/developer_guide/grpc-stub-regeneration.md`.
 
 The job runs on an ephemeral VM, `[self-hosted, vm, debian-13, s]`,
 and names the `renovate-write` environment, rather than running on the

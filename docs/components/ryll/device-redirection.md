@@ -371,7 +371,7 @@ Each mux client gets a `tokio::io::DuplexStream` pair:
 flowchart TB
     req["Guest HTTP request bytes"]
     subgraph ce["DuplexStream (client end, split)"]
-        wh["write half<br/>held in MuxClient; the main loop writes request data"]
+        wh["write half<br/>owned by the per-client writer task,<br/>which the channel task queues request data to"]
         rh["read half<br/>reader task reads response data, sends it via mpsc"]
     end
     se["DuplexStream (server end)"]
@@ -391,6 +391,14 @@ Response data flows back through an `mpsc::Sender<MuxResponse>` from
 the per-client reader task to the main `run()` loop, which muxes the
 responses back to the guest. This is the same pattern used by usbredir's
 interrupt polling tasks.
+
+Request data goes the other way through a queue of the same shape,
+because the channel task cannot afford to wait on the write: a client's
+server task stops reading its duplex while it is blocked writing a
+response, and the channel task is the only thing that drains the
+response queue. The channel task therefore only ever `try_send`s, and a
+client whose queue fills is closed rather than fed a request with a
+hole in it.
 
 ### Server lifecycle
 
@@ -461,11 +469,26 @@ the [plan that built it](https://github.com/shakenfist/ryll/blob/8634fe4e378c7b2
   message per frame. A zero-length frame closes a client, and one for an
   unknown client is ignored as a stale close.
 - **One bad client does not take the channel down.** Each mux client has
-  its own server task and reader task; an error in one is logged and that
-  client is closed with a mux close frame. Responses reach the main loop
-  over a bounded channel (the same shape as usbredir's interrupt polling),
-  so a slow SPICE write applies backpressure instead of buffering without
-  limit. Stopping the share, or the channel closing, aborts every client.
+  its own server, reader and writer tasks, and the channel task waits for
+  none of them; an error in one is logged and that client is closed with a
+  mux close frame. Responses reach the main loop over a bounded channel
+  (the same shape as usbredir's interrupt polling), so a slow SPICE write
+  applies backpressure instead of buffering without limit. Stopping the
+  share, or the channel closing, aborts every client.
+- **A client ryll stops serving is told so.** Every path where ryll rather
+  than the guest ends a client -- a full request queue, the concurrent
+  client cap, a share that has been stopped -- sends a mux close frame,
+  because `spice-webdavd` otherwise holds a connection nothing will answer
+  and keeps writing the rest of its request into it. The id is then held
+  closed for a bounded window, so the frames that were already in flight
+  when the close went out are discarded instead of being read as a new
+  client starting mid-request. The guest's own disconnect frame releases
+  it again, and so does five seconds passing: the channel outlives the
+  guest's daemon, which numbers its connections from one each time it
+  starts, so a window that only the guest could close would discard the
+  first frame of a restarted daemon's connections for the life of the
+  channel. The window also goes when the share stops or the channel
+  closes, because then there is no client left for it to protect.
 - **The Folders panel is its own side panel** with its own state, beside
   the USB and Traffic panels rather than exclusive with them.
 - **The kerbside proxy** needed changes to pass the port and WebDAV
@@ -473,9 +496,10 @@ the [plan that built it](https://github.com/shakenfist/ryll/blob/8634fe4e378c7b2
   closed).
 - **Known gaps.** `send_compressed_data` in the WebDAV channel is dead
   code and, if called, would build a payload the receiver could not read
-  ([#777](https://github.com/shakenfist/ryll/issues/777)). No test drives mux frames
-  through the channel to a served file; the server and the mux framing
-  are tested separately ([#776](https://github.com/shakenfist/ryll/issues/776)).
+  ([#777](https://github.com/shakenfist/ryll/issues/777)). The channel's own
+  tests now drive mux frames through to a served file, cover the teardown
+  paths and the 64 MiB decompression cap, which closed
+  [#776](https://github.com/shakenfist/ryll/issues/776).
   There is no automated test with a real guest mounting the share through
   `spice-webdavd` and `davfs2`; `make test-qemu-webdav` is for doing it by
   hand.

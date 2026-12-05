@@ -1280,6 +1280,20 @@ which drives the write/copy-on-write planner through the crate's
 python3 scripts/extract-fuzz-corpus.py --testdata /path/to/instar-testdata
 ```
 
+A whole-image seed above `MAX_SEED_SIZE` (4 MiB) is refused, which
+matters for the fixtures curated to be hostile input: a manifest
+fixture a few kilobytes over the cap used to be absent from every
+untruncated target while the manifest, the documentation and the
+nightly run all looked healthy. The run now names those fixtures,
+nearest the cap first, in two groups -- the ones a compact-seed
+builder reshaped, which are in a target in the shape it consumes,
+and the ones in no target at all, which is the gap worth acting on.
+The fix for one of those is a compact seed in the shape the target
+reads (`extract_snapshot_parse_seed` and `extract_vhd_parent_seed`
+are the examples), not a larger cap: most of what the report names
+is hundreds of megabytes, and a corpus of those slows every job
+that reads it.
+
 The CI workflow runs nightly at 04:00 UTC. Crashes are minimized and
 filed as GitHub Issues with the `security-audit` label immediately.
 See `src/fuzz/` for target implementations.
@@ -1607,7 +1621,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 - `tools/fuzz-coverage.sh` - Per-function coverage for one fuzz target, via `make fuzz-coverage` (see "Coverage-Guided Fuzzing" in `docs/testing.md`). Calls `llvm-cov` directly because `cargo cov` panics on cargo-fuzz 0.12
 - `tools/ci/test_differential_fuzz_issues.py` - Tests that the differential fuzzer files one issue per divergence shape, capped at `--max-issues`, and does not report a failed filing as filed. Run with `python3 -m unittest`; the `ci-tooling` CI job does
 - `tools/ci/test_differential_fuzz_oracles.py` - Tests that the differential fuzzer refuses to run with a libyal oracle missing when `INSTAR_REQUIRE_LIBYAL` is set, names the tool, package and affected formats when it does, and still degrades gracefully without the variable. It also holds the reader of the VHDX structural comparison's per-operation outcome counters: an operation that reached the comparison and compared none of it fails the run when `INSTAR_REQUIRE_STRUCTURAL` is set, and is logged otherwise. Run with `python3 -m unittest`; the `ci-tooling` CI job does
-- `tools/ci/test_extract_fuzz_corpus.py` - Tests the corpus seed builders in `scripts/extract-fuzz-corpus.py`: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, and that the defect it carries survives the reshape. Run with `python3 -m unittest`; the `ci-tooling` CI job does
+- `tools/ci/test_extract_fuzz_corpus.py` - Tests the corpus seed builders in `scripts/extract-fuzz-corpus.py`: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, that the defect it carries survives the reshape, and that a fixture refused for being over the seed cap is reported rather than counted as an absent file. Run with `python3 -m unittest`; the `ci-tooling` CI job does
 - `tools/ci/check-glibc-floor.sh` - Fails if a built binary needs a glibc above the published floor (`GLIBC_2.31`, Debian 11; see `docs/installation.md`). Takes the binary as its first argument and defaults to `instar`, so each shipped binary needs its own invocation: both call sites check `instar` and then `src/target/release/instar-fetch`, which the packages and the release tarball also carry. Runs immediately after `make instar` in both `build-and-test` and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and `src/.devcontainer/build/Dockerfile` must stay on `debian:bullseye`
 - `tools/ci/test-check-glibc-floor.sh` - Tests for that check; the `ci-tooling` CI job runs it
 - `tools/ci/claude-result.sh` - Reads the JSONL stream a `claude -p --output-format stream-json --verbose` run leaves behind; `--text` reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), `--trailer` emits the `Assisted-By:`/`Co-Authored-By:` pair naming the model the run actually resolved to. Called from `test-drift-fix.yml`
