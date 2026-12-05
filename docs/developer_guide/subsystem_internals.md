@@ -1147,6 +1147,100 @@ its per-call fallback and the deleted-object sweep all make it. Anything new
 a blob comes to hold (container members, chunks) has to be cleared in
 `Blob._remove_references_held()` and in those batch entries too.
 
+### What stops a reaper deleting work in flight
+
+Two sweeps delete an unreferenced blob: `_cluster_wide_cleanup()` in the
+cluster daemon and `_process_per_blob_queue()` in its scheduled tasks.
+Both read `Blob.ref_count` and both delete the blob and every replica of
+it 300 seconds after `last_used or fetched_at`. Three rules keep that
+from destroying work which has not finished:
+
+* **A count which did not happen is not a count of zero.**
+  `count_references_to()` raises `DatabaseUnavailable` rather than
+  answering a number it could not read, and the servicer sets a gRPC
+  status rather than replying `CountReply(count=0)` with an OK status.
+  Each sweep catches `DatabaseUnavailable` per blob -- which covers
+  `DatabaseCallFailed` too, since it is a subclass -- and leaves that
+  blob for the next pass
+  ([#5181](https://github.com/shakenfist/shakenfist/issues/5181)).
+
+  Catching the base class, rather than only the non-retryable subclass,
+  is deliberate: the canonical case in that issue is a lock wait timeout
+  on one blob's count, and that arrives as plain `DatabaseUnavailable`.
+  The servicer reports it as `UNAVAILABLE`, which `_grpc_call()` retries
+  and then raises as the base class; the direct path raises the base
+  class straight from `OperationalError`. A sweep which caught only
+  `DatabaseCallFailed` would let the canonical case end the pass, and
+  for `_cluster_wide_cleanup()` that abandons every cleanup phase after
+  the blob loop -- on every pass, for as long as that one row stays
+  contended.
+
+  Ending the pass is nonetheless the right answer for a database tier
+  which died mid-loop, where every remaining blob would spend a full
+  `_grpc_call()` retry budget learning the same thing. A client cannot
+  tell the two apart: `UNAVAILABLE` is what it sees both for a
+  transient MariaDB error the servicer reported and for no reachable
+  sf-database at all. So the sweeps bound the skipping instead of
+  trying to classify it:
+
+  * `_cluster_wide_cleanup()` counts consecutive failures and re-raises
+    at `MAX_CONSECUTIVE_BLOB_COUNT_FAILURES`. A tier-wide outage trips
+    that within a few blobs; contention on a handful of rows does not.
+    The active blob list is read before the loop and raises first for a
+    tier which is already down, so the budget only has to catch an
+    outage which begins mid-loop.
+  * `_process_per_blob_queue()` needs no budget. Its `execution_limit`
+    already bounds the whole loop by wall clock, so a tier which died
+    mid-sweep costs one limit's worth of retries rather than one budget
+    per blob on the cluster.
+* **An operation in flight against the blob holds it.** A blob gains its
+  reference when the work completes, so every long-running writer spends
+  this window unreferenced, and the 300-second grace period does not
+  cover it: queue latency alone can exceed 300 seconds with nothing
+  ticking `last_used` until the operation starts. Both sweeps therefore
+  ask `mariadb.has_pending_cluster_operation_target()` before deleting
+  ([#5182](https://github.com/shakenfist/shakenfist/issues/5182)). That
+  query excludes observational operations, so the periodic checksum sweep
+  cannot keep an unreferenced blob alive forever.
+
+  `Blob` also derives from `DatabaseBackedObjectWithOperations`, so it can
+  answer `has_pending_cluster_operation()` itself, rather than only through
+  the mariadb primitive. The general rule: an `ObjectType` named in any
+  operation's `target_fields` has `cluster_operation_targets` rows
+  written about it, and a class with no reader cannot answer a question
+  from them. `TargetsHaveAReaderTestCase` in
+  `shakenfist/tests/schema/operations/test_target_fields.py` pins that
+  for every declared target type, so adding a target declaration without
+  a reader fails the build rather than raising `AttributeError` later.
+  `interface` and `agentoperation` are still missing theirs and are
+  allow-listed there, tracked as
+  [#5190](https://github.com/shakenfist/shakenfist/issues/5190).
+
+  Joining that class has a second half, on the delete side.
+  `DatabaseBackedObjectWithOperations.hard_delete()` deletes the
+  object's `cluster_operation_targets` rows itself only for a type that
+  is *not* batchable, because for a batchable type the batch is supposed
+  to delete them -- so a class which gains the mixin has to gain
+  `delete_cluster_operation_targets_for_object` in its
+  `HARD_DELETE_BATCH_FUNCTIONS` sequence at the same time, as `Artifact`
+  and `Network` already had. Missing it does not leak rows forever,
+  since a cluster operation's own hard delete removes the target rows it
+  wrote and blob uuids are not reused; it just retains them until that
+  operation is swept. `test_batched_operation_targets_delete_their_targets`
+  in `shakenfist/tests/test_hard_delete_batch_parity.py` asserts the
+  pairing over the class rather than over the three types that have it
+  today.
+* **A writer may also heartbeat.** `http_fetch()` calls `record_usage()`
+  on every progress tick, which keeps `last_used` moving while data
+  flows (#4000). That is belt and braces now rather than the only thing
+  standing between a fetch and the reaper, which is what it was when a
+  forgotten heartbeat meant silent data loss.
+
+The error-state deletion in `_process_per_blob_queue()` is deliberately
+not guarded by either of the first two: it fires on
+`BLOB_ERROR_RETENTION` rather than on a reference count, and an errored
+blob has no data behind it for an operation to still be writing.
+
 `INSTANCE_LOCATION` references similarly replace the legacy `instances`
 JSON list on `node_attributes`: the list was maintained by read-modify-write
 of the whole attributes row, so concurrent full-row writers (for example the

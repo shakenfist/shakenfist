@@ -1,7 +1,6 @@
 import time
 import itertools
 
-import grpc
 from shakenfist_utilities import logs  # noreorder
 
 from shakenfist.baseobject import DatabaseBackedObject as dbo
@@ -48,11 +47,11 @@ def _network_floating_gateways():
     scale with node count times network count (issue 3976) -- the same
     per-object access shape issue 3655 removed for reservations.
 
-    Returns None when the tier answered and the call failed. An
-    sf-database from before this RPC answers UNIMPLEMENTED for the
-    length of a mixed version window, which arrives as a grpc.RpcError;
-    every other non-retryable status arrives as DatabaseCallFailed. The
-    one which matters is RESOURCE_EXHAUSTED: this reply grows with the
+    Returns None when the tier answered and the call failed. Every
+    non-retryable status arrives as DatabaseCallFailed, including the
+    UNIMPLEMENTED an sf-database from before this RPC answers for the
+    length of a mixed version window (issue 5019). The one which
+    matters is RESOURCE_EXHAUSTED: this reply grows with the
     cluster, and outgrowing the message limit is the realistic way this
     read fails (the #3638 shape). Each falls back to per-network
     attribute reads -- the old shape at the old cost, not a wrong
@@ -67,7 +66,7 @@ def _network_floating_gateways():
     global _bulk_gateway_read_failing
     try:
         gateways = mariadb.get_network_floating_gateways()
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         if not _bulk_gateway_read_failing:
             _bulk_gateway_read_failing = True
             LOG.warning(

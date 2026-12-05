@@ -82,6 +82,14 @@ CAPACITY_TABLE_EMPTY = 'capacity-table-empty'
 ELECTION_POLL_MINIMUM_SECONDS = 2.5
 ELECTION_POLL_MAXIMUM_SECONDS = 7.5
 
+# How many blobs in a row may fail to have their reference count read
+# before the cluster-wide cleanup gives up on the pass. Skipping one
+# blob and ending the pass are each right for one of two failures a
+# client cannot tell apart; this bounds the skipping instead. See "What
+# stops a reaper deleting work in flight" in
+# docs/developer_guide/subsystem_internals.md.
+MAX_CONSECUTIVE_BLOB_COUNT_FAILURES = 5
+
 
 def replication_target_available(locations, candidate_fqdns):
     """Whether any node could hold another copy of a blob.
@@ -433,6 +441,10 @@ class Monitor(daemon.Daemon):
             replication_candidates = [
                 n.fqdn for n in Nodes([], prefilter='active')]
 
+        # Blobs in a row whose reference count could not be read. See
+        # MAX_CONSECUTIVE_BLOB_COUNT_FAILURES.
+        consecutive_count_failures = 0
+
         for blob_uuid in active_blob_uuids:
             self._maintenance_checkpoint()
 
@@ -448,7 +460,32 @@ class Monitor(daemon.Daemon):
             # conditions where a relationship is being created while the
             # cleanup runs. With the MariaDB-based object_references table,
             # ref_count is computed dynamically from actual relationships.
-            if b.ref_count < 1:
+            #
+            # A count which could not be read is not a count of zero
+            # (issue 5181), so skip the blob rather than reap it. Every
+            # way the read can fail is caught, including the transient
+            # MariaDB error the issue was filed about, which arrives as
+            # plain DatabaseUnavailable rather than DatabaseCallFailed.
+            # Only the consecutive-failure budget ends the pass; see
+            # MAX_CONSECUTIVE_BLOB_COUNT_FAILURES.
+            try:
+                reference_count = b.ref_count
+            except exceptions.DatabaseUnavailable as e:
+                consecutive_count_failures += 1
+                LOG.with_fields({
+                    'blob': b.uuid, 'error': str(e),
+                    'consecutive_failures': consecutive_count_failures
+                }).warning(
+                    'Could not count references to blob, leaving it alone '
+                    'this pass')
+                if (consecutive_count_failures
+                        >= MAX_CONSECUTIVE_BLOB_COUNT_FAILURES):
+                    raise
+                continue
+
+            consecutive_count_failures = 0
+
+            if reference_count < 1:
                 # Use fetched_at as fallback for last_used. This handles new
                 # blobs that haven't been registered yet - they get a 300s
                 # grace period from creation time instead of appearing unused

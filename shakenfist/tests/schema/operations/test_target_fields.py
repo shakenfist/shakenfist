@@ -223,21 +223,15 @@ class TargetsHaveAReaderTestCase(base.ShakenFistTestCase):
     the thing a new operation schema adds and the obligation it incurs.
     """
 
-    # Declared target types which still have no reader. BLOB is the
-    # last of the three issue 5190 enumerated: interface and
-    # agentoperation are fixed in the change which added this test, and
-    # the blob rebase belongs to the issue-5182 change which needs it,
-    # where it is the root fix for a live AttributeError rather than a
-    # reporting gap. Entering it here rather than fixing it alongside
-    # keeps one base class move in one change.
+    # Declared target types which still have no reader. Empty: every
+    # declared type now has one, Blob being the last (it carried the
+    # issue-5182 AttributeError in the reaper guard).
     #
     # An entry here is a known gap, not a licence: a new declaration
     # must give its type a reader rather than join this list, and
     # test_known_missing_readers_is_not_stale() fails once the entry is
     # no longer true.
-    KNOWN_MISSING_READERS = frozenset({
-        ObjectType.BLOB,
-    })
+    KNOWN_MISSING_READERS = frozenset()
 
     def test_declared_target_types_have_a_reader(self):
         # One assertion rather than a subTest per declaration: a

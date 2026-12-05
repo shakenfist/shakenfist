@@ -295,10 +295,11 @@ class DatabaseCallFailed(DatabaseUnavailable):
     otherwise have reported, so this is raised in their place
     (issue 3373).
 
-    UNIMPLEMENTED is excluded and still arrives at the wrappers as a
-    grpc.RpcError: it is how an sf-database older than an RPC answers,
-    and the wrappers which have a mixed-version fallback test for that
-    code to choose it.
+    UNIMPLEMENTED arrives this way too, since issue 5019: it is how an
+    sf-database older than an RPC answers, which is not an absent
+    object either. The wrappers which have a mixed-version fallback
+    test for that code on ``code()`` to choose it, and every other
+    wrapper is left with an exception it cannot mistake for data.
 
     ``code()`` is a method rather than an attribute deliberately: it
     mirrors ``grpc.RpcError.code()`` so that the handlers which decide
