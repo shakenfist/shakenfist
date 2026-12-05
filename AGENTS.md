@@ -261,7 +261,10 @@ metrics. The headlines:
   prints the cost and says there is nothing to compare. A figure is
   only comparable with one measured the same way, so a baseline has to
   come from a coverage-instrumented run (`tox -ecover`) on the runner
-  pool, and never from a starved one.
+  pool, and never from a starved one -- which rules out about one pool
+  run in four, so
+  [the seeding procedure](docs/developer_guide/ci.md#seeding-the-baseline-issue-5203)
+  says which run to take it from.
   There is one answer to how many workers a run has:
   `bounded-test-run.sh` works it out from `SF_TEST_CONCURRENCY` (or
   `nproc`) and substitutes it for the `@WORKERS@` that `tox.ini` passes

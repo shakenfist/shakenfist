@@ -42,6 +42,7 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -236,6 +237,28 @@ class CostComparisonTestCase(_ToolRunner, base.ShakenFistTestCase):
         with open(path) as f:
             self.assertEqual(1800.0, json.load(f)['cpu_seconds'])
 
+    def test_a_record_that_cannot_say_whether_it_finished_is_not_banked(self):
+        # "Cannot tell" is not "finished". exit_status missing or not a
+        # number is exactly the case where the record is the thing that
+        # went wrong, so banking it would bank a killed run's figure
+        # whenever the field is what broke -- the silent skip the mode
+        # check already refuses.
+        for broken in ({}, {'exit_status': None}, {'exit_status': 'ok'}):
+            record = self._record()
+            with open(record) as f:
+                contents = json.load(f)
+            contents.pop('exit_status', None)
+            contents.update(broken)
+            with open(record, 'w') as f:
+                json.dump(contents, f)
+            path = self._baseline()
+            status, output = self._main(
+                '--update', '--record', record, '--baseline', path)
+            self.assertEqual(2, status, output)
+            self.assertIn('does not say whether the run finished', output)
+            with open(path) as f:
+                self.assertEqual(1800.0, json.load(f)['cpu_seconds'])
+
     def test_the_headroom_is_projected_against_the_contended_packing(self):
         # A margin that only exists on an idle runner is not a margin:
         # the projection is against the cores the pod can count on when
@@ -416,6 +439,75 @@ class BaselineWritingTestCase(_ToolRunner, base.ShakenFistTestCase):
         self.assertEqual(2, status, output)
         self.assertFalse(os.path.exists(path))
 
+    def test_a_record_that_cannot_say_whether_it_was_starved_is_not_banked(
+            self):
+        # The same "cannot tell" as exit_status, in the other guard:
+        # the starvation ratio needs the worker count and the
+        # wall-clock, and without either of them a figure a quarter
+        # inflated by contention is indistinguishable from a clean one.
+        # The baseline is the one place that must not absorb it.
+        for missing in ('workers', 'wall_seconds'):
+            record = self._record()
+            with open(record) as f:
+                contents = json.load(f)
+            del contents[missing]
+            with open(record, 'w') as f:
+                json.dump(contents, f)
+            path = self._baseline()
+            status, output = self._main(
+                '--update', '--record', record, '--baseline', path)
+            self.assertEqual(2, status, output)
+            self.assertIn('whether the run was starved', output)
+            with open(path) as f:
+                self.assertEqual(1800.0, json.load(f)['cpu_seconds'])
+
+    def test_the_baseline_is_not_written_through_a_symlink(self):
+        # _require_regular_file guards the baseline because the tree is
+        # pull request content. The temporary file the write goes
+        # through is in the same tree and needed the same guard: a
+        # symlink committed where it lands would have the write follow
+        # it and the rename then move the symlink onto the baseline.
+        elsewhere = os.path.join(self.temporary, 'elsewhere.json')
+        path = self._missing_baseline()
+        # Every name the write could plausibly choose, so a change of
+        # scheme does not quietly make this case vacuous.
+        for name in (os.path.basename(path) + '.tmp',
+                     '.' + os.path.basename(path) + '.tmp'):
+            os.symlink(elsewhere, os.path.join(self.temporary, name))
+        status, output = self._main(
+            '--init', '--record', self._record(), '--baseline', path)
+        self.assertEqual(0, status, output)
+        self.assertFalse(
+            os.path.exists(elsewhere),
+            'the baseline was written through a symlink in the tree.')
+        self.assertFalse(os.path.islink(path), path)
+        with open(path) as f:
+            self.assertEqual(1800.0, json.load(f)['cpu_seconds'])
+
+    def test_the_default_baseline_is_beside_the_tool(self):
+        # The enforcement mechanism is that --update's edit lands in
+        # the diff. A path relative to the current directory does not:
+        # run from a subdirectory it writes a stray baseline nobody
+        # reviews, and reports "no baseline" for the one in the tree.
+        self.assertEqual(
+            os.path.join(REPO_ROOT, 'tools', 'unit-suite-cost-baseline.json'),
+            ratchet.BASELINE,
+            'the default baseline is %s, which is not the file in the tree '
+            'unless the tool happens to be run from the repository root.'
+            % ratchet.BASELINE)
+
+    def test_disabled_recording_cannot_seed_a_baseline(self):
+        # The writer reads 'none' as "write no record", so there is no
+        # figure to bank. Exiting 0 having written nothing would be the
+        # silent skip this tool is otherwise careful about.
+        path = self._missing_baseline()
+        status, output = self._main(
+            '--init', '--record', ratchet.RECORD_DISABLED,
+            '--baseline', path)
+        self.assertEqual(2, status, output)
+        self.assertIn('cost recording is disabled', output)
+        self.assertFalse(os.path.exists(path))
+
 
 class ToolFailureTestCase(_ToolRunner, base.ShakenFistTestCase):
     """Whatever goes wrong, it is not reported as a cost regression."""
@@ -428,6 +520,18 @@ class ToolFailureTestCase(_ToolRunner, base.ShakenFistTestCase):
             '--baseline', self._baseline())
         self.assertEqual(0, status, output)
         self.assertIn('no cost record', output)
+
+    def test_disabled_recording_is_said_rather_than_hunted_for(self):
+        # SF_TEST_COST_RECORD=none is the wrapper's documented opt-out,
+        # and the two halves of the seam have to agree about it: read
+        # as a path it produces "no cost record at none", which is true
+        # and sends a reader looking for a file called none.
+        status, output = self._main(
+            '--check', '--record', ratchet.RECORD_DISABLED,
+            '--baseline', self._baseline())
+        self.assertEqual(0, status, output)
+        self.assertIn('Cost recording is disabled', output)
+        self.assertNotIn('no cost record', output)
 
     def test_a_missing_record_fails_a_strict_run(self):
         status, output = self._main(
@@ -505,6 +609,55 @@ class CostToolingWiringTestCase(base.ShakenFistTestCase):
             'against %s seconds.'
             % (steps[0]['timeout-minutes'], ratchet.BUDGET_SECONDS))
 
+    def test_the_job_backstop_clears_the_path_it_has_to_cover(self):
+        # A per-step budget is only a budget if the job outlives it.
+        # Raising the unit step to 25 minutes put the slow path --
+        # preamble, the step, the cost report, then the steps that tell
+        # the author which test failed -- within four minutes of a 45
+        # minute job timeout, which would have turned the new budget
+        # into a job kill with no reason attached.
+        #
+        # Two figures here are not read out of the file, because
+        # nothing in the file holds them. PREAMBLE is the measured cost
+        # of everything before the unit step -- 9-11 minutes depending
+        # on contention (issue #5123) -- plus a margin; the preamble's
+        # own timeouts are generous and summing them would demand a
+        # backstop nothing needs. TAIL is an allowance for the steps
+        # after the cost report, which are mutually exclusive by their
+        # `if` conditions, so their budgets do not sum on any one path.
+        preamble_minutes = 15
+        tail_minutes = 12
+        job = self._sanity_checks_job()
+        steps = job['steps']
+        unit = [i for i, s in enumerate(steps) if s.get('id') == 'py3_tests']
+        self.assertEqual(
+            1, len(unit), 'the py3_tests step moved or was renamed.')
+
+        untimed = [s.get('name') or s.get('uses') for s in steps[unit[0]:]
+                   if 'timeout-minutes' not in s]
+        self.assertEqual(
+            [], untimed,
+            'these steps run on the slow path after the unit suite with no '
+            'timeout of their own, so the job backstop is what kills them -- '
+            'and a job timeout names nothing: %s' % untimed)
+
+        report = [s for s in steps[unit[0]:]
+                  if 'unit-suite-cost-ratchet.py' in str(s.get('run', ''))]
+        self.assertEqual(
+            1, len(report),
+            'the cost report step is not after the unit suite, so its budget '
+            'cannot be counted against the job backstop.')
+        needed = (preamble_minutes + steps[unit[0]]['timeout-minutes']
+                  + report[0]['timeout-minutes'] + tail_minutes)
+        self.assertGreaterEqual(
+            job['timeout-minutes'], needed,
+            'the sanity_checks job is capped at %s minutes, but a %s minute '
+            'unit step and a %s minute cost report on top of a %s minute '
+            'preamble need %s before the steps that say which test failed '
+            'have run. The job would be killed before the author is told.'
+            % (job['timeout-minutes'], steps[unit[0]]['timeout-minutes'],
+               report[0]['timeout-minutes'], preamble_minutes, needed))
+
     def test_the_job_names_one_cost_record_for_both_steps(self):
         # The writer is the suite's wrapper and the reader is the step
         # after it. Left to each program's default they could look in
@@ -560,6 +713,84 @@ class CostToolingWiringTestCase(base.ShakenFistTestCase):
             'tools/bounded-test-run.sh writes %s and '
             'tools/unit-suite-cost-ratchet.py reads somewhere else.' % wrote)
         self.assertTrue(os.path.exists(wrote), wrote)
+
+    def test_a_killed_step_still_leaves_a_record(self):
+        # The one case the exit_status handling in the wrapper, the
+        # tool and several cases above all exist for, and the one that
+        # cannot be observed in a passing CI log: a step killed part
+        # way through still records what the suite had cost.
+        #
+        # The signal goes to the wrapper's *own* process group, which
+        # is what a runner killing a step's process tree does. `set -m`
+        # in the wrapper puts the test command in a group of its own,
+        # so the child is not signalled directly: the wrapper's trap
+        # has to forward it, reap the child and then write the record.
+        # That chain is the thing being tested, and if any link of it
+        # broke the record would simply be absent -- handled, but it
+        # would make the whole unfinished-run path theatre.
+        temporary = self.useFixture(fixtures.TempDir()).path
+        record = os.path.join(temporary, 'cost.json')
+        environment = dict(os.environ)
+        environment['SF_TEST_MEMORY_MAX'] = 'none'
+        environment['SF_TEST_HEAP_MAX_MB'] = 'none'
+        environment['SF_TEST_CONCURRENCY'] = '1'
+        environment['SF_TEST_COST_RECORD'] = record
+        environment.pop('PYTHON', None)
+        # Burns cpu until it is killed, so the run cannot finish on its
+        # own and pass vacuously. It gives up after a minute rather
+        # than running until something stops it: the whole point of
+        # this case is a wrapper that may fail to forward the signal,
+        # and in that case nothing would.
+        #
+        # It touches a file first, so the signal can be sent once the
+        # command is known to be running rather than after a fixed
+        # sleep. A sleep long enough to be safe on a starved runner is
+        # long enough to be worth not guessing at.
+        started = os.path.join(temporary, 'started')
+        forever = ('import time\n'
+                   'open(%r, "w").close()\n'
+                   'start = time.process_time()\n'
+                   'while time.process_time() - start < 60.0:\n'
+                   '    pass\n' % started)
+        child = subprocess.Popen(
+            ['bash', WRAPPER, sys.executable, '-I', '-c', forever],
+            env=environment, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, universal_newlines=True,
+            start_new_session=True)
+        try:
+            deadline = time.time() + 60.0
+            while not os.path.exists(started):
+                if child.poll() is not None:    # pragma: no cover
+                    self.fail('the wrapper exited before the command ran: %s'
+                              % child.communicate()[0])
+                if time.time() > deadline:     # pragma: no cover
+                    self.fail('the command never started')
+                time.sleep(0.05)
+            # The traps go on immediately after the command is
+            # backgrounded, so this is enough to have them installed
+            # and a cpu figure worth recording.
+            time.sleep(1.0)
+            os.killpg(os.getpgid(child.pid), signal.SIGTERM)
+            output = child.communicate(timeout=120)[0]
+        finally:
+            if child.poll() is None:            # pragma: no cover
+                os.killpg(os.getpgid(child.pid), signal.SIGKILL)
+                child.wait(timeout=30)
+
+        self.assertTrue(
+            os.path.exists(record),
+            'a killed run left no cost record, so the wrapper did not '
+            'survive the signal long enough to write one and every '
+            'exit_status path above is unreachable in CI. Output: %s'
+            % output)
+        with open(record) as f:
+            written = json.load(f)
+        self.assertEqual(
+            128 + int(signal.SIGTERM), written['exit_status'],
+            'the record does not carry the signal the run died of: %s'
+            % written)
+        self.assertGreater(written['cpu_seconds'], 0, written)
+        self.assertTrue(ratchet._unfinished(written), written)
 
     def test_a_real_record_is_one_the_tool_can_read(self):
         # The round trip, so a field renamed on one side of the seam

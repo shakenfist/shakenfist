@@ -579,20 +579,82 @@ would report a regression on the first run that was nothing of the kind.
 So `--check` prints the cost and says there is nothing to compare until
 someone runs `--init` against a real run's record and commits it.
 
-**`tools/unit-suite-cost-baseline.json` is not seeded yet**, and until
-it is the ratchet half of this cannot fire: every run prints its cost
-and its headroom and says there is nothing to compare. Issue
-[#5203](https://github.com/shakenfist/shakenfist/issues/5203) carries
-the seeding, which needs the output of a real `Sanity checks` run on
-the k3s-static pool. The measurement is useful on its own in the
-meantime -- the cost and the projected worst-case headroom are in the
-log of the job that spent them -- but a reviewer does not yet see a
-baseline move in a diff.
-
 `--update` and `--init` refuse a starved run rather than banking a
 figure that is up to a quarter high, because a baseline nobody measured
 conceals that much real growth for good. `--force` overrides that, for
 when you know why the figure is the right one.
+
+### Which pool runs are comparable, and which are not
+
+The starvation gate is not a rare event on this pool: it is the
+difference between the packing's top row and its other two. With four
+workers and a suite costing about 1800 cpu-seconds, the wall-clock a
+core per worker would have given it is about 450s, so:
+
+| Pods busy on the node | Wall | Starvation | Compared? |
+|---|---|---|---|
+| 1 (the pod has the node) | 413-570s | 0.9-1.3x | yes |
+| 2 | ~900s | ~2.0x | no, reported as starved |
+| 3 | ~1345s | ~3.0x | no, reported as starved |
+
+The top row is where the twenty-seven passing runs of issue #5123's
+thirty-six sat, so on today's numbers roughly three runs in four are
+comparable and the other one says so rather than inventing a
+regression. That is the design: a figure measured while the pod was
+denied its cores is not a figure for the suite, and the only honest
+thing to do with it is decline it. It does mean the ratchet watches
+three quarters of runs rather than all of them, and that the 1.3 limit
+sits only just above the slowest healthy run -- if the pool gets busier
+the comparable fraction falls, and the answer to that is the capacity
+question in 33fl, not a wider limit here.
+
+### Seeding the baseline (issue #5203)
+
+**`tools/unit-suite-cost-baseline.json` is not seeded yet**, and until
+it is the ratchet half of this cannot fire: every run prints its cost
+and its headroom and says there is nothing to compare. Issue
+[#5203](https://github.com/shakenfist/shakenfist/issues/5203) carries
+the seeding. The measurement is useful on its own in the meantime --
+the cost and the projected worst-case headroom are in the log of the
+job that spent them -- but a reviewer does not yet see a baseline move
+in a diff.
+
+Seeding is reading one number out of a CI log, and the run it comes
+from has to satisfy three things the tool will check anyway:
+
+1. Find a **passing** `Sanity checks` run on the k3s-static pool whose
+   `Report the unit suite's cost against its baseline` step printed a
+   **starvation ratio under 1.3** and `mode coverage`. Per the table
+   above that is most passing runs; if the first one you look at reads
+   as starved, look at another rather than reaching for `--force`.
+2. Put that run's figure in the baseline. The tool reads a record, not
+   a log, so either re-run the suite locally under `tox -ecover` and
+   `--init` from its record -- which gives a figure for *your*
+   hardware, and is wrong -- or write the pool's figure into a record
+   by hand and `--init --record` that. The second is what #5203 wants:
+
+   ```
+   cat > /tmp/seed.json <<EOF
+   {"cpu_seconds": <from the log>, "exit_status": 0, "mode": "coverage",
+    "wall_seconds": <from the log>, "workers": <from the log>}
+   EOF
+   python3 -I tools/unit-suite-cost-ratchet.py --init --record /tmp/seed.json
+   ```
+
+3. Commit `tools/unit-suite-cost-baseline.json` with a message saying
+   which run id the figure came from. That provenance is the only
+   record of it: the baseline itself carries a cost and a mode and no
+   history.
+
+**If no run comes in under 1.3**, do not `--force`. A pool on which
+every run is starved is a pool where no figure is a figure for the
+suite, and banking one would set the baseline a quarter high for good
+-- concealing exactly that much real growth, silently, which is the
+failure this tool exists to prevent. That state is a capacity finding
+to take to 33fl, about the packing described at the top of this
+section, and the cost report stays useful without a baseline in the
+meantime. `--force` is for the case where you know why a particular
+figure is right, not for getting past the check.
 
 ### What the record has to say about itself
 
