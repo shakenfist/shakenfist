@@ -977,9 +977,9 @@ def _grpc_call(
     on the first attempt and raises exceptions.DatabaseCallFailed (a
     DatabaseUnavailable subclass) for the same reason -- a call which
     failed must not reach a wrapper that reports it as a missing
-    object. UNIMPLEMENTED is the exception and is raised as-is, because
-    it is a mixed-version answer the wrappers test for rather than a
-    failure.
+    object. UNIMPLEMENTED is included: a wrapper with a mixed-version
+    fallback reads it off DatabaseCallFailed.code(), so no grpc.RpcError
+    escapes this function (issue 5019).
 
     The method parameter is a bound method on the stub (e.g.
     stub.GetNode). On retry we must re-resolve the method from a
@@ -1085,19 +1085,26 @@ def _grpc_call(
             except grpc.RpcError as e:
                 last_error = e
                 if e.code() not in retryable_codes:
-                    if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-                        # The one non-retryable code the wrappers below
-                        # are entitled to read: it is how an sf-database
-                        # older than an RPC answers, and the wrappers
-                        # with a mixed-version fallback test for it.
-                        raise
-                    # Every other non-retryable code means the call
-                    # failed, not that the object is absent, so it must
-                    # not reach a wrapper which would translate it into
-                    # None/False/[] (issue 3373). RESOURCE_EXHAUSTED is
-                    # the sharpest case: a reply which did not fit the
-                    # message limit would otherwise read as an empty
-                    # list.
+                    # A non-retryable code means the call failed, not
+                    # that the object is absent, so it must not reach a
+                    # wrapper which would translate it into None/False/[]
+                    # (issue 3373). RESOURCE_EXHAUSTED is the sharpest
+                    # case: a reply which did not fit the message limit
+                    # would otherwise read as an empty list.
+                    #
+                    # UNIMPLEMENTED is one of them (issue 5019). It used
+                    # to be re-raised as the RpcError it arrived as, so
+                    # that the few wrappers with a mixed-version fallback
+                    # could test for it -- but a call which did not
+                    # happen because the server is too old to serve it
+                    # has failed just as surely as one which answered
+                    # INTERNAL, and exempting it left every other
+                    # wrapper's `except grpc.RpcError` clause reading
+                    # like a deliberate "log and return a sentinel" when
+                    # it could no longer see anything at all. The
+                    # wrappers which do have a fallback read the code off
+                    # DatabaseCallFailed instead, which is why code() is
+                    # spelled the same on both.
                     failed = (
                         f'gRPC {method_name or "call"} failed (ref '
                         f'{call_ref}): {_describe_rpc_error(e)}')
@@ -5404,11 +5411,11 @@ def _grpc_get_state_checked(
             update_time=reply.update_time,
             message=reply.message if reply.message else None
         )
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed a failed
-        # call now raises as well as the UNIMPLEMENTED which still
-        # arrives as an RpcError (issue 3373).
+        # whole purpose, so it catches the DatabaseCallFailed every
+        # failed call raises, UNIMPLEMENTED included (issues 3373,
+        # 5019).
         LOG.error(
             f'gRPC GetObjectState failed for {object_type}/{object_uuid}: {e}')
         return False, None
@@ -5416,39 +5423,29 @@ def _grpc_get_state_checked(
 
 def _grpc_set_state(object_type: ObjectType, object_uuid: str, state: State) -> bool:
     """Write state for an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.SetObjectStateRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
-            object_uuid=object_uuid,
-            state_value=state.value or '',
-            update_time=state.update_time,
-            message=state.message or ''
-        )
-        reply = _grpc_call(stub.SetObjectState, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC SetObjectState failed for {object_type}/{object_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.SetObjectStateRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
+        object_uuid=object_uuid,
+        state_value=state.value or '',
+        update_time=state.update_time,
+        message=state.message or ''
+    )
+    reply = _grpc_call(stub.SetObjectState, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_state(object_type: ObjectType, object_uuid: str) -> bool:
     """Delete state for an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteObjectStateRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
-            object_uuid=object_uuid
-        )
-        reply = _grpc_call(stub.DeleteObjectState, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteObjectState failed for {object_type}/{object_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteObjectStateRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
+        object_uuid=object_uuid
+    )
+    reply = _grpc_call(stub.DeleteObjectState, request)
+    return bool(reply.success)
 
 
 def _log_failed_read(
@@ -5456,10 +5453,9 @@ def _log_failed_read(
     """Log a list-shaped read which did not happen, naming why when we can.
 
     The wrappers which use this all collapse a failed call to a
-    failed-read return of None. The error is either a grpc.RpcError
-    (UNIMPLEMENTED, the one code the wrappers still see directly) or
-    the DatabaseCallFailed _grpc_call raises for every other
-    non-retryable code; both answer code(). That is right for the
+    failed-read return of None. The error is the DatabaseCallFailed
+    _grpc_call raises for every non-retryable code, which answers
+    code(). That is right for the
     transient codes and for RESOURCE_EXHAUSTED -- the oversized reply
     of #3638 -- but it folds INVALID_ARGUMENT in with them, and the
     servicers now set that status when they are handed an object type
@@ -5501,7 +5497,7 @@ def _grpc_get_objects_by_state(object_type: ObjectType,
         )
         reply = _grpc_call(stub.GetObjectsByState, request)
         return list(reply.object_uuids)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('GetObjectsByState', e, target=str(object_type))
         return None
 
@@ -5541,7 +5537,7 @@ def _grpc_get_objects_by_state_page(object_type: ObjectType,
             return ObjectsByStatePage(uuids=uuids, more_available=False)
         return ObjectsByStatePage(
             uuids=uuids, more_available=bool(reply.more_available))
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('GetObjectsByState', e, target=str(object_type))
         return None
 
@@ -5564,7 +5560,7 @@ def _grpc_count_objects_by_state(object_type: ObjectType,
         )
         reply = _grpc_call(stub.CountObjectsByState, request)
         return int(reply.count)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('CountObjectsByState', e, target=str(object_type))
         return None
 
@@ -5581,33 +5577,27 @@ def _grpc_count_objects_by_state(object_type: ObjectType,
 def _grpc_reserve_address(reservation: IPAMReservation,
                           evict_halo: bool = False) -> bool:
     """Atomically reserve an IP address via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ReserveAddressRequest(
-            evict_halo=evict_halo,
-            reservation=database_pb2.IPAMReservationData(
-                ipam_uuid=str(reservation.ipam_uuid),
-                address=str(reservation.address),
-                reservation_type=cast(
-                    shakenfist_enums_pb2.ReservationType.ValueType,
-                    reservation.reservation_type.proto_id),
-                user_type=cast(
-                    shakenfist_enums_pb2.ObjectType.ValueType,
-                    reservation.user_type.proto_id if reservation.user_type else 0
-                ),
-                user_uuid=(str(reservation.user_uuid)
-                           if reservation.user_uuid else ''),
-                reserved_at=reservation.reserved_at,
-                comment=reservation.comment or ''
-            )
+    stub = _get_database_stub()
+    request = database_pb2.ReserveAddressRequest(
+        evict_halo=evict_halo,
+        reservation=database_pb2.IPAMReservationData(
+            ipam_uuid=str(reservation.ipam_uuid),
+            address=str(reservation.address),
+            reservation_type=cast(
+                shakenfist_enums_pb2.ReservationType.ValueType,
+                reservation.reservation_type.proto_id),
+            user_type=cast(
+                shakenfist_enums_pb2.ObjectType.ValueType,
+                reservation.user_type.proto_id if reservation.user_type else 0
+            ),
+            user_uuid=(str(reservation.user_uuid)
+                       if reservation.user_uuid else ''),
+            reserved_at=reservation.reserved_at,
+            comment=reservation.comment or ''
         )
-        reply = _grpc_call(stub.ReserveAddress, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC ReserveAddress failed for {reservation.ipam_uuid}/'
-            f'{reservation.address}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.ReserveAddress, request)
+    return bool(reply.success)
 
 
 def _grpc_release_address(
@@ -5623,158 +5613,127 @@ def _grpc_release_address(
     degrades to an unguarded release rather than refusing the RPC (issue
     #4261).
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ReleaseAddressRequest(
-            ipam_uuid=ipam_uuid,
-            address=address,
-            expected_type=cast(
+    stub = _get_database_stub()
+    request = database_pb2.ReleaseAddressRequest(
+        ipam_uuid=ipam_uuid,
+        address=address,
+        expected_type=cast(
+            shakenfist_enums_pb2.ReservationType.ValueType,
+            expected_type.proto_id if expected_type else 0),
+        halo_reservation=database_pb2.IPAMReservationData(
+            ipam_uuid=str(halo_reservation.ipam_uuid),
+            address=str(halo_reservation.address),
+            reservation_type=cast(
                 shakenfist_enums_pb2.ReservationType.ValueType,
-                expected_type.proto_id if expected_type else 0),
-            halo_reservation=database_pb2.IPAMReservationData(
-                ipam_uuid=str(halo_reservation.ipam_uuid),
-                address=str(halo_reservation.address),
-                reservation_type=cast(
-                    shakenfist_enums_pb2.ReservationType.ValueType,
-                    halo_reservation.reservation_type.proto_id),
-                user_type=cast(
-                    shakenfist_enums_pb2.ObjectType.ValueType,
-                    halo_reservation.user_type.proto_id
-                    if halo_reservation.user_type else 0
-                ),
-                user_uuid=(str(halo_reservation.user_uuid)
-                           if halo_reservation.user_uuid else ''),
-                reserved_at=halo_reservation.reserved_at,
-                comment=halo_reservation.comment or ''
-            )
+                halo_reservation.reservation_type.proto_id),
+            user_type=cast(
+                shakenfist_enums_pb2.ObjectType.ValueType,
+                halo_reservation.user_type.proto_id
+                if halo_reservation.user_type else 0
+            ),
+            user_uuid=(str(halo_reservation.user_uuid)
+                       if halo_reservation.user_uuid else ''),
+            reserved_at=halo_reservation.reserved_at,
+            comment=halo_reservation.comment or ''
         )
-        reply = _grpc_call(stub.ReleaseAddress, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC ReleaseAddress failed for {ipam_uuid}/{address}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.ReleaseAddress, request)
+    return bool(reply.success)
 
 
 def _grpc_get_reservation(ipam_uuid: str,
                           address: str) -> Optional[IPAMReservation]:
     """Get a single reservation via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetReservationRequest(
-            ipam_uuid=ipam_uuid,
-            address=address
-        )
-        reply = _grpc_call(stub.GetReservation, request)
-        if not reply.found:
-            return None
-        res_type = ReservationType.from_proto_id(
-            reply.reservation.reservation_type)
-        if res_type is None:
-            res_type = ReservationType.UNKNOWN
-        user_type = ObjectType.from_proto_id(reply.reservation.user_type)
-        if user_type is None:
-            user_type = ObjectType.UNKNOWN
-        return IPAMReservation(
-            ipam_uuid=reply.reservation.ipam_uuid,
-            address=IPv4Address(reply.reservation.address),
-            reservation_type=res_type,
-            user_type=user_type,
-            user_uuid=reply.reservation.user_uuid or None,
-            reserved_at=reply.reservation.reserved_at,
-            comment=reply.reservation.comment or None
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetReservation failed for {ipam_uuid}/{address}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetReservationRequest(
+        ipam_uuid=ipam_uuid,
+        address=address
+    )
+    reply = _grpc_call(stub.GetReservation, request)
+    if not reply.found:
         return None
+    res_type = ReservationType.from_proto_id(
+        reply.reservation.reservation_type)
+    if res_type is None:
+        res_type = ReservationType.UNKNOWN
+    user_type = ObjectType.from_proto_id(reply.reservation.user_type)
+    if user_type is None:
+        user_type = ObjectType.UNKNOWN
+    return IPAMReservation(
+        ipam_uuid=reply.reservation.ipam_uuid,
+        address=IPv4Address(reply.reservation.address),
+        reservation_type=res_type,
+        user_type=user_type,
+        user_uuid=reply.reservation.user_uuid or None,
+        reserved_at=reply.reservation.reserved_at,
+        comment=reply.reservation.comment or None
+    )
 
 
 def _grpc_get_reservations_for_ipam(ipam_uuid: str) -> list[IPAMReservation]:
     """Get all reservations for an IPAM via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetReservationsForIPAMRequest(
-            ipam_uuid=ipam_uuid)
-        reply = _grpc_call(stub.GetReservationsForIPAM, request)
-        result = []
-        for res in reply.reservations:
-            res_type = ReservationType.from_proto_id(res.reservation_type)
-            if res_type is None:
-                res_type = ReservationType.UNKNOWN
-            user_type = ObjectType.from_proto_id(res.user_type)
-            if user_type is None:
-                user_type = ObjectType.UNKNOWN
-            result.append(IPAMReservation(
-                ipam_uuid=res.ipam_uuid,
-                address=IPv4Address(res.address),
-                reservation_type=res_type,
-                user_type=user_type,
-                user_uuid=res.user_uuid or None,
-                reserved_at=res.reserved_at,
-                comment=res.comment or None
-            ))
-        return result
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetReservationsForIPAM failed for {ipam_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetReservationsForIPAMRequest(
+        ipam_uuid=ipam_uuid)
+    reply = _grpc_call(stub.GetReservationsForIPAM, request)
+    result = []
+    for res in reply.reservations:
+        res_type = ReservationType.from_proto_id(res.reservation_type)
+        if res_type is None:
+            res_type = ReservationType.UNKNOWN
+        user_type = ObjectType.from_proto_id(res.user_type)
+        if user_type is None:
+            user_type = ObjectType.UNKNOWN
+        result.append(IPAMReservation(
+            ipam_uuid=res.ipam_uuid,
+            address=IPv4Address(res.address),
+            reservation_type=res_type,
+            user_type=user_type,
+            user_uuid=res.user_uuid or None,
+            reserved_at=res.reserved_at,
+            comment=res.comment or None
+        ))
+    return result
 
 
 def _grpc_delete_reservation(ipam_uuid: str, address: str) -> bool:
     """Delete a single reservation via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteReservationRequest(
-            ipam_uuid=ipam_uuid,
-            address=address
-        )
-        reply = _grpc_call(stub.DeleteReservation, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteReservation failed for {ipam_uuid}/{address}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteReservationRequest(
+        ipam_uuid=ipam_uuid,
+        address=address
+    )
+    reply = _grpc_call(stub.DeleteReservation, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_reservations_for_ipam(ipam_uuid: str) -> int:
     """Delete all reservations for an IPAM via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteReservationsForIPAMRequest(
-            ipam_uuid=ipam_uuid)
-        reply = _grpc_call(stub.DeleteReservationsForIPAM, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteReservationsForIPAM failed for {ipam_uuid}: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.DeleteReservationsForIPAMRequest(
+        ipam_uuid=ipam_uuid)
+    reply = _grpc_call(stub.DeleteReservationsForIPAM, request)
+    return int(reply.count)
 
 
 def _grpc_release_haloed_addresses(ipam_uuid: str, older_than: float) -> int:
     """Release expired deletion-halo addresses via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ReleaseHaloedAddressesRequest(
-            ipam_uuid=ipam_uuid,
-            older_than=older_than
-        )
-        reply = _grpc_call(stub.ReleaseHaloedAddresses, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC ReleaseHaloedAddresses failed for {ipam_uuid}: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.ReleaseHaloedAddressesRequest(
+        ipam_uuid=ipam_uuid,
+        older_than=older_than
+    )
+    reply = _grpc_call(stub.ReleaseHaloedAddresses, request)
+    return int(reply.count)
 
 
 def _grpc_get_addresses_in_use(ipam_uuid: str) -> set[str]:
     """Get all addresses in use for an IPAM via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAddressesInUseRequest(
-            ipam_uuid=ipam_uuid)
-        reply = _grpc_call(stub.GetAddressesInUse, request)
-        return set(reply.addresses)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAddressesInUse failed for {ipam_uuid}: {e}')
-        return set()
+    stub = _get_database_stub()
+    request = database_pb2.GetAddressesInUseRequest(
+        ipam_uuid=ipam_uuid)
+    reply = _grpc_call(stub.GetAddressesInUse, request)
+    return set(reply.addresses)
 
 
 # =============================================================================
@@ -6093,29 +6052,23 @@ def _grpc_get_object_metadata(
     object_uuid: str
 ) -> Optional[ObjectMetadataData]:
     """Read object metadata via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetObjectMetadataRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
-            object_uuid=object_uuid
-        )
-        reply = _grpc_call(stub.GetObjectMetadata, request)
-        if not reply.found:
-            return None
-
-        metadata = json.loads(reply.metadata_json) if reply.metadata_json else None
-
-        return ObjectMetadataData(
-            object_type=object_type.value,
-            object_uuid=object_uuid,
-            metadata=metadata,
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetObjectMetadata failed for '
-            f'{object_type}/{object_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetObjectMetadataRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
+        object_uuid=object_uuid
+    )
+    reply = _grpc_call(stub.GetObjectMetadata, request)
+    if not reply.found:
         return None
+
+    metadata = json.loads(reply.metadata_json) if reply.metadata_json else None
+
+    return ObjectMetadataData(
+        object_type=object_type.value,
+        object_uuid=object_uuid,
+        metadata=metadata,
+    )
 
 
 def _grpc_set_metadata(
@@ -6124,21 +6077,15 @@ def _grpc_set_metadata(
     metadata_dict: Optional[dict[str, Any]]
 ) -> bool:
     """Write metadata for an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.SetMetadataRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
-            object_uuid=object_uuid,
-            metadata_json=_json_dumps(metadata_dict) if metadata_dict is not None else ''
-        )
-        reply = _grpc_call(stub.SetMetadata, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC SetMetadata failed for '
-            f'{object_type}/{object_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.SetMetadataRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
+        object_uuid=object_uuid,
+        metadata_json=_json_dumps(metadata_dict) if metadata_dict is not None else ''
+    )
+    reply = _grpc_call(stub.SetMetadata, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_object_metadata(
@@ -6146,20 +6093,14 @@ def _grpc_delete_object_metadata(
     object_uuid: str
 ) -> bool:
     """Delete object metadata via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteObjectMetadataRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
-            object_uuid=object_uuid
-        )
-        reply = _grpc_call(stub.DeleteObjectMetadata, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteObjectMetadata failed for '
-            f'{object_type}/{object_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteObjectMetadataRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType, object_type.proto_id),
+        object_uuid=object_uuid
+    )
+    reply = _grpc_call(stub.DeleteObjectMetadata, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -6630,23 +6571,17 @@ def _grpc_get_cluster_operation_targets(
 ) -> list[ClusterOperationTargetData]:
     """Read every target row of a cluster operation via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetClusterOperationTargetRequest(
-            operation_uuid=operation_uuid
-        )
-        reply = _grpc_call(stub.GetClusterOperationTarget, request)
-        if reply.targets:
-            return [_target_from_proto(t) for t in reply.targets]
-        if reply.found:
-            # An sf-database older than the targets field reports one row.
-            return [_target_from_proto(reply.target)]
-        return []
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetClusterOperationTarget failed for '
-            f'{operation_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetClusterOperationTargetRequest(
+        operation_uuid=operation_uuid
+    )
+    reply = _grpc_call(stub.GetClusterOperationTarget, request)
+    if reply.targets:
+        return [_target_from_proto(t) for t in reply.targets]
+    if reply.found:
+        # An sf-database older than the targets field reports one row.
+        return [_target_from_proto(reply.target)]
+    return []
 
 
 def _grpc_get_cluster_operation_target(
@@ -6676,7 +6611,7 @@ def _grpc_get_cluster_operation_targets_for_object(
         )
         reply = _grpc_call(stub.GetClusterOperationTargetsForObject, request)
         return [_target_from_proto(t) for t in reply.targets]
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         if raise_on_error:
             raise exceptions.DatabaseUnavailable(
                 f'gRPC GetClusterOperationTargetsForObject failed for '
@@ -6705,7 +6640,7 @@ def _grpc_get_latest_cluster_operation_target(
         if not reply.found:
             return None
         return _target_from_proto(reply.target)
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         if raise_on_error:
             raise exceptions.DatabaseUnavailable(
                 f'gRPC GetLatestClusterOperationTarget failed for '
@@ -6732,7 +6667,7 @@ def _grpc_has_pending_cluster_operation_target(
         reply = _grpc_call(
             stub.HasPendingClusterOperationTarget, request)
         return bool(reply.pending)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # True is the deliberate fail-safe for a read which did not
         # happen, whatever stopped it (issue 3373).
         LOG.error(
@@ -6748,45 +6683,33 @@ def _grpc_get_recent_terminal_op_states_for_target(
     op_type: Optional[str] = None
 ) -> list[tuple[str, str, float]]:
     """gRPC variant of get_recent_terminal_op_states_for_target."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetRecentTerminalOpStatesForTargetRequest(
-            target_object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_object_type.proto_id),
-            target_uuid=target_uuid,
-            limit=limit,
-            op_type=op_type if op_type is not None else '',
-        )
-        reply = _grpc_call(
-            stub.GetRecentTerminalOpStatesForTarget, request)
-        return [
-            (entry.op_uuid, entry.state_value, float(entry.update_time))
-            for entry in reply.entries
-        ]
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetRecentTerminalOpStatesForTarget failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetRecentTerminalOpStatesForTargetRequest(
+        target_object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_object_type.proto_id),
+        target_uuid=target_uuid,
+        limit=limit,
+        op_type=op_type if op_type is not None else '',
+    )
+    reply = _grpc_call(
+        stub.GetRecentTerminalOpStatesForTarget, request)
+    return [
+        (entry.op_uuid, entry.state_value, float(entry.update_time))
+        for entry in reply.entries
+    ]
 
 
 def _grpc_delete_cluster_operation_target(
     operation_uuid: str
 ) -> bool:
     """Delete a single cluster operation target via gRPC."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteClusterOperationTargetRequest(
-            operation_uuid=operation_uuid
-        )
-        reply = _grpc_call(stub.DeleteClusterOperationTarget, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteClusterOperationTarget failed for '
-            f'{operation_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteClusterOperationTargetRequest(
+        operation_uuid=operation_uuid
+    )
+    reply = _grpc_call(stub.DeleteClusterOperationTarget, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_cluster_operation_targets_for_object(
@@ -6794,38 +6717,27 @@ def _grpc_delete_cluster_operation_targets_for_object(
     target_uuid: str
 ) -> bool:
     """Delete all cluster operation targets for an object via gRPC."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteClusterOperationTargetsForObjectRequest(
-            target_object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_object_type.proto_id),
-            target_uuid=target_uuid
-        )
-        reply = _grpc_call(stub.DeleteClusterOperationTargetsForObject, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteClusterOperationTargetsForObject failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteClusterOperationTargetsForObjectRequest(
+        target_object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_object_type.proto_id),
+        target_uuid=target_uuid
+    )
+    reply = _grpc_call(stub.DeleteClusterOperationTargetsForObject, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_stale_cluster_operation_targets(max_age: float) -> int:
     """Prune stale cluster_operation_targets via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        older_than = time.time() - max_age
-        request = database_pb2.DeleteStaleClusterOperationTargetsRequest(
-            older_than=older_than
-        )
-        reply = _grpc_call(
-            stub.DeleteStaleClusterOperationTargets, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteStaleClusterOperationTargets failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    older_than = time.time() - max_age
+    request = database_pb2.DeleteStaleClusterOperationTargetsRequest(
+        older_than=older_than
+    )
+    reply = _grpc_call(
+        stub.DeleteStaleClusterOperationTargets, request)
+    return int(reply.count)
 
 
 # Public API functions for cluster operation targets
@@ -7754,36 +7666,32 @@ def _direct_delete_object_events(
 
 def _grpc_record_event_batch(events: list[EventRecord]) -> bool:
     """Insert a batch of events via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        entries = []
-        for record in events:
-            objects = [
-                database_pb2.EventBatchObject(
-                    object_type=cast(
-                        shakenfist_enums_pb2.ObjectType.ValueType,
-                        ObjectType(object_type).proto_id),  # type: ignore[call-arg]
-                    object_uuid=object_uuid,
-                )
-                for object_type, object_uuid in record.objects
-            ]
-            entries.append(database_pb2.EventBatchEntry(
-                event_uuid=record.event_uuid,
-                event_type=record.event_type,
-                timestamp=record.timestamp,
-                fqdn=record.fqdn,
-                duration=record.duration if record.duration is not None else 0.0,
-                message=record.message,
-                extra_json=_json_dumps(record.extra) if record.extra is not None else '',
-                request_id=record.request_id if record.request_id is not None else '',
-                objects=objects,
-            ))
-        request = database_pb2.RecordEventBatchRequest(events=entries)
-        reply = _grpc_call(stub.RecordEventBatch, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC RecordEventBatch failed: {e}')
-        return False
+    stub = _get_database_stub()
+    entries = []
+    for record in events:
+        objects = [
+            database_pb2.EventBatchObject(
+                object_type=cast(
+                    shakenfist_enums_pb2.ObjectType.ValueType,
+                    ObjectType(object_type).proto_id),  # type: ignore[call-arg]
+                object_uuid=object_uuid,
+            )
+            for object_type, object_uuid in record.objects
+        ]
+        entries.append(database_pb2.EventBatchEntry(
+            event_uuid=record.event_uuid,
+            event_type=record.event_type,
+            timestamp=record.timestamp,
+            fqdn=record.fqdn,
+            duration=record.duration if record.duration is not None else 0.0,
+            message=record.message,
+            extra_json=_json_dumps(record.extra) if record.extra is not None else '',
+            request_id=record.request_id if record.request_id is not None else '',
+            objects=objects,
+        ))
+    request = database_pb2.RecordEventBatchRequest(events=entries)
+    reply = _grpc_call(stub.RecordEventBatch, request)
+    return bool(reply.success)
 
 
 def record_event_batch(events: list[EventRecord]) -> bool:
@@ -8941,40 +8849,32 @@ def _direct_update_blob(data: BlobData) -> bool:
 def _grpc_create_upload(upload_uuid: UUID, node: str, created_at: float,
                         version: int) -> bool:
     """Create an upload record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateUploadRequest(
-            upload=database_pb2.UploadData(
-                uuid=str(upload_uuid),
-                node=node,
-                created_at=created_at,
-                version=version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateUploadRequest(
+        upload=database_pb2.UploadData(
+            uuid=str(upload_uuid),
+            node=node,
+            created_at=created_at,
+            version=version
         )
-        reply = _grpc_call(stub.CreateUpload, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateUpload failed for {upload_uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateUpload, request)
+    return bool(reply.success)
 
 
 def _grpc_get_upload(upload_uuid: UUID) -> Optional[UploadData]:
     """Get upload static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetUploadRequest(uuid=str(upload_uuid))
-        reply = _grpc_call(stub.GetUpload, request)
-        if not reply.found:
-            return None
-        return UploadData(
-            uuid=reply.upload.uuid,
-            node=reply.upload.node,
-            created_at=reply.upload.created_at,
-            version=reply.upload.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetUpload failed for {upload_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetUploadRequest(uuid=str(upload_uuid))
+    reply = _grpc_call(stub.GetUpload, request)
+    if not reply.found:
         return None
+    return UploadData(
+        uuid=reply.upload.uuid,
+        node=reply.upload.node,
+        created_at=reply.upload.created_at,
+        version=reply.upload.version
+    )
 
 
 def _grpc_get_uploads(
@@ -8982,56 +8882,44 @@ def _grpc_get_uploads(
     created_before: Optional[float] = None
 ) -> list[UploadData]:
     """Get uploads via the database microservice with optional filters."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetUploadsRequest(
-            node=node or '',
-            created_before=created_before or 0.0
+    stub = _get_database_stub()
+    request = database_pb2.GetUploadsRequest(
+        node=node or '',
+        created_before=created_before or 0.0
+    )
+    reply = _grpc_call(stub.GetUploads, request)
+    return [
+        UploadData(
+            uuid=u.uuid,
+            node=u.node,
+            created_at=u.created_at,
+            version=u.version
         )
-        reply = _grpc_call(stub.GetUploads, request)
-        return [
-            UploadData(
-                uuid=u.uuid,
-                node=u.node,
-                created_at=u.created_at,
-                version=u.version
-            )
-            for u in reply.uploads
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetUploads failed: {e}')
-        return []
+        for u in reply.uploads
+    ]
 
 
 def _grpc_delete_upload(upload_uuid: UUID) -> bool:
     """Delete an upload record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteUploadRequest(uuid=str(upload_uuid))
-        reply = _grpc_call(stub.DeleteUpload, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteUpload failed for {upload_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteUploadRequest(uuid=str(upload_uuid))
+    reply = _grpc_call(stub.DeleteUpload, request)
+    return bool(reply.success)
 
 
 def _grpc_update_upload(data: UploadData) -> bool:
     """Update an upload record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateUploadRequest(
-            upload=database_pb2.UploadData(
-                uuid=str(data.uuid),
-                node=data.node,
-                created_at=data.created_at,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateUploadRequest(
+        upload=database_pb2.UploadData(
+            uuid=str(data.uuid),
+            node=data.node,
+            created_at=data.created_at,
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateUpload, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateUpload failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateUpload, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -9042,83 +8930,63 @@ def _grpc_update_upload(data: UploadData) -> bool:
 def _grpc_create_blob(blob_uuid: UUID, modified: float, fetched_at: float,
                       version: int) -> bool:
     """Create a blob record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateBlobRequest(
-            blob=database_pb2.BlobData(
-                uuid=str(blob_uuid),
-                modified=modified,
-                fetched_at=fetched_at,
-                version=version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateBlobRequest(
+        blob=database_pb2.BlobData(
+            uuid=str(blob_uuid),
+            modified=modified,
+            fetched_at=fetched_at,
+            version=version
         )
-        reply = _grpc_call(stub.CreateBlob, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateBlob failed for {blob_uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateBlob, request)
+    return bool(reply.success)
 
 
 def _grpc_get_blob(blob_uuid: UUID) -> Optional[BlobData]:
     """Get blob static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobRequest(uuid=str(blob_uuid))
-        reply = _grpc_call(stub.GetBlob, request)
-        if not reply.found:
-            return None
-        return BlobData(
-            uuid=reply.blob.uuid,
-            modified=reply.blob.modified,
-            fetched_at=reply.blob.fetched_at,
-            version=reply.blob.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetBlob failed for {blob_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobRequest(uuid=str(blob_uuid))
+    reply = _grpc_call(stub.GetBlob, request)
+    if not reply.found:
         return None
+    return BlobData(
+        uuid=reply.blob.uuid,
+        modified=reply.blob.modified,
+        fetched_at=reply.blob.fetched_at,
+        version=reply.blob.version
+    )
 
 
 def _grpc_get_all_blob_uuids() -> list[str]:
     """Get all blob UUIDs via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllBlobUuidsRequest()
-        reply = _grpc_call(stub.GetAllBlobUuids, request)
-        return list(reply.uuids)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllBlobUuids failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllBlobUuidsRequest()
+    reply = _grpc_call(stub.GetAllBlobUuids, request)
+    return list(reply.uuids)
 
 
 def _grpc_delete_blob(blob_uuid: UUID) -> bool:
     """Delete a blob record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteBlobRequest(uuid=str(blob_uuid))
-        reply = _grpc_call(stub.DeleteBlob, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteBlob failed for {blob_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteBlobRequest(uuid=str(blob_uuid))
+    reply = _grpc_call(stub.DeleteBlob, request)
+    return bool(reply.success)
 
 
 def _grpc_update_blob(data: BlobData) -> bool:
     """Update a blob record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateBlobRequest(
-            blob=database_pb2.BlobData(
-                uuid=str(data.uuid),
-                modified=data.modified,
-                fetched_at=data.fetched_at,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateBlobRequest(
+        blob=database_pb2.BlobData(
+            uuid=str(data.uuid),
+            modified=data.modified,
+            fetched_at=data.fetched_at,
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateBlob, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateBlob failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateBlob, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -10215,51 +10083,43 @@ def _direct_delete_blob_hashes(blob_uuid: str) -> bool:
 
 def _grpc_create_dnsmasq(data: DnsMasqData) -> bool:
     """Create a DnsMasq record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateDnsMasqRequest(
-            dnsmasq=database_pb2.DnsMasqData(
-                uuid=str(data.uuid),
-                namespace=data.namespace,
-                owner_type=cast(
-                    shakenfist_enums_pb2.ObjectType.ValueType,
-                    data.owner_type.proto_id),
-                owner_uuid=str(data.owner_uuid),
-                version=data.version,
-                provide_dhcp=data.provide_dhcp,
-                provide_dns=data.provide_dns
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateDnsMasqRequest(
+        dnsmasq=database_pb2.DnsMasqData(
+            uuid=str(data.uuid),
+            namespace=data.namespace,
+            owner_type=cast(
+                shakenfist_enums_pb2.ObjectType.ValueType,
+                data.owner_type.proto_id),
+            owner_uuid=str(data.owner_uuid),
+            version=data.version,
+            provide_dhcp=data.provide_dhcp,
+            provide_dns=data.provide_dns
         )
-        reply = _grpc_call(stub.CreateDnsMasq, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateDnsMasq failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateDnsMasq, request)
+    return bool(reply.success)
 
 
 def _grpc_get_dnsmasq(dnsmasq_uuid: UUID) -> Optional[DnsMasqData]:
     """Get DnsMasq static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetDnsMasqRequest(uuid=str(dnsmasq_uuid))
-        reply = _grpc_call(stub.GetDnsMasq, request)
-        if not reply.found:
-            return None
-        owner_type = ObjectType.from_proto_id(reply.dnsmasq.owner_type)
-        if owner_type is None:
-            owner_type = ObjectType.UNKNOWN
-        return DnsMasqData(
-            uuid=reply.dnsmasq.uuid,
-            namespace=reply.dnsmasq.namespace,
-            owner_type=owner_type,
-            owner_uuid=reply.dnsmasq.owner_uuid,
-            version=reply.dnsmasq.version,
-            provide_dhcp=reply.dnsmasq.provide_dhcp,
-            provide_dns=reply.dnsmasq.provide_dns
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetDnsMasq failed for {dnsmasq_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetDnsMasqRequest(uuid=str(dnsmasq_uuid))
+    reply = _grpc_call(stub.GetDnsMasq, request)
+    if not reply.found:
         return None
+    owner_type = ObjectType.from_proto_id(reply.dnsmasq.owner_type)
+    if owner_type is None:
+        owner_type = ObjectType.UNKNOWN
+    return DnsMasqData(
+        uuid=reply.dnsmasq.uuid,
+        namespace=reply.dnsmasq.namespace,
+        owner_type=owner_type,
+        owner_uuid=reply.dnsmasq.owner_uuid,
+        version=reply.dnsmasq.version,
+        provide_dhcp=reply.dnsmasq.provide_dhcp,
+        provide_dns=reply.dnsmasq.provide_dns
+    )
 
 
 def _grpc_get_dnsmasqs(
@@ -10268,67 +10128,55 @@ def _grpc_get_dnsmasqs(
 ) -> list[DnsMasqData]:
     """Get DnsMasq objects via the database microservice with optional filters.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetDnsMasqsRequest(
-            namespace=namespace or '',
-            owner_uuid=str(owner_uuid) if owner_uuid else ''
-        )
-        reply = _grpc_call(stub.GetDnsMasqs, request)
-        results = []
-        for d in reply.dnsmasqs:
-            owner_type = ObjectType.from_proto_id(d.owner_type)
-            if owner_type is None:
-                owner_type = ObjectType.UNKNOWN
-            results.append(DnsMasqData(
-                uuid=d.uuid,
-                namespace=d.namespace,
-                owner_type=owner_type,
-                owner_uuid=d.owner_uuid,
-                version=d.version,
-                provide_dhcp=d.provide_dhcp,
-                provide_dns=d.provide_dns
-            ))
-        return results
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetDnsMasqs failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetDnsMasqsRequest(
+        namespace=namespace or '',
+        owner_uuid=str(owner_uuid) if owner_uuid else ''
+    )
+    reply = _grpc_call(stub.GetDnsMasqs, request)
+    results = []
+    for d in reply.dnsmasqs:
+        owner_type = ObjectType.from_proto_id(d.owner_type)
+        if owner_type is None:
+            owner_type = ObjectType.UNKNOWN
+        results.append(DnsMasqData(
+            uuid=d.uuid,
+            namespace=d.namespace,
+            owner_type=owner_type,
+            owner_uuid=d.owner_uuid,
+            version=d.version,
+            provide_dhcp=d.provide_dhcp,
+            provide_dns=d.provide_dns
+        ))
+    return results
 
 
 def _grpc_delete_dnsmasq(dnsmasq_uuid: UUID) -> bool:
     """Delete a DnsMasq record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteDnsMasqRequest(uuid=str(dnsmasq_uuid))
-        reply = _grpc_call(stub.DeleteDnsMasq, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteDnsMasq failed for {dnsmasq_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteDnsMasqRequest(uuid=str(dnsmasq_uuid))
+    reply = _grpc_call(stub.DeleteDnsMasq, request)
+    return bool(reply.success)
 
 
 def _grpc_update_dnsmasq(data: DnsMasqData) -> bool:
     """Update a DnsMasq record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateDnsMasqRequest(
-            dnsmasq=database_pb2.DnsMasqData(
-                uuid=str(data.uuid),
-                namespace=data.namespace,
-                owner_type=cast(
-                    shakenfist_enums_pb2.ObjectType.ValueType,
-                    data.owner_type.proto_id),
-                owner_uuid=str(data.owner_uuid),
-                version=data.version,
-                provide_dhcp=data.provide_dhcp,
-                provide_dns=data.provide_dns
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateDnsMasqRequest(
+        dnsmasq=database_pb2.DnsMasqData(
+            uuid=str(data.uuid),
+            namespace=data.namespace,
+            owner_type=cast(
+                shakenfist_enums_pb2.ObjectType.ValueType,
+                data.owner_type.proto_id),
+            owner_uuid=str(data.owner_uuid),
+            version=data.version,
+            provide_dhcp=data.provide_dhcp,
+            provide_dns=data.provide_dns
         )
-        reply = _grpc_call(stub.UpdateDnsMasq, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateDnsMasq failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateDnsMasq, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -10345,27 +10193,23 @@ def _grpc_record_relationship(
     target_uuid: str | UUID
 ) -> bool:
     """Record a relationship via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.RecordRelationshipRequest(
-            source_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                source_type.proto_id),
-            source_uuid=str(source_uuid),
-            relationship=cast(
-                shakenfist_enums_pb2.RelationshipType.ValueType,
-                relationship.proto_id),
-            relationship_value=relationship_value or '',
-            target_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_type.proto_id),
-            target_uuid=str(target_uuid)
-        )
-        reply = _grpc_call(stub.RecordRelationship, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC RecordRelationship failed: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.RecordRelationshipRequest(
+        source_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            source_type.proto_id),
+        source_uuid=str(source_uuid),
+        relationship=cast(
+            shakenfist_enums_pb2.RelationshipType.ValueType,
+            relationship.proto_id),
+        relationship_value=relationship_value or '',
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid)
+    )
+    reply = _grpc_call(stub.RecordRelationship, request)
+    return bool(reply.success)
 
 
 def _grpc_remove_relationship(
@@ -10377,27 +10221,23 @@ def _grpc_remove_relationship(
     target_uuid: str | UUID
 ) -> bool:
     """Remove a relationship via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.RemoveRelationshipRequest(
-            source_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                source_type.proto_id),
-            source_uuid=str(source_uuid),
-            relationship=cast(
-                shakenfist_enums_pb2.RelationshipType.ValueType,
-                relationship.proto_id),
-            relationship_value=relationship_value or '',
-            target_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_type.proto_id),
-            target_uuid=str(target_uuid)
-        )
-        reply = _grpc_call(stub.RemoveRelationship, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC RemoveRelationship failed: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.RemoveRelationshipRequest(
+        source_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            source_type.proto_id),
+        source_uuid=str(source_uuid),
+        relationship=cast(
+            shakenfist_enums_pb2.RelationshipType.ValueType,
+            relationship.proto_id),
+        relationship_value=relationship_value or '',
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid)
+    )
+    reply = _grpc_call(stub.RemoveRelationship, request)
+    return bool(reply.success)
 
 
 def _grpc_get_references_to(
@@ -10406,40 +10246,36 @@ def _grpc_get_references_to(
     relationship: Optional[RelationshipType] = None
 ) -> list[ObjectReference]:
     """Get references to an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetReferencesToRequest(
-            target_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_type.proto_id),
-            target_uuid=str(target_uuid)
-        )
-        if relationship is not None:
-            request.relationship = cast(
-                shakenfist_enums_pb2.RelationshipType.ValueType,
-                relationship.proto_id)
-        reply = _grpc_call(stub.GetReferencesTo, request)
-        refs = []
-        for ref in reply.references:
-            src_type = ObjectType.from_proto_id(ref.source_type)
-            rel_type = RelationshipType.from_proto_id(ref.relationship)
-            tgt_type = ObjectType.from_proto_id(ref.target_type)
-            if src_type is None or rel_type is None or tgt_type is None:
-                continue
-            refs.append(ObjectReference(
-                source_object_type=src_type,
-                source_uuid=ref.source_uuid,
-                relationship=rel_type,
-                relationship_value=ref.relationship_value or None,
-                target_object_type=tgt_type,
-                target_uuid=ref.target_uuid,
-                created=ref.created,
-                last_active=ref.last_active
-            ))
-        return refs
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetReferencesTo failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetReferencesToRequest(
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid)
+    )
+    if relationship is not None:
+        request.relationship = cast(
+            shakenfist_enums_pb2.RelationshipType.ValueType,
+            relationship.proto_id)
+    reply = _grpc_call(stub.GetReferencesTo, request)
+    refs = []
+    for ref in reply.references:
+        src_type = ObjectType.from_proto_id(ref.source_type)
+        rel_type = RelationshipType.from_proto_id(ref.relationship)
+        tgt_type = ObjectType.from_proto_id(ref.target_type)
+        if src_type is None or rel_type is None or tgt_type is None:
+            continue
+        refs.append(ObjectReference(
+            source_object_type=src_type,
+            source_uuid=ref.source_uuid,
+            relationship=rel_type,
+            relationship_value=ref.relationship_value or None,
+            target_object_type=tgt_type,
+            target_uuid=ref.target_uuid,
+            created=ref.created,
+            last_active=ref.last_active
+        ))
+    return refs
 
 
 def _grpc_get_references_from(
@@ -10484,7 +10320,7 @@ def _grpc_get_references_from(
                 last_active=ref.last_active
             ))
         return refs
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('GetReferencesFrom', e, target=str(source_uuid))
         return None
 
@@ -10495,28 +10331,24 @@ def _grpc_count_references_to(
     exclude_relationships: Optional[list[RelationshipType]] = None
 ) -> int:
     """Count references to an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        excluded_proto = []
-        if exclude_relationships:
-            excluded_proto = [
-                cast(
-                    shakenfist_enums_pb2.RelationshipType.ValueType,
-                    r.proto_id)
-                for r in exclude_relationships
-            ]
-        request = database_pb2.CountReferencesToRequest(
-            target_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_type.proto_id),
-            target_uuid=str(target_uuid),
-            exclude_relationships=excluded_proto
-        )
-        reply = _grpc_call(stub.CountReferencesTo, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CountReferencesTo failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    excluded_proto = []
+    if exclude_relationships:
+        excluded_proto = [
+            cast(
+                shakenfist_enums_pb2.RelationshipType.ValueType,
+                r.proto_id)
+            for r in exclude_relationships
+        ]
+    request = database_pb2.CountReferencesToRequest(
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid),
+        exclude_relationships=excluded_proto
+    )
+    reply = _grpc_call(stub.CountReferencesTo, request)
+    return int(reply.count)
 
 
 def _grpc_remove_all_references_from(
@@ -10525,23 +10357,19 @@ def _grpc_remove_all_references_from(
     relationship: Optional[RelationshipType] = None
 ) -> int:
     """Remove all references from an object via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.RemoveAllReferencesFromRequest(
-            source_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                source_type.proto_id),
-            source_uuid=str(source_uuid)
-        )
-        if relationship is not None:
-            request.relationship = cast(
-                shakenfist_enums_pb2.RelationshipType.ValueType,
-                relationship.proto_id)
-        reply = _grpc_call(stub.RemoveAllReferencesFrom, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC RemoveAllReferencesFrom failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.RemoveAllReferencesFromRequest(
+        source_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            source_type.proto_id),
+        source_uuid=str(source_uuid)
+    )
+    if relationship is not None:
+        request.relationship = cast(
+            shakenfist_enums_pb2.RelationshipType.ValueType,
+            relationship.proto_id)
+    reply = _grpc_call(stub.RemoveAllReferencesFrom, request)
+    return int(reply.count)
 
 
 def _grpc_update_last_active(
@@ -10553,56 +10381,48 @@ def _grpc_update_last_active(
     target_uuid: str | UUID
 ) -> bool:
     """Update last_active timestamp via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateLastActiveRequest(
-            source_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                source_type.proto_id),
-            source_uuid=str(source_uuid),
-            relationship=cast(
-                shakenfist_enums_pb2.RelationshipType.ValueType,
-                relationship.proto_id),
-            relationship_value=relationship_value or '',
-            target_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_type.proto_id),
-            target_uuid=str(target_uuid)
-        )
-        reply = _grpc_call(stub.UpdateLastActive, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateLastActive failed: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateLastActiveRequest(
+        source_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            source_type.proto_id),
+        source_uuid=str(source_uuid),
+        relationship=cast(
+            shakenfist_enums_pb2.RelationshipType.ValueType,
+            relationship.proto_id),
+        relationship_value=relationship_value or '',
+        target_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_type.proto_id),
+        target_uuid=str(target_uuid)
+    )
+    reply = _grpc_call(stub.UpdateLastActive, request)
+    return bool(reply.success)
 
 
 def _grpc_get_stale_references(older_than: float) -> list[ObjectReference]:
     """Get stale references via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetStaleReferencesRequest(older_than=older_than)
-        reply = _grpc_call(stub.GetStaleReferences, request)
-        refs = []
-        for ref in reply.references:
-            src_type = ObjectType.from_proto_id(ref.source_type)
-            rel_type = RelationshipType.from_proto_id(ref.relationship)
-            tgt_type = ObjectType.from_proto_id(ref.target_type)
-            if src_type is None or rel_type is None or tgt_type is None:
-                continue
-            refs.append(ObjectReference(
-                source_object_type=src_type,
-                source_uuid=ref.source_uuid,
-                relationship=rel_type,
-                relationship_value=ref.relationship_value or None,
-                target_object_type=tgt_type,
-                target_uuid=ref.target_uuid,
-                created=ref.created,
-                last_active=ref.last_active
-            ))
-        return refs
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetStaleReferences failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetStaleReferencesRequest(older_than=older_than)
+    reply = _grpc_call(stub.GetStaleReferences, request)
+    refs = []
+    for ref in reply.references:
+        src_type = ObjectType.from_proto_id(ref.source_type)
+        rel_type = RelationshipType.from_proto_id(ref.relationship)
+        tgt_type = ObjectType.from_proto_id(ref.target_type)
+        if src_type is None or rel_type is None or tgt_type is None:
+            continue
+        refs.append(ObjectReference(
+            source_object_type=src_type,
+            source_uuid=ref.source_uuid,
+            relationship=rel_type,
+            relationship_value=ref.relationship_value or None,
+            target_object_type=tgt_type,
+            target_uuid=ref.target_uuid,
+            created=ref.created,
+            last_active=ref.last_active
+        ))
+    return refs
 
 
 # =============================================================================
@@ -10612,26 +10432,22 @@ def _grpc_get_stale_references(older_than: float) -> list[ObjectReference]:
 
 def _grpc_upsert_blob_hash(blob_hash: BlobHash) -> bool:
     """Upsert a blob hash record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpsertBlobHashRequest(
-            blob_hash=database_pb2.BlobHashData(
-                blob_uuid=blob_hash.blob_uuid,
-                node=blob_hash.node,
-                algorithm=blob_hash.algorithm,
-                hash_value=blob_hash.hash_value,
-                file_size=blob_hash.file_size,
-                computed_at=blob_hash.computed_at,
-                last_verified_at=blob_hash.last_verified_at,
-                verification_status=blob_hash.verification_status,
-                error_message=blob_hash.error_message or ''
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpsertBlobHashRequest(
+        blob_hash=database_pb2.BlobHashData(
+            blob_uuid=blob_hash.blob_uuid,
+            node=blob_hash.node,
+            algorithm=blob_hash.algorithm,
+            hash_value=blob_hash.hash_value,
+            file_size=blob_hash.file_size,
+            computed_at=blob_hash.computed_at,
+            last_verified_at=blob_hash.last_verified_at,
+            verification_status=blob_hash.verification_status,
+            error_message=blob_hash.error_message or ''
         )
-        reply = _grpc_call(stub.UpsertBlobHash, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpsertBlobHash failed: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpsertBlobHash, request)
+    return bool(reply.success)
 
 
 def _grpc_get_blob_hashes(
@@ -10639,83 +10455,67 @@ def _grpc_get_blob_hashes(
     node: Optional[str] = None
 ) -> list[BlobHash]:
     """Get blob hash records via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobHashesRequest(blob_uuid=blob_uuid)
-        if node is not None:
-            request.node = node
-        reply = _grpc_call(stub.GetBlobHashes, request)
-        hashes = []
-        for h in reply.hashes:
-            hashes.append(BlobHash(
-                blob_uuid=h.blob_uuid,
-                node=h.node,
-                algorithm=h.algorithm,
-                hash_value=h.hash_value,
-                file_size=h.file_size,
-                computed_at=h.computed_at,
-                last_verified_at=h.last_verified_at,
-                verification_status=h.verification_status,
-                error_message=h.error_message or None
-            ))
-        return hashes
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetBlobHashes failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobHashesRequest(blob_uuid=blob_uuid)
+    if node is not None:
+        request.node = node
+    reply = _grpc_call(stub.GetBlobHashes, request)
+    hashes = []
+    for h in reply.hashes:
+        hashes.append(BlobHash(
+            blob_uuid=h.blob_uuid,
+            node=h.node,
+            algorithm=h.algorithm,
+            hash_value=h.hash_value,
+            file_size=h.file_size,
+            computed_at=h.computed_at,
+            last_verified_at=h.last_verified_at,
+            verification_status=h.verification_status,
+            error_message=h.error_message or None
+        ))
+    return hashes
 
 
 def _grpc_find_blob_by_hash(algorithm: str, hash_value: str) -> Optional[str]:
     """Find a blob UUID by hash via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindBlobByHashRequest(
-            algorithm=algorithm,
-            hash_value=hash_value
-        )
-        reply = _grpc_call(stub.FindBlobByHash, request)
-        if reply.found:
-            return str(reply.blob_uuid)
-        return None
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC FindBlobByHash failed: {e}')
-        return None
+    stub = _get_database_stub()
+    request = database_pb2.FindBlobByHashRequest(
+        algorithm=algorithm,
+        hash_value=hash_value
+    )
+    reply = _grpc_call(stub.FindBlobByHash, request)
+    if reply.found:
+        return str(reply.blob_uuid)
+    return None
 
 
 def _grpc_get_stale_blob_hashes(older_than: float) -> list[BlobHash]:
     """Get stale blob hashes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetStaleBlobHashesRequest(older_than=older_than)
-        reply = _grpc_call(stub.GetStaleBlobHashes, request)
-        hashes = []
-        for h in reply.hashes:
-            hashes.append(BlobHash(
-                blob_uuid=h.blob_uuid,
-                node=h.node,
-                algorithm=h.algorithm,
-                hash_value=h.hash_value,
-                file_size=h.file_size,
-                computed_at=h.computed_at,
-                last_verified_at=h.last_verified_at,
-                verification_status=h.verification_status,
-                error_message=h.error_message or None
-            ))
-        return hashes
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetStaleBlobHashes failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetStaleBlobHashesRequest(older_than=older_than)
+    reply = _grpc_call(stub.GetStaleBlobHashes, request)
+    hashes = []
+    for h in reply.hashes:
+        hashes.append(BlobHash(
+            blob_uuid=h.blob_uuid,
+            node=h.node,
+            algorithm=h.algorithm,
+            hash_value=h.hash_value,
+            file_size=h.file_size,
+            computed_at=h.computed_at,
+            last_verified_at=h.last_verified_at,
+            verification_status=h.verification_status,
+            error_message=h.error_message or None
+        ))
+    return hashes
 
 
 def _grpc_delete_blob_hashes(blob_uuid: str) -> bool:
     """Delete blob hash records via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteBlobHashesRequest(blob_uuid=blob_uuid)
-        reply = _grpc_call(stub.DeleteBlobHashes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteBlobHashes failed: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteBlobHashesRequest(blob_uuid=blob_uuid)
+    reply = _grpc_call(stub.DeleteBlobHashes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -11494,31 +11294,25 @@ def _direct_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
 
 def _grpc_create_blob_transfer(transfer: 'BlobTransfer') -> bool:
     """Create a blob transfer record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateBlobTransferRequest(
-            transfer=database_pb2.BlobTransferData(
-                source_node=transfer.source_node,
-                transfer_name=transfer.transfer_name,
-                requesting_node=transfer.requesting_node,
-                blob_uuid=transfer.blob_uuid,
-                # The gRPC encoder is a named unwrap boundary: the proto
-                # field is a string and protobuf refuses a SecretStr.
-                token=transfer.token.get_secret_value(),
-                server_state=transfer.server_state,
-                port=transfer.port if transfer.port else 0,
-                percentage=transfer.percentage,
-                created_at=transfer.created_at,
-                updated_at=transfer.updated_at
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateBlobTransferRequest(
+        transfer=database_pb2.BlobTransferData(
+            source_node=transfer.source_node,
+            transfer_name=transfer.transfer_name,
+            requesting_node=transfer.requesting_node,
+            blob_uuid=transfer.blob_uuid,
+            # The gRPC encoder is a named unwrap boundary: the proto
+            # field is a string and protobuf refuses a SecretStr.
+            token=transfer.token.get_secret_value(),
+            server_state=transfer.server_state,
+            port=transfer.port if transfer.port else 0,
+            percentage=transfer.percentage,
+            created_at=transfer.created_at,
+            updated_at=transfer.updated_at
         )
-        reply = _grpc_call(stub.CreateBlobTransfer, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateBlobTransfer failed for '
-            f'{transfer.source_node}/{transfer.transfer_name}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateBlobTransfer, request)
+    return bool(reply.success)
 
 
 def _grpc_get_blob_transfer(
@@ -11526,17 +11320,41 @@ def _grpc_get_blob_transfer(
     transfer_name: str
 ) -> Optional['BlobTransfer']:
     """Get a blob transfer record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobTransferRequest(
-            source_node=source_node,
-            transfer_name=transfer_name
-        )
-        reply = _grpc_call(stub.GetBlobTransfer, request)
-        if not reply.found:
-            return None
-        t = reply.transfer
-        return BlobTransfer(
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobTransferRequest(
+        source_node=source_node,
+        transfer_name=transfer_name
+    )
+    reply = _grpc_call(stub.GetBlobTransfer, request)
+    if not reply.found:
+        return None
+    t = reply.transfer
+    return BlobTransfer(
+        source_node=t.source_node,
+        transfer_name=t.transfer_name,
+        requesting_node=t.requesting_node,
+        blob_uuid=t.blob_uuid,
+        token=SecretStr(t.token),
+        server_state=t.server_state,
+        port=t.port if t.port else None,
+        percentage=t.percentage,
+        created_at=t.created_at,
+        updated_at=t.updated_at
+    )
+
+
+def _grpc_get_blob_transfers_for_node(
+    source_node: str
+) -> list['BlobTransfer']:
+    """Get all blob transfers for a node via the database microservice."""
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobTransfersForNodeRequest(
+        source_node=source_node
+    )
+    reply = _grpc_call(stub.GetBlobTransfersForNode, request)
+    transfers = []
+    for t in reply.transfers:
+        transfers.append(BlobTransfer(
             source_node=t.source_node,
             transfer_name=t.transfer_name,
             requesting_node=t.requesting_node,
@@ -11547,72 +11365,34 @@ def _grpc_get_blob_transfer(
             percentage=t.percentage,
             created_at=t.created_at,
             updated_at=t.updated_at
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetBlobTransfer failed for '
-            f'{source_node}/{transfer_name}: {e}')
-        return None
-
-
-def _grpc_get_blob_transfers_for_node(
-    source_node: str
-) -> list['BlobTransfer']:
-    """Get all blob transfers for a node via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobTransfersForNodeRequest(
-            source_node=source_node
-        )
-        reply = _grpc_call(stub.GetBlobTransfersForNode, request)
-        transfers = []
-        for t in reply.transfers:
-            transfers.append(BlobTransfer(
-                source_node=t.source_node,
-                transfer_name=t.transfer_name,
-                requesting_node=t.requesting_node,
-                blob_uuid=t.blob_uuid,
-                token=SecretStr(t.token),
-                server_state=t.server_state,
-                port=t.port if t.port else None,
-                percentage=t.percentage,
-                created_at=t.created_at,
-                updated_at=t.updated_at
-            ))
-        return transfers
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetBlobTransfersForNode failed for {source_node}: {e}')
-        return []
+        ))
+    return transfers
 
 
 def _grpc_get_blob_transfers_for_blob(
     blob_uuid: str
 ) -> list['BlobTransfer']:
     """Get all blob transfers for a blob via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobTransfersForBlobRequest(
-            blob_uuid=blob_uuid
-        )
-        reply = _grpc_call(stub.GetBlobTransfersForBlob, request)
-        transfers = []
-        for t in reply.transfers:
-            transfers.append(BlobTransfer(
-                source_node=t.source_node,
-                transfer_name=t.transfer_name,
-                requesting_node=t.requesting_node,
-                blob_uuid=t.blob_uuid,
-                token=SecretStr(t.token),
-                server_state=t.server_state,
-                port=t.port if t.port else None,
-                percentage=t.percentage,
-                created_at=t.created_at,
-                updated_at=t.updated_at
-            ))
-        return transfers
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetBlobTransfersForBlob failed for {blob_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobTransfersForBlobRequest(
+        blob_uuid=blob_uuid
+    )
+    reply = _grpc_call(stub.GetBlobTransfersForBlob, request)
+    transfers = []
+    for t in reply.transfers:
+        transfers.append(BlobTransfer(
+            source_node=t.source_node,
+            transfer_name=t.transfer_name,
+            requesting_node=t.requesting_node,
+            blob_uuid=t.blob_uuid,
+            token=SecretStr(t.token),
+            server_state=t.server_state,
+            port=t.port if t.port else None,
+            percentage=t.percentage,
+            created_at=t.created_at,
+            updated_at=t.updated_at
+        ))
+    return transfers
 
 
 def _grpc_update_blob_transfer(
@@ -11623,28 +11403,22 @@ def _grpc_update_blob_transfer(
     percentage: Optional[float] = None
 ) -> bool:
     """Update a blob transfer record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        # Build request with only provided optional fields
-        kwargs: dict[str, Any] = {
-            'source_node': source_node,
-            'transfer_name': transfer_name
-        }
-        if server_state is not None:
-            kwargs['server_state'] = server_state
-        if port is not None:
-            kwargs['port'] = port
-        if percentage is not None:
-            kwargs['percentage'] = percentage
+    stub = _get_database_stub()
+    # Build request with only provided optional fields
+    kwargs: dict[str, Any] = {
+        'source_node': source_node,
+        'transfer_name': transfer_name
+    }
+    if server_state is not None:
+        kwargs['server_state'] = server_state
+    if port is not None:
+        kwargs['port'] = port
+    if percentage is not None:
+        kwargs['percentage'] = percentage
 
-        request = database_pb2.UpdateBlobTransferRequest(**kwargs)
-        reply = _grpc_call(stub.UpdateBlobTransfer, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateBlobTransfer failed for '
-            f'{source_node}/{transfer_name}: {e}')
-        return False
+    request = database_pb2.UpdateBlobTransferRequest(**kwargs)
+    reply = _grpc_call(stub.UpdateBlobTransfer, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_blob_transfer(
@@ -11652,34 +11426,24 @@ def _grpc_delete_blob_transfer(
     transfer_name: str
 ) -> bool:
     """Delete a blob transfer record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteBlobTransferRequest(
-            source_node=source_node,
-            transfer_name=transfer_name
-        )
-        reply = _grpc_call(stub.DeleteBlobTransfer, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteBlobTransfer failed for '
-            f'{source_node}/{transfer_name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteBlobTransferRequest(
+        source_node=source_node,
+        transfer_name=transfer_name
+    )
+    reply = _grpc_call(stub.DeleteBlobTransfer, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_stale_transfers(max_age: float) -> int:
     """Delete stale transfers via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        older_than = time.time() - max_age
-        request = database_pb2.DeleteStaleTransfersRequest(
-            older_than=older_than
-        )
-        reply = _grpc_call(stub.DeleteStaleTransfers, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteStaleTransfers failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    older_than = time.time() - max_age
+    request = database_pb2.DeleteStaleTransfersRequest(
+        older_than=older_than
+    )
+    reply = _grpc_call(stub.DeleteStaleTransfers, request)
+    return int(reply.count)
 
 
 def _grpc_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
@@ -11691,7 +11455,7 @@ def _grpc_delete_blob_transfers_for_blob(blob_uuid: str) -> int:
         )
         reply = _grpc_call(stub.DeleteBlobTransfersForBlob, request)
         return int(reply.count)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # -1 is not a possible count, so this already reports a failed
         # call rather than faking one (issue 3373).
         LOG.error(f'gRPC DeleteBlobTransfersForBlob failed: {e}')
@@ -12184,44 +11948,36 @@ def _direct_get_blob_uuids_with_info() -> Optional[list[str]]:
 
 def _grpc_create_blob_attributes(data: BlobAttributesData) -> bool:
     """Create blob attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateBlobAttributesRequest(
-            data=database_pb2.BlobAttributesData(
-                uuid=str(data.uuid),
-                size=data.size,
-                info_json=_json_dumps(data.info) if data.info else '{}',
-                last_used=data.last_used if data.last_used is not None else 0,
-                has_last_used=data.last_used is not None,
-                expires_at=data.expires_at
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateBlobAttributesRequest(
+        data=database_pb2.BlobAttributesData(
+            uuid=str(data.uuid),
+            size=data.size,
+            info_json=_json_dumps(data.info) if data.info else '{}',
+            last_used=data.last_used if data.last_used is not None else 0,
+            has_last_used=data.last_used is not None,
+            expires_at=data.expires_at
         )
-        reply = _grpc_call(stub.CreateBlobAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateBlobAttributes failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateBlobAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_blob_attributes(blob_uuid: UUID) -> Optional[BlobAttributesData]:
     """Get blob attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetBlobAttributesRequest(uuid=str(blob_uuid))
-        reply = _grpc_call(stub.GetBlobAttributes, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        return BlobAttributesData(
-            uuid=UUID(d.uuid),
-            size=d.size,
-            info=json.loads(d.info_json) if d.info_json else {},
-            last_used=d.last_used if d.has_last_used else None,
-            expires_at=d.expires_at
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetBlobAttributes failed for {blob_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetBlobAttributesRequest(uuid=str(blob_uuid))
+    reply = _grpc_call(stub.GetBlobAttributes, request)
+    if not reply.found:
         return None
+    d = reply.data
+    return BlobAttributesData(
+        uuid=UUID(d.uuid),
+        size=d.size,
+        info=json.loads(d.info_json) if d.info_json else {},
+        last_used=d.last_used if d.has_last_used else None,
+        expires_at=d.expires_at
+    )
 
 
 def _grpc_update_blob_attributes(
@@ -12233,51 +11989,39 @@ def _grpc_update_blob_attributes(
     writes every column. See _blob_attributes_column_values for why
     single-attribute writers must pass their field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateBlobAttributesRequest(
-            data=database_pb2.BlobAttributesData(
-                uuid=str(data.uuid),
-                size=data.size,
-                info_json=_json_dumps(data.info) if data.info else '{}',
-                last_used=data.last_used if data.last_used is not None else 0,
-                has_last_used=data.last_used is not None,
-                expires_at=data.expires_at
-            ),
-            fields=fields or []
-        )
-        reply = _grpc_call(stub.UpdateBlobAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateBlobAttributes failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateBlobAttributesRequest(
+        data=database_pb2.BlobAttributesData(
+            uuid=str(data.uuid),
+            size=data.size,
+            info_json=_json_dumps(data.info) if data.info else '{}',
+            last_used=data.last_used if data.last_used is not None else 0,
+            has_last_used=data.last_used is not None,
+            expires_at=data.expires_at
+        ),
+        fields=fields or []
+    )
+    reply = _grpc_call(stub.UpdateBlobAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_update_blob_last_used(blob_uuid: UUID, last_used: float) -> bool:
     """Update blob last_used via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateBlobLastUsedRequest(
-            uuid=str(blob_uuid),
-            last_used=last_used
-        )
-        reply = _grpc_call(stub.UpdateBlobLastUsed, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateBlobLastUsed failed for {blob_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateBlobLastUsedRequest(
+        uuid=str(blob_uuid),
+        last_used=last_used
+    )
+    reply = _grpc_call(stub.UpdateBlobLastUsed, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_blob_attributes(blob_uuid: UUID) -> bool:
     """Delete blob attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteBlobAttributesRequest(uuid=str(blob_uuid))
-        reply = _grpc_call(stub.DeleteBlobAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteBlobAttributes failed for {blob_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteBlobAttributesRequest(uuid=str(blob_uuid))
+    reply = _grpc_call(stub.DeleteBlobAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_expired_blob_uuids(
@@ -12285,30 +12029,22 @@ def _grpc_get_expired_blob_uuids(
     """Get expired blob UUIDs via the database microservice."""
     if current_time is None:
         current_time = time.time()
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetExpiredBlobUuidsRequest(
-            current_time=current_time
-        )
-        reply = _grpc_call(stub.GetExpiredBlobUuids, request)
-        return list(reply.uuids)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetExpiredBlobUuids failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetExpiredBlobUuidsRequest(
+        current_time=current_time
+    )
+    reply = _grpc_call(stub.GetExpiredBlobUuids, request)
+    return list(reply.uuids)
 
 
 def _grpc_get_stale_transcoded_blob_uuids(idle_seconds: float) -> list[str]:
     """Get stale transcoded blob UUIDs via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetStaleTranscodedBlobUuidsRequest(
-            idle_seconds=idle_seconds
-        )
-        reply = _grpc_call(stub.GetStaleTranscodedBlobUuids, request)
-        return list(reply.uuids)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetStaleTranscodedBlobUuids failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetStaleTranscodedBlobUuidsRequest(
+        idle_seconds=idle_seconds
+    )
+    reply = _grpc_call(stub.GetStaleTranscodedBlobUuids, request)
+    return list(reply.uuids)
 
 
 def _grpc_get_blob_uuids_with_info() -> Optional[list[str]]:
@@ -12321,7 +12057,7 @@ def _grpc_get_blob_uuids_with_info() -> Optional[list[str]]:
         request = database_pb2.GetBlobUuidsWithInfoRequest()
         reply = _grpc_call(stub.GetBlobUuidsWithInfo, request)
         return list(reply.uuids)
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('GetBlobUuidsWithInfo', e)
         return None
 
@@ -13317,124 +13053,88 @@ def _grpc_create_node(
     node_uuid: UUID, fqdn: str, ip: str, version: int
 ) -> bool:
     """Create a node record via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNodeRequest(
-            node=database_pb2.NodeStaticData(
-                uuid=str(node_uuid),
-                fqdn=fqdn,
-                ip=ip,
-                version=version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateNodeRequest(
+        node=database_pb2.NodeStaticData(
+            uuid=str(node_uuid),
+            fqdn=fqdn,
+            ip=ip,
+            version=version
         )
-        reply = _grpc_call(stub.CreateNode, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateNode failed for {node_uuid}: {e}'
-        )
-        return False
+    )
+    reply = _grpc_call(stub.CreateNode, request)
+    return bool(reply.success)
 
 
 def _grpc_get_node(
     node_uuid: UUID,
 ) -> Optional[NodeData]:
     """Get node static values via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNodeRequest(
-            uuid=str(node_uuid)
-        )
-        reply = _grpc_call(stub.GetNode, request)
-        if not reply.found:
-            return None
-        return NodeData(
-            uuid=reply.node.uuid,
-            fqdn=reply.node.fqdn,
-            ip=reply.node.ip,
-            version=reply.node.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNode failed for {node_uuid}: {e}'
-        )
+    stub = _get_database_stub()
+    request = database_pb2.GetNodeRequest(
+        uuid=str(node_uuid)
+    )
+    reply = _grpc_call(stub.GetNode, request)
+    if not reply.found:
         return None
+    return NodeData(
+        uuid=reply.node.uuid,
+        fqdn=reply.node.fqdn,
+        ip=reply.node.ip,
+        version=reply.node.version
+    )
 
 
 def _grpc_get_node_by_fqdn(
     fqdn: str,
 ) -> Optional[NodeData]:
     """Get node static values by FQDN via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNodeByFqdnRequest(
-            fqdn=fqdn
-        )
-        reply = _grpc_call(stub.GetNodeByFqdn, request)
-        if not reply.found:
-            return None
-        return NodeData(
-            uuid=reply.node.uuid,
-            fqdn=reply.node.fqdn,
-            ip=reply.node.ip,
-            version=reply.node.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNodeByFqdn failed for {fqdn}: {e}'
-        )
+    stub = _get_database_stub()
+    request = database_pb2.GetNodeByFqdnRequest(
+        fqdn=fqdn
+    )
+    reply = _grpc_call(stub.GetNodeByFqdn, request)
+    if not reply.found:
         return None
+    return NodeData(
+        uuid=reply.node.uuid,
+        fqdn=reply.node.fqdn,
+        ip=reply.node.ip,
+        version=reply.node.version
+    )
 
 
 def _grpc_get_all_node_uuids() -> list[str]:
     """Get all node UUIDs via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllNodeUuidsRequest()
-        reply = _grpc_call(stub.GetAllNodeUuids, request)
-        return list(reply.uuids)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetAllNodeUuids failed: {e}'
-        )
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllNodeUuidsRequest()
+    reply = _grpc_call(stub.GetAllNodeUuids, request)
+    return list(reply.uuids)
 
 
 def _grpc_delete_node(node_uuid: UUID) -> bool:
     """Delete a node record via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNodeRequest(
-            uuid=str(node_uuid)
-        )
-        reply = _grpc_call(stub.DeleteNode, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNode failed for {node_uuid}: {e}'
-        )
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNodeRequest(
+        uuid=str(node_uuid)
+    )
+    reply = _grpc_call(stub.DeleteNode, request)
+    return bool(reply.success)
 
 
 def _grpc_update_node(data: NodeData) -> bool:
     """Update a node record via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNodeRequest(
-            node=database_pb2.NodeStaticData(
-                uuid=str(data.uuid),
-                fqdn=data.fqdn,
-                ip=data.ip,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNodeRequest(
+        node=database_pb2.NodeStaticData(
+            uuid=str(data.uuid),
+            fqdn=data.fqdn,
+            ip=data.ip,
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateNode, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateNode failed for {data.uuid}: {e}'
-        )
-        return False
+    )
+    reply = _grpc_call(stub.UpdateNode, request)
+    return bool(reply.success)
 
 
 # --- gRPC node attributes client functions ---
@@ -13443,40 +13143,26 @@ def _grpc_create_node_attributes(
     data: NodeAttributesData,
 ) -> bool:
     """Create node attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNodeAttributesRequest(
-            data=_node_attrs_to_proto(data)
-        )
-        reply = _grpc_call(stub.CreateNodeAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            'gRPC CreateNodeAttributes failed for '
-            f'{data.uuid}: {e}'
-        )
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNodeAttributesRequest(
+        data=_node_attrs_to_proto(data)
+    )
+    reply = _grpc_call(stub.CreateNodeAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_node_attributes(
     node_uuid: UUID,
 ) -> Optional[NodeAttributesData]:
     """Get node attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNodeAttributesRequest(
-            uuid=str(node_uuid)
-        )
-        reply = _grpc_call(stub.GetNodeAttributes, request)
-        if not reply.found:
-            return None
-        return _node_attrs_from_proto(reply.data)
-    except grpc.RpcError as e:
-        LOG.error(
-            'gRPC GetNodeAttributes failed for '
-            f'{node_uuid}: {e}'
-        )
+    stub = _get_database_stub()
+    request = database_pb2.GetNodeAttributesRequest(
+        uuid=str(node_uuid)
+    )
+    reply = _grpc_call(stub.GetNodeAttributes, request)
+    if not reply.found:
         return None
+    return _node_attrs_from_proto(reply.data)
 
 
 def _grpc_update_node_attributes(
@@ -13489,39 +13175,25 @@ def _grpc_update_node_attributes(
     writes every column. See _node_attributes_column_values for why
     single-attribute writers must pass their field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNodeAttributesRequest(
-            data=_node_attrs_to_proto(data),
-            fields=fields or []
-        )
-        reply = _grpc_call(stub.UpdateNodeAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            'gRPC UpdateNodeAttributes failed for '
-            f'{data.uuid}: {e}'
-        )
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNodeAttributesRequest(
+        data=_node_attrs_to_proto(data),
+        fields=fields or []
+    )
+    reply = _grpc_call(stub.UpdateNodeAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_node_attributes(
     node_uuid: UUID,
 ) -> bool:
     """Delete node attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNodeAttributesRequest(
-            uuid=str(node_uuid)
-        )
-        reply = _grpc_call(stub.DeleteNodeAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            'gRPC DeleteNodeAttributes failed for '
-            f'{node_uuid}: {e}'
-        )
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNodeAttributesRequest(
+        uuid=str(node_uuid)
+    )
+    reply = _grpc_call(stub.DeleteNodeAttributes, request)
+    return bool(reply.success)
 
 
 # --- Proto conversion helpers for node attributes ---
@@ -13822,23 +13494,18 @@ def _grpc_set_node_daemon_state(
     update_time: float, message: Optional[str],
 ) -> bool:
     """Atomically upsert one (node, daemon) state row via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.SetNodeDaemonStateRequest(
-            data=database_pb2.NodeDaemonStateData(
-                node_uuid=str(node_uuid),
-                daemon=daemon,
-                value=value or '',
-                update_time=update_time,
-                message=message or '',
-            ),
-        )
-        reply = _grpc_call(stub.SetNodeDaemonState, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC SetNodeDaemonState failed for {node_uuid}/{daemon}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.SetNodeDaemonStateRequest(
+        data=database_pb2.NodeDaemonStateData(
+            node_uuid=str(node_uuid),
+            daemon=daemon,
+            value=value or '',
+            update_time=update_time,
+            message=message or '',
+        ),
+    )
+    reply = _grpc_call(stub.SetNodeDaemonState, request)
+    return bool(reply.success)
 
 
 def _grpc_get_node_daemon_state(
@@ -13854,30 +13521,25 @@ def _grpc_get_node_daemon_state(
     daemon (issue 3586). Exhausted retries still raise
     DatabaseUnavailable, which the poll already catches.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNodeDaemonStateRequest(
-            node_uuid=str(node_uuid), daemon=daemon)
-        if bounded:
-            reply = _grpc_call(
-                stub.GetNodeDaemonState, request,
-                timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
-        else:
-            reply = _grpc_call(stub.GetNodeDaemonState, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        return NodeDaemonStateData(
-            node_uuid=UUID(d.node_uuid),
-            daemon=d.daemon,
-            value=d.value if d.value else None,
-            update_time=d.update_time,
-            message=d.message if d.message else None,
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNodeDaemonState failed for {node_uuid}/{daemon}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetNodeDaemonStateRequest(
+        node_uuid=str(node_uuid), daemon=daemon)
+    if bounded:
+        reply = _grpc_call(
+            stub.GetNodeDaemonState, request,
+            timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
+    else:
+        reply = _grpc_call(stub.GetNodeDaemonState, request)
+    if not reply.found:
         return None
+    d = reply.data
+    return NodeDaemonStateData(
+        node_uuid=UUID(d.node_uuid),
+        daemon=d.daemon,
+        value=d.value if d.value else None,
+        update_time=d.update_time,
+        message=d.message if d.message else None,
+    )
 
 
 def _grpc_get_all_node_daemon_states(
@@ -13899,7 +13561,7 @@ def _grpc_get_all_node_daemon_states(
             )
             for d in reply.data
         ]
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # None is "the read failed", distinct from the empty list which
         # means this node has registered no daemons (issue 3373).
         LOG.error(
@@ -13911,16 +13573,11 @@ def _grpc_delete_node_daemon_state(
     node_uuid: UUID, daemon: str,
 ) -> bool:
     """Delete one (node, daemon) state row via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNodeDaemonStateRequest(
-            node_uuid=str(node_uuid), daemon=daemon)
-        reply = _grpc_call(stub.DeleteNodeDaemonState, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNodeDaemonState failed for {node_uuid}/{daemon}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNodeDaemonStateRequest(
+        node_uuid=str(node_uuid), daemon=daemon)
+    reply = _grpc_call(stub.DeleteNodeDaemonState, request)
+    return bool(reply.success)
 
 
 # --- Public node daemon state API functions ---
@@ -14383,92 +14040,61 @@ def _direct_delete_namespace_attributes(name: str) -> bool:
 
 def _grpc_create_namespace(name: str, version: int) -> bool:
     """Create a namespace record via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNamespaceRequest(
-            namespace=database_pb2.NamespaceStaticData(name=name, version=version))
-        reply = _grpc_call(stub.CreateNamespace, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateNamespace failed for {name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNamespaceRequest(
+        namespace=database_pb2.NamespaceStaticData(name=name, version=version))
+    reply = _grpc_call(stub.CreateNamespace, request)
+    return bool(reply.success)
 
 
 def _grpc_get_namespace(name: str) -> Optional[NamespaceData]:
     """Get namespace static values via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNamespaceRequest(name=name)
-        reply = _grpc_call(stub.GetNamespace, request)
-        if not reply.found:
-            return None
-        return NamespaceData(name=reply.namespace.name, version=reply.namespace.version)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetNamespace failed for {name}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetNamespaceRequest(name=name)
+    reply = _grpc_call(stub.GetNamespace, request)
+    if not reply.found:
         return None
+    return NamespaceData(name=reply.namespace.name, version=reply.namespace.version)
 
 
 def _grpc_get_all_namespace_names() -> list[str]:
     """Get all namespace names via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllNamespaceNamesRequest()
-        reply = _grpc_call(stub.GetAllNamespaceNames, request)
-        return list(reply.names)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllNamespaceNames failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllNamespaceNamesRequest()
+    reply = _grpc_call(stub.GetAllNamespaceNames, request)
+    return list(reply.names)
 
 
 def _grpc_delete_namespace(name: str) -> bool:
     """Delete a namespace record via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNamespaceRequest(name=name)
-        reply = _grpc_call(stub.DeleteNamespace, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteNamespace failed for {name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNamespaceRequest(name=name)
+    reply = _grpc_call(stub.DeleteNamespace, request)
+    return bool(reply.success)
 
 
 def _grpc_create_namespace_attributes(data: NamespaceAttributesData) -> bool:
     """Create namespace attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNamespaceAttributesRequest(
-            data=database_pb2.NamespaceAttributesProto(
-                name=data.name,
-                trust_json=_json_dumps(data.trust)))
-        reply = _grpc_call(stub.CreateNamespaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateNamespaceAttributes failed for {data.name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNamespaceAttributesRequest(
+        data=database_pb2.NamespaceAttributesProto(
+            name=data.name,
+            trust_json=_json_dumps(data.trust)))
+    reply = _grpc_call(stub.CreateNamespaceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_namespace_attributes(name: str) -> Optional[NamespaceAttributesData]:
     """Get namespace attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNamespaceAttributesRequest(name=name)
-        reply = _grpc_call(stub.GetNamespaceAttributes, request)
-        if not reply.found:
-            return None
-        return NamespaceAttributesData(
-            name=reply.data.name,
-            trust=json.loads(reply.data.trust_json) if reply.data.trust_json else ['system'],
-        )
-    except grpc.RpcError as e:
-        # None from this function means "no attributes row exists" and the
-        # auth path treats that as an authoritative empty key set, so a
-        # transport or server failure here must raise instead: mapping it
-        # to None turned a RESOURCE_EXHAUSTED on an oversized keys blob
-        # into cluster-wide 401s (issue 3522, the auth-path variant of
-        # issue 3373).
-        LOG.error(f'gRPC GetNamespaceAttributes failed for {name}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'namespace attributes for {name} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetNamespaceAttributesRequest(name=name)
+    reply = _grpc_call(stub.GetNamespaceAttributes, request)
+    if not reply.found:
+        return None
+    return NamespaceAttributesData(
+        name=reply.data.name,
+        trust=json.loads(reply.data.trust_json) if reply.data.trust_json else ['system'],
+    )
 
 
 def _grpc_update_namespace_attributes(
@@ -14480,30 +14106,22 @@ def _grpc_update_namespace_attributes(
     writes every column. See _namespace_attributes_column_values for
     why single-attribute writers must pass their field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNamespaceAttributesRequest(
-            data=database_pb2.NamespaceAttributesProto(
-                name=data.name,
-                trust_json=_json_dumps(data.trust)),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateNamespaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateNamespaceAttributes failed for {data.name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNamespaceAttributesRequest(
+        data=database_pb2.NamespaceAttributesProto(
+            name=data.name,
+            trust_json=_json_dumps(data.trust)),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateNamespaceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_namespace_attributes(name: str) -> bool:
     """Delete namespace attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNamespaceAttributesRequest(name=name)
-        reply = _grpc_call(stub.DeleteNamespaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteNamespaceAttributes failed for {name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNamespaceAttributesRequest(name=name)
+    reply = _grpc_call(stub.DeleteNamespaceAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -15586,68 +15204,45 @@ def _namespace_key_attrs_from_proto(
 
 def _grpc_create_namespace_key(data: NamespaceKeyData) -> bool:
     """Create a NamespaceKey record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNamespaceKeyRequest(
-            data=_namespace_key_to_proto(data))
-        reply = _grpc_call(stub.CreateNamespaceKey, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateNamespaceKey failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNamespaceKeyRequest(
+        data=_namespace_key_to_proto(data))
+    reply = _grpc_call(stub.CreateNamespaceKey, request)
+    return bool(reply.success)
 
 
 def _grpc_get_namespace_key(
         key_uuid: UUID) -> Optional[NamespaceKeyData]:
     """Get NamespaceKey static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNamespaceKeyRequest(uuid=str(key_uuid))
-        reply = _grpc_call(stub.GetNamespaceKey, request)
-        if not reply.found:
-            return None
-        return _namespace_key_from_proto(reply.data)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetNamespaceKey failed for {key_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetNamespaceKeyRequest(uuid=str(key_uuid))
+    reply = _grpc_call(stub.GetNamespaceKey, request)
+    if not reply.found:
         return None
+    return _namespace_key_from_proto(reply.data)
 
 
 def _grpc_get_namespace_key_by_name(
         namespace: str, name: str) -> Optional[NamespaceKeyRow]:
     """Point read one key by (namespace, name) via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNamespaceKeyByNameRequest(
-            namespace=namespace, name=name)
-        reply = _grpc_call(stub.GetNamespaceKeyByName, request)
-        if not reply.found:
-            return None
-        return (
-            _namespace_key_from_proto(reply.key.static_data),
-            _namespace_key_attrs_from_proto(reply.key.attributes)
-        )
-    except grpc.RpcError as e:
-        # None from this function means "no such key" and token
-        # validation treats that as an authoritative 401, so a
-        # transport or server failure here must raise instead
-        # (issue 3522).
-        LOG.error(
-            f'gRPC GetNamespaceKeyByName failed for '
-            f'{namespace}:{name}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'namespace key {namespace}:{name} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetNamespaceKeyByNameRequest(
+        namespace=namespace, name=name)
+    reply = _grpc_call(stub.GetNamespaceKeyByName, request)
+    if not reply.found:
+        return None
+    return (
+        _namespace_key_from_proto(reply.key.static_data),
+        _namespace_key_attrs_from_proto(reply.key.attributes)
+    )
 
 
 def _grpc_delete_namespace_key(key_uuid: UUID) -> bool:
     """Delete a NamespaceKey record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNamespaceKeyRequest(uuid=str(key_uuid))
-        reply = _grpc_call(stub.DeleteNamespaceKey, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteNamespaceKey failed for {key_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNamespaceKeyRequest(uuid=str(key_uuid))
+    reply = _grpc_call(stub.DeleteNamespaceKey, request)
+    return bool(reply.success)
 
 
 def _grpc_find_namespace_keys(
@@ -15655,111 +15250,69 @@ def _grpc_find_namespace_keys(
         include_expired: bool,
         now: float) -> list[NamespaceKeyRow]:
     """List a namespace's keys via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindNamespaceKeysRequest(
-            namespace=namespace,
-            include_expired=include_expired,
-            now=now)
-        reply = _grpc_call(stub.FindNamespaceKeys, request)
-        return [
-            (
-                _namespace_key_from_proto(k.static_data),
-                _namespace_key_attrs_from_proto(k.attributes)
-            )
-            for k in reply.keys
-        ]
-    except grpc.RpcError as e:
-        # An empty list from this function means "the namespace has no
-        # usable keys" and /auth treats that as an authoritative 401,
-        # so a transport or server failure here must raise instead
-        # (issue 3522).
-        LOG.error(
-            f'gRPC FindNamespaceKeys failed for {namespace}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'namespace keys for {namespace} could not be listed: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.FindNamespaceKeysRequest(
+        namespace=namespace,
+        include_expired=include_expired,
+        now=now)
+    reply = _grpc_call(stub.FindNamespaceKeys, request)
+    return [
+        (
+            _namespace_key_from_proto(k.static_data),
+            _namespace_key_attrs_from_proto(k.attributes)
+        )
+        for k in reply.keys
+    ]
 
 
 def _grpc_delete_expired_namespace_keys(older_than: float) -> int:
     """Delete expired NamespaceKeys via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteExpiredNamespaceKeysRequest(
-            older_than=older_than)
-        reply = _grpc_call(stub.DeleteExpiredNamespaceKeys, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteExpiredNamespaceKeys failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.DeleteExpiredNamespaceKeysRequest(
+        older_than=older_than)
+    reply = _grpc_call(stub.DeleteExpiredNamespaceKeys, request)
+    return int(reply.count)
 
 
 def _grpc_create_namespace_key_attributes(
         data: NamespaceKeyAttributesData) -> bool:
     """Create NamespaceKey attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNamespaceKeyAttributesRequest(
-            data=_namespace_key_attrs_to_proto(data))
-        reply = _grpc_call(stub.CreateNamespaceKeyAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateNamespaceKeyAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNamespaceKeyAttributesRequest(
+        data=_namespace_key_attrs_to_proto(data))
+    reply = _grpc_call(stub.CreateNamespaceKeyAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_namespace_key_attributes(
         key_uuid: UUID) -> Optional[NamespaceKeyAttributesData]:
     """Get NamespaceKey attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNamespaceKeyAttributesRequest(
-            uuid=str(key_uuid))
-        reply = _grpc_call(stub.GetNamespaceKeyAttributes, request)
-        if not reply.found:
-            return None
-        return _namespace_key_attrs_from_proto(reply.data)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNamespaceKeyAttributes failed for '
-            f'{key_uuid}: {e}')
-        # None means "no such row" to callers, so a transport or server
-        # failure must raise instead (issue 3836).
-        raise exceptions.DatabaseUnavailable(
-            f'namespace key attributes {key_uuid} could not be read: '
-            f'{e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetNamespaceKeyAttributesRequest(
+        uuid=str(key_uuid))
+    reply = _grpc_call(stub.GetNamespaceKeyAttributes, request)
+    if not reply.found:
+        return None
+    return _namespace_key_attrs_from_proto(reply.data)
 
 
 def _grpc_update_namespace_key_attributes(
         data: NamespaceKeyAttributesData) -> bool:
     """Update NamespaceKey attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNamespaceKeyAttributesRequest(
-            data=_namespace_key_attrs_to_proto(data))
-        reply = _grpc_call(stub.UpdateNamespaceKeyAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateNamespaceKeyAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNamespaceKeyAttributesRequest(
+        data=_namespace_key_attrs_to_proto(data))
+    reply = _grpc_call(stub.UpdateNamespaceKeyAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_namespace_key_attributes(key_uuid: UUID) -> bool:
     """Delete NamespaceKey attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNamespaceKeyAttributesRequest(
-            uuid=str(key_uuid))
-        reply = _grpc_call(stub.DeleteNamespaceKeyAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNamespaceKeyAttributes failed for '
-            f'{key_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNamespaceKeyAttributesRequest(
+        uuid=str(key_uuid))
+    reply = _grpc_call(stub.DeleteNamespaceKeyAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -16441,114 +15994,66 @@ def _trusted_issuer_attrs_from_proto(
 
 
 def _grpc_create_trusted_issuer(data: TrustedIssuerData) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateTrustedIssuerRequest(
-            data=_trusted_issuer_to_proto(data))
-        reply = _grpc_call(stub.CreateTrustedIssuer, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateTrustedIssuer failed for {data.name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateTrustedIssuerRequest(
+        data=_trusted_issuer_to_proto(data))
+    reply = _grpc_call(stub.CreateTrustedIssuer, request)
+    return bool(reply.success)
 
 
 def _grpc_get_trusted_issuer(
         issuer_uuid: UUID) -> Optional[TrustedIssuerData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetTrustedIssuerRequest(uuid=str(issuer_uuid))
-        reply = _grpc_call(stub.GetTrustedIssuer, request)
-        if not reply.found:
-            return None
-        return _trusted_issuer_from_proto(reply.data)
-    except grpc.RpcError as e:
-        # None from these reads means "no such issuer", and both the
-        # CRUD API and the exchange treat that as authoritative -- a
-        # 404, or a refusal to believe an identity token. A transport
-        # or server failure must therefore raise rather than
-        # masquerade as a deliberate absence. Issue 3522 established
-        # this for the analogous namespace key read, which sits on the
-        # same authentication path.
-        LOG.error(f'gRPC GetTrustedIssuer failed for {issuer_uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'trusted issuer {issuer_uuid} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetTrustedIssuerRequest(uuid=str(issuer_uuid))
+    reply = _grpc_call(stub.GetTrustedIssuer, request)
+    if not reply.found:
+        return None
+    return _trusted_issuer_from_proto(reply.data)
 
 
 def _grpc_get_trusted_issuer_by_name(
         name: str) -> Optional[TrustedIssuerData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetTrustedIssuerByNameRequest(name=name)
-        reply = _grpc_call(stub.GetTrustedIssuerByName, request)
-        if not reply.found:
-            return None
-        return _trusted_issuer_from_proto(reply.data)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetTrustedIssuerByName failed for {name}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'trusted issuer {name} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetTrustedIssuerByNameRequest(name=name)
+    reply = _grpc_call(stub.GetTrustedIssuerByName, request)
+    if not reply.found:
+        return None
+    return _trusted_issuer_from_proto(reply.data)
 
 
 def _grpc_get_all_trusted_issuers() -> list[TrustedIssuerData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllTrustedIssuersRequest()
-        reply = _grpc_call(stub.GetAllTrustedIssuers, request)
-        return [_trusted_issuer_from_proto(i) for i in reply.issuers]
-    except grpc.RpcError as e:
-        # An empty list here would read as "this cluster trusts nobody",
-        # which is indistinguishable from a correct answer.
-        LOG.error(f'gRPC GetAllTrustedIssuers failed: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'trusted issuers could not be listed: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetAllTrustedIssuersRequest()
+    reply = _grpc_call(stub.GetAllTrustedIssuers, request)
+    return [_trusted_issuer_from_proto(i) for i in reply.issuers]
 
 
 def _grpc_delete_trusted_issuer(issuer_uuid: UUID) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteTrustedIssuerRequest(
-            uuid=str(issuer_uuid))
-        reply = _grpc_call(stub.DeleteTrustedIssuer, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteTrustedIssuer failed for {issuer_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteTrustedIssuerRequest(
+        uuid=str(issuer_uuid))
+    reply = _grpc_call(stub.DeleteTrustedIssuer, request)
+    return bool(reply.success)
 
 
 def _grpc_create_trusted_issuer_attributes(
         data: TrustedIssuerAttributesData) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateTrustedIssuerAttributesRequest(
-            data=_trusted_issuer_attrs_to_proto(data))
-        reply = _grpc_call(stub.CreateTrustedIssuerAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateTrustedIssuerAttributes failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateTrustedIssuerAttributesRequest(
+        data=_trusted_issuer_attrs_to_proto(data))
+    reply = _grpc_call(stub.CreateTrustedIssuerAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_trusted_issuer_attributes(
         issuer_uuid: UUID) -> Optional[TrustedIssuerAttributesData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetTrustedIssuerAttributesRequest(
-            uuid=str(issuer_uuid))
-        reply = _grpc_call(stub.GetTrustedIssuerAttributes, request)
-        if not reply.found:
-            return None
-        return _trusted_issuer_attrs_from_proto(reply.data)
-    except grpc.RpcError as e:
-        # The attributes are the trust configuration itself, so None
-        # here would present an issuer whose issuer_url, jwks_uri and
-        # audience all read as null -- a confidently wrong answer
-        # rather than an admission that the database is unreachable.
-        LOG.error(
-            f'gRPC GetTrustedIssuerAttributes failed for {issuer_uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'trusted issuer {issuer_uuid} attributes could not be read: '
-            f'{e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetTrustedIssuerAttributesRequest(
+        uuid=str(issuer_uuid))
+    reply = _grpc_call(stub.GetTrustedIssuerAttributes, request)
+    if not reply.found:
+        return None
+    return _trusted_issuer_attrs_from_proto(reply.data)
 
 
 def _grpc_update_trusted_issuer_attributes(
@@ -16561,30 +16066,20 @@ def _grpc_update_trusted_issuer_attributes(
     _trusted_issuer_attributes_column_values for why a writer of one
     attribute must pass its field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateTrustedIssuerAttributesRequest(
-            data=_trusted_issuer_attrs_to_proto(data),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateTrustedIssuerAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateTrustedIssuerAttributes failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateTrustedIssuerAttributesRequest(
+        data=_trusted_issuer_attrs_to_proto(data),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateTrustedIssuerAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_trusted_issuer_attributes(issuer_uuid: UUID) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteTrustedIssuerAttributesRequest(
-            uuid=str(issuer_uuid))
-        reply = _grpc_call(stub.DeleteTrustedIssuerAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteTrustedIssuerAttributes failed for {issuer_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteTrustedIssuerAttributesRequest(
+        uuid=str(issuer_uuid))
+    reply = _grpc_call(stub.DeleteTrustedIssuerAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -17269,174 +16764,110 @@ def _mapping_rule_attrs_from_proto(
 
 
 def _grpc_create_mapping_rule(data: MappingRuleData) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateMappingRuleRequest(
-            data=_mapping_rule_to_proto(data))
-        reply = _grpc_call(stub.CreateMappingRule, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateMappingRule failed for '
-            f'{data.namespace}/{data.name}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateMappingRuleRequest(
+        data=_mapping_rule_to_proto(data))
+    reply = _grpc_call(stub.CreateMappingRule, request)
+    return bool(reply.success)
 
 
 def _grpc_get_mapping_rule(rule_uuid: UUID) -> Optional[MappingRuleData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetMappingRuleRequest(uuid=str(rule_uuid))
-        reply = _grpc_call(stub.GetMappingRule, request)
-        if not reply.found:
-            return None
-        return _mapping_rule_from_proto(reply.data)
-    except grpc.RpcError as e:
-        # None from these reads means "no such rule", and the exchange
-        # treats that as authoritative -- a refusal to mint. A transport
-        # or server failure must therefore raise rather than masquerade
-        # as a deliberate absence. Issue 3522 established this for the
-        # analogous namespace key read on the same authentication path.
-        LOG.error(f'gRPC GetMappingRule failed for {rule_uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rule {rule_uuid} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetMappingRuleRequest(uuid=str(rule_uuid))
+    reply = _grpc_call(stub.GetMappingRule, request)
+    if not reply.found:
+        return None
+    return _mapping_rule_from_proto(reply.data)
 
 
 def _grpc_get_mapping_rule_by_name(
         namespace: str, name: str) -> Optional[MappingRuleData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetMappingRuleByNameRequest(
-            namespace=namespace, name=name)
-        reply = _grpc_call(stub.GetMappingRuleByName, request)
-        if not reply.found:
-            return None
-        return _mapping_rule_from_proto(reply.data)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetMappingRuleByName failed for {namespace}/{name}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rule {namespace}/{name} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetMappingRuleByNameRequest(
+        namespace=namespace, name=name)
+    reply = _grpc_call(stub.GetMappingRuleByName, request)
+    if not reply.found:
+        return None
+    return _mapping_rule_from_proto(reply.data)
 
 
 def _grpc_get_mapping_rules_in_namespace(
         namespace: str) -> list[MappingRuleData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetMappingRulesInNamespaceRequest(
-            namespace=namespace)
-        reply = _grpc_call(stub.GetMappingRulesInNamespace, request)
-        return [_mapping_rule_from_proto(r) for r in reply.rules]
-    except grpc.RpcError as e:
-        # An empty list would read as "this namespace federates with
-        # nobody", which is a valid looking answer and therefore the
-        # worst possible thing to invent during an outage.
-        LOG.error(f'gRPC GetMappingRulesInNamespace failed for '
-                  f'{namespace}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rules in {namespace} could not be listed: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetMappingRulesInNamespaceRequest(
+        namespace=namespace)
+    reply = _grpc_call(stub.GetMappingRulesInNamespace, request)
+    return [_mapping_rule_from_proto(r) for r in reply.rules]
 
 
 def _grpc_get_all_mapping_rules() -> list[MappingRuleData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllMappingRulesRequest()
-        reply = _grpc_call(stub.GetAllMappingRules, request)
-        return [_mapping_rule_from_proto(r) for r in reply.rules]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllMappingRules failed: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rules could not be listed: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetAllMappingRulesRequest()
+    reply = _grpc_call(stub.GetAllMappingRules, request)
+    return [_mapping_rule_from_proto(r) for r in reply.rules]
 
 
 def _grpc_find_mapping_rules(
         issuer: Optional[str]) -> list[MappingRuleRow]:
     """List mapping rules joined with their policy, via the service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindMappingRulesRequest()
-        if issuer is not None:
-            # Set conditionally: the field carries presence, so an
-            # unset issuer is "every rule" rather than a filter on the
-            # empty string.
-            request.issuer = issuer
-        reply = _grpc_call(stub.FindMappingRules, request)
-        return [
-            (
-                _mapping_rule_from_proto(r.static_data),
-                _mapping_rule_attrs_from_proto(r.attributes)
-            )
-            for r in reply.rules
-        ]
-    except grpc.RpcError as e:
-        # See the direct path: an empty listing is an answer the caller
-        # cannot distinguish from a decision, so an outage must raise.
-        LOG.error(f'gRPC FindMappingRules failed for {issuer}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rules for issuer {issuer} could not be listed: '
-            f'{e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.FindMappingRulesRequest()
+    if issuer is not None:
+        # Set conditionally: the field carries presence, so an
+        # unset issuer is "every rule" rather than a filter on the
+        # empty string.
+        request.issuer = issuer
+    reply = _grpc_call(stub.FindMappingRules, request)
+    return [
+        (
+            _mapping_rule_from_proto(r.static_data),
+            _mapping_rule_attrs_from_proto(r.attributes)
+        )
+        for r in reply.rules
+    ]
 
 
 def _grpc_delete_mapping_rule(rule_uuid: UUID) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteMappingRuleRequest(uuid=str(rule_uuid))
-        reply = _grpc_call(stub.DeleteMappingRule, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteMappingRule failed for {rule_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteMappingRuleRequest(uuid=str(rule_uuid))
+    reply = _grpc_call(stub.DeleteMappingRule, request)
+    return bool(reply.success)
 
 
 def _grpc_create_mapping_rule_attributes(
         data: MappingRuleAttributesData) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateMappingRuleAttributesRequest(
-            data=_mapping_rule_attrs_to_proto(data))
-        reply = _grpc_call(stub.CreateMappingRuleAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateMappingRuleAttributes failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateMappingRuleAttributesRequest(
+        data=_mapping_rule_attrs_to_proto(data))
+    reply = _grpc_call(stub.CreateMappingRuleAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_mapping_rule_attributes(
         rule_uuid: UUID) -> Optional[MappingRuleAttributesData]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetMappingRuleAttributesRequest(
-            uuid=str(rule_uuid))
-        reply = _grpc_call(stub.GetMappingRuleAttributes, request)
-        if reply.corrupt:
-            # The servicer tried to decode the row and could not. Raise
-            # what the direct path raises, so a damaged rule behaves
-            # the same whether or not the database service is in use:
-            # the exchange refuses with a generic 401 and
-            # external_view() marks the rule unusable. Without this the
-            # servicer's catch-all makes it INTERNAL, this function
-            # cannot distinguish that from an outage, and the API
-            # answers 503 instead.
-            #
-            # Deliberately not folded into the RpcError handler below.
-            # This is an answer, not a transport failure, and it is not
-            # worth retrying -- the next attempt decodes the same bad
-            # row.
-            raise exceptions.CorruptMappingRule(
-                f'mapping rule {rule_uuid} has undecodable attributes')
-        if not reply.found:
-            return None
-        return _mapping_rule_attrs_from_proto(reply.data)
-    except grpc.RpcError as e:
-        # The attributes are the policy itself. Returning None here
-        # would present a rule whose issuer, claims and scopes all read
-        # as absent, which is the same confidently wrong answer as a
-        # missing rule.
-        LOG.error(
-            f'gRPC GetMappingRuleAttributes failed for {rule_uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'mapping rule {rule_uuid} attributes could not be read: '
-            f'{e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetMappingRuleAttributesRequest(
+        uuid=str(rule_uuid))
+    reply = _grpc_call(stub.GetMappingRuleAttributes, request)
+    if reply.corrupt:
+        # The servicer tried to decode the row and could not. Raise
+        # what the direct path raises, so a damaged rule behaves
+        # the same whether or not the database service is in use:
+        # the exchange refuses with a generic 401 and
+        # external_view() marks the rule unusable. Without this the
+        # servicer's catch-all makes it INTERNAL, this function
+        # cannot distinguish that from an outage, and the API
+        # answers 503 instead.
+        #
+        # Deliberately not folded into the RpcError handler below.
+        # This is an answer, not a transport failure, and it is not
+        # worth retrying -- the next attempt decodes the same bad
+        # row.
+        raise exceptions.CorruptMappingRule(
+            f'mapping rule {rule_uuid} has undecodable attributes')
+    if not reply.found:
+        return None
+    return _mapping_rule_attrs_from_proto(reply.data)
 
 
 def _grpc_update_mapping_rule_attributes(
@@ -17448,30 +16879,20 @@ def _grpc_update_mapping_rule_attributes(
     writes every column. See _mapping_rule_attributes_column_values for
     why a writer of one attribute must pass its field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateMappingRuleAttributesRequest(
-            data=_mapping_rule_attrs_to_proto(data),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateMappingRuleAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateMappingRuleAttributes failed for {data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateMappingRuleAttributesRequest(
+        data=_mapping_rule_attrs_to_proto(data),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateMappingRuleAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_mapping_rule_attributes(rule_uuid: UUID) -> bool:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteMappingRuleAttributesRequest(
-            uuid=str(rule_uuid))
-        reply = _grpc_call(stub.DeleteMappingRuleAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteMappingRuleAttributes failed for {rule_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteMappingRuleAttributesRequest(
+        uuid=str(rule_uuid))
+    reply = _grpc_call(stub.DeleteMappingRuleAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -18053,127 +17474,100 @@ def _grpc_create_artifact(artifact_uuid: UUID, artifact_type: str,
                           source_url: str, name: str, namespace: str,
                           version: int) -> bool:
     """Create an artifact record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateArtifactRequest(
-            artifact=database_pb2.ArtifactStaticData(
-                uuid=str(artifact_uuid),
-                artifact_type=artifact_type,
-                source_url=source_url,
-                name=name,
-                namespace=namespace,
-                version=version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateArtifactRequest(
+        artifact=database_pb2.ArtifactStaticData(
+            uuid=str(artifact_uuid),
+            artifact_type=artifact_type,
+            source_url=source_url,
+            name=name,
+            namespace=namespace,
+            version=version
         )
-        reply = _grpc_call(stub.CreateArtifact, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateArtifact failed for {artifact_uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateArtifact, request)
+    return bool(reply.success)
 
 
 def _grpc_get_artifact(artifact_uuid: UUID) -> Optional[ArtifactData]:
     """Get artifact static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetArtifactRequest(uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.GetArtifact, request)
-        if not reply.found:
-            return None
-        return ArtifactData(
-            uuid=reply.artifact.uuid,
-            artifact_type=reply.artifact.artifact_type,
-            source_url=reply.artifact.source_url,
-            name=reply.artifact.name,
-            namespace=reply.artifact.namespace,
-            version=reply.artifact.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetArtifact failed for {artifact_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetArtifactRequest(uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.GetArtifact, request)
+    if not reply.found:
         return None
+    return ArtifactData(
+        uuid=reply.artifact.uuid,
+        artifact_type=reply.artifact.artifact_type,
+        source_url=reply.artifact.source_url,
+        name=reply.artifact.name,
+        namespace=reply.artifact.namespace,
+        version=reply.artifact.version
+    )
 
 
 def _grpc_get_all_artifacts() -> list[ArtifactData]:
     """Get all artifacts via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllArtifactsRequest()
-        reply = _grpc_call(stub.GetAllArtifacts, request)
-        return [
-            ArtifactData(
-                uuid=a.uuid,
-                artifact_type=a.artifact_type,
-                source_url=a.source_url,
-                name=a.name,
-                namespace=a.namespace,
-                version=a.version
-            )
-            for a in reply.artifacts
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllArtifacts failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllArtifactsRequest()
+    reply = _grpc_call(stub.GetAllArtifacts, request)
+    return [
+        ArtifactData(
+            uuid=a.uuid,
+            artifact_type=a.artifact_type,
+            source_url=a.source_url,
+            name=a.name,
+            namespace=a.namespace,
+            version=a.version
+        )
+        for a in reply.artifacts
+    ]
 
 
 def _grpc_find_artifacts(
         criteria: ObjectFilterCriteria) -> list[ArtifactData]:
     """Find artifacts matching criteria via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindArtifactsRequest(
-            criteria=criteria_to_proto(criteria))
-        reply = _grpc_call(stub.FindArtifacts, request)
-        return [
-            ArtifactData(
-                uuid=a.uuid,
-                artifact_type=a.artifact_type,
-                source_url=a.source_url,
-                name=a.name,
-                namespace=a.namespace,
-                version=a.version
-            )
-            for a in reply.artifacts
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC FindArtifacts failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.FindArtifactsRequest(
+        criteria=criteria_to_proto(criteria))
+    reply = _grpc_call(stub.FindArtifacts, request)
+    return [
+        ArtifactData(
+            uuid=a.uuid,
+            artifact_type=a.artifact_type,
+            source_url=a.source_url,
+            name=a.name,
+            namespace=a.namespace,
+            version=a.version
+        )
+        for a in reply.artifacts
+    ]
 
 
 def _grpc_update_artifact(data: ArtifactData) -> bool:
     """Update an artifact record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateArtifactRequest(
-            artifact=database_pb2.ArtifactStaticData(
-                uuid=str(data.uuid),
-                artifact_type=data.artifact_type,
-                source_url=data.source_url,
-                name=data.name,
-                namespace=data.namespace,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateArtifactRequest(
+        artifact=database_pb2.ArtifactStaticData(
+            uuid=str(data.uuid),
+            artifact_type=data.artifact_type,
+            source_url=data.source_url,
+            name=data.name,
+            namespace=data.namespace,
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateArtifact, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateArtifact failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateArtifact, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_artifact(artifact_uuid: UUID) -> bool:
     """Delete an artifact record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteArtifactRequest(
-            uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.DeleteArtifact, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteArtifact failed for {artifact_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteArtifactRequest(
+        uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.DeleteArtifact, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -18183,47 +17577,35 @@ def _grpc_delete_artifact(artifact_uuid: UUID) -> bool:
 def _grpc_create_artifact_attributes(
         data: ArtifactAttributesData) -> bool:
     """Create artifact attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateArtifactAttributesRequest(
-            data=database_pb2.ArtifactAttributesProto(
-                uuid=str(data.uuid),
-                max_versions=data.max_versions,
-                shared=data.shared,
-                highest_index=data.highest_index
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateArtifactAttributesRequest(
+        data=database_pb2.ArtifactAttributesProto(
+            uuid=str(data.uuid),
+            max_versions=data.max_versions,
+            shared=data.shared,
+            highest_index=data.highest_index
         )
-        reply = _grpc_call(stub.CreateArtifactAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateArtifactAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateArtifactAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_artifact_attributes(
         artifact_uuid: UUID) -> Optional[ArtifactAttributesData]:
     """Get artifact attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetArtifactAttributesRequest(
-            uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.GetArtifactAttributes, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        return ArtifactAttributesData(
-            uuid=UUID(d.uuid),
-            max_versions=d.max_versions,
-            shared=d.shared,
-            highest_index=d.highest_index
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetArtifactAttributes failed for '
-            f'{artifact_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetArtifactAttributesRequest(
+        uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.GetArtifactAttributes, request)
+    if not reply.found:
         return None
+    d = reply.data
+    return ArtifactAttributesData(
+        uuid=UUID(d.uuid),
+        max_versions=d.max_versions,
+        shared=d.shared,
+        highest_index=d.highest_index
+    )
 
 
 def _grpc_update_artifact_attributes(
@@ -18234,39 +17616,27 @@ def _grpc_update_artifact_attributes(
     fields is the list of model field names to write; None or empty
     writes every column.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateArtifactAttributesRequest(
-            data=database_pb2.ArtifactAttributesProto(
-                uuid=str(data.uuid),
-                max_versions=data.max_versions,
-                shared=data.shared,
-                highest_index=data.highest_index
-            ),
-            fields=fields or []
-        )
-        reply = _grpc_call(stub.UpdateArtifactAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateArtifactAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateArtifactAttributesRequest(
+        data=database_pb2.ArtifactAttributesProto(
+            uuid=str(data.uuid),
+            max_versions=data.max_versions,
+            shared=data.shared,
+            highest_index=data.highest_index
+        ),
+        fields=fields or []
+    )
+    reply = _grpc_call(stub.UpdateArtifactAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_artifact_attributes(artifact_uuid: UUID) -> bool:
     """Delete artifact attributes via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteArtifactAttributesRequest(
-            uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.DeleteArtifactAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteArtifactAttributes failed for '
-            f'{artifact_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteArtifactAttributesRequest(
+        uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.DeleteArtifactAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -18276,105 +17646,75 @@ def _grpc_delete_artifact_attributes(artifact_uuid: UUID) -> bool:
 def _grpc_create_artifact_index(artifact_uuid: UUID, index_number: int,
                                 blob_uuid: UUID) -> bool:
     """Create an artifact index via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateArtifactIndexRequest(
-            data=database_pb2.ArtifactIndexProto(
-                artifact_uuid=str(artifact_uuid),
-                index_number=index_number,
-                blob_uuid=str(blob_uuid)
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateArtifactIndexRequest(
+        data=database_pb2.ArtifactIndexProto(
+            artifact_uuid=str(artifact_uuid),
+            index_number=index_number,
+            blob_uuid=str(blob_uuid)
         )
-        reply = _grpc_call(stub.CreateArtifactIndex, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateArtifactIndex failed for '
-            f'{artifact_uuid}/{index_number}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateArtifactIndex, request)
+    return bool(reply.success)
 
 
 def _grpc_get_artifact_index(
         artifact_uuid: UUID,
         index_number: int) -> Optional[ArtifactIndexData]:
     """Get a specific artifact index via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetArtifactIndexRequest(
-            artifact_uuid=str(artifact_uuid),
-            index_number=index_number
-        )
-        reply = _grpc_call(stub.GetArtifactIndex, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        return ArtifactIndexData(
-            artifact_uuid=UUID(d.artifact_uuid),
-            index_number=d.index_number,
-            blob_uuid=UUID(d.blob_uuid)
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetArtifactIndex failed for '
-            f'{artifact_uuid}/{index_number}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetArtifactIndexRequest(
+        artifact_uuid=str(artifact_uuid),
+        index_number=index_number
+    )
+    reply = _grpc_call(stub.GetArtifactIndex, request)
+    if not reply.found:
         return None
+    d = reply.data
+    return ArtifactIndexData(
+        artifact_uuid=UUID(d.artifact_uuid),
+        index_number=d.index_number,
+        blob_uuid=UUID(d.blob_uuid)
+    )
 
 
 def _grpc_get_all_artifact_indexes(
         artifact_uuid: UUID) -> list[ArtifactIndexData]:
     """Get all indexes for an artifact via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllArtifactIndexesRequest(
-            artifact_uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.GetAllArtifactIndexes, request)
-        return [
-            ArtifactIndexData(
-                artifact_uuid=UUID(idx.artifact_uuid),
-                index_number=idx.index_number,
-                blob_uuid=UUID(idx.blob_uuid)
-            )
-            for idx in reply.indexes
-        ]
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetAllArtifactIndexes failed for '
-            f'{artifact_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllArtifactIndexesRequest(
+        artifact_uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.GetAllArtifactIndexes, request)
+    return [
+        ArtifactIndexData(
+            artifact_uuid=UUID(idx.artifact_uuid),
+            index_number=idx.index_number,
+            blob_uuid=UUID(idx.blob_uuid)
+        )
+        for idx in reply.indexes
+    ]
 
 
 def _grpc_delete_artifact_index(artifact_uuid: UUID,
                                 index_number: int) -> bool:
     """Delete a specific artifact index via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteArtifactIndexRequest(
-            artifact_uuid=str(artifact_uuid),
-            index_number=index_number
-        )
-        reply = _grpc_call(stub.DeleteArtifactIndex, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteArtifactIndex failed for '
-            f'{artifact_uuid}/{index_number}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteArtifactIndexRequest(
+        artifact_uuid=str(artifact_uuid),
+        index_number=index_number
+    )
+    reply = _grpc_call(stub.DeleteArtifactIndex, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_all_artifact_indexes(artifact_uuid: UUID) -> int:
     """Delete all indexes for an artifact via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteAllArtifactIndexesRequest(
-            artifact_uuid=str(artifact_uuid))
-        reply = _grpc_call(stub.DeleteAllArtifactIndexes, request)
-        return int(reply.count)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteAllArtifactIndexes failed for '
-            f'{artifact_uuid}: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.DeleteAllArtifactIndexesRequest(
+        artifact_uuid=str(artifact_uuid))
+    reply = _grpc_call(stub.DeleteAllArtifactIndexes, request)
+    return int(reply.count)
 
 
 # =============================================================================
@@ -19551,48 +18891,57 @@ def _grpc_create_network_interface(
         data: NetworkInterfaceData) -> bool:
     """Create a NetworkInterface record via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNetworkInterfaceRequest(
-            network_interface=database_pb2.NetworkInterfaceStaticData(
-                uuid=str(data.uuid),
-                network_uuid=str(data.network_uuid),
-                instance_uuid=str(data.instance_uuid),
-                macaddr=data.macaddr,
-                ipv4=data.ipv4 or '',
-                order=data.order,
-                model=data.model or '',
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateNetworkInterfaceRequest(
+        network_interface=database_pb2.NetworkInterfaceStaticData(
+            uuid=str(data.uuid),
+            network_uuid=str(data.network_uuid),
+            instance_uuid=str(data.instance_uuid),
+            macaddr=data.macaddr,
+            ipv4=data.ipv4 or '',
+            order=data.order,
+            model=data.model or '',
+            version=data.version
         )
-        reply = _grpc_call(stub.CreateNetworkInterface, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        # Only success=False on an OK status means a UNIQUE constraint
-        # refused the row. Any failed call -- including the INTERNAL the
-        # servicer answers for an unexpected error -- says nothing about
-        # a collision, so it must not be returned as one.
-        LOG.error(
-            f'gRPC CreateNetworkInterface failed for '
-            f'{data.uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'network interface {data.uuid} could not be created: {e}'
-        ) from e
+    )
+    reply = _grpc_call(stub.CreateNetworkInterface, request)
+    return bool(reply.success)
 
 
 def _grpc_get_network_interface(
         ni_uuid: UUID) -> Optional[NetworkInterfaceData]:
     """Get NetworkInterface static values via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNetworkInterfaceRequest(
-            uuid=str(ni_uuid))
-        reply = _grpc_call(stub.GetNetworkInterface, request)
-        if not reply.found:
-            return None
-        d = reply.network_interface
-        return NetworkInterfaceData(
+    stub = _get_database_stub()
+    request = database_pb2.GetNetworkInterfaceRequest(
+        uuid=str(ni_uuid))
+    reply = _grpc_call(stub.GetNetworkInterface, request)
+    if not reply.found:
+        return None
+    d = reply.network_interface
+    return NetworkInterfaceData(
+        uuid=d.uuid,
+        network_uuid=d.network_uuid,
+        instance_uuid=d.instance_uuid,
+        macaddr=d.macaddr,
+        ipv4=d.ipv4 or None,
+        order=d.order,
+        model=d.model or None,
+        version=d.version
+    )
+
+
+def _grpc_get_network_interfaces_by_instance(
+        instance_uuid: UUID) -> list[NetworkInterfaceData]:
+    """Get NetworkInterfaces for an instance via the database
+    microservice."""
+    stub = _get_database_stub()
+    request = \
+        database_pb2.GetNetworkInterfacesByInstanceRequest(
+            instance_uuid=str(instance_uuid))
+    reply = _grpc_call(stub.GetNetworkInterfacesByInstance, request)
+    return [
+        NetworkInterfaceData(
             uuid=d.uuid,
             network_uuid=d.network_uuid,
             instance_uuid=d.instance_uuid,
@@ -19602,164 +18951,106 @@ def _grpc_get_network_interface(
             model=d.model or None,
             version=d.version
         )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetworkInterface failed for {ni_uuid}: {e}')
-        return None
-
-
-def _grpc_get_network_interfaces_by_instance(
-        instance_uuid: UUID) -> list[NetworkInterfaceData]:
-    """Get NetworkInterfaces for an instance via the database
-    microservice."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.GetNetworkInterfacesByInstanceRequest(
-                instance_uuid=str(instance_uuid))
-        reply = _grpc_call(stub.GetNetworkInterfacesByInstance, request)
-        return [
-            NetworkInterfaceData(
-                uuid=d.uuid,
-                network_uuid=d.network_uuid,
-                instance_uuid=d.instance_uuid,
-                macaddr=d.macaddr,
-                ipv4=d.ipv4 or None,
-                order=d.order,
-                model=d.model or None,
-                version=d.version
-            )
-            for d in reply.network_interfaces
-        ]
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetworkInterfacesByInstance failed for '
-            f'{instance_uuid}: {e}')
-        return []
+        for d in reply.network_interfaces
+    ]
 
 
 def _grpc_get_network_interfaces_by_network(
         network_uuid: UUID) -> list[NetworkInterfaceData]:
     """Get NetworkInterfaces for a network via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.GetNetworkInterfacesByNetworkRequest(
-                network_uuid=str(network_uuid))
-        reply = _grpc_call(stub.GetNetworkInterfacesByNetwork, request)
-        return [
-            NetworkInterfaceData(
-                uuid=d.uuid,
-                network_uuid=d.network_uuid,
-                instance_uuid=d.instance_uuid,
-                macaddr=d.macaddr,
-                ipv4=d.ipv4 or None,
-                order=d.order,
-                model=d.model or None,
-                version=d.version
-            )
-            for d in reply.network_interfaces
-        ]
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetworkInterfacesByNetwork failed for '
-            f'{network_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = \
+        database_pb2.GetNetworkInterfacesByNetworkRequest(
+            network_uuid=str(network_uuid))
+    reply = _grpc_call(stub.GetNetworkInterfacesByNetwork, request)
+    return [
+        NetworkInterfaceData(
+            uuid=d.uuid,
+            network_uuid=d.network_uuid,
+            instance_uuid=d.instance_uuid,
+            macaddr=d.macaddr,
+            ipv4=d.ipv4 or None,
+            order=d.order,
+            model=d.model or None,
+            version=d.version
+        )
+        for d in reply.network_interfaces
+    ]
 
 
 def _grpc_get_all_network_interfaces() -> list[NetworkInterfaceData]:
     """Get all NetworkInterface records via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllNetworkInterfacesRequest()
-        reply = _grpc_call(stub.GetAllNetworkInterfaces, request)
-        return [
-            NetworkInterfaceData(
-                uuid=d.uuid,
-                network_uuid=d.network_uuid,
-                instance_uuid=d.instance_uuid,
-                macaddr=d.macaddr,
-                ipv4=d.ipv4 or None,
-                order=d.order,
-                model=d.model or None,
-                version=d.version
-            )
-            for d in reply.network_interfaces
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllNetworkInterfaces failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllNetworkInterfacesRequest()
+    reply = _grpc_call(stub.GetAllNetworkInterfaces, request)
+    return [
+        NetworkInterfaceData(
+            uuid=d.uuid,
+            network_uuid=d.network_uuid,
+            instance_uuid=d.instance_uuid,
+            macaddr=d.macaddr,
+            ipv4=d.ipv4 or None,
+            order=d.order,
+            model=d.model or None,
+            version=d.version
+        )
+        for d in reply.network_interfaces
+    ]
 
 
 def _grpc_find_network_interfaces(
         criteria: ObjectFilterCriteria) -> list[NetworkInterfaceData]:
     """Find NetworkInterface records matching criteria via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindNetworkInterfacesRequest(
-            criteria=criteria_to_proto(criteria))
-        reply = _grpc_call(stub.FindNetworkInterfaces, request)
-        return [
-            NetworkInterfaceData(
-                uuid=d.uuid,
-                network_uuid=d.network_uuid,
-                instance_uuid=d.instance_uuid,
-                macaddr=d.macaddr,
-                ipv4=d.ipv4 or None,
-                order=d.order,
-                model=d.model or None,
-                version=d.version
-            )
-            for d in reply.network_interfaces
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC FindNetworkInterfaces failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.FindNetworkInterfacesRequest(
+        criteria=criteria_to_proto(criteria))
+    reply = _grpc_call(stub.FindNetworkInterfaces, request)
+    return [
+        NetworkInterfaceData(
+            uuid=d.uuid,
+            network_uuid=d.network_uuid,
+            instance_uuid=d.instance_uuid,
+            macaddr=d.macaddr,
+            ipv4=d.ipv4 or None,
+            order=d.order,
+            model=d.model or None,
+            version=d.version
+        )
+        for d in reply.network_interfaces
+    ]
 
 
 def _grpc_delete_network_interface(ni_uuid: UUID) -> bool:
     """Delete a NetworkInterface record via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNetworkInterfaceRequest(
-            uuid=str(ni_uuid))
-        reply = _grpc_call(stub.DeleteNetworkInterface, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNetworkInterface failed for '
-            f'{ni_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNetworkInterfaceRequest(
+        uuid=str(ni_uuid))
+    reply = _grpc_call(stub.DeleteNetworkInterface, request)
+    return bool(reply.success)
 
 
 def _grpc_update_network_interface(
         data: NetworkInterfaceData) -> bool:
     """Update a NetworkInterface record via the database
     microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNetworkInterfaceRequest(
-            network_interface=database_pb2.NetworkInterfaceStaticData(
-                uuid=str(data.uuid),
-                network_uuid=str(data.network_uuid),
-                instance_uuid=str(data.instance_uuid),
-                macaddr=data.macaddr,
-                ipv4=data.ipv4 or '',
-                order=data.order,
-                model=data.model or '',
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNetworkInterfaceRequest(
+        network_interface=database_pb2.NetworkInterfaceStaticData(
+            uuid=str(data.uuid),
+            network_uuid=str(data.network_uuid),
+            instance_uuid=str(data.instance_uuid),
+            macaddr=data.macaddr,
+            ipv4=data.ipv4 or '',
+            order=data.order,
+            model=data.model or '',
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateNetworkInterface, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateNetworkInterface failed for '
-            f'{data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateNetworkInterface, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -19769,80 +19060,56 @@ def _grpc_update_network_interface(
 def _grpc_create_network_interface_attributes(
         data: NetworkInterfaceAttributesData) -> bool:
     """Create NetworkInterface attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.CreateNetworkInterfaceAttributesRequest(
-                data=database_pb2.NetworkInterfaceAttributesProto(
-                    uuid=str(data.uuid),
-                    floating_address=data.floating_address or ''))
-        reply = _grpc_call(stub.CreateNetworkInterfaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateNetworkInterfaceAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = \
+        database_pb2.CreateNetworkInterfaceAttributesRequest(
+            data=database_pb2.NetworkInterfaceAttributesProto(
+                uuid=str(data.uuid),
+                floating_address=data.floating_address or ''))
+    reply = _grpc_call(stub.CreateNetworkInterfaceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_network_interface_attributes(
         ni_uuid: UUID) -> Optional[NetworkInterfaceAttributesData]:
     """Get NetworkInterface attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.GetNetworkInterfaceAttributesRequest(
-                uuid=str(ni_uuid))
-        reply = _grpc_call(stub.GetNetworkInterfaceAttributes, request)
-        if not reply.found:
-            return None
-        return NetworkInterfaceAttributesData(
-            uuid=reply.data.uuid,
-            floating_address=(reply.data.floating_address
-                              if reply.data.floating_address
-                              else None),
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetworkInterfaceAttributes failed for '
-            f'{ni_uuid}: {e}')
+    stub = _get_database_stub()
+    request = \
+        database_pb2.GetNetworkInterfaceAttributesRequest(
+            uuid=str(ni_uuid))
+    reply = _grpc_call(stub.GetNetworkInterfaceAttributes, request)
+    if not reply.found:
         return None
+    return NetworkInterfaceAttributesData(
+        uuid=reply.data.uuid,
+        floating_address=(reply.data.floating_address
+                          if reply.data.floating_address
+                          else None),
+    )
 
 
 def _grpc_update_network_interface_attributes(
         data: NetworkInterfaceAttributesData) -> bool:
     """Update NetworkInterface attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.UpdateNetworkInterfaceAttributesRequest(
-                data=database_pb2.NetworkInterfaceAttributesProto(
-                    uuid=str(data.uuid),
-                    floating_address=data.floating_address or ''))
-        reply = _grpc_call(stub.UpdateNetworkInterfaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateNetworkInterfaceAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = \
+        database_pb2.UpdateNetworkInterfaceAttributesRequest(
+            data=database_pb2.NetworkInterfaceAttributesProto(
+                uuid=str(data.uuid),
+                floating_address=data.floating_address or ''))
+    reply = _grpc_call(stub.UpdateNetworkInterfaceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_network_interface_attributes(
         ni_uuid: UUID) -> bool:
     """Delete NetworkInterface attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = \
-            database_pb2.DeleteNetworkInterfaceAttributesRequest(
-                uuid=str(ni_uuid))
-        reply = _grpc_call(stub.DeleteNetworkInterfaceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNetworkInterfaceAttributes failed for '
-            f'{ni_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = \
+        database_pb2.DeleteNetworkInterfaceAttributesRequest(
+            uuid=str(ni_uuid))
+    reply = _grpc_call(stub.DeleteNetworkInterfaceAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -20248,75 +19515,59 @@ def _direct_update_ipam(data: IPAMData) -> bool:
 
 def _grpc_create_ipam(data: IPAMData) -> bool:
     """Create an IPAM record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateIPAMRequest(
-            ipam=database_pb2.IPAMStaticData(
-                uuid=str(data.uuid),
-                namespace=data.namespace or '',
-                network_uuid=str(data.network_uuid),
-                ipblock=data.ipblock,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateIPAMRequest(
+        ipam=database_pb2.IPAMStaticData(
+            uuid=str(data.uuid),
+            namespace=data.namespace or '',
+            network_uuid=str(data.network_uuid),
+            ipblock=data.ipblock,
+            version=data.version
         )
-        reply = _grpc_call(stub.CreateIPAM, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CreateIPAM failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateIPAM, request)
+    return bool(reply.success)
 
 
 def _grpc_get_ipam(ipam_uuid: UUID) -> Optional[IPAMData]:
     """Get IPAM static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetIPAMRequest(uuid=str(ipam_uuid))
-        reply = _grpc_call(stub.GetIPAM, request)
-        if not reply.found:
-            return None
-        d = reply.ipam
-        return IPAMData(
-            uuid=d.uuid,
-            namespace=d.namespace or None,
-            network_uuid=d.network_uuid,
-            ipblock=d.ipblock,
-            version=d.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetIPAM failed for {ipam_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetIPAMRequest(uuid=str(ipam_uuid))
+    reply = _grpc_call(stub.GetIPAM, request)
+    if not reply.found:
         return None
+    d = reply.ipam
+    return IPAMData(
+        uuid=d.uuid,
+        namespace=d.namespace or None,
+        network_uuid=d.network_uuid,
+        ipblock=d.ipblock,
+        version=d.version
+    )
 
 
 def _grpc_delete_ipam(ipam_uuid: UUID) -> bool:
     """Delete an IPAM record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteIPAMRequest(uuid=str(ipam_uuid))
-        reply = _grpc_call(stub.DeleteIPAM, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteIPAM failed for {ipam_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteIPAMRequest(uuid=str(ipam_uuid))
+    reply = _grpc_call(stub.DeleteIPAM, request)
+    return bool(reply.success)
 
 
 def _grpc_update_ipam(data: IPAMData) -> bool:
     """Update an IPAM record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateIPAMRequest(
-            ipam=database_pb2.IPAMStaticData(
-                uuid=str(data.uuid),
-                namespace=data.namespace or '',
-                network_uuid=str(data.network_uuid),
-                ipblock=data.ipblock,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpdateIPAMRequest(
+        ipam=database_pb2.IPAMStaticData(
+            uuid=str(data.uuid),
+            namespace=data.namespace or '',
+            network_uuid=str(data.network_uuid),
+            ipblock=data.ipblock,
+            version=data.version
         )
-        reply = _grpc_call(stub.UpdateIPAM, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC UpdateIPAM failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpdateIPAM, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -21018,43 +20269,58 @@ def _direct_delete_network_attributes(
 
 def _grpc_create_network(data: NetworkData) -> bool:
     """Create a Network record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNetworkRequest(
-            network=database_pb2.NetworkStaticData(
-                uuid=str(data.uuid),
-                name=data.name,
-                namespace=data.namespace or '',
-                netblock=data.netblock,
-                provide_dhcp=data.provide_dhcp,
-                provide_nat=data.provide_nat,
-                provide_dns=data.provide_dns,
-                vxid=data.vxid,
-                egress_nic=data.egress_nic or '',
-                mesh_nic=data.mesh_nic or '',
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateNetworkRequest(
+        network=database_pb2.NetworkStaticData(
+            uuid=str(data.uuid),
+            name=data.name,
+            namespace=data.namespace or '',
+            netblock=data.netblock,
+            provide_dhcp=data.provide_dhcp,
+            provide_nat=data.provide_nat,
+            provide_dns=data.provide_dns,
+            vxid=data.vxid,
+            egress_nic=data.egress_nic or '',
+            mesh_nic=data.mesh_nic or '',
+            version=data.version
         )
-        reply = _grpc_call(stub.CreateNetwork, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateNetwork failed for {data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateNetwork, request)
+    return bool(reply.success)
 
 
 def _grpc_get_network(
         net_uuid: UUID) -> Optional[NetworkData]:
     """Get Network static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNetworkRequest(
-            uuid=str(net_uuid))
-        reply = _grpc_call(stub.GetNetwork, request)
-        if not reply.found:
-            return None
-        d = reply.network
-        return NetworkData(
+    stub = _get_database_stub()
+    request = database_pb2.GetNetworkRequest(
+        uuid=str(net_uuid))
+    reply = _grpc_call(stub.GetNetwork, request)
+    if not reply.found:
+        return None
+    d = reply.network
+    return NetworkData(
+        uuid=d.uuid,
+        name=d.name,
+        namespace=d.namespace or None,
+        netblock=d.netblock,
+        provide_dhcp=d.provide_dhcp,
+        provide_nat=d.provide_nat,
+        provide_dns=d.provide_dns,
+        vxid=d.vxid,
+        egress_nic=d.egress_nic or None,
+        mesh_nic=d.mesh_nic or None,
+        version=d.version
+    )
+
+
+def _grpc_get_all_networks() -> list[NetworkData]:
+    """Get all Network records via the database microservice."""
+    stub = _get_database_stub()
+    request = database_pb2.GetAllNetworksRequest()
+    reply = _grpc_call(stub.GetAllNetworks, request)
+    return [
+        NetworkData(
             uuid=d.uuid,
             name=d.name,
             namespace=d.namespace or None,
@@ -21067,37 +20333,8 @@ def _grpc_get_network(
             mesh_nic=d.mesh_nic or None,
             version=d.version
         )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetwork failed for {net_uuid}: {e}')
-        return None
-
-
-def _grpc_get_all_networks() -> list[NetworkData]:
-    """Get all Network records via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllNetworksRequest()
-        reply = _grpc_call(stub.GetAllNetworks, request)
-        return [
-            NetworkData(
-                uuid=d.uuid,
-                name=d.name,
-                namespace=d.namespace or None,
-                netblock=d.netblock,
-                provide_dhcp=d.provide_dhcp,
-                provide_nat=d.provide_nat,
-                provide_dns=d.provide_dns,
-                vxid=d.vxid,
-                egress_nic=d.egress_nic or None,
-                mesh_nic=d.mesh_nic or None,
-                version=d.version
-            )
-            for d in reply.networks
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetAllNetworks failed: {e}')
-        return []
+        for d in reply.networks
+    ]
 
 
 def _grpc_find_network_vxids(vxids: list[int]) -> dict[int, str]:
@@ -21140,90 +20377,69 @@ def _grpc_get_node_instance_vxids(
 def _grpc_find_networks(
         criteria: ObjectFilterCriteria) -> list[NetworkData]:
     """Find networks matching criteria via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindNetworksRequest(
-            criteria=criteria_to_proto(criteria))
-        reply = _grpc_call(stub.FindNetworks, request)
-        return [
-            NetworkData(
-                uuid=d.uuid,
-                name=d.name,
-                namespace=d.namespace or None,
-                netblock=d.netblock,
-                provide_dhcp=d.provide_dhcp,
-                provide_nat=d.provide_nat,
-                provide_dns=d.provide_dns,
-                vxid=d.vxid,
-                egress_nic=d.egress_nic or None,
-                mesh_nic=d.mesh_nic or None,
-                version=d.version
-            )
-            for d in reply.networks
-        ]
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC FindNetworks failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.FindNetworksRequest(
+        criteria=criteria_to_proto(criteria))
+    reply = _grpc_call(stub.FindNetworks, request)
+    return [
+        NetworkData(
+            uuid=d.uuid,
+            name=d.name,
+            namespace=d.namespace or None,
+            netblock=d.netblock,
+            provide_dhcp=d.provide_dhcp,
+            provide_nat=d.provide_nat,
+            provide_dns=d.provide_dns,
+            vxid=d.vxid,
+            egress_nic=d.egress_nic or None,
+            mesh_nic=d.mesh_nic or None,
+            version=d.version
+        )
+        for d in reply.networks
+    ]
 
 
 def _grpc_delete_network(net_uuid: UUID) -> bool:
     """Delete a Network record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNetworkRequest(
-            uuid=str(net_uuid))
-        reply = _grpc_call(stub.DeleteNetwork, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNetwork failed for {net_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNetworkRequest(
+        uuid=str(net_uuid))
+    reply = _grpc_call(stub.DeleteNetwork, request)
+    return bool(reply.success)
 
 
 def _grpc_create_network_attributes(
         data: NetworkAttributesData) -> bool:
     """Create Network attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateNetworkAttributesRequest(
-            data=database_pb2.NetworkAttributesProto(
-                uuid=str(data.uuid),
-                floating_gateway=(
-                    data.floating_gateway or ''),
-                hosteddns_json=_json_dumps(data.hosteddns)))
-        reply = _grpc_call(stub.CreateNetworkAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateNetworkAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateNetworkAttributesRequest(
+        data=database_pb2.NetworkAttributesProto(
+            uuid=str(data.uuid),
+            floating_gateway=(
+                data.floating_gateway or ''),
+            hosteddns_json=_json_dumps(data.hosteddns)))
+    reply = _grpc_call(stub.CreateNetworkAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_network_attributes(
         net_uuid: UUID) -> Optional[NetworkAttributesData]:
     """Get Network attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNetworkAttributesRequest(
-            uuid=str(net_uuid))
-        reply = _grpc_call(stub.GetNetworkAttributes, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        dns = json.loads(d.hosteddns_json) if d.hosteddns_json else {}
-        return NetworkAttributesData(
-            uuid=d.uuid,
-            floating_gateway=(
-                d.floating_gateway
-                if d.floating_gateway else None),
-            hosteddns=dns,
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetNetworkAttributes failed for '
-            f'{net_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetNetworkAttributesRequest(
+        uuid=str(net_uuid))
+    reply = _grpc_call(stub.GetNetworkAttributes, request)
+    if not reply.found:
         return None
+    d = reply.data
+    dns = json.loads(d.hosteddns_json) if d.hosteddns_json else {}
+    return NetworkAttributesData(
+        uuid=d.uuid,
+        floating_gateway=(
+            d.floating_gateway
+            if d.floating_gateway else None),
+        hosteddns=dns,
+    )
 
 
 def _grpc_get_network_floating_gateways() -> dict[str, str]:
@@ -21246,38 +20462,26 @@ def _grpc_update_network_attributes(
     fields is the list of model field names to write; None or empty
     writes every column.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateNetworkAttributesRequest(
-            data=database_pb2.NetworkAttributesProto(
-                uuid=str(data.uuid),
-                floating_gateway=(
-                    data.floating_gateway or ''),
-                hosteddns_json=_json_dumps(data.hosteddns)),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateNetworkAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateNetworkAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateNetworkAttributesRequest(
+        data=database_pb2.NetworkAttributesProto(
+            uuid=str(data.uuid),
+            floating_gateway=(
+                data.floating_gateway or ''),
+            hosteddns_json=_json_dumps(data.hosteddns)),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateNetworkAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_network_attributes(
         net_uuid: UUID) -> bool:
     """Delete Network attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNetworkAttributesRequest(
-            uuid=str(net_uuid))
-        reply = _grpc_call(stub.DeleteNetworkAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteNetworkAttributes failed for '
-            f'{net_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNetworkAttributesRequest(
+        uuid=str(net_uuid))
+    reply = _grpc_call(stub.DeleteNetworkAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -22029,76 +21233,58 @@ def _direct_delete_agent_operation_attributes(
 
 def _grpc_create_agent_operation(data: AgentOperationData) -> bool:
     """Create an AgentOperation record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateAgentOperationRequest(
-            data=database_pb2.AgentOperationStaticData(
-                uuid=str(data.uuid),
-                namespace=data.namespace or '',
-                instance_uuid=str(data.instance_uuid),
-                commands_json=_json_dumps(data.commands),
-                depends_on_json=_json_dumps(data.depends_on),
-                runs_after_json=_json_dumps(data.runs_after),
-                deadline=data.deadline,
-                progress_timeout=data.progress_timeout,
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateAgentOperationRequest(
+        data=database_pb2.AgentOperationStaticData(
+            uuid=str(data.uuid),
+            namespace=data.namespace or '',
+            instance_uuid=str(data.instance_uuid),
+            commands_json=_json_dumps(data.commands),
+            depends_on_json=_json_dumps(data.depends_on),
+            runs_after_json=_json_dumps(data.runs_after),
+            deadline=data.deadline,
+            progress_timeout=data.progress_timeout,
+            version=data.version
         )
-        reply = _grpc_call(stub.CreateAgentOperation, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateAgentOperation failed for '
-            f'{data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateAgentOperation, request)
+    return bool(reply.success)
 
 
 def _grpc_get_agent_operation(
         aop_uuid: UUID) -> Optional[AgentOperationData]:
     """Get AgentOperation static values via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAgentOperationRequest(
-            uuid=str(aop_uuid))
-        reply = _grpc_call(stub.GetAgentOperation, request)
-        if not reply.found:
-            return None
-        d = reply.data
-        commands = json.loads(d.commands_json) if d.commands_json else []
-        depends_on = json.loads(d.depends_on_json) if d.depends_on_json else []
-        runs_after = json.loads(d.runs_after_json) if d.runs_after_json else []
-        return AgentOperationData(
-            uuid=d.uuid,
-            namespace=d.namespace or '',
-            instance_uuid=d.instance_uuid,
-            commands=commands,
-            depends_on=depends_on,
-            runs_after=runs_after,
-            deadline=d.deadline if d.HasField('deadline') else None,
-            progress_timeout=(d.progress_timeout
-                              if d.HasField('progress_timeout') else None),
-            version=d.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetAgentOperation failed for '
-            f'{aop_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetAgentOperationRequest(
+        uuid=str(aop_uuid))
+    reply = _grpc_call(stub.GetAgentOperation, request)
+    if not reply.found:
         return None
+    d = reply.data
+    commands = json.loads(d.commands_json) if d.commands_json else []
+    depends_on = json.loads(d.depends_on_json) if d.depends_on_json else []
+    runs_after = json.loads(d.runs_after_json) if d.runs_after_json else []
+    return AgentOperationData(
+        uuid=d.uuid,
+        namespace=d.namespace or '',
+        instance_uuid=d.instance_uuid,
+        commands=commands,
+        depends_on=depends_on,
+        runs_after=runs_after,
+        deadline=d.deadline if d.HasField('deadline') else None,
+        progress_timeout=(d.progress_timeout
+                          if d.HasField('progress_timeout') else None),
+        version=d.version
+    )
 
 
 def _grpc_delete_agent_operation(aop_uuid: UUID) -> bool:
     """Delete an AgentOperation record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteAgentOperationRequest(
-            uuid=str(aop_uuid))
-        reply = _grpc_call(stub.DeleteAgentOperation, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteAgentOperation failed for '
-            f'{aop_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteAgentOperationRequest(
+        uuid=str(aop_uuid))
+    reply = _grpc_call(stub.DeleteAgentOperation, request)
+    return bool(reply.success)
 
 
 def _dependency_failure_json(
@@ -22117,24 +21303,18 @@ def _dependency_failure_json(
 def _grpc_create_agent_operation_attributes(
         data: AgentOperationAttributesData) -> bool:
     """Create AgentOperation attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateAgentOperationAttributesRequest(
-            data=database_pb2.AgentOperationAttributesProto(
-                uuid=str(data.uuid),
-                results_json=_json_dumps(data.results),
-                last_progress=data.last_progress,
-                attempts=data.attempts,
-                expiry_reason=data.expiry_reason,
-                dependency_failure_json=_dependency_failure_json(data),
-                dependency_wait_started=data.dependency_wait_started))
-        reply = _grpc_call(stub.CreateAgentOperationAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateAgentOperationAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateAgentOperationAttributesRequest(
+        data=database_pb2.AgentOperationAttributesProto(
+            uuid=str(data.uuid),
+            results_json=_json_dumps(data.results),
+            last_progress=data.last_progress,
+            attempts=data.attempts,
+            expiry_reason=data.expiry_reason,
+            dependency_failure_json=_dependency_failure_json(data),
+            dependency_wait_started=data.dependency_wait_started))
+    reply = _grpc_call(stub.CreateAgentOperationAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_agent_operation_attributes(
@@ -22177,11 +21357,11 @@ def _grpc_get_agent_operation_attributes_checked(
                 d.dependency_wait_started
                 if d.HasField('dependency_wait_started') else None),
         )
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed a failed
-        # call raises as well as the UNIMPLEMENTED which still arrives
-        # as an RpcError, exactly as _grpc_get_state_checked() does.
+        # whole purpose, so it catches the DatabaseCallFailed every
+        # failed call raises, exactly as _grpc_get_state_checked()
+        # does.
         LOG.error(
             f'gRPC GetAgentOperationAttributes failed for '
             f'{aop_uuid}: {e}')
@@ -22196,41 +21376,29 @@ def _grpc_update_agent_operation_attributes(
     fields is the list of model field names to write; None or empty
     writes every column.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateAgentOperationAttributesRequest(
-            data=database_pb2.AgentOperationAttributesProto(
-                uuid=str(data.uuid),
-                results_json=_json_dumps(data.results),
-                last_progress=data.last_progress,
-                attempts=data.attempts,
-                expiry_reason=data.expiry_reason,
-                dependency_failure_json=_dependency_failure_json(data),
-                dependency_wait_started=data.dependency_wait_started),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateAgentOperationAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateAgentOperationAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateAgentOperationAttributesRequest(
+        data=database_pb2.AgentOperationAttributesProto(
+            uuid=str(data.uuid),
+            results_json=_json_dumps(data.results),
+            last_progress=data.last_progress,
+            attempts=data.attempts,
+            expiry_reason=data.expiry_reason,
+            dependency_failure_json=_dependency_failure_json(data),
+            dependency_wait_started=data.dependency_wait_started),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateAgentOperationAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_agent_operation_attributes(
         aop_uuid: UUID) -> bool:
     """Delete AgentOperation attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteAgentOperationAttributesRequest(
-            uuid=str(aop_uuid))
-        reply = _grpc_call(stub.DeleteAgentOperationAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteAgentOperationAttributes failed for '
-            f'{aop_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteAgentOperationAttributesRequest(
+        uuid=str(aop_uuid))
+    reply = _grpc_call(stub.DeleteAgentOperationAttributes, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -23135,39 +22303,33 @@ def _direct_is_vsock_cid_in_use(cid: int) -> bool:
 
 def _grpc_create_instance(data: InstanceData) -> bool:
     """Create an Instance record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateInstanceRequest(
-            data=database_pb2.InstanceStaticData(
-                uuid=str(data.uuid),
-                cpus=data.cpus,
-                disk_spec_json=_json_dumps(data.disk_spec),
-                memory=data.memory,
-                name=data.name,
-                namespace=data.namespace,
-                requested_placement_json=_json_dumps(
-                    data.requested_placement),
-                ssh_key=data.ssh_key or '',
-                user_data=data.user_data or '',
-                video_json=_json_dumps(data.video),
-                uefi=data.uefi,
-                configdrive=data.configdrive,
-                nvram_template=(
-                    data.nvram_template or ''),
-                secure_boot=data.secure_boot,
-                machine_type=data.machine_type,
-                side_channels_json=_json_dumps(
-                    data.side_channels),
-                version=data.version
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateInstanceRequest(
+        data=database_pb2.InstanceStaticData(
+            uuid=str(data.uuid),
+            cpus=data.cpus,
+            disk_spec_json=_json_dumps(data.disk_spec),
+            memory=data.memory,
+            name=data.name,
+            namespace=data.namespace,
+            requested_placement_json=_json_dumps(
+                data.requested_placement),
+            ssh_key=data.ssh_key or '',
+            user_data=data.user_data or '',
+            video_json=_json_dumps(data.video),
+            uefi=data.uefi,
+            configdrive=data.configdrive,
+            nvram_template=(
+                data.nvram_template or ''),
+            secure_boot=data.secure_boot,
+            machine_type=data.machine_type,
+            side_channels_json=_json_dumps(
+                data.side_channels),
+            version=data.version
         )
-        reply = _grpc_call(stub.CreateInstance, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateInstance failed for '
-            f'{data.uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateInstance, request)
+    return bool(reply.success)
 
 
 def _grpc_get_instance(
@@ -23179,14 +22341,52 @@ def _grpc_get_instance(
         strict: If True, a caught grpc.RpcError is re-raised as
             DatabaseUnavailable instead of being reported as a miss.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetInstanceRequest(
-            uuid=str(inst_uuid))
-        reply = _grpc_call(stub.GetInstance, request)
-        if not reply.found:
-            return None
-        d = reply.data
+    stub = _get_database_stub()
+    request = database_pb2.GetInstanceRequest(
+        uuid=str(inst_uuid))
+    reply = _grpc_call(stub.GetInstance, request)
+    if not reply.found:
+        return None
+    d = reply.data
+    disk_spec = (json.loads(d.disk_spec_json)
+                 if d.disk_spec_json else [])
+    requested_placement = (
+        json.loads(d.requested_placement_json)
+        if d.requested_placement_json else None)
+    if not requested_placement:
+        requested_placement = None
+    video = (json.loads(d.video_json)
+             if d.video_json else {})
+    side_channels = (json.loads(d.side_channels_json)
+                     if d.side_channels_json else [])
+    return InstanceData(
+        uuid=d.uuid,
+        cpus=d.cpus,
+        disk_spec=disk_spec,
+        memory=d.memory,
+        name=d.name,
+        namespace=d.namespace,
+        requested_placement=requested_placement,
+        ssh_key=d.ssh_key or None,
+        user_data=d.user_data or None,
+        video=video,
+        uefi=d.uefi,
+        configdrive=d.configdrive,
+        nvram_template=d.nvram_template or None,
+        secure_boot=d.secure_boot,
+        machine_type=d.machine_type,
+        side_channels=side_channels,
+        version=d.version
+    )
+
+
+def _grpc_get_all_instances() -> list[InstanceData]:
+    """Get all Instance static values via the database service."""
+    stub = _get_database_stub()
+    request = database_pb2.GetAllInstancesRequest()
+    reply = _grpc_call(stub.GetAllInstances, request)
+    results = []
+    for d in reply.instances:
         disk_spec = (json.loads(d.disk_spec_json)
                      if d.disk_spec_json else [])
         requested_placement = (
@@ -23196,9 +22396,10 @@ def _grpc_get_instance(
             requested_placement = None
         video = (json.loads(d.video_json)
                  if d.video_json else {})
-        side_channels = (json.loads(d.side_channels_json)
-                         if d.side_channels_json else [])
-        return InstanceData(
+        side_channels = (
+            json.loads(d.side_channels_json)
+            if d.side_channels_json else [])
+        results.append(InstanceData(
             uuid=d.uuid,
             cpus=d.cpus,
             disk_spec=disk_spec,
@@ -23216,214 +22417,134 @@ def _grpc_get_instance(
             machine_type=d.machine_type,
             side_channels=side_channels,
             version=d.version
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetInstance failed for '
-            f'{inst_uuid}: {e}')
-        if strict:
-            raise exceptions.DatabaseUnavailable(
-                f'instance {inst_uuid} could not be read: {e}') from e
-        return None
-
-
-def _grpc_get_all_instances() -> list[InstanceData]:
-    """Get all Instance static values via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllInstancesRequest()
-        reply = _grpc_call(stub.GetAllInstances, request)
-        results = []
-        for d in reply.instances:
-            disk_spec = (json.loads(d.disk_spec_json)
-                         if d.disk_spec_json else [])
-            requested_placement = (
-                json.loads(d.requested_placement_json)
-                if d.requested_placement_json else None)
-            if not requested_placement:
-                requested_placement = None
-            video = (json.loads(d.video_json)
-                     if d.video_json else {})
-            side_channels = (
-                json.loads(d.side_channels_json)
-                if d.side_channels_json else [])
-            results.append(InstanceData(
-                uuid=d.uuid,
-                cpus=d.cpus,
-                disk_spec=disk_spec,
-                memory=d.memory,
-                name=d.name,
-                namespace=d.namespace,
-                requested_placement=requested_placement,
-                ssh_key=d.ssh_key or None,
-                user_data=d.user_data or None,
-                video=video,
-                uefi=d.uefi,
-                configdrive=d.configdrive,
-                nvram_template=d.nvram_template or None,
-                secure_boot=d.secure_boot,
-                machine_type=d.machine_type,
-                side_channels=side_channels,
-                version=d.version
-            ))
-        return results
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetAllInstances failed: {e}')
-        return []
+        ))
+    return results
 
 
 def _grpc_find_instances(
         criteria: ObjectFilterCriteria) -> list[InstanceData]:
     """Find instances matching criteria via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.FindInstancesRequest(
-            criteria=criteria_to_proto(criteria))
-        reply = _grpc_call(stub.FindInstances, request)
-        results = []
-        for d in reply.instances:
-            disk_spec = (json.loads(d.disk_spec_json)
-                         if d.disk_spec_json else [])
-            requested_placement = (
-                json.loads(d.requested_placement_json)
-                if d.requested_placement_json else None)
-            if not requested_placement:
-                requested_placement = None
-            video = (json.loads(d.video_json)
-                     if d.video_json else {})
-            side_channels = (
-                json.loads(d.side_channels_json)
-                if d.side_channels_json else [])
-            results.append(InstanceData(
-                uuid=d.uuid,
-                cpus=d.cpus,
-                disk_spec=disk_spec,
-                memory=d.memory,
-                name=d.name,
-                namespace=d.namespace,
-                requested_placement=requested_placement,
-                ssh_key=d.ssh_key or None,
-                user_data=d.user_data or None,
-                video=video,
-                uefi=d.uefi,
-                configdrive=d.configdrive,
-                nvram_template=d.nvram_template or None,
-                secure_boot=d.secure_boot,
-                machine_type=d.machine_type,
-                side_channels=side_channels,
-                version=d.version
-            ))
-        return results
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC FindInstances failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.FindInstancesRequest(
+        criteria=criteria_to_proto(criteria))
+    reply = _grpc_call(stub.FindInstances, request)
+    results = []
+    for d in reply.instances:
+        disk_spec = (json.loads(d.disk_spec_json)
+                     if d.disk_spec_json else [])
+        requested_placement = (
+            json.loads(d.requested_placement_json)
+            if d.requested_placement_json else None)
+        if not requested_placement:
+            requested_placement = None
+        video = (json.loads(d.video_json)
+                 if d.video_json else {})
+        side_channels = (
+            json.loads(d.side_channels_json)
+            if d.side_channels_json else [])
+        results.append(InstanceData(
+            uuid=d.uuid,
+            cpus=d.cpus,
+            disk_spec=disk_spec,
+            memory=d.memory,
+            name=d.name,
+            namespace=d.namespace,
+            requested_placement=requested_placement,
+            ssh_key=d.ssh_key or None,
+            user_data=d.user_data or None,
+            video=video,
+            uefi=d.uefi,
+            configdrive=d.configdrive,
+            nvram_template=d.nvram_template or None,
+            secure_boot=d.secure_boot,
+            machine_type=d.machine_type,
+            side_channels=side_channels,
+            version=d.version
+        ))
+    return results
 
 
 def _grpc_get_all_instance_uuids() -> list[str]:
     """Get all instance UUIDs via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllInstanceUuidsRequest()
-        reply = _grpc_call(stub.GetAllInstanceUuids, request)
-        return list(reply.uuids)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetAllInstanceUuids failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllInstanceUuidsRequest()
+    reply = _grpc_call(stub.GetAllInstanceUuids, request)
+    return list(reply.uuids)
 
 
 def _grpc_delete_instance(inst_uuid: UUID) -> bool:
     """Delete an Instance record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteInstanceRequest(
-            uuid=str(inst_uuid))
-        reply = _grpc_call(stub.DeleteInstance, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteInstance failed for '
-            f'{inst_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteInstanceRequest(
+        uuid=str(inst_uuid))
+    reply = _grpc_call(stub.DeleteInstance, request)
+    return bool(reply.success)
 
 
 def _grpc_create_instance_attributes(
         data: InstanceAttributesData) -> bool:
     """Create Instance attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateInstanceAttributesRequest(
-            data=database_pb2.InstanceAttributesProto(
-                uuid=str(data.uuid),
-                placement_json=_json_dumps(
-                    data.placement),
-                power_state_json=_json_dumps(
-                    data.power_state),
-                ports_json=_json_dumps(data.ports),
-                enforced_deletes_json=_json_dumps(
-                    data.enforced_deletes),
-                block_devices_json=_json_dumps(
-                    data.block_devices),
-                agent_state_json=_json_dumps(
-                    data.agent_state),
-                agent_attributes_json=_json_dumps(
-                    data.agent_attributes),
-                agent_operations_json=_json_dumps(
-                    data.agent_operations),
-                kvm_pid=data.kvm_pid or 0,
-                error_message=(
-                    data.error_message or ''),
-                vsock_cids_json=_json_dumps(
-                    data.vsock_cids)))
-        reply = _grpc_call(stub.CreateInstanceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC CreateInstanceAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.CreateInstanceAttributesRequest(
+        data=database_pb2.InstanceAttributesProto(
+            uuid=str(data.uuid),
+            placement_json=_json_dumps(
+                data.placement),
+            power_state_json=_json_dumps(
+                data.power_state),
+            ports_json=_json_dumps(data.ports),
+            enforced_deletes_json=_json_dumps(
+                data.enforced_deletes),
+            block_devices_json=_json_dumps(
+                data.block_devices),
+            agent_state_json=_json_dumps(
+                data.agent_state),
+            agent_attributes_json=_json_dumps(
+                data.agent_attributes),
+            agent_operations_json=_json_dumps(
+                data.agent_operations),
+            kvm_pid=data.kvm_pid or 0,
+            error_message=(
+                data.error_message or ''),
+            vsock_cids_json=_json_dumps(
+                data.vsock_cids)))
+    reply = _grpc_call(stub.CreateInstanceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_instance_attributes(
         inst_uuid: UUID
 ) -> Optional[InstanceAttributesData]:
     """Get Instance attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetInstanceAttributesRequest(
-            uuid=str(inst_uuid))
-        reply = _grpc_call(stub.GetInstanceAttributes, request)
-        if not reply.found:
-            return None
-        d = reply.data
-
-        def _parse(val: str) -> Any:
-            return json.loads(val) if val else None
-
-        return InstanceAttributesData(
-            uuid=d.uuid,
-            placement=_parse(d.placement_json),
-            power_state=_parse(d.power_state_json),
-            ports=_parse(d.ports_json),
-            enforced_deletes=_parse(
-                d.enforced_deletes_json),
-            block_devices=_parse(
-                d.block_devices_json),
-            agent_state=_parse(d.agent_state_json),
-            agent_attributes=_parse(
-                d.agent_attributes_json),
-            agent_operations=_parse(
-                d.agent_operations_json),
-            kvm_pid=d.kvm_pid or None,
-            error_message=d.error_message or None,
-            vsock_cids=_parse(d.vsock_cids_json),
-        )
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetInstanceAttributes failed for '
-            f'{inst_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetInstanceAttributesRequest(
+        uuid=str(inst_uuid))
+    reply = _grpc_call(stub.GetInstanceAttributes, request)
+    if not reply.found:
         return None
+    d = reply.data
+
+    def _parse(val: str) -> Any:
+        return json.loads(val) if val else None
+
+    return InstanceAttributesData(
+        uuid=d.uuid,
+        placement=_parse(d.placement_json),
+        power_state=_parse(d.power_state_json),
+        ports=_parse(d.ports_json),
+        enforced_deletes=_parse(
+            d.enforced_deletes_json),
+        block_devices=_parse(
+            d.block_devices_json),
+        agent_state=_parse(d.agent_state_json),
+        agent_attributes=_parse(
+            d.agent_attributes_json),
+        agent_operations=_parse(
+            d.agent_operations_json),
+        kvm_pid=d.kvm_pid or None,
+        error_message=d.error_message or None,
+        vsock_cids=_parse(d.vsock_cids_json),
+    )
 
 
 def _grpc_update_instance_attributes(
@@ -23435,71 +22556,53 @@ def _grpc_update_instance_attributes(
     writes every column. See _instance_attributes_column_values for
     why single-attribute writers must pass their field name.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpdateInstanceAttributesRequest(
-            data=database_pb2.InstanceAttributesProto(
-                uuid=str(data.uuid),
-                placement_json=_json_dumps(
-                    data.placement),
-                power_state_json=_json_dumps(
-                    data.power_state),
-                ports_json=_json_dumps(data.ports),
-                enforced_deletes_json=_json_dumps(
-                    data.enforced_deletes),
-                block_devices_json=_json_dumps(
-                    data.block_devices),
-                agent_state_json=_json_dumps(
-                    data.agent_state),
-                agent_attributes_json=_json_dumps(
-                    data.agent_attributes),
-                agent_operations_json=_json_dumps(
-                    data.agent_operations),
-                kvm_pid=data.kvm_pid or 0,
-                error_message=(
-                    data.error_message or ''),
-                vsock_cids_json=_json_dumps(
-                    data.vsock_cids)),
-            fields=fields or [])
-        reply = _grpc_call(stub.UpdateInstanceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC UpdateInstanceAttributes failed for '
-            f'{data.uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.UpdateInstanceAttributesRequest(
+        data=database_pb2.InstanceAttributesProto(
+            uuid=str(data.uuid),
+            placement_json=_json_dumps(
+                data.placement),
+            power_state_json=_json_dumps(
+                data.power_state),
+            ports_json=_json_dumps(data.ports),
+            enforced_deletes_json=_json_dumps(
+                data.enforced_deletes),
+            block_devices_json=_json_dumps(
+                data.block_devices),
+            agent_state_json=_json_dumps(
+                data.agent_state),
+            agent_attributes_json=_json_dumps(
+                data.agent_attributes),
+            agent_operations_json=_json_dumps(
+                data.agent_operations),
+            kvm_pid=data.kvm_pid or 0,
+            error_message=(
+                data.error_message or ''),
+            vsock_cids_json=_json_dumps(
+                data.vsock_cids)),
+        fields=fields or [])
+    reply = _grpc_call(stub.UpdateInstanceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_delete_instance_attributes(
         inst_uuid: UUID) -> bool:
     """Delete Instance attributes via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteInstanceAttributesRequest(
-            uuid=str(inst_uuid))
-        reply = _grpc_call(stub.DeleteInstanceAttributes, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteInstanceAttributes failed for '
-            f'{inst_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteInstanceAttributesRequest(
+        uuid=str(inst_uuid))
+    reply = _grpc_call(stub.DeleteInstanceAttributes, request)
+    return bool(reply.success)
 
 
 def _grpc_get_consumed_ports_for_node(
         node_uuid: str) -> list[int]:
     """Get consumed ports for a node via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetConsumedPortsForNodeRequest(
-            node_uuid=node_uuid)
-        reply = _grpc_call(stub.GetConsumedPortsForNode, request)
-        return list(reply.ports)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC GetConsumedPortsForNode failed for '
-            f'{node_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetConsumedPortsForNodeRequest(
+        node_uuid=node_uuid)
+    reply = _grpc_call(stub.GetConsumedPortsForNode, request)
+    return list(reply.ports)
 
 
 def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
@@ -23514,7 +22617,7 @@ def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
         request = database_pb2.IsVsockCidInUseRequest(cid=cid)
         reply = _grpc_call(stub.IsVsockCidInUse, request)
         return bool(reply.in_use)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # The fail-safe in the docstring is for a read which did not
         # happen, whatever stopped it (issue 3373).
         LOG.error(
@@ -23550,9 +22653,8 @@ def get_instance(
         inst_uuid: The UUID of the Instance.
         strict: If True, skip the object cache (which only ever holds
             hits, so skipping it never masks a real row) and re-raise a
-            caught MariaDB error, or the UNIMPLEMENTED RpcError which is
-            the one code _grpc_call still lets through, as
-            DatabaseUnavailable rather than reporting it as a miss. This
+            caught MariaDB error as DatabaseUnavailable rather than
+            reporting it as a miss. This
             is for callers which delete things when an instance is
             absent, such as the cleaner before it deletes an unknown
             domain and its disks. Every other failed gRPC call raises
@@ -23856,76 +22958,60 @@ def _grpc_upsert_node_metrics(
         node_uuid: UUID, fqdn: str, timestamp: float,
         metrics: dict[str, Any]) -> bool:
     """Upsert a node metrics record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.UpsertNodeMetricsRequest(
-            data=database_pb2.NodeMetricsData(
-                node_uuid=str(node_uuid),
-                fqdn=fqdn,
-                timestamp=timestamp,
-                metrics_json=_json_dumps(metrics)
-            )
+    stub = _get_database_stub()
+    request = database_pb2.UpsertNodeMetricsRequest(
+        data=database_pb2.NodeMetricsData(
+            node_uuid=str(node_uuid),
+            fqdn=fqdn,
+            timestamp=timestamp,
+            metrics_json=_json_dumps(metrics)
         )
-        reply = _grpc_call(stub.UpsertNodeMetrics, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC UpsertNodeMetrics failed for {node_uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.UpsertNodeMetrics, request)
+    return bool(reply.success)
 
 
 def _grpc_get_node_metrics(node_uuid: UUID) -> Optional[dict[str, Any]]:
     """Get node metrics via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetNodeMetricsRequest(
-            node_uuid=str(node_uuid))
-        reply = _grpc_call(stub.GetNodeMetrics, request)
-        if not reply.found:
-            return None
-        return {
-            'node_uuid': reply.data.node_uuid,
-            'fqdn': reply.data.fqdn,
-            'timestamp': reply.data.timestamp,
-            'metrics': json.loads(reply.data.metrics_json)
-            if reply.data.metrics_json else {}
-        }
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC GetNodeMetrics failed for {node_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetNodeMetricsRequest(
+        node_uuid=str(node_uuid))
+    reply = _grpc_call(stub.GetNodeMetrics, request)
+    if not reply.found:
         return None
+    return {
+        'node_uuid': reply.data.node_uuid,
+        'fqdn': reply.data.fqdn,
+        'timestamp': reply.data.timestamp,
+        'metrics': json.loads(reply.data.metrics_json)
+        if reply.data.metrics_json else {}
+    }
 
 
 def _grpc_get_all_node_metrics() -> list[dict[str, Any]]:
     """Get all node metrics via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetAllNodeMetricsRequest()
-        reply = _grpc_call(stub.GetAllNodeMetrics, request)
-        return [
-            {
-                'node_uuid': item.node_uuid,
-                'fqdn': item.fqdn,
-                'timestamp': item.timestamp,
-                'metrics': json.loads(item.metrics_json)
-                if item.metrics_json else {}
-            }
-            for item in reply.items
-        ]
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC GetAllNodeMetrics failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetAllNodeMetricsRequest()
+    reply = _grpc_call(stub.GetAllNodeMetrics, request)
+    return [
+        {
+            'node_uuid': item.node_uuid,
+            'fqdn': item.fqdn,
+            'timestamp': item.timestamp,
+            'metrics': json.loads(item.metrics_json)
+            if item.metrics_json else {}
+        }
+        for item in reply.items
+    ]
 
 
 def _grpc_delete_node_metrics(node_uuid: UUID) -> bool:
     """Delete a node metrics record via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteNodeMetricsRequest(
-            node_uuid=str(node_uuid))
-        reply = _grpc_call(stub.DeleteNodeMetrics, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC DeleteNodeMetrics failed for {node_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteNodeMetricsRequest(
+        node_uuid=str(node_uuid))
+    reply = _grpc_call(stub.DeleteNodeMetrics, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -24610,68 +23696,47 @@ def _grpc_create_cluster_operation(
         uuid: UUID, operation_type: str, metadata: dict[str, Any],
         created_at: float) -> bool:
     """Insert a cluster operation header via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CreateClusterOperationRequest(
-            data=database_pb2.ClusterOperationData(
-                uuid=str(uuid),
-                operation_type=operation_type,
-                created_at=created_at,
-                metadata_json=_json_dumps(metadata),
-            )
+    stub = _get_database_stub()
+    request = database_pb2.CreateClusterOperationRequest(
+        data=database_pb2.ClusterOperationData(
+            uuid=str(uuid),
+            operation_type=operation_type,
+            created_at=created_at,
+            metadata_json=_json_dumps(metadata),
         )
-        reply = _grpc_call(stub.CreateClusterOperation, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC CreateClusterOperation failed for {uuid}: {e}')
-        return False
+    )
+    reply = _grpc_call(stub.CreateClusterOperation, request)
+    return bool(reply.success)
 
 
 def _grpc_get_cluster_operation(
         uuid: UUID) -> Optional[dict[str, Any]]:
     """Get a cluster operation header via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetClusterOperationRequest(
-            uuid=str(uuid))
-        reply = _grpc_call(stub.GetClusterOperation, request)
-        if not reply.found:
-            return None
-        return (
-            json.loads(reply.data.metadata_json)
-            if reply.data.metadata_json else {}
-        )
-    except grpc.RpcError as e:
-        # None from this function means "no such operation" and the
-        # queue workers discard the work item on that basis, so a
-        # transport or server failure must raise instead of conflating
-        # the two (issue 3716).
-        LOG.error(
-            f'gRPC GetClusterOperation failed for {uuid}: {e}')
-        raise exceptions.DatabaseUnavailable(
-            f'cluster operation {uuid} could not be read: {e}') from e
+    stub = _get_database_stub()
+    request = database_pb2.GetClusterOperationRequest(
+        uuid=str(uuid))
+    reply = _grpc_call(stub.GetClusterOperation, request)
+    if not reply.found:
+        return None
+    return (
+        json.loads(reply.data.metadata_json)
+        if reply.data.metadata_json else {}
+    )
 
 
 def _grpc_get_cluster_operations_by_node(
         node_uuid: UUID) -> list[dict[str, Any]]:
     """Get all cluster operation headers for a node via gRPC."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetClusterOperationsByNodeRequest(
-            node_uuid=str(node_uuid))
-        reply = _grpc_call(
-            stub.GetClusterOperationsByNode, request)
-        return [
-            json.loads(item.metadata_json)
-            if item.metadata_json else {}
-            for item in reply.items
-        ]
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC GetClusterOperationsByNode failed '
-            f'for {node_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.GetClusterOperationsByNodeRequest(
+        node_uuid=str(node_uuid))
+    reply = _grpc_call(
+        stub.GetClusterOperationsByNode, request)
+    return [
+        json.loads(item.metadata_json)
+        if item.metadata_json else {}
+        for item in reply.items
+    ]
 
 
 def _grpc_list_cluster_operations_for_target(
@@ -24681,45 +23746,34 @@ def _grpc_list_cluster_operations_for_target(
 
     Items are returned newest-first by ``created_at``.
     """
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ListClusterOperationsForTargetRequest(
-            target_object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                target_object_type.proto_id),
-            target_uuid=target_uuid,
-        )
-        reply = _grpc_call(
-            stub.ListClusterOperationsForTarget, request)
-        ops = []
-        for item in reply.items:
-            op = json.loads(item.metadata_json) if item.metadata_json else {}
-            # Only this RPC sets observational, and an older database
-            # service does not set it at all. Leave the key out rather
-            # than report a flag nobody read from the row.
-            if item.HasField('observational'):
-                op['observational'] = item.observational
-            ops.append(op)
-        return ops
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC ListClusterOperationsForTarget failed for '
-            f'{target_object_type}/{target_uuid}: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.ListClusterOperationsForTargetRequest(
+        target_object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            target_object_type.proto_id),
+        target_uuid=target_uuid,
+    )
+    reply = _grpc_call(
+        stub.ListClusterOperationsForTarget, request)
+    ops = []
+    for item in reply.items:
+        op = json.loads(item.metadata_json) if item.metadata_json else {}
+        # Only this RPC sets observational, and an older database
+        # service does not set it at all. Leave the key out rather
+        # than report a flag nobody read from the row.
+        if item.HasField('observational'):
+            op['observational'] = item.observational
+        ops.append(op)
+    return ops
 
 
 def _grpc_delete_cluster_operation(uuid: UUID) -> bool:
     """Delete a cluster operation header via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteClusterOperationRequest(
-            uuid=str(uuid))
-        reply = _grpc_call(stub.DeleteClusterOperation, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC DeleteClusterOperation failed for {uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteClusterOperationRequest(
+        uuid=str(uuid))
+    reply = _grpc_call(stub.DeleteClusterOperation, request)
+    return bool(reply.success)
 
 
 def _grpc_create_and_enqueue_cluster_operation(
@@ -24768,7 +23822,7 @@ def _grpc_create_and_enqueue_cluster_operation(
         reply = _grpc_call(
             stub.CreateAndEnqueueClusterOperation, request)
         return bool(reply.success), reply.error
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         # This wrapper answers (did not succeed, why), which is exactly
         # what a failed call is, so it keeps answering it (issue 3373).
         LOG.warning(
@@ -24781,55 +23835,37 @@ def _grpc_set_cluster_operation_error(
         op_uuid: UUID, error_report: ErrorReport,
         created_at: float) -> bool:
     """Persist the ErrorReport for an operation via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.SetClusterOperationErrorRequest(
-            op_uuid=str(op_uuid),
-            error_report_json=_json_dumps(
-                error_report.model_dump(mode='json')),
-            created_at=created_at,
-        )
-        reply = _grpc_call(stub.SetClusterOperationError, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC SetClusterOperationError failed for '
-            f'{op_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.SetClusterOperationErrorRequest(
+        op_uuid=str(op_uuid),
+        error_report_json=_json_dumps(
+            error_report.model_dump(mode='json')),
+        created_at=created_at,
+    )
+    reply = _grpc_call(stub.SetClusterOperationError, request)
+    return bool(reply.success)
 
 
 def _grpc_get_cluster_operation_error(
         op_uuid: UUID) -> Optional[ErrorReport]:
     """Read the ErrorReport for an operation via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.GetClusterOperationErrorRequest(
-            op_uuid=str(op_uuid))
-        reply = _grpc_call(stub.GetClusterOperationError, request)
-        if not reply.found:
-            return None
-        return ErrorReport.model_validate(
-            json.loads(reply.error_report_json))
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC GetClusterOperationError failed for '
-            f'{op_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.GetClusterOperationErrorRequest(
+        op_uuid=str(op_uuid))
+    reply = _grpc_call(stub.GetClusterOperationError, request)
+    if not reply.found:
         return None
+    return ErrorReport.model_validate(
+        json.loads(reply.error_report_json))
 
 
 def _grpc_delete_cluster_operation_error(op_uuid: UUID) -> bool:
     """Delete an ErrorReport row via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteClusterOperationErrorRequest(
-            op_uuid=str(op_uuid))
-        reply = _grpc_call(stub.DeleteClusterOperationError, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC DeleteClusterOperationError failed for '
-            f'{op_uuid}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteClusterOperationErrorRequest(
+        op_uuid=str(op_uuid))
+    reply = _grpc_call(stub.DeleteClusterOperationError, request)
+    return bool(reply.success)
 
 
 # =============================================================================
@@ -24839,78 +23875,59 @@ def _grpc_delete_cluster_operation_error(op_uuid: UUID) -> bool:
 def _grpc_record_federated_exchange(
         token_id: str, rule_uuid: UUID, expires_at: float) -> bool:
     """Claim one use of a token via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.RecordFederatedExchangeRequest(
-            token_id=token_id, rule_uuid=str(rule_uuid),
-            expires_at=expires_at)
-        reply = _grpc_call(stub.RecordFederatedExchange, request)
-        if not reply.ok:
-            # The daemon distinguishes "already claimed" (recorded
-            # False, ok True) from a failure to find out, and only the
-            # former is a replay.
-            #
-            # Decided on ok rather than on error being non-empty: an
-            # exception with an empty str() would otherwise arrive
-            # looking like a successful answer. See the field comment on
-            # CountFederatedAttemptReply.ok, where that misreading was
-            # the permissive direction rather than this one.
-            raise exceptions.DatabaseUnavailable(
-                f'federated exchange replay check failed: '
-                f'{reply.error or "no detail reported"}')
-        return bool(reply.recorded)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC RecordFederatedExchange failed for '
-                  f'{token_id}/{rule_uuid}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.RecordFederatedExchangeRequest(
+        token_id=token_id, rule_uuid=str(rule_uuid),
+        expires_at=expires_at)
+    reply = _grpc_call(stub.RecordFederatedExchange, request)
+    if not reply.ok:
+        # The daemon distinguishes "already claimed" (recorded
+        # False, ok True) from a failure to find out, and only the
+        # former is a replay.
+        #
+        # Decided on ok rather than on error being non-empty: an
+        # exception with an empty str() would otherwise arrive
+        # looking like a successful answer. See the field comment on
+        # CountFederatedAttemptReply.ok, where that misreading was
+        # the permissive direction rather than this one.
         raise exceptions.DatabaseUnavailable(
-            f'federated exchange replay check failed: {e}') from e
+            f'federated exchange replay check failed: '
+            f'{reply.error or "no detail reported"}')
+    return bool(reply.recorded)
 
 
 def _grpc_count_federated_attempt(source: str, window_start: int) -> int:
     """Count one exchange attempt via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.CountFederatedAttemptRequest(
-            source=source, window_start=window_start)
-        reply = _grpc_call(stub.CountFederatedAttempt, request)
-        if not reply.ok:
-            # Never `if reply.error`. attempts=0 with an empty error is
-            # what an exception raised with no args produces, and read as
-            # a count it says "nobody has tried this minute, allow" --
-            # which turns a database failure into an open door on the one
-            # unauthenticated endpoint in the API.
-            raise exceptions.DatabaseUnavailable(
-                f'federated exchange rate limit check failed: '
-                f'{reply.error or "no detail reported"}')
-        return int(reply.attempts)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC CountFederatedAttempt failed for {source}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.CountFederatedAttemptRequest(
+        source=source, window_start=window_start)
+    reply = _grpc_call(stub.CountFederatedAttempt, request)
+    if not reply.ok:
+        # Never `if reply.error`. attempts=0 with an empty error is
+        # what an exception raised with no args produces, and read as
+        # a count it says "nobody has tried this minute, allow" --
+        # which turns a database failure into an open door on the one
+        # unauthenticated endpoint in the API.
         raise exceptions.DatabaseUnavailable(
-            f'federated exchange rate limit check failed: {e}') from e
+            f'federated exchange rate limit check failed: '
+            f'{reply.error or "no detail reported"}')
+    return int(reply.attempts)
 
 
 def _grpc_reap_federation_replay(cutoff: float) -> int:
     """Reap expired replay rows via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ReapFederationReplayRequest(cutoff=cutoff)
-        reply = _grpc_call(stub.ReapFederationReplay, request)
-        return int(reply.removed)
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC ReapFederationReplay failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.ReapFederationReplayRequest(cutoff=cutoff)
+    reply = _grpc_call(stub.ReapFederationReplay, request)
+    return int(reply.removed)
 
 
 def _grpc_reap_federation_rate_limits(cutoff: int) -> int:
     """Reap closed rate limit windows via the database service."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ReapFederationRateLimitsRequest(cutoff=cutoff)
-        reply = _grpc_call(stub.ReapFederationRateLimits, request)
-        return int(reply.removed)
-    except grpc.RpcError as e:
-        LOG.warning(f'gRPC ReapFederationRateLimits failed: {e}')
-        return 0
+    stub = _get_database_stub()
+    request = database_pb2.ReapFederationRateLimitsRequest(cutoff=cutoff)
+    reply = _grpc_call(stub.ReapFederationRateLimits, request)
+    return int(reply.removed)
 
 
 # =============================================================================
@@ -24921,21 +23938,17 @@ def _grpc_work_queue_enqueue(
         queue_name: str, work_item: dict[str, Any],
         delay: float = 0.0) -> None:
     """Enqueue a work item via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.EnqueueRequest(
-            queue_name=queue_name,
-            work_item=_json_dumps(work_item),
-            delay=delay,
-        )
-        reply = _grpc_call(stub.Enqueue, request)
-        if not reply.success:
-            LOG.error(
-                f'gRPC Enqueue failed for {queue_name}: '
-                f'{reply.error}')
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC Enqueue failed for {queue_name}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.EnqueueRequest(
+        queue_name=queue_name,
+        work_item=_json_dumps(work_item),
+        delay=delay,
+    )
+    reply = _grpc_call(stub.Enqueue, request)
+    if not reply.success:
+        LOG.error(
+            f'gRPC Enqueue failed for {queue_name}: '
+            f'{reply.error}')
 
 
 def _grpc_work_queue_dequeue_batch(
@@ -24959,70 +23972,52 @@ def _grpc_work_queue_dequeue_batch(
     """
     if not queue_names or limit <= 0:
         return []
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DequeueRequest(
-            queue_names=queue_names, limit=limit, worker_id=worker_id)
-        reply = _grpc_call(stub.Dequeue, request)
-        return [
-            (item.queue_name, item.job_name, json.loads(item.work_item),
-             item.deliveries)
-            for item in reply.items
-        ]
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC Dequeue failed across {len(queue_names)} queues: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.DequeueRequest(
+        queue_names=queue_names, limit=limit, worker_id=worker_id)
+    reply = _grpc_call(stub.Dequeue, request)
+    return [
+        (item.queue_name, item.job_name, json.loads(item.work_item),
+         item.deliveries)
+        for item in reply.items
+    ]
 
 
 def _grpc_work_queue_resolve(
         queue_name: str, job_name: str) -> None:
     """Mark a job complete via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ResolveRequest(
-            queue_name=queue_name, job_name=job_name)
-        reply = _grpc_call(stub.Resolve, request)
-        if not reply.success:
-            LOG.error(
-                f'gRPC Resolve failed for {queue_name}/{job_name}: '
-                f'{reply.error}')
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC Resolve failed for {queue_name}/{job_name}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.ResolveRequest(
+        queue_name=queue_name, job_name=job_name)
+    reply = _grpc_call(stub.Resolve, request)
+    if not reply.success:
+        LOG.error(
+            f'gRPC Resolve failed for {queue_name}/{job_name}: '
+            f'{reply.error}')
 
 
 def _grpc_work_queue_length(
         queue_name: str) -> tuple[int, int, int]:
     """Get queue length statistics via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.QueueLengthRequest(queue_name=queue_name)
-        reply = _grpc_call(stub.GetQueueLength, request)
-        return (
-            int(reply.processing),
-            int(reply.queued),
-            int(reply.deferred),
-        )
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC GetQueueLength failed for {queue_name}: {e}')
-        return 0, 0, 0
+    stub = _get_database_stub()
+    request = database_pb2.QueueLengthRequest(queue_name=queue_name)
+    reply = _grpc_call(stub.GetQueueLength, request)
+    return (
+        int(reply.processing),
+        int(reply.queued),
+        int(reply.deferred),
+    )
 
 
 def _grpc_work_queue_restart(queue_name: str) -> None:
     """Clear claims on a queue via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.RestartQueueRequest(queue_name=queue_name)
-        reply = _grpc_call(stub.RestartQueue, request)
-        if not reply.success:
-            LOG.error(
-                f'gRPC RestartQueue failed for {queue_name}: '
-                f'{reply.error}')
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC RestartQueue failed for {queue_name}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.RestartQueueRequest(queue_name=queue_name)
+    reply = _grpc_call(stub.RestartQueue, request)
+    if not reply.success:
+        LOG.error(
+            f'gRPC RestartQueue failed for {queue_name}: '
+            f'{reply.error}')
 
 
 def _grpc_work_queue_restart_claims_by(
@@ -25045,15 +24040,13 @@ def _grpc_work_queue_restart_claims_by(
                 f'gRPC RestartQueueClaimsBy failed for {queue_name}: '
                 f'{reply.error}')
         return bool(reply.success)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC RestartQueueClaimsBy is not implemented by this '
-                f'database service, leaving the claims {claimed_by} holds '
-                f'on {queue_name} to the reaper')
-            return False
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC RestartQueueClaimsBy failed for {queue_name}: {e}')
+            f'gRPC RestartQueueClaimsBy is not implemented by this '
+            f'database service, leaving the claims {claimed_by} holds '
+            f'on {queue_name} to the reaper')
         return False
 
 
@@ -25079,7 +24072,7 @@ def _grpc_work_queue_list_stuck(
             }
             for row in reply.rows
         ]
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         if strict:
             raise exceptions.DatabaseUnavailable(
                 f'gRPC ListStuckWorkQueueRows failed: {e}') from e
@@ -25115,7 +24108,7 @@ def _grpc_work_queue_list_unclaimed(
             }
             for row in reply.rows
         ], bool(reply.more_available)
-    except grpc.RpcError as e:
+    except exceptions.DatabaseCallFailed as e:
         if e.code() == grpc.StatusCode.UNIMPLEMENTED:
             # An sf-database too old to implement this answers
             # UNIMPLEMENTED, which is a mixed-version read that did not
@@ -25137,67 +24130,50 @@ def _grpc_work_queue_list_unclaimed(
                 f'gRPC ListUnclaimedWorkQueueRows unimplemented, so the '
                 f'unclaimed queue cannot be reported yet: {e}')
             return None
-        _log_failed_read('ListUnclaimedWorkQueueRows', e)
-        return None
-    except exceptions.DatabaseCallFailed as e:
-        # Non-retryable: the servicer answered INTERNAL, which is a bug
-        # in the handler rather than an outage. Either way it is a
-        # failed read, not a drained queue.
+        # Any other non-retryable code: the servicer answered INTERNAL,
+        # which is a bug in the handler rather than an outage. Either
+        # way it is a failed read, not a drained queue. These two arms
+        # used to be separate -- one for the UNIMPLEMENTED RpcError and
+        # one for the DatabaseCallFailed everything else arrived as --
+        # and they always returned the same None.
         _log_failed_read('ListUnclaimedWorkQueueRows', e)
         return None
 
 
 def _grpc_work_queue_clear_claim(row_id: int) -> bool:
     """Clear a stuck claim via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ClearWorkQueueClaimRequest(
-            row_id=row_id)
-        reply = _grpc_call(stub.ClearWorkQueueClaim, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC ClearWorkQueueClaim failed for row '
-            f'{row_id}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.ClearWorkQueueClaimRequest(
+        row_id=row_id)
+    reply = _grpc_call(stub.ClearWorkQueueClaim, request)
+    return bool(reply.success)
 
 
 def _grpc_work_queue_delete_row(row_id: int) -> bool:
     """Delete a stuck work_queue row via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteWorkQueueRowRequest(
-            row_id=row_id)
-        reply = _grpc_call(stub.DeleteWorkQueueRow, request)
-        return bool(reply.success)
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC DeleteWorkQueueRow failed for row '
-            f'{row_id}: {e}')
-        return False
+    stub = _get_database_stub()
+    request = database_pb2.DeleteWorkQueueRowRequest(
+        row_id=row_id)
+    reply = _grpc_call(stub.DeleteWorkQueueRow, request)
+    return bool(reply.success)
 
 
 def _grpc_list_orphaned_cluster_operations(
         threshold_seconds: float) -> list[dict[str, Any]]:
     """List orphaned cluster operations via the database microservice."""
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.ListOrphanedClusterOperationsRequest(
-            threshold_seconds=threshold_seconds)
-        reply = _grpc_call(stub.ListOrphanedClusterOperations, request)
-        return [
-            {
-                'uuid': op.uuid,
-                'operation_type': op.operation_type,
-                'state_value': op.state_value,
-                'update_time': float(op.update_time),
-            }
-            for op in reply.operations
-        ]
-    except grpc.RpcError as e:
-        LOG.warning(
-            f'gRPC ListOrphanedClusterOperations failed: {e}')
-        return []
+    stub = _get_database_stub()
+    request = database_pb2.ListOrphanedClusterOperationsRequest(
+        threshold_seconds=threshold_seconds)
+    reply = _grpc_call(stub.ListOrphanedClusterOperations, request)
+    return [
+        {
+            'uuid': op.uuid,
+            'operation_type': op.operation_type,
+            'state_value': op.state_value,
+            'update_time': float(op.update_time),
+        }
+        for op in reply.operations
+    ]
 
 
 def _coalescible_key_pairs(
@@ -25238,9 +24214,10 @@ def _coalescible_key_pairs(
 # (#4638). Losing an optimisation loudly for the length of an upgrade is
 # the cheap failure; folding wrongly and silently is not.
 #
-# "Loudly" is why UNIMPLEMENTED raises CoalescingUnavailable rather than
-# returning the same "nothing matched" every one of these returns on any
-# other failure. The fold records its outcome for the queue-wait report,
+# "Loudly" is why UNIMPLEMENTED raises CoalescingUnavailable rather
+# than the "nothing matched" these wrappers return on a successful query
+# which found no sibling. The fold records its outcome for the
+# queue-wait report,
 # and a fold which never ran reported as ``ran`` with zero siblings
 # folded reads there exactly like a fold which ran and matched nothing.
 # That is the ambiguity #3878 hid behind, so an upgrade window gets its
@@ -25254,9 +24231,12 @@ def _grpc_find_existing_coalescible_op(
     """Read-only enqueue-side dedup lookup via the database microservice.
 
     See ``_direct_find_existing_coalescible_op`` for semantics. A
-    return of ``None`` either means no match or an RPC failure;
-    enqueue callers fall back to inserting a new op in both cases
-    (the dispatcher folds the duplicate at execute time).
+    return of ``None`` means no match, and enqueue callers fall back to
+    inserting a new op (the dispatcher folds the duplicate at execute
+    time). A failed call raises rather than answering ``None``: an
+    adoption lookup which did not happen must not read as "no sibling
+    is queued", which is how a caller would go on to insert a duplicate
+    (issues 3373, 5019).
     """
     try:
         stub = _get_database_stub()
@@ -25269,22 +24249,18 @@ def _grpc_find_existing_coalescible_op(
         if not reply.op_uuid:
             return None
         return str(reply.op_uuid)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC FindExistingCoalescibleOpV2 is not implemented by '
-                f'this database service, enqueue-side coalescing is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}/'
-                f'{task_name}')
-            raise exceptions.CoalescingUnavailable(
-                'FindExistingCoalescibleOpV2 is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC FindExistingCoalescibleOpV2 failed for '
+            f'gRPC FindExistingCoalescibleOpV2 is not implemented by '
+            f'this database service, enqueue-side coalescing is '
+            f'unavailable for '
             f'{operation_type}/{_coalescible_key_description(keys)}/'
-            f'{task_name}: {e}')
-        return None
+            f'{task_name}')
+        raise exceptions.CoalescingUnavailable(
+            'FindExistingCoalescibleOpV2 is not implemented by this '
+            'database service') from e
 
 
 def _grpc_claim_coalescible_siblings(
@@ -25309,20 +24285,17 @@ def _grpc_claim_coalescible_siblings(
             exclude_op_uuid=exclude_op_uuid)
         reply = _grpc_call(stub.ClaimCoalescibleSiblingsV2, request)
         return list(reply.folded_op_uuids)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC ClaimCoalescibleSiblingsV2 is not implemented by '
-                f'this database service, the coalescing fold is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}')
-            raise exceptions.CoalescingUnavailable(
-                'ClaimCoalescibleSiblingsV2 is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC ClaimCoalescibleSiblingsV2 failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}: {e}')
-        return []
+            f'gRPC ClaimCoalescibleSiblingsV2 is not implemented by '
+            f'this database service, the coalescing fold is '
+            f'unavailable for '
+            f'{operation_type}/{_coalescible_key_description(keys)}')
+        raise exceptions.CoalescingUnavailable(
+            'ClaimCoalescibleSiblingsV2 is not implemented by this '
+            'database service') from e
 
 
 def _grpc_fold_coalescible_siblings(
@@ -25354,20 +24327,17 @@ def _grpc_fold_coalescible_siblings(
             exclude_op_uuid=exclude_op_uuid)
         reply = _grpc_call(stub.FoldCoalescibleSiblings, request)
         return list(reply.folded_op_uuids)
-    except grpc.RpcError as e:
-        if e.code() == grpc.StatusCode.UNIMPLEMENTED:
-            LOG.warning(
-                f'gRPC FoldCoalescibleSiblings is not implemented by '
-                f'this database service, the coalescing fold is '
-                f'unavailable for '
-                f'{operation_type}/{_coalescible_key_description(keys)}')
-            raise exceptions.CoalescingUnavailable(
-                'FoldCoalescibleSiblings is not implemented by this '
-                'database service')
+    except exceptions.DatabaseCallFailed as e:
+        if e.code() != grpc.StatusCode.UNIMPLEMENTED:
+            raise
         LOG.warning(
-            f'gRPC FoldCoalescibleSiblings failed for '
-            f'{operation_type}/{_coalescible_key_description(keys)}: {e}')
-        return []
+            f'gRPC FoldCoalescibleSiblings is not implemented by '
+            f'this database service, the coalescing fold is '
+            f'unavailable for '
+            f'{operation_type}/{_coalescible_key_description(keys)}')
+        raise exceptions.CoalescingUnavailable(
+            'FoldCoalescibleSiblings is not implemented by this '
+            'database service') from e
 
 
 # =============================================================================
@@ -26303,6 +25273,57 @@ def _coalescible_key_clause(
     return key_column == value
 
 
+def _coalescible_candidates_stmt(
+        cluster_ops_table: sa.Table,
+        states_table: sa.Table,
+        state_object_type: Any,
+        operation_type: str,
+        coerced_keys: 'list[tuple[str, Any]]') -> Any:
+    """The SELECT both coalescing queries start from.
+
+    One statement selecting candidate operation uuids: of this type, in
+    state ``queued``, carrying exactly one task, matching every pair in
+    the coalescing key. Each caller then adds what only it needs -- the
+    task name (one, or one of several), the survivor exclusion, the
+    work_queue reference, the priority filter, the ordering, the row
+    lock.
+
+    These predicates were written out twice, once in each query
+    (#4644). Every one of them is load-bearing, and a pair which must
+    agree and is written twice drifts as a pair rather than being
+    cross-checked -- which is how both copies of the ``object_states``
+    join came to be wrong in the same two ways for three months
+    (#3878). ``_coalescible_preflight()`` and
+    ``_coalescible_states_join()`` already hold the argument coercion
+    and that join once each, for the same reason; this holds the rest.
+
+    ``json_length(metadata_json, '$.tasks') == 1`` is the guard worth
+    naming here, because it is the one a reader is most likely to think
+    belongs to the caller: only an operation whose entire task list is
+    one task may be folded, since a multi-task sibling could carry
+    non-coalescible work which would be dropped with it.
+    """
+    stmt = (
+        sa.select(cluster_ops_table.c.uuid)
+        .select_from(
+            cluster_ops_table.join(
+                states_table,
+                _coalescible_states_join(
+                    cluster_ops_table, states_table, state_object_type)))
+        .where(cluster_ops_table.c.operation_type == operation_type)
+        .where(states_table.c.state_value == 'queued')
+        .where(
+            sa.func.json_length(
+                cluster_ops_table.c.metadata_json, '$.tasks') == 1)
+    )
+    # One equality (or IS NULL) per key pair -- see
+    # _coalescible_key_clause.
+    for column, value in coerced_keys:
+        stmt = stmt.where(
+            _coalescible_key_clause(cluster_ops_table, column, value))
+    return stmt
+
+
 def _work_queue_references_op_clause(
         dashed_op_uuid: Any, due_by: Optional[float] = None) -> Any:
     """An EXISTS predicate: some work_queue row references this op.
@@ -26395,10 +25416,12 @@ def _direct_find_existing_coalescible_op(
     most one extra row gets inserted per race window either way,
     never an unbounded fan-out.
 
-    Argument validation and the ``object_states`` join are shared with
+    Argument validation, the ``object_states`` join and the candidate
+    SELECT this adds to are shared with
     ``_direct_claim_coalescible_siblings`` -- see
-    ``_coalescible_preflight`` and ``_coalescible_states_join``, and
-    issue #3878 for what those two exist to prevent.
+    ``_coalescible_preflight``, ``_coalescible_states_join`` and
+    ``_coalescible_candidates_stmt``, and issue #3878 for what the first
+    two exist to prevent.
     """
     preflight = _coalescible_preflight(
         'find_existing_coalescible_op', operation_type, keys)
@@ -26413,19 +25436,9 @@ def _direct_find_existing_coalescible_op(
     try:
         with engine.connect() as conn:
             stmt = (
-                sa.select(cluster_ops_table.c.uuid)
-                .select_from(
-                    cluster_ops_table.join(
-                        states_table,
-                        _coalescible_states_join(
-                            cluster_ops_table, states_table,
-                            state_object_type)))
-                .where(cluster_ops_table.c.operation_type == operation_type)
-                .where(states_table.c.state_value == 'queued')
-                .where(
-                    sa.func.json_length(
-                        cluster_ops_table.c.metadata_json,
-                        '$.tasks') == 1)
+                _coalescible_candidates_stmt(
+                    cluster_ops_table, states_table, state_object_type,
+                    operation_type, coerced_keys)
                 .where(
                     sa.func.json_unquote(
                         sa.func.json_extract(
@@ -26451,12 +25464,6 @@ def _direct_find_existing_coalescible_op(
                 .order_by(cluster_ops_table.c.created_at.asc())
                 .limit(1)
             )
-            # One equality (or IS NULL) per key pair -- see
-            # _coalescible_key_clause.
-            for column, value in coerced_keys:
-                stmt = stmt.where(
-                    _coalescible_key_clause(
-                        cluster_ops_table, column, value))
             # cluster_operations.priority is a String(32) holding the
             # PRIORITY member name, so this is an IN over bound
             # strings rather than an ordering comparison. The caller
@@ -26550,10 +25557,12 @@ def _direct_claim_coalescible_siblings(
     ``shakenfist/daemons/network/workitem.py``, which also says why it
     does not extend to ``sf-queues``.
 
-    Argument validation and the ``object_states`` join are shared with
+    Argument validation, the ``object_states`` join and the candidate
+    SELECT this adds to are shared with
     ``_direct_find_existing_coalescible_op`` -- see
-    ``_coalescible_preflight`` and ``_coalescible_states_join``. Every
-    other value in the statement is bound by SQLAlchemy.
+    ``_coalescible_preflight``, ``_coalescible_states_join`` and
+    ``_coalescible_candidates_stmt``. Every other value in the statement
+    is bound by SQLAlchemy.
     """
     if folded_state not in ('complete', 'executing'):
         raise ValueError(f'cannot fold coalescible siblings to {folded_state!r}')
@@ -26577,20 +25586,10 @@ def _direct_claim_coalescible_siblings(
     try:
         with engine.connect() as conn:
             select_stmt = (
-                sa.select(cluster_ops_table.c.uuid)
-                .select_from(
-                    cluster_ops_table.join(
-                        states_table,
-                        _coalescible_states_join(
-                            cluster_ops_table, states_table,
-                            state_object_type)))
-                .where(cluster_ops_table.c.operation_type == operation_type)
+                _coalescible_candidates_stmt(
+                    cluster_ops_table, states_table, state_object_type,
+                    operation_type, coerced_keys)
                 .where(cluster_ops_table.c.uuid != exclude_op_uuid_val)
-                .where(states_table.c.state_value == 'queued')
-                .where(
-                    sa.func.json_length(
-                        cluster_ops_table.c.metadata_json,
-                        '$.tasks') == 1)
                 .where(
                     sa.func.json_unquote(
                         sa.func.json_extract(
@@ -26598,12 +25597,6 @@ def _direct_claim_coalescible_siblings(
                             '$.tasks[0]')).in_(task_names))
                 .with_for_update()
             )
-            # One equality (or IS NULL) per key pair -- see
-            # _coalescible_key_clause.
-            for column, value in coerced_keys:
-                select_stmt = select_stmt.where(
-                    _coalescible_key_clause(
-                        cluster_ops_table, column, value))
             rows = conn.execute(select_stmt).fetchall()
             if not rows:
                 return []
@@ -28102,22 +27095,17 @@ def _direct_delete_orphaned_object_states(
 def _grpc_delete_orphaned_object_states(
         object_type: ObjectType,
         updated_before: float) -> Optional[int]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteOrphanedObjectStatesRequest(
-            object_type=cast(
-                shakenfist_enums_pb2.ObjectType.ValueType,
-                object_type.proto_id),
-            updated_before=updated_before
-        )
-        reply = _grpc_call(stub.DeleteOrphanedObjectStates, request)
-        if not reply.success:
-            return None
-        return int(reply.deleted)
-    except grpc.RpcError as e:
-        LOG.error(
-            f'gRPC DeleteOrphanedObjectStates failed for {object_type}: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.DeleteOrphanedObjectStatesRequest(
+        object_type=cast(
+            shakenfist_enums_pb2.ObjectType.ValueType,
+            object_type.proto_id),
+        updated_before=updated_before
+    )
+    reply = _grpc_call(stub.DeleteOrphanedObjectStates, request)
+    if not reply.success:
         return None
+    return int(reply.deleted)
 
 
 def delete_orphaned_object_states(
@@ -28192,7 +27180,7 @@ def _grpc_get_stateless_object_uuids(
         )
         reply = _grpc_call(stub.GetStatelessObjectUuids, request)
         return list(reply.object_uuids)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except exceptions.DatabaseCallFailed as e:
         _log_failed_read('GetStatelessObjectUuids', e, target=str(object_type))
         return None
 
@@ -28237,16 +27225,12 @@ def _direct_delete_orphaned_artifact_attributes() -> Optional[int]:
 
 
 def _grpc_delete_orphaned_artifact_attributes() -> Optional[int]:
-    try:
-        stub = _get_database_stub()
-        request = database_pb2.DeleteOrphanedArtifactAttributesRequest()
-        reply = _grpc_call(stub.DeleteOrphanedArtifactAttributes, request)
-        if not reply.success:
-            return None
-        return int(reply.deleted)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC DeleteOrphanedArtifactAttributes failed: {e}')
+    stub = _get_database_stub()
+    request = database_pb2.DeleteOrphanedArtifactAttributesRequest()
+    reply = _grpc_call(stub.DeleteOrphanedArtifactAttributes, request)
+    if not reply.success:
         return None
+    return int(reply.deleted)
 
 
 def delete_orphaned_artifact_attributes() -> Optional[int]:
@@ -29984,9 +28968,6 @@ def _grpc_reconcile_scheduler_capacity(
         # last-success timestamp are the signal operators need.
         LOG.warning(
             f'Scheduler capacity reconcile skipped, database unavailable: {e}')
-        return None
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC ReconcileSchedulerCapacity failed: {e}')
         return None
 
 
@@ -32694,10 +31675,10 @@ def _grpc_admit_instance_placement(
         result['unconsumed_holds'] = [
             _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC AdmitInstancePlacement failed: {e}')
         result['success'] = False
-        if (isinstance(e, grpc.RpcError) and
+        if (isinstance(e, exceptions.DatabaseCallFailed) and
                 e.code() == grpc.StatusCode.UNIMPLEMENTED):
             # A mixed-version window: this RPC has no Python fallback,
             # so an old sf-database fails every create until it is
@@ -32751,7 +31732,7 @@ def _grpc_release_instance_placement(
         result['unconsumed_holds'] = [
             _hold_from_proto(h) for h in reply.unconsumed_holds]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC ReleaseInstancePlacement failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE
@@ -32799,7 +31780,7 @@ def _grpc_get_scheduler_node_capacity() -> SchedulerNodeCapacityRead:
             }
             for row in reply.rows
         ], degraded=bool(reply.degraded))
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.warning(f'gRPC GetSchedulerNodeCapacity failed: {e}')
         return SchedulerNodeCapacityRead(rows=[], degraded=True)
 
@@ -32831,7 +31812,7 @@ def _grpc_get_cluster_capacity() -> ClusterCapacityRead:
             {name: int(getattr(reply.cluster, name))
              for name in CLUSTER_CAPACITY_COUNTERS},
             float(reply.updated_at)), degraded=bool(reply.degraded))
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.warning(f'gRPC GetClusterCapacity failed: {e}')
         return ClusterCapacityRead(row=None, degraded=True)
 
@@ -35567,7 +34548,7 @@ def _grpc_create_namespace_claim(
         if reply.HasField('claim'):
             result['claim'] = _claim_from_proto(reply.claim)
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC CreateNamespaceClaim failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE
@@ -35601,7 +34582,7 @@ def _grpc_update_namespace_claim(
         if reply.HasField('claim'):
             result['claim'] = _claim_from_proto(reply.claim)
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC UpdateNamespaceClaim failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE
@@ -35626,7 +34607,7 @@ def _grpc_delete_namespace_claim(
         result['released_holds'] = [
             _hold_from_proto(h) for h in reply.released_holds]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC DeleteNamespaceClaim failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE
@@ -35645,11 +34626,7 @@ def _grpc_get_namespace_claim(
     """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimRequest(uuid=claim_uuid)
-    try:
-        reply = _grpc_call(stub.GetNamespaceClaim, request)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetNamespaceClaim failed: {e}')
-        raise exceptions.DatabaseUnavailable(str(e)) from e
+    reply = _grpc_call(stub.GetNamespaceClaim, request)
     if not reply.found:
         return None
     return _claim_from_proto(reply.claim)
@@ -35665,11 +34642,7 @@ def _grpc_get_namespace_claims(
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimsRequest(
         namespace=namespace, coverage_state=coverage_state)
-    try:
-        reply = _grpc_call(stub.GetNamespaceClaims, request)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetNamespaceClaims failed: {e}')
-        raise exceptions.DatabaseUnavailable(str(e)) from e
+    reply = _grpc_call(stub.GetNamespaceClaims, request)
     return [_claim_from_proto(claim) for claim in reply.claims]
 
 
@@ -35721,7 +34694,7 @@ def _grpc_book_claim_holds(
             _dimension_from_proto(d) for d in reply.dimensions]
         result['holds'] = [_hold_from_proto(h) for h in reply.holds]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC BookNamespaceClaimHolds failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE
@@ -35742,11 +34715,7 @@ def _grpc_get_namespace_claim_holds(
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimHoldsRequest(
         claim_uuid=claim_uuid)
-    try:
-        reply = _grpc_call(stub.GetNamespaceClaimHolds, request)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetNamespaceClaimHolds failed: {e}')
-        raise exceptions.DatabaseUnavailable(str(e)) from e
+    reply = _grpc_call(stub.GetNamespaceClaimHolds, request)
     return [_hold_from_proto(hold) for hold in reply.holds]
 
 
@@ -35770,13 +34739,9 @@ def _grpc_get_consumable_claim_holds(
     request = database_pb2.GetConsumableNamespaceClaimHoldsRequest(
         namespace=namespace, node_uuids=node_uuids, cpus=cpus,
         memory_mb=memory_mb, disk_gb=disk_gb)
-    try:
-        reply = _grpc_call(
-            stub.GetConsumableNamespaceClaimHolds, request,
-            timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetConsumableNamespaceClaimHolds failed: {e}')
-        raise exceptions.DatabaseUnavailable(str(e)) from e
+    reply = _grpc_call(
+        stub.GetConsumableNamespaceClaimHolds, request,
+        timeout=BOUNDED_QUERY_TIMEOUT, max_slow_failures=1)
     return [_hold_from_proto(hold) for hold in reply.holds]
 
 
@@ -35797,11 +34762,7 @@ def _grpc_get_displaced_claim_holds() -> list[dict[str, Any]]:
     """
     stub = _get_database_stub()
     request = database_pb2.GetDisplacedNamespaceClaimHoldsRequest()
-    try:
-        reply = _grpc_call(stub.GetDisplacedNamespaceClaimHolds, request)
-    except grpc.RpcError as e:
-        LOG.error(f'gRPC GetDisplacedNamespaceClaimHolds failed: {e}')
-        raise exceptions.DatabaseUnavailable(str(e)) from e
+    reply = _grpc_call(stub.GetDisplacedNamespaceClaimHolds, request)
     return [_relocated_hold_from_proto(hold) for hold in reply.holds]
 
 
@@ -35832,7 +34793,7 @@ def _grpc_release_claim_holds(
         result['clamped'] = bool(reply.clamped)
         result['clamps'] = [_clamp_from_proto(c) for c in reply.clamps]
         return result
-    except (exceptions.DatabaseUnavailable, grpc.RpcError) as e:
+    except exceptions.DatabaseUnavailable as e:
         LOG.error(f'gRPC ReleaseNamespaceClaimHolds failed: {e}')
         result['success'] = False
         result['error'] = _RESULT_ERROR_UNAVAILABLE

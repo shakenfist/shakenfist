@@ -1486,7 +1486,9 @@ class TargetReadsRaiseOnErrorTestCase(base.ShakenFistTestCase):
             mariadb._direct_get_latest_cluster_operation_target(
                 'instance', TEST_UUID, raise_on_error=True)
 
-    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=grpc.RpcError())
+    @mock.patch('shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed(
+                    'refused', grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_grpc_listing(self, mock_stub, mock_call):
         self.assertEqual(

@@ -816,6 +816,11 @@ helpers described above.
 
 ### redirect_to_network_node — three sites removed, one retained
 
+`redirect_to_network_node` has three siblings which still proxy, on 14
+other endpoints. [API request routing](api_request_routing.md) carries
+the inventory, and what each group of them would need before it could
+move onto the queue.
+
 The `@api_base.redirect_to_network_node` decorator proxied HTTP requests from
 the receiving API server to the network node's gunicorn on port 13000. After
 all host-mutating work now goes through the queue, the decorator is no

@@ -413,7 +413,8 @@ class CreateFailureIsNotACollisionTestCase(base.ShakenFistTestCase):
     def test_grpc_failure_raises(self):
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
              mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError()):
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'refused', grpc.StatusCode.INTERNAL)):
             self.assertRaises(exceptions.DatabaseUnavailable,
                               mariadb._grpc_create_network_interface,
                               self._data())

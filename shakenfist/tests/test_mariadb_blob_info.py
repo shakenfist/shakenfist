@@ -21,6 +21,7 @@ import grpc
 import sqlalchemy as sa
 from sqlalchemy.exc import OperationalError
 
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.protos import database_pb2
 from shakenfist.tests import base
@@ -116,7 +117,8 @@ class BlobUuidsWithInfoClientTestCase(base.ShakenFistTestCase):
     """The client half of the read, including what a failure returns."""
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=grpc.RpcError())
+                side_effect=exceptions.DatabaseCallFailed(
+                    'refused', grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_a_failed_rpc_is_none(self, mock_stub, mock_call):
         self.assertIsNone(mariadb._grpc_get_blob_uuids_with_info())

@@ -95,7 +95,8 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
     def _insert_op(self, conn, op_uuid, tasks=(TASK,), state='queued',
                    created_at=100.0, node_uuid=None,
                    priority='user_facing', with_work_queue_row=True,
-                   scheduled_at=None):
+                   scheduled_at=None, operation_type='net_op',
+                   state_object_type=None):
         """Insert one cluster operation and its state row.
 
         The two rows deliberately go in the way production writes them:
@@ -114,12 +115,18 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
         ``scheduled_at`` defaults to ``created_at``, which is what the
         enqueue writes; a defer writes a later time, which is the shape
         the backing-off tests need.
+
+        ``state_object_type`` defaults to ``operation_type``, which is
+        the only combination production can write. Passing them
+        separately manufactures a row whose two tables disagree about
+        what it is, which is the one shape that tells the candidate
+        SELECT's type filter apart from the type condition in its join.
         """
         ops = mariadb._get_cluster_operations_table()
         states = mariadb._get_object_states_table()
         conn.execute(sa.insert(ops).values(
             uuid=uuid.UUID(op_uuid),
-            operation_type='net_op',
+            operation_type=operation_type,
             created_at=created_at,
             network_uuid=uuid.UUID(NETWORK_UUID),
             node_uuid=uuid.UUID(node_uuid) if node_uuid is not None else None,
@@ -127,7 +134,8 @@ class CoalescingTables(dbfixture.MariaDBTableFixture):
             metadata_json={'tasks': list(tasks)}))
         conn.execute(sa.insert(states).values(
             object_uuid=op_uuid,
-            object_type='net_op',
+            object_type=(operation_type if state_object_type is None
+                         else state_object_type),
             state_value=state,
             update_time=created_at,
             message=None))
@@ -327,6 +335,50 @@ class CoalescingSQLTestCase(CoalescingTables, base.ShakenFistTestCase):
         self.assertIsNone(
             mariadb._direct_find_existing_coalescible_op(
                 'net_op', [('network_uuid', NETWORK_UUID)], TASK))
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_find_existing_ignores_an_op_of_another_type(
+            self, mock_get_engine):
+        # The candidate SELECT filters cluster_operations.operation_type
+        # as well as joining object_states.object_type, and for a row
+        # production can write those are the same filter twice -- which
+        # is why removing the first one broke no test until this one.
+        #
+        # It is not redundant. The two rows are written by different
+        # code and a row whose static type and state type disagree is
+        # exactly what the second filter cannot catch: the join would
+        # match it, and without the first filter a net_op fold would
+        # claim an operation which is not a net_op and mark it complete
+        # with its own work undone.
+        engine = self._build_engine()
+        mock_get_engine.return_value = engine
+        with engine.connect() as conn:
+            self._insert_op(
+                conn, SIBLING_UUID, operation_type='artifact_fetch_op',
+                state_object_type='net_op')
+            conn.commit()
+
+        self.assertIsNone(
+            mariadb._direct_find_existing_coalescible_op(
+                'net_op', [('network_uuid', NETWORK_UUID)], TASK))
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_claim_siblings_ignores_an_op_of_another_type(
+            self, mock_get_engine):
+        # The fold half of the same guard, which is the half that writes.
+        engine = self._build_engine()
+        mock_get_engine.return_value = engine
+        with engine.connect() as conn:
+            self._insert_op(conn, SURVIVOR_UUID)
+            self._insert_op(
+                conn, SIBLING_UUID, operation_type='artifact_fetch_op',
+                state_object_type='net_op')
+            conn.commit()
+
+        self.assertEqual(
+            [], mariadb._direct_claim_coalescible_siblings(
+                'net_op', [('network_uuid', NETWORK_UUID)], [TASK],
+                SURVIVOR_UUID))
 
     @mock.patch('shakenfist.mariadb._get_engine')
     def test_claim_siblings_folds_and_excludes_the_survivor(
@@ -1341,7 +1393,8 @@ class FoldLifecycleTestCase(FoldHarness):
                         side_effect=real_grpc_fold), \
                 mock.patch('shakenfist.mariadb._get_database_stub') as stub, \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
                                grpc.StatusCode.UNIMPLEMENTED)) as call:
             survivor.execute()
 
@@ -1378,10 +1431,20 @@ class FoldLifecycleTestCase(FoldHarness):
             [('network_uuid', NETWORK_UUID, False), ('node_uuid', '', True)],
             [(k.column, k.uuid, k.is_null) for k in request.keys])
 
-    def test_fold_rpc_transient_error_runs_without_folding(self):
-        # Any other gRPC failure is transient: the fold is skipped for
-        # this run, but the database service does have the RPC, so it is
-        # not reported as unavailable.
+    def test_fold_database_failure_is_not_a_fold_which_ran(self):
+        # A database which could not answer the fold is not coalescing
+        # being unavailable, so it does not get that outcome -- and it
+        # is not a fold which ran and matched nothing either. It
+        # propagates, which is why execute() records the optimistic
+        # 'ran' before the call rather than after it.
+        #
+        # This test used to assert that such a failure was skipped and
+        # reported as 'ran', by injecting a raw UNAVAILABLE RpcError
+        # into a mocked _grpc_call. That reached the wrapper's dead
+        # `except grpc.RpcError` arm, which returned []. The real
+        # _grpc_call retries UNAVAILABLE and then raises
+        # DatabaseUnavailable, so the behaviour asserted here had not
+        # been reachable in production since #4981 (issue 5019).
         real_grpc_fold = mariadb._grpc_fold_coalescible_siblings
         survivor = self._per_node_pair()
 
@@ -1389,14 +1452,13 @@ class FoldLifecycleTestCase(FoldHarness):
                         side_effect=real_grpc_fold), \
                 mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNAVAILABLE)):
-            survivor.execute()
+                           side_effect=exceptions.DatabaseUnavailable(
+                               'exhausted')):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable, survivor.execute)
 
         self.assertEqual('ran', survivor.coalesce_outcome)
-        self.assertEqual(0, survivor.coalesce_folded)
         self.assertEqual('queued', self._state_of(SIBLING_UUID))
-        self.assertEqual('complete', self._state_of(SURVIVOR_UUID))
 
     # -- the #4303 orphan pass ----------------------------------------
 
@@ -1628,26 +1690,32 @@ class CoalescingUnimplementedTestCase(base.ShakenFistTestCase):
 
     The multi-column key is only safe across a rolling upgrade if a V2
     call answered UNIMPLEMENTED by an older service is treated as
-    "coalescing unavailable". The wrapper must raise, not return the
-    empty result it returns on every other failure (which reads as "no
-    sibling" and would let an enqueue or a fold proceed as though it had
-    checked), and it must not try any other RPC, because an older
-    server could only fold on the first column alone. These tests start
-    from the RPC answer rather than from the exception, which is where
-    the existing coverage started (#4641).
+    "coalescing unavailable". The wrapper must raise its own exception
+    rather than the empty result which reads as "no sibling" and would
+    let an enqueue or a fold proceed as though it had checked, and it
+    must not try any other RPC, because an older server could only fold
+    on the first column alone. These tests start from the RPC answer
+    rather than from the exception, which is where the existing
+    coverage started (#4641).
     """
 
     KEYS = [('network_uuid', NETWORK_UUID), ('node_uuid', NODE_A_UUID)]
 
-    def _call(self, wrapper, code):
+    def _call(self, wrapper, code, error=None):
+        # UNIMPLEMENTED reaches the wrapper as the DatabaseCallFailed
+        # every non-retryable code arrives as, carrying its status
+        # (issue 5019).
+        if error is None:
+            error = exceptions.DatabaseCallFailed('refused', code)
         stub = mock.MagicMock()
         with mock.patch('shakenfist.mariadb._get_database_stub',
                         return_value=stub), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(code)) as mock_call:
+                           side_effect=error) as mock_call:
             try:
                 result = wrapper()
-            except exceptions.CoalescingUnavailable as e:
+            except (exceptions.CoalescingUnavailable,
+                    exceptions.DatabaseUnavailable) as e:
                 result = e
         return stub, mock_call, result
 
@@ -1686,20 +1754,41 @@ class CoalescingUnimplementedTestCase(base.ShakenFistTestCase):
         self._assert_one_attempt_on(
             stub, mock_call, 'FoldCoalescibleSiblings')
 
-    def test_any_other_failure_is_an_empty_result(self):
-        # The contrast: a transient failure is "nothing matched", which
-        # the enqueue and the fold both already tolerate. Only the
-        # upgrade window gets the loud outcome.
-        _, _, found = self._call(
-            lambda: mariadb._grpc_find_existing_coalescible_op(
-                'net_op', self.KEYS, TASK),
-            grpc.StatusCode.UNAVAILABLE)
-        self.assertIsNone(found)
-        _, _, folded = self._call(
-            lambda: mariadb._grpc_fold_coalescible_siblings(
-                'net_op', self.KEYS, [TASK], SURVIVOR_UUID),
-            grpc.StatusCode.UNAVAILABLE)
-        self.assertEqual([], folded)
+    def test_any_other_failure_is_not_coalescing_unavailable(self):
+        # The contrast. A database which could not answer raises, and
+        # what it raises says nothing about coalescing, so only the
+        # upgrade window produces the coalescing_unavailable outcome
+        # the queue-wait report reads.
+        #
+        # It is emphatically not an empty result. This test used to
+        # assert that it was, by injecting a raw UNAVAILABLE RpcError
+        # into a mocked _grpc_call -- a shape the real one has not
+        # raised since #4981, because UNAVAILABLE is retried and then
+        # raised as DatabaseUnavailable. An adoption lookup which did
+        # not happen must not read as "no sibling is queued" (issue
+        # 5019).
+        #
+        # Both shapes, because only one of them reaches the wrappers'
+        # `except DatabaseCallFailed` arm: a bare DatabaseUnavailable
+        # propagates whatever that arm does, so a test using only it
+        # cannot tell a re-raise from a swallow. Mutating the re-raise
+        # to `return []` survived exactly that test.
+        for error in (exceptions.DatabaseUnavailable('exhausted'),
+                      exceptions.DatabaseCallFailed(
+                          'refused', grpc.StatusCode.INTERNAL)):
+            for wrapper in (
+                    lambda: mariadb._grpc_find_existing_coalescible_op(
+                        'net_op', self.KEYS, TASK),
+                    lambda: mariadb._grpc_claim_coalescible_siblings(
+                        'net_op', self.KEYS, [TASK], SURVIVOR_UUID),
+                    lambda: mariadb._grpc_fold_coalescible_siblings(
+                        'net_op', self.KEYS, [TASK], SURVIVOR_UUID)):
+                _, _, result = self._call(wrapper, None, error=error)
+                self.assertIsInstance(
+                    result, exceptions.DatabaseUnavailable,
+                    f'{error!r} did not reach the caller')
+                self.assertNotIsInstance(
+                    result, exceptions.CoalescingUnavailable)
 
     def test_the_public_wrappers_let_it_through(self):
         # Nothing between the RPC and create_and_enqueue, or
@@ -1710,7 +1799,8 @@ class CoalescingUnimplementedTestCase(base.ShakenFistTestCase):
                 mock.patch('shakenfist.mariadb._get_database_stub',
                            return_value=stub), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'unimplemented',
                                grpc.StatusCode.UNIMPLEMENTED)):
             self.assertRaises(
                 exceptions.CoalescingUnavailable,

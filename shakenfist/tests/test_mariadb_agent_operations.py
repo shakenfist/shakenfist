@@ -351,18 +351,20 @@ class AgentOperationGrpcClientTestCase(base.ShakenFistTestCase):
             (True, None),
             mariadb._grpc_get_agent_operation_attributes_checked(AOP_UUID))
 
-        with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError('unavailable')):
+        with mock.patch(
+                'shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed(
+                    'unavailable', grpc.StatusCode.INTERNAL)):
             self.assertEqual(
                 (False, None),
                 mariadb._grpc_get_agent_operation_attributes_checked(
                     AOP_UUID))
 
     def test_a_checked_attributes_read_catches_a_failed_call(self):
-        # DatabaseCallFailed as well as RpcError, because a failed call
-        # raises the first and an UNIMPLEMENTED still arrives as the
-        # second. get_state_checked() catches both for this reason and
-        # the two must not disagree.
+        # DatabaseCallFailed with no status code as well as with one,
+        # because that is what an exhausted retry budget raises.
+        # get_state_checked() catches the same and the two must not
+        # disagree.
         with mock.patch('shakenfist.mariadb._grpc_call',
                         side_effect=exceptions.DatabaseCallFailed('down')):
             self.assertEqual(

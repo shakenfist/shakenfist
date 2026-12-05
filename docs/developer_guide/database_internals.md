@@ -423,10 +423,16 @@ raises `exceptions.DatabaseCallFailed`, a subclass of the same
 exception, for the same reason: the client wrappers in `mariadb.py`
 translate an `RpcError` into "object not found" return values
 (`None`/`False`/`[]`), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. `UNIMPLEMENTED` is the
-exception and still reaches the wrappers as an `RpcError`, because it is
-how an sf-database older than an RPC answers and the wrappers with a
-mixed-version fallback test for it. The few hot paths that
+neither can be reported as a missing object. `UNIMPLEMENTED` is included
+(issue 5019): it is how an sf-database older than an RPC answers, so a
+wrapper with a mixed-version fallback has to be able to recognise it,
+but it is still a call which did not happen and a wrapper without a
+fallback must not report it as absence either. The wrappers which do
+have one test `DatabaseCallFailed.code()`, which is a method for that
+reason -- it is spelled as `grpc.RpcError.code()` is, so a handler reads
+the status the same way whichever it was handed. No status a server can
+answer now leaves `_grpc_call()` as a `grpc.RpcError`. The few hot paths
+that
 intentionally tolerate a database which cannot answer catch
 `DatabaseUnavailable` explicitly, which covers both --
 `Daemon.check_daemon_state()` skips the check, `ClusterLock.__enter__`
@@ -437,10 +443,18 @@ and sweep helpers skip the affected work for the pass.
 
 Raising `DatabaseCallFailed` changed every wrapper at once: each
 `except grpc.RpcError` clause which used to turn a refused call into a
-sentinel now sees only `UNIMPLEMENTED`, and the refusal propagates to
-the caller instead. Eleven wrappers whose sentinel is distinguishable
-from an answer catch `DatabaseCallFailed` to keep it (see
-[coding rules](coding_rules.md)); the rest propagate. The blast radius
+sentinel could no longer see the refusal, which propagates to the
+caller instead. A wrapper whose sentinel is distinguishable from an
+answer catches `DatabaseCallFailed` by name to keep it (see
+[coding rules](coding_rules.md)); the rest propagate. Count them with
+
+```bash
+grep -rn 'except exceptions\.DatabaseCallFailed' shakenfist/mariadb.py \
+    shakenfist/mariadb_hard_delete.py
+```
+
+rather than trusting a number here: the last one written down said
+eleven and was fourteen by the time anybody checked. The blast radius
 is what the servicer can actually answer with, which today is:
 
 * `INTERNAL`, from the handlers which catch an unexpected exception and
@@ -464,11 +478,19 @@ claimed for the stuck-row reaper, which both dispatchers' workers
 already handle; `dequeue_work_items()` used to answer `[]`, and both of
 its callers -- sf-queues' main loop and the network dispatcher -- now
 back off on a refusal as for an empty queue, rather than treating it as
-an outage and reissuing the same Dequeue forever. The surviving
-`except grpc.RpcError` clauses are reachable only for `UNIMPLEMENTED`,
-so one which has no mixed-version fallback is dead code rather than a
-deliberate swallow; issue 5019 tracks narrowing them so the two can be
-told apart.
+an outage and reissuing the same Dequeue forever.
+
+Issue 5019 finished the job. Exempting `UNIMPLEMENTED` had left 226 of
+`mariadb.py`'s 234 `except grpc.RpcError` clauses reachable for that
+one code and nothing else, each still reading as a deliberate "log and
+return a sentinel"; `_grpc_call()` now raises `DatabaseCallFailed` for
+it too, so those clauses could not fire at all and are gone. What
+remains in the file is `_grpc_call()`'s own clause and the three
+handlers which invoke the stub directly rather than through it --
+`_grpc_get_object_events()`, `_grpc_delete_object_events()` and the
+`prune_events` future, each of which documents why. Those can still see
+a real `grpc.RpcError` of any status, so a new `except grpc.RpcError`
+clause anywhere else is a mistake: there is nothing for it to catch.
 
 The servicer has the matching obligation. A reply whose only payload is
 a `repeated` field has nowhere to say "the read failed", so
@@ -1304,11 +1326,13 @@ reading that let #3878 sit undetected for three months:
   `UNIMPLEMENTED`, meaning a rolling upgrade against an `sf-database`
   predating the RPC the client called -- `FoldCoalescibleSiblings` for
   the fold, `FindExistingCoalescibleOpV2` for the dedup. The wrappers
-  raise `exceptions.CoalescingUnavailable` for this rather than
-  returning the same "nothing matched" they return on every other
-  failure, so an operator can watch the upgrade window open and close
+  raise `exceptions.CoalescingUnavailable` for this rather than the
+  "nothing matched" they return on a query which ran and found no
+  sibling, so an operator can watch the upgrade window open and close
   in the same table as everything else instead of grepping daemon
-  logs.
+  logs. Every other failed call raises too, as
+  `exceptions.DatabaseCallFailed`, so no failure of any kind reads as
+  "no sibling is queued".
 
 ### The V2 gRPC methods
 
