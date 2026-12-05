@@ -57,16 +57,23 @@ comment saying why. `make lint-fix` is the documented exception, and
 is for trusted code only. Run `make fetch` on its own to pre-download
 without building. After
 adding or bumping a dependency in a `Cargo.toml`, run `make lock`
-first: `fetch` is `--locked` and every compile is `--frozen`, so
-`make lock` is the only target that will write `Cargo.lock`, and
-without it the next build stops with "the lock file needs to be
-updated". The cache lives in `.cargo-cache`;
+first: `fetch` is `--locked` and every compile of this workspace is
+`--frozen`, so `make lock` is the only target that will write
+`Cargo.lock`, and without it the next build stops with "the lock
+file needs to be updated". The detached fuzz workspace has its own
+lockfile and its own `make fuzz-fetch`, which is `--locked` too;
+cargo-fuzz takes no `--frozen`, so its builds are held offline by
+`CARGO_NET_OFFLINE` and the severed network instead. The cache lives in `.cargo-cache`;
 override `CARGO_CACHE` to move it (for example to a location a CI
 runner keeps between jobs). `make clean` removes the build output,
-including the fuzz crate's separate `target/`, and removes the
-cache only when it sits inside the checkout, so a shared
-out-of-tree cache survives. Fuzzing corpora and crash artifacts
-are kept.
+including `target/fuzz`, where the fuzz targets build (their
+default, `fuzz/target`, is inside the read-only mount they now
+compile under), and removes the cache only when it sits inside the
+checkout, so a shared out-of-tree cache survives. Fuzzing corpora
+and crash artifacts are kept: `cargo fuzz run` writes them to
+`fuzz/corpus` and `fuzz/artifacts`, which are mounted writable over
+the read-only checkout and which the nightly lane reads
+reproducers from.
 
 ## Building with a local Rust installation
 
@@ -366,9 +373,9 @@ pre-commit run --all-files
 The hooks need `python3` with **PyYAML** on the host (Debian:
 `python3-yaml`). Two hooks are `language: system` and run the host's
 interpreter rather than an environment pre-commit builds:
-`check-fork-guards` reads `.github/workflows/` with it, and
-`source-size-ratchet` is stdlib only. Without PyYAML the fork-guard
-hook fails rather than passing quietly.
+`check-fork-guards` and `ci-gates` read `.github/workflows/` with it,
+and `source-size-ratchet` is stdlib only. Without PyYAML those two
+fail rather than passing quietly.
 
 The pre-commit hooks run, as `.pre-commit-config.yaml` defines them:
 
@@ -388,8 +395,12 @@ The pre-commit hooks run, as `.pre-commit-config.yaml` defines them:
 - **check-fork-guards** - that every self-hosted job reachable from a
   fork pull request keeps its guard, described with the threat model
   in [docs/ci.md](/components/ryll/ci/)
+- **ci-gates** - that every job in `ci.yml` is required by one of the
+  gates, described under [the three
+  gates](/components/ryll/ci/#the-three-gates)
 - Smoke tests for the scripts whose own failure mode is silence, each
   described where its subject is: `check-fork-guards-test`,
+  `ci-gates-test`,
   `wave0-scan-test`, `audit-range-test`, `wave1-style-test`,
   `fuzz-reporter-test`, `fuzz-run-report-test`, `fuzz-targets-test`,
   `proxmox-smoke-test` and `rdp-smoke-test`

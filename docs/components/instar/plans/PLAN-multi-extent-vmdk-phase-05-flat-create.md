@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 5: host-only flat create
 
-## Status: Planned
+## Status: Complete
 
 Master plan: `PLAN-multi-extent-vmdk.md`.
 

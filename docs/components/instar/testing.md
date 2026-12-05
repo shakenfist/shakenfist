@@ -2908,7 +2908,7 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **184 cases**, in eighteen groups. The prose below
+There are **195 cases**, in nineteen groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
@@ -2935,7 +2935,8 @@ here are not, so they are the thing to re-derive if the two disagree.
 | VHDX metadata | 6 |
 | VHD footer copy | 4 |
 | partial last block | 4 |
-| **total** | **184** |
+| output extent table | 11 |
+| **total** | **195** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -3369,7 +3370,7 @@ which is what `instar info` did for every refusal before this group
 existed. Both are caught by
 `TestVhdFooterCopyChecksum.test_a_differencing_child_is_refused`.
 
-The last group is **4 partial-last-block cases**, guarding how `check`
+Another group is **4 partial-last-block cases**, guarding how `check`
 sizes a VHDX's partial last block (#797) and how many BAT entries a
 VHDX without a parent has (#626). When the virtual size is not a
 multiple of the block size, the last payload block holds only the
@@ -3391,6 +3392,30 @@ in `tests/test_vhdx_fixed_fixtures.py`. The fourth counts
 `n + (n - 1) / chunk_ratio`, one too many whenever the blocks exactly
 fill their last chunk, and is caught by the `vhdx` crate's test at
 each group edge.
+
+The last group is **11 output-extent cases**, guarding the table of
+extents the host hands the guest to describe a multi-extent output. Ten
+weaken one of the ten rules the guest checks before it trusts the
+table, and each is caught by the one unit test in the `shared` crate that
+breaks only that rule: the count dropping its non-zero check, the first
+extent allowed away from offset zero, a zero kind accepted, a zero
+reserved length accepted, a reserved length or a virtual span that is
+not a whole 512-byte sector accepted, a zero virtual span accepted, and
+the run-end and span-sum `checked_add`s made wrapping. One of the ten
+weakens exact tiling to merely ascending, which is the rule the read
+side applies. It matters most, because the
+host computes this layout and a run one byte past the end of the one
+before it means the two sides disagree about where bytes go; only a
+test with exactly that gap tells the two rules apart.
+
+The eleventh is not a table rule but the skew gate on the page itself:
+it drops the version check from `OutputConfig::is_valid`, which is the
+only thing in the tree that refuses a page written to a layout this
+build does not know. The two sector-alignment cases are there because
+the read side holds that invariant by rounding every extent's file
+length up to a sector before laying the next extent after it, and a
+boundary inside a sector would leave a sector of the output that no
+write could reach.
 
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the
@@ -3414,8 +3439,14 @@ a weak arm test; it is where the property lives. Each such case says
 so where it is defined, and each was established by watching the case
 fail while it named an arm test.
 
-**1 survivor case** is among them: `rust_survivor_case` asserts that a
-mutation is *not* caught, with the reason recorded at the case.
+**2 survivor cases** are among them: `rust_survivor_case` asserts that
+a mutation is *not* caught, with the reason recorded at the case.
+`output-extent-count-non-zero` drops the zero half of the output
+extent table's count rule; it survives because a count of zero leaves
+the extent slice empty, so the first-entry rule refuses the table
+anyway. The explicit check is kept so that the count rule does not
+depend on a later rule's ordering, which makes the redundancy
+deliberate rather than dead.
 `vhd-read-classify-stops-at-the-first-mixed-verdict` applies an early
 exit a review suggested for `classify_vhd_chunk_ownership`; it
 survives because the classifier's full walk is also the chunk's

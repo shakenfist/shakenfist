@@ -37,11 +37,12 @@ enqueue` status check:
 | `Cross-check Windows` | self-hosted `l` | `make check-windows` |
 | `Build (Linux x86_64)` | self-hosted `l` | `make release`, both `--web` smoke tests, `make test`, `make test-crates` (each published crate's tests in its own cargo resolution), `.deb` and `.rpm` |
 | `cargo audit` | self-hosted `s` | RustSec advisory check with the `cargo audit` CLI: fails on a vulnerability, prints unmaintained and unsound warnings without failing. It does not use `rustsec/audit-check`, whose check-run update fails intermittently ([rustsec/audit-check#56](https://github.com/rustsec/audit-check/issues/56)) |
-| `cargo deny` | self-hosted `s` | Licence, ban, and advisory policy (`deny.toml`) |
+| `cargo deny` | self-hosted `s` | Licence, ban, and advisory policy (`deny.toml`); `make deny` runs the same policy locally |
 | `gitleaks` | self-hosted `s` | Secret scanning over full history |
-| `shellcheck` | self-hosted `s` | `tools/run-shellcheck.sh`, `pre-commit run actionlint` and `tools/check-fork-guards.py`, then `tools/audit/test-audit-range.sh`, `tools/test-report-fuzz-failure.sh`, `tools/test-report-fuzz-run.sh`, `tools/test-fuzz-targets.sh` and `tools/test-check-fork-guards.sh` |
+| `shellcheck` | self-hosted `s` | `tools/run-shellcheck.sh`, `pre-commit run actionlint`, `tools/check-fork-guards.py` and `tools/check-ci-gates.py` (see ["The three gates"](#the-three-gates)), then `tools/audit/test-audit-range.sh`, `tools/test-report-fuzz-failure.sh`, `tools/test-report-fuzz-run.sh`, `tools/test-fuzz-targets.sh`, `tools/test-check-fork-guards.sh` and `tools/test-check-ci-gates.py` |
 | `bidi and zero-width` | self-hosted `s` | `tools/check-bidi.sh` |
 | `source size ratchet` | self-hosted `s` | `tools/source-size-ratchet.py`, which fails when a source file over 1,500 lines grows past its entry in `tools/source-size-baseline`, or when a new file crosses that line with no entry |
+| `offline mount contract` | self-hosted `s`, docker | `tools/check-offline-mount.sh`, which starts a container with `DOCKER_RUN_OFFLINE`'s own mount flags and fails unless `.git/`, the in-checkout cargo cache, the cache cargo reads and a source file are all refused, `target/` is writable, and `make target-dir` still refuses a symlinked `target` (see ["Build network isolation"](#build-network-isolation)) |
 | `runner label contract` | self-hosted `s` | `tools/check-runner-labels.py`, which fails when a `runs-on` carrying a `bind-` token carries anything but `self-hosted` and `bound-*` labels, when a `bound-*` label appears with no token, when a `bind-` token is not per-run, or when it cannot read a `runs-on` at all (see ["The Proxmox lane"](#the-proxmox-lane)), then `tools/test-check-runner-labels.py` |
 | `skillsaw` | self-hosted `s` | `pre-commit run skillsaw` over the agent context, then `tools/test-wave0-scan.sh` |
 
@@ -59,7 +60,9 @@ Each of those jobs runs something a fork can edit — the Makefile and
 dependencies' `build.rs` for the three build lanes, `tools/*.sh` for
 `shellcheck` and `bidi and zero-width`, `tools/source-size-ratchet.py`
 for `source size ratchet`, `tools/check-runner-labels.py` for `runner
-label contract`, `.pre-commit-config.yaml` and
+label contract`, the Makefile and
+`tools/check-offline-mount.sh` for `offline mount contract`,
+`.pre-commit-config.yaml` and
 `.skillsaw.yaml` (whose `custom-rules` skillsaw imports as Python) for
 `skillsaw`, and `.cargo/config.toml`, whose `[alias]` and `[build]`
 keys cargo honours, for `cargo audit` and `cargo deny`. `gitleaks` is
@@ -142,13 +145,27 @@ It refuses a `pull_request_target` trigger outright, because the
 guard's own `github.event_name != 'pull_request'` arm is true for that
 event and would permit it, and it fails rather than assuming a job is
 GitHub-hosted whenever it cannot tell: a `runs-on` built from an
-expression it cannot evaluate, a `runs-on: {group: ...}` with no
-labels (a runner group's membership is not in this repository), a
-`uses:` naming a local workflow that is not in the tree, or a
-cross-repository `uses:` with neither the guard nor an `ALLOWED`
-entry. "Self-hosted" is decided by the fleet's whole label set —
-`vm`, `static`, `debian-13`, `debian-13-docker`, `claude-code` and the
-`xs`–`xl` sizes — not by the literal `self-hosted` label, because
+expression it cannot evaluate *and* naming no label it knows to be
+self-hosted, a `runs-on: {group: ...}` with no labels (a runner group's
+membership is not in this repository), a `uses:` naming a local
+workflow that is not in the tree, or a cross-repository `uses:` with
+neither the guard nor an `ALLOWED` entry.
+
+An unreadable expression beside a label it does know is not
+unresolvable, because GitHub *ands* the labels in a `runs-on` — a
+runner matches only if it carries all of them — so an extra label can
+only narrow which runners match and can never move a job off the pool
+its other labels name. A bound lane is exactly that shape:
+`[self-hosted, bound-debian-13-docker, bound-l, "bind-${{ github.run_id
+}}-…"]` resolves to a self-hosted job that needs the guard, not to a
+`runs-on` nobody can read. The narrowing argument says nothing about a
+list with no recognised self-hosted label in it, so that case stays
+unresolvable.
+
+"Self-hosted" is decided by the fleet's whole label set — `vm`,
+`static`, `debian-13`, `debian-13-docker`, `claude-code`, the
+`xs`–`xl` sizes and the `bound-*` labels — not by the literal
+`self-hosted` label, because
 GitHub matches a runner on any subset of its labels and
 `runs-on: [vm, debian-13, s]` reaches the pool without naming it. That
 list is kept in the script rather than read from
@@ -936,6 +953,19 @@ it does not disturb a `make test-qemu` guest or anything listening
 on this host. Logs land in `target/rdp-smoke/logs/` (set
 `RDP_SMOKE_LOGS` to move them).
 
+The guest image it boots is downloaded by the `$(QEMU_TEST_IMAGE)`
+rule in the Makefile, which verifies it against a pinned SHA-256
+(`QEMU_TEST_IMAGE_SHA256`) and only then moves it into place. Two
+consequences worth knowing when this lane fails on the image rather
+than on ryll. A download that fails or returns an error page now
+fails the rule instead of being saved as the guest, and leaves
+nothing behind for make to treat as up to date. And a deliberately
+regenerated image fails every run until that digest is updated in
+the same commit that publishes it -- which is the trade for a
+substituted image being a checksum failure rather than a guest that
+boots strangely. `make clean-testdata` removes the downloaded copy
+(it is 640 KB, so re-fetching costs nothing).
+
 It is advisory, for the same reason as [the mermaid lint
 lane](#it-is-deliberately-not-a-gate): its `pull_request` trigger is
 filtered to `.github/workflows/rdp-smoke.yml` alone, so it would
@@ -1004,11 +1034,23 @@ why `Can merge` being skipped does not block a pull request, and
     which is path-filtered and so cannot be required. See [the
     mermaid lint lane](#the-mermaid-lint-lane).
 
-    Nothing checks this: a job added to no gate's `needs` list
-    looks exactly like a job that passes. The `runner label
-    contract` job was added that way and caught in review, not by
-    CI. A lint over `ci.yml` would make it derivable; tracked as
-    [shakenfist/ryll#868](https://github.com/shakenfist/ryll/issues/868).
+    `tools/check-ci-gates.py` checks this, as a pre-commit hook
+    and as a step in the `shellcheck` job. A job added to no
+    gate's `needs` list used to look exactly like a job that
+    passes: the `runner label contract` job was added that way and
+    caught in review, not by CI. The script reads `ci.yml`, and
+    fails unless every job in it is a gate, is named in
+    `can_enqueue`'s or `can_merge`'s `needs` list, or is in the
+    allowlist in the script with the reason it gates nothing. The
+    allowlist holds one entry, `automated_reviewer`: the reviewer
+    waits on the smoke tier and gates nothing itself.
+
+    Two things it does not check, both deliberately. Whether a job
+    is in the *right* gate -- the tiers run on different events, so
+    a job in the wrong list is skipped rather than run, and reading
+    a job's tier means evaluating its `if:`. And whether a
+    smoke-tier job is also in `automated_reviewer`'s `needs:`,
+    which is the judgement above rather than a rule.
 
 ## The life of a pull request
 
@@ -1216,7 +1258,18 @@ make test-crates     # each published crate in its own resolution (slower: rebui
 make web-smoke       # --web startup and shutdown
 make web-smoke-tls   # the same, with TLS
 make rdp-smoke       # the RDP smoke lane (rdp-smoke.yml)
+make deny            # deny.toml's licence, ban and advisory policy, as the cargo deny job
+make offline-mount-check  # the offline build mount, as the offline mount contract job
 ```
+
+`make deny` builds a container of its own
+(`.devcontainer/deny/Dockerfile`: the devcontainer plus
+cargo-deny) the first time, for the reason the fuzz container
+exists separately -- every build job builds the base image, and
+nothing else needs that binary. It is the one local check that
+needs network while it runs, because cargo-deny clones the
+advisory database; it compiles nothing, so no build script runs
+in it.
 
 The merge tier cannot be reproduced locally — we own no macOS,
 Windows, or aarch64 Linux hardware, which is also why those jobs
@@ -1419,10 +1472,12 @@ compiles. To contain that, the Makefile splits the build in two:
 
 - `make fetch` (`cargo fetch`) downloads every crate named in
   `Cargo.lock` but compiles nothing, so no build script runs. It
-  is the only build step allowed network access.
-- the targets that compile the workspace — `build`,
-  `build-tokio-console`, `release`, `release-rdp`, `check-windows`,
-  `test`, `test-crates`, `lint` and `package-check` — then run in
+  and `make fuzz-fetch`, which does the same for the detached fuzz
+  workspace, are the only build steps allowed network access.
+- the targets that compile — `build`, `build-tokio-console`,
+  `release`, `release-rdp`, `check-windows`, `test`, `test-crates`,
+  `lint`, `package-check`, and `fuzz-build-%` and `fuzz-smoke-%`
+  for the detached fuzz workspace — then run in
   the devcontainer with `--network none`, the cargo cache mounted
   read-only, and the checkout mounted read-only with only `target/`
   writable. A malicious build script cannot reach a C2 or exfiltrate
@@ -1442,6 +1497,25 @@ there: pre-commit's own `git diff`, or a developer's `git status`.
 Measured on this tree: under the old mount a container could write
 `.git/config`, `.cargo-cache/` and `ryll/src/main.rs`; under the new
 one all three are refused and `target/` still is not.
+
+That measurement is re-taken on every pull request by the `offline
+mount contract` job, which runs `tools/check-offline-mount.sh`. The
+script takes the flags from the Makefile (`make
+print-DOCKER_RUN_OFFLINE`) rather than restating them, starts a
+`debian:13` container with them, and fails unless every path above
+gives the verdict stated here -- including that `target/` *is*
+writable, which is the positive control: without it a mount that
+refused everything would satisfy the rest and leave a build that
+simply does not work. A probe whose verdict is missing is a failure
+too, because a container that never started satisfies every "cannot
+write" vacuously. It also runs `make target-dir` against a symlinked
+`target` in a scratch directory, and against an ordinary one, so the
+refusal below is known not to be a target that always fails.
+
+What the job does not check is which targets use the mount: an edit
+moving a compile target from `DOCKER_RUN_OFFLINE` back to
+`DOCKER_RUN` leaves the mount flags correct and unused. The list of
+offline targets above is still only prose.
 
 What a build script can still write is `target/`, so treat `target/`
 as being exactly as trustworthy as the code compiled into it.
@@ -1465,19 +1539,37 @@ build-script dropper (RUSTSEC-2026-0260 and RUSTSEC-2026-0265;
 compromised account, as RUSTSEC-2026-0262 and RUSTSEC-2026-0266)
 into a loud build failure rather than a silent compromise.
 
-Three targets still compile with the network up, and both of the
-lanes they serve are real: `fuzz` runs nightly and
-`publish-crates` on every release.
+One target still compiles with the network up, and the lane it
+serves is real: `publish-crates` runs on every release. It runs
+`cargo publish`, which builds each crate as part of its verify step
+and genuinely needs the network to upload, so it cannot be
+isolated.
 
-- `fuzz-build-%` and `fuzz-smoke-%` build the detached fuzz
-  workspace (see `shakenfist-spice-protocol/fuzz/Cargo.toml`'s
-  `[workspace]` table), which `make fetch` does not populate, so
-  they must still resolve and download at compile time. Isolating
-  them needs a second `cargo fetch` against that workspace first,
-  tracked in shakenfist/ryll#306.
-- `publish-crates` runs `cargo publish`, which builds each crate as
-  part of its verify step and genuinely needs the network to
-  upload. This one cannot be isolated.
+The detached fuzz workspace (see
+`shakenfist-spice-protocol/fuzz/Cargo.toml`'s `[workspace]` table)
+used to be a second exception, because `make fetch` does not
+populate it and the fuzz targets therefore resolved and downloaded
+at compile time -- executing every `build.rs` in that tree
+unisolated, on every merge-group entry. `make fuzz-fetch` now
+populates it, and `fuzz-build-%` and `fuzz-smoke-%` run under
+`DOCKER_RUN_OFFLINE` like everything else that compiles.
+
+Two details that isolation needs, both in the Makefile:
+
+- cargo-fuzz writes its build output to `fuzz/target` and its
+  corpus and crash reproducers to `fuzz/corpus` and
+  `fuzz/artifacts`, all inside the read-only mount. The build
+  output is redirected to `target/fuzz` with `--target-dir`; the
+  other two are mounted writable over the checkout the way
+  `target/` is, by `FUZZ_MOUNTS`, because the nightly lane reads
+  reproducers from those host paths and they cannot move. A
+  `fuzz-dirs` prerequisite creates them and refuses a symlink, for
+  the reason `target-dir` does.
+- cargo-fuzz has no `--frozen` to pass through, so frozen is split
+  in two: `fuzz-fetch` resolves with `--locked`, and
+  `CARGO_NET_OFFLINE=true` makes a build that wants to resolve
+  anything further fail by name rather than time out against a
+  severed network.
 
 `package-check` builds what `publish-crates` would, offline, so a
 crate that cannot publish fails in pull request CI rather than
@@ -1490,10 +1582,10 @@ against a throwaway `CARGO_HOME` inside the container, with the
 shared registry linked in read-only and only `registry/src` itself
 writable.
 
-(`fuzz-fmt-check` and `fuzz-fmt` also run networked, but they
-only run `cargo fmt` and compile nothing. So do `deb`, `rpm` and
-the `web-smoke` targets, which repackage or run the binary
-`release` already produced. `rdp-smoke-image` builds the RDP smoke
+(`fuzz-fetch`, `fuzz-fmt-check` and `fuzz-fmt` also run networked,
+but they fetch or run `cargo fmt` and compile nothing. So do
+`deb`, `rpm` and the `web-smoke` targets, which repackage or run
+the binary `release` already produced. `rdp-smoke-image` builds the RDP smoke
 lane's image from Debian packages with the network up, and
 `rdp-smoke` then runs the binary `release-rdp` produced in it with
 `--network none`.)
@@ -1513,12 +1605,15 @@ on a tag, and manual-build.yml's opt-in `wheel-x86_64` and
 `wheel-aarch64` platforms build it the same way on any branch, so
 a change to the wheel build can be exercised before a release.
 
-Because those jobs write the cargo cache with the network up,
-they save it under their own `actions/cache` key prefix
-(`fuzz-cargo-cache`, `publish-cargo-cache`) rather than the shared
-one. Otherwise a networked, writable-cache job could hand the next
-run's isolated build the very cache the read-only mount exists to
+Because that job writes the cargo cache with the network up while
+compiling, it saves it under its own `actions/cache` key prefix
+(`publish-cargo-cache`) rather than the shared one. Otherwise a
+networked, writable-cache compile could hand the next run's
+isolated build the very cache the read-only mount exists to
 protect — the mount stops poisoning within a job, not across them.
+The fuzz lane shared that treatment (`fuzz-cargo-cache`) until its
+targets were isolated; now that it only fetches with the network
+up, as every lane does, it uses the shared prefix.
 
 What the isolation does not buy: the checkout stays mounted
 read-write, because the build has to write `target/`. A build

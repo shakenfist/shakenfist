@@ -359,9 +359,11 @@ nobody has run is a liability.
 
 Falsifiable items:
 
-* [ ] `pre-commit run --all-files` passes, including `shellcheck` on
+* [x] `pre-commit run --all-files` passes, including `shellcheck` on
       the new `tools/` script, `source-size-ratchet`,
-      `check-log-levels`, `tox -eflake8` and `tox -epy3`.
+      `check-log-levels`, `tox -eflake8` and `tox -epy3`. Re-run at
+      phase 3's close-out against `develop` at `dc4aa1c` plus plan
+      files: all seven hooks pass.
 * [x] **Revised during implementation.** This item originally
       required `git diff develop --stat` to show no file under
       `occystrap/` changed, on the reasoning that this phase adds
@@ -378,9 +380,16 @@ Falsifiable items:
       `git diff develop --stat -- occystrap/` listing exactly
       `proxy.py`, `tests/test_proxy.py`,
       `tests/test_proxy_freshness.py` and
-      `tests/test_proxy_streaming.py`, and
-      `git diff develop -- occystrap/proxy.py` being a one-line
-      change. Recorded as issue #217.
+      `tests/test_proxy_streaming.py`. Recorded as issue #217.
+      **The "one-line change" this item originally asked for is
+      stale**, and was corrected when phase 3 closed the phase out:
+      `git diff develop -- occystrap/proxy.py` is about 99 lines, not
+      one. The review rounds grew it -- `c3f44ff` closed the streamed
+      downstream response and `6dc4146` narrowed the blob 404 -- and
+      the round 2 revision below records the resulting 1520-line
+      baseline entry without having revised this wording to match.
+      The criterion that still holds is the file list, not the line
+      count.
 * [x] **Revised during review round 2.** This item originally
       required `tools/source-size-baseline` to be unmodified and
       `wc -l occystrap/proxy.py occystrap/main.py` to report fewer
@@ -396,7 +405,7 @@ Falsifiable items:
       exactly one entry, `1520 occystrap/proxy.py`, that
       `occystrap/main.py` is still under the threshold, and that the
       pull request says why the file grew rather than split.
-* [ ] `docker run -d -p 5001:5000 --name registry-downstream` appears
+* [x] `docker run -d -p 5001:5000 --name registry-downstream` appears
       in `.github/workflows/functional-tests.yml`, and
       `grep -c 'runs-on' .github/workflows/functional-tests.yml` is
       unchanged with `vm, debian-13, m` still on line 94.
@@ -409,15 +418,15 @@ Falsifiable items:
       `PULL_THROUGH_TAGS`, so the revised requirement is that the
       test exists and that adding a tag to either side alone fails
       it.
-* [ ] Each of the five tests uses a distinct tag, and no two use the
+* [x] Each of the five tests uses a distinct tag, and no two use the
       same one. The `diff` above plus five tests means a bijection;
       confirm by reading.
-* [ ] Every `CliRunner` invocation and the proxy subprocess put
+* [x] Every `CliRunner` invocation and the proxy subprocess put
       `--insecure` before the subcommand. Verify with
       `grep -n "insecure" deploy/occystrap_ci/tests/test_pull_through.py`
       and reading each hit -- no occurrence follows `'process'`,
       `'check'`, `'info'` or `'proxy'` in an argument list.
-* [ ] `PYTHONUNBUFFERED` appears in the `_start_proxy` environment.
+* [x] `PYTHONUNBUFFERED` appears in the `_start_proxy` environment.
 * [ ] `_stop_proxy` raises rather than returning when the shutdown
       summary line is not found. Verify by pointing its regex at a
       string that cannot match and confirming a test errors.
@@ -446,12 +455,34 @@ Falsifiable items:
       isolation and the test cannot distinguish a write that never
       happened from one it could not read back. The assertion is
       still the right one.
-* [ ] `docs/development.md` describes both registries, and no fact
+* [x] `docs/development.md` describes both registries, and no fact
       about which port is populated is stated differently there and
       in the workflow.
-* [ ] An issue exists asking whether `deploy/ansible/` is live, and
+* [x] An issue exists asking whether `deploy/ansible/` is live, and
       a comment exists on #206 explaining why it is being left.
-* [ ] `README.md` and `ARCHITECTURE.md` are unchanged.
+* [x] `README.md` and `ARCHITECTURE.md` are unchanged.
+
+**Verified at close-out, 2026-12-04.** Phase 3's completion check
+re-read this list against `develop` at `dc4aa1c` and ticked the seven
+items above that the tree supports; they had been left unticked at
+the end of the phase. Four items above that the tree supports, and re-ran
+`pre-commit run --all-files`, which passes. Three items are
+deliberately still open rather than ticked, because nothing has
+re-run them: the `_stop_proxy` regex inversion, the five tests
+against two real registries, and the freshness-verdict inversion. All
+three need Docker and a mutated tree. They passed in CI and during the
+phase, and the record says so here rather than claiming a
+verification that was not repeated.
+
+**What the review rounds declined.** Two issues carry the `consider`
+items this phase did not take, and neither is named anywhere in this
+file: #220 (a 404 after a started 200 -- since half-fixed by
+`6dc4146` -- and a decoded body behind a verbatim `Content-Length`)
+and #221 (the pull-through coverage this phase did not write: stale
+re-fetches, the check interval, error paths and the push path). They
+are the phase's deferred work, and phase 3's audit reads them under
+`PUSH-AUDIT.md`'s "is all deferred work listed in a plan file"
+check.
 
 The two inversions are the load-bearing items. The specific failure
 this phase is exposed to is five tests that pass whether or not

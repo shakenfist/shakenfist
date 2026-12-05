@@ -107,8 +107,8 @@ copy of one, running Renovate over that repository alone; the copies
 were disabled before the runner was dispatched on a recurring basis,
 because the runner's concurrency group cannot keep it from racing
 them -- the two runs are different workflows in different
-repositories. The copies are being deleted, and the criterion fails a
-repository that still carries one.
+repositories. The copies have been deleted fleet-wide, and the
+criterion fails a repository that carries one.
 
 Its global configuration is `renovate-runner.json` at the root of this
 repository. That file decides which repositories are discovered:
@@ -116,14 +116,11 @@ autodiscovery over `shakenfist/*`, with `requireConfig` set to
 `required`, so Renovate manages a repository that carries a Renovate
 configuration and ignores one that does not, and with onboarding off,
 so it opens no pull request to add a configuration where there is
-none. It also holds one temporary `packageRules` entry, which disables
-every dependency in `.github/workflows/renovate.yml`, so that a
-repository whose disabled copy has not yet been deleted is proposed no
-updates for a file that no longer runs. Matching the file rather than
-the packages covers everything in it at once, whichever of the
-Renovate pin, the actions or the container action a given copy
-carries. The rule is removed when the fleet's last copy is. The file
-is validated by its own hook in default mode, which accepts global
+none. The file holds no package rules, deliberately: a rule here
+applies to every repository in the fleet at once, so fleet-wide policy
+lives in `renovate-fleet.json`, the preset each repository extends,
+and the runner configuration is confined to discovery. The file is
+validated by its own hook in default mode, which accepts global
 options, while every other Renovate configuration is validated with
 `--no-global`; `scripts/tests/test_hooks.py` holds each configuration
 in the tree to exactly one of the two.

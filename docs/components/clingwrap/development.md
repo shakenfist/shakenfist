@@ -8,7 +8,8 @@ How changes reach `develop`, and how a release is cut from it.
 `develop`, on merge queue entries, and when dispatched by hand (which
 is what the retest bot comment listed in `AGENTS.md` does, through
 `pr-retest.yml`).
-Its `sanity_checks` job lints with flake8 and checks that the
+Its `sanity_checks` job lints with flake8, checks the source files
+against the size baseline described below, and checks that the
 dependencies in `pyproject.toml` install. On a pull request the
 automated reviewer then runs, and the "Can enqueue" check collects the
 result (it also runs on a dispatched run). On a merge queue entry the
@@ -33,6 +34,52 @@ through `sanity_checks`.
 
 A dispatched run has no diff to filter, so `check_paths` defaults its
 verdict to `true` and the lane runs.
+
+### Source file size
+
+Every tracked source file longer than 1,500 lines is listed in
+`tools/source-size-baseline` with its current length, and
+`tools/source-size-ratchet.py` fails when a listed file grows past its
+entry, or when a file crosses the threshold with no entry at all. The
+script is a byte-for-byte copy of
+`templates/source-size-ratchet/source-size-ratchet.py` in
+shakenfist/development, so that one review of the template is a review
+of every copy in the fleet: change it there and re-sync, never here.
+Its threshold is a constant rather than a flag for the same reason.
+
+What it is for is growth no single diff shows. A file that is already
+too long rarely got there in one pull request -- it grows a few dozen
+lines at a time, each landing reviewed on its own merits, and none of
+them is the one that made it large -- so a review scoped to a diff
+cannot see it. The baseline turns that drift into a decision. A listed
+file may stay exactly as long as it is for ever; making it longer means
+editing the baseline in the same pull request, which is a one-line diff
+a reviewer cannot scroll past.
+
+So when a change has a good reason to grow an oversize file, raise that
+file's entry by hand to the new length and say in the pull request
+description why the file should grow rather than split. A file newly
+crossing the threshold is the same: add its line, sorted by path.
+Shrinking needs no edit at all -- an entry higher than its file is not
+a failure -- and `python3 -I tools/source-size-ratchet.py --update`
+tightens the baseline when you want it tightened. It lowers entries and
+drops files that fell under the threshold, and never raises an entry,
+because that edit is the reviewable decision. Comments in the baseline
+are not preserved when the tool rewrites it, which is why the reason
+lives in the pull request description.
+
+Nothing here forces a split: the ratchet only stops the numbers getting
+worse. It was adopted while nothing in this repository was near the
+threshold, so the baseline starts empty and the first file to approach
+the line arrives with the mechanism already in place.
+
+The hook in `.pre-commit-config.yaml` only gates commits made by
+somebody who has pre-commit installed, which is not a merge, so
+`sanity_checks` runs the script itself as well: a branch pushed with
+`--no-verify` is still measured. The policy half of this -- what to ask
+of a long file, and why splitting at a line number rather than a seam
+is worse than not splitting -- is the `source-file-size` block in
+shakenfist/development's `templates/shared-blocks/`.
 
 ### Mermaid diagrams
 
