@@ -301,9 +301,15 @@ jobs:
       contents: read
       pull-requests: write
     runs-on: [self-hosted, static]
-    # The steps below carry their own timeouts, which add up to forty
-    # minutes; this is the backstop for the checkout and for any step
-    # added later without one.
+    # The steps below carry their own timeouts, and they add up to more
+    # than this (85 minutes, once the unit test step went to 25 from
+    # 10). That is deliberate: this is the backstop for the checkout
+    # and for any step added later without a timeout of its own, not a
+    # sum anybody is meant to reach. A job still going at 45 minutes
+    # has something wrong with it that a per-step budget will not name.
+    # Measured for comparison: everything before the unit test step
+    # takes 9-11 minutes depending on contention (issue #5123), so 45
+    # covers that plus the unit step's full 25 with room to spare.
     timeout-minutes: 45
     needs: [check_paths]
     if: >-
@@ -319,6 +325,17 @@ jobs:
         && format('merge_group-{0}', github.event.merge_group.base_ref)
         || github.ref }}
       cancel-in-progress: true
+    env:
+      # Where tools/bounded-test-run.sh writes what the unit suite cost
+      # and tools/unit-suite-cost-ratchet.py reads it from. Named here
+      # rather than left to each program's default so the writer and
+      # the reader cannot look in different places, and named per run
+      # because a record is a file with nothing to say which run made
+      # it: a runner whose /tmp outlives the job would otherwise offer
+      # the last job's figure as this one's. The `runner` context is
+      # not available in a job's env, hence /tmp rather than
+      # RUNNER_TEMP.
+      SF_TEST_COST_RECORD: /tmp/sf-unit-suite-cost-${{ github.run_id }}-${{ github.run_attempt }}.json
 
     steps:
       - name: Checkout code with two commits
@@ -425,13 +442,83 @@ jobs:
         timeout-minutes: 5
         run: tools/ci-install-promtool.sh >> "$GITHUB_PATH"
 
+      # The budget is sized from how little cpu this step can be given,
+      # not from how long it takes when it is given enough (issue
+      # #5123, where a 10 minute budget made nine of thirty-six runs
+      # red without a single failing test).
+      #
+      # stestr sizes its worker pool from nproc, which inside a runner
+      # pod reports the *worker node's* 4 cores. The pod requests 1 cpu
+      # and carries no cpu limit, and k3s_ci_runners_per_worker packs
+      # three pods onto one 4-vcpu node (33fl's
+      # group_vars/all/k3s_ci.yml), so four test workers run against a
+      # one-cpu guarantee. The pool's fit check cannot see this: it
+      # divides spare cpu by the *request*, so it certifies a packing
+      # that is three times oversubscribed for this job.
+      #
+      # The suite costs about 1800 cpu-seconds (and sums to about the
+      # same in test wall time on a near-idle runner, which is where
+      # that figure comes from), so what this step needs depends
+      # entirely on how many of the three pods are also running it:
+      #
+      #   1 pod busy   ~4.0 cores    ~448s   (7.5 min)
+      #   2 pods busy  ~2.0 cores    ~896s   (14.9 min)
+      #   3 pods busy  ~1.3 cores   ~1345s   (22.4 min)
+      #
+      # The top row is what passes measured (413-570s). The failures
+      # are the middle row: run 47256756378 was killed at 600s having
+      # finished 6035 of 9847 tests, so it was on course for about
+      # 979s. Joined against the run of the same head that passed
+      # (47248570398), the 5951 tests both reached summed to 1532
+      # seconds of test time in one and 2323 in the other -- 1.52x for
+      # identical work, which is contention and not the diff. That is
+      # wall time; the extra went on waiting for a core, which is why
+      # the ratchet below measures cpu instead.
+      #
+      # 25 minutes covers the bottom row, which is the worst the
+      # current packing can produce, with about 10% left over. A budget
+      # that only covered the observed failures would still be a
+      # coin-toss the first time all three pods are busy. Raising this
+      # number again is not the fix if the suite grows:
+      # tools/unit-suite-cost-ratchet.py is what notices growth, and
+      # the packing itself is a capacity question for 33fl.
       - name: Run python3 unit tests and gather coverage data
         id: py3_tests
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
+          rm -f "${SF_TEST_COST_RECORD}"
           . /tmp/venv-test/bin/activate
           tox -ecover
           zip -r cover.zip cover
+
+      # Reads the cpu-seconds tools/bounded-test-run.sh recorded for the
+      # run above and reports them against the baseline, so the growth
+      # that ate this step's headroom is a line in a pull request next
+      # time rather than a timeout on somebody else's. Never fails the
+      # job: a cost report that can redden an innocent pull request is
+      # the problem this whole change is about.
+      #
+      # The condition names the two outcomes in which the suite actually
+      # ran, rather than always(), because a step which never ran has an
+      # empty outcome -- so `!= 'skipped'` would be true for it and this
+      # would report on a run that did not happen. A failed run is
+      # wanted: a timed-out step is exactly when the cost it had reached
+      # is worth seeing.
+      #
+      # It reads SF_TEST_COST_RECORD, set for the job above, so this
+      # step and the run it reports on name the same file rather than
+      # two programs agreeing on a default. Three things could
+      # otherwise make this report somebody else's number, and all
+      # three are covered: the run id is in the path, the step above
+      # removes the file before it starts, and the tool refuses a
+      # record whose own run id is not this run's.
+      - name: Report the unit suite's cost against its baseline
+        if: >-
+          ${{ always()
+          && (steps.py3_tests.outcome == 'success'
+              || steps.py3_tests.outcome == 'failure') }}
+        timeout-minutes: 5
+        run: python3 -I tools/unit-suite-cost-ratchet.py --check
 
       - name: List failing tests
         if: ${{ failure() && steps.py3_tests.outcome == 'failure' }}
