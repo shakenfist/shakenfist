@@ -15194,7 +15194,13 @@ is qemu-img's grammar. The suffix is case-insensitive, so <code>1g</code> is <co
 <code>B</code> is one byte, as is <code>b</code>, so a fraction with no suffix or a <code>b</code> suffix
 is refused, as a fraction of a byte is not a size. A fraction that is
 not a whole number of bytes is rounded to the nearest byte, with a half
-rounding upwards. <code>SIZE</code> is required unless <code>-b BACKING</code> is given, in
+rounding upwards. The resulting byte count is then rounded <strong>up</strong> to a
+512-byte sector, which is the size the image records and the length a
+raw file gets: <code>create -f raw x 1025</code> writes 1536 bytes, as <code>qemu-img
+create</code> does for every format. A hexadecimal <code>SIZE</code> is accepted (<code>0x10</code> is 16 bytes),
+without a multiplier suffix after it; see
+<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">the size grammar</a>.
+<code>SIZE</code> is required unless <code>-b BACKING</code> is given, in
 which case it defaults to the backing file's virtual size. A monolithicFlat or twoGbMaxExtentFlat VMDK
 cannot have a backing file, so it always needs <code>SIZE</code>.</p>
 <p>The full flag surface is reported by <code>instar create --help</code>.</p>

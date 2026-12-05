@@ -15225,9 +15225,11 @@ old behaviour means 512 times less than it did.</p>
 512 and <code>count=1.5M</code> is 1572864. A fraction with no suffix, or with
 <code>b</code>/<code>B</code>, is refused, because a fraction of a byte is not a size, and a
 fraction that is not a whole number of bytes rounds to the nearest
-byte, halves upwards. See
+byte, halves upwards. A hexadecimal value is accepted, without a
+multiplier suffix after it: <code>bs=0x1000</code> is 4096 and <code>bs=0x10M</code> is
+refused. See
 <a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">docs/quirks.md § The size grammar on the command line</a>
-for the full grammar and the two places it differs from qemu-img.</p>
+for the full grammar and the places it differs from qemu-img.</p>
 <p>Tokens without an <code>=</code> separator or with an unrecognised key are
 rejected:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>dd: unrecognized operand '&lt;TOKEN&gt;'

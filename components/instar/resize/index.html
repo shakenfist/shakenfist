@@ -15000,6 +15000,19 @@ metadata mutation, and applies the patches via virtio-block.</p>
 no suffix, or with <code>B</code>/<code>b</code>, is refused, because a fraction of a byte
 is not a size. A fraction that is not a whole number of bytes rounds
 to the nearest byte, halves upwards.</p>
+<p>A hexadecimal size is accepted, without a multiplier suffix after it:
+<code>+0x1000</code> adds 4096 bytes, and <code>+0x10M</code> is refused. See
+<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">docs/quirks.md § The size grammar on the command line</a>
+for the full grammar and the places it differs from qemu-img.</p>
+<p>A VHD resize is relative to the size the footer declares, which for a
+Virtual PC image can be more than the virtual size <code>info</code> reports: the
+creator-application rule <code>info</code>, <code>map</code> and <code>measure</code> apply resolves a
+<code>vpc</code>-written footer down to what its CHS geometry addresses, and
+<code>resize</code> does not. So typing the size <code>info</code> printed is a shrink, and
+<code>+1M</code> grows from a size that is not shown anywhere. <code>qemu-img</code> refuses
+to resize a VPC image at all, so there is no oracle either way; the
+reasoning is in
+<a href="/components/instar/quirks/#vhd-virtual-size-calculation">docs/quirks.md § VHD Virtual Size Calculation</a>.</p>
 <p>The resolved size must be a whole sector for every format but raw --
 512 bytes for qcow2, vmdk and vhd, and a VHDX's own logical sector
 size, because each records its size in sectors:</p>

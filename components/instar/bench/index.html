@@ -15165,6 +15165,10 @@ methodology" below).</p>
 </code></pre></div>
 <p><code>FILENAME</code> is the image to benchmark. The full flag surface is
 reported by <code>instar bench --help</code>.</p>
+<p>The three <code>&lt;SIZE&gt;</code> options take qemu-img's full size grammar, including
+a hexadecimal value without a multiplier suffix after it (<code>-s 0x1000</code> is
+4096 bytes); see
+<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">docs/quirks.md § The size grammar on the command line</a>.</p>
 <h2 id="what-the-number-means">What the number means<a class="headerlink" href="#what-the-number-means" title="Permanent link">&para;</a></h2>
 <p>The timing bracket is a <strong>host wall-clock measurement</strong>: it starts
 when the guest emits a start marker and ends when the guest emits the
