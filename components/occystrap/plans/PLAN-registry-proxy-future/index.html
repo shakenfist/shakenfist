@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -10970,6 +10998,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry Proxy: Future Work and Known Issues
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -10986,6 +11032,364 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#known-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Known Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clirunner-mix_stderr-in-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CliRunner mix_stderr in tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned Work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Planned Work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-cache-invalidation-head-based-freshness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Cache Invalidation (HEAD-based freshness)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Cache Invalidation (HEAD-based freshness)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#implementation-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implementation notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-layer-cache-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Layer Cache Unit Tests
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Layer Cache Unit Tests">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#layer-cache-test-classes-in-test_proxy_layer_cachepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layer cache test classes, in test_proxy_layer_cache.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-functional-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Functional Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#files-modified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Files Modified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#execution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Execution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verdicts-by-block" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdicts, by block
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#findings-and-dispositions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings and dispositions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#findings-resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings resolution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stated-gaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stated gaps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problems-that-predate-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Problems that predate this plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-audit-did-not-find" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the audit did not find
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bugs fixed during this work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bugs fixed during this work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pull-through-served-a-truncated-body-from-the-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pull-through served a truncated body from the cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deferred-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deferred Work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Deferred Work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-machine-readable-view-of-the-proxys-own-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A machine-readable view of the proxy's own state
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#containerd-snapshotter-tls-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        containerd-snapshotter TLS compatibility
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#multi-architecture-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-architecture support
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -14715,6 +15119,353 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#known-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Known Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clirunner-mix_stderr-in-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CliRunner mix_stderr in tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned Work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Planned Work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-cache-invalidation-head-based-freshness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Cache Invalidation (HEAD-based freshness)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Cache Invalidation (HEAD-based freshness)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#implementation-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implementation notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-layer-cache-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Layer Cache Unit Tests
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Layer Cache Unit Tests">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#layer-cache-test-classes-in-test_proxy_layer_cachepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layer cache test classes, in test_proxy_layer_cache.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-functional-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Functional Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#files-modified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Files Modified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#execution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Execution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verdicts-by-block" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdicts, by block
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#findings-and-dispositions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings and dispositions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#findings-resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Findings resolution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stated-gaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stated gaps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problems-that-predate-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Problems that predate this plan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-audit-did-not-find" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the audit did not find
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bugs-fixed-during-this-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bugs fixed during this work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Bugs fixed during this work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pull-through-served-a-truncated-body-from-the-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pull-through served a truncated body from the cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deferred-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deferred Work
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Deferred Work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-machine-readable-view-of-the-proxys-own-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A machine-readable view of the proxy's own state
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#containerd-snapshotter-tls-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        containerd-snapshotter TLS compatibility
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#multi-architecture-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-architecture support
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -14735,7 +15486,7 @@
 
 
 <h1 id="registry-proxy-future-work-and-known-issues">Registry Proxy: Future Work and Known Issues<a class="headerlink" href="#registry-proxy-future-work-and-known-issues" title="Permanent link">&para;</a></h1>
-<p>Status: In progress. Written 2026-06-20 as the follow-up list for
+<p>Status: Complete. Written 2026-06-20 as the follow-up list for
 <a href="/components/occystrap/plans/PLAN-registry-proxy/">PLAN-registry-proxy.md</a>, and left in the
 repository root until 2026-12-01, when it was moved here and
 registered. The pull-through proxy and <code>--layer-cache</code> have since
@@ -14744,10 +15495,11 @@ tests, and HEAD-based cache invalidation and the layer cache unit
 tests landed in phase 1 on 2026-12-02. The pull-through functional
 tests landed in phase 2 on 2026-12-04, which also fixed the
 truncated-body bug they found. Every work item of this plan has now
-shipped, and the push audit over both landings ran on 2026-12-04. The
-plan is not complete: the audit's findings are filed as issues #222 to</p>
-<h1 id="228-and-a-follow-up-pull-request-resolves-or-declines-them-records">228 and a follow-up pull request resolves or declines them, records<a class="headerlink" href="#228-and-a-follow-up-pull-request-resolves-or-declines-them-records" title="Permanent link">&para;</a></h1>
-<p>this phase's merge commit and closes the plan. This
+shipped, and the push audit over both landings ran on 2026-12-04. Its
+findings were filed as issues #222 to #228, and the follow-up pull
+request this sentence was edited in resolved six of them and declined
+the rest in writing -- see <em>Findings resolution</em> below, which is where
+to look for what happened to each one. This
 document predates <code>PLAN-TEMPLATE.md</code>, so it does not carry the
 Prompt, Situation and Mission sections a new plan would; it has
 since acquired the Execution table those conventions require.</p>
@@ -15111,7 +15863,13 @@ length, so new tests go in new modules.</p>
 <td>3. Push audit</td>
 <td><a href="/components/occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/">PLAN-registry-proxy-future-phase-03-push-audit.md</a></td>
 <td>Complete</td>
-<td></td>
+<td>fa23c5f (#229)</td>
+</tr>
+<tr>
+<td>4. Findings resolution</td>
+<td>No phase plan: a themed batch of the audit's issues, not a planned phase</td>
+<td>Complete</td>
+<td>PR #230; a themed batch records no phase commit</td>
 </tr>
 </tbody>
 </table>
@@ -15126,6 +15884,12 @@ push-audit phase convention in <code>PLAN-TEMPLATE.md</code>.</p>
 The plan predates <code>PLAN-TEMPLATE.md</code> and had no phase structure, so
 there was nowhere to record a phase's status, nor the merge commit
 the push-audit phase needs to know what to audit.</p>
+<p>Phase 4's <em>Merged</em> cell names its pull request rather than a merge
+commit. The commits of phases 1 to 3 are there because a later phase
+has to audit them: <code>git diff b91b43e^1 b91b43e</code> is what phase 3 read.
+Nothing audits phase 4 -- it <em>is</em> the audit's resolution -- so the
+pull request, where the dispositions are argued, is the useful
+reference.</p>
 <h2 id="push-audit">Push audit<a class="headerlink" href="#push-audit" title="Permanent link">&para;</a></h2>
 <p>Run 2026-12-04 as phase 3, over the accumulated work of phases 1 and 2.
 The phase plan is
@@ -15386,6 +16150,78 @@ issue or declined in writing below.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="findings-resolution">Findings resolution<a class="headerlink" href="#findings-resolution" title="Permanent link">&para;</a></h3>
+<p>The findings landed as one themed pull request, grouped by the failure
+mode they share: an invariant the proxy depends on was maintained by
+hand with nothing proving it, so drift was silent. One commit per
+issue, each with its tests proven by mutation.</p>
+<table>
+<thead>
+<tr>
+<th>Issue</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>#222</td>
+<td><strong>Fixed.</strong> Every patch of the <code>Image</code> class is autospecced and every instance specced; response fixtures are <code>mock.create_autospec(httpx.Response)</code> with <code>Content-Length</code> derived from the body; two tests that asserted a header now assert the bytes, and a new one reads the socket, because a client discards whatever a HEAD answers with. Finding 9 is fixed by the same commit.</td>
+</tr>
+<tr>
+<td>#223</td>
+<td><strong>Fixed.</strong> The repository and reference are passed to <code>build_output()</code> as the arguments it takes, and the destination URI carries the downstream host alone, so nothing a client supplied is in a string another parser will take apart. <code>MAX_REFERENCE_LEN</code> is 256, which closes finding 8. The review round that followed found that the same change had started reading the whole of <code>--downstream</code> as that host, dropping a repository prefix; see below.</td>
+</tr>
+<tr>
+<td>#225</td>
+<td><strong>Fixed.</strong> <code>_ProxyState.processing()</code> is the one ordering: count under the lock, then wait for a slot. Both paths call it.</td>
+</tr>
+<tr>
+<td>#226</td>
+<td><strong>Fixed.</strong> <code>constants.MANIFEST_ACCEPT_TYPES</code>, offered through a new <code>Image.head_manifest_digest()</code>, which also removes the third copy of the manifest URL template. The tests assert the relationship -- the GET's offer is the HEAD's -- rather than one side of it.</td>
+</tr>
+<tr>
+<td>#227</td>
+<td><strong>Fixed.</strong> All seven items, in one visit to the three pages: findings 6, 7, 12, 14, 15, 16, 17, 18 and 21.</td>
+</tr>
+<tr>
+<td>#228</td>
+<td><strong>Resolved by decision.</strong> The operator chose the audit's first recommendation -- write down the threat model -- over verifying <code>diff_id</code>s on the push path or splitting the cache namespaces. <code>docs/internals.md</code> now carries a <strong>Trust model</strong> block saying that a client allowed to push through the proxy is trusted as far as the operator is, what follows from that, and what an operator should therefore not do. No code changed.</td>
+</tr>
+<tr>
+<td>#224</td>
+<td><strong>Left open deliberately.</strong> The split is its own plan, as the issue asks and as the phase 3 back brief decided; nothing moved out of <code>occystrap/proxy.py</code> here. Its stated prerequisite did land: the duplicated <code>served_manifests</code> responder is now one <code>_serve_session_manifest()</code>, so the split does not have to begin with it. Finding 2 is if anything stronger now -- this batch raised the baseline entry for <code>occystrap/proxy.py</code> from 1520 to 1547 and <code>occystrap/tests/test_proxy.py</code> from 2087 to 2112, both justified in the pull request body.</td>
+</tr>
+<tr>
+<td>#221</td>
+<td><strong>Left open.</strong> Five functional tests against two real registries, each needing its own upstream tag pushed by <code>tools/push-pull-through-tags.sh</code>: a phase, not a batch member. Findings 10, 11 and 13 wait with it.</td>
+</tr>
+<tr>
+<td>#220</td>
+<td><strong>Left open.</strong> Latent, and with no reproducer available in the suite: it needs a downstream which content-encodes, which the CI registry does not. It belongs with #221's coverage.</td>
+</tr>
+<tr>
+<td>#215</td>
+<td><strong>Left open.</strong> Its documentation half landed in phase 1; the behaviour half is the multi-architecture decision, tracked as Priority 3 in <a href="/components/occystrap/plans/PLAN-compatibility/">PLAN-compatibility.md</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>Findings 19 and 20 were declined in this plan when the audit ran and
+are unchanged. Of finding 20's four spots worth trimming, none was
+touched: <code>occystrap/proxy_freshness.py</code> grew a little less than it
+shrank, and a prose trim is still its own visit.</p>
+<p>The batch's own review found one regression in it, which is recorded
+here because it is the kind of thing a reader of #223 will want: moving
+the repository name out of the destination URI took the destination
+<em>host</em> from <code>--downstream</code> as well, and <code>--downstream ghcr.io/myorg</code>
+is a host plus a repository prefix. The prefix was dropped, so a push
+went to <code>ghcr.io/kolla/nova-api</code>. <code>uri.split_registry_spec()</code> and
+<code>_ProxyState.downstream_repository()</code> now hold that split in one place
+each -- the same shape of fix as the rest of the batch -- which also
+made a prefixed <code>--downstream</code> work on the pull path, where it never
+had: those URLs put the prefix before <code>/v2/</code>. A new finding of the
+batch's own, that a pull by digest cannot fill a cold cache while a
+filter is configured, is filed as #231 and documented rather than
+fixed: the fix is an API behaviour change.</p>
 <h3 id="stated-gaps">Stated gaps<a class="headerlink" href="#stated-gaps" title="Permanent link">&para;</a></h3>
 <p>Two things the runbook asks for that this repository cannot currently
 satisfy. Neither is a finding against this plan's work, and neither was

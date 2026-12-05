@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -12359,6 +12387,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#counters-for-values-a-server-chose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Counters for values a server chose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#guest-agent-diagnostics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15977,6 +16016,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#counters-for-values-a-server-chose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Counters for values a server chose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#guest-agent-diagnostics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16597,6 +16647,13 @@ compatibility.</p>
 <h3 id="enable-verbose-logging">Enable verbose logging<a class="headerlink" href="#enable-verbose-logging" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>-v<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tee<span class="w"> </span>debug.log
 </code></pre></div>
+<p><code>--verbose</code> raises ryll's own crates to <code>debug</code> and leaves every
+dependency at <code>info</code>. Debug output from a dependency, such as the
+embedded WebDAV server's request logging, needs <code>RUST_LOG=debug</code> (or a
+directive naming that crate). Asking for it admits text the guest chose
+from crates ryll does not own into the log, unsanitised, so an escape
+sequence in a file name can drive the terminal you read it in; read such
+a log in a pager or with <code>cat -v</code>.</p>
 <h3 id="check-what-channels-connected">Check what channels connected<a class="headerlink" href="#check-what-channels-connected" title="Permanent link">&para;</a></h3>
 <p>Look for lines like:
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>INFO Connected to main channel successfully
@@ -16929,6 +16986,75 @@ IDs and per-device byte counts) and <code>device_connect_total</code> /
 <code>device_disconnect_total</code> (connection event counts). For file-share issues,
 the <code>webdav</code> section includes <code>http_requests_received</code> (HTTP request count)
 and <code>active_session_count</code> (currently-open connections).</p>
+<h2 id="counters-for-values-a-server-chose">Counters for values a server chose<a class="headerlink" href="#counters-for-values-a-server-chose" title="Permanent link">&para;</a></h2>
+<p>Ryll bounds several values a server picks (see "Values a server
+chooses" in <a href="/components/ryll/spice-protocol/"><code>spice-protocol.md</code></a>) and counts each
+time a bound had to act. None of these counters is in the control
+socket's <code>stats</code> result; read them from the <code>channel-state.json</code> of
+the channel's bug report. A real server leaves all of them at zero, so
+a non-zero value means something upstream is malformed or hostile, not
+that ryll is misconfigured. Each of these also logs, once per session
+rather than once per occurrence, and the counter carries the rest; the
+level is <code>warn</code> except where a bullet below says otherwise.</p>
+<ul>
+<li><strong><code>channel_lists_refused</code> &gt; 0</strong> (main): a <code>CHANNELS_LIST</code> held more
+  than 64 entries and was dropped whole. The session carries on with
+  whatever list it had already accepted, so if the refused list was
+  the first the symptom is a connected session with no picture. Check
+  the server, not ryll's options; there is no setting to raise the cap.</li>
+<li><strong><code>activate_reports_clamped</code> &gt; 0</strong> (display): a
+  <code>STREAM_ACTIVATE_REPORT</code> asked for a window under 5 frames or a
+  timeout outside 100 to 60,000 ms and ryll used the bound instead.
+  Video is unaffected; ryll simply reports less often than the server
+  asked.</li>
+<li><strong><code>glz_dictionary_cross_refs_abandoned</code> &gt; 0</strong> (display): an image's
+  GLZ stream referenced ids the dictionary did not hold, and after the
+  first such reference spent its 100 ms wait the rest were skipped. The
+  pixels those references would have copied are missing, so look for
+  corrupted regions at the same time. A server encoding against a
+  larger window than ryll keeps (<code>--glz-dictionary-cap-mib</code>) is the
+  benign cause; see "Glz dictionary pressure" below.</li>
+</ul>
+<p>Read zero here as "no image named more than one id the dictionary
+  did not hold", not as "none at all". The reference that spends an
+  image's budget is the one that waited, and it is reported by the
+  <code>glz: cross-image ref ... not in dictionary after 100ms timeout</code>
+  warning rather than by this counter, so an image with exactly one
+  unsatisfied reference leaves the counter at zero. The abandonments
+  this counter does carry are logged at <code>debug</code>, not <code>warn</code>: one image
+  can produce a great many of them, and the warning above has already
+  named the first.
+- <strong><code>bulk_writes_refused</code> &gt; 0</strong> (usbredir): a mass-storage write
+  delivered more bytes than its command declared and was refused with
+  nothing written. The guest saw a failed command and may report an
+  I/O error on the shared disk; the image is intact.
+- <strong><code>decompressed_size_limit_exceeded_count</code> &gt; 0</strong> (usbredir, and
+  separately webdav, which has a counter of the same name): a
+  <code>COMPRESSED_DATA</code> frame declared more than 64 MiB uncompressed and was
+  dropped. Read the one in the channel you are debugging.
+- <strong><code>mux_clients_dropped_backpressure</code> &gt; 0</strong> (webdav): a shared-folder
+  client's request queue filled and the client was closed. The guest
+  reconnects, so the visible symptom is a transfer that restarted. An
+  ordinary file transfer does not do this; look at what the host disk
+  or the WebDAV directory was doing. A client whose response closed
+  before the guest finished sending its request is closed too, with
+  the same <code>webdav: dropping client</code> log line, but is not counted
+  here: that is how a rejected PUT ends.
+- <strong><code>mux_frames_discarded_after_close</code> &gt; 0</strong> (webdav): request bytes
+  arrived for a shared-folder client ryll had closed, and were dropped
+  rather than being read as a new connection starting mid-request. In
+  ordinary operation the guest has finished sending before a close goes
+  out, so this stays at zero; it rises alongside a client ryll gave up
+  on, where the close and the rest of the request cross in flight. Read
+  it beside <code>mux_clients_dropped_backpressure</code> and the 64-client cap.
+  Climbing with neither of those is either a guest writing to a
+  connection it has been told is closed, or a <code>spice-webdavd</code> that
+  restarted: ryll holds a closed connection id for five seconds, and a
+  restarted daemon numbers its connections from one again, so the
+  first frames of a connection that reuses a held id are discarded.
+  That case costs one stalled request and clears itself, either when
+  the guest closes the connection or when the hold lapses; a share
+  that stays broken for longer than that is not this.</p>
 <h2 id="guest-agent-diagnostics">Guest agent diagnostics<a class="headerlink" href="#guest-agent-diagnostics" title="Permanent link">&para;</a></h2>
 <p>The guest agent (vdagent) carries clipboard and display-resize messages
 between ryll and the guest. ryll watches whether it is still reading them.</p>

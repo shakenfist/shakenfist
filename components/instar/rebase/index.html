@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15396,9 +15424,14 @@ whitelist applied during cross-version baseline comparison, see
   cluster-size adapters in the safe-mode allocator).</li>
 <li><code>--object</code> / <code>--image-opts</code> for LUKS-wrapped overlays
   (depends on convert-side LUKS plumbing).</li>
-<li>Targeted seed corpus for <code>fuzz_rebase_planners</code>. The
-  <code>scripts/generate-fuzz-seeds.py</code> infrastructure can
-  walk the existing testdata.</li>
+<li>Targeted seed corpus for <code>fuzz_rebase_planners</code> and
+  <code>fuzz_commit_planners</code>. Both decode a structured header,
+  so neither is seeded by <code>scripts/extract-fuzz-corpus.py</code>,
+  which seeds the format parsers from whole images; a
+  planner seed is a header triple rather than an image, and
+  would need a builder of its own alongside that script's
+  <code>extract_snapshot_parse_seed</code> and
+  <code>extract_vhd_parent_seed</code>.</li>
 <li>Lifting the 1 MiB cluster-size cap on safe mode (the
   per-side compare buffers are 1 MiB; larger cluster sizes
   surface <code>ERROR_SCRATCH_TOO_SMALL</code>). The migration

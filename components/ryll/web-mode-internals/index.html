@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -16665,7 +16693,9 @@ emitted, and the zeros meant "nothing logged". (ryll honours
 <code>RUST_LOG</code> now; the soak section of the development guide says how to
 take the counters without perturbing the run, since <code>--verbose</code> at
 <code>debug</code> for the whole tree logged about 250 times the rate, 3,620
-lines in two minutes against 147 in twenty.)</p>
+lines in two minutes against 147 in twenty. That figure was measured
+when <code>--verbose</code> still raised the dependency tree; it now raises only
+ryll's own crates, so the rate today is lower.)</p>
 <h4 id="firefox-and-the-second-codec-question">Firefox and the second-codec question<a class="headerlink" href="#firefox-and-the-second-codec-question" title="Permanent link">&para;</a></h4>
 <p>ryll encodes H.264 only, because the encoder is shared with the GUI
 path, so a browser that offers no H.264 gets no video. Firefox is that

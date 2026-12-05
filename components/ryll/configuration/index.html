@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -16092,7 +16120,8 @@ active.</p>
 files.</p>
 <h2 id="logging">Logging<a class="headerlink" href="#logging" title="Permanent link">&para;</a></h2>
 <p>Ryll uses the <code>tracing</code> crate for logging. By default, INFO-level messages
-are shown. Use <code>-v</code> or <code>--verbose</code> for DEBUG-level output.</p>
+are shown. Use <code>-v</code> or <code>--verbose</code> for DEBUG-level output from ryll's own
+crates; dependencies stay at INFO.</p>
 <p><code>RUST_LOG</code> overrides that level when it is set, using <code>tracing</code>'s
 own directive syntax, so a single crate can be turned up without
 turning up the whole dependency tree:</p>
@@ -16109,6 +16138,19 @@ stays at info under <code>--verbose</code> too, since narrowing is what
 that file is filtered by the same directive. A <code>RUST_LOG</code> that does
 not parse is reported at WARN level and ignored, leaving the level
 <code>--verbose</code> asked for.</p>
+<p><code>--verbose</code> does not raise dependencies to debug, and <code>RUST_LOG=debug</code>
+does: it is honoured as given, so it admits every target. That is the
+way to see a dependency's debug lines, and it has a cost. A crate that
+logs a string formats the line itself, so text the guest chose (the
+embedded WebDAV server logs request paths, for one) reaches the log
+and your terminal without ryll's sanitising, and an escape sequence in
+it is acted on. Use it for a diagnosis and not as a standing setting.</p>
+<p>Holding dependencies at INFO bounds what they log <em>at</em> debug, and
+nothing above it: a crate that logged guest-chosen text at INFO or
+WARN would reach the default log whatever <code>--verbose</code> does. None of
+ryll's do today -- that was checked against the embedded WebDAV
+server and the HTTP stack behind it, whose lines above debug name no
+request path -- and it is worth re-checking when either is upgraded.</p>
 <p><code>RUST_LOG</code> is not a replacement for <code>--verbose</code>. Many per-channel
 protocol lines are gated on <code>--verbose</code> itself as well as on the log
 level, so <code>RUST_LOG=debug</code> alone still logs less than <code>--verbose</code>

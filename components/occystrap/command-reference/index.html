@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15912,7 +15940,7 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
 <tbody>
 <tr>
 <td><code>--downstream REGISTRY</code>, <code>-d</code></td>
-<td>Downstream registry host (required, e.g., <code>ghcr.io/myorg</code>)</td>
+<td>Downstream registry host, optionally followed by a repository prefix (required, e.g., <code>ghcr.io</code> or <code>ghcr.io/myorg</code>)</td>
 </tr>
 <tr>
 <td><code>--upstream REGISTRY</code>, <code>-u</code></td>
@@ -15947,15 +15975,25 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
   to the downstream registry</li>
 <li>Multiple images are processed concurrently (limited by <code>--concurrency</code>)</li>
 <li>Docker sees 201 on success and 500 on failure</li>
-<li>Repository names from the push are passed through to the downstream
-  registry as-is (e.g., <code>localhost:5050/kolla/nova-api:latest</code> becomes
-  <code>REGISTRY/kolla/nova-api:latest</code>), but they must first satisfy the
+<li>A <code>--downstream</code> with a repository prefix puts every repository
+  under it: <code>--downstream ghcr.io/myorg</code> writes a pushed
+  <code>kolla/nova-api</code> to <code>ghcr.io/myorg/kolla/nova-api</code>, and reads it back
+  from there on the pull path. The prefix is part of a repository name,
+  so it is also part of the auth scope the proxy asks the downstream
+  registry for</li>
+<li>Repository names from the push are otherwise passed through to the
+  downstream registry as-is (e.g., <code>localhost:5050/kolla/nova-api:latest</code>
+  becomes <code>REGISTRY/kolla/nova-api:latest</code>), but they must first satisfy the
   registry V2 API's grammar: lowercase components joined by <code>.</code>, <code>_</code>,
   <code>__</code> or runs of <code>-</code>, a whole name of at most 255 characters, and a
-  reference which is a tag of at most 128 characters or a digest. A
-  path which does not is rejected with a 400 on the push path and a
-  404 on the pull path, before anything is sent to the downstream or
-  upstream registry</li>
+  reference which is a tag of at most 128 characters or a digest, the
+  whole reference being bounded at 256 characters. A
+  path which does not is rejected before anything is sent to the
+  downstream or upstream registry: with a 400 from the manifest <code>PUT</code>,
+  which is where a push is refused, and a 404 from the manifest and
+  blob <code>GET</code> and <code>HEAD</code> handlers. The blob upload handlers do not
+  parse the repository name, so a push is accepted with a 202 and
+  refused at its manifest</li>
 <li>On the push path, manifest lists (multi-arch) are rejected with a 400
   (single-platform only). The pull path (<code>--upstream</code>) has no such check:
   it silently resolves a manifest list to the single platform matching
@@ -15986,11 +16024,24 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
     served from the cache without contacting upstream. The default of
     <code>0</code> therefore adds an upstream round trip to every cached pull: a
     small non-zero value such as <code>60</code> is worth setting for a
-    latency-sensitive workload</li>
+    latency-sensitive workload. The interval is consulted only once a
+    freshness record exists, so it does not apply to the first request
+    for a <code>repo:tag</code> after the proxy starts: that one re-fetches the
+    image whatever the interval is set to</li>
 <li>A manifest requested by digest rather than by tag
     (<code>/v2/{name}/manifests/sha256:...</code>) is never checked, because a
     digest names immutable content: if downstream holds it, it is
     current by definition and no upstream request is made</li>
+<li>A manifest requested by digest which downstream does <em>not</em> hold
+    cannot be filled while a filter is configured, and answers 502.
+    The fetch pushes the filtered image downstream under the reference
+    it was asked for, and a spec-compliant registry checks that a
+    manifest <code>PUT</code> to a digest hashes to that digest -- which a
+    manifest whose layers have been rewritten does not. With no
+    filters the digests match and the fetch succeeds. A pull by digest
+    of content already cached is unaffected, which is the usual case,
+    because something pulled it by tag first (tracked as GitHub issue
+    #231)</li>
 <li>If upstream cannot be reached for a check, the cached content is
     served rather than an error, so an upstream outage does not take
     the cache down with it. A check which failed still counts as a
@@ -15998,7 +16049,11 @@ runs until interrupted (Ctrl+C or SIGTERM).</p>
 <li>Freshness state is held in memory only, so after a proxy restart
     each <code>repo:tag</code> is fetched from upstream once more on its first
     request, even though downstream holds it. This is deliberate:
-    the alternative is serving content whose freshness is unknown</li>
+    the alternative is serving content whose freshness is unknown.
+    That first fetch failing is a hard error rather than a fallback to
+    the cache -- 502 for a <code>GET</code>, 404 for a <code>HEAD</code> -- so an upstream
+    outage which spans a restart does deny content the downstream
+    registry is still holding</li>
 <li>If a registry does not send a <code>Docker-Content-Digest</code> header,
     freshness cannot be verified, so tags from it are re-fetched.
     <code>--upstream-check-interval</code> rate-limits those re-fetches like any

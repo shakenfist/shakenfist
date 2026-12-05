@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -16553,8 +16581,7 @@ hands them to threads a long way from the message they arrived in. So
 each is checked where it is <strong>stored into channel state</strong>, not where it
 is eventually used, because by then the check has no way to refuse the
 message that supplied it.</p>
-<p>Three rules follow from that, and they are the same rule in three
-places:</p>
+<p>The rules that follow from that are the same rule in several places:</p>
 <ul>
 <li><strong>Image geometry</strong> is bounded by the shared caps in <a href="#decode-limits">Decode
   limits</a>, applied before the allocation they size.</li>
@@ -16569,6 +16596,51 @@ places:</p>
   the numerator of a ratio that never advances. The <code>format</code> field is
   <em>not</em> checked here; it selects the layout of the <code>DATA</code> that follows,
   which the data path has to recognise anyway.</li>
+<li><strong>The channel list</strong> is bounded by <code>ChannelsList::linkable()</code>: at most
+  <code>MAX_CHANNEL_ENTRIES</code> (64) entries. Each entry is two bytes, so a
+  64 KiB <code>CHANNELS_LIST</code> parses with about 32,000 of them, and a client
+  turns every entry into a TCP connection, a read task and a per-channel
+  memory budget. A longer list is dropped whole and counted in
+  <code>channel_lists_refused</code>; the session carries on with whatever list it
+  had already accepted, which if the refused list was the first is the
+  main channel alone and no picture. A list inside the cap is then
+  narrowed by the link planner: display and cursor channels are linked
+  at most <code>MAX_HEADS</code> (16) of each, and a later one is skipped with the
+  reason <code>too many heads</code>, while playback, inputs, usbredir and webdav
+  are linked once each and any repeat is skipped. A skip refuses nothing
+  else in the list, because a multi-monitor guest legitimately lists
+  several displays with distinct ids.</li>
+<li><strong>The stream-report window</strong> in <code>STREAM_ACTIVATE_REPORT</code> is raised to
+  a floor of 5 frames (<code>STREAM_REPORT_MIN_WINDOW_SIZE</code>), and its
+  timeout is held to 100 to 60,000 ms. A window of zero or one makes the
+  <code>num_frames &gt;= max_window_size</code> test true on every frame, so a server
+  could force a <code>STREAM_REPORT</code> marshal, a socket flush and a snapshot
+  publish for each inbound <code>STREAM_DATA</code>. Unlike the rules around it
+  this one clamps rather than refuses, and counts each message that
+  needed it in <code>activate_reports_clamped</code>; the style guide says why that
+  is safe here and nowhere else.</li>
+<li><strong>The mass-storage transfer length</strong> is the length the <code>WRITE(10)</code>
+  command block declared. A data-out phase that delivers more than that
+  is refused: nothing is written, the command ends with a failed status
+  and the sense <code>ILLEGAL REQUEST</code> / <code>DATA PHASE ERROR</code>, and the refusal
+  is counted in <code>bulk_writes_refused</code>. The block-count checks only ever
+  saw the declared length, so an overshoot would otherwise reach the
+  backing file as extra bytes at the declared LBA, past the end of the
+  image whenever the transfer ended at the last block. It is refused
+  rather than truncated because a truncating write would report success
+  for a transfer that was malformed.</li>
+<li><strong>The GLZ cross-reference wait</strong> is a budget per image, not per
+  reference. A cross-image reference to an id the dictionary does not
+  hold waits up to <code>CROSS_REF_TIMEOUT_MS</code> (100 ms) for another display
+  channel to insert it, and the decode is awaited on the display
+  channel's own task, so one image naming many missing ids could hold
+  that task for many timeouts. The first miss opens a 100 ms deadline
+  shared by the whole image; every later miss in that image is skipped
+  without waiting, exactly as a reference to an evicted id is, and
+  counted in <code>glz_dictionary_cross_refs_abandoned</code>. Nothing is refused.
+  A distance of zero is not a cross-image reference at all (it is a
+  back-reference within the same image), so the budget does not apply
+  to it.</li>
 <li><strong>Server-supplied text</strong> is passed through <code>sanitise_untrusted</code>, which
   replaces every C0 and C1 control, <code>DEL</code>, <code>U+2028</code> and <code>U+2029</code>, and
   Unicode <code>Bidi_Control</code> character with <code>U+FFFD</code>. <code>SPICE_MSG_NOTIFY</code> is

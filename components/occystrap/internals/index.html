@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15555,7 +15583,8 @@ lifetime.</p>
 <ul>
 <li>
 <p><code>_ProxyState</code> - Shared state between HTTP handler threads and the main
-  process. Holds temp_dir, downstream_uri, filter_strs, layer_cache, in-progress
+  process. Holds temp_dir, the downstream registry's host and repository
+  prefix (see <em>The downstream registry's name</em>), filter_strs, layer_cache, in-progress
   uploads, completed blobs, blob reference counts, diff_id_map (cross-image
   diff_id tracking for filtered layers), and statistics. All mutations
   protected by a lock. A processing semaphore limits concurrent manifest
@@ -15631,13 +15660,38 @@ references them).</p>
 <p>When <code>--upstream</code> is specified, the proxy also serves as a pull-through
 cache. Clients can pull images via standard Docker V2 GET endpoints.
 The proxy checks the downstream registry first (acting as a persistent
-cache), and on a cache miss, fetches from the upstream registry, applies
-filters, pushes the filtered image to downstream, then serves it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Client GET manifest → proxy → downstream HEAD → 200 → serve from downstream
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>                                              → 404 → acquire per-image lock
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>                                                     → upstream fetch → filter
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>                                                     → push downstream → serve
-</code></pre></div>
+cache); on a miss, and on a hit upstream has changed since it was
+cached, it fetches from the upstream registry, applies filters, pushes
+the filtered image to downstream, then serves it from there.</p>
+<pre class="mermaid"><code>flowchart TD
+    req["Client GET or HEAD&lt;br/&gt;/v2/name/manifests/ref"]
+    parse["_parse_v2_path validates the&lt;br/&gt;repository and the reference"]
+    reject["404, before any downstream&lt;br/&gt;or upstream request"]
+    probe["Probe downstream for the reference"]
+    held{"Does downstream hold it?"}
+    headmiss["HEAD: 404, and no upstream fetch"]
+    fresh{"Does upstream still report the digest&lt;br/&gt;recorded when this process cached the tag?"}
+    serve["Serve the downstream copy"]
+    lock["Take the per-tag pull lock&lt;br/&gt;and a --concurrency slot"]
+    fetch["Fetch upstream, filter, push&lt;br/&gt;downstream, read it back"]
+    failed["GET: 502. HEAD: 404.&lt;br/&gt;Counted in images_failed"]
+
+    req --&gt; parse
+    parse --&gt;|rejected| reject
+    parse --&gt;|accepted| probe
+    probe --&gt; held
+    held --&gt;|"no, on a HEAD"| headmiss
+    held --&gt;|"no, on a GET"| lock
+    held --&gt;|yes| fresh
+    fresh --&gt;|"fresh, or a digest reference"| serve
+    fresh --&gt;|stale| lock
+    lock --&gt; fetch
+    fetch --&gt;|"downstream answers for the tag"| serve
+    fetch --&gt;|"raised, or still not there"| failed</code></pre>
+<p>A downstream hit is not served unconditionally: <em>Upstream freshness</em>
+below is what decides, and a HEAD can therefore trigger a full pull.
+The downstream probe is a GET or a HEAD according to what the client
+asked for, which is why the flowchart does not name a method for it.</p>
 <p>Pull-through reuses the existing pipeline infrastructure:
 - <code>_build_output_pipeline()</code> constructs the filter chain + registry
   output (shared with the push path)
@@ -15651,7 +15705,112 @@ double-check pattern re-verifies the downstream cache after
 acquiring the lock. The processing semaphore is shared between
 push and pull paths for unified backpressure.</p>
 <p>Pull statistics (<code>images_pulled</code>, <code>pull_cache_hits</code>,
-<code>pull_cache_misses</code>) are logged at shutdown alongside push stats.</p>
+<code>pull_cache_misses</code>, <code>pull_cache_stale</code>) are logged at shutdown
+alongside push stats. That shutdown summary is the only place the
+proxy reports them; a <code>/stats</code> endpoint is deferred work.</p>
+<p>A copy which fails after the response has started cannot be reported
+in the response: the status line and the headers have gone out, so a
+second status line would be written into the middle of the body.
+<code>_proxy_downstream_response()</code> therefore logs the cause, stops
+copying and closes the connection, which leaves the client with a
+short body on a closed connection -- how a truncated transfer is
+signalled. For the same reason the blob GET and HEAD handlers answer
+a 404 only while the response has not started yet.</p>
+<p><strong>Trust model: who may push through the proxy:</strong></p>
+<p><code>occystrap proxy</code> can serve two populations at once -- clients which
+push images through it to be filtered, and, with <code>--upstream</code>, clients
+which pull through it from an upstream registry. Both share one layer
+cache and one <code>filters_hash</code>, and that sharing is deliberate: it is
+what lets a pull-through reuse a layer a push already filtered.</p>
+<p>The cache is keyed on <code>diff_id</code>, the digest of a layer's <em>uncompressed</em>
+bytes. On the push path that value is read from the config blob the
+pushing client supplied, and it is not verified against the layer bytes
+which arrived -- hashing every decompressed layer again on a hot path
+is real work, and the proxy exists to filter images for an operator who
+already controls what is pushed to it. <strong>A client allowed to push
+through the proxy is therefore trusted as far as the operator who
+started it is.</strong></p>
+<p>Two things follow from that, and both are the cache working as designed
+with a key nobody checked:</p>
+<ul>
+<li>A push which claims a <code>diff_id</code> it does not have installs that
+  association in the shared cache. A later pull-through whose upstream
+  image genuinely has that <code>diff_id</code> takes the cache hit and writes the
+  pusher's blob digest into the manifest it pushes downstream, without
+  ever fetching the real layer from upstream.</li>
+<li>On a cache hit the layer is not uploaded and the recorded digest goes
+  into the manifest, so a pusher can assemble a manifest referencing
+  content it never supplied.</li>
+</ul>
+<p>So, operationally: do not expose a proxy's push endpoints to clients
+you would not trust with its downstream credentials, and do not mix a
+push population and a pull-through population on one proxy unless both
+are trusted equally. Separating them costs two proxies and the layer
+cache sharing between them, which is the only thing that sharing buys.</p>
+<p>Verifying the claimed <code>diff_id</code> against the bytes received -- hashing
+the decompressed layer on the push path and rejecting a mismatch --
+would remove the assumption rather than document it. That is the change
+to make if mixed populations are ever wanted; the position recorded
+here is the one the code implements today.</p>
+<p><strong>Request path validation:</strong></p>
+<p>Which request paths the proxy will act on at all is decided in one
+place, <code>occystrap/proxy_paths.py</code>, before any handler asks anything of
+the downstream or upstream registry. A reader asking why a push got a
+400, or what repository names the proxy accepts, should look here
+rather than under freshness: the answer guards every downstream URL,
+not just the freshness probe.</p>
+<ul>
+<li><code>V2PathMixin._parse_v2_path()</code> validates both halves of a V2 path
+  against the registry API's grammar: repository components of
+  <code>[a-z0-9]+</code> joined by <code>.</code>, <code>_</code>, <code>__</code> or runs of <code>-</code>, the whole
+  repository name bounded at 255 characters, and a reference which is
+  either a tag of at most 128 characters or a digest, with the whole
+  reference bounded at 256 characters -- the digest branch of the
+  pattern bounds neither of its halves, so the length is checked
+  separately. Anything else returns <code>(None, None)</code>.</li>
+<li>That is not cosmetic. Every handler interpolates both halves into a
+  URL the proxy then requests of its own accord -- the downstream
+  manifest and blob URLs, and the credentialed upstream freshness
+  probe -- and httpx resolves dot segments before sending, so a path
+  component of <code>..</code> does not reach the registry as a literal: it moves
+  that request, with its credentials, to an unrelated path on that
+  host. Validating where the two halves are first extracted is what
+  keeps every caller safe, rather than each URL builder having to
+  remember.</li>
+<li>The rejection is <code>(None, None)</code> rather than a placeholder repository
+  name because every name the grammar admits is also a repository a
+  client may legitimately ask for, so a placeholder leaves the callers
+  unable to tell a rejection from a real request for that name. Each
+  handler answers the rejection itself: 400 from the manifest PUT, and
+  404 from the manifest and blob GET and HEAD handlers. A rejected PUT
+  answered any other way is pushed to downstream under the
+  placeholder's name and the client is told 201; a rejected GET spends
+  a <code>--concurrency</code> slot and an upstream round trip.</li>
+<li>The blob upload handlers (<code>do_POST</code>, <code>do_PATCH</code> and the upload
+  <code>PUT</code>) do not parse the repository name, and <code>do_HEAD</code>'s local-blob
+  branch answers from <code>state.blobs</code> before any validation. The
+  manifest PUT is where a push is refused, which is the point at which
+  a repository name would otherwise reach the downstream registry.</li>
+</ul>
+<p><strong>The downstream registry's name:</strong></p>
+<p><code>--downstream</code> is a registry host optionally followed by a repository
+prefix, which <code>ghcr.io/myorg</code> -- the form every example here uses --
+makes the documented default rather than an edge case. The two halves
+are not interchangeable: the host is a URL's authority, while the
+prefix is part of a repository name, so it belongs after <code>/v2/</code> in a
+URL, in the name written downstream, and in the auth scope asked of
+the downstream registry.</p>
+<p><code>uri.split_registry_spec()</code> splits them, <code>_ProxyState</code> does that once
+at construction and keeps no un-split value, and
+<code>_ProxyState.downstream_repository()</code> is what composes a client's
+repository name with the prefix. Every downstream read, write and auth
+scope goes through it, so a prefix reaches all of them or none: the
+push destination, the cached <code>input_registry.Image</code> used for
+authenticated reads, and the manifest and blob URLs. Passing the
+un-split value where a host belonged pushed <code>ghcr.io/myorg</code> plus
+<code>kolla/nova-api</code> to <code>ghcr.io/kolla/nova-api</code>, and built pull URLs of
+<code>https://ghcr.io/myorg/v2/...</code>, which no registry serves -- a registry
+answers its API at the host root.</p>
 <p><strong>Upstream freshness:</strong></p>
 <p>A downstream hit only means downstream holds a manifest for the tag,
 not that upstream still agrees. The logic that decides whether a cached
@@ -15661,12 +15820,17 @@ manifest may be served lives in <code>occystrap/proxy_freshness.py</code>:</p>
   digest observed when the cache was filled and when upstream was last
   consulted, and does the comparison. The upstream request reaches it
   as an injected callable, so it is testable without a network.</li>
-<li><code>UpstreamManifestProbe</code> is that callable: a HEAD request to upstream
-  for the tag, returning its <code>Docker-Content-Digest</code>. It offers the same
-  four manifest media types as the proxy's own fetch, because a
-  narrower <code>Accept</code> makes a registry answer a multi-arch tag with a
-  platform manifest instead of the index, and that digest would never
-  match the recorded one.</li>
+<li><code>UpstreamManifestProbe</code> is that callable, and the request itself is
+  <code>Image.head_manifest_digest()</code> in <code>occystrap/inputs/registry.py</code>: a
+  HEAD for the tag, returning its <code>Docker-Content-Digest</code>. It offers
+  <code>constants.MANIFEST_ACCEPT_TYPES</code>, which is also what the proxy's own
+  fetch of a tag offers, because a narrower <code>Accept</code> makes a registry
+  answer a multi-arch tag with a platform manifest instead of the
+  index, and that digest would never match the recorded one. The list
+  is one constant rather than a copy per call site for that reason: two
+  copies which drifted apart would report every multi-architecture tag
+  stale on every request for ever, with nothing raised and only
+  <code>pull_cache_stale</code> climbing.</li>
 <li><code>FreshCacheReadMixin</code> is the read path the manifest GET and HEAD
   handlers share: probe downstream, check freshness, and on a stale
   copy take the per-tag lock and fetch again.</li>
@@ -15687,8 +15851,16 @@ stale on essentially every request and turn the cache off.</p>
   interval is measured from when upstream was last consulted, whether or
   not it had changed. It has no effect without <code>--upstream</code>.</li>
 <li>An unreachable upstream serves the cached content rather than
-  failing, so an upstream outage does not take the cache down. A check
-  which could not be completed still counts as a check, so
+  failing, for any tag this process has already fetched: an upstream
+  outage does not take those tags down. It is not a fallback to the
+  cache in general, though. A tag with no freshness record is stale
+  before the probe is reached -- which after a restart is every tag
+  downstream holds -- and the fetch that follows fails hard: 502 on a
+  GET, 404 on a HEAD, for content the downstream registry is still
+  holding, each attempt having taken the per-tag lock and a
+  <code>--concurrency</code> slot. Nor does the rate limiting apply to it, since
+  that path never records a check time. A check which could be
+  completed but failed does still count as a check, so
   <code>--upstream-check-interval</code> rate-limits the retrying rather than
   letting an outage mean a failed probe on every request. The probe's
   <code>Image</code> is built with <code>retries=0</code> for the same reason: a check whose
@@ -15756,30 +15928,10 @@ stale on essentially every request and turn the cache off.</p>
   as well; a HEAD's is not, because a HEAD is not a pull, so this
   count is not a subset of the misses and can exceed them under
   HEAD-heavy traffic.</li>
-<li>The freshness probe is a credentialed request to upstream built from
-  the repository and reference the client's own path supplied, so
-  <code>V2PathMixin._parse_v2_path()</code> in <code>occystrap/proxy_paths.py</code>
-  validates both halves against the registry API's grammar:
-  repository components of <code>[a-z0-9]+</code> joined by <code>.</code>, <code>_</code>, <code>__</code> or
-  runs of <code>-</code>, the whole repository name bounded at 255 characters,
-  and a reference which is either a tag or a digest. Anything else
-  returns <code>(None, None)</code>. That is not cosmetic: httpx resolves dot
-  segments before sending, so a path component of <code>..</code> does not reach
-  the registry as a literal, it moves the request elsewhere on that
-  host. The same two halves also build the downstream manifest and
-  blob URLs, which is why the validation is where they are extracted
-  rather than at the probe -- one place keeps every URL builder safe,
-  where otherwise each would have to remember.</li>
-<li>The rejection is <code>(None, None)</code> rather than a placeholder
-  repository name because every name the grammar admits is also a
-  repository a client may legitimately ask for, so a placeholder
-  leaves the callers unable to tell a rejection from a real request
-  for that name. Each handler answers the rejection itself, before
-  anything is asked of downstream or upstream: 400 from the manifest
-  PUT, and 404 from the manifest and blob GET and HEAD handlers. A
-  rejected PUT answered any other way is pushed to downstream under
-  the placeholder's name and the client is told 201; a rejected GET
-  spends a <code>--concurrency</code> slot and an upstream round trip.</li>
+<li>The probe is a credentialed request built from the repository and
+  reference the client's own path supplied, which is why those are
+  validated where they are extracted: see <em>Request path validation</em>
+  above.</li>
 <li>Staleness is decided once per request, before the per-tag pull lock
   is taken, and the verdict is not revisited under it. What the thread
   holding the lock checks instead is whether the tag's freshness
@@ -15796,17 +15948,17 @@ stale on essentially every request and turn the cache off.</p>
 <h2 id="parallel-downloads">Parallel Downloads<a class="headerlink" href="#parallel-downloads" title="Permanent link">&para;</a></h2>
 <p>The registry input (<code>inputs/registry.py</code>) uses <code>ThreadPoolExecutor</code> for parallel
 layer downloads:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>fetch() generator
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    └── Yield config file first (synchronous)
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    └── Submit all layer downloads to ThreadPoolExecutor
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    └── If ordered=True: yield layers in manifest order
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    └── If ordered=False: yield layers as downloads complete
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>        (each with layer_index for reordering)
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>_download_layer() worker
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    └── Fetch layer blob from registry
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    └── Decompress to temp file with hash verification
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>    └── Retry on connection failures (exponential backoff)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>fetch() generator
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    └── Yield config file first (synchronous)
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    └── Submit all layer downloads to ThreadPoolExecutor
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    └── If ordered=True: yield layers in manifest order
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    └── If ordered=False: yield layers as downloads complete
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>        (each with layer_index for reordering)
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>_download_layer() worker
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    └── Fetch layer blob from registry
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    └── Decompress to temp file with hash verification
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    └── Retry on connection failures (exponential backoff)
 </code></pre></div>
 <p>Key design considerations:
 - All layers are downloaded in parallel to maximize throughput
@@ -15821,16 +15973,16 @@ layer downloads:</p>
 <h2 id="parallel-compression-and-uploads">Parallel Compression and Uploads<a class="headerlink" href="#parallel-compression-and-uploads" title="Permanent link">&para;</a></h2>
 <p>The registry output (<code>outputs/registry.py</code>) uses <code>ThreadPoolExecutor</code> for both
 layer compression and uploads in parallel:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>process_image_element() called for each layer
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    └── Read layer data
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    └── Submit (compress + upload) task to ThreadPoolExecutor (non-blocking)
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    └── Main thread continues to next layer immediately
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>finalize()
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    └── Wait for all compression/upload futures to complete
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    └── Collect layer metadata from futures (in submission order)
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    └── Check for any failures
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    └── Push manifest only after all blobs uploaded
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>process_image_element() called for each layer
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    └── Read layer data
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    └── Submit (compress + upload) task to ThreadPoolExecutor (non-blocking)
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    └── Main thread continues to next layer immediately
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>finalize()
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    └── Wait for all compression/upload futures to complete
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    └── Collect layer metadata from futures (in submission order)
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    └── Check for any failures
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    └── Push manifest only after all blobs uploaded
 </code></pre></div>
 <p>Key design considerations:
 - Both compression and upload run in the thread pool, allowing multiple layers
@@ -15911,24 +16063,27 @@ and reduces temp file buffering in the Docker input.</p>
 so the entire filter chain respects the final output's ordering needs.</p>
 <h2 id="cross-invocation-layer-cache">Cross-Invocation Layer Cache<a class="headerlink" href="#cross-invocation-layer-cache" title="Permanent link">&para;</a></h2>
 <p>The <code>layer_cache.py</code> module provides a persistent cache that maps input layer
-DiffIDs to their compressed output digests. When pushing multiple images that
+DiffIDs to their compressed output digests. Under <code>occystrap proxy</code> a
+DiffID is whatever the pushing client's config blob claimed, which is
+why that command assumes its pushing clients are trusted: see <em>Trust
+model</em> under the proxy above. When pushing multiple images that
 share base layers (common in CI), the cache allows subsequent invocations to
 skip layers entirely -- no fetch, no filter, no compress, no upload.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>fetch_callback(digest)        # one call per yielded layer element
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    └── Record digest on the original-DiffID FIFO
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    └── Check cache for (digest, filters_hash)
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    └── If found: HEAD request to verify registry still has blob
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    └── If registry has blob: skip layer entirely
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    └── If not: process normally
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>skip_probe(digest)            # pre-fetch probe only; no FIFO side effect
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    └── Same cache + HEAD check as fetch_callback, without recording
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>_compress_and_upload_layer()
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>    └── After successful compress + upload: record to cache
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>
-<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>finalize()
-<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>    └── Save cache to disk (atomic write via temp file + rename)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>fetch_callback(digest)        # one call per yielded layer element
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    └── Record digest on the original-DiffID FIFO
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    └── Check cache for (digest, filters_hash)
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    └── If found: HEAD request to verify registry still has blob
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    └── If registry has blob: skip layer entirely
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    └── If not: process normally
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>skip_probe(digest)            # pre-fetch probe only; no FIFO side effect
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    └── Same cache + HEAD check as fetch_callback, without recording
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>_compress_and_upload_layer()
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    └── After successful compress + upload: record to cache
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>finalize()
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>    └── Save cache to disk (atomic write via temp file + rename)
 </code></pre></div>
 <p>Key design considerations:
 - Cache keyed by <code>(input_diffid, filters_hash)</code> so different pipeline
@@ -15977,22 +16132,22 @@ httpx instead of requests. Since <code>httpx.Client</code> is not thread-safe, e
 worker thread in a <code>ThreadPoolExecutor</code> gets its own client via the
 <code>ThreadSafeClientMixin</code> in <code>util.py</code>. The main thread is seeded with the
 primary client, and worker threads lazily create their own:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># util.py — shared mixin used by Image and RegistryWriter</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="k">class</span><span class="w"> </span><span class="nc">ThreadSafeClientMixin</span><span class="p">:</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_init_thread_clients</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_get_thread_client</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_close_thread_clients</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># util.py — shared mixin used by Image and RegistryWriter</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="k">class</span><span class="w"> </span><span class="nc">ThreadSafeClientMixin</span><span class="p">:</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_init_thread_clients</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_get_thread_client</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_close_thread_clients</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> <span class="o">...</span>
 </code></pre></div>
 <p>The <code>create_client()</code> factory in <code>util.py</code> creates each client with connection
 pooling and optional HTTP/2:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">limits</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Limits</span><span class="p">(</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="n">max_connections</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">max_keepalive_connections</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">client</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">http2</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">limits</span><span class="p">,</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">follow_redirects</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">timeout</span><span class="o">=</span><span class="n">httpx</span><span class="o">.</span><span class="n">Timeout</span><span class="p">(</span><span class="mf">30.0</span><span class="p">,</span> <span class="n">connect</span><span class="o">=</span><span class="mf">10.0</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">limits</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Limits</span><span class="p">(</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">max_connections</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="n">max_keepalive_connections</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">client</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">http2</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">limits</span><span class="o">=</span><span class="n">limits</span><span class="p">,</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">follow_redirects</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">timeout</span><span class="o">=</span><span class="n">httpx</span><span class="o">.</span><span class="n">Timeout</span><span class="p">(</span><span class="mf">30.0</span><span class="p">,</span> <span class="n">connect</span><span class="o">=</span><span class="mf">10.0</span><span class="p">))</span>
 </code></pre></div>
 <p>When no client is provided to <code>request_url()</code>, a temporary client is created
 and closed after the request — this is the fallback for one-off calls.</p>

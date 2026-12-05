@@ -3682,6 +3682,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15062,17 +15090,27 @@ shakenfist/development's <code>templates/shared-blocks/</code>.</p>
 syntax error commits cleanly, passes every other linter, and then
 shows an error box on GitHub and nothing at all on a mkdocs site.
 <code>mermaid-lint.yml</code> closes that gap by rendering every tracked markdown
-file that contains a <code>mermaid</code> fence, through <code>tools/mermaid-lint.sh</code>.
-Run the same check locally:</p>
+file that contains a <code>mermaid</code> fence, through
+<code>shakenfist/actions/mermaid-lint@main</code>. Run the same check locally:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tools/mermaid-lint.sh<span class="w">                 </span><span class="c1"># every tracked markdown file</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>tools/mermaid-lint.sh<span class="w"> </span>ARCHITECTURE.md<span class="w"> </span><span class="c1"># just this one</span>
 </code></pre></div>
-<p>Running it locally wants bash 4.4 or newer, for <code>mapfile -d</code>, and GNU
+<p><code>tools/mermaid-lint.sh</code> is a wrapper rather than the checker. It looks
+for a <code>shakenfist/actions</code> clone -- wherever <code>SHAKENFIST_ACTIONS</code>
+points, then beside this repository, then <code>~/src/shakenfist/actions</code>
+-- and runs <code>tools/mermaid-lint.sh</code> from there, which is the same code
+the composite action runs in CI, so a local pass and a green lane mean
+the same thing. With no clone to be found it exits non-zero and prints
+the paths it searched. There is therefore no copy of the checker here
+to keep in step: the repository carries its own choices only, which
+are the workflow's path filter and, if it ever needs one,
+<code>tools/mermaid-lint-exclude</code>.</p>
+<p>The checker wants bash 4.4 or newer, for <code>mapfile -d</code>, and GNU
 coreutils, for <code>realpath --relative-to</code>: the Debian 13 runner CI uses,
 in other words. On macOS the stock bash is 3.2 and <code>realpath</code> is BSD's,
-so the script fails partway through with an error from the shell rather
-than one of its own explanatory refusals. Use a container or a Linux
-host there.</p>
+so it fails partway through with an error from the shell rather than
+one of its own explanatory refusals. Use a container or a Linux host
+there. It also needs docker, which is why it is not a pre-commit hook.</p>
 <p>Both files are copies of <code>templates/mermaid-lint/</code> in
 shakenfist/development and are synced from there rather than edited
 here. The job needs a docker daemon, so it runs on a

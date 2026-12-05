@@ -998,6 +998,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#source-size-ratchet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source size ratchet
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#merging" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3679,6 +3690,34 @@
     
   
     Bot bypass identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
   
 
     
@@ -14935,6 +14974,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#source-size-ratchet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source size ratchet
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#merging" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15059,10 +15109,10 @@ version management. Versions are derived from git tags:</p>
 <h2 id="continuous-integration">Continuous Integration<a class="headerlink" href="#continuous-integration" title="Permanent link">&para;</a></h2>
 <p>Pull requests to <code>develop</code>, and merge queue entries, run
 <code>.github/workflows/functional-tests.yml</code>. Its <code>sanity_checks</code> job
-(flake8, a dependency install check, unit tests and coverage) runs on
-an ephemeral VM runner, so a <code>check_paths</code> job skips it when a change
-touches nothing outside <code>docs/</code>. The automated reviewer still runs on
-those pull requests. Commenting
+(the source size ratchet, flake8, a dependency install check, unit
+tests and coverage) runs on an ephemeral VM runner, so a <code>check_paths</code>
+job skips it when a change touches nothing outside <code>docs/</code>. The
+automated reviewer still runs on those pull requests. Commenting
 <code>@shakenfist-bot please retest</code> re-runs the workflow by dispatch, which
 always runs the full set.</p>
 <p>Two bot commands are honoured on pull requests, from collaborators
@@ -15096,8 +15146,57 @@ on the pull request but does not by itself block a merge.</p>
 <p>The same workflow runs <a href="https://skillsaw.org/">skillsaw</a> over the agent
 context (<code>AGENTS.md</code> and anything else an agent is handed) by running
 its pre-commit hook. <code>.pre-commit-config.yaml</code> carries that hook
-alongside actionlint and shellcheck, so run <code>pre-commit install</code> once
-per clone and <code>pre-commit run --all-files</code> before proposing a change.</p>
+alongside actionlint, shellcheck and the source size ratchet, so run
+<code>pre-commit install</code> once per clone and <code>pre-commit run --all-files</code>
+before proposing a change.</p>
+<h3 id="source-size-ratchet">Source size ratchet<a class="headerlink" href="#source-size-ratchet" title="Permanent link">&para;</a></h3>
+<p>A file that is already too long rarely got there in one pull request.
+It grows a few dozen lines at a time, each landing reviewed on its own
+merits, and none of them is the one that made it large. A review
+scoped to a diff cannot see growth that only shows up across fifty
+diffs, so <code>tools/source-size-ratchet.py</code> watches the totals instead.</p>
+<p>Every tracked source file longer than 1,500 lines is listed in
+<code>tools/source-size-baseline</code> with its current length. A listed file
+may stay that long for ever. It may not grow, and no new file may
+cross the line, unless the pull request that does it also raises or
+adds that file's entry by hand -- a one-line diff a reviewer cannot
+scroll past -- and says in its description why the file should grow
+rather than split. Nothing here forces a split: a ratchet that pushed
+files under a deadline would push them into splits at line numbers
+rather than seams, which is worse than the long file.</p>
+<p>Shrinking needs no edit. An entry higher than its file, or for a file
+that is gone or back under the threshold, is noted and passes, so a
+shrink is never a two-step dance. Run <code>python3 -I
+tools/source-size-ratchet.py --update</code> when you want the baseline
+tightened; it lowers entries and drops files, and never raises or adds
+one. <code>--init</code> is for adoption only -- run later it silently accepts
+whatever has grown since, which is the drift the tool exists to stop.</p>
+<p>Not every long file is a review unit. The tool itself skips the
+generated shapes that are nobody's review unit anywhere -- protobuf
+stubs and minified bundles -- so this repository's <code>*_pb2.py</code> and
+<code>*_pb2_grpc.py</code> need no help from us. Anything else generated or
+vendored goes in an optional <code>tools/source-size-exclude</code>, one glob per
+line, matched against the repository-relative path and anchored at the
+repository root unlike <code>.gitignore</code>: <code>vendor/</code> excludes <code>vendor/x.py</code>
+but not <code>sub/vendor/x.py</code>, for which write <code>*/vendor/</code>. A pattern
+naming a directory excludes the whole tree beneath it. Give every line
+a comment saying why that tree is not reviewed here. That file does
+not exist in this repository yet. Reach for it rather than a baseline
+entry when a file is machine output: the baseline is the conspicuous
+escape hatch for hand-written source that is genuinely too long.</p>
+<p>The baseline here is currently empty: no source file in this
+repository is over the threshold, and the file is kept with its header
+so the first one to cross the line finds the mechanism documented
+where it will be edited.</p>
+<p>The script comes from <code>templates/source-size-ratchet/</code> in
+shakenfist/development and is byte-identical to the copy there, which
+is checked by that repository's daily consistency audit. Its threshold
+is a constant rather than a flag so that one review of the template is
+a review of every copy in the fleet: change it there and re-sync,
+never in this copy. It runs both as a pre-commit hook and as a step of
+<code>sanity_checks</code>, because the hook alone gates only commits made by
+somebody who has hooks installed -- a branch pushed with <code>--no-verify</code>
+would otherwise never be measured.</p>
 <h3 id="merging">Merging<a class="headerlink" href="#merging" title="Permanent link">&para;</a></h3>
 <p>Pull requests merge through a merge queue on <code>develop</code>, not with the
 merge button directly. A pull request can be queued once its "Can

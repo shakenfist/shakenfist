@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15145,7 +15173,7 @@ in <a href="/components/ryll/plans/PLAN-stream-caps-and-flap/">PLAN-stream-caps-
 <h2 id="current-audit-matrix">Current audit matrix<a class="headerlink" href="#current-audit-matrix" title="Permanent link">&para;</a></h2>
 <p>Field counts are the number of public fields on the channel's snapshot
 struct in <code>shakenfist-spice-renderer/src/snapshots.rs</code> (last verified
-2026-07-31). Update the <strong>Fields</strong> and <strong>Notes</strong> columns when a
+2026-11-30, by counting them). Update the <strong>Fields</strong> and <strong>Notes</strong> columns when a
 channel's snapshot changes.</p>
 <table>
 <thead>
@@ -15159,13 +15187,13 @@ channel's snapshot changes.</p>
 <tbody>
 <tr>
 <td>display</td>
-<td>55</td>
+<td>64</td>
 <td>rich: per-stream counters, decoder backends, decode rings, STREAM_REPORT, destroyed-streams ring</td>
 <td>no per-opcode maps — deliberate, see below</td>
 </tr>
 <tr>
 <td>main</td>
-<td>24</td>
+<td>36</td>
 <td>mm_time tracking, session_id, keepalive_timeout_fired, agent request/reply stats</td>
 <td>complete</td>
 </tr>
@@ -15183,19 +15211,19 @@ channel's snapshot changes.</p>
 </tr>
 <tr>
 <td>playback</td>
-<td>35</td>
+<td>37</td>
 <td>full session / decode / device pipeline, output device and stream-failure state</td>
 <td>complete</td>
 </tr>
 <tr>
 <td>usbredir</td>
-<td>18</td>
+<td>20</td>
 <td>caps handshake, redirected-device list, connect/disconnect totals</td>
 <td>complete</td>
 </tr>
 <tr>
 <td>webdav</td>
-<td>18</td>
+<td>20</td>
 <td>HTTP request/response counters</td>
 <td>complete</td>
 </tr>
@@ -15326,7 +15354,8 @@ key on it), recent decode-duration rings, STREAM_REPORT fields, and a
 <code>streams_recently_destroyed</code> ring that feeds the stream-flap
 notifications.</p>
 <p>Display carries the four per-opcode baseline fields like every other
-channel. It also carries two stream-safety counters:</p>
+channel. It also carries two stream-safety counters and two counters
+for server-chosen values it bounded:</p>
 <ul>
 <li><code>streams_rejected_total</code> — <code>STREAM_CREATE</code> messages refused
   because the concurrent-stream cap (<code>MAX_CONCURRENT_STREAMS</code>, 16)
@@ -15343,6 +15372,25 @@ channel. It also carries two stream-safety counters:</p>
   decoder is built <em>before</em> the teardown: a re-create naming a codec
   this build cannot decode is ignored outright rather than
   destroying the working stream and failing to replace it.</li>
+<li><code>activate_reports_clamped</code> — <code>STREAM_ACTIVATE_REPORT</code> messages with
+  a window below <code>STREAM_REPORT_MIN_WINDOW_SIZE</code> (5 frames) or a
+  timeout outside 100 to 60,000 ms, which ryll raised or lowered to the
+  bound. One per message, not per field. A window of zero or one would
+  otherwise make a report fire on every frame. Non-zero means the
+  server asked for a cadence below the floor or a timeout outside the
+  range; a window under 5 is raised to 5, which an honest server
+  asking for 2 also meets. Counted where the message is decoded,
+  before the stream it names is looked up, so it records what the
+  server asked for rather than what was applied -- a report for a
+  stream that does not exist is counted and then dropped.</li>
+<li><code>glz_dictionary_cross_refs_abandoned</code> — GLZ cross-image references
+  skipped without waiting because the image being decoded had already
+  spent its single 100 ms wait budget. Nothing is refused: the
+  reference is treated as unsatisfied, like one to an evicted id.
+  Counted on the dictionary shared by every display channel, so it
+  spans the session. Non-zero means an image referenced ids the
+  dictionary did not have: a server encoding against a window ryll has
+  already dropped, or one trying to hold the display channel's task.</li>
 </ul>
 <p><code>image_cache_ids</code> is the 64 most recently used cache keys, MRU
 first — not the full key set. The cache can hold millions of entries
@@ -15374,6 +15422,15 @@ inputs channel's KEY_MODIFIERS restatement, kept on the same
 hypothesis, was removed because the server applies KEY_MODIFIERS
 by toggling the guest's locks: each restatement undid a lock
 changed from inside the guest or by another client (#517).</p>
+<p><code>channel_lists_refused</code> counts <code>CHANNELS_LIST</code> messages dropped whole
+because they held more than <code>ChannelsList::MAX_CHANNEL_ENTRIES</code> (64)
+entries. A real session lists about a dozen. Non-zero means the server
+offered a list ryll would otherwise have turned into thousands of
+connections; the session ran on with whatever list it had already
+accepted, so if the refused list was the first there is main and no
+picture. The link planner's own per-type skips (<code>too many heads</code> past
+16 displays or cursors, a second playback, inputs, usbredir or webdav)
+are logged but not counted.</p>
 <p>One nuance: the per-opcode map is less useful on main than on other
 channels because the agent-related opcodes (<code>VD_AGENT_*</code>) are nested
 under main's payload framing — a flat opcode map at the main-channel
@@ -15478,6 +15535,18 @@ apply on top of anything the guest sends.</p>
   device connect/disconnect events since channel open
 - <code>last_device_event_ts_secs</code> — timestamp of the most recent device
   connect or disconnect event</p>
+<p><strong>Server-chosen values:</strong>
+- <code>bulk_writes_refused</code> — cumulative mass-storage data-out phases the
+  virtual disk refused because the server delivered more bytes than
+  the <code>WRITE(10)</code> command declared. Nothing was written; the command
+  ended with a failed status. The count is the channel's own, so it
+  survives the disk being detached. A well-behaved server never
+  overshoots, so non-zero means a malformed or hostile one.
+- <code>decompressed_size_limit_exceeded_count</code> — <code>COMPRESSED_DATA</code> frames
+  dropped because their declared uncompressed size exceeded the
+  64 MiB cap. This is the usbredir channel's own counter; the webdav
+  channel has one of the same name, and each counts only its own
+  channel's frames.</p>
 <h3 id="webdav">webdav<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>http_requests_received</code> — HTTP requests received over the
@@ -15489,8 +15558,34 @@ apply on top of anything the guest sends.</p>
   the most recent HTTP request received and response sent</li>
 <li><code>decompressed_size_limit_exceeded_count</code> — times the
   decompressed-size limit was exceeded (a warn-only path; the count
-  lets operators know the limit is being hit)</li>
+  lets operators know the limit is being hit). The usbredir channel
+  has a counter of the same name for its own frames</li>
+<li><code>mux_clients_dropped_backpressure</code> — mux clients closed because
+  their outbound request queue was full. The client is closed rather
+  than the data discarded, so the guest sees a clean EOF and
+  reconnects. Non-zero means a shared-folder client fell far enough
+  behind the guest to be given up on, which an ordinary file transfer
+  does not do. A client whose writer task had already gone is closed
+  the same way but not counted: that is a response that closed before
+  the guest finished sending, not a client falling behind</li>
+<li><code>mux_frames_discarded_after_close</code> — mux frames dropped because they
+  named a client ryll had already closed. A close and the frames the
+  guest had already sent cross in flight, and those bytes are the
+  middle of an HTTP request: read as a new client they would start one
+  mid-stream, so the id is held closed until the guest's own disconnect
+  frame releases it or the five-second hold lapses. It usually
+  accompanies a dropped or refused client; on its own it is a guest
+  writing to a connection it has been told is closed, or a
+  spice-webdavd that restarted and reused an id still held</li>
 </ul>
+<p>The counters for bounded server-chosen values (<code>channel_lists_refused</code>,
+<code>activate_reports_clamped</code>, <code>glz_dictionary_cross_refs_abandoned</code>,
+<code>bulk_writes_refused</code>, the usbredir <code>decompressed_size_limit_exceeded_count</code>,
+<code>mux_clients_dropped_backpressure</code> and
+<code>mux_frames_discarded_after_close</code>) are not in the control socket's
+<code>stats</code> result, and the control-socket protocol version is unchanged by
+them. They are read from the channel's <code>channel-state.json</code> in a bug
+report, so a poll cannot see them.</p>
 <h3 id="record">record<a class="headerlink" href="#record" title="Permanent link">&para;</a></h3>
 <p>The record channel is not established: it falls through to the
 generic skip arm in <code>shakenfist-spice-renderer/src/session.rs</code>'s

@@ -3528,6 +3528,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment discipline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
@@ -15985,13 +16013,15 @@ comparable if the browser and its flags match whatever the baseline
 used. And it does not read the pump drop counters or reaper events,
 which ryll logs at <code>debug</code>; run ryll with <code>--verbose</code> and take them
 out of the session log.</p>
-<p>Note that <code>--verbose</code> turns on <code>debug</code> for the whole dependency tree,
-not just ryll — webrtc-rs is talkative at that level, and that is
-enough log to affect the numbers on a long run. Narrow it with
-<code>RUST_LOG</code> instead, which ryll honours in place of <code>--verbose</code>'s
-level: <code>RUST_LOG=info,shakenfist_spice_webrtc=debug,ryll=debug</code> gives
-the drop counters and the reaper events without the rest of the tree,
-so the counters can come from the session being measured. A
+<p>Note that <code>--verbose</code> turns on <code>debug</code> for ryll's own crates only; the
+dependency tree, webrtc-rs included, stays at <code>info</code>, which keeps the
+log small enough not to affect the numbers on a long run. <code>RUST_LOG=debug</code>
+still raises every target, dependencies included, and admits guest-chosen
+text from crates ryll does not own into the log, so prefer a narrow
+directive. <code>RUST_LOG</code> is honoured in place of <code>--verbose</code>'s level:
+<code>RUST_LOG=info,shakenfist_spice_webrtc=debug,ryll=debug</code> gives the drop
+counters and the reaper events without the rest of the tree, so the
+counters can come from the session being measured. A
 <code>RUST_LOG</code> that does not parse is reported at <code>warn!</code> and ignored,
 and the run falls back to <code>--verbose</code>'s level.</p>
 <p>If you are driving the uefi-latency-guest, note that any keypress
