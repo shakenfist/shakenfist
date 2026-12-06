@@ -34,8 +34,8 @@ binaries (`.bin` files, loaded into the KVM sandbox at runtime) at
 
 They also install a host-side executable, `instar-fetch`, at
 `/usr/lib/instar/instar-fetch` (mode 755). It is not a guest binary: instar
-starts it as a separate process to serve an input given as a `file://` URL
-(see [info.md](/components/instar/info/)).
+starts it as a separate, confined process to serve an input given as a
+`file://`, `http://` or `https://` URL (see [info.md](/components/instar/info/)).
 
 ## Tarball (any Linux)
 

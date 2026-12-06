@@ -52,10 +52,11 @@ recognised by `scheme://`, so `file:/srv/images/disk.qcow2` is taken as a
 relative path whose first component is a directory called `file:`, and
 reports `No such file or directory`. Write three slashes.
 
-Every other scheme is refused by name: `https`, `http`, `s3` and `nbd` each
-have a message saying that instar does not accept that scheme yet, and any
-other scheme gets a generic one. None of them works today. An argument with
-no `://`, such as `weird:name`, is a path exactly as it always was.
+`http` and `https` are served too, and have a section of their own below.
+Every remaining scheme is refused by name: `s3` and `nbd` each have a message
+saying that instar does not accept that scheme yet, and any other scheme gets
+a generic one. An argument with no `://`, such as `weird:name`, is a path
+exactly as it always was.
 
 `--chain` is refused over a URL. It would not fail to work -- chain discovery
 opens the image and each of its parents directly, so over `file://` it would
@@ -84,7 +85,320 @@ The virtual disk's size comes from the capacity the fetcher advertises. The
 `disk size` figure still comes from the host's `stat` of the file, because
 the fetcher reports an apparent size and nothing for how much of it is
 allocated. That is only possible because a `file://` input has a local path;
-an input without one would have no such figure.
+an `http://` input has none, and reports no disk size at all.
+
+## An `http://` or `https://` input
+
+`instar info` reads an image straight from a web server, fetching only the
+bytes the image's own metadata asks for rather than downloading the file.
+
+```bash
+instar info https://images.example.com/cloud/disk.qcow2
+instar info http://images.example.com/cloud/disk.qcow2
+instar info --output json https://images.example.com/cloud/disk.qcow2
+```
+
+**The report is the same report.** For the same image, `instar info` over
+`http://` or `https://` prints what it prints for a local path, line for
+line, in both `human` and `json` form, except for the two things that cannot
+be the same: the name, which is the URL, and the `disk size` column,
+described below.
+
+### How it is read, and which process does what
+
+The privileged process resolves the host name, screens every address the name
+resolves to, pins one of them, connects to it, and passes the connected
+socket to `instar-fetch` over the control socket. The fetcher speaks HTTP and
+TLS over the socket it was handed and does nothing else: **it resolves
+nothing, connects to nothing and opens no path.** Its sandbox gives it no way
+to make a socket at all, which is what makes the address policy below a
+boundary rather than advice — a fetcher that a hostile server took over still
+cannot dial anything, because it has no means to.
+
+DNS rebinding therefore does not arise. The name is resolved once, one
+address is pinned, and every connection and replacement connection goes to
+that address; the fetcher cannot ask for a different one.
+
+What instar reads, it reads with ranged GETs. The first request is a one-byte
+`Range: bytes=0-0` probe, which sizes the source from its `Content-Range`
+and records the validator the source is pinned to. Every later read is a
+ranged GET carrying `If-Range` with that validator, so a source replaced
+under the read is noticed rather than silently stitched together out of two
+images. Nothing is written to disk and no part of the image is cached between
+runs.
+
+### Which addresses instar will not dial
+
+After resolution and before any connection, each address is screened, and a
+name is refused **whole** if any one of its addresses is refused. That is
+deliberate: letting instar connect to whichever of a name's answers happens
+to pass would let whoever controls the answers choose, which is the attack
+the screening is for.
+
+Refused, by class: loopback, link-local (`169.254.0.0/16` and `fe80::/10`,
+which is where a cloud metadata service lives), the private ranges (`10/8`,
+`172.16/12`, `192.168/16`), carrier-grade NAT (`100.64/10`), IPv6
+unique-local (`fc00::/7`) and the deprecated site-local range (`fec0::/10`),
+multicast, broadcast, the unspecified address, an IPv4 address written as an
+IPv6 one in any of its embeddings (`::ffff:0:0/96`, `::/96`, the NAT64
+prefixes `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16` and Teredo
+`2001::/32`), and the IANA special-purpose IPv4 ranges that mean what the
+classes above mean (`0.0.0.0/8`, which some stacks route to the local host,
+`192.0.0.0/24`, which holds the `192.0.0.170` NAT64 discovery address,
+`192.88.99.0/24`, the 6to4 relay anycast address, `198.18.0.0/15`, reserved
+for benchmarking and used inside networks for service addresses, and
+`240.0.0.0/4`, reserved and used privately inside some clouds). Everything
+else is permitted, which is the honest default for a program whose job is to
+read a file from a web server.
+
+The embeddings are refused for the embedding and not for what they wrap,
+because an IPv4 address arriving in one of these forms is an IPv4 address the
+rules above would never have seen. The NAT64 prefixes are the ones that
+matter today: an IPv6-only network with a NAT64 gateway — the ordinary
+arrangement in an IPv6-only cloud — carries `64:ff9b::169.254.169.254` to the
+IPv4 metadata service, so a resolver answering with an address in that prefix
+would otherwise reach exactly what the link-local class is there to refuse.
+
+The message names the family and the class and never the address, because the
+address came from the resolver and a resolver is the thing being defended
+against:
+
+```
+Error: "instar will not read http://169.254.169.254: the host resolves to an IPv4 link-local address, which instar refuses for a remote input. A name is refused whole when any one of its addresses is refused, so that a resolver cannot choose which of its answers instar connects to"
+```
+
+### What is refused in the URL itself
+
+Parsed before anything is resolved or connected to, each with a message of
+its own:
+
+- a user name or password (`http://user:pass@host/x`), since instar sends no
+  credentials of any kind — there is no `.netrc`, no bearer token and no
+  way to add a header
+- a fragment (`#`), which never leaves a client, so instar refuses one rather
+  than dropping it silently
+- whitespace, a NUL, or any byte outside printable ASCII; an
+  internationalised host name has to be given in its punycode form
+- a host that is not letters, digits, dots and hyphens, or an IPv6 literal in
+  brackets
+- an empty port, a port of `0`, or one that is not a number from 1 to 65535
+- a host over 255 bytes, or a request target over 8192
+
+A query string is kept and sent as typed, because it is how a signed URL
+carries its signature. Nothing is percent-decoded: the request target is sent
+byte for byte as it was written, so instar and the server cannot disagree
+about an escape.
+
+### What is refused when the source is opened
+
+Each of these ends the run non-zero with its own sentence, before any image
+data is read:
+
+- **A server that cannot serve a byte range**, which answers the probe `200`
+  with its whole body: *"the source cannot serve a byte range and offered its
+  whole body instead; reading a source whole needs `--spool`, which instar
+  does not have yet"*.
+- **A source with nothing to pin it to** — no strong `ETag` and no
+  `Last-Modified`: *"so a change to it part-way through a read could not be
+  detected, and instar will not read it"*. A weak entity tag does not count,
+  because `If-Range` compares strongly, so a weak tag sent back would never
+  match and every read would look like a changed source.
+- **A redirect**, which is never followed: *"the address a redirect names was
+  never resolved or screened — so pass the URL the redirect leads to
+  instead"*. Following one would mean requesting from a host the privileged
+  process never screened, which is the whole of what the screening is for.
+  The `Location` header reaches neither the message nor the privileged
+  process.
+- **`404` or `410`**, as *"the source does not exist at the address it was
+  asked for"*, and **`401` or `403`** as *"the source refused access, and
+  instar sends no credentials"*. Any other status instar has no use for is
+  reported as a failed read of the source.
+- **A source that stalls.** One request is given fifteen seconds and one read
+  forty-five, over all its attempts and pauses, so a server that says nothing
+  fails inside the bound rather than hanging. A `408` or a `504`, which is a
+  server or a gateway saying it gave up waiting, is reported the same way.
+- **A connection that keeps failing.** A failed connection is replaced by
+  asking the privileged process for another to the pinned address, up to four
+  connections in a row with no answer over any of them and thirty seconds of
+  reconnecting; past either, the read fails. Each failed connection prints one
+  line on stderr naming the attempt, at any verbosity, so a read that
+  recovered from one still says that it happened.
+
+No sentence a user sees contains text the server chose. Every one of them is
+written by instar and selected by a number that crosses the socket; a status
+line, a reason phrase, a header value and a response body all stop at the
+fetcher.
+
+### TLS
+
+The trust anchors are compiled into `instar-fetch`. Nothing is read from the
+filesystem — not a trust store, not `/etc/resolv.conf`, not `/etc/hosts` —
+because the fetcher's sandbox denies it every path.
+
+`INSTAR_FETCH_TRUST_ANCHOR` names a file holding **one DER-encoded
+certificate** to use instead. The privileged process reads the file and sends
+the bytes to the fetcher over the control socket, because the fetcher can
+open no path; DER rather than PEM so that the privileged process parses
+nothing and only the sandbox validates the certificate.
+
+**It replaces the compiled-in anchors; it does not add to them.** A run that
+sets it trusts that one certificate and no public root, so a URL served by a
+publicly-trusted certificate will fail while it is set. It exists so that a
+private certificate authority, or a test with a throwaway one, can be used
+without a public trust store. Because narrowing what instar trusts deserves
+the same visibility as widening what it dials, a run that reads an anchor
+says so on stderr at any verbosity:
+
+```
+instar: INSTAR_FETCH_TRUST_ANCHOR is set, so this run trusts only the certificate in /path/to/anchor.der and none of the compiled-in public roots
+```
+
+That line is what explains a public source failing verification months after
+somebody left the variable in an environment file.
+
+**A file that is not a single DER certificate is not diagnosed as one.** The
+privileged process parses nothing — that is what DER is for here — so a PEM
+file, which is the form most people have on hand, or a truncated certificate,
+is passed to the fetcher and refused there as an anchor no TLS session can be
+built on. What a user sees is the generic refusal that the TLS session could
+not be established or verified, with nothing in it naming the variable. A path
+that cannot be **read** is different, and ends the run naming both the
+variable and the file. So if a URL fails to connect while this is set,
+suspect the anchor: `openssl x509 -in anchor.pem -outform der -out
+anchor.der` converts the file most people have into the one this wants.
+
+**Two shapes are refused by name rather than passed on**, because for both
+the generic TLS refusal would be the wrong sentence. A file longer than
+16 KiB cannot be the single certificate this takes, and is refused as such
+before anything is sent; the read itself stops one byte past that bound, so a
+variable naming `/dev/zero` or a pipe something keeps writing to ends the run
+instead of filling memory. A FIFO with no writer still blocks in `open`, which
+no read limit reaches and which instar does not time out: a path the operator
+named that nothing will answer is the same problem as one on a dead NFS mount.
+An **empty** file is refused too: empty is how the
+protocol spells "no anchor", so passing one on would leave the compiled-in
+roots in place while the run believed it had replaced them — the one
+misreading of this variable that would otherwise fail silently.
+
+### Two environment variables
+
+| Variable | What it does |
+|----------|--------------|
+| `INSTAR_FETCH_ALLOW_LOOPBACK` | Forgives a **loopback** denial, and nothing else |
+| `INSTAR_FETCH_TRUST_ANCHOR` | Names one DER certificate to trust instead of the compiled-in anchors |
+
+Both are environment variables rather than flags because `info`'s flags are
+held to `qemu-img`'s, and `SSL_CERT_FILE` is the precedent for the second.
+`INSTAR_FETCH_ALLOW_LOOPBACK` is honoured only when it is set to `1`, `true`,
+`yes` or `on`, in any case. It is read that strictly because it only ever
+widens what instar will dial: a reading that took any non-empty value as a yes
+would turn `INSTAR_FETCH_ALLOW_LOOPBACK=false` into permission. `0`, `false`,
+`no`, `off` and an empty value are each the same as not setting it, and any
+other value allows nothing and says so:
+
+```
+instar: INSTAR_FETCH_ALLOW_LOOPBACK is set to something that is not one of 1, true, yes or on, so it allows nothing and a loopback address is still refused
+```
+
+`INSTAR_FETCH_TRUST_ANCHOR` is a path, and a path that cannot be read -- or
+that names an empty or oversized file -- ends the run naming the variable and
+the file. A path that is read prints the line above.
+
+`INSTAR_FETCH_ALLOW_LOOPBACK` exists because every address a server can be
+bound to on a developer machine or a build runner is on the deny list, so
+without it there is no address a local server could listen on that instar
+would dial. It forgives a loopback denial and only that: the metadata
+address, the private ranges and every other class stay refused whatever the
+environment says. A run that honours it says so on stderr at any verbosity,
+because a run that reached the machine it is running on because of an
+environment variable is one whose output should admit it:
+
+```
+instar: INSTAR_FETCH_ALLOW_LOOPBACK is set, so a remote input may name a loopback address on this machine. Nothing else the address policy refuses is allowed by it
+```
+
+### The `disk size` column
+
+`disk size: unavailable`, and in `--output json` the `actual-size` key is
+omitted altogether — from the image and from every child. That is what real
+`qemu-img` prints for a remote source, measured rather than guessed, and
+matching it is the point: the alternative was instar inventing a rendering in
+the one column the project's contract says must agree with `qemu-img`, and a
+zero would have been worse than either, since an image whose allocation
+nobody knows would read as one occupying no space.
+
+The length of the object is still reported, where it belongs, as the `/file`
+child's `file length`. `--ignore-quirks` does not change the column: it asks
+for the true filesystem size in place of the computed one, and there is no
+filesystem.
+
+### `--chain`
+
+Refused over a URL, as it is over `file://`, with
+`instar cannot discover a backing chain over a URL yet; pass a local path`.
+Chain discovery opens the image and each of its parents itself, so it would
+need a second remote object and a policy for which remote objects may be
+read.
+
+### A VMDK descriptor
+
+A monolithicFlat VMDK descriptor names its extents as paths relative to
+itself, and nothing resolves a sibling of a URL, so a remote input that turns
+out to be a descriptor is refused by name and told to pass a local path. The
+refusal is on what the first bytes are, not on what the URL looks like: a
+request target ending in `.vmdk` is a guess about somebody else's naming, so
+every other remote image passes regardless of what it is called.
+
+### Known limitation: a failure part-way through a read says less than it should
+
+A failure at **open** — any of the refusals listed above — renders its own
+sentence, because the status travels back on the reply that opens the source.
+A failure **part-way through a read** does not. A source whose validator
+changes under the read, or a body that stops early, is detected and the read
+fails, but the operation fails from inside the sandbox and the default output
+is the generic
+
+```
+Error: "No info result received from guest"
+```
+
+The sentence saying what actually happened is on the fetcher's own stderr,
+which is inherited only under `--verbose`:
+
+```
+instar-fetch: the source is no longer the one that was pinned when it was opened (HTTP status 200); this is reported once, however often it happens
+```
+
+So a default run of a changed or truncated source learns that something went
+wrong and not what. Run it again with `--verbose` to find out. Making the
+cause reach the default output means teaching the host to prefer a
+backing-store failure over its generic no-result message, which is an error
+path every operation shares; it is tracked in
+[the remote-input plan](/components/instar/plans/PLAN-http-input/).
+
+### Known limitation: a source pinned by its modification date has one-second resolution
+
+A source is pinned to a strong `ETag` when it offers one and to its
+`Last-Modified` date when it does not, and every later read carries the pinned
+value back as `If-Range`, so a source that changes under a read is detected
+and the read fails. A date is only as precise as HTTP writes one, which is a
+second: a source rewritten inside the same second as the date that was pinned
+answers the conditional question with a yes, and the reads after it would
+stitch bytes from two different images together with nothing noticing. Every
+other inconsistency on this path is detected and fails as a changed source.
+
+This is HTTP's own weakness rather than instar's, and it applies only to a
+server that offers no entity tag at all — a strong tag has no such window.
+Refusing every source that offers only a date would refuse a large share of
+real object stores, which is why it is written down here instead.
+
+### Known limitation: the `/file` child is still described as a file
+
+`qemu-img` reports a remote child's `protocol type` as `http` and its JSON
+`format` as `"http"`, and omits the child's `format-specific` and
+`dirty-flag` members. instar still says `file` and keeps both. Everything
+else about the child, including the `file length` and the absent disk size,
+matches.
 
 ## Version compatibility
 
