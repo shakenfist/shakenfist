@@ -20,8 +20,8 @@
 4123 shakenfist/external_api/auth.py
 3908 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
-4269 shakenfist/instance.py
-36095 shakenfist/mariadb.py
+4294 shakenfist/instance.py
+36101 shakenfist/mariadb.py
 2328 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
 1725 shakenfist/tests/external_api/test_claims.py
