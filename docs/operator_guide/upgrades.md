@@ -108,6 +108,38 @@ not trigger a spurious restart. See the collection's *Idempotence and
 restart-on-change* section for details. This automates, per node, the same
 restart the manual procedure below performs by hand.
 
+### Upgrade `sf-database` before the rest of the tier
+
+**Roll the database node's `sf-database` before you roll any other node's
+daemons.** Every other node reaches MariaDB through `sf-database`'s gRPC
+service, so an RPC a newer daemon makes against an older `sf-database` is
+one the server does not have, and gRPC answers `UNIMPLEMENTED`. A client
+cannot retry its way out of that, and from this release it no longer
+pretends the call succeeded with an empty answer.
+
+What you see if the order is violated, for the length of the window only:
+
+* the operation views (`/instances/<uuid>/operations` and its siblings)
+  answer `503` rather than reporting an empty list of operations;
+* the network dispatcher logs a skipped cooldown or circuit-breaker
+  decision, and leaves the work it was deciding about for the next pass;
+* `sf-queues` and `sf-net` back off on a refused `Dequeue` as they do on
+  an empty queue, so a queue drains more slowly rather than silently
+  dropping jobs.
+
+All three resolve themselves as soon as the roll reaches the database
+node, and none of them loses work. Nothing needs doing beyond finishing
+the upgrade. This is a deliberate change: before it, each of those calls
+degraded to an answer -- no operations, no recent states, an empty queue
+-- that the caller could not tell from the truth. The reasoning, and the
+full list of what the window reaches, is in [the database developer
+guide](../developer_guide/database_internals.md#grpc-reliability).
+
+Two specific orderings elsewhere in this document are instances of this
+rule rather than exceptions to it: the `cluster_operation_targets` v3
+gateway roll below, and `sf-database` before `sf-cluster` for the
+[deleted-object sweep](database.md#the-deleted-object-sweep).
+
 ### Free page reporting applies to new instances
 
 An upgrade never rewrites the libvirt domain XML of an instance that

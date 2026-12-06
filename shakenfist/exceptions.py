@@ -289,11 +289,16 @@ class DatabaseUnavailable(DatabaseException):
     that every caller which already tolerates "the database did not
     answer me" tolerates that too.
 
-    Deliberately not a grpc.RpcError subclass so the mariadb.py client
-    wrappers, which map RpcError to "object not found" return values,
-    let it propagate to callers instead -- a database which could not
-    answer must not be indistinguishable from a missing object
-    (issue 3373)."""
+    Deliberately not a grpc.RpcError subclass. It was introduced so the
+    mariadb.py client wrappers, which then mapped an RpcError to
+    "object not found" return values, let it propagate to callers
+    instead -- a database which could not answer must not be
+    indistinguishable from a missing object (issue 3373). Since issue
+    5019 no wrapper catches a raw RpcError at all, so the separation is
+    no longer what carries the property; the wrappers which still
+    report a failed read distinguishably catch DatabaseCallFailed by
+    name, and see "silence is not success" in
+    docs/developer_guide/coding_rules.md for the full list."""
     ...
 
 

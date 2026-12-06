@@ -1015,11 +1015,13 @@ def _grpc_call(
         # call was torn down locally while in flight -- the channel was
         # closed or deallocated beneath the blocked thread, or gRPC core
         # shut down under it. So the request never reached a server
-        # answer, which makes it exactly as retryable as UNAVAILABLE,
-        # and it must not be left to the client wrappers below, which
-        # translate RpcError into "object not found" (a cancelled
-        # Dequeue read as an empty queue is how a redeploy dropped queue
-        # jobs -- issue 3605).
+        # answer, which makes it exactly as retryable as UNAVAILABLE.
+        # Retrying it here rather than failing on the first attempt is
+        # what keeps a torn-down call from being reported as an answer
+        # (a cancelled Dequeue read as an empty queue is how a redeploy
+        # dropped queue jobs -- issue 3605, from when the client
+        # wrappers below still translated an RpcError into "object not
+        # found"; since issue 5019 none of them do).
         grpc.StatusCode.CANCELLED,
     }
     # Codes where the channel we just used is presumed unusable and must be
@@ -1178,9 +1180,12 @@ def _grpc_call(
             f'attempts (ref {call_ref}, deadline {timeout}s, slow attempt '
             f'budget {max_slow_failures}): {_describe_rpc_error(last_error)}')
         LOG.error(summary)
-        # Raise a non-RpcError so the client wrappers below, which translate
-        # RpcError into "object not found" return values, let an exhausted
-        # outage propagate to the caller instead (issue 3373).
+        # Raise a non-RpcError so an exhausted outage propagates to the
+        # caller instead of becoming an "object not found" return value
+        # (issue 3373). Since issue 5019 no wrapper below catches a raw
+        # RpcError either, so what carries the property now is that the
+        # wrappers which do catch something catch DatabaseCallFailed by
+        # name, and this is not one.
         raise exceptions.DatabaseUnavailable(
             f'database service unreachable: {summary}') from last_error
     finally:
@@ -6687,13 +6692,21 @@ def _grpc_has_pending_cluster_operation_target(
         reply = _grpc_call(
             stub.HasPendingClusterOperationTarget, request)
         return bool(reply.pending)
-    except exceptions.DatabaseCallFailed as e:
+    except exceptions.DatabaseUnavailable as e:
         if raise_on_error:
             raise exceptions.DatabaseUnavailable(
                 f'gRPC HasPendingClusterOperationTarget failed for '
                 f'{target_object_type}/{target_uuid}: {e}') from e
         # True is the deliberate fail-safe for a read which did not
-        # happen, whatever stopped it (issue 3373).
+        # happen, whatever stopped it (issue 3373) -- so the clause is
+        # the base class, not DatabaseCallFailed. Catching only the
+        # subclass would fail closed for a refused call and fail *open*
+        # for an exhausted retry budget, which is the commoner shape:
+        # the exception would escape to the blob reapers and the network
+        # maintain pass, where this call sits outside any try, and end
+        # the pass instead of skipping the one object. The direct path
+        # answers True on OperationalError for the same reason, so the
+        # two transports now agree.
         LOG.error(
             f'gRPC HasPendingClusterOperationTarget failed for '
             f'{target_object_type}/{target_uuid}: {e}')
@@ -6866,12 +6879,14 @@ def has_pending_cluster_operation_target(
     excluded, so an in-flight background sweep does not make the object
     busy.
 
-    A failed read answers True on both paths, because every caller which
-    acts on False deletes or reconciles the object. That fail-safe is a
-    fabrication for a caller which only reports the answer, so the three
-    external views pass raise_on_error and get DatabaseUnavailable --
-    which the API turns into a 503 -- rather than a confident "pending"
-    a client cannot tell from a real operation (issue 5214).
+    Fails closed on both transports: a read which could not happen
+    answers True, because the callers act on False by deleting or
+    reconciling the object. That is why the blob reapers and the network
+    maintain pass ask this outside a try. The fail-safe is a fabrication
+    for a caller which only reports the answer, so the three external
+    views pass raise_on_error and get DatabaseUnavailable -- which the
+    API turns into a 503 -- rather than a confident "pending" a client
+    cannot tell from a real operation (issue 5214).
     """
     if _use_database_service():
         return _grpc_has_pending_cluster_operation_target(
@@ -10325,9 +10340,10 @@ def _grpc_get_references_from(
 ) -> Optional[list[ObjectReference]]:
     """Get references from an object via the database microservice.
 
-    Returns None if the read failed. DatabaseUnavailable is deliberately
-    not caught here: it is not an RpcError, so an exhausted retry budget
-    propagates to the caller rather than becoming a failed-read None.
+    Returns None if the read failed. The clause below is deliberately
+    the narrow DatabaseCallFailed rather than DatabaseUnavailable, so an
+    exhausted retry budget propagates to the caller rather than becoming
+    a failed-read None.
     """
     try:
         stub = _get_database_stub()
@@ -22800,9 +22816,20 @@ def _grpc_get_consumed_ports_for_node(
 def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
     """Check if a vsock CID is in use via the database service.
 
-    Returns True on RPC failure as a fail-safe so the caller picks
+    Returns True on a *refused* call as a fail-safe so the caller picks
     another CID from the 4-billion-wide range rather than risking a
     duplicate allocation.
+
+    Unlike the other fail-safe readers, the clause here is deliberately
+    the narrow DatabaseCallFailed rather than DatabaseUnavailable. The
+    one caller, Instance._allocate_vsock_cid(), asks this in a ``while``
+    loop with no bound of its own, so answering True for an exhausted
+    retry budget would spin that loop for the length of the outage
+    while holding the global ``vsock_cids`` cluster lock. Letting the
+    exhausted budget propagate ends the allocation instead, which is
+    the bounded answer. The direct path above has no such clause and
+    spins; bounding the loop so both transports can fail closed is
+    issue 5208.
     """
     try:
         stub = _get_database_stub()
@@ -22850,14 +22877,15 @@ def get_instance(
     Args:
         inst_uuid: The UUID of the Instance.
         strict: If True, skip the object cache (which only ever holds
-            hits, so skipping it never masks a real row) and re-raise a
-            caught MariaDB error as DatabaseUnavailable rather than
-            reporting it as a miss. This
-            is for callers which delete things when an instance is
+            hits, so skipping it never masks a real row) and, on the
+            direct path, re-raise a caught MariaDB error as
+            DatabaseUnavailable rather than reporting it as a miss.
+            This is for callers which delete things when an instance is
             absent, such as the cleaner before it deletes an unknown
-            domain and its disks. Every other failed gRPC call raises
-            either way (issue 3373); see "strict" in
-            docs/developer_guide/database_internals.md.
+            domain and its disks. The flag shapes only the direct path:
+            since issue 5019 every failed gRPC call raises whatever the
+            flag says, UNIMPLEMENTED included (issue 3373); see
+            "strict" in docs/developer_guide/database_internals.md.
 
     Returns:
         An InstanceData object, or None if not found.
@@ -26705,7 +26733,9 @@ def _grpc_get_cluster_config_value(
     sf-database ignores key_name and returns the whole table.
 
     A failed RPC already raises (DatabaseUnavailable from _grpc_call's
-    exhausted retries, or the RpcError itself); raise_on_error closes
+    exhausted retries, or the DatabaseCallFailed it raises for a
+    non-retryable status -- since issue 5019 nothing here can see a raw
+    RpcError); raise_on_error closes
     the three remaining silent paths -- no stub, no reply, or a reply
     marked read_failed because sf-database's own MariaDB read failed
     (issue 4735) -- so a caller which acts on the absence of the row

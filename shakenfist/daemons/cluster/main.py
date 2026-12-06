@@ -88,6 +88,16 @@ ELECTION_POLL_MAXIMUM_SECONDS = 7.5
 # client cannot tell apart; this bounds the skipping instead. See "What
 # stops a reaper deleting work in flight" in
 # docs/developer_guide/subsystem_internals.md.
+#
+# The worst case this buys is five full _grpc_call budgets in a pass. A
+# dead tier answers UNAVAILABLE fast, so that is six attempts and ~7.5s
+# of backoff per blob; a tier which is up but wedged consumes the 30s
+# deadline and stops after GRPC_RETRIES slow failures, so up to ~90s per
+# blob and ~7.5 minutes before the pass gives up. The watchdog is safe
+# either way because _grpc_call() pets before each attempt. Deliberately
+# a module constant rather than config: the number only has to be small
+# enough that a dead tier is noticed within a pass, which does not vary
+# by deployment the way a timeout does.
 MAX_CONSECUTIVE_BLOB_COUNT_FAILURES = 5
 
 
@@ -505,9 +515,12 @@ class Monitor(daemon.Daemon):
                     # this count is missing (issue 5182, and "A grace
                     # period is not a guard" in coding_rules.md). Asked
                     # only of a blob we would otherwise delete, so the
-                    # pass does not pay a query per active blob. Blob is
-                    # a plain DatabaseBackedObject, so the primitive is
-                    # called directly, as the network maintain pass does.
+                    # pass does not pay a query per active blob. Blob
+                    # has the mixin's has_pending_cluster_operation()
+                    # reader, but the primitive is called directly as
+                    # the network maintain pass does: the reader answers
+                    # False for an in_memory_only object, which is a
+                    # fail-open this guard must not have.
                     if mariadb.has_pending_cluster_operation_target(
                             ObjectType.BLOB, str(b.uuid)):
                         LOG.with_fields({
@@ -1114,10 +1127,12 @@ class Monitor(daemon.Daemon):
 
         if not metrics:
             # An empty list is not an authoritative "this cluster has no
-            # nodes". Neither transport raises on a failed read: both
-            # _grpc_get_all_node_metrics() (on RpcError) and
-            # _direct_get_all_node_metrics() (on OperationalError) log
-            # and return []. And sf-resources publishes from every node
+            # nodes". Since issue 5019 the gRPC path raises on a failed
+            # read, so it lands in the clause above and never reaches
+            # here; the direct path still logs an OperationalError and
+            # returns [], so this is the shape a direct deployment's
+            # failed read arrives in and both answers must be the same
+            # None. And sf-resources publishes from every node
             # whatever its roles, so a running cluster with no
             # node_metrics rows at all is a cluster whose metrics could
             # not be read rather than one with nothing to report.
