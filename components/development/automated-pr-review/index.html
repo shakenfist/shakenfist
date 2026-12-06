@@ -13947,34 +13947,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -15399,7 +15371,11 @@ in <code>shakenfist/actions/review-pr-with-claude/review-schema.json</code>:</p>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="action-types">Action Types<a class="headerlink" href="#action-types" title="Permanent link">&para;</a></h3>
-<p>Each review item has an <code>action</code> field indicating what should be done:</p>
+<p>Each review item has an <code>action</code> field indicating what should be done. The
+definitions the reviewer works from are the <em>Action Types</em> section of the
+prompt in <code>shakenfist/actions/review-pr-with-claude/review-pr-with-claude.sh</code>,
+which the schema's <code>action</code> description abbreviates. This table mirrors them,
+and where they differ the prompt is what runs.</p>
 <table>
 <thead>
 <tr>
@@ -15414,7 +15390,7 @@ in <code>shakenfist/actions/review-pr-with-claude/review-schema.json</code>:</p>
 </tr>
 <tr>
 <td><code>document</code></td>
-<td>Documentation should be added</td>
+<td>Documentation in <code>docs/</code> should be added or corrected, or a code comment is missing or wrong; not a request to lengthen a comment that is already correct</td>
 </tr>
 <tr>
 <td><code>consider</code></td>
@@ -15426,6 +15402,9 @@ in <code>shakenfist/actions/review-pr-with-claude/review-schema.json</code>:</p>
 </tr>
 </tbody>
 </table>
+<p>A comment block that the pull request lengthened by appending history, or a
+narrative of the change, instead of rewriting it, is reported as a <code>consider</code>
+item in category <code>style</code>.</p>
 <p><code>fix</code> and <code>document</code> used to be the two the comment addresser acted on
 automatically. Nothing consumes the field automatically now, so it is a triage
 aid for whoever reads the review.</p>

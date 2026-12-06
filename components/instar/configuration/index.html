@@ -13954,34 +13954,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -15640,6 +15612,14 @@ chain discovery.</p>
 <tr>
 <td><code>INSTAR_BINARY_PATH</code></td>
 <td>Override instar binary path (for testing)</td>
+</tr>
+<tr>
+<td><code>INSTAR_FETCH_ALLOW_LOOPBACK</code></td>
+<td>Lets a remote input name a <strong>loopback</strong> address on this machine. It only ever <em>widens</em> what instar will dial, and it forgives loopback and nothing else: the cloud metadata address, the private ranges and every other refused class stay refused. Honoured only when set to <code>1</code>, <code>true</code>, <code>yes</code> or <code>on</code>. See <a href="/components/instar/info/#two-environment-variables">Two environment variables</a></td>
+</tr>
+<tr>
+<td><code>INSTAR_FETCH_TRUST_ANCHOR</code></td>
+<td>Path to a file holding <strong>one DER-encoded certificate</strong> to trust for an <code>https://</code> input <em>instead of</em> the compiled-in public roots, not in addition to them. See <a href="/components/instar/info/#two-environment-variables">Two environment variables</a></td>
 </tr>
 </tbody>
 </table>

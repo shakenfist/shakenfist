@@ -13766,34 +13766,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -15296,12 +15268,30 @@ give it -- and both say so in their own text.</p>
 <p><strong>What implements HTTP inside the fetcher?</strong>
    <em>Resolved 2026-11-18: <code>ureq</code> with <code>rustls</code>, in the fetcher's own
    crate, never a dependency of the VMM binary.</em> It is blocking,
-   which suits a thread-per-outstanding-request fetcher; it does not
-   pull tokio; and rustls is memory-safe Rust, so the residual risk
-   is low even before confinement. Being pure Rust it also adds no
-   shared library, which matters because <code>cargo deb</code>'s <code>$auto</code> and
-   <code>generate-rpm</code>'s <code>auto-req</code> scan the packaged binaries: a C TLS
-   stack would show up in the package metadata, and rustls will not.
+   which suits a thread-per-outstanding-request fetcher -- though see
+   the correction below and the one against phase 6, because phase
+   4's <code>RLIMIT_NPROC</code> 0 forbids threads outright; it does not pull
+   tokio; and rustls keeps the protocol state machine in memory-safe
+   Rust, so the residual risk is low even before confinement.</p>
+</li>
+</ol>
+<p><em>Corrected 2026-12-05 by phase 5's survey.</em> This answer said
+   rustls is "pure Rust" and that "a C TLS stack would show up in
+   the package metadata, and rustls will not". That is wrong.
+   rustls' built-in crypto providers are <code>aws-lc-rs</code>, the default,
+   which also wants <code>cmake</code> at build time, and <code>ring</code> behind a crate
+   feature; both wrap C and assembly. A pure-Rust provider exists
+   only as the third-party <code>rustls-rustcrypto</code>, whose own project
+   calls its performance inferior to ring's, and from rustls 0.24 the
+   providers moved out into separate crates. The conclusion survives
+   for a better reason than the one written here: the C lands in the
+   <em>fetcher's</em> package, behind a deny-all Landlock ruleset and a
+   syscall allowlist, and never in <code>instar</code>. Phase 5 therefore picks
+   the provider deliberately and records what it costs -- including
+   whether the release image has <code>cmake</code> -- rather than relying on
+   there being no C to find. <code>cargo deb</code>'s <code>$auto</code> and
+   <code>generate-rpm</code>'s <code>auto-req</code> still scan the packaged binaries, so
+   the package metadata is worth reading after the choice.
    Phase 5's plan should record the rejected alternatives: <code>reqwest</code>
    (tokio and hundreds of crates, which still have to be audited and
    packaged even though the VMM does not link them); <code>libcurl</code> (C in
@@ -15310,7 +15300,28 @@ give it -- and both say so in their own text.</p>
    code anywhere in instar and the most auditable of all, but one
    process per cache fill, which the operator has ruled out as the
    primary design).</p>
-</li>
+<p><em>Measured 2026-12-05 by phase 5, which settles the provider.</em>
+   <strong><code>ring</code>, through ureq's own <code>rustls</code> feature.</strong> The premise this
+   was going to be decided on turned out to be false: the release
+   image has no <code>cmake</code>, but <code>aws-lc-sys</code> builds anyway through its
+   own <code>cc</code>-based builder, 393 object files and no <code>CMakeCache.txt</code>,
+   so <code>make instar</code> succeeds with either provider. The reason to keep
+   <code>ring</code> is better than build tooling, and it is about the half of
+   the partition an attacker is working on. <code>ring</code>'s native code
+   references <strong>one</strong> libc symbol, <code>memset</code>. <code>aws-lc</code>'s references
+   <code>socket</code>, <code>connect</code>, <code>getaddrinfo</code>, <code>open</code>, <code>read</code>, the
+   <code>pthread_*</code> family and the stdio family, in BIO, socket and file
+   helpers the TLS path never calls -- unreachable, but resident
+   gadgets in the address space of the process that is deliberately
+   denied exactly those calls. The syscall filter still stops the
+   call, so this is defence in depth and not a hole; it is simply
+   free not to have them there. Also worth recording because the
+   question reads as though it were not so: <strong><code>ring</code> is already
+   ureq's default</strong>, so nothing had to be steered away from
+   <code>aws-lc-rs</code>. The glibc floor of the built <code>instar-fetch</code> is
+   unchanged, which follows from the release image being
+   <code>debian:bullseye</code>, whose own glibc is 2.31.</p>
+<ol>
 <li>
 <p><strong>Does the spin budget already cause the kasm <code>test_convert</code>
    flake?</strong> <em>Resolved 2026-11-18 by measurement: the mechanism is
@@ -15514,13 +15525,13 @@ there is a confined process to put it in.</p>
 <tr>
 <td>4. Confinement</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-04-confinement/">PLAN-http-input-phase-04-confinement.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>ea619ceb</td>
 </tr>
 <tr>
 <td>5. HTTP backend</td>
-<td>PLAN-http-input-phase-05-http.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-http-input-phase-05-http/">PLAN-http-input-phase-05-http.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -15653,12 +15664,13 @@ named above is <code>info</code>, because <code>Kvm::new()</code> is called at e
 separate sites with their own input-opening preambles, and because
 phase 7 already owns the refusal-by-name policy that would edit all
 eighteen again. Its survey also found that the host reads the input
-<em>path</em> for three things that are not the device's bytes -- the
-apparent size and the allocated block count behind the disk-size
-column, the VMDK flat-descriptor preflight, and the LUKS probe --
-all of which keep working for a <code>file://</code> input because it still
-resolves to a path. That is what makes this phase an oracle and not
-yet the hard problem; phase 5 is where the path goes away.</p>
+<em>path</em> for things that are not the device's bytes -- the apparent
+size and the allocated block count behind the disk-size column, the
+VMDK flat-descriptor preflight, and what it took for a LUKS probe but
+which phase 5 established is not one -- all of which keep working for
+a <code>file://</code> input because it still resolves to a path. That is what
+makes this phase an oracle and not yet the hard problem; phase 5 is
+where the path goes away.</p>
 <p>Built 2026-11-25, with six departures from the phase plan recorded in
 its execution notes. What later phases need from them: <code>info</code> is the
 only operation that accepts a URL, so the "read-only operations accept
@@ -15749,13 +15761,114 @@ and says so under <code>--verbose</code>. <code>INSTAR_REQUIRE_LANDLOCK</code> a
 <code>INSTAR_REQUIRE_SECCOMP</code> make the weaker assertion a failure, and the
 <code>build-and-test</code> job sets both. Its findings for phases 5, 8 and 9 are
 in Future work below.</p>
-<p><strong>5. HTTP backend.</strong> Ranged GETs, sizing from <code>Content-Length</code>, the
-<code>206</code> probe, <code>ETag</code>/<code>Last-Modified</code> pinning so a source that changes
-mid-transfer fails cleanly, retry with backoff, redirects refused,
-scheme and host policy including a default deny for link-local and
-RFC1918, and resolve-then-connect-to-the-pinned-address so a DNS
-rebind cannot walk past the policy check. Verifies that
-<code>cargo tree -p instar</code> is unchanged.</p>
+<p><strong>5. HTTP backend.</strong> Ranged GETs, sizing from the <code>206</code> probe's
+<code>Content-Range</code>, <code>ETag</code>/<code>Last-Modified</code> pinning so a source that
+changes mid-transfer fails cleanly, retry with backoff, redirects
+refused, scheme and address policy including a default deny for
+link-local and RFC1918, and
+resolve-then-connect-to-the-pinned-address so a DNS rebind cannot
+walk past the policy check. Verifies that <code>cargo tree -p instar</code> is
+unchanged.</p>
+<p>Planned 2026-12-05. The survey found this section described the HTTP
+client and none of the three other systems the phase has to move.
+The corrections and additions below were made at source here, so a
+later reader does not trip over the original.</p>
+<p><em>Sizing.</em> This section said "sizing from <code>Content-Length</code>". On a
+ranged reply <code>Content-Length</code> is the length of the range, not of the
+source, so sizing from it would under-report every image by the whole
+file. The size comes from <code>Content-Range</code> on the <code>206</code>, and a server
+that answers <code>200</code> to a ranged probe is refused by name with
+<code>--spool</code> named as the phase-8 opt-in.</p>
+<p><em>Confinement, which is the part this section missed entirely.</em> Phase
+4 left the fetcher with a deny-all Landlock ruleset and an
+eleven-syscall allowlist holding no <code>socket</code>, no <code>connect</code> and no
+<code>open</code>, and its Landlock layer deliberately handles no network mask
+because "what they would deny is denied outright by the syscall
+policy instead". So this phase is not adding a network to a sandbox
+that merely lacked one; it decides where the socket comes from.
+<strong>The operator decided on 2026-12-05 that the parent resolves,
+applies the address policy, pins one address, connects, and passes
+the connected descriptor to the fetcher over the control socket.</strong>
+The fetcher never holds <code>socket</code> or <code>connect</code>, and that is what makes
+the link-local and RFC1918 deny a boundary rather than advice: a
+fetcher compromised by a hostile server has no way to make a socket
+of its own. DNS rebinding becomes structurally absent rather than
+defended against, because every reconnection goes to the address
+pinned at open and the fetcher cannot ask for a different one. The
+cost, stated plainly, is <code>getaddrinfo</code> and <code>connect</code> in the process
+holding the user's authority; no TLS stack, no header parser and no
+redirect follower enters <code>instar</code>. The fetcher gains a second named
+syscall policy beside the file one, as phase 4's decision 17
+requires, and Landlock stays deny-all with no rules -- which is why
+nothing in the sandbox has to read <code>/etc/resolv.conf</code>, and why an
+extra TLS trust anchor is read by the parent and passed over the
+protocol.</p>
+<p><em>The protocol.</em> "A source that changes mid-transfer fails cleanly"
+needs a status that does not exist. Phase 2 reserved values 6 to 11
+for exactly this, in the order <code>NOT_FOUND</code>, <code>FORBIDDEN</code>,
+<code>RANGE_UNSUPPORTED</code>, <code>SOURCE_CHANGED</code>, <code>NETWORK</code>, <code>TIMEOUT</code>,
+documented rather than defined; this phase defines them, and keeps
+phase 2's rule that the sentence a user reads is rendered from a
+number and never written by the peer. The init exchange also changes
+shape, because an HTTP capacity is only knowable after a round trip
+that must happen after confinement: a new <code>OpenRequest</code> carries the
+target and the descriptor, and <code>VERSION</code> becomes 2.</p>
+<p><em>The host.</em> This is the first input with no path, which the phase 3
+section anticipated as where "the path goes away". <code>InputSource</code>
+gains a variant carrying no path, and the three host-side reads
+phase 3 left in Future work are each answered here rather than
+deferred again.</p>
+<p>Built 2026-12-05 and 2026-12-06, with the departures from the phase
+plan recorded in its execution notes and all five mutations caught.
+What later phases need from it:</p>
+<ul>
+<li><strong>The client is ureq 3.5 with rustls over <code>ring</code>, in the fetcher's
+  crate</strong>, built with <code>default-features = false</code> so that no content
+  decoder is compiled in -- a coding applied to a ranged read would
+  make the bytes something other than the bytes at the offsets asked
+  for. Its connector takes the inherited descriptor and needs no
+  thread, so decision 9's hand-written fallback was not used. The
+  seam is in ureq's <code>unversioned</code> module, which ureq documents as
+  outside semver, so <strong>the version pin is load-bearing and a bump is
+  a code change</strong> until ureq stabilises it. The provider comparison
+  is measurement (iii) of the phase plan; the short of it is that
+  decision 9's stated reason was wrong and its conclusion right.</li>
+<li><strong>Two environment variables, ratified by the operator.</strong>
+  <code>INSTAR_FETCH_ALLOW_LOOPBACK</code> forgives a loopback denial and
+  nothing else, and a run that honours it says so on stderr at any
+  verbosity; <code>INSTAR_FETCH_TRUST_ANCHOR</code> names one DER certificate,
+  read by the privileged side and passed over the protocol, which
+  <strong>replaces</strong> the compiled-in roots rather than adding to them.
+  Without the first there is no address a test server can listen on
+  that the policy permits, which is why it arrived in this phase
+  rather than in Future work. Whether either should instead be a flag
+  or a security-config key is in Future work.</li>
+<li><strong>The protocol is at <code>VERSION</code> 2</strong>, with <code>OpenRequest</code>,
+  <code>ReconnectRequest</code> and <code>ReconnectReply</code> added, descriptor passing
+  by <code>SCM_RIGHTS</code> with the count checked against each message's
+  definition, and statuses 6 to 13 defined -- the six that were
+  reserved, plus <code>NotPinnable</code> 12 and <code>Redirected</code> 13, which were
+  not. The reserved range is now <strong>empty</strong>, so the next status to be
+  added moves <code>RESERVED_STATUS_FIRST</code> as well as the enum.</li>
+<li><strong>There is one syscall policy per backend and neither widened for
+  the other</strong>, which was phase 4's decision made real. <code>RLIMIT_NOFILE</code>
+  stays 8 and <code>FILTER_CAPACITY</code> stays 48; what changed is that the
+  compile-time size assertion now takes the longest of an array of
+  every policy, so a third backend is covered without anyone
+  remembering to extend it. Landlock is still deny-all with no rules
+  for both backends. The authoritative measured list is entry (vii)
+  of the phase plan, not the probe lists above it.</li>
+<li><strong><code>info</code>'s path is on; the other seventeen <code>Kvm::new()</code> sites are
+  phase 7's</strong>, and the refusals this phase wrote are the precedent
+  for them: <code>--chain</code> and a VMDK descriptor are each refused by name
+  for a URL, and the descriptor refusal is on the input's first bytes
+  rather than on the request target's spelling, because <code>.vmdk</code> is a
+  guess about somebody else's naming. <code>InputSource::Url</code> carries no
+  path, so a site that assumes one will not compile against it.</li>
+<li><strong>One gap, deliberately left:</strong> a failure part-way through a read
+  does not render its own sentence in the default output. It is
+  phase 8's, and it is in Future work below.</li>
+</ul>
 <p><strong>6. Cache and prefetch.</strong> The block cache, coalescing of
 sub-block requests, asynchronous readahead, several requests
 outstanding, and the measurement that says whether phase 2's block
@@ -16273,17 +16386,101 @@ chosen to defer to here, so that we do not forget them.</p>
   inherits the fix rather than carrying it, and phase 3's planning
   removed the instruction from its section above.</li>
 <li><strong>The host's own reads of the input path, for phase 5.</strong> Phase 3's
-  survey found three that are not the device's bytes:
+  survey named three that are not the device's bytes:
   <code>std::fs::metadata</code> on the input for the apparent size and
   <code>metadata.blocks()</code> for the disk-size column, the VMDK flat
-  descriptor preflight, and the LUKS probe. A <code>file://</code> input still
-  resolves to a path, so phase 3 leaves all three alone and its
-  output stays byte-identical to the path case. Phase 5 is the first
-  phase with no path, and each of the three then has to be routed
-  through the client, derived from the protocol, or refused --
-  including deciding what <code>disk size</code> means for a source that has no
-  allocated block count, which is a question to <strong>measure</strong> against
-  real <code>qemu-img</code> on a remote source rather than to guess.</li>
+  descriptor preflight, and a LUKS probe. <strong>There is no LUKS probe</strong>,
+  and the item is struck rather than carried: phase 5's survey could
+  not find one and phase 5's last step re-checked, finding that the
+  only <code>std::fs</code> read left in <code>run_info</code> after the input is opened is
+  of the <code>--luks-passphrase-file</code> path, which is a file named on the
+  command line and not the input. LUKS is detected and unlocked in the
+  guest. What the re-check did find in its place is a fourth read
+  nobody had listed: <code>std::fs::canonicalize</code> of the reported name in
+  the info printer, which falls back to the name it was given, so a
+  URL prints as itself and needed no change. A <code>file://</code> input still
+  resolves to a path, so phase 3 left all of them alone and its output
+  stayed byte-identical to the path case. Phase 5 is the first phase
+  with no path, and each read is now routed through the client,
+  derived from the protocol, or refused. What <code>disk size</code> means for a
+  source with no allocated block count was <strong>measured</strong> against real
+  <code>qemu-img</code> rather than guessed: see entry (viii) of phase 5's plan.</li>
+<li><strong>Phase 6's thread-per-outstanding-request design cannot work as
+  written.</strong> Open question 3 settles the cache and readahead in the
+  fetcher with a thread per outstanding request. Phase 4 set
+  <code>RLIMIT_NPROC</code> 0 in the child before <code>exec</code> and left <code>clone</code> off
+  the syscall allowlist, so the fetcher cannot create a thread at
+  all. Found by phase 5's survey on 2026-12-05 and recorded here
+  rather than resolved: phase 6 either argues for raising
+  <code>RLIMIT_NPROC</code> and allowing <code>clone</code> -- which widens the sandbox for
+  a performance feature, and needs to be argued as such -- or
+  concurrency inside the fetcher becomes non-blocking I/O over a
+  single thread, with the readahead a pipeline rather than a thread
+  pool. Phase 5 then measured the same wall one phase earlier and
+  <strong>the HTTP client does not need a thread</strong>: the probe lowered its
+  own <code>RLIMIT_NPROC</code> to zero before the request and still succeeded
+  over TLS, <code>/proc/self/task</code> held one entry throughout, and no trace
+  contained a <code>clone</code>, <code>clone3</code>, <code>fork</code> or <code>vfork</code>. The one thread
+  ureq can create is in its default resolver, and only when a timeout
+  is set; supplying a resolver, which this design requires anyway
+  because the fetcher must not resolve, removes that path entirely.
+  So the single-thread constraint is survivable for the client, and
+  phase 6's question is only about its own concurrency.</li>
+<li><strong>Two of phase 5's decisions bind phase 6's, and would be easy to
+  undo by accident.</strong> The fetcher does not pool connections -- it has
+  one at a time and takes every replacement from the privileged side
+  -- and its transport answers its own liveness question from cached
+  state rather than probing the socket. That is why <code>ioctl</code> is on
+  neither syscall policy, and a pooling transport would put it back.
+  The per-request deadline is pushed onto the connection with
+  <code>setsockopt</code>, which <em>is</em> allowed, and is what turns a stalled
+  server into a <code>Timeout</code> status rather than a silence the privileged
+  side has to time out. A readahead that wants several requests in
+  flight has to reach that through the protocol rather than through a
+  second connection, because the fetcher cannot make one.</li>
+<li><strong><code>--no-pin</code>, for a source that offers no validator.</strong> Phase 5's
+  decision 5 refuses a source with neither a strong <code>ETag</code> nor a
+  <code>Last-Modified</code>, at open, by name, because there is no way to notice
+  it changing underneath a read of many thousands of round trips. A
+  weak entity tag does not count either, since <code>If-Range</code> compares
+  strongly. If anyone meets such a server in practice, the relaxation
+  is a flag that accepts the risk explicitly rather than a silent
+  fallback -- and it should say what it is giving up, because the
+  failure it enables is an image stitched out of two sources rather
+  than an error.</li>
+<li><strong>An explicit opt-in to the address deny list, wider than
+  loopback.</strong> Phase 5's decision 7 refuses a name whole when any one
+  of its addresses is denied, which is the decision in that phase most
+  likely to be argued with: it breaks a split-horizon DNS answer, and
+  the reason it is right is that picking the addresses that pass lets
+  a hostile or compromised resolver choose which of its answers instar
+  connects to. <code>INSTAR_FETCH_ALLOW_LOOPBACK</code> arrived in phase 5
+  because the feature could not otherwise be tested at all, and it
+  forgives loopback and nothing else. Two questions are left. Whether
+  it and <code>INSTAR_FETCH_TRUST_ANCHOR</code> should be flags or
+  security-config keys rather than environment variables: flags were
+  declined because <code>info</code>'s flag surface is snapshot-tested for
+  <code>qemu-img</code> parity, so two new flags would move those snapshots for
+  a reason unrelated to parity, but a config key has no such problem.
+  And whether a private-range opt-in is wanted for somebody reading
+  images off a server inside their own network, which is the real use
+  the deny list gets in the way of. Both are one function to change,
+  and phase 5's deny-list tests are table-driven.</li>
+<li><strong>A mid-read failure says less than it should, for phase 8.</strong> A
+  source whose validator changes under the read, or a body that stops
+  early, is detected and the read fails -- but the failure happens
+  while the guest is reading, so the user of a default run sees the
+  host's generic "no result received from guest" and the status's own
+  sentence is on the fetcher's bounded stderr, visible only under
+  <code>--verbose</code>. Every failure refused <em>at open</em> renders its sentence
+  correctly, because the status travels on the init reply. Fixing it
+  means teaching the host to prefer a backing-store failure over its
+  generic guest-failure message, which is an error path shared with
+  every operation rather than anything about HTTP -- which is why it
+  is phase 8's, the phase named for failure semantics and UX, and not
+  phase 5's. Phase 5 amended its own definition of done to claim only
+  what holds rather than keep a tick that overclaimed, and documented
+  it as a known limitation.</li>
 <li><strong>The measured datagram ceiling, for phase 6's block-size
   decision.</strong> On a stock Linux host a socket pair that asks for the
   largest buffers is granted 425984 bytes an end, giving a
@@ -16405,6 +16602,35 @@ while planning it.</p>
 <li>Issue #860 (<code>create</code> issues one 512-byte virtio request per
   sector) is adjacent rather than in scope: it makes the remote case
   pathological, and phase 6 has to coalesce regardless.</li>
+<li><strong>Three descriptors in the VMM were not close-on-exec</strong>, found in
+  phase 5 and fixed there. <code>IoEvent::new</code> and
+  <code>IoEventWithMatch::new</code> created their eventfds with <code>EFD_NONBLOCK</code>
+  alone, a test helper in the I/O thread used <code>pipe</code> rather than
+  <code>pipe2</code>, and an output-finish test opened a FIFO without
+  <code>O_CLOEXEC</code>; the fetcher inherited them. Found by phase 4's own
+  assertion that the child holds exactly five descriptors, which
+  failed twice in five full <code>make test-rust</code> runs with the child
+  holding two extra and never when the crate was run alone.
+  Production was saved by ordering rather than by flags -- every
+  operation starts its fetcher before the first <code>IoEvent</code> -- so what
+  this stopped being is a property that depends on nobody reordering
+  two lines. Worth recording for the reading it invites: the flake
+  was real evidence of a real leak, and treating a test that asserts
+  a process-wide property as merely flaky under load would have
+  buried it.</li>
+<li><strong>A test in the <code>file://</code> class was about to reach the public
+  internet, green.</strong> <code>test_info_safe.py</code>'s <code>REFUSED_SCHEMES</code> still
+  named <code>http</code> and <code>https</code> after phase 5's third step turned both
+  schemes on, so <code>test_a_scheme_instar_does_not_serve_is_refused_by_name</code>
+  was running <code>instar info https://example.com/disk.qcow2</code>. It would
+  have <em>passed</em>: the assertions are that stderr names the scheme and
+  does not say "No such file", and a resolution failure satisfies
+  both. So the test would have resolved a public name on every CI run
+  and, on a runner with egress, connected to somebody else's server,
+  while staying green. Fixed in phase 5, with the comment saying why
+  the two schemes are not in that list. The general lesson is in
+  <code>docs/testing.md</code>: a test that resolves a public name is a defect
+  even when it passes.</li>
 </ul>
 <p>No open issue tracks remote or streaming input; a search of the
 tracker at planning time found none.</p>

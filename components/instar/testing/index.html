@@ -5215,6 +5215,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#remote-inputs-test_info_httppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remote inputs (test_info_http.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#malicious-images-test_info_maliciouspy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13925,34 +13936,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -15091,6 +15074,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#remote-inputs-test_info_httppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remote inputs (test_info_http.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#malicious-images-test_info_maliciouspy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15489,6 +15483,41 @@ unset, which the packaged harness sets to <code>/usr/bin/instar</code>.</p>
 <h3 id="safe-images-test_info_safepy">Safe Images (<code>test_info_safe.py</code>)<a class="headerlink" href="#safe-images-test_info_safepy" title="Permanent link">&para;</a></h3>
 <p>Tests against known-safe disk images. These run <code>qemu-img</code> directly and
 compare outputs character-for-character.</p>
+<h3 id="remote-inputs-test_info_httppy">Remote inputs (<code>test_info_http.py</code>)<a class="headerlink" href="#remote-inputs-test_info_httppy" title="Permanent link">&para;</a></h3>
+<p><code>instar info</code> over <code>http://</code> and <code>https://</code>, end to end against a server on
+the machine running the suite. The server is <code>tests/helpers/range_server.py</code>:
+it serves one local file by byte range on a loopback port the kernel chooses,
+counts every request it answers, records the <code>If-Range</code> of each ranged GET,
+and can be told to misbehave -- to ignore the range, to change its validator
+once the probe has been answered, to offer no validator at all, to stop a
+body part-way through, to redirect, to answer <code>404</code> or <code>403</code>, and to say
+nothing until a deadline has passed. <code>RangeServer.over_tls</code> mints a throwaway
+CA and a leaf for <code>127.0.0.1</code> with <code>cryptography</code>, which
+<code>tests/requirements.txt</code> already declares, so the TLS path needs no <code>openssl</code>
+binary and no public trust store.</p>
+<p>Three things to know before adding a test here.</p>
+<p><strong>Nothing may reach the network, and two tests assert exactly that.</strong> Every
+server binds loopback, every certificate is minted into the test's own
+temporary directory, and the refusal tests that name an address off this
+machine never get as far as a connection -- which they prove by the server
+they are pointed at having answered nothing. A test that resolves a public
+name is a defect even when it passes: a scheme instar serves resolves the
+host it is given, which is why <code>http</code> and <code>https</code> are not in
+<code>test_info_safe.py</code>'s <code>REFUSED_SCHEMES</code>.</p>
+<p><strong>Two environment variables are not optional.</strong> Every address a server can
+bind to on a developer machine or a CI runner is on the address deny list, so
+<code>INSTAR_FETCH_ALLOW_LOOPBACK</code> is what makes a permitted address exist at all;
+it forgives a loopback denial and nothing else.
+<code>INSTAR_FETCH_TRUST_ANCHOR</code> names one DER certificate, read by the privileged
+process and passed to the fetcher over the protocol because the fetcher can
+open no path. Both print a line saying they were honoured, so that line is
+part of what a test reads on stderr rather than noise to filter out. See
+<code>docs/info.md</code> for what they mean to a user.</p>
+<p><strong>A remote report differs from a local one in exactly two ways</strong>, and a
+comparison that allows more than that is not asserting much: the name, which
+is the URL, and the disk-size column, which reads <code>disk size: unavailable</code> in
+human form and is omitted as <code>actual-size</code> from the JSON, matching
+<code>qemu-img</code>. Nothing else, and no line count, may move.</p>
 <h3 id="malicious-images-test_info_maliciouspy">Malicious Images (<code>test_info_malicious.py</code>)<a class="headerlink" href="#malicious-images-test_info_maliciouspy" title="Permanent link">&para;</a></h3>
 <p>Tests against images designed to exploit vulnerabilities (e.g., backing file
 references to <code>/etc/passwd</code>). These use pre-stored expected output files
@@ -18940,8 +18969,11 @@ seek to the end of the descriptor -- and whether its length, its own
 bytes under the guest's zero-padded final sector, and its zero ranges
 survive, which files a failed <code>create</code> removes, what a failed flush
 does to each subcommand's output, and what the three passes that finish
-an output do when the output is not a regular file. Twenty cases as
-of round four. Each case breaks
+an output do when the output is not a regular file. It also holds the
+one guard on the JSON report's punctuation: the comma after the
+<code>format</code> key, which only a remote source of a dirty-flag-omitting
+format can make wrong. Twenty-one cases as
+of round five. Each case breaks
 one guard, rebuilds and requires a named test to fail -- an integration
 test for most, and <code>make test-rust-one</code> for the three mutants only a
 Rust unit test can reach. One is a reopen that waits for a FIFO reader,
@@ -18979,6 +19011,28 @@ one of the first nine cases did survive its first run, which is how
 accepted rather than refused. The case count deliberately does not
 appear here: a count in prose is one more place to go stale, which is
 what it did. <code>--check-patterns</code> prints it.</p>
+<p><code>tools/mutate/address-policy.sh</code> is a third harness, for the remote
+input's address policy, its two environment variables and the fetcher's
+diagnostic bitset: the NAT64
+and tunnel prefixes that carry an IPv4 address inside an IPv6 one, the
+IANA special-purpose IPv4 ranges, the reading of
+<code>INSTAR_FETCH_ALLOW_LOOPBACK</code>, the reading of
+<code>INSTAR_FETCH_TRUST_ANCHOR</code> -- its bound, its refusal of an empty file
+and the line it prints about having replaced the public roots -- the
+refusal the fetcher owes a peer whose init datagram the socket layer
+would not take, and the shift that chooses the bit a
+reported failure class is recorded by. It is the cheapest of the three
+to run: every guard it breaks is reachable from a Rust unit test, so a
+case is a crate rebuild and one test module, with no <code>instar</code> binary, no
+integration suite and no <code>/dev/kvm</code>. It shares
+<code>tools/mutate/backups.sh</code> with the other two and has the same
+<code>--check-patterns</code>, which pre-commit runs.</p>
+<p>Some of its cases widen a range rather than removing a check, because a
+deny list's tests are the ones most likely to be satisfied by a function
+that does nothing: a table of refused addresses passes against a screen
+that refuses everything, and a table of permitted ones against a screen
+that refuses nothing, so both halves of the table need a mutant of their
+own.</p>
 <p><code>tools/check-no-capability-claims.py</code> is a related but separate tool,
 not one of the three above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
@@ -19584,6 +19638,8 @@ and this section has never named all of them.</p>
 <ul>
 <li><code>tests/manifest.json</code> - Defines test images and their safety levels</li>
 <li><code>tests/test_info_safe.py</code> - Tests against known-safe images</li>
+<li><code>tests/test_info_http.py</code> - <code>info</code> over <code>http://</code> and <code>https://</code>, with the
+  misbehaving-server harness in <code>tests/helpers/range_server.py</code></li>
 <li><code>tests/test_info_malicious.py</code> - Tests against malicious images using expected overrides</li>
 <li><code>tests/test_check_formats.py</code> - Tests for check operation
   (format detection, corruption, validation, incompatible

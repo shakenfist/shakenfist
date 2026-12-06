@@ -13982,34 +13982,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -16007,8 +15979,12 @@ next push to main.</p>
 plans here are written. Phases 2 and 4 land partly outside this
 repository, in <code>shakenfist/actions</code> and in the operator's private
 <code>llm-setup</code> repository (GitLab, <code>private/claude</code>), and partly here
-(steps 2c and the template work); each records its outside landings in
-its <code>Merged</code> cell as <code>&lt;repo&gt; &lt;sha&gt; (#pr)</code>.</p>
+(steps 2c and the template work). A <code>Merged</code> cell records a landing
+here as <code>&lt;sha&gt; (#pr)</code> and one in another repository as <code>&lt;repo&gt; &lt;sha&gt;
+(#pr)</code>. A landing with no pull request drops the <code>(#pr)</code>, and one of
+more than one commit records <code>&lt;first&gt;..&lt;last&gt;</code>, as
+<code>plan-push-audit-phase</code> requires. Landings are separated by
+semicolons.</p>
 <table>
 <thead>
 <tr>
@@ -16020,12 +15996,12 @@ its <code>Merged</code> cell as <code>&lt;repo&gt; &lt;sha&gt; (#pr)</code>.</p>
 <tbody>
 <tr>
 <td>1. <code>comment-proportion</code> v2</td>
-<td>Not started</td>
-<td></td>
+<td>Complete</td>
+<td>d9dc7fc (#517); llm-setup 4ea1cf2</td>
 </tr>
 <tr>
 <td>2. Close the review inflow</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16059,7 +16035,109 @@ should have run somewhere other than its own home first. 2 is
 independent of 3 and 4 and can run in parallel with them.</p>
 <h3 id="phase-1-comment-proportion-v2">Phase 1: <code>comment-proportion</code> v2<a class="headerlink" href="#phase-1-comment-proportion-v2" title="Permanent link">&para;</a></h3>
 <p>Effort: high to plan (it changes what every push audit asks of a
-comment), medium to execute.</p>
+comment), medium to execute. Planned 2026-12-06 on branch
+<code>comment-discipline-phase-01-comment-proportion-v2</code>.</p>
+<p><strong>What the survey found</strong> (2026-12-06, against main at 35db845).
+The false claims below are corrected in place in this section; a
+later step need not redo that.</p>
+<ul>
+<li>The block is as described: <code>templates/shared-blocks/comment-proportion.md</code>
+  is v1, 21 lines with its markers, one commit (<code>fbcd759</code>), no v2
+  anywhere. v1's fourth bullet (lines 18-20) is the <code>docs/</code> pointer
+  rule this phase merges into (iii). The copy in <code>PUSH-AUDIT.md</code>
+  (lines 270-289) is identical to it.</li>
+<li>A bump fails a copy on the marker alone. <code>validate_shared_blocks</code>
+  (<code>scripts/audit/text/shared_blocks.py:156</code>) reports a stale version
+  before it compares text, and the <code>push-audit</code> check
+  (<code>scripts/audit/checks/plans.py:1813</code>, issue title <em>Pre-push audit
+  file</em>) runs it over <code>PUSH_AUDIT_BLOCKS</code> (<code>plans.py:266-275</code>).
+  <em>Updating a block</em> (<code>templates/shared-blocks/README.md:87-96</code>) asks
+  for exactly three things -- edit, bump, commit -- and no changelog.</li>
+<li><strong>The block is embedded in 15 runbooks, not "20+".</strong> All 15
+  repositories with a <code>PUSH-AUDIT.md</code> carry it at v1 on their default
+  branch (read with <code>gh api</code> in step 1b; the survey's own read found
+  14, missing <code>images</code>, whose <code>PUSH-AUDIT.md</code> landed in <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/images/issues/61" title="GitHub Issue: shakenfist/images #61">images#61</a>
+  after the 2026-11-29 compliance page was generated). Thirteen are
+  compliant on <code>push-audit</code>; the other two, client-python-k3s (#175)
+  and divergulent (#157), are already non-compliant over a stale
+  <code>source-file-size</code> and have an open issue, which the bump adds a
+  second reason to rather than filing a new one. Thirteen less
+  development, which 1b updates: <strong>12 newly failing, not the 11 the
+  plan expected.</strong></li>
+<li><strong>The snapshot recipe cannot measure that number on its own.</strong>
+  <code>tools/audit-snapshot.sh</code> audits the working trees under
+  <code>~/src/shakenfist</code> and skips any directory with <code>-wt-</code> in its name
+  (line 60). On 2026-12-06 those checkouts were 5 to 275 commits
+  behind their remotes, most on <code>develop</code>; teneral, one of the 12,
+  has no checkout; and the <code>development</code> row is the stale primary
+  clone, never this worktree, so it cannot show 1b's update. Decision
+  1 says what replaces it.</li>
+<li>Prose references, with verdicts recorded here so 1b only
+  re-confirms them: the <code>source-file-size</code> block
+  (<code>templates/shared-blocks/source-file-size.md:49-51</code>, and its copy
+  at <code>PUSH-AUDIT.md:341</code>) names the block and depends on nothing in
+  it -- <strong>stands</strong>, so there is no second bump.
+  <code>docs/audits/test-coverage.md:53-55</code> and <code>docs/audits/push-audit.md:16</code>
+  name it -- <strong>stand</strong>. <code>docs/audits/push-audit.md:76-86</code>, <em>Why
+  comment proportion is a judgment check</em> -- <strong>deferred to 5a</strong>, as
+  planned. Not in the plan's list, and standing:
+  <code>templates/shared-blocks/README.md:33</code> (the required-blocks list),
+  <code>PUSH_AUDIT_BLOCKS</code>, and test references in
+  <code>scripts/tests/test_plans.py</code> and <code>test_plan_documents.py</code>, none of
+  which depends on the version. <code>REVIEWS.md</code> and <code>.vscode/</code> carry a
+  review mark on the block that the new bytes invalidate; those are
+  regenerated, never edited.</li>
+<li><code>~/src/private/llm-setup/dot-claude/CLAUDE.md</code> is the file
+  <code>~/.claude/CLAUDE.md</code> links to. Its <em>Code preferences</em> section
+  (line 92) opens "When generating python:" and holds only Python and
+  CI-step rules; nothing in it mentions comments. The repository
+  (GitLab <code>private/claude</code>) takes both direct commits to <code>main</code> and
+  merged topic branches.</li>
+</ul>
+<p><strong>Decisions.</strong></p>
+<ol>
+<li><strong>The fleet count comes from GitHub, and the snapshot checks the
+   mechanism.</strong> 1b reads each fleet repository's default-branch
+   <code>PUSH-AUDIT.md</code> with <code>gh api</code> and records which carry
+   <code>comment-proportion v1</code>; that list, less development, is the
+   newly-failing count, because the check compares markers only. The
+   snapshot recipe still runs, because it is the one measurement
+   that runs the real check against the real canonical file. Its
+   expected diff is falsifiable: every local checkout whose
+   <code>PUSH-AUDIT.md</code> carries v1 flips to non-compliant on <code>push-audit</code>
+   with a stale <code>comment-proportion</code> reason, and nothing else changes
+   in any repository or criterion. Snapshots go under the session
+   scratchpad, not <code>/tmp</code>.</li>
+<li><strong>The 40-line budget is the whole file, markers and header
+   included.</strong> Every copy costs its full length in 15 runbooks and in
+   every sub-agent brief built from them, so the budget is that
+   length. That leaves about 33 lines for the rules after the header
+   paragraph, the markers and blank lines, against v1's 15. If they
+   will not fit, (vi) shrinks first, as the brief already says.</li>
+<li><strong>No <code>source-file-size</code> bump.</strong> Its reference is to the block's
+   name, and v2 keeps the name.</li>
+<li><strong>The <code>CLAUDE.md</code> line goes first in <em>Code preferences</em>, above
+   "When generating python:", not among the Python bullets.</strong> It is
+   language-independent, and under that heading it would read as a
+   Python rule. Direct commit to <code>llm-setup</code> <code>main</code>, pushed to GitLab
+   when the phase lands.</li>
+<li><strong>The 12 issues the bump files are not this phase's work.</strong> That
+   is the design in <em>Updating a block</em>: the next audit run files
+   them, and <code>template-resync</code> works them. Phase 4b works <code>actions</code>'
+   one. The rest are recorded as filed, not chased.</li>
+<li><strong>The wording gets the operator's read before merge, and review
+   rounds rewrite within the budget.</strong> After merge, any change to the
+   wording is v3 and another 12-repository sweep. A v2 found wanting
+   in review is cheap to fix before merge and expensive after it. A
+   bot review item on the block is applied by rewriting the bullet it
+   concerns, never by adding one, and the file stays under 40 lines
+   after every round.</li>
+</ol>
+<p>The decision most open to argument is 2. Counting the header and
+markers costs about seven of the 40 lines. The alternative, 40 lines
+between the markers, would give the wording more room but make every
+copy longer. The operator chose the whole-file reading on
+2026-12-06.</p>
 <table>
 <thead>
 <tr>
@@ -16076,47 +16154,203 @@ comment), medium to execute.</p>
 <td>high</td>
 <td>opus</td>
 <td>none</td>
-<td>Rewrite <code>templates/shared-blocks/comment-proportion.md</code> as v2 (bump the begin marker to <code>v2</code>). Keep <strong>all four</strong> of v1's bullets in substance; v1's fourth ("prose that documents user-visible behaviour rather than the implementation usually belongs in <code>docs/</code>, with the comment reduced to a pointer") merges into addition (iii) as one rule covering both classes of material -- do not drop it. Add, in this order: (i) a comment describes the code as it is now; the history of a block -- what it replaced, what was removed, which fix came when -- belongs in the commit message; (ii) the one exception is history recording a previous mistake that must not be made again, a hard-won lesson the implementation does not make obvious, and it is written as the lesson ("do not X: Y happens") rather than as the story of learning it; (iii) measurements, figures, comparisons of alternatives and prose about user-visible behaviour go stale in a comment and belong in <code>docs/</code>, the comment keeping the conclusion and a pointer; (iv) when code a comment describes changes, rewrite the comment to fit, never append a paragraph to it; (v) in configuration (a workflow, an action, an Ansible task) the commented code is often a single line, so the length test is whether each sentence is still a constraint on that line; (vi) the judgment rule is a block over roughly fifteen lines on a body under ten; where a repository runs the <code>source-size-ratchet</code> hook, it separately ratchets block length alone, so a block the judgment rule endorses can still fail the hook -- which asks for a baseline entry with a reason in the pull request, not for the comment to be shortened. Keep it under 40 lines: this block is embedded in 20+ runbooks and is itself subject to the rule. If 40 will not hold the additions, (vi) gives way first: one sentence, with a pointer to <code>templates/source-size-ratchet/README.md</code> for the mechanism. Read <code>templates/shared-blocks/README.md</code> <em>Updating a block</em> first.</td>
+<td><strong>First</strong>, before editing anything, take the <code>before</code> snapshot from this worktree: <code>tools/audit-snapshot.sh ~/src/shakenfist &lt;scratchpad&gt;/snap/before</code> (the management session names the scratchpad path). It must run before the canonical block changes, because the checker reads the canonical copy from the worktree it runs in. Then rewrite <code>templates/shared-blocks/comment-proportion.md</code> as v2 (bump the begin marker to <code>v2</code>; keep the header paragraph as it is). Keep <strong>all four</strong> of v1's bullets in substance; v1's fourth ("prose that documents user-visible behaviour rather than the implementation usually belongs in <code>docs/</code>, with the comment reduced to a pointer") merges into addition (iii) as one rule covering both classes of material -- do not drop it. Add, in this order: (i) a comment describes the code as it is now; the history of a block -- what it replaced, what was removed, which fix came when -- belongs in the commit message; (ii) the one exception is history recording a previous mistake that must not be made again, a hard-won lesson the implementation does not make obvious, and it is written as the lesson ("do not X: Y happens") rather than as the story of learning it; (iii) measurements, figures, comparisons of alternatives and prose about user-visible behaviour go stale in a comment and belong in <code>docs/</code>, the comment keeping the conclusion and a pointer; (iv) when code a comment describes changes, rewrite the comment to fit, never append a paragraph to it; (v) in configuration (a workflow, an action, an Ansible task) the commented code is often a single line, so the length test is whether each sentence is still a constraint on that line; (vi) the judgment rule is a block over roughly fifteen lines on a body under ten; where a repository runs the <code>source-size-ratchet</code> hook, it separately ratchets block length alone, so a block the judgment rule endorses can still fail the hook -- which asks for a baseline entry with a reason in the pull request, not for the comment to be shortened. <strong>The whole file, markers and header included, stays under 40 lines</strong> (decision 2): it is embedded in 15 runbooks and is itself subject to the rule. If 40 will not hold the additions, (vi) gives way first: one sentence, with a pointer to <code>templates/source-size-ratchet/README.md</code> for the mechanism. Wrap at the width v1 uses. Read <code>templates/shared-blocks/README.md</code> <em>Updating a block</em> first. Commit subject: "Bump comment-proportion to v2."</td>
 </tr>
 <tr>
 <td>1b</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Re-embed the v2 block verbatim in this repository's <code>PUSH-AUDIT.md</code> (replace the v1 copy between its markers) and anywhere else here <code>grep -rn 'shared-block: comment-proportion'</code> finds it. Then run <code>grep -rn comment-proportion</code> outside <code>docs/plans/</code> for the prose references -- at the time of writing <code>templates/shared-blocks/source-file-size.md</code> (and its embedded copy in <code>PUSH-AUDIT.md</code>), <code>docs/audits/test-coverage.md</code> and <code>docs/audits/push-audit.md</code> -- and record a verdict for each in this section. Most will stand; <code>source-file-size</code> is itself a shared block, so changing it is a second version bump and a second fleet sweep, to be decided deliberately rather than discovered. <code>docs/audits/push-audit.md</code> <em>Why comment proportion is a judgment check</em> is left for step 5a, because what it would point at does not exist until phase 3. Run <code>pre-commit run --all-files</code>.</td>
+<td>Re-embed the v2 block byte for byte in this repository's <code>PUSH-AUDIT.md</code>, replacing the v1 copy between its markers (lines 270-289 on 35db845). <code>grep -rn 'shared-block: comment-proportion'</code> outside <code>docs/plans/</code> should then find only the canonical file, that copy and the <code>v3</code> fixture in <code>scripts/tests/test_plans.py</code>. Re-confirm the prose-reference verdicts in <em>What the survey found</em> with <code>grep -rn comment-proportion</code> outside <code>docs/plans/</code>, and report any reference not listed there; do not edit them. Then take the <code>after</code> snapshot and the diff (<code>tools/audit-snapshot.sh ~/src/shakenfist &lt;scratchpad&gt;/snap/after</code>, then <code>--diff</code>), and report it against decision 1's expected diff. Then, read-only, list every <code>shakenfist</code> repository whose default-branch <code>PUSH-AUDIT.md</code> carries <code>shared-block: comment-proportion</code>, with its version (<code>gh api repos/shakenfist/&lt;repo&gt;/contents/PUSH-AUDIT.md</code>; take the repository list from the audit matrix in <code>.github/workflows/consistency-audit.yml</code>, not from local checkouts). Hand both results back; the management session records them in this section. Run <code>pre-commit run --all-files</code>. Commit subject: "Embed comment-proportion v2 here."</td>
 </tr>
 <tr>
 <td>1c</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>In <code>~/src/private/llm-setup/dot-claude/CLAUDE.md</code>, under <em>Code preferences</em>, add one bullet: comments state what the code cannot; history only as a lesson not to repeat; rewrite rather than append; the canonical rule is <code>comment-proportion</code> in shakenfist/development. Two lines at most. Separate commit in <code>llm-setup</code>; the operator approved this edit by approving this plan.</td>
+<td>In <code>~/src/private/llm-setup/dot-claude/CLAUDE.md</code>, under <em>Code preferences</em> (line 92), add one bullet <strong>above</strong> "When generating python:", as a line of its own rather than among the Python bullets (decision 4): comments state what the code cannot; history only as a lesson not to repeat; rewrite rather than append; the canonical rule is <code>comment-proportion</code> in shakenfist/development. Two lines at most. Separate commit on <code>llm-setup</code> <code>main</code>; the operator approved this edit by approving this plan. Do not push; the management session pushes when the phase lands. Leave the untracked <code>dot-claude/skills/.trash/</code> alone.</td>
 </tr>
 </tbody>
 </table>
-<p>Before merging, measure the blast radius with the fleet snapshot
-recipe from <code>docs/consistency-audits.md</code>, <em>Before and after a change
-to a check</em> -- <code>audit-check.py</code> audits one checkout at a time
-(<code>--repo-path</code>/<code>--repo-name</code>), so it is not the tool for a fleet
-question:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tools/audit-snapshot.sh ~/src/shakenfist /tmp/snap/before
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a># ... 1a and 1b ...
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>tools/audit-snapshot.sh ~/src/shakenfist /tmp/snap/after
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>tools/audit-snapshot.sh --diff /tmp/snap/before /tmp/snap/after
-</code></pre></div>
-<p>The <code>before</code> snapshot has to be taken before 1a edits the canonical
-block, so it is the first thing the phase does. Record how many
-repositories the bump newly fails (expected: 11 -- the 12 compliant
-in the push-audit table less development, which 1b updates; the two
-non-compliant ones already have an open issue). That is the design --
-<em>Updating a block</em> in the shared-blocks README -- and the
-<code>template-resync</code> skill is how those issues are worked; the number
-goes in this section.</p>
-<p>Definition of done: v2 merged here; this repository's own copy at
-v2; the <code>CLAUDE.md</code> line landed in <code>llm-setup</code>; the newly failing
-count recorded.</p>
+<p>Landing: 1a and 1b, and the measurements recorded in this section,
+are one pull request here. 1c is one commit in <code>llm-setup</code>. The
+<code>Merged</code> cell records both, as <code>&lt;merge sha&gt; (#pr); llm-setup &lt;sha&gt;</code>.</p>
+<p><strong>Execution notes</strong> (2026-12-06, AEDT).</p>
+<ul>
+<li>Steps ran 1a, then 1b and 1c in parallel: 1c writes only to
+  <code>llm-setup</code>, so the two never shared a tree. 1a took the <code>before</code>
+  snapshot before it edited the block.</li>
+<li>v2 is 37 lines with its markers and header. v1's text is kept word
+  for word apart from its fourth bullet, which (iii) absorbs, and
+  (vi) did not have to shrink.</li>
+<li>Snapshot diff, 20 local checkouts: <code>push-audit</code> went from pass to
+  fail on a stale <code>comment-proportion</code> for actions, development (the
+  stale primary clone), hunkydory, kerbside, ryll, sfui and
+  shakenfist, and gained that reason beside a stale
+  <code>source-file-size</code> for andris, client-python-k3s, divergulent,
+  instar, occystrap and uncalibrated-sextant. Of those, andris,
+  instar, occystrap and uncalibrated-sextant are compliant on
+  GitHub, their local checkouts predating their <code>source-file-size</code>
+  resync; client-python-k3s and divergulent are the two already
+  non-compliant. The 13 rows are the 15 fleet repositories carrying
+  v1 less teneral, which has no checkout, and images, whose checkout
+  predates <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/images/issues/61" title="GitHub Issue: shakenfist/images #61">images#61</a> and has no <code>PUSH-AUDIT.md</code>. Nothing else changed in any repository
+  or criterion, apart from one <code>gh</code> timeout on instar's networked
+  <code>scheduled-workflow-health</code>, which is not a finding. That is
+  decision 1's expected diff.</li>
+<li>Fleet read, default branches: <code>comment-proportion v1</code> in actions,
+  andris, client-python-k3s, development, divergulent, hunkydory,
+  images, instar, kerbside, occystrap, ryll, sfui, shakenfist,
+  teneral and uncalibrated-sextant; no <code>PUSH-AUDIT.md</code> in the other
+  ten. <strong>12 newly failing.</strong> The counts above in this section and in
+  step 2b's brief are corrected to match.</li>
+<li>The operator chose when each push happens. The development pull
+  request is opened by this session once the definition of done
+  passes. The <code>llm-setup</code> commit is pushed only after that pull
+  request merges, so the wording it points at can still change in
+  review.</li>
+<li>Review round 1 on #517 rewrote one bullet and added one
+  paragraph. The ratchet bullet now applies "where a repository's
+  <code>source-size-ratchet</code> baselines comment blocks": today's hook
+  baselines whole files only, and brief (vi) described the hook
+  phase 3 ships. v2 stays 37 lines. <code>docs/audits/push-audit.md</code>
+  <em>Recently enforced</em> gains a v2 paragraph, as the two block bumps
+  before it did. Two choices stand as deliberate: (iii) drops v1's
+  "usually", as brief (iii) worded it, so material that belongs in
+  <code>docs/</code> is a finding rather than usually one; and the append rule
+  is not labelled advisory, because the runbook has the auditor
+  triage each finding as blocking or advisory, and the block labels
+  only length, which alone is not a defect.</li>
+</ul>
+<p><strong>Risks.</strong></p>
+<ul>
+<li><em>The block outgrows its budget across review rounds.</em> This is
+  what happened to this plan in review. Mitigation: decision 6. The
+  management session runs <code>wc -l</code> on the canonical file before every
+  push, and the operator reads the block in the pull request before
+  merging.</li>
+<li><em>The snapshot shows changes beyond <code>push-audit</code>.</em> That would mean
+  the checker does something other than what the survey read.
+  Mitigation: 1b reports the diff against decision 1's expectation,
+  and anything outside it stops the phase before merge.</li>
+<li><em>The count moves between planning and merge.</em> A repository may
+  gain or lose a <code>PUSH-AUDIT.md</code>. Mitigation: 1b's <code>gh api</code> read is
+  taken at implementation time, and its number is the one recorded,
+  not this plan's first estimate.</li>
+</ul>
+<p><strong>Definition of done.</strong></p>
+<ul>
+<li><code>head -1 templates/shared-blocks/comment-proportion.md</code> shows <code>v2</code>,
+  and <code>wc -l</code> on the file is under 40.</li>
+<li>v1's four rules and additions (i) to (vi) can each be pointed to in
+  the v2 text; the management session lists them against line
+  numbers in the pull request description.</li>
+<li><code>diff &lt;(sed -n '/shared-block: comment-proportion/,/shared-block-end/p' PUSH-AUDIT.md) templates/shared-blocks/comment-proportion.md</code>
+  is empty.</li>
+<li><code>audit-check.py --repo-path . --repo-name development</code> reports
+  <code>push-audit</code> compliant from this worktree.</li>
+<li>The <code>CLAUDE.md</code> line is on <code>llm-setup</code> <code>main</code> on GitLab, and its
+  sha is in the <code>Merged</code> cell.</li>
+<li>This section records the <code>gh api</code> repository list, the
+  newly-failing count and the snapshot diff's outcome.</li>
+</ul>
 <h3 id="phase-2-close-the-review-inflow">Phase 2: close the review inflow<a class="headerlink" href="#phase-2-close-the-review-inflow" title="Permanent link">&para;</a></h3>
-<p>Effort: medium. Three repositories, three landings.</p>
+<p>Effort: medium to plan and to execute. Three repositories, three
+landings. Planned 2026-12-06 on branch
+<code>comment-discipline-phase-02-review-inflow</code>.</p>
+<p><strong>What the survey found</strong> (2026-12-06; <code>actions</code> main at fc6fa35,
+this repository's main at d9dc7fc, <code>llm-setup</code> at 4ea1cf2). The
+false claims below are corrected in place in this section; a later
+step need not redo that.</p>
+<ul>
+<li><strong>Nothing files an issue for a review item.</strong> The old 2a brief
+  ended "otherwise let the auto-filed issue carry it", copying
+  <code>respond-to-review</code>'s <em>Triage</em> bullet (<code>SKILL.md:172-173</code>) and its
+  example table row (<code>SKILL.md:138</code>, "one to the auto-filed issue").
+  The shared action files no issues (<code>actions</code> <code>docs/consuming.md:440</code>),
+  and this repository's <code>docs/automated-pr-review.md:332-334</code>
+  records that filing one per <code>fix</code> and <code>document</code> item was built
+  and removed because it never filed one. A <code>document</code> item the
+  pull request does not take therefore goes nowhere unless someone
+  files it. Decision 1 replaces the clause.</li>
+<li>The prompt is as described. <em>Action Types</em> is at
+  <code>review-pr-with-claude.sh:543</code>, <code>document</code> at 546 ("Documentation
+  should be added or updated"); the only other wording about
+  documentation is the checklist entry "Documentation (are changes
+  documented?)" at 509. Nothing in the prompt mentions comment
+  length or history. The script is 846 lines, far from the
+  1,500-line ratchet.</li>
+<li><code>review-schema.json:46</code> describes the actions in one string
+  ("fix=must fix, document=add docs, ..."). The script validates the
+  model's output against the schema (<code>review-pr-with-claude.sh:18</code>,
+  786-810); the model is never shown it.</li>
+<li><strong>The unit test asserts nothing about the prompt's wording.</strong>
+  <code>tests/test_review_pr_with_claude.py:104-115</code> stubs the CLI, which
+  records only the prompt's size, and <code>:199-200</code> asserts it is
+  non-zero. That stub is the one seam before merge.</li>
+<li><strong>There is no prompt artifact</strong>, so the old definition of done
+  ("shows the new <code>document</code> wording in its prompt artifact") could
+  not be checked. The prompt is written to a <code>mktemp -d</code> directory
+  (<code>review-pr-with-claude.sh:61,487</code>) that the exit trap removes, and
+  the action uploads nothing. Decision 3 replaces it.</li>
+<li><strong><code>review-pr-with-claude.sh</code> carries no review mark.</strong>
+  <code>shakenfist/actions#288</code> touched only the mark files, and the
+  script is not in <code>REVIEWS.md</code>. <code>review-schema.json</code> is
+  (<code>REVIEWS.md:99</code>, 2026-10-21), so 2b stales that mark instead. The
+  paragraph claiming otherwise is removed.</li>
+<li>No <code>actions</code> document describes the action types (<code>docs/actions.md</code>,
+  <code>AGENTS.md</code>, <code>ARCHITECTURE.md</code>; <code>docs/ci.md:188</code> mentions <code>fix</code> and
+  <code>document</code> only as history). Here, <code>docs/automated-pr-review.md</code>
+  defines them in the table at 87-92 (<code>document</code> at 90), and the
+  paragraph after it (94-96) says nothing consumes the field. Its
+  <em>Example Prompt Structure</em> (149-173) is illustrative and lists
+  "Missing documentation" as a focus, not an action definition.
+  <code>shakenfist</code>'s <code>docs/components/development/automated-pr-review.md</code>
+  is a synced copy and follows by the docs sync.</li>
+<li>The action values do not change, so nothing that counts them
+  does: <code>session-relay</code>'s <code>COUNT_KEYS</code> (<code>llm-setup</code>
+  <code>bin/session-relay:144</code>) and <code>render-review.py:99,384</code> read the
+  same four keys.</li>
+<li>Nothing in this phase has shipped, and no open pull request in
+  <code>actions</code> or here touches these files.</li>
+</ul>
+<p><strong>Decisions.</strong></p>
+<ol>
+<li><strong>A <code>document</code> item is the pull request's to take or to file.</strong>
+   With no issue filed for it, "let the issue carry it" means
+   dropping it. 2a's bullet says: rewrite the comment or docstring
+   it concerns to the <code>comment-proportion</code> minimum; put design
+   reasoning or a measurement in <code>docs/</code> with a one-line pointer;
+   and file an issue, saying so in the reply, only where the item is
+   about something the pull request did not touch. The example
+   table row at <code>SKILL.md:138</code> changes with it, so the skill does not
+   contradict itself.</li>
+<li><strong>The append rule sits under <em>Action Types</em>, not in the
+   checklist or <em>Important Rules</em>.</strong> It says which action an item
+   gets, as the four definitions do; <em>Important Rules</em> are about
+   the JSON's shape. It is one short paragraph after the four
+   bullets.</li>
+<li><strong>2b adds a test that pins the two prompt changes.</strong> The stub
+   records the prompt as well as its size, and a test asserts the
+   new <code>document</code> definition and the append rule are in it. It is
+   the only check before a merge that reaches every repository at
+   once, and the measurement that replaces the prompt artifact.
+   Each assertion is mutation-checked: deleting the wording it
+   pins must fail it.</li>
+<li><strong>The two pull requests merge in order: <code>actions</code> first, then
+   this one.</strong> This one carries 2c, the fleet's account of the
+   prompt, and merged first it would describe a reviewer that is not
+   yet deployed. The <code>llm-setup</code> commit is pushed when this pull
+   request merges, as phase 1's was. <code>Merged</code> records all three as
+   <code>&lt;sha&gt; (#pr); actions &lt;sha&gt; (#pr); llm-setup &lt;sha&gt;</code>.</li>
+<li><strong>2a and 2b run in parallel, 2c after 2b.</strong> They write to three
+   different trees. 2c copies 2b's wording, so it waits for it.</li>
+</ol>
+<p>The decision most open to argument is 3. A test that pins prompt
+prose fails on every rewording, and a later edit has to touch it.
+That cost is wanted here: nothing else stops a later prompt edit
+from silently dropping either rule. The assertions pin short
+phrases, not whole sentences, to keep that cost small.</p>
 <table>
 <thead>
 <tr>
@@ -16133,31 +16367,82 @@ count recorded.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>In <code>~/src/private/llm-setup/dot-claude/skills/respond-to-review/SKILL.md</code>, <em>Triage</em>, replace the <code>document</code> bullet: address it if it is a comment or docstring by rewriting the comment block it concerns to the <code>comment-proportion</code> minimum -- merge the new point into what is there, cut what it supersedes, never append a paragraph, and never record the review round itself in the comment; where the point is design reasoning or a measurement, put it in <code>docs/</code> and leave a one-line pointer; otherwise let the auto-filed issue carry it. Keep the edit to that bullet plus at most two sentences.</td>
+<td>In <code>~/src/private/llm-setup/dot-claude/skills/respond-to-review/SKILL.md</code>, <em>Triage</em>, replace the <code>document</code> bullet (lines 172-173: "address if it is a comment or a docstring; otherwise let the auto-filed issue carry it"). No issue is filed for review items any more -- that clause points at nothing (decision 1). New content: address it in the pull request. A comment or docstring is addressed by rewriting the block it concerns to the <code>comment-proportion</code> minimum: merge the new point into what is there, cut what it supersedes, never append a paragraph, and never record the review round itself in the comment. Design reasoning or a measurement goes in <code>docs/</code> with a one-line pointer from the code. Where the item is about something this pull request did not touch, file an issue and say so in the reply. Keep it to that bullet plus at most two sentences. Also change the example table's <code>document</code> row at line 138 ("one docstring, one to the auto-filed issue") to an example consistent with the new bullet, and <code>grep -n 'auto-filed' SKILL.md</code> must then find nothing. Commit on <code>llm-setup</code> <code>main</code>; the operator approved this edit by approving this plan. Do not push. Leave the untracked <code>dot-claude/skills/.trash/</code> alone.</td>
 </tr>
 <tr>
 <td>2b</td>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>In <code>shakenfist/actions</code>, <code>review-pr-with-claude/review-pr-with-claude.sh</code>, prompt heredoc (<em>Action Types</em>, line 543 on <code>actions</code> main as of 2026-12-05): redefine <code>document</code> as "documentation in docs/, or a comment that is missing or wrong -- not a request to lengthen a comment that is already correct". Add one review instruction: a comment block that this PR lengthened by appending history or a narrative of a change, rather than rewriting it, is a <code>consider</code> item in category <code>style</code>. Write both so they stand on their own rather than citing <code>comment-proportion</code>: the reviewer reaches every repository on merge, and 11 of them carry v1 until their resync issues are worked. Update <code>review-schema.json</code>'s <code>document</code> description to match. Check <code>tests/test_review_pr_with_claude.py</code> for assertions on prompt text and keep it passing. <code>actions</code>' own <code>docs/actions.md</code> does not describe the action types (checked 2026-12-05) -- check again and leave it alone if that still holds; the page that does describe them is in this repository, and is step 2c. Read <code>actions</code>' <code>AGENTS.md</code> first: a merge to its main deploys to every repository at once, and this file is covered before merge only by that unit test.</td>
+<td>In <code>shakenfist/actions</code>, in the worktree the management session names: read <code>AGENTS.md</code> first -- a merge to main deploys to every repository at once. In <code>review-pr-with-claude/review-pr-with-claude.sh</code>'s prompt heredoc, <em>Action Types</em> (line 543 on fc6fa35): redefine <code>document</code> as documentation in <code>docs/</code> that should be added or corrected, or a code comment that is missing or wrong -- and say it is not a request to lengthen a comment that is already correct. After the four bullets, add one short paragraph: a comment block this pull request lengthened by appending history, or a narrative of the change, rather than rewriting it, is a <code>consider</code> item in category <code>style</code> (decision 2). Write both so they stand on their own; do not cite <code>comment-proportion</code>, which 14 repositories still carry at v1. Update <code>review-schema.json:46</code>'s <code>document</code> wording to match. In <code>tests/test_review_pr_with_claude.py</code>, extend the <code>FAKE_CLAUDE</code> stub (lines 104-115) to record the prompt text alongside <code>prompt_bytes</code>, and add a test asserting both changes are present, pinning short phrases rather than whole sentences (decision 3). Mutation-check each assertion on a copy of the script, under <code>timeout</code>: removing the wording it pins must fail the test. Run <code>python3 -m unittest discover -s tests -t .</code> and <code>pre-commit run --all-files</code>. Do not hand-edit <code>REVIEWS.md</code> or <code>.vscode/</code>; the stale mark on <code>review-schema.json</code> is expected. Never write a bot trigger phrase anywhere (<code>AGENTS.md</code>, <em>Traps</em>). Commit subject: "Narrow the reviewer's document action."</td>
 </tr>
 <tr>
 <td>2c</td>
 <td>low</td>
 <td>sonnet</td>
 <td>none</td>
-<td>In <strong>this</strong> repository, update <code>docs/automated-pr-review.md</code> to the new <code>document</code> definition: the <em>Action Types</em> table row (<code>document</code> | Documentation should be added, around line 90) and the paragraph after the table. The schema block above it lists the action values without describing them, and the values do not change, so it needs no edit. That page is the fleet's written account of the reviewer and is in this repository's review scope, so left alone it contradicts the prompt 2b ships. A landing of its own, since 2a and 2b are each in another repository.</td>
+<td>In <strong>this</strong> repository, update <code>docs/automated-pr-review.md</code> to 2b's wording, copied from 2b's diff: the <em>Action Types</em> table's <code>document</code> row (line 90, "Documentation should be added"), and the paragraph after the table (94-96), which gains the append rule in a sentence. Leave the schema block (57-81; the values do not change) and <em>Example Prompt Structure</em> (149-173; illustrative) alone. Do not edit <code>shakenfist</code>'s synced copy. Run <code>pre-commit run --all-files</code>. Commit subject: "Describe the narrowed document action."</td>
 </tr>
 </tbody>
 </table>
-<p><code>review-pr-with-claude.sh</code> carries a review mark on <code>actions</code>' main,
-imported when <code>shakenfist/actions#288</code> merged; 2b stales it, which is
-expected and goes on the re-review list with the pilot's files.</p>
-<p>Definition of done: all three landed; the next automated review on
-any <code>actions</code> pull request shows the new <code>document</code> wording in its
-prompt artifact; <code>docs/automated-pr-review.md</code> here says the same
-thing as that prompt.</p>
+<p><code>review-schema.json</code>'s review mark on <code>actions</code> main goes stale with
+2b, which is expected: marks are regenerated by
+<code>tools/review-tracking.sh</code>, never edited, and the file goes on the
+re-review list with the pilot's files.</p>
+<p><strong>Execution notes</strong> (2026-12-06, AEDT).</p>
+<ul>
+<li>Steps ran 2a and 2b in parallel, then 2c, which copied 2b's
+  committed wording.</li>
+<li>2a found the same false claim a third time, in the re-review
+  paragraph ("a fresh set of auto-filed issues"), and fixed it too.
+  The management session put back the pointer to <code>comment-proportion</code>
+  the agent's bullet had dropped. <code>llm-setup</code> b906421, not pushed.</li>
+<li>2b pins four phrases, matched with whitespace collapsed: "or a code
+  comment is missing or wrong", "not a request to lengthen a comment
+  that is already correct", "lengthened by appending history" and
+  "is a <strong>consider</strong> item in category <code>style</code>". Four mutants on a copy
+  of the tree, each deleting one phrase, all failed the test; the
+  management session reproduced one. <code>actions</code> suite: 1081 tests OK.
+  Landed for review as <code>shakenfist/actions#291</code>.</li>
+<li>The operator chose to have this session push both branches and
+  open both pull requests once the definition of done passed. The
+  <code>llm-setup</code> commit is pushed when this repository's pull request
+  merges.</li>
+</ul>
+<p><strong>Risks.</strong></p>
+<ul>
+<li><em>A wording mistake reaches every repository's next review.</em>
+  Nothing in <code>actions</code> CI runs the pull request's version of the
+  reviewer. Mitigation: decision 3's test; the operator reads the
+  prompt diff in the <code>actions</code> pull request before merging; and the
+  management session reads the first automated review posted after
+  the merge.</li>
+<li><em>The reviewer stops asking for comments that are genuinely
+  missing.</em> Mitigation: the definition keeps "missing or wrong";
+  only lengthening a correct comment is excluded.</li>
+<li><em>The append rule adds noise.</em> It is a <code>consider</code>, which
+  <code>respond-to-review</code> already treats as optional, and it fires only
+  on a comment the pull request lengthened by appending.</li>
+<li><em>The two pull requests merge out of order.</em> Mitigation: decision
+  4, stated in both pull request descriptions.</li>
+</ul>
+<p><strong>Definition of done.</strong></p>
+<ul>
+<li><code>actions</code> main carries both prompt changes: <code>git show
+  origin/main:review-pr-with-claude/review-pr-with-claude.sh | grep -n
+  'lengthen'</code> finds the <code>document</code> definition and the append rule.</li>
+<li><code>python3 -m unittest tests.test_review_pr_with_claude</code> passes on
+  <code>actions</code> main, and the mutation results for decision 3's
+  assertions are recorded in this section.</li>
+<li><code>review-schema.json:46</code> no longer says "document=add docs".</li>
+<li><code>grep -c 'auto-filed' ~/src/private/llm-setup/dot-claude/skills/respond-to-review/SKILL.md</code>
+  is 0 on <code>llm-setup</code> <code>main</code> on GitLab.</li>
+<li><code>docs/automated-pr-review.md</code>'s <code>document</code> row says the same thing
+  as the prompt's definition, with the same exclusion.</li>
+<li>The first automated review posted on any pull request after the
+  <code>actions</code> merge is a review, not a schema-validation failure.</li>
+<li>The <code>Merged</code> cell records all three landings.</li>
+</ul>
 <h3 id="phase-3-the-comment-ratchet">Phase 3: the comment ratchet<a class="headerlink" href="#phase-3-the-comment-ratchet" title="Permanent link">&para;</a></h3>
 <p>Effort: high to plan and execute -- this script is the subject of a
 criterion specified for 23 repositories, compared byte for byte, and
@@ -16884,6 +17169,16 @@ chosen to defer to here, so that we do not forget them.</p>
 <li>Whether a repository with tracked workflows but no
   <code>SOURCE_EXTENSIONS</code> source -- <code>images</code>, <code>private-ci</code> -- should be
   brought under the comment ratchet by a criterion of its own.</li>
+<li>A test that fails a pull request here when a shared block
+  embedded in <code>PUSH-AUDIT.md</code> differs from its canonical copy
+  (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/518" title="GitHub Issue: shakenfist/development #518">development#518</a>, from the review of phase 1). The
+  <code>push-audit</code> criterion already compares them, but CI asserts only
+  that the audit ran, so a missed re-embed is caught a week later by
+  the fleet audit rather than at review.</li>
+<li>A check that <code>docs/automated-pr-review.md</code>'s action table and
+  <code>review-schema.json</code>'s <code>action</code> description still match the
+  <em>Action Types</em> the reviewer's prompt in <code>actions</code> defines; the
+  test 2b added pins the prompt, not these two copies.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development

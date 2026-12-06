@@ -13753,34 +13753,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -14969,8 +14941,8 @@ binaries (<code>.bin</code> files, loaded into the KVM sandbox at runtime) at
 <code>/usr/lib/instar/</code>.</p>
 <p>They also install a host-side executable, <code>instar-fetch</code>, at
 <code>/usr/lib/instar/instar-fetch</code> (mode 755). It is not a guest binary: instar
-starts it as a separate process to serve an input given as a <code>file://</code> URL
-(see <a href="/components/instar/info/">info.md</a>).</p>
+starts it as a separate, confined process to serve an input given as a
+<code>file://</code>, <code>http://</code> or <code>https://</code> URL (see <a href="/components/instar/info/">info.md</a>).</p>
 <h2 id="tarball-any-linux">Tarball (any Linux)<a class="headerlink" href="#tarball-any-linux" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">VERSION</span><span class="o">=</span><span class="m">0</span>.3.0
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>curl<span class="w"> </span>-sL<span class="w"> </span><span class="s2">"https://github.com/shakenfist/instar/releases/download/v</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">/instar-v</span><span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span><span class="s2">-x86_64-unknown-linux-gnu.tar.gz"</span><span class="w"> </span><span class="se">\</span>

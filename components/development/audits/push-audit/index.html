@@ -13783,34 +13783,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/api_request_routing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    API request routing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/authentication/" class="md-nav__link">
         
   
@@ -15100,6 +15072,21 @@ independently in each repository -- several still told the
 documentation reviewer that "<code>README.md</code> reflects any new features",
 which is the exact feedback loop that bloats READMEs.</p>
 <h3 id="recently-enforced">Recently enforced<a class="headerlink" href="#recently-enforced" title="Permanent link">&para;</a></h3>
+<p><strong><code>comment-proportion</code> moved to v2</strong> under
+<a href="/components/development/plans/PLAN-comment-discipline/">PLAN-comment-discipline.md</a>.
+v2 keeps v1's test that a comment earns its length by saying what
+the code cannot, its candidate thresholds, and its advisory
+framing for length. It adds that a comment describes the code as
+it is now, keeping history only as a lesson not to repeat; that
+measurements, comparisons of alternatives and prose about
+user-visible behaviour belong in <code>docs/</code> with a pointer left
+behind, where v1 said such prose usually did; that a comment is
+rewritten when its code changes rather than appended to; how the
+length test applies to one-line configuration; and that where a
+repository's <code>source-size-ratchet</code> baselines comment blocks, a
+block the judgment accepts can still need a baseline entry. Every
+repository carrying v1 is non-compliant from the next run, and the
+fix is a verbatim copy of the v2 block.</p>
 <p><strong><code>source-file-size</code> moved to v2</strong> under
 <a href="/components/development/plans/PLAN-size-ratchet/">PLAN-size-ratchet.md</a>. v1 said
 neither of its thresholds was a gate. v2 keeps the 800 and 1,500
