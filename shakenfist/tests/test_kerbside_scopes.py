@@ -42,21 +42,39 @@ VDI_CONSOLE_TOKENS_DOC = os.path.join(
 # builds its console list from.
 #
 # Read from Kerbside's own source, kerbside/sources/shakenfist.py at Kerbside
-# v0.8.0 -- the range examples/_shared/requirements.yml pins, and unchanged at
-# v0.9.0 -- which is the whole of what that file asks a Shaken Fist cluster
-# for: get_cluster_cacert(), get_vdi_token_public_keys() (in ShakenFistSource
-# and again in refresh_all_signing_keys()), get_nodes() and get_instances().
-# Re-read it when that pin moves. This list is what cannot drift from the
-# deploy; a Kerbside version which calls a FIFTH endpoint is the case no test
-# on this side can see, and it would 403 against a cluster deployed from this
-# collection -- which is why the scopes are documented rather than only
-# minted.
+# v0.8.0 -- and unchanged at v0.9.0, the range
+# examples/_shared/requirements.yml pins -- which is the whole of what that
+# file asks a Shaken Fist cluster for: get_cluster_cacert(),
+# get_vdi_token_public_keys() (in ShakenFistSource and again in
+# refresh_all_signing_keys()), get_nodes() and get_instances().
+#
+# A Kerbside version which calls a FIFTH endpoint is the case no test on this
+# side can read, and it would 403 against a cluster deployed from this
+# collection. Two things now stand where the instruction to "re-read it when
+# that pin moves" used to stand on its own, because a comment is not a check:
+# SCRAPED_VERIFIED_AGAINST below fails this file the day the collection pin
+# moves past the releases this list was read at, and
+# cluster_ci_tests/test_vdi_kerbside_scrape.py makes the scrape for real with
+# a key holding only the minted scopes, so a scope which stops covering the
+# scrape fails a lane rather than a customer's deploy (#4818).
 SCRAPED = [
     api_admin.AdminClusterCaCertificateEndpoint,
     api_admin.AdminVDITokenPublicKeyEndpoint,
     api_node.NodesEndpoint,
     api_instance.InstancesEndpoint,
 ]
+
+# The Kerbside collection release range SCRAPED was read against, which must
+# be the range a deploy installs. site.yml refuses an installed
+# shakenfist.kerbside outside the range in requirements.yml before it changes
+# a host, and tools/ci-deploy-profiles/ repeats it (pinned by
+# test_ci_deploy_profiles.py), so that range is exactly the Kerbside a
+# collection-deployed cluster scrapes with. Moving it means re-reading
+# kerbside/sources/shakenfist.py and moving this constant in the same commit.
+SCRAPED_VERIFIED_AGAINST = '>=0.9.0,<0.10.0'
+KERBSIDE_COLLECTION = 'shakenfist.kerbside'
+REQUIREMENTS = os.path.join(
+    _repo_root(), 'examples', '_shared', 'requirements.yml')
 
 # Kerbside only ever reads. Minting a key which satisfies one of these would
 # mean the deploy had handed the console proxy the ability to change the
@@ -80,6 +98,15 @@ def _minted_scopes():
         '"kerbside" key; this test can no longer pin the scope contract.')
 
 
+def _pinned_kerbside_versions():
+    """The shakenfist.kerbside version ranges requirements.yml pins."""
+    with open(REQUIREMENTS) as f:
+        requirements = yaml.safe_load(f)
+    return [str(collection.get('version'))
+            for collection in requirements.get('collections') or []
+            if collection.get('name') == KERBSIDE_COLLECTION]
+
+
 def _documented_scopes():
     """The scopes the operator guide's hand-mint command passes."""
     with open(VDI_CONSOLE_TOKENS_DOC) as f:
@@ -94,7 +121,7 @@ def _documented_scopes():
     return re.findall(r'--scope\s+(\S+)', commands[0])
 
 
-def _required(resource_class, method):
+def required_for(resource_class, method):
     """The scope a request to resource_class needs, as the API derives it."""
     override = getattr(getattr(resource_class, method), '_sf_scope', None)
     return scopes.required_scope(resource_class, method, override)
@@ -114,7 +141,7 @@ class KerbsideScopeContractTestCase(base.ShakenFistTestCase):
     def test_minted_scopes_satisfy_every_scraped_endpoint(self):
         minted = _minted_scopes()
         for resource_class in SCRAPED:
-            required = _required(resource_class, 'get')
+            required = required_for(resource_class, 'get')
             self.assertIsNotNone(
                 required,
                 'No scope can be derived for GET %s, so a scoped token is '
@@ -142,7 +169,7 @@ class KerbsideScopeContractTestCase(base.ShakenFistTestCase):
     def test_minted_scopes_cannot_change_the_cluster(self):
         minted = _minted_scopes()
         for resource_class, method in NOT_SCRAPED:
-            required = _required(resource_class, method)
+            required = required_for(resource_class, method)
             self.assertIsNotNone(
                 required, 'No scope derived for %s %s, so this case checks '
                 'nothing.' % (method.upper(), resource_class.__name__))
@@ -152,6 +179,24 @@ class KerbsideScopeContractTestCase(base.ShakenFistTestCase):
                 'satisfies %s for %s %s. Kerbside only reads, and the operator '
                 'guide promises this credential cannot change the cluster.'
                 % (minted, required, method.upper(), resource_class.__name__))
+
+    def test_the_scraped_list_was_read_against_the_pinned_kerbside(self):
+        # SCRAPED is read out of Kerbside's source, and nothing in this
+        # repository can see a Kerbside release adding a fifth endpoint. What
+        # it can see is the pin moving to a release nobody has re-read, which
+        # is the moment to go and look -- so that is what fails here. If the
+        # re-read finds the four calls unchanged, move
+        # SCRAPED_VERIFIED_AGAINST and say so in the commit.
+        self.assertEqual(
+            [SCRAPED_VERIFIED_AGAINST], _pinned_kerbside_versions(),
+            'examples/_shared/requirements.yml pins %s %s, but the endpoints '
+            'Kerbside scrapes were read out of kerbside/sources/'
+            'shakenfist.py at %s. Re-read that file against the newly pinned '
+            'release: a fifth endpoint there is refused by the scoped '
+            'credential this deploy mints, and nothing else in this '
+            'repository can see it.'
+            % (KERBSIDE_COLLECTION, _pinned_kerbside_versions(),
+               SCRAPED_VERIFIED_AGAINST))
 
     def test_the_documented_hand_mint_matches_the_deploy(self):
         # The page tells operators of clusters the collection does not deploy

@@ -251,6 +251,17 @@ key, and `node.read` and `instance.read` for the console list. Omitting
 cluster-administrator key, as every key minted before 0.8 is. Clusters
 upgrading from 0.7 should re-mint the `kerbside` key with the scopes above.
 
+The list is least privilege for the Kerbside releases
+`examples/_shared/requirements.yml` pins, which read four endpoints and no
+more. A Kerbside which read a fifth would be answered `403` by this
+credential, with the scrape failing and the console list going stale, so the
+merge-queue Kerbside lane mints a key with exactly these scopes and completes
+a whole scrape with it -- the CA, the public signing key, the node list and
+the cluster-wide instance list. If you run a Kerbside newer than the pinned
+range and its source reports errors, check its logs for a `403` before
+widening anything: the fix is the scope the new endpoint derives, not
+`--scope` removed.
+
 ## Publishing the public keys
 
 Kerbside verifies tokens with the **public** half of the signing key, which
