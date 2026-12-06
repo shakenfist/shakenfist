@@ -56,11 +56,13 @@ EXPECTED_DELETES = {
     ObjectType.NODE_INST_SNAP_OP: CLUSTER_OPERATION_DELETES,
     ObjectType.NODE_NET_OP: CLUSTER_OPERATION_DELETES,
     # AgentOperation derives from BaseOperation, not BaseClusterOperation,
-    # so it has none of the cluster operation deletes.
+    # so it has none of the cluster operation deletes, but it is a target
+    # type with a reader and so deletes its targets.
     ObjectType.AGENTOPERATION: (
         'delete_agent_operation_attributes',
         'delete_agent_operation',
         'remove_all_references_from',
+        'delete_cluster_operation_targets_for_object',
     ),
     # Artifact's own deletes, then the targets delete from
     # DatabaseBackedObjectWithOperations.
@@ -77,13 +79,15 @@ EXPECTED_DELETES = {
         'delete_network',
         'delete_cluster_operation_targets_for_object',
     ),
-    # The references-held backstop from issue 4558, then Blob's own rows.
+    # The references-held backstop from issue 4558, then Blob's own rows,
+    # then the targets delete from DatabaseBackedObjectWithOperations.
     ObjectType.BLOB: (
         'remove_all_references_from',
         'delete_blob_hashes',
         'delete_blob_transfers_for_blob',
         'delete_blob_attributes',
         'delete_blob',
+        'delete_cluster_operation_targets_for_object',
     ),
     ObjectType.DHCP: (
         'delete_dnsmasq',
@@ -91,6 +95,7 @@ EXPECTED_DELETES = {
     ObjectType.INTERFACE: (
         'delete_network_interface_attributes',
         'delete_network_interface',
+        'delete_cluster_operation_targets_for_object',
     ),
     # An IPAM which is not in memory only.
     ObjectType.IPAM: (

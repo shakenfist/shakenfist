@@ -59,6 +59,13 @@ EXTRA_VLANS_WARNED: dict[int, set[str]] = {}
 QUIESCE_REPORTED: set[str] = set()
 STRAY_VXLAN_HANDLING_FAILING: bool = False
 
+# Whether the reconciliation guards' history read is currently failing.
+# It fails for every drifted network at once -- an sf-database older
+# than the read, or one which is not answering -- and for every pass
+# until that ends, so it is logged on the way in and on the way out
+# rather than once per network per pass.
+RECONCILE_HISTORY_READ_FAILING: bool = False
+
 # Whether the current run of passes which spent their health check
 # budget has been reported. The budget is only reached while the node is
 # degraded, which usually lasts many passes, so the deferral is reported
@@ -252,6 +259,43 @@ def missing_routed_address_routes(n, addresses):
         return []
 
     return [address for address in addresses if address not in present]
+
+
+def reconciliation_history(n, op_type, limit):
+    """The network's recent terminal states, or None if unreadable.
+
+    None rather than an empty list, because an empty history is an
+    answer the guards act on: it is what lets a repair through.
+    Nothing between here and execute() catches a database error, so
+    letting one escape would end the pass -- every later network,
+    the mesh and route repairs and the stray vxlan handling with it
+    -- and the monitor would restart it every 30 seconds for as long
+    as the read keeps failing. In a rolling upgrade that is the
+    whole window, since an older sf-database answers this RPC
+    UNIMPLEMENTED.
+    """
+    global RECONCILE_HISTORY_READ_FAILING
+    try:
+        history = mariadb.get_recent_terminal_op_states_for_target(
+            target_object_type=ObjectType.NETWORK,
+            target_uuid=str(n.uuid),
+            limit=limit,
+            op_type=op_type)
+    except DatabaseUnavailable as e:
+        if not RECONCILE_HISTORY_READ_FAILING:
+            RECONCILE_HISTORY_READ_FAILING = True
+            LOG.with_fields({
+                'network_uuid': str(n.uuid),
+                'error': str(e)
+            }).warning(
+                'Cannot read reconciliation history, leaving drifted '
+                'networks for a later pass until it can be read')
+        return None
+
+    if RECONCILE_HISTORY_READ_FAILING:
+        RECONCILE_HISTORY_READ_FAILING = False
+        LOG.info('Reconciliation history can be read again')
+    return history
 
 
 class Job(util_concurrency.Job):
@@ -708,13 +752,16 @@ class Job(util_concurrency.Job):
         unrouting an address on the network by hand, which is the
         operator attention the circuit breaker is asking for anyway.
 
+        A history which cannot be read fires the guard too: the repair
+        it would have allowed is left for a later pass, which is what a
+        guard that did fire would have done anyway, and the rest of this
+        pass carries on.
+
         Returns True if the caller should skip this network.
         """
-        recent = mariadb.get_recent_terminal_op_states_for_target(
-            target_object_type=ObjectType.NETWORK,
-            target_uuid=str(n.uuid),
-            limit=1,
-            op_type=op_type)
+        recent = reconciliation_history(n, op_type, 1)
+        if recent is None:
+            return True
         if recent:
             _, state_value, update_time = recent[0]
             if (state_value == dbo.STATE_ERROR
@@ -727,11 +774,9 @@ class Job(util_concurrency.Job):
                 return True
 
         circuit_k = config.MAINTAIN_RECONCILE_CIRCUIT_K
-        history = mariadb.get_recent_terminal_op_states_for_target(
-            target_object_type=ObjectType.NETWORK,
-            target_uuid=str(n.uuid),
-            limit=circuit_k,
-            op_type=op_type)
+        history = reconciliation_history(n, op_type, circuit_k)
+        if history is None:
+            return True
         if (len(history) == circuit_k
                 and all(h[1] == dbo.STATE_ERROR for h in history)):
             n.add_event(

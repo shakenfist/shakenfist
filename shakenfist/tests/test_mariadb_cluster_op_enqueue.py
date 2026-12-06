@@ -654,7 +654,8 @@ class GrpcCreateAndEnqueueClusterOperationTestCase(base.ShakenFistTestCase):
     def test_rpc_error_reports_a_written_reason(
             self, mock_stub, mock_call):
         import grpc
-        mock_call.side_effect = grpc.RpcError('service unavailable')
+        mock_call.side_effect = exceptions.DatabaseCallFailed(
+            'a failed call', code=grpc.StatusCode.INTERNAL)
 
         success, error = self._call()
 

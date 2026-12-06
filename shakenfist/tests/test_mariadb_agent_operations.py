@@ -352,7 +352,8 @@ class AgentOperationGrpcClientTestCase(base.ShakenFistTestCase):
             mariadb._grpc_get_agent_operation_attributes_checked(AOP_UUID))
 
         with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError('unavailable')):
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'a failed call', code=grpc.StatusCode.INTERNAL)):
             self.assertEqual(
                 (False, None),
                 mariadb._grpc_get_agent_operation_attributes_checked(

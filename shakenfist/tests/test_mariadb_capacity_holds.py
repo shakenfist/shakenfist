@@ -1169,7 +1169,8 @@ class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
         # payload is a repeated field: an empty list means "none", so a
         # failure has to raise.
         with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError()):
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'a failed call', code=grpc.StatusCode.INTERNAL)):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_get_namespace_claim_holds, str(CLAIM1))
@@ -1211,7 +1212,8 @@ class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
         # create that silently stops honouring its namespace's
         # bookings.
         with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError()):
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'a failed call', code=grpc.StatusCode.INTERNAL)):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_get_consumable_claim_holds,
@@ -1240,7 +1242,8 @@ class HoldGrpcWrapperTestCase(base.ShakenFistTestCase):
         # operator told the cluster is holding bookings open which it
         # is not.
         with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError()):
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'a failed call', code=grpc.StatusCode.INTERNAL)):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_get_displaced_claim_holds)

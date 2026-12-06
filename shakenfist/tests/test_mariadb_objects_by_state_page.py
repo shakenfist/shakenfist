@@ -15,18 +15,11 @@ from unittest import mock
 
 import grpc
 
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.protos import database_pb2
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.tests import base
-
-
-class FakeRpcError(grpc.RpcError):
-    def __init__(self, code):
-        self._code = code
-
-    def code(self):
-        return self._code
 
 
 class UnpagedWrapperTestCase(base.ShakenFistTestCase):
@@ -99,8 +92,8 @@ class PagedWrapperTestCase(base.ShakenFistTestCase):
     def test_rpc_error_is_a_failed_read(self, mock_log):
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.INTERNAL)):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.INTERNAL)):
             result = mariadb._grpc_get_objects_by_state_page(
                 ObjectType.BLOB, ['deleted'], 2)
 
@@ -183,8 +176,8 @@ class CountWrapperTestCase(base.ShakenFistTestCase):
         # An sf-database older than the RPC answers UNIMPLEMENTED.
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNIMPLEMENTED)):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.UNIMPLEMENTED)):
             result = mariadb._grpc_count_objects_by_state(
                 ObjectType.BLOB, ['deleted'])
 

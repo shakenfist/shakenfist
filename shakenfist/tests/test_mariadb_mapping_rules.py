@@ -109,10 +109,6 @@ def _operational_error():
     return OperationalError('SELECT 1', {}, Exception('gone away'))
 
 
-class _FakeRpcError(grpc.RpcError):
-    """Minimal grpc.RpcError stand-in, as test_mariadb_coalescing has."""
-
-
 # ---------------------------------------------------------------------------
 # Direct accessor (SQL pushdown of the issuer filter)
 # ---------------------------------------------------------------------------
@@ -347,7 +343,8 @@ class GrpcFindMappingRulesTestCase(base.ShakenFistTestCase):
         with mock.patch('shakenfist.mariadb._get_database_stub',
                         return_value=stub), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=_FakeRpcError()):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.INTERNAL)):
             self.assertRaises(
                 exceptions.DatabaseUnavailable,
                 mariadb._grpc_find_mapping_rules, 'github')

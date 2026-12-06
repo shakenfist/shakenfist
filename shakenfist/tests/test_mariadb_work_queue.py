@@ -34,14 +34,6 @@ class FakeConfig(BaseSettings):
 fake_config = FakeConfig()
 
 
-class FakeRpcError(grpc.RpcError):
-    def __init__(self, code):
-        self._code = code
-
-    def code(self):
-        return self._code
-
-
 def _make_mock_engine():
     """Build a mock engine whose connect() works as a context manager."""
     mock_engine = mock.MagicMock()
@@ -1016,8 +1008,8 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
         # either: the caller returns early and nothing is raised.
         with mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNIMPLEMENTED)):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.UNIMPLEMENTED)):
             self.assertIsNone(
                 mariadb._grpc_work_queue_list_unclaimed(300.0, 20))
 
@@ -1031,7 +1023,8 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
                      grpc.StatusCode.INTERNAL):
             with mock.patch('shakenfist.mariadb._get_database_stub'), \
                     mock.patch('shakenfist.mariadb._grpc_call',
-                               side_effect=FakeRpcError(code)):
+                               side_effect=exceptions.DatabaseCallFailed(
+                                   'a failed call', code=code)):
                 self.assertIsNone(
                     mariadb._grpc_work_queue_list_unclaimed(300.0, 20),
                     f'{code} was reported as an empty queue')
@@ -1073,7 +1066,7 @@ class WorkQueueListUnclaimedOverGrpcTestCase(base.ShakenFistTestCase):
                         return_value=True), \
                 mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNIMPLEMENTED)):
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.UNIMPLEMENTED)):
             self.assertIsNone(
                 mariadb.list_unclaimed_work_queue_rows(300.0, 20))

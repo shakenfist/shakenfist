@@ -11,6 +11,7 @@ from shakenfist.daemons.network import stray_nics
 from shakenfist.daemons.network import workitem
 from shakenfist.config import config
 from shakenfist.daemons import daemon
+from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.node import Node
 from shakenfist.util import concurrency as util_concurrency
@@ -82,13 +83,24 @@ class Monitor(daemon.WorkerPoolDaemon):
                 self.reap_workers()
 
                 if time.time() - last_length > 10:
-                    processing, queued, deferred = (
-                        mariadb.get_work_queue_length(config.NODE_NAME))
-                    LOG.with_fields({
-                        'processing': processing,
-                        'queued': queued,
-                        'deferred': deferred
-                    }).debug('Queue length')
+                    # Caught here rather than by the broad handler
+                    # below, which wraps the worker (re)start loop too.
+                    # This read feeds a debug log and nothing else, and
+                    # since issue 5019 it raises rather than answering
+                    # zeros, so sharing that handler let an advisory
+                    # metric abort the iteration before a dead worker
+                    # was restarted.
+                    try:
+                        processing, queued, deferred = (
+                            mariadb.get_work_queue_length(config.NODE_NAME))
+                        LOG.with_fields({
+                            'processing': processing,
+                            'queued': queued,
+                            'deferred': deferred
+                        }).debug('Queue length')
+                    except exceptions.DatabaseUnavailable as e:
+                        LOG.with_fields({'error': str(e)}).debug(
+                            'Could not read queue length')
                     last_length = time.time()
 
                 for job_name in job_classes:
