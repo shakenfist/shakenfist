@@ -121,8 +121,9 @@ What you see if the order is violated, for the length of the window only:
 
 * the operation views (`/instances/<uuid>/operations` and its siblings)
   answer `503` rather than reporting an empty list of operations;
-* the network dispatcher logs a skipped cooldown or circuit-breaker
-  decision, and leaves the work it was deciding about for the next pass;
+* `sf-net`'s maintenance pass logs that it cannot read reconciliation
+  history, and leaves any network which has drifted to be repaired once it
+  can;
 * `sf-queues` and `sf-net` back off on a refused `Dequeue` as they do on
   an empty queue, so a queue drains more slowly rather than silently
   dropping jobs.

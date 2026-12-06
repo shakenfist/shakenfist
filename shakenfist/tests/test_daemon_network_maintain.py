@@ -140,7 +140,8 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
                            clock_step=0.0,
                            health_check_budget=10.0,
                            busy_networks=None,
-                           busy_networks_error=None):
+                           busy_networks_error=None,
+                           recent_history_side_effect=None):
         """Drive Job.execute() through exactly one pass of the outer loop
         and return a dict of the mocks that callers will most likely
         want to assert on.
@@ -178,6 +179,8 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
         have to say anything about the other.
         ``namespace_routes_error`` makes the read raise instead, which
         is what a namespace that is not there looks like.
+        ``recent_history_side_effect`` replaces ``recent_history``, to
+        answer per network or to raise.
         """
         if networks is None:
             networks = []
@@ -310,6 +313,9 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
             mar.has_pending_cluster_operation_target.return_value = pending_op
             mar.get_recent_terminal_op_states_for_target.return_value = (
                 recent_history)
+            if recent_history_side_effect is not None:
+                mar.get_recent_terminal_op_states_for_target.side_effect = (
+                    recent_history_side_effect)
             # Which networks have an interface attached, read once per
             # pass to order the health checks.
             mar.find_network_interfaces.return_value = [

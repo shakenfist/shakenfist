@@ -1200,6 +1200,32 @@ class BlobExternalViewReferencesTestCase(base.ShakenFistTestCase):
         self.assertRaises(
             exceptions.DatabaseUnavailable, b.external_view)
 
+    def test_artifact_external_view_raises_on_an_unreadable_count(self):
+        # The second consumer of the same count, pinned for the same
+        # reason: an artifact show or listing reads every index's blob,
+        # and a try around that loop would quietly bring the fabricated
+        # zero back for one blob in an otherwise good answer.
+        from shakenfist.artifact import Artifact
+
+        b = mock.MagicMock()
+        type(b).ref_count = mock.PropertyMock(
+            side_effect=exceptions.DatabaseUnavailable('lock wait timeout'))
+
+        a = Artifact.__new__(Artifact)
+        with mock.patch.object(
+                Artifact, 'external_view_without_index', return_value={}), \
+                mock.patch.object(
+                    Artifact, 'most_recent_index',
+                    new_callable=mock.PropertyMock, return_value={}), \
+                mock.patch.object(
+                    Artifact, 'get_all_indexes',
+                    return_value=[{'blob_uuid': self.BLOB_UUID,
+                                   'index': 1}]), \
+                mock.patch('shakenfist.artifact.blob.Blob.from_db',
+                           return_value=b):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable, a.external_view)
+
     def test_depends_on_from_references_ignores_other_relationships(self):
         refs = self._references_from()
         self.assertEqual(
