@@ -515,6 +515,7 @@ nav:
             - "Upload (/upload/)": developer_guide/api_reference/upload.md
         - "Agent operations": developer_guide/agent_operations.md
         - "Agent protocol": developer_guide/agent_protocol.md
+        - "API request routing": developer_guide/api_request_routing.md
         - "Authentication": developer_guide/authentication.md
         - "CI API coverage": developer_guide/ci_api_coverage.md
         - "Mypy": developer_guide/mypy.md

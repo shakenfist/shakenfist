@@ -298,7 +298,8 @@ class GrpcWrapperTestCase(base.ShakenFistTestCase):
         self.assertRaises(
             exceptions.HardDeleteBatchUnavailable, self._call,
             ObjectType.NET_OP, _uuids(1), FINAL_STATES, 1000.0, False,
-            side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
+            side_effect=exceptions.DatabaseCallFailed(
+                'unimplemented', grpc.StatusCode.UNIMPLEMENTED))
         mock_log.warning.assert_called_once()
 
     @mock.patch('shakenfist.mariadb_hard_delete.LOG')
@@ -307,7 +308,8 @@ class GrpcWrapperTestCase(base.ShakenFistTestCase):
         with mock.patch('shakenfist.mariadb_hard_delete.time.monotonic', return_value=1000.0):
             self.assertRaises(
                 exceptions.HardDeleteBatchUnavailable, self._call, *args,
-                side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'unimplemented', grpc.StatusCode.UNIMPLEMENTED))
 
         recheck = 1000.0 + mariadb_hard_delete.HARD_DELETE_BATCH_RECHECK_SECONDS
         with mock.patch('shakenfist.mariadb_hard_delete.time.monotonic',
@@ -332,7 +334,8 @@ class GrpcWrapperTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.mariadb_hard_delete.LOG')
     def test_other_rpc_errors_are_not_remembered(self, mock_log):
         args = (ObjectType.NET_OP, _uuids(1), [], None, True)
-        self._call(*args, side_effect=FakeRpcError(grpc.StatusCode.ABORTED))
+        self._call(*args, side_effect=exceptions.DatabaseCallFailed(
+            'refused', grpc.StatusCode.ABORTED))
         result, mock_call = self._call(
             *args, reply=database_pb2.HardDeleteObjectsReply(
                 deleted_uuids=args[1]))
@@ -340,23 +343,14 @@ class GrpcWrapperTestCase(base.ShakenFistTestCase):
         self.assertEqual(args[1], result)
 
     @mock.patch('shakenfist.mariadb_hard_delete.LOG')
-    def test_other_rpc_errors_are_a_failed_call(self, mock_log):
-        for code in (grpc.StatusCode.ABORTED, grpc.StatusCode.INTERNAL,
-                     grpc.StatusCode.INVALID_ARGUMENT):
-            mock_log.reset_mock()
-            result, _ = self._call(
-                ObjectType.NET_OP, _uuids(1), FINAL_STATES, 1000.0, False,
-                side_effect=FakeRpcError(code))
-            self.assertIsNone(result, code)
-            mock_log.error.assert_called_once()
-
-    @mock.patch('shakenfist.mariadb_hard_delete.LOG')
     def test_a_refused_call_is_a_failed_call(self, mock_log):
         # The shape _grpc_call actually raises for every non-retryable
-        # code but UNIMPLEMENTED (issue 3373). Escaping as the
-        # DatabaseUnavailable it subclasses, it put the batch back at the
-        # head of the deleted-object drain, which never got past it.
-        for code in (grpc.StatusCode.INTERNAL,
+        # code (issue 3373, and UNIMPLEMENTED too since issue 5019).
+        # Escaping as the DatabaseUnavailable it subclasses, it put the
+        # batch back at the head of the deleted-object drain, which
+        # never got past it.
+        for code in (grpc.StatusCode.ABORTED,
+                     grpc.StatusCode.INTERNAL,
                      grpc.StatusCode.INVALID_ARGUMENT,
                      grpc.StatusCode.RESOURCE_EXHAUSTED):
             mock_log.reset_mock()

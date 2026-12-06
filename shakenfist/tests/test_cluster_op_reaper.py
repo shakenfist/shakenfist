@@ -26,11 +26,16 @@ def _counter_value(name):
     return REGISTRY.get_sample_value(name) or 0.0
 
 
-class _UnimplementedRpcError(grpc.RpcError):
-    """How an sf-database too old to implement an RPC answers."""
+def _unimplemented():
+    """How an sf-database too old to implement an RPC answers.
 
-    def code(self):
-        return grpc.StatusCode.UNIMPLEMENTED
+    A ``DatabaseCallFailed`` carrying the status, which is what
+    ``_grpc_call()`` raises for every non-retryable code since issue
+    5019, rather than the ``grpc.RpcError`` UNIMPLEMENTED used to be
+    re-raised as.
+    """
+    return DatabaseCallFailed(
+        'unimplemented', grpc.StatusCode.UNIMPLEMENTED)
 
 
 class StuckJobReaperTestCase(base.ShakenFistTestCase):
@@ -737,7 +742,7 @@ class UnclaimedJobReportTestCase(base.ShakenFistTestCase):
                     mariadb._grpc_work_queue_list_unclaimed(*a, **kw))), \
                 mock.patch('shakenfist.mariadb._get_database_stub'), \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=_UnimplementedRpcError()):
+                           side_effect=_unimplemented()):
             self._run()
 
         self.assertGreater(self._gauge(), 4999)

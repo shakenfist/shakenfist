@@ -504,12 +504,16 @@ waits. `ClusterLock.__enter__` likewise retries a refused acquire only until
 its caller's timeout, sleeping between attempts. Each still fails closed, and
 each stops.
 
-`UNIMPLEMENTED` is the one status code still handed to the wrappers as an
-`RpcError`, because it is how an sf-database older than an RPC answers and the
-wrappers with a mixed-version fallback test for it.
+`UNIMPLEMENTED` arrives as a `DatabaseCallFailed` like every other
+non-retryable code (issue 5019). It is how an sf-database older than an RPC
+answers, so the wrappers with a mixed-version fallback have to recognise it:
+they test `DatabaseCallFailed.code()`, which is a method rather than an
+attribute for that reason, and re-raise every other code. A wrapper *without*
+such a fallback must not report it as absence either -- the call did not
+happen, so it failed.
 
 So a `None`/`False`/`[]` return from a wrapper now means one of two things: a
-genuinely absent object, or a failed read from one of the eleven wrappers which
+genuinely absent object, or a failed read from one of the wrappers which
 report a failed read *distinguishably* and catch `DatabaseCallFailed` to keep
 doing so -- `get_state_checked()`'s `(False, None)`, the `None`-rather-than-`[]`
 list readers behind `_log_failed_read()`, and the documented fail-safes such as

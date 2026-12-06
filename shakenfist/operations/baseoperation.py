@@ -459,12 +459,19 @@ class BaseClusterOperation(BaseOperation):
 
         # Coalescing instrumentation, read by both dispatchers after
         # execute() returns and reported on the per-op 'execution
-        # duration' event. ``coalesce_outcome`` says whether the
+        # duration' event.
+        #
+        # THE OUTCOME INVARIANT. ``coalesce_outcome`` says whether the
         # cross-op fold ran or which guard skipped it, because a
         # measurement which cannot tell "the fold ran and found
         # nothing" from "the fold never ran" is how #3878 stayed
         # invisible for three months: zero looked exactly like
-        # disabled. ``coalesce_seconds`` is the cost of the
+        # disabled. Every outcome the fold below records is justified
+        # by this paragraph, which is the only statement of it --
+        # execute() used to restate it twice more, and a reason
+        # written three times drifts in two of them.
+        #
+        # ``coalesce_seconds`` is the cost of the
         # fold_coalescible_siblings call, which baseoperation asserted
         # to be ~200 ms under load until it was measured at a 3.7 ms
         # median over 42 hours of sfcbr.
@@ -672,8 +679,8 @@ class BaseClusterOperation(BaseOperation):
 
         # Each branch records the guard which decided the outcome, so
         # the guards exist exactly once and the instrumentation cannot
-        # report an outcome the code did not take -- which is the class
-        # of invisible wrongness that hid #3878 for three months.
+        # report an outcome the code did not take. See the outcome
+        # invariant where ``coalesce_outcome`` is declared.
         #
         # 'type_not_coalescible' and 'no_coalescible_tasks' are
         # deliberately different outcomes. The first is "this operation
@@ -743,13 +750,12 @@ class BaseClusterOperation(BaseOperation):
                 except exceptions.CoalescingUnavailable:
                     # A rolling upgrade against an sf-database which
                     # predates the fold RPC. Overwrite the optimistic
-                    # 'ran' rather than leaving it: a fold that never
-                    # happened reported as 'ran' with zero siblings is
-                    # indistinguishable in queue-wait-report.py from a
-                    # fold that ran and matched nothing, and that
-                    # ambiguity is what let #3878 sit for three months.
-                    # The task still runs below; only the optimisation
-                    # is lost, and only for the length of the upgrade.
+                    # 'ran' rather than leaving it: the outcome
+                    # invariant is the whole reason an upgrade window
+                    # gets an outcome of its own rather than borrowing
+                    # the healthy one. The task still runs below; only
+                    # the optimisation is lost, and only for the length
+                    # of the upgrade.
                     folded = []
                     self.coalesce_outcome = 'coalescing_unavailable'
                 self.coalesce_seconds = time.monotonic() - coalesce_start

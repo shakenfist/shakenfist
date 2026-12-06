@@ -651,10 +651,11 @@ class GrpcCreateAndEnqueueClusterOperationTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.mariadb._grpc_call')
     @mock.patch('shakenfist.mariadb._get_database_stub')
-    def test_rpc_error_reports_a_written_reason(
+    def test_a_failed_call_reports_a_written_reason(
             self, mock_stub, mock_call):
         import grpc
-        mock_call.side_effect = grpc.RpcError('service unavailable')
+        mock_call.side_effect = exceptions.DatabaseCallFailed(
+            'service unavailable', grpc.StatusCode.INTERNAL)
 
         success, error = self._call()
 

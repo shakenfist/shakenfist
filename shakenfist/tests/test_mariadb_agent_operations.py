@@ -351,24 +351,41 @@ class AgentOperationGrpcClientTestCase(base.ShakenFistTestCase):
             (True, None),
             mariadb._grpc_get_agent_operation_attributes_checked(AOP_UUID))
 
-        with mock.patch('shakenfist.mariadb._grpc_call',
-                        side_effect=grpc.RpcError('unavailable')):
+        with mock.patch(
+                'shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed(
+                    'unavailable', grpc.StatusCode.INTERNAL)):
             self.assertEqual(
                 (False, None),
                 mariadb._grpc_get_agent_operation_attributes_checked(
                     AOP_UUID))
 
     def test_a_checked_attributes_read_catches_a_failed_call(self):
-        # DatabaseCallFailed as well as RpcError, because a failed call
-        # raises the first and an UNIMPLEMENTED still arrives as the
-        # second. get_state_checked() catches both for this reason and
-        # the two must not disagree.
+        # DatabaseCallFailed with no status code as well as with one:
+        # code() is Optional, and a caller which branched on it would
+        # have to cope either way. get_state_checked() catches the same
+        # and the two must not disagree.
         with mock.patch('shakenfist.mariadb._grpc_call',
                         side_effect=exceptions.DatabaseCallFailed('down')):
             self.assertEqual(
                 (False, None),
                 mariadb._grpc_get_agent_operation_attributes_checked(
                     AOP_UUID))
+
+    def test_a_checked_attributes_read_propagates_an_outage(self):
+        # An exhausted retry budget raises the DatabaseUnavailable
+        # parent, not DatabaseCallFailed, so it is *not* absorbed into
+        # (False, None) -- the choice the wrapper's comment records, and
+        # the one floating_ip_reaper makes for the same reason. Pinned
+        # here because the except clause's narrowness is the whole of
+        # it: widening it to the parent would silently change what an
+        # outage looks like to the dependency evaluator.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseUnavailable('down')):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb._grpc_get_agent_operation_attributes_checked,
+                AOP_UUID)
 
     def test_the_unchecked_attributes_read_is_the_checked_one(self):
         # Delegation rather than a second copy of the parsing, which is

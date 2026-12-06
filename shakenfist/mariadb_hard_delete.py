@@ -572,10 +572,10 @@ def _grpc_hard_delete_objects(object_type: ObjectType,
         )
         reply = mariadb._grpc_call(stub.HardDeleteObjects, request)
         return list(reply.deleted_uuids)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
-        # Every non-retryable code but UNIMPLEMENTED arrives as a
-        # DatabaseCallFailed rather than an RpcError (issue 3373), and
-        # both answer code() the same way. None is still the right answer
+    except exceptions.DatabaseCallFailed as e:
+        # Every non-retryable code arrives as a DatabaseCallFailed
+        # rather than an RpcError, UNIMPLEMENTED included (issues 3373,
+        # 5019). None is still the right answer
         # for a failure: this is a write, so None means "nothing was
         # deleted" and cannot be mistaken for an absence. Propagated as
         # the DatabaseUnavailable it subclasses, a DatabaseCallFailed put
