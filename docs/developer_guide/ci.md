@@ -1170,10 +1170,24 @@ for all three node roles and for Kerbside.
 Kerbside's tests skip on clusters without it. On this row
 `SF_CI_EXPECT_VDI_CONSOLE_PROXY` turns those skips into failures, so a deploy
 that silently stopped enabling Kerbside cannot go green. The tests that run
-there are `test_vdi_tokens.py` (minting and verifying a console token) and
+there are `test_vdi_tokens.py` (minting and verifying a console token),
 `test_vdi_kerbside_exchange.py` (exchanging a token for a console file at
 Kerbside, replay rejection, the proxy's TLS endpoint, and a check that no
-daemon holds the signing key in its environment).
+daemon holds the signing key in its environment) and
+`test_vdi_kerbside_scrape.py` (the scoped scrape credential the deploy mints
+really does complete a whole Kerbside scrape).
+
+That last one is the only lane which executes the scope contract rather than
+modelling it. `shakenfist/tests/test_kerbside_scopes.py` derives what the
+`kerbside` system key must hold from the endpoint classes Kerbside reads, but
+it answers the question with `scopes.satisfies()` rather than with a request.
+The lane test mints a key in the system namespace with exactly the scopes the
+deploy's own ansible task passes -- read out of that task, through
+`shakenfist_ci/vdi.py`'s `deploy_kerbside_scopes()` -- and then makes the four
+requests a scrape makes, each of which must answer 200. It reads the minted
+key's recorded scopes back and checks that a read outside them is still
+refused, because a key minted with no scopes at all is a wildcard cluster
+administrator and would pass the four requests without proving anything.
 
 Profiles are checked offline, without a cluster, by
 `shakenfist/tests/test_ci_deploy_profiles.py`. It renders every profile and

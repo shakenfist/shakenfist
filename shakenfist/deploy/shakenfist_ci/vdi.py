@@ -1,25 +1,88 @@
 # Copyright 2026 Michael Still and contributors
 """What the VDI console tests share.
 
-test_vdi_console_file.py, test_vdi_tokens.py and
-test_vdi_kerbside_exchange.py all create a minimal SPICE instance, parse
-virt-viewer (.vv) files, or decide whether a Kerbside console proxy is
-there to test. Those live here, once, on a base class the three test
-classes derive from. It has no test methods, and it is outside
+test_vdi_console_file.py, test_vdi_tokens.py,
+test_vdi_kerbside_exchange.py and test_vdi_kerbside_scrape.py all create
+a minimal SPICE instance, parse virt-viewer (.vv) files, decide whether a
+Kerbside console proxy is there to test, or need to know what a Kerbside
+scrape asks a cluster for. Those live here, once, on a base class the
+test classes derive from. It has no test methods, and it is outside
 cluster-ci.conf's test path, so stestr never runs it on its own.
 """
 
 import configparser
 import email.utils
 import json
+import os
 import re
 import urllib.parse
 
 import jwt
+import yaml
 from testtools import content
 
 from shakenfist_ci import base
 from shakenfist_client import apiclient
+
+
+# The collection task which mints the "kerbside" system key, relative to this
+# suite. A suite running out of the checkout can read the scopes the deploy
+# passes rather than keep a copy of them; see deploy_kerbside_scopes().
+KERBSIDE_CREDENTIALS_TASKS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    'collection', 'roles', 'node', 'tasks', 'kerbside_credentials.yml')
+
+
+def deploy_kerbside_scopes(tasks_path=None):
+    """The scopes the deploy mints the "kerbside" system key with.
+
+    Read out of the ansible task which mints it, which is the only place
+    that list exists: shakenfist/tests/test_kerbside_scopes.py reads the
+    same file to pin it against what the scraped endpoints require, so
+    neither this nor that is a copy of the other.
+
+    Returns None when the role is not beside this suite, which is a
+    suite running from an installed wheel rather than from a checkout,
+    and an empty list when the task is there but passes no --scope --
+    which records no scopes at all, the historical wildcard. A fallback
+    copy of the scopes is deliberately not kept: a second copy is the
+    drift this reads the file to avoid.
+    """
+    path = tasks_path or KERBSIDE_CREDENTIALS_TASKS
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        tasks = yaml.safe_load(f)
+    for task in tasks or []:
+        if not isinstance(task, dict):
+            continue
+        command = str(task.get('ansible.builtin.command') or '')
+        if 'bootstrap-system-key' in command and 'kerbside' in command:
+            return re.findall(r'--scope\s+(\S+)', command)
+    return []
+
+
+# The requests one Kerbside scrape of a Shaken Fist cluster makes, as
+# (method, path, body). They are the whole of what kerbside/sources/
+# shakenfist.py asks a cluster for: get_cluster_cacert(),
+# get_vdi_token_public_keys(), get_nodes() and get_instances().
+#
+# This is the live half of the scope contract. shakenfist/tests/
+# test_kerbside_scopes.py derives what the scrape credential must hold from
+# the endpoint classes behind these paths, and
+# shakenfist/tests/test_ci_kerbside_scrape.py holds this list against that
+# one, so the scrape this suite performs and the scrape that test models
+# cannot name different endpoints.
+KERBSIDE_SCRAPE_REQUESTS = (
+    ('GET', '/admin/cacert', None),
+    ('GET', '/admin/vditokenpubkey', None),
+    ('GET', '/nodes', None),
+    # Cluster wide, which is what makes every namespace's consoles reachable
+    # through one source, and what cluster-admin plus instance.read has to
+    # cover. "all" is a declared parameter of the listing, sent in the body
+    # the way the shipped client sends a GET's parameters.
+    ('GET', '/instances', {'all': True}),
+)
 
 
 # Shaken Fist allocates every console port of an instance from this range,
