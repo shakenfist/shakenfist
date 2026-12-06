@@ -569,6 +569,43 @@ A database outage instead raises `DatabaseUnavailable` out of the iterator.
 Object iterators read from MariaDB via `get_all_*()` functions. All
 object static values now live in MariaDB.
 
+### A handler's reply must be able to say the call failed
+
+A servicer handler has two ways to report a failure: a gRPC status
+code, or a field in the reply. It must use one of them. A handler
+which catches an exception and answers an OK status with a reply that
+has nowhere to say so -- an empty list, a zero count, `found=False` --
+is indistinguishable from a real answer, and the client wrapper
+returns it as data.
+
+That is not a tidiness point. `CountReferencesTo` answered
+`CountReply(count=0)` for every exception, both blob reapers delete a
+blob whose count is zero, and so a database error on one gateway
+reached every node as a genuine-looking "nothing uses this blob"
+(#5181). `GetReferencesTo` is the same defect on the list: `Blob
+.locations` *is* that read, and the cluster daemon marks a created
+blob errored, permanently, when it has no remaining locations and
+therefore no possible replication source.
+
+The shape to copy is `GetObjectsByState`, `ListUnclaimedWorkQueueRows`
+and `GetReferencesTo`: `UNAVAILABLE` for a transient MariaDB failure,
+which `_grpc_call` retries and then surfaces as `DatabaseUnavailable`;
+`INVALID_ARGUMENT` for a request this build cannot decode;
+`INTERNAL` for an unexpected exception. The direct accessor in
+`mariadb.py` has to move in the same change, because otherwise the
+exception never reaches the handler -- it has already been flattened
+into the sentinel on the way out.
+
+Where the value answered is deliberately the *fail-safe* one --
+`IsVsockCidInUse(in_use=True)`, `GetClusterCapacityReply(degraded=
+True)` -- that is a legitimate answer and stays. The difference is
+recorded per handler in `SILENT_FAILURE_ARMS` in
+`shakenfist/tests/test_database_servicer_silent_failures.py`, which
+derives the set of silent handlers from the source: a new one fails
+the build until it is either converted or registered with its
+reasoning, and a converted one fails the build until its entry is
+deleted. The registry is therefore the remaining worklist for #5186.
+
 ## Cluster Operation Tracking
 
 Every operation schema's `model` class declares its target objects via a
