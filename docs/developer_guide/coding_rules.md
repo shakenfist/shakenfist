@@ -504,6 +504,20 @@ waits. `ClusterLock.__enter__` likewise retries a refused acquire only until
 its caller's timeout, sleeping between attempts. Each still fails closed, and
 each stops.
 
+The same question has a second direction: a fail-safe reader's answer is only
+as bounded as the loop which consumes it. `is_vsock_cid_in_use()` answers "in
+use" for a read which did not happen, which is the right answer for one draw
+and was the wrong answer for `_allocate_vsock_cid()`'s `while`, where during
+an outage every draw came back "in use" and the loop spun at full speed inside
+the cluster-wide `vsock_cids` lock, blocking every other allocation on the
+cluster for as long as the database was down (issue 5208). That is also why
+the gRPC half of that reader kept the narrow clause after its siblings were
+widened: closing it would have reproduced the spin on the other transport.
+Bound the caller first — a draw count and a deadline inside the lock's own
+timeout, raising when they are spent — and the reader can then fail closed on
+`DatabaseUnavailable` like everything else. A fail-safe which cannot be
+widened is usually telling you the loop above it has no bound.
+
 `UNIMPLEMENTED` arrives as a `DatabaseCallFailed` like every other
 non-retryable code (issue 5019). It is how an sf-database older than an RPC
 answers, so the wrappers with a mixed-version fallback have to recognise it:

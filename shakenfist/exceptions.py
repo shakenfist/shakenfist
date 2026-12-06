@@ -129,6 +129,19 @@ class NoSuchChannel(InstanceException):
     ...
 
 
+class VsockCIDAllocationFailed(InstanceException):
+    """No free vsock CID was found within the allocator's bounds.
+
+    The pool is four billion values wide, so this is not a report of a
+    full pool. It means mariadb.is_vsock_cid_in_use() answered "in use"
+    to every draw, which in practice is its documented fail-safe answer
+    for a read that did not happen. Failing the instance start is the
+    point: the allocator holds a cluster-wide lock, and spinning there
+    until the database returns blocks every other allocation in the
+    cluster (issue 5208).
+    """
+
+
 # Scheduler
 class SchedulerException(Exception):
     """A scheduling attempt which did not produce a placement.
