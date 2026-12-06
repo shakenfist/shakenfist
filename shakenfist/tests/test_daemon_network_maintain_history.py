@@ -109,4 +109,3 @@ class UnreadableHistoryTestCase(base.ShakenFistTestCase):
             {'net-a', 'net-b'},
             {call.kwargs['network_uuid'] for call in
              active['net_create_and_enqueue'].call_args_list})
-
