@@ -23514,9 +23514,15 @@ def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
         request = database_pb2.IsVsockCidInUseRequest(cid=cid)
         reply = _grpc_call(stub.IsVsockCidInUse, request)
         return bool(reply.in_use)
-    except (grpc.RpcError, exceptions.DatabaseCallFailed) as e:
+    except (grpc.RpcError, exceptions.DatabaseUnavailable) as e:
         # The fail-safe in the docstring is for a read which did not
-        # happen, whatever stopped it (issue 3373).
+        # happen, whatever stopped it (issue 3373), including an
+        # exhausted retry budget -- which is what the direct reader's
+        # OperationalError arm answers to as well. The clause was the
+        # narrower DatabaseCallFailed until the caller's search was
+        # bounded, because closing it here while the caller looped
+        # without a bound of its own turned an outage into a full-speed
+        # spin under a cluster-wide lock (issue 5208).
         LOG.error(
             f'gRPC IsVsockCidInUse failed for CID {cid}: {e} '
             f'(returning in_use=True as fail-safe)')
