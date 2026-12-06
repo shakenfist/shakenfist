@@ -616,6 +616,43 @@ own raising accessor, `get_node_blob_uuids()`, built on the truthful internal
 callers may assume, beats one accessor with a `raise_on_failure` flag that
 every call site has to remember to set.
 
+## A reply with nowhere to say it failed is not an answer
+
+The rule above is about the client. This one is about the other end of the
+same call. A `DatabaseService` handler has exactly two ways to report a
+failure: a gRPC status code, or a field in the reply. A handler which catches
+an exception and answers an OK status with a reply that has no such field --
+an empty list, a zero count, `found=False` -- has told the client wrapper a
+lie it cannot detect, and the wrapper returns it as data. Fixing the caller
+cannot help, because there is nothing for the caller to test.
+
+`CountReferencesTo` answered `CountReply(count=0)` for every exception. Both
+blob reapers delete a blob whose reference count is zero, so a database error
+on one gateway arrived at every node as a genuine-looking "nothing uses this
+blob" (issue 5181). `GetReferencesTo` was the same defect on the list rather
+than the count: `Blob.locations` *is* that read, and the cluster daemon marks
+a created blob errored -- permanently -- when it has no remaining locations
+and therefore no possible replication source, so one `OperationalError`
+condemned every blob the pass examined (issue 5186).
+
+So: set `UNAVAILABLE` for a transient MariaDB failure, which `_grpc_call`
+retries and then surfaces as `DatabaseUnavailable`; `INVALID_ARGUMENT` for a
+request this build cannot decode, which is a bad request and not an object
+with nothing attached to it; and `INTERNAL` for an unexpected exception,
+which no retry improves. Move the `_direct_` accessor in the same change, or
+the exception never reaches the handler at all -- it has been flattened into
+the sentinel on the way out, and the handler's new status arm is dead code.
+`GetObjectsByState`, `ListUnclaimedWorkQueueRows` and `GetReferencesTo` are
+the worked examples.
+
+A deliberately *fail-safe* value is a legitimate answer and stays:
+`IsVsockCidInUse(in_use=True)` never hands out a CID which may be taken. The
+difference is recorded per handler in `SILENT_FAILURE_ARMS` in
+`shakenfist/tests/test_database_servicer_silent_failures.py`, which derives
+the set of silent handlers from the servicer source. A new one fails the
+build until it is converted or registered with its reasoning; a converted one
+fails the build until its entry is deleted.
+
 ## Cluster CI tests only run in the merge queue
 
 The functional cluster lanes in `Functional tests` -- everything under

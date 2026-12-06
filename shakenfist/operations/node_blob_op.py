@@ -9,6 +9,7 @@ from shakenfist.constants import GiB
 from shakenfist import mariadb
 from shakenfist.schema.operations import node_blob_op as schema
 from shakenfist.exceptions import BlobAlreadyBeingTransferred
+from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import BaseOperationException
 from shakenfist.util import exceptions as util_exceptions
@@ -117,6 +118,14 @@ class NodeBlobOp(BaseClusterOperation):
 
         try:
             self.__getattribute__(f'_{task.name}')(b)
+        except DatabaseUnavailable:
+            # The tier could not answer. That is not this operation's
+            # fault and erroring it is permanent, so propagate and let
+            # WorkItem.execute() leave the work item claimed for the
+            # stuck-row reaper to re-queue, as it does for every other
+            # cluster operation. The reads which raise it here are the
+            # blob's locations and size (#5186).
+            raise
         except Exception as e:
             util_exceptions.ignore_exception('node_blob_op', e)
             self.enter_error_state(
