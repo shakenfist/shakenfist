@@ -1,6 +1,6 @@
 # HTTP input phase 4: confining the fetcher
 
-## Status: In progress
+## Status: Complete
 
 Master plan: `PLAN-http-input.md`.
 

@@ -12,18 +12,27 @@ joined by one `AF_UNIX` / `SOCK_SEQPACKET` socket and nothing else: no shared
 memory, no filesystem path, no serialisation library. The crate is designed
 for:
 
-- **A small parse surface**: the privileged side parses four fixed-size
-  headers followed by opaque bytes, and nothing more
+- **A small parse surface**: every message the privileged side parses is a
+  fixed-size header followed by opaque bytes, and nothing more. The one
+  variable-length message travels the other way — the privileged side builds
+  it and the fetcher parses it
 - **Bounds checking before reading**: every decode checks the datagram's
   length against the header's own size before it reads a single field
 - **Offset-addressed reads**: capacity is discovered at init, then the host
   asks for `length` bytes at `offset`
 - **A closed error vocabulary**: a failure is a number from a fixed set, never
   text from the peer
+- **Descriptors rather than addresses**: a fetcher serving a source over the
+  network is handed an already-connected socket, so it never learns an
+  address and never makes a socket of its own
 
-Today the only thing that speaks this protocol is `instar-fetch`, a fetcher
-that serves one already-open file. `instar info` starts it for an input given
-as a `file://` URL; no other operation does yet.
+The only thing that speaks this protocol is `instar-fetch`, which serves
+either one already-open file or one source reached over HTTP or HTTPS.
+`instar info` starts it for an input given as a `file://`, `http://` or
+`https://` URL; no other operation does yet. What a user sees of all this —
+what is refused, what the two environment variables do, and what the disk
+size column reports — is in [info.md](/components/instar/info/); how the suite exercises it
+is "Remote inputs" in [testing.md](/components/instar/testing/).
 
 ## Location
 
@@ -32,13 +41,24 @@ crates/fetch-protocol/
 ├── Cargo.toml
 └── src/
     ├── lib.rs            # Crate overview and re-exports
-    ├── wire.rs           # The four headers, Status, block-size negotiation
-    ├── socket.rs         # The SOCK_SEQPACKET socketpair wrapper
+    ├── wire.rs           # The four fixed headers, Status, block-size negotiation
+    ├── wire/
+    │   ├── remote.rs     # OpenRequest, ReconnectRequest, ReconnectReply, Scheme
+    │   └── tests.rs      # The layout, decode and status tests
+    ├── socket.rs         # The SOCK_SEQPACKET socketpair and descriptor passing
+    ├── reconnect.rs      # The Reconnector seam and the shared attempt bound
     └── client.rs         # FetchClient: the host side's reader
 fetch/                    # The instar-fetch binary (package instar-fetch)
 ├── Cargo.toml
 └── src/
-    └── main.rs
+    ├── main.rs           # Argument parsing and the serving loop
+    ├── source.rs         # The Source seam: capacity, identity, read_at
+    ├── confine.rs        # Landlock and the per-backend syscall policies
+    ├── report.rs         # The bounded stderr diagnostics
+    ├── remote.rs         # The HTTP source: probe, pinning, ranged reads
+    └── remote/
+        ├── headers.rs    # Content-Range, and choosing a validator
+        └── link.rs       # The transport over an inherited descriptor
 ```
 
 ## Wire Format
@@ -55,24 +75,66 @@ status field be a real enum rather than an arbitrary integer.
 | InitReply | 32 | magic 0, version 4, status 8, block_size 12, capacity 16, flags 24 |
 | ReadRequest | 32 | opcode 0, length 4, id 8, offset 16, flags 24 |
 | ReadReply | 24 | opcode 0, status 4, id 8, length 16, flags 20 |
+| OpenRequest | 24 + body | magic 0, version 4, scheme 8, host_len 12, target_len 14, anchor_len 16, flags 20 |
+| ReconnectRequest | 24 | opcode 0, attempt 4, id 8, flags 16 |
+| ReconnectReply | 24 | opcode 0, status 4, id 8, flags 16 |
 
-All fields are `u32` except `capacity`, `flags` (InitReply and ReadRequest),
-`id` and `offset`, which are `u64`.
+All fields are `u32` except `capacity`, `flags` (InitReply, ReadRequest,
+ReconnectRequest and ReconnectReply), `id` and `offset`, which are `u64`, and
+OpenRequest's `host_len` and `target_len`, which are `u16`.
 
-**The layout tests in `wire.rs` are the authority.** They assert `size_of`
-and the offset of every field of every header against these numbers, so a
-reordering that would change the wire format breaks a test. If this table and
-those tests ever disagree, the tests are right.
+**The layout tests in the `wire` module are the authority.** They assert
+`size_of` and the offset of every field of every header against these
+numbers, so a reordering that would change the wire format breaks a test. If
+this table and those tests ever disagree, the tests are right.
 
 Further rules that apply to every message:
 
 - The **magic** is the little-endian encoding of the bytes `INFT`, so that it
-  reads as text in a hexdump of the datagram.
+  reads as text in a hexdump of the datagram. It is on both init messages and
+  on OpenRequest.
 - **`flags` is reserved and must be zero** in every message. A peer that sets
   a bit this build does not know is refused rather than guessed at.
-- **Trailing bytes are an error.** InitRequest, InitReply and ReadRequest are
-  exactly their header length. A ReadReply is its 24-byte header followed by
-  exactly `length` bytes of payload in the same datagram.
+- **Trailing bytes are an error.** InitRequest, InitReply, ReadRequest,
+  ReconnectRequest and ReconnectReply are exactly their header length. A
+  ReadReply is its 24-byte header followed by exactly `length` bytes of
+  payload in the same datagram. An OpenRequest is its 24-byte header followed
+  by its `Host`, its request target and its trust anchor, in that order and
+  with exactly the lengths the header declares.
+
+### The variable-length message, and its bounds
+
+OpenRequest is the only message whose size is not fixed, and it is the only
+one the *fetcher* parses rather than the privileged side. It travels before
+the init exchange, so there is no negotiated block size to bound it against;
+the bound is therefore the three constants, and a compile-time assertion
+keeps their total inside the 65536-byte default block, which is the datagram
+the socket buffers on both ends are already sized to carry.
+
+| Field | Bound | Why |
+|-------|-------|-----|
+| `Host` | 255 bytes | A DNS name's presentation form cannot be longer, so anything longer is something else wearing the field |
+| Request target | 8192 bytes | What a real HTTP server will accept in a request line, so the refusal is a sentence here rather than a status code to map |
+| Trust anchor | 16384 bytes | One DER certificate, generously. The field exists so a test or an operator can supply an anchor the fetcher cannot open, not so a whole trust store can be shipped through it |
+
+`scheme` is a number and not a string: `1` is `http`, `2` is `https`, and
+zero is deliberately not a scheme, so a zero-filled datagram is refused
+rather than read as `http`.
+
+### Descriptors
+
+Two messages carry a descriptor as `SCM_RIGHTS` ancillary data rather than in
+their payload: an OpenRequest carries the connected socket the fetcher is to
+speak over, and a successful ReconnectReply carries its replacement. A
+refusing ReconnectReply carries none.
+
+**The descriptor count is part of each message's definition and is checked
+against it.** The count is chosen by the sender, so a receiver that adopted
+whatever arrived would be letting the sender decide how many descriptors it
+installs — including none, which would leave a field of the message missing,
+and including several, which would leak every one that was not used. Both are
+refused, by the message rather than by the socket. A received descriptor is
+set close-on-exec as it is adopted.
 
 ## Message Types
 
@@ -80,8 +142,10 @@ Further rules that apply to every message:
 
 | Message | Purpose | Fields |
 |---------|---------|--------|
-| InitRequest | First datagram; says who is speaking and what the host can carry | magic, version, max_datagram, flags |
+| OpenRequest | Opens a source reached over a network: what to ask for, and the connected socket to ask over | magic, version, scheme, host_len, target_len, anchor_len, flags, then the three bodies, plus one descriptor |
+| InitRequest | Says who is speaking and what the host can carry | magic, version, max_datagram, flags |
 | ReadRequest | Asks for a range of the source | opcode, length, id, offset, flags |
+| ReconnectReply | Answers a request for a replacement connection, matched by id | opcode, status, id, flags, plus one descriptor when it succeeds |
 
 ### Fetcher to host
 
@@ -89,10 +153,13 @@ Further rules that apply to every message:
 |---------|---------|--------|
 | InitReply | Accepts or refuses the init; settles block size and reports capacity | magic, version, status, block_size, capacity, flags |
 | ReadReply | Answers one request, matched by id | opcode, status, id, length, flags, then payload |
+| ReconnectRequest | Asks for a replacement connection to the pinned address | opcode, attempt, id, flags |
 
-The only opcode is `1` (read), used in both ReadRequest and ReadReply. Values
-2 and 3 are reserved for a future flush and a capacity re-query; a request
-carrying either is refused today.
+Opcode `1` is read, used in both ReadRequest and ReadReply. Opcode `4` is
+reconnect, used in both ReconnectRequest and ReconnectReply; it is `4` rather
+than `2` because 2 and 3 were already reserved for a future flush and a
+capacity re-query, and a number documented as meaning something else is worse
+than a gap. A request carrying 2 or 3 is refused today.
 
 ### Status vocabulary
 
@@ -108,31 +175,107 @@ the host, from a number.
 | 3 | OutOfRange | The range lies outside the capacity the fetcher advertised |
 | 4 | ShortRead | The source ended before the requested length; the reply carries the bytes that did exist |
 | 5 | IoError | Reading the source failed |
-| 6 to 11 | reserved | Documented, not defined |
+| 6 | NotFound | The remote end answered that there is nothing at the target |
+| 7 | Forbidden | The source exists but access to it was refused |
+| 8 | RangeUnsupported | The source cannot serve a byte range, and answered a ranged request with its whole body |
+| 9 | SourceChanged | The source changed while it was being read, so the bytes already read and the bytes still to come are not one image |
+| 10 | Network | Reaching the source failed, and retrying did not fix it |
+| 11 | Timeout | The source did not answer inside the time it was given |
+| 12 | NotPinnable | The source offers nothing to pin it to, so it is refused when it is opened |
+| 13 | Redirected | The source answered with a redirect, which is never followed, so it is refused when it is opened |
 
-Values 6 to 11 are reserved, in order, for `NOT_FOUND`, `FORBIDDEN`,
-`RANGE_UNSUPPORTED`, `SOURCE_CHANGED`, `NETWORK` and `TIMEOUT`, for a fetcher
-that speaks to something further away than a file. They are **refused today**:
-a peer sending 6 to 11 is treated exactly like one sending any other unknown
-value, as a protocol error. Adding one is a deliberate change to the `Status`
-enum and to the sentence that renders it.
+Values 6 to 11 were reserved, in that order, for a fetcher that speaks to
+something further away than a file, and all six are now defined. 12 and 13
+were defined after them, without having been reserved first, because two
+further things a remote source can do turned out to need a sentence each.
+
+**The reserved range is now empty**: there is nothing between the last
+defined status and the first value a peer may not send. The two
+range constants are kept rather than deleted, because the range is the
+mechanism — reserving the next batch is a change to those numbers and to the
+enum, and the test that walks the range keeps working whether it is empty or
+not. Adding a status is a deliberate change to three things: the enum, its
+decode, and the sentence the privileged side renders from the number.
+
+Eight of the fourteen describe a remote source, and **none of them carries
+anything the source said**. A server's status line, its reason phrase, its
+headers and its body all stop at the fetcher; what crosses the socket is one
+of these numbers.
+
+Two pairs are worth telling apart, because one status for either would mean
+one sentence for both:
+
+- `RangeUnsupported` against `Unsupported`. The second is this fetcher
+  declining something it does not implement; the first is the fetcher working
+  and the *source* being unable to do what reading an image a block at a time
+  requires.
+- `Redirected` against `NotPinnable`. Both are refused at open and they have
+  nothing else in common. `Redirected` had been `Unsupported`, which it
+  shared with a version mismatch and an unknown opcode, so nothing told the
+  user a redirect was what happened or what to do about one.
 
 The client maps each non-Ok status to an `io::ErrorKind` chosen by this crate:
-BadRequest and OutOfRange to `InvalidInput`, Unsupported to `Unsupported`,
-ShortRead to `UnexpectedEof`, IoError to `Other`. A reply that cannot be
-decoded, or that names an unknown status or id, is `InvalidData`.
+BadRequest and OutOfRange to `InvalidInput`, Unsupported, RangeUnsupported,
+NotPinnable and Redirected to `Unsupported`, ShortRead to `UnexpectedEof`,
+IoError and SourceChanged to `Other`, NotFound to `NotFound`, Forbidden to
+`PermissionDenied`, Network to `ConnectionAborted`, and Timeout to
+`TimedOut`. A reply that cannot be decoded, or that names an unknown status
+or id, is `InvalidData`.
+
+## Opening a Remote Source
+
+For a file backend the host sends an InitRequest first. For a source reached
+over a network it sends an **OpenRequest** before it, and the ordering is the
+reason the message exists: the capacity of an HTTP source is only knowable
+after a round trip to the server, that round trip cannot happen before the
+fetcher holds a connection, and the fetcher confines itself before it reads
+its first byte from the peer. So the open exchange is what hands over the
+connection and the request to make over it, and the capacity the probe
+measured then arrives on the InitReply as it always did.
+
+**The target never enters the fetcher's argv.** `/proc/<pid>/cmdline` is
+readable by any process of the same user and a signed URL belongs in no such
+place, so the scheme, the `Host` value, the request target and any extra
+trust anchor all arrive over the socket, after confinement. The side effect
+is that the fetcher cannot be run by hand against a URL, which is a small
+loss worth taking.
+
+The fetcher composes no part of its request line. The `Host` value and the
+request target are built in the privileged process and sent as finished
+strings, so a fetcher a server has taken over cannot choose what the next
+request asks for. The fetcher re-parses them as a check rather than a
+normalisation: if the parts do not come back out exactly as they went in, the
+open is refused.
+
+**A replacement connection is a request to the host.** When a connection
+fails, the fetcher closes it and sends a ReconnectRequest; the host connects
+again, to the address it pinned when the input was opened, and never
+re-resolves the name. Both ends bound it with the same number — four
+connections in a row with no request answered over any of them — because two
+bounds chosen separately would compete, and whichever was smaller would be
+the real one while the other was a comment. The fetcher gives one read that
+many attempts, each over at most one new connection; the host refuses a
+connection past that many with no answer between them, which makes it
+exactly the limit on a fetcher that does not keep to its own. A reply that
+the client has checked, carrying the bytes it asked for, is what starts the
+count again — a connection merely being established is not progress, or a
+server that accepts and hangs up would be retried for ever.
 
 ## Init Negotiation
 
-The host sends an InitRequest first. It carries the protocol version and
+The host sends an InitRequest. It carries the protocol version and
 `max_datagram`, the largest single datagram the host's end can send or
 receive. The fetcher replies with an InitReply carrying its own version, a
 status, the settled `block_size` (the most payload one ReadReply may carry),
 and `capacity`, the size of the source in bytes.
 
-The version must match exactly; a mismatch is fatal and names both versions,
-because a development build talking to a packaged fetcher is a mistake that
-will happen. The magic is checked on both init messages.
+The version is **2**. It must match exactly; a mismatch is fatal and names
+both versions, because a development build talking to a packaged fetcher is a
+mistake that will happen. The fetcher and `instar` ship in the same package
+and are always the same build, so the version is a tripwire rather than a
+compatibility surface, and bumping it is cheap: it went from 1 to 2 when the
+open exchange was added, and a version-1 peer is refused on the existing
+mismatch path. The magic is checked on both init messages and on OpenRequest.
 
 **What a side can offer comes from the socket buffer the kernel actually
 granted, not from a constant or a sysctl.** Creating a socket pair asks the
@@ -227,12 +370,34 @@ a parsing mistake. Every `ProtocolError` carries numbers this side computed or
 read, never bytes from the peer. The fetcher's own stderr remains available
 for diagnostics that never become part of the protocol.
 
-That stderr carries one line per refused or non-`Ok` request, so its volume
-is set by the peer rather than by the fetcher. The only peer today is the
-privileged side itself, and the fetcher's stderr reaches the user only when
-the operation was run with `--verbose`; otherwise it is discarded. Whatever
-eventually routes it into a log owns that rate, and should bound or sample it
-rather than assume the fetcher is quiet.
+**That stderr is bounded by failure class, not by occurrence.** Every line
+the serving loop writes is caused by something a peer did — a request the
+privileged side got wrong, a reply a server got wrong, a connection that
+dropped — so a line per occurrence would be a volume the peer chooses, and
+once the bytes come from a server that peer is somebody else. Each *kind* of
+failure is therefore reported once, the first time it happens, and never
+again for the life of the process; the kinds are a closed list, so the bound
+is a number that can be read off the source. Each line says so, in words, so
+a reader is not left wondering whether the failure happened once:
+
+```
+instar-fetch: the connection to the source failed; asking for a replacement (UnexpectedEof); this is reported once, however often it happens
+```
+
+A line may contain a sentence from the fetcher's own source and numbers, and
+nothing else. Never text a peer supplied: not a reason phrase, not a header
+value, not a response body, and not the rendering of an error from the HTTP
+or TLS library either, because those can quote the peer — a certificate error
+names the names the certificate presented. A dedicated type keeps it so.
+
+The fetcher's stderr reaches the user only when the operation was run with
+`--verbose`; otherwise it is discarded. Every line the serving loop writes is
+composed in full and written with one call, because stderr is unbuffered and
+the privileged side shares the descriptor — fragments from the two processes
+would interleave into a line neither of them wrote — and the write discards
+its own error, because a diagnostic about a failed request is not worth
+turning that request into a dead process. Only the argument parsing, which
+runs before anything is served, writes in a way that can fail loudly.
 
 ## Usage
 
@@ -272,6 +437,7 @@ cannot be resynchronised without knowing how many answers are outstanding.
 
 ```
 instar-fetch [--confine=<layers>] <socket-fd> <file-fd>
+instar-fetch [--confine=<layers>] --remote <socket-fd>
 ```
 
 `--confine` names what the fetcher applies to itself once it is running, as a
@@ -281,14 +447,24 @@ asked for; see Confinement under Lifecycle. An unknown name, an empty one,
 flag, the fetcher applies nothing: choosing a policy is the privileged side's
 job, not a default the fetcher picks for itself.
 
-Both descriptors are numbers the parent has already opened. The fetcher takes
-no paths and opens nothing, so it can in principle be given no filesystem
-access at all. It is single-threaded, answers each read with
-`pread` on the file, and never panics on anything the peer sends: a malformed
-request is answered with a status, or noted on stderr. It exits 0 when the
-peer closes the socket and for `--help`, 2 for a usage error, and 1 for
-anything else -- including a descriptor that is not a regular file, which is
-refused before the init reply rather than failing every request.
+`--remote` serves a source reached over a connection instead of a file.
+Nothing about the source is named on the command line: what to ask for, and
+the already-connected socket to ask over, arrive on `socket-fd` once the
+process has confined itself.
+
+Every descriptor argument is a number the parent has already opened. **The
+fetcher takes no paths and no addresses, opens nothing and connects to
+nothing** — in either mode. It is single-threaded, and never panics on
+anything the peer sends: a malformed request is answered with a status, or
+noted on stderr. It exits 0 when the peer closes the socket and for `--help`,
+2 for a usage error, and 1 for anything else — including a descriptor that is
+not a regular file, which is refused before the init reply rather than
+failing every request.
+
+The file backend answers each read with `pread`. The remote backend answers
+it with a ranged GET conditional on the validator the source was pinned to
+when it was opened; the HTTP and TLS client is in the fetcher's own crate and
+is not a dependency of `instar`.
 
 A datagram longer than the fetcher's request buffer is refused by its id like
 any other malformed request. `MSG_TRUNC` reports the length that was really
@@ -313,9 +489,12 @@ they are one lifetime.
 
 **Spawning.** The host resolves `instar-fetch` from the directory it loads its
 guest binaries from (`INSTAR_BIN_DIR`, then the executable's own directory,
-then `/usr/lib/instar/`). It opens the input read-only and refuses anything
-that is not a regular file itself, in terms of the path the user gave, so a
-bad input is reported as a sentence and never as a dead socket. It then
+then `/usr/lib/instar/`). For a file input it opens the input read-only and
+refuses anything that is not a regular file itself, in terms of the path the
+user gave, so a bad input is reported as a sentence and never as a dead
+socket. For a remote input it parses the URL, resolves the host name, screens
+every address the name resolves to, pins one and connects to it — all before
+the child exists, and all in terms the user can act on. It then
 creates the socketpair and spawns the child, **before it opens `/dev/kvm`**. A
 child cannot inherit a descriptor its parent has not opened yet, so the order
 is a guarantee that holds whatever flags anyone else's `open` uses. It is the
@@ -323,9 +502,9 @@ second protection and not the only one: kvm-ioctls opens `/dev/kvm` with
 `O_CLOEXEC`, but that is a default in a dependency, and the ordering is the
 part instar keeps itself.
 
-**What crosses the `exec`.** The child holds exactly descriptors 0, 1, 2, 3
-and 4, and a test reads `/proc/<pid>/fd` of a live fetcher and asserts that
-whole set rather than the absence of one descriptor:
+**What crosses the `exec`.** For a file input the child holds exactly
+descriptors 0, 1, 2, 3 and 4, and a test reads `/proc/<pid>/fd` of a live
+fetcher and asserts that whole set rather than the absence of one descriptor:
 
 | Descriptor | What it is |
 |------------|------------|
@@ -334,6 +513,14 @@ whole set rather than the absence of one descriptor:
 | 2 | stderr, inherited under `--verbose` and `/dev/null` otherwise |
 | 3 | the child's end of the socket |
 | 4 | the open input file |
+
+For a remote input, four cross the `exec` — there is no file — and the fifth
+is the connection, which arrives over the socket afterwards rather than
+across the `exec`. So the high-water mark is five either way, which is why
+`RLIMIT_NOFILE` stays at 8 for both backends: a failed connection is closed
+*before* a replacement is asked for, so two network descriptors never
+coexist. It was measured rather than argued, and raising the limit would have
+loosened the sandbox for nothing.
 
 The socketpair and `File::open` both set close-on-exec, so the two the child
 needs are placed with `dup2` in a `pre_exec` closure, which clears the flag on
@@ -400,6 +587,15 @@ allowlist of the calls the serving loop was measured making, plus a named
 margin, that kills the process on anything else. The filter goes on last,
 because it denies the calls the filesystem step makes.
 
+**The Landlock ruleset is deny-all with no rules for both backends**, and it
+handles no network mask: what a network mask would deny is denied outright by
+the syscall policy, which gives the fetcher no `socket` and no `connect`.
+That is also why nothing in the sandbox reads `/etc/resolv.conf`,
+`/etc/hosts`, `/etc/nsswitch.conf` or a trust store, and why no NSS module is
+loaded — the fetcher resolves nothing, and an extra TLS trust anchor is read
+by the privileged side and passed over the protocol. A backend that needed a
+rule added here would be a backend whose connection it was making itself.
+
 **Why a filesystem denial cannot precede the `exec`.** A ruleset that permits
 nothing, applied before the `exec`, denies the kernel's loader the fetcher
 binary itself, and the `exec` fails with `EACCES`; a seccomp filter installed
@@ -412,25 +608,61 @@ and `open` of the very same image path fails.
 
 **What the syscall allowlist is.** It is a hand-written filter with no
 dependency. It checks the architecture first, which is x86_64 only and a build
-error elsewhere, and kills the process on a mismatch. Eleven of the calls were
-measured by tracing the release binary serving real requests and misbehaving
-peers: `recvfrom`, `pread64`, `sendto`, `write`, `close`, `exit_group`, `brk`,
-`mmap`, `munmap`, `gettid` and `futex`. Seven of those appear on every run.
-`mmap` and `munmap` appear once the caller's environment lowers the size at
-which an allocation gets a mapping of its own, and `gettid` and `futex` on a
-panic, so each was provoked rather than waited for. `recvfrom` and `sendto`
-are what the C library issues for `recv` and `send` on this architecture.
-The margin is calls that were never seen and are allowed as insurance against
+error elsewhere, and kills the process on a mismatch. Each policy is a
+measured list and a margin: the measured calls were read off `strace -f` of
+the release binary serving real requests and misbehaving peers, and the
+margin is calls that were never seen and are allowed as insurance against
 another C library or allocator, kept in a separate list so a reader can tell
-the two kinds of entry apart; `src/fetch/src/confine.rs` gives the reason for
-each. Absent are `socket`, `socketpair`, `connect`, `bind`, `openat` and
+the two kinds of entry apart. The source gives the reason for each.
+
+**There is one named policy per backend, and neither widens for the other.**
+A `Confinement` carries which backend it is for and selects the policy from
+that; adding a backend means adding a list, not loosening one. A
+compile-time assertion sizes the filter buffer against the longest of an
+array of every policy the file defines, so a third backend is covered without
+anyone remembering to extend the check.
+
+| | File source | Remote source |
+|---|---|---|
+| Measured | `recvfrom`, `pread64`, `sendto`, `write`, `close`, `exit_group`, `brk`, `mmap`, `munmap`, `gettid`, `futex` | `recvfrom`, `sendto`, `recvmsg`, `setsockopt`, `write`, `close`, `exit_group`, `brk`, `mmap`, `munmap`, `getrandom`, `rt_sigprocmask`, `clock_nanosleep`, `gettid`, `futex` |
+| Filter size | 27 instructions | 31 instructions |
+
+Each list is what that backend was *seen* making, and what is absent from
+each is as much the point as what is present. The remote policy has no
+`pread64`, because that backend has no file; no `openat`, because nothing is
+read from a path, not a trust anchor and not a resolver's configuration; and
+no `socket`, `connect` or `bind`, because every connection it speaks over was
+made by somebody else and arrived as a descriptor. The file policy has none
+of the remote one's additions. `recvfrom` and `sendto` are what the C library
+issues for `recv` and `send` on this architecture, for the control socket and
+for the connection alike, which is why the remote backend needs no `read` and
+no `write` for the network; `recvmsg` is there for the descriptor hand-over
+and nothing else. `getrandom` is the TLS handshake's randomness, several
+times per connection, and `rt_sigprocmask` sits beside it because a recent C
+library's fast path for `getrandom` blocks signals while it sets up a
+per-thread area in a droppable mapping — an older one issues a plain
+`getrandom` and makes neither call. `clock_nanosleep` is the pause before a
+retry. `gettid` and `futex` are the panic path, provoked deliberately by
+handing the fetcher a stderr with no reader: without them a bug in the
+fetcher would reach the privileged side as a policy violation rather than as
+a panic.
+
+`ioctl` is deliberately not on either list. It appears only when a transport
+probes its socket before reusing it from a connection pool, and the remote
+backend keeps one connection at a time and takes every replacement from the
+privileged side, so there is no pool and nothing to probe; the transport's
+own liveness answer is cached state. `setsockopt` *is* on the list, because
+each request's deadline is pushed onto the connection before the request is
+written, and that deadline is what turns a server that has stopped talking
+into an answer rather than a silence somebody else has to time out.
+
+Absent from both are `socket`, `socketpair`, `connect`, `bind`, `openat` and
 `tgkill`, among the rest. With every call that makes a descriptor denied, the
-`sendto` that is allowed can only name the socket the host passed. Without
+`sendto` that is allowed can only name a socket the host passed. Without
 `tgkill`, an abort or a stack overflow reaches the host as `SIGSYS`, which is
 a less precise cause of death in return for the fetcher having no way to
 signal the process that spawned it; a panic still ends as a panic, with its
-own exit status. The allowlist is the file backend's own, so a backend with
-other needs brings a list of its own rather than widening this one.
+own exit status.
 
 **A kernel that cannot provide a layer.** The run proceeds without that layer
 and says so only under `--verbose`; a default run writes nothing to stderr.
@@ -462,42 +694,67 @@ buffered that a success could be lying about.
 
 ## Dependencies
 
-- `libc`: the `socketpair` and `setsockopt` calls. This is the crate's only
-  dependency.
+- `libc`: the `socketpair`, `setsockopt`, `sendmsg` and `recvmsg` calls. This
+  is the crate's only dependency, and it stays that way, because the crate is
+  linked into the process that holds `/dev/kvm`.
+
+The `instar-fetch` binary is where the HTTP and TLS client lives, and it is
+**not** a dependency of `instar`. Nothing added to the fetcher's manifest can
+enter `instar`'s dependency tree, because `instar` does not depend on the
+fetcher — the only references to it are its own manifest and the packaging
+asset lines. That is a structural property rather than something to be
+careful about, which is why the crypto provider is chosen on its own merits:
+the C that a TLS stack brings lands in the confined half of the partition,
+behind a deny-all filesystem policy and a syscall allowlist, and never in the
+privileged process.
 
 ## Current Status
 
-The only thing that speaks this protocol today is `instar-fetch` serving one
-open file. It is built and packaged, and `instar info` starts it for a
-`file://` input and reads the sandbox's virtual disk through the client; no
-other operation does yet, and nothing here touches the network.
+`instar-fetch` serves either one already-open file or one source reached over
+HTTP or HTTPS. It is built and packaged, and `instar info` starts it for a
+`file://`, `http://` or `https://` input and reads the sandbox's virtual disk
+through the client; no other operation does yet.
 
 The fetcher is confined: the host limits its processes, core size and open
 files and sets `no_new_privs` before the `exec`, and the fetcher then leaves
-itself no reachable path and only the syscalls it serves with, on every kernel
-that provides those layers. Landlock needs a kernel that has it, and the
-syscall layer one that can kill a process for a violation; a kernel without
-either runs the fetcher without that layer. There are no user or mount
-namespaces, which a process that opens nothing has no use for.
+itself no reachable path and only the syscalls that backend serves with, on
+every kernel that provides those layers. Landlock needs a kernel that has it,
+and the syscall layer one that can kill a process for a violation; a kernel
+without either runs the fetcher without that layer. There are no user or
+mount namespaces, which a process that opens nothing has no use for.
 
-Tests cover the layout, each malformed shape decoding to a typed error, an
-end-to-end comparison of the fetcher against `pread`, a set of hostile peers,
-a fuzz target on every decode entry point, and each confinement layer biting:
-a path denied while an inherited descriptor still reads, and each denied call
-ending in `SIGSYS`.
+Tests cover the layout, each malformed shape decoding to a typed error — a
+truncated OpenRequest, one with a target past the maximum, one carrying two
+descriptors, one carrying none, a non-zero reserved field — an end-to-end
+comparison of the fetcher against `pread`, a set of hostile peers, a set of
+misbehaving servers, a fuzz target on every decode entry point, and each
+confinement layer biting for both backends: a path denied while an inherited
+descriptor still reads, and each denied call ending in `SIGSYS`.
 
 ## Limitations
 
-- **One request in flight.** Replies are matched by id, so the protocol
-  permits out-of-order replies, but the client keeps one request outstanding.
+- **One request in flight, and one connection.** Replies are matched by id,
+  so the protocol permits out-of-order replies, but the client keeps one
+  request outstanding; a remote source has one connection at a time and takes
+  every replacement from the privileged side.
 - **Read only.** The flush and capacity re-query opcodes are reserved, not
   implemented.
 - **Capacity is fixed at init.** There is no way to learn that the source
-  changed size.
+  changed size. For a remote source the capacity is what the opening probe
+  measured.
 - **Block size is capped at 64 KiB by the negotiation**, however much socket
   buffer the kernel grants, and at 256 KiB by the wire format. Raising the
   first is a change to one constant; raising the second is a change to the
   protocol.
+- **A mid-read failure's status does not reach the default output.** The
+  status itself crosses the socket and the read fails, but the sentence it
+  renders is on the fetcher's own stderr, which the user sees only under
+  `--verbose`; the default output is the host's generic message for an
+  operation that returned no result. Every failure refused at *open* renders
+  its sentence correctly, because the status travels on the init reply. See
+  "Known limitation" in [info.md](/components/instar/info/).
+- **No credentials of any kind.** There is no field for one, and the
+  `Forbidden` sentence says so rather than suggesting a flag.
 
 ## Why Not NBD, and Why Not a Virtqueue
 

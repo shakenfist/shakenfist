@@ -110,6 +110,22 @@ which is the exact feedback loop that bloats READMEs.
 
 ### Recently enforced
 
+**`comment-proportion` moved to v2** under
+[PLAN-comment-discipline.md](/components/development/plans/PLAN-comment-discipline/).
+v2 keeps v1's test that a comment earns its length by saying what
+the code cannot, its candidate thresholds, and its advisory
+framing for length. It adds that a comment describes the code as
+it is now, keeping history only as a lesson not to repeat; that
+measurements, comparisons of alternatives and prose about
+user-visible behaviour belong in `docs/` with a pointer left
+behind, where v1 said such prose usually did; that a comment is
+rewritten when its code changes rather than appended to; how the
+length test applies to one-line configuration; and that where a
+repository's `source-size-ratchet` baselines comment blocks, a
+block the judgment accepts can still need a baseline entry. Every
+repository carrying v1 is non-compliant from the next run, and the
+fix is a verbatim copy of the v2 block.
+
 **`source-file-size` moved to v2** under
 [PLAN-size-ratchet.md](/components/development/plans/PLAN-size-ratchet/). v1 said
 neither of its thresholds was a gate. v2 keeps the 800 and 1,500
