@@ -13643,6 +13643,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../api_request_routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API request routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../authentication/" class="md-nav__link">
         
   
@@ -14843,6 +14871,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="gRPC Reliability">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wrappers-whose-absent-answer-is-authoritative" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wrappers whose absent answer is authoritative
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-rolling-upgrade-now-fails-these-calls-rather-than-answering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A rolling upgrade now fails these calls rather than answering
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15394,10 +15450,16 @@ raises <code>exceptions.DatabaseCallFailed</code>, a subclass of the same
 exception, for the same reason: the client wrappers in <code>mariadb.py</code>
 translate an <code>RpcError</code> into "object not found" return values
 (<code>None</code>/<code>False</code>/<code>[]</code>), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. <code>UNIMPLEMENTED</code> is the
-exception and still reaches the wrappers as an <code>RpcError</code>, because it is
-how an sf-database older than an RPC answers and the wrappers with a
-mixed-version fallback test for it. The few hot paths that
+neither can be reported as a missing object. <code>UNIMPLEMENTED</code> is included
+(issue 5019): it is how an sf-database older than an RPC answers, so a
+wrapper with a mixed-version fallback has to be able to recognise it,
+but it is still a call which did not happen and a wrapper without a
+fallback must not report it as absence either. The wrappers which do
+have one test <code>DatabaseCallFailed.code()</code>, which is a method for that
+reason -- it is spelled as <code>grpc.RpcError.code()</code> is, so a handler reads
+the status the same way whichever it was handed. No status a server can
+answer now leaves <code>_grpc_call()</code> as a <code>grpc.RpcError</code>. The few hot paths
+that
 intentionally tolerate a database which cannot answer catch
 <code>DatabaseUnavailable</code> explicitly, which covers both --
 <code>Daemon.check_daemon_state()</code> skips the check, <code>ClusterLock.__enter__</code>
@@ -15407,10 +15469,15 @@ loop treats it as unhealthy and waits, and (since #3638) the cleaner's
 and sweep helpers skip the affected work for the pass.</p>
 <p>Raising <code>DatabaseCallFailed</code> changed every wrapper at once: each
 <code>except grpc.RpcError</code> clause which used to turn a refused call into a
-sentinel now sees only <code>UNIMPLEMENTED</code>, and the refusal propagates to
-the caller instead. Eleven wrappers whose sentinel is distinguishable
-from an answer catch <code>DatabaseCallFailed</code> to keep it (see
-<a href="../coding_rules/">coding rules</a>); the rest propagate. The blast radius
+sentinel could no longer see the refusal, which propagates to the
+caller instead. A wrapper whose sentinel is distinguishable from an
+answer catches <code>DatabaseCallFailed</code> by name to keep it (see
+<a href="../coding_rules/">coding rules</a>); the rest propagate. Count them with</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>grep<span class="w"> </span>-rn<span class="w"> </span><span class="s1">'except exceptions\.DatabaseCallFailed'</span><span class="w"> </span>shakenfist/mariadb.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span>shakenfist/mariadb_hard_delete.py
+</code></pre></div>
+<p>rather than trusting a number here: the last one written down said
+eleven and was fourteen by the time anybody checked. The blast radius
 is what the servicer can actually answer with, which today is:</p>
 <ul>
 <li><code>INTERNAL</code>, from the handlers which catch an unexpected exception and
@@ -15434,11 +15501,126 @@ claimed for the stuck-row reaper, which both dispatchers' workers
 already handle; <code>dequeue_work_items()</code> used to answer <code>[]</code>, and both of
 its callers -- sf-queues' main loop and the network dispatcher -- now
 back off on a refusal as for an empty queue, rather than treating it as
-an outage and reissuing the same Dequeue forever. The surviving
-<code>except grpc.RpcError</code> clauses are reachable only for <code>UNIMPLEMENTED</code>,
-so one which has no mixed-version fallback is dead code rather than a
-deliberate swallow; issue 5019 tracks narrowing them so the two can be
-told apart.</p>
+an outage and reissuing the same Dequeue forever.</p>
+<p>Issue 5019 finished the job. Exempting <code>UNIMPLEMENTED</code> had left 226 of
+<code>mariadb.py</code>'s 234 <code>except grpc.RpcError</code> clauses reachable for that
+one code and nothing else, each still reading as a deliberate "log and
+return a sentinel"; <code>_grpc_call()</code> now raises <code>DatabaseCallFailed</code> for
+it too, so those clauses could not fire at all and are gone. What
+remains in the file is <code>_grpc_call()</code>'s own clause and the three
+handlers which invoke the stub directly rather than through it --
+<code>_grpc_get_object_events()</code>, <code>_grpc_delete_object_events()</code> and the
+<code>prune_events</code> future, each of which documents why. Those can still see
+a real <code>grpc.RpcError</code> of any status, so a new <code>except grpc.RpcError</code>
+clause anywhere else is a mistake: there is nothing for it to catch.</p>
+<h3 id="wrappers-whose-absent-answer-is-authoritative">Wrappers whose absent answer is authoritative<a class="headerlink" href="#wrappers-whose-absent-answer-is-authoritative" title="Permanent link">&para;</a></h3>
+<p>Deleting those clauses cost something that behaviour tests cannot
+recover. About two dozen of them raised rather than returning a
+sentinel, each for a reason recorded beside it, usually with the issue
+number of the outage that taught it. Deleting the clause left the
+wrapper a bare <code>reply = _grpc_call(...)</code>, textually identical to the
+two hundred whose answer is not load bearing — so nothing at the call
+site says that adding <code>except exceptions.DatabaseCallFailed: return
+None</code> here would reintroduce a named defect. The reasons are recorded
+here, and each wrapper's docstring says "absence is authoritative" and
+points back:</p>
+<table>
+<thead>
+<tr>
+<th>Wrappers</th>
+<th>Why absence cannot be invented</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_grpc_get_namespace_attributes</code>, <code>_grpc_get_namespace_key_by_name</code>, <code>_grpc_find_namespace_keys</code>, <code>_grpc_get_namespace_key_attributes</code></td>
+<td>The auth path reads <code>None</code> or <code>[]</code> as an authoritative empty key set and answers 401. A <code>RESOURCE_EXHAUSTED</code> on an oversized keys blob became cluster-wide 401s this way (issue 3522; issue 3836 for the attributes row).</td>
+</tr>
+<tr>
+<td><code>_grpc_get_trusted_issuer</code>, <code>_grpc_get_trusted_issuer_by_name</code>, <code>_grpc_get_all_trusted_issuers</code>, <code>_grpc_get_trusted_issuer_attributes</code></td>
+<td>The same, on the federated exchange. An empty list reads as "this cluster trusts nobody", and a <code>None</code> attributes row presents an issuer whose <code>issuer_url</code>, <code>jwks_uri</code> and <code>audience</code> are all null — a valid-looking answer, which is the worst thing to invent during an outage.</td>
+</tr>
+<tr>
+<td><code>_grpc_get_mapping_rule</code>, <code>_grpc_get_mapping_rule_by_name</code>, <code>_grpc_get_mapping_rules_in_namespace</code>, <code>_grpc_get_all_mapping_rules</code>, <code>_grpc_find_mapping_rules</code>, <code>_grpc_get_mapping_rule_attributes</code></td>
+<td>The same again, one layer in: a missing rule is a refusal to mint, and an absent attributes row presents a rule whose issuer, claims and scopes all read as absent. An empty namespace listing reads as "this namespace federates with nobody".</td>
+</tr>
+<tr>
+<td><code>_grpc_record_federated_exchange</code>, <code>_grpc_count_federated_attempt</code></td>
+<td>Both guard the one unauthenticated endpoint in the API. <code>attempts=0</code> read as a count says "nobody has tried this minute, allow", which turns a database failure into an open door; these also refuse an in-band <code>ok=False</code>, because an exception raised with no args produces <code>attempts=0</code> with an empty <code>error</code>.</td>
+</tr>
+<tr>
+<td><code>_grpc_get_cluster_operation</code></td>
+<td><code>None</code> means "no such operation" and the queue workers discard the work item on that basis (issue 3716).</td>
+</tr>
+<tr>
+<td><code>_grpc_create_network_interface</code></td>
+<td>Only <code>success=False</code> on an OK status means a UNIQUE constraint refused the row. A failed call says nothing about a collision, so it must not be returned as one.</td>
+</tr>
+<tr>
+<td><code>_grpc_get_namespace_claim</code>, <code>_grpc_get_namespace_claims</code>, <code>_grpc_get_namespace_claim_holds</code>, <code>_grpc_get_consumable_claim_holds</code>, <code>_grpc_get_displaced_claim_holds</code></td>
+<td>A claim which read as absent because the tier blinked would have the object layer conclude it had been deleted. These already carried the reasoning in their docstrings and keep it there.</td>
+</tr>
+</tbody>
+</table>
+<p>The enforcement is in CI, not in the comments:
+<code>shakenfist/tests/test_mariadb_rpc_error_clauses.py</code> fails if any of
+these wrappers grows an <code>except</code> clause which returns, and its
+allow-list carries a negative control so a renamed or deleted wrapper
+cannot silently drop off the list.</p>
+<h3 id="a-rolling-upgrade-now-fails-these-calls-rather-than-answering">A rolling upgrade now fails these calls rather than answering<a class="headerlink" href="#a-rolling-upgrade-now-fails-these-calls-rather-than-answering" title="Permanent link">&para;</a></h3>
+<p>Raising on <code>UNIMPLEMENTED</code> is the one behaviour change issue 5019 made,
+and the window where it shows is a rolling upgrade: an <code>sf-database</code>
+older than the <code>sf-api</code>, <code>sf-queues</code> or <code>sf-net</code> calling it answers
+<code>UNIMPLEMENTED</code> for an RPC it does not have, and a wrapper which used
+to log that and return <code>False</code>, <code>None</code>, <code>[]</code> or <code>0</code> now raises
+<code>DatabaseCallFailed</code>. That is the intended direction — the sentinel was
+indistinguishable from "the object is not there" (issue 3373) — but it
+means the call fails loudly instead of quietly answering wrong.</p>
+<p>Upgrading the database tier before the API and queue tiers is already
+required, for other reasons, by
+<a href="../../operator_guide/database/">database</a> and
+<a href="../../operator_guide/upgrades/">upgrades</a>. In the wrong order, expect:</p>
+<ul>
+<li>an API read to answer 503 rather than an empty list.
+  <code>handle_database_unavailable()</code> in <code>external_api/base.py</code> already
+  maps <code>DatabaseUnavailable</code> and its subclass to one, with a
+  <code>Retry-After</code>, and logs <code>code()</code> when it has it, so the shape of the
+  answer is not new — only how often it is given. The wrapper whose RPC
+  is newest, and so the likeliest to meet an <code>UNIMPLEMENTED</code>, is
+  <code>_grpc_list_cluster_operations_for_target()</code>: it still carries a
+  <code>HasField('observational')</code> back-compat branch for a server which
+  does not set the field. It is reached only from the database
+  servicer's own dispatch table and from the CI client today, not from
+  an API route — the per-object <code>/clusteroperations</code> listing goes
+  through <code>get_cluster_operation_targets_for_object()</code>, which takes
+  <code>raise_on_error</code> and defaults to answering <code>[]</code>;</li>
+<li>a daemon pass to abandon that pass and retry on the next one.
+  <code>record_event_batch()</code> and <code>upsert_node_metrics()</code> are the hot ones
+  and used to answer <code>False</code>. Each is called from inside a loop body
+  whose <code>except Exception</code> logs and goes round again —
+  <code>EventlogDrainer.run()</code> backs off and leaves the batch in the spool,
+  the resources daemon's statistics loop drops the publish via
+  <code>ignore_exception()</code> — so the pass is lost, not the daemon. The
+  exception to know about is <code>sf-queues</code> startup:
+  <code>startup_tasks.startup_tasks()</code> is called unguarded from
+  <code>daemons/queues/main.py</code>, and its own <code>upsert_node_metrics()</code> would
+  abort startup and let systemd restart the daemon until the database
+  tier catches up. That is not new — an unreachable tier already
+  raises there, from an exhausted retry budget — but <code>UNIMPLEMENTED</code>
+  now joins it;</li>
+<li>enqueue-side coalescing to report itself unavailable rather than
+  silently stopping. The two V2 coalescing RPCs keep a genuine
+  mixed-version fallback and raise <code>exceptions.CoalescingUnavailable</code>,
+  so the window is visible in the operation table rather than only in
+  daemon logs.</li>
+</ul>
+<p>The wrappers with a real fallback test <code>DatabaseCallFailed.code()</code> for
+<code>UNIMPLEMENTED</code> and are unaffected, so <code>RestartQueueClaimsBy</code> is still
+safe to upgrade in either order. Find them with</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>grep<span class="w"> </span>-n<span class="w"> </span><span class="s1">'StatusCode\.UNIMPLEMENTED'</span><span class="w"> </span>shakenfist/mariadb.py
+</code></pre></div>
+<p>rather than a count here, for the reason the count above is not written
+down either.</p>
 <p>The servicer has the matching obligation. A reply whose only payload is
 a <code>repeated</code> field has nowhere to say "the read failed", so
 <code>GetObjectsByState</code>, <code>GetStatelessObjectUuids</code> and <code>GetReferencesFrom</code>
@@ -16043,9 +16225,9 @@ asking for it. The canonical example is
 network each enqueue one, but the resulting dnsmasq config covers
 every lease no matter whether the worker ran it once or six times.</p>
 <p>Op classes that have such tasks declare them on the class:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">NetOp</span><span class="p">(</span><span class="n">BaseClusterOperation</span><span class="p">):</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">coalescible_tasks</span> <span class="o">=</span> <span class="n">schema</span><span class="o">.</span><span class="n">COALESCIBLE_TASKS</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">coalescible_key_columns</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'network_uuid'</span><span class="p">,</span> <span class="s1">'node_uuid'</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">NetOp</span><span class="p">(</span><span class="n">BaseClusterOperation</span><span class="p">):</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">coalescible_tasks</span> <span class="o">=</span> <span class="n">schema</span><span class="o">.</span><span class="n">COALESCIBLE_TASKS</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">coalescible_key_columns</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'network_uuid'</span><span class="p">,</span> <span class="s1">'node_uuid'</span><span class="p">)</span>
 </code></pre></div>
 <p><code>coalescible_key_columns</code> names a <em>tuple</em> of indexed columns on
 <code>cluster_operations</code>, not a single one: a sibling has to match every
@@ -16213,11 +16395,13 @@ reading that let #3878 sit undetected for three months:</p>
   <code>UNIMPLEMENTED</code>, meaning a rolling upgrade against an <code>sf-database</code>
   predating the RPC the client called -- <code>FoldCoalescibleSiblings</code> for
   the fold, <code>FindExistingCoalescibleOpV2</code> for the dedup. The wrappers
-  raise <code>exceptions.CoalescingUnavailable</code> for this rather than
-  returning the same "nothing matched" they return on every other
-  failure, so an operator can watch the upgrade window open and close
+  raise <code>exceptions.CoalescingUnavailable</code> for this rather than the
+  "nothing matched" they return on a query which ran and found no
+  sibling, so an operator can watch the upgrade window open and close
   in the same table as everything else instead of grepping daemon
-  logs.</li>
+  logs. Every other failed call raises too, as
+  <code>exceptions.DatabaseCallFailed</code>, so no failure of any kind reads as
+  "no sibling is queued".</li>
 </ul>
 <h3 id="the-v2-grpc-methods">The V2 gRPC methods<a class="headerlink" href="#the-v2-grpc-methods" title="Permanent link">&para;</a></h3>
 <p><code>ClaimCoalescibleSiblingsV2</code> and <code>FindExistingCoalescibleOpV2</code> take a

@@ -13649,6 +13649,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../api_request_routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API request routing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../authentication/" class="md-nav__link">
         
   
@@ -16721,6 +16749,10 @@ follows the same three-layer pattern (Python helper → gRPC → MariaDB) as the
 existing <code>has_pending_cluster_operation</code> and <code>get_recent_terminal_op_states_for_target</code>
 helpers described above.</p>
 <h3 id="redirect_to_network_node-three-sites-removed-one-retained">redirect_to_network_node — three sites removed, one retained<a class="headerlink" href="#redirect_to_network_node-three-sites-removed-one-retained" title="Permanent link">&para;</a></h3>
+<p><code>redirect_to_network_node</code> has three siblings which still proxy, on 14
+other endpoints. <a href="../api_request_routing/">API request routing</a> carries
+the inventory, and what each group of them would need before it could
+move onto the queue.</p>
 <p>The <code>@api_base.redirect_to_network_node</code> decorator proxied HTTP requests from
 the receiving API server to the network node's gunicorn on port 13000. After
 all host-mutating work now goes through the queue, the decorator is no
