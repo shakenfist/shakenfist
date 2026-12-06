@@ -1106,11 +1106,17 @@ def _grpc_call(
                     # it could no longer see anything at all. The
                     # wrappers which do have a fallback read the code off
                     # DatabaseCallFailed instead, which is why code() is
-                    # spelled the same on both.
+                    # spelled the same on both. It is logged at warning:
+                    # it is an upgrade ordering an operator finishes, not
+                    # a server fault, and in that window it arrives on
+                    # every such call.
                     failed = (
                         f'gRPC {method_name or "call"} failed (ref '
                         f'{call_ref}): {_describe_rpc_error(e)}')
-                    LOG.error(failed)
+                    if e.code() == grpc.StatusCode.UNIMPLEMENTED:
+                        LOG.warning(failed)
+                    else:
+                        LOG.error(failed)
                     raise exceptions.DatabaseCallFailed(
                         failed, code=e.code()) from e
                 if e.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
@@ -26885,12 +26891,12 @@ def enqueue_work_item(
     """Insert a work item on a queue.
 
     Routes to the database microservice or direct MariaDB depending
-    on _use_database_service(). Raises
-    shakenfist.exceptions.CannotEnqueueWork on unrecoverable failure,
-    on either transport: the gRPC path used to log the server's
-    success=False and return, so a work item sf-database tried and
-    failed to insert was lost without the caller hearing of it
-    (issue 5215).
+    on _use_database_service(). A write which fails raises
+    shakenfist.exceptions.CannotEnqueueWork on either transport, a
+    success=False reply from sf-database included (issue 5215). On the
+    gRPC path a call which did not reach an answer raises
+    DatabaseUnavailable, or its subclass DatabaseCallFailed for a
+    refused call.
     """
     if _use_database_service():
         _grpc_work_queue_enqueue(queue_name, work_item, delay)
@@ -26947,7 +26953,13 @@ def dequeue_work_items(
 
 
 def resolve_work_item(queue_name: str, job_name: str) -> None:
-    """Mark a claimed job complete."""
+    """Mark a claimed job complete.
+
+    A call which did not reach an answer raises DatabaseUnavailable (or
+    DatabaseCallFailed); a delete which reached MariaDB and failed is
+    logged and returned on both paths, leaving the claim for the
+    stuck-row reaper.
+    """
     if _use_database_service():
         _grpc_work_queue_resolve(queue_name, job_name)
         return
@@ -26981,6 +26993,11 @@ def restart_work_queue(queue_name: str) -> None:
     Called at queue daemon startup to recover in-flight work after
     a crash, on the queues only that node drains. A queue more than one
     node drains wants restart_work_queue_claims_by() instead.
+
+    A call which did not reach an answer raises DatabaseUnavailable (or
+    DatabaseCallFailed); an update which reached MariaDB and failed is
+    logged and returned on both paths, leaving the claims to the
+    stuck-row reaper.
     """
     if _use_database_service():
         _grpc_work_queue_restart(queue_name)

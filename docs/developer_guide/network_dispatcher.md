@@ -533,9 +533,12 @@ command — the history naturally re-evaluates.
 Both guards fail closed. If the history cannot be read -- an older
 `sf-database` in a rolling upgrade answers the RPC `UNIMPLEMENTED`, or the
 tier is not answering -- the network is skipped for this pass as though a
-guard had fired, and the rest of the pass carries on. The failure is logged
-once when it starts and once when the history can be read again, rather than
-once per network per pass.
+guard had fired, and the rest of the pass carries on. The guard logs the
+failure once when it starts and once when the history can be read again,
+rather than once per network per pass. The gRPC client still logs each failed
+call itself, at warning for `UNIMPLEMENTED` and at error for anything else, so
+an upgrade window produces one warning per network per pass from
+`mariadb.py`.
 
 #### Guard 5 — Enqueue at background priority
 

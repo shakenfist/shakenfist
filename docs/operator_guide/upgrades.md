@@ -119,6 +119,9 @@ pretends the call succeeded with an empty answer.
 
 What you see if the order is violated, for the length of the window only:
 
+* a warning from the client for every such call, naming the RPC and
+  `UNIMPLEMENTED` -- warning rather than error, because finishing the
+  upgrade is the remedy;
 * the operation views (`/instances/<uuid>/operations` and its siblings)
   answer `503` rather than reporting an empty list of operations;
 * `sf-net`'s maintenance pass logs that it cannot read reconciliation
@@ -128,7 +131,7 @@ What you see if the order is violated, for the length of the window only:
   an empty queue, so a queue drains more slowly rather than silently
   dropping jobs.
 
-All three resolve themselves as soon as the roll reaches the database
+All of these resolve themselves as soon as the roll reaches the database
 node, and none of them loses work. Nothing needs doing beyond finishing
 the upgrade. This is a deliberate change: before it, each of those calls
 degraded to an answer -- no operations, no recent states, an empty queue

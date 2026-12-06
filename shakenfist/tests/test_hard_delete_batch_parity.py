@@ -279,7 +279,7 @@ class ClassificationTestCase(base.ShakenFistTestCase):
         # itself". That is a contract between the override and this
         # declaration, and nothing checked it: Blob joined the class
         # without joining the batch sequence, which left its target rows
-        # to the operation's own hard delete (issue 5189). Asserted over
+        # to the operation's own hard delete (issue 5182). Asserted over
         # the class rather than the three types known today, so the next
         # type to gain operations cannot repeat it.
         #

@@ -96,6 +96,45 @@ def _patch_maintain_module(network_node=True, queue_depth_per_queue=0,
     return patches
 
 
+def reset_maintain_module_state():
+    """Reset every module-level global the maintain pass keeps.
+
+    A test which leaves one set changes the behaviour of every later test
+    in the worker, so each class driving the pass calls this on the way in
+    and, via addCleanup, on the way out. A new global belongs here.
+    """
+    from shakenfist.daemons.network import maintain
+
+    maintain.EXTRA_VLANS_HISTORY.clear()
+    maintain.EXTRA_VLANS_WARNED.clear()
+    maintain.STRAY_VXLAN_HANDLING_FAILING = False
+    maintain.QUEUE_DEPTH_READ_FAILING = False
+    maintain.RECONCILE_HISTORY_READ_FAILING = False
+    maintain.QUIESCE_REPORTED.clear()
+    maintain.HEALTH_CHECK_LAST.clear()
+    maintain.BUDGET_DEFERRAL_REPORTED = False
+    maintain.PASS_OVERRUN_REPORTED = False
+
+
+class ResetMaintainModuleStateTestCase(base.ShakenFistTestCase):
+    def test_every_module_global_is_reset(self):
+        # Derived from the module rather than listed, so a global added
+        # to maintain.py without a line in the helper fails here.
+        from shakenfist.daemons.network import maintain
+
+        dirty = {bool: True, dict: {'x': 1}, set: {'x'}}
+        names = [n for n, v in vars(maintain).items()
+                 if n.isupper() and not n.startswith('_')
+                 and type(v) in dirty]
+        self.assertIn('RECONCILE_HISTORY_READ_FAILING', names)
+        for name in names:
+            self.addCleanup(setattr, maintain, name, getattr(maintain, name))
+            setattr(maintain, name, dirty[type(getattr(maintain, name))])
+        reset_maintain_module_state()
+        self.assertEqual(
+            [], [n for n in names if getattr(maintain, n)])
+
+
 class MaintainPipelineTest(base.ShakenFistTestCase):
     """Exercise the five-guard pipeline in
     shakenfist.daemons.network.maintain.Job.execute().
@@ -103,25 +142,8 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
 
     def setUp(self):
         super().setUp()
-        from shakenfist.daemons.network import maintain
-
-        # These are module level, so a test which leaves an entry
-        # behind would change the behaviour of every later test --
-        # including tests in other classes in this file. Clear on the
-        # way in and, via addCleanup, on the way out as well so a
-        # failing test cannot leak state into its successors.
-        def _clear():
-            maintain.EXTRA_VLANS_HISTORY.clear()
-            maintain.EXTRA_VLANS_WARNED.clear()
-            maintain.STRAY_VXLAN_HANDLING_FAILING = False
-            maintain.QUEUE_DEPTH_READ_FAILING = False
-            maintain.QUIESCE_REPORTED.clear()
-            maintain.HEALTH_CHECK_LAST.clear()
-            maintain.BUDGET_DEFERRAL_REPORTED = False
-            maintain.PASS_OVERRUN_REPORTED = False
-
-        _clear()
-        self.addCleanup(_clear)
+        reset_maintain_module_state()
+        self.addCleanup(reset_maintain_module_state)
 
     def _run_one_iteration(self, *, network_node=True,
                            queue_depth_per_queue=0,

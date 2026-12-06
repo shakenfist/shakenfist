@@ -148,11 +148,12 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
         self.assertIn('ValueError', described)
         self.assertIn('closed channel', described)
 
+    @mock.patch('shakenfist.mariadb.LOG')
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_non_retryable_rpc_error_raises_call_failed(
-            self, mock_stub, mock_reset, mock_time):
+            self, mock_stub, mock_reset, mock_time, mock_log):
         # A non-retryable code still fails on the first attempt, but it
         # leaves as DatabaseCallFailed rather than as an RpcError the
         # wrappers would read as "no such object" (issue 3373).
@@ -165,6 +166,7 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
             exceptions.DatabaseCallFailed,
             mariadb._grpc_call, method, mock.MagicMock())
         self.assertEqual(1, method.call_count)
+        mock_log.error.assert_called_once()
 
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')
@@ -202,11 +204,12 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
         except exceptions.DatabaseCallFailed as e:
             self.assertEqual(grpc.StatusCode.INVALID_ARGUMENT, e.code())
 
+    @mock.patch('shakenfist.mariadb.LOG')
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_unimplemented_raises_call_failed_carrying_its_code(
-            self, mock_stub, mock_reset, mock_time):
+            self, mock_stub, mock_reset, mock_time, mock_log):
         # UNIMPLEMENTED is how an sf-database older than an RPC
         # answers. Re-raising it as the RpcError it arrived as, so the
         # wrappers with a fallback could test for it, left every other
@@ -214,7 +217,9 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
         # deliberate sentinel when that was the only code it could
         # still catch (issue 5019). It now leaves as a
         # DatabaseCallFailed like every other non-retryable code,
-        # carrying the status so a fallback can still choose it.
+        # carrying the status so a fallback can still choose it, but
+        # logged at warning: it arrives on every call of an upgrade
+        # window.
         method = mock.MagicMock(
             side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
         method._method = b'/shakenfist.protos.DatabaseService/GetNode'
@@ -226,6 +231,8 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
         except exceptions.DatabaseCallFailed as e:
             self.assertEqual(grpc.StatusCode.UNIMPLEMENTED, e.code())
         self.assertEqual(1, method.call_count)
+        mock_log.warning.assert_called_once()
+        mock_log.error.assert_not_called()
 
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')

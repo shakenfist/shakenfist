@@ -38,16 +38,8 @@ class UnreadableHistoryTestCase(base.ShakenFistTestCase):
 
     def setUp(self):
         super().setUp()
-
-        def _clear():
-            maintain.RECONCILE_HISTORY_READ_FAILING = False
-            maintain.QUIESCE_REPORTED.clear()
-            maintain.HEALTH_CHECK_LAST.clear()
-            maintain.EXTRA_VLANS_HISTORY.clear()
-            maintain.EXTRA_VLANS_WARNED.clear()
-
-        _clear()
-        self.addCleanup(_clear)
+        pipeline.reset_maintain_module_state()
+        self.addCleanup(pipeline.reset_maintain_module_state)
 
     def _assert_only_net_a_is_skipped(self, refusal, limits):
         nets = [pipeline._build_mock_network(uuid='net-a', vxid=1),
