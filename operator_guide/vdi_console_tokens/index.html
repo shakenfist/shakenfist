@@ -15189,6 +15189,16 @@ key, and <code>node.read</code> and <code>instance.read</code> for the console l
 <code>--scope</code> altogether records no scopes, which is a wildcard -- a full
 cluster-administrator key, as every key minted before 0.8 is. Clusters
 upgrading from 0.7 should re-mint the <code>kerbside</code> key with the scopes above.</p>
+<p>The list is least privilege for the Kerbside releases
+<code>examples/_shared/requirements.yml</code> pins, which read four endpoints and no
+more. A Kerbside which read a fifth would be answered <code>403</code> by this
+credential, with the scrape failing and the console list going stale, so the
+merge-queue Kerbside lane mints a key with exactly these scopes and completes
+a whole scrape with it -- the CA, the public signing key, the node list and
+the cluster-wide instance list. If you run a Kerbside newer than the pinned
+range and its source reports errors, check its logs for a <code>403</code> before
+widening anything: the fix is the scope the new endpoint derives, not
+<code>--scope</code> removed.</p>
 <h2 id="publishing-the-public-keys">Publishing the public keys<a class="headerlink" href="#publishing-the-public-keys" title="Permanent link">&para;</a></h2>
 <p>Kerbside verifies tokens with the <strong>public</strong> half of the signing key, which
 Shaken Fist serves to any authenticated caller at
