@@ -204,18 +204,24 @@ class GrpcCallRetryExhaustionTestCase(base.ShakenFistTestCase):
     @mock.patch('shakenfist.mariadb.time')
     @mock.patch('shakenfist.mariadb._reset_database_stub')
     @mock.patch('shakenfist.mariadb._get_database_stub')
-    def test_unimplemented_is_still_an_rpc_error(
+    def test_unimplemented_is_a_failed_call_carrying_its_code(
             self, mock_stub, mock_reset, mock_time):
-        # The one non-retryable code the wrappers are entitled to read:
-        # it is how an sf-database older than an RPC answers, and the
-        # wrappers with a mixed-version fallback test for it.
+        # UNIMPLEMENTED used to leave as the RpcError it arrived as, so
+        # that a wrapper with a mixed-version fallback could read it --
+        # and so that the two hundred wrappers without one could read it
+        # too, as "no such object" (issue 5019). It now leaves as the
+        # same DatabaseCallFailed as every other non-retryable code,
+        # carrying the status code for the fallbacks to test.
         method = mock.MagicMock(
             side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
         method._method = b'/shakenfist.protos.DatabaseService/GetNode'
         mock_stub.return_value.GetNode = method
 
-        self.assertRaises(
-            FakeRpcError, mariadb._grpc_call, method, mock.MagicMock())
+        try:
+            mariadb._grpc_call(method, mock.MagicMock())
+            self.fail('expected DatabaseCallFailed')
+        except exceptions.DatabaseCallFailed as e:
+            self.assertEqual(grpc.StatusCode.UNIMPLEMENTED, e.code())
         self.assertEqual(1, method.call_count)
 
     @mock.patch('shakenfist.mariadb.time')
@@ -369,7 +375,8 @@ class NamespaceAttributesFetchFailureTestCase(base.ShakenFistTestCase):
     as an empty key set and answers with a 401)."""
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.RESOURCE_EXHAUSTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
@@ -405,7 +412,8 @@ class NamespaceKeyFetchFailureTestCase(base.ShakenFistTestCase):
     rather than conflating an outage with "no such key"."""
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.RESOURCE_EXHAUSTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
@@ -416,7 +424,8 @@ class NamespaceKeyFetchFailureTestCase(base.ShakenFistTestCase):
             mariadb.find_namespace_keys, 'banana', False, 0.0)
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.RESOURCE_EXHAUSTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
@@ -481,7 +490,8 @@ class AttributeReadFailureTestCase(base.ShakenFistTestCase):
                     getattr(mariadb, direct), self.KEY_UUID)
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.RESOURCE_EXHAUSTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_grpc_error_raises_database_unavailable(
             self, mock_stub, mock_call):
@@ -547,7 +557,8 @@ class CredentialPointAndListReadFailureTestCase(base.ShakenFistTestCase):
                     getattr(mariadb, direct), *args)
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.RESOURCE_EXHAUSTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.RESOURCE_EXHAUSTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_grpc_error_raises_database_unavailable(
             self, mock_stub, mock_call):
@@ -1026,7 +1037,8 @@ class ClusterOperationFetchFailureTestCase(base.ShakenFistTestCase):
     network_destroys whose vxlans leaked permanently)."""
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.INTERNAL))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
@@ -1213,6 +1225,89 @@ class StrictInstanceLookupTestCase(base.ShakenFistTestCase):
         self.assertIsNone(result)
 
 
+class CountReferencesToServicerTestCase(base.ShakenFistTestCase):
+    """A CountReply has nowhere to say "the count failed", and zero is
+    what both blob reapers delete on, so the servicer must set a status
+    rather than answer one. Until issue 5181 it caught every exception
+    and answered CountReply(count=0) with an OK status, so a lock wait
+    timeout on the gateway reached every node in the cluster as a
+    genuine "nothing uses this blob"."""
+
+    TARGET_UUID = uuid.uuid4()
+
+    def setUp(self):
+        super().setUp()
+        self.servicer = daemons_database_main.DatabaseService(
+            mock.MagicMock())
+
+    def _request(self, target_type=None):
+        return database_pb2.CountReferencesToRequest(
+            target_type=(ObjectType.BLOB.proto_id if target_type is None
+                         else target_type),
+            target_uuid=str(self.TARGET_UUID))
+
+    @mock.patch('shakenfist.mariadb._get_object_references_table')
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_a_failed_read_sets_unavailable(self, mock_engine, mock_table):
+        mock_engine.return_value.connect.side_effect = OperationalError(
+            'SELECT', {}, Exception('lock wait timeout'))
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.UNAVAILABLE)
+
+    @mock.patch('shakenfist.mariadb._direct_count_references_to',
+                side_effect=ValueError('a bug in the handler'))
+    def test_an_unexpected_exception_sets_internal(self, mock_count):
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_called_once_with(grpc.StatusCode.INTERNAL)
+
+    def test_an_undecodable_object_type_sets_invalid_argument(self):
+        # A type this build cannot resolve is a caller bug, and answering
+        # zero for it said "nothing references this object" about an
+        # object the servicer could not even name.
+        context = mock.MagicMock()
+
+        self.servicer.CountReferencesTo(self._request(target_type=31337),
+                                        context)
+
+        context.set_code.assert_called_once_with(
+            grpc.StatusCode.INVALID_ARGUMENT)
+
+    @mock.patch('shakenfist.mariadb._direct_count_references_to',
+                return_value=0)
+    def test_a_genuine_zero_is_not_an_error(self, mock_count):
+        # The negative control: a servicer which failed every count
+        # would pass the tests above too.
+        context = mock.MagicMock()
+
+        reply = self.servicer.CountReferencesTo(self._request(), context)
+
+        context.set_code.assert_not_called()
+        self.assertEqual(0, reply.count)
+
+
+class CountReferencesToDirectTestCase(base.ShakenFistTestCase):
+    """The direct reader behind both the servicer and a direct-mode
+    cluster. Its docstring used to end "or 0 on error"."""
+
+    @mock.patch('shakenfist.mariadb._get_object_references_table')
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_a_failed_count_raises(self, mock_engine, mock_table):
+        mock_engine.return_value.connect.side_effect = OperationalError(
+            'SELECT', {}, Exception('lock wait timeout'))
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb._direct_count_references_to,
+            ObjectType.BLOB, str(uuid.uuid4()))
+
+
 class GetInstanceServicerTestCase(base.ShakenFistTestCase):
     """The database daemon's GetInstance must answer a MariaDB error with
     an error status, not found=False. The client cannot tell an OK
@@ -1256,18 +1351,23 @@ class GetInstanceServicerTestCase(base.ShakenFistTestCase):
         self.assertFalse(reply.found)
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.INTERNAL))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
-    def test_internal_reply_raises_strict_and_is_none_otherwise(
+    def test_internal_reply_raises_whether_strict_or_not(
             self, mock_use, mock_stub, mock_call):
-        # What the client makes of that INTERNAL reply: strict callers
-        # see the outage, every other caller keeps today's None.
-        self.assertRaises(
-            exceptions.DatabaseUnavailable,
-            mariadb.get_instance, self.INST_UUID, strict=True)
-        self.assertIsNone(mariadb.get_instance(self.INST_UUID))
+        # What the client makes of that INTERNAL reply. Both callers see
+        # the outage: strict used to be what stopped a failed call
+        # reading as a missing instance, but the arm which returned None
+        # could only ever see the UNIMPLEMENTED of a mixed-version
+        # window, so this test asserted a path the code could not reach
+        # (issue 5019). strict still shapes the direct path.
+        for strict in (True, False):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable,
+                mariadb.get_instance, self.INST_UUID, strict=strict)
 
 
 class QueuesWorkItemDatabaseUnavailableTestCase(base.ShakenFistTestCase):
@@ -1373,12 +1473,14 @@ class ReferenceReadFailureTestCase(base.ShakenFistTestCase):
             mariadb._grpc_get_references_from(ObjectType.NODE, 'sf-1'))
 
     @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
+                side_effect=exceptions.DatabaseCallFailed(
+                    'unimplemented', code=grpc.StatusCode.UNIMPLEMENTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_unimplemented_is_also_a_failed_read(self, mock_stub, mock_call):
-        # The code which still arrives as an RpcError takes the same
-        # arm: an sf-database which cannot answer this RPC has not told
-        # us the node holds no blobs.
+        # UNIMPLEMENTED arrives as a DatabaseCallFailed like every other
+        # failure since issue 5019, and takes the same arm: an
+        # sf-database which cannot answer this RPC has not told us the
+        # node holds no blobs.
         self.assertIsNone(
             mariadb._grpc_get_references_from(ObjectType.NODE, 'sf-1'))
 

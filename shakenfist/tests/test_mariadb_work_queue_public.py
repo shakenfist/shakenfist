@@ -13,19 +13,12 @@
 from unittest import mock
 
 import grpc
+from sqlalchemy.exc import OperationalError
 
 from shakenfist import exceptions
 from shakenfist import mariadb
 from shakenfist.config import config
 from shakenfist.tests import base
-
-
-class FakeRpcError(grpc.RpcError):
-    def __init__(self, code: grpc.StatusCode) -> None:
-        self._code = code
-
-    def code(self) -> grpc.StatusCode:
-        return self._code
 
 
 class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
@@ -203,8 +196,8 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         # there is exactly one call and the claims go to the reaper.
         with mock.patch('shakenfist.mariadb._get_database_stub') as stub, \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNIMPLEMENTED)) as call:
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call', code=grpc.StatusCode.UNIMPLEMENTED)) as call:
             self.assertFalse(mariadb._grpc_work_queue_restart_claims_by(
                 'any-clusteroperation-background', 'uuid-3'))
 
@@ -213,21 +206,24 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
             stub.return_value.RestartQueueClaimsBy, call.call_args.args[0])
         mock_log.warning.assert_called_once()
 
-    @mock.patch('shakenfist.mariadb.LOG')
-    def test_restart_claims_by_other_rpc_failure_clears_nothing(
-            self, mock_log):
-        # Any other failure is no reason to fall back either.
+    def test_restart_claims_by_other_rpc_failure_raises(self):
+        # Any other failure is no reason to fall back either, and False
+        # would read as "there were no claims to clear" -- which is what
+        # the startup task records when it believes the reset worked.
+        # Raising puts the queue on its unreset list instead.
         with mock.patch('shakenfist.mariadb._get_database_stub') as stub, \
                 mock.patch('shakenfist.mariadb._grpc_call',
-                           side_effect=FakeRpcError(
-                               grpc.StatusCode.UNAVAILABLE)) as call:
-            self.assertFalse(mariadb._grpc_work_queue_restart_claims_by(
-                'any-clusteroperation-background', 'uuid-3'))
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'a failed call',
+                               code=grpc.StatusCode.UNAVAILABLE)) as call:
+            self.assertRaises(
+                exceptions.DatabaseCallFailed,
+                mariadb._grpc_work_queue_restart_claims_by,
+                'any-clusteroperation-background', 'uuid-3')
 
         call.assert_called_once()
         self.assertIs(
             stub.return_value.RestartQueueClaimsBy, call.call_args.args[0])
-        mock_log.warning.assert_called_once()
 
     @mock.patch('shakenfist.mariadb.LOG')
     def test_restart_claims_by_refused_by_the_server_clears_nothing(
@@ -294,12 +290,14 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
         grpc.return_value = [{'id': 1}]
         self.assertEqual(
             [{'id': 1}], mariadb.list_stuck_work_queue_rows(60.0))
-        grpc.assert_called_once_with(60.0, strict=False)
+        grpc.assert_called_once_with(60.0)
         direct.assert_not_called()
 
+        # strict is the direct path's flag: this path raises for a
+        # failed call whoever asks, so it is not passed on.
         grpc.reset_mock()
         mariadb.list_stuck_work_queue_rows(0, strict=True)
-        grpc.assert_called_once_with(0, strict=True)
+        grpc.assert_called_once_with(0)
 
     @mock.patch('shakenfist.mariadb._grpc_work_queue_list_stuck')
     @mock.patch('shakenfist.mariadb._direct_work_queue_list_stuck')
@@ -310,18 +308,35 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
             self, _svc, direct, grpc):
         direct.return_value = []
         self.assertEqual([], mariadb.list_stuck_work_queue_rows(30.0))
-        direct.assert_called_once_with(30.0)
+        direct.assert_called_once_with(30.0, strict=False)
         grpc.assert_not_called()
 
-    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=grpc.RpcError())
+    @mock.patch('shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseCallFailed(
+                    'a failed call', code=grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
-    def test_list_stuck_grpc_failure_is_raised_only_when_strict(self, _stub, _call):
-        # The reaper reads a failure as nothing to do this minute. sf-queues'
-        # startup clears what it listed, so for it a failure must not read as
-        # "no claims".
-        self.assertEqual([], mariadb._grpc_work_queue_list_stuck(0))
+    def test_list_stuck_grpc_failure_is_always_raised(self, _stub, _call):
+        # It used to answer no rows unless the caller asked for strict,
+        # which suited the reaper -- but only for the UNIMPLEMENTED of a
+        # mixed-version window, the one status that clause could still
+        # be handed. Every failed call raises here now; the reaper's job
+        # loop catches it by name and comes back a minute later.
         self.assertRaises(exceptions.DatabaseUnavailable,
-                          mariadb._grpc_work_queue_list_stuck, 0, strict=True)
+                          mariadb._grpc_work_queue_list_stuck, 0)
+
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_list_stuck_direct_failure_is_raised_only_when_strict(
+            self, mock_engine):
+        # strict is the direct path's flag now. sf-queues' startup
+        # clears the claims it listed, so for it a failed read must not
+        # read as "no claims"; the reaper is content with no rows.
+        mock_engine.return_value.connect.side_effect = OperationalError(
+            'select', {}, Exception('lock wait timeout'))
+
+        self.assertEqual([], mariadb._direct_work_queue_list_stuck(0))
+        self.assertRaises(exceptions.DatabaseUnavailable,
+                          mariadb._direct_work_queue_list_stuck, 0,
+                          strict=True)
 
     @mock.patch(
         'shakenfist.mariadb._grpc_list_orphaned_cluster_operations')

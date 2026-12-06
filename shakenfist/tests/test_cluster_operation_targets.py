@@ -3,6 +3,7 @@ import time
 from unittest import mock
 
 import grpc
+from sqlalchemy.exc import OperationalError
 
 from shakenfist import exceptions
 from shakenfist import mariadb
@@ -370,6 +371,73 @@ class HasPendingClusterOperationQueryTestCase(base.ShakenFistTestCase):
             'instance', TEST_UUID)
         self.assertTrue(result)
         mock_grpc.assert_called_once_with('instance', TEST_UUID)
+
+
+class HasPendingFailsClosedOnBothTransportsTestCase(
+        base.ShakenFistTestCase):
+    """A read which did not happen answers True, whatever stopped it.
+
+    The callers act on False by deleting or reconciling the object -- the
+    two blob reapers (issue 5182), the network maintain pass's
+    reconciliation guards, and Network.delete() -- and every one of them
+    asks outside a try. So this query owes them an answer rather than an
+    exception, and the gRPC path owes the same answer as the direct one.
+
+    The gRPC clause was DatabaseCallFailed, which meant the fail-safe
+    covered a refused call and missed the commoner shape: an exhausted
+    retry budget arrives as plain DatabaseUnavailable, escaped to the
+    reaper, and ended the whole pass instead of skipping one blob.
+    """
+
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_grpc_an_exhausted_retry_budget_answers_pending(self, mock_stub):
+        # The shape the narrow clause missed. _grpc_call() raises this
+        # once its UNAVAILABLE retries are spent -- a database tier
+        # which is down, or mid rolling restart.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseUnavailable('tier')):
+            self.assertTrue(
+                mariadb._grpc_has_pending_cluster_operation_target(
+                    ObjectType.BLOB, TEST_UUID))
+
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_grpc_a_refused_call_answers_pending(self, mock_stub):
+        # The shape it already covered, kept so widening the clause
+        # cannot be mistaken for moving the behaviour.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'boom', code=grpc.StatusCode.INTERNAL)):
+            self.assertTrue(
+                mariadb._grpc_has_pending_cluster_operation_target(
+                    ObjectType.BLOB, TEST_UUID))
+
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_grpc_an_older_database_answers_pending(self, mock_stub):
+        # UNIMPLEMENTED, the mixed-version window. This query has no
+        # fallback to choose, so it fails closed like any other failure
+        # rather than reporting the object idle to a reaper.
+        with mock.patch('shakenfist.mariadb._grpc_call',
+                        side_effect=exceptions.DatabaseCallFailed(
+                            'old', code=grpc.StatusCode.UNIMPLEMENTED)):
+            self.assertTrue(
+                mariadb._grpc_has_pending_cluster_operation_target(
+                    ObjectType.BLOB, TEST_UUID))
+
+    @mock.patch('shakenfist.mariadb._get_object_states_table')
+    @mock.patch('shakenfist.mariadb._get_cluster_operation_targets_table')
+    @mock.patch('shakenfist.mariadb._get_engine')
+    def test_direct_a_failed_read_answers_pending(
+            self, mock_get_engine, mock_get_table, mock_get_states):
+        # The transport the gRPC path now matches. Asserted here rather
+        # than assumed, because "the two agree" is the property.
+        mock_get_table.return_value = mock.MagicMock()
+        mock_get_states.return_value = mock.MagicMock()
+        mock_get_engine.return_value.connect.side_effect = OperationalError(
+            'SELECT', {}, Exception('lock wait timeout exceeded'))
+
+        self.assertTrue(
+            mariadb._direct_has_pending_cluster_operation_target(
+                ObjectType.BLOB, TEST_UUID))
 
 
 class DirectHasPendingClusterOperationTargetTestCase(
@@ -1486,23 +1554,24 @@ class TargetReadsRaiseOnErrorTestCase(base.ShakenFistTestCase):
             mariadb._direct_get_latest_cluster_operation_target(
                 'instance', TEST_UUID, raise_on_error=True)
 
-    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=grpc.RpcError())
+    @mock.patch('shakenfist.mariadb._grpc_call', side_effect=exceptions.DatabaseCallFailed(
+        'a failed call', code=grpc.StatusCode.INTERNAL))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     def test_grpc_listing(self, mock_stub, mock_call):
-        self.assertEqual(
-            [], mariadb._grpc_get_cluster_operation_targets_for_object(
-                ObjectType.INSTANCE, TEST_UUID, pending_only=True))
-        with self.assertRaises(exceptions.DatabaseUnavailable):
-            mariadb._grpc_get_cluster_operation_targets_for_object(
-                ObjectType.INSTANCE, TEST_UUID, pending_only=True,
-                raise_on_error=True)
-
-        self.assertIsNone(
-            mariadb._grpc_get_latest_cluster_operation_target(
-                ObjectType.INSTANCE, TEST_UUID))
-        with self.assertRaises(exceptions.DatabaseUnavailable):
-            mariadb._grpc_get_latest_cluster_operation_target(
-                ObjectType.INSTANCE, TEST_UUID, raise_on_error=True)
+        # raise_on_error is the direct path's flag: over gRPC a failed
+        # call raises whoever asks, because the arm which answered an
+        # empty listing could only ever see the UNIMPLEMENTED of a
+        # mixed-version window (issue 5019). An empty listing from this
+        # path is now an object with nothing outstanding, and only that.
+        for raise_on_error in (False, True):
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb._grpc_get_cluster_operation_targets_for_object(
+                    ObjectType.INSTANCE, TEST_UUID, pending_only=True,
+                    raise_on_error=raise_on_error)
+            with self.assertRaises(exceptions.DatabaseUnavailable):
+                mariadb._grpc_get_latest_cluster_operation_target(
+                    ObjectType.INSTANCE, TEST_UUID,
+                    raise_on_error=raise_on_error)
 
     @mock.patch('shakenfist.mariadb._direct_get_cluster_operation_targets_for_object',
                 return_value=[])

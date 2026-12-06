@@ -276,11 +276,16 @@ class DatabaseUnavailable(DatabaseException):
     that every caller which already tolerates "the database did not
     answer me" tolerates that too.
 
-    Deliberately not a grpc.RpcError subclass so the mariadb.py client
-    wrappers, which map RpcError to "object not found" return values,
-    let it propagate to callers instead -- a database which could not
-    answer must not be indistinguishable from a missing object
-    (issue 3373)."""
+    Deliberately not a grpc.RpcError subclass. It was introduced so the
+    mariadb.py client wrappers, which then mapped an RpcError to
+    "object not found" return values, let it propagate to callers
+    instead -- a database which could not answer must not be
+    indistinguishable from a missing object (issue 3373). Since issue
+    5019 no wrapper catches a raw RpcError at all, so the separation is
+    no longer what carries the property; the wrappers which still
+    report a failed read distinguishably catch DatabaseCallFailed by
+    name, and see "silence is not success" in
+    docs/developer_guide/coding_rules.md for the full list."""
     ...
 
 
@@ -295,10 +300,11 @@ class DatabaseCallFailed(DatabaseUnavailable):
     otherwise have reported, so this is raised in their place
     (issue 3373).
 
-    UNIMPLEMENTED is excluded and still arrives at the wrappers as a
-    grpc.RpcError: it is how an sf-database older than an RPC answers,
-    and the wrappers which have a mixed-version fallback test for that
-    code to choose it.
+    UNIMPLEMENTED arrives this way too, since issue 5019: it is how an
+    sf-database older than an RPC answers, which is not an absent
+    object either. The wrappers which have a mixed-version fallback
+    test for that code on ``code()`` to choose it, and every other
+    wrapper is left with an exception it cannot mistake for data.
 
     ``code()`` is a method rather than an attribute deliberately: it
     mirrors ``grpc.RpcError.code()`` so that the handlers which decide
