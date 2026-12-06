@@ -318,5 +318,14 @@ cat myconfig.cwd | clingwrap gather --output debug.zip
 Many diagnostics require root access:
 
 ```bash
-sudo clingwrap gather --target myconfig.cwd --output debug.zip
+sudo clingwrap gather --target ./myconfig.cwd --output debug.zip
 ```
+
+Write the path, not a bare file name, in both directions. A `--target`
+with no `/` in it that does not exist in the working directory is looked
+up among the built-in examples instead; and because an existing file is
+preferred to a built-in, a bare built-in name run from a directory
+somebody else can write to would read a file planted there under that
+exact name. Under `sudo`, run from a directory you control, or name the
+configuration by its path. See
+[How `--target` is resolved](/components/clingwrap/configuration/#how---target-is-resolved).

@@ -102,6 +102,26 @@ clingwrap gather --output debug.zip << 'EOF'
 EOF
 ```
 
+### How `--target` is resolved
+
+The target is matched literally, and a file which exists wins. So
+`--target myconfig.cwd` reads that file when run from the directory
+holding it, and `--target /path/to/myconfig.cwd` reads it from anywhere.
+
+A built-in is only ever reached by its bare name, with no extension and
+no `/`. An existing file is still preferred, though, so a built-in is not
+privileged: `--target shakenfist-ci-failure` reads the shipped example
+because your own copy of it would be `shakenfist-ci-failure.cwd`, and
+naming it in full is what reads that instead. A file named exactly
+`shakenfist-ci-failure`, with no extension, in the working directory
+would be read in place of the built-in.
+
+A target which contains a `/` and does not exist is reported as a missing
+file rather than looked up among the built-ins, since a built-in name is
+never a path. The built-ins are read out of the installed package, so they
+resolve the same way whether clingwrap was installed from a wheel or run
+from a source checkout.
+
 ## Best Practices
 
 ### Organizing Commands

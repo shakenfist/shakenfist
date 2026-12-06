@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.7 or later
+- Python 3.9 or later
 - pip (Python package installer)
 
 ## Installing from PyPI

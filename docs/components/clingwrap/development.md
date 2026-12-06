@@ -2,15 +2,37 @@
 
 How changes reach `develop`, and how a release is cut from it.
 
+## Running the tests
+
+The unit tests live in `clingwrap/tests/` and run under stestr, which
+`.stestr.conf` points at that directory:
+
+```bash
+tox -epy3
+tox -eflake8
+tox -ecover    # the same tests, with an HTML coverage report in cover/
+```
+
+`tox.ini` names `py3` rather than a versioned environment so that a bare
+`tox` builds something on whatever interpreter a developer has. The floor
+the package actually supports is in `pyproject.toml`'s `requires-python`,
+and is 3.9 because clingwrap reads its built-in examples with
+`importlib.resources.files()`.
+
+Tests must not execute a gathered configuration: doing so runs shell
+commands against the developer's own machine. The `--target` tests stop
+`gather()` at the point where it parses the configuration it resolved,
+which is far enough to cover resolution without collecting anything.
+
 ## Continuous integration
 
 `functional-tests.yml` is the CI workflow. It runs on pull requests to
 `develop`, on merge queue entries, and when dispatched by hand (which
 is what the retest bot comment listed in `AGENTS.md` does, through
 `pr-retest.yml`).
-Its `sanity_checks` job lints with flake8, checks the source files
-against the size baseline described below, and checks that the
-dependencies in `pyproject.toml` install. On a pull request the
+Its `sanity_checks` job lints with flake8, runs the unit tests, checks
+the source files against the size baseline described below, and checks
+that the dependencies in `pyproject.toml` install. On a pull request the
 automated reviewer then runs, and the "Can enqueue" check collects the
 result (it also runs on a dispatched run). On a merge queue entry the
 "Can merge" check collects it instead.
