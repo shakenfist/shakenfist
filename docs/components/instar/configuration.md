@@ -233,6 +233,8 @@ Command-line flags override configuration file settings:
 | `INSTAR_CONFIG` | Override configuration file path |
 | `INSTAR_TESTDATA_PATH` | Test data directory (for development) |
 | `INSTAR_BINARY_PATH` | Override instar binary path (for testing) |
+| `INSTAR_FETCH_ALLOW_LOOPBACK` | Lets a remote input name a **loopback** address on this machine. It only ever *widens* what instar will dial, and it forgives loopback and nothing else: the cloud metadata address, the private ranges and every other refused class stay refused. Honoured only when set to `1`, `true`, `yes` or `on`. See [Two environment variables](/components/instar/info/#two-environment-variables) |
+| `INSTAR_FETCH_TRUST_ANCHOR` | Path to a file holding **one DER-encoded certificate** to trust for an `https://` input *instead of* the compiled-in public roots, not in addition to them. See [Two environment variables](/components/instar/info/#two-environment-variables) |
 
 ---
 

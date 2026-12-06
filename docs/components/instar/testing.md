@@ -223,6 +223,47 @@ unset, which the packaged harness sets to `/usr/bin/instar`.
 Tests against known-safe disk images. These run `qemu-img` directly and
 compare outputs character-for-character.
 
+### Remote inputs (`test_info_http.py`)
+
+`instar info` over `http://` and `https://`, end to end against a server on
+the machine running the suite. The server is `tests/helpers/range_server.py`:
+it serves one local file by byte range on a loopback port the kernel chooses,
+counts every request it answers, records the `If-Range` of each ranged GET,
+and can be told to misbehave -- to ignore the range, to change its validator
+once the probe has been answered, to offer no validator at all, to stop a
+body part-way through, to redirect, to answer `404` or `403`, and to say
+nothing until a deadline has passed. `RangeServer.over_tls` mints a throwaway
+CA and a leaf for `127.0.0.1` with `cryptography`, which
+`tests/requirements.txt` already declares, so the TLS path needs no `openssl`
+binary and no public trust store.
+
+Three things to know before adding a test here.
+
+**Nothing may reach the network, and two tests assert exactly that.** Every
+server binds loopback, every certificate is minted into the test's own
+temporary directory, and the refusal tests that name an address off this
+machine never get as far as a connection -- which they prove by the server
+they are pointed at having answered nothing. A test that resolves a public
+name is a defect even when it passes: a scheme instar serves resolves the
+host it is given, which is why `http` and `https` are not in
+`test_info_safe.py`'s `REFUSED_SCHEMES`.
+
+**Two environment variables are not optional.** Every address a server can
+bind to on a developer machine or a CI runner is on the address deny list, so
+`INSTAR_FETCH_ALLOW_LOOPBACK` is what makes a permitted address exist at all;
+it forgives a loopback denial and nothing else.
+`INSTAR_FETCH_TRUST_ANCHOR` names one DER certificate, read by the privileged
+process and passed to the fetcher over the protocol because the fetcher can
+open no path. Both print a line saying they were honoured, so that line is
+part of what a test reads on stderr rather than noise to filter out. See
+`docs/info.md` for what they mean to a user.
+
+**A remote report differs from a local one in exactly two ways**, and a
+comparison that allows more than that is not asserting much: the name, which
+is the URL, and the disk-size column, which reads `disk size: unavailable` in
+human form and is omitted as `actual-size` from the JSON, matching
+`qemu-img`. Nothing else, and no line count, may move.
+
 ### Malicious Images (`test_info_malicious.py`)
 
 Tests against images designed to exploit vulnerabilities (e.g., backing file
@@ -3517,8 +3558,11 @@ seek to the end of the descriptor -- and whether its length, its own
 bytes under the guest's zero-padded final sector, and its zero ranges
 survive, which files a failed `create` removes, what a failed flush
 does to each subcommand's output, and what the three passes that finish
-an output do when the output is not a regular file. Twenty cases as
-of round four. Each case breaks
+an output do when the output is not a regular file. It also holds the
+one guard on the JSON report's punctuation: the comma after the
+`format` key, which only a remote source of a dirty-flag-omitting
+format can make wrong. Twenty-one cases as
+of round five. Each case breaks
 one guard, rebuilds and requires a named test to fail -- an integration
 test for most, and `make test-rust-one` for the three mutants only a
 Rust unit test can reach. One is a reopen that waits for a FIFO reader,
@@ -3559,6 +3603,30 @@ one of the first nine cases did survive its first run, which is how
 accepted rather than refused. The case count deliberately does not
 appear here: a count in prose is one more place to go stale, which is
 what it did. `--check-patterns` prints it.
+
+`tools/mutate/address-policy.sh` is a third harness, for the remote
+input's address policy, its two environment variables and the fetcher's
+diagnostic bitset: the NAT64
+and tunnel prefixes that carry an IPv4 address inside an IPv6 one, the
+IANA special-purpose IPv4 ranges, the reading of
+`INSTAR_FETCH_ALLOW_LOOPBACK`, the reading of
+`INSTAR_FETCH_TRUST_ANCHOR` -- its bound, its refusal of an empty file
+and the line it prints about having replaced the public roots -- the
+refusal the fetcher owes a peer whose init datagram the socket layer
+would not take, and the shift that chooses the bit a
+reported failure class is recorded by. It is the cheapest of the three
+to run: every guard it breaks is reachable from a Rust unit test, so a
+case is a crate rebuild and one test module, with no `instar` binary, no
+integration suite and no `/dev/kvm`. It shares
+`tools/mutate/backups.sh` with the other two and has the same
+`--check-patterns`, which pre-commit runs.
+
+Some of its cases widen a range rather than removing a check, because a
+deny list's tests are the ones most likely to be satisfied by a function
+that does nothing: a table of refused addresses passes against a screen
+that refuses everything, and a table of permitted ones against a screen
+that refuses nothing, so both halves of the table need a mutant of their
+own.
 
 `tools/check-no-capability-claims.py` is a related but separate tool,
 not one of the three above: it fails, naming the line, if anything in
@@ -4211,6 +4279,8 @@ and this section has never named all of them.
 
 - `tests/manifest.json` - Defines test images and their safety levels
 - `tests/test_info_safe.py` - Tests against known-safe images
+- `tests/test_info_http.py` - `info` over `http://` and `https://`, with the
+  misbehaving-server harness in `tests/helpers/range_server.py`
 - `tests/test_info_malicious.py` - Tests against malicious images using expected overrides
 - `tests/test_check_formats.py` - Tests for check operation
   (format detection, corruption, validation, incompatible
