@@ -420,10 +420,14 @@ caller). Once those retries are exhausted, `_grpc_call()` raises
 `shakenfist.exceptions.DatabaseUnavailable` rather than the underlying
 RpcError. A non-retryable status code fails on the first attempt and
 raises `exceptions.DatabaseCallFailed`, a subclass of the same
-exception, for the same reason: the client wrappers in `mariadb.py`
-translate an `RpcError` into "object not found" return values
-(`None`/`False`/`[]`), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. `UNIMPLEMENTED` arrives
+exception, for the same reason: a `None`/`False`/`[]` from a client
+wrapper means "object not found", and a failed call must not be
+reportable as one. Until #5019 the client wrappers in `mariadb.py`
+translated an `RpcError` into those return values, and what kept a
+failed call out of them was that neither exception is an `RpcError`
+subclass; since #5019 no wrapper catches a raw `RpcError` at all, and
+the wrappers which still report a failed read distinguishably catch
+`DatabaseCallFailed` by name. `UNIMPLEMENTED` arrives
 the same way since #5019: it is how an sf-database older than an RPC
 answers, which is not an absent object either, and it carries its status
 code so the wrappers with a mixed-version fallback can test for it. The

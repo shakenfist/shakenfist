@@ -32,6 +32,12 @@ BLOB_UUID_2 = '22222222-2222-4222-8222-222222222222'
 
 
 class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
+    def setUp(self):
+        super().setUp()
+        # Each fake blob's ref_count PropertyMock, by uuid. See
+        # _assert_count_was_read().
+        self._ref_count_mocks = {}
+
     def _make_monitor(self):
         m = cluster_main.Monitor.__new__(cluster_main.Monitor)
         m.abort_path = '/nonexistent/sf-test-cluster-abort-path'
@@ -80,20 +86,45 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         m = self._make_monitor()
         m._cluster_wide_cleanup(last_loop_run=0)
 
-    def _make_blob(self, last_used, fetched_at, ref_count_error=None,
-                   uuid=BLOB_UUID_1):
+    def _make_blob(self, last_used, fetched_at, ref_count=0,
+                   ref_count_error=None, uuid=BLOB_UUID_1):
         b = mock.MagicMock()
         b.uuid = uuid
+        # mock builds a fresh subclass per instance, so a PropertyMock
+        # on type(b) affects this blob alone. A readable count is a
+        # PropertyMock too, rather than a plain attribute, so that
+        # _assert_count_was_read() below works for every blob and not
+        # only for the ones whose count fails.
         if ref_count_error is None:
-            b.ref_count = 0
+            counter = mock.PropertyMock(return_value=ref_count)
         else:
-            # mock builds a fresh subclass per instance, so a
-            # PropertyMock on type(b) affects this blob alone.
-            type(b).ref_count = mock.PropertyMock(
-                side_effect=ref_count_error)
+            counter = mock.PropertyMock(side_effect=ref_count_error)
+        type(b).ref_count = counter
+        # Kept here rather than read back off the class: PropertyMock is
+        # a descriptor, so type(b).ref_count invokes it instead of
+        # handing back the mock, and for the failing blobs that means
+        # raising the very exception the assertion wants to ask about.
+        self._ref_count_mocks[str(uuid)] = counter
         b.last_used = last_used
         b.fetched_at = fetched_at
         return b
+
+    def _assert_count_was_read(self, b):
+        """The blob was actually examined, not skipped before the guard.
+
+        Every negative assertion in this file is ``assertNotEqual(
+        STATE_DELETED, b.state)``, which on a MagicMock is true before
+        the pass runs at all. So each one would also pass if the loop
+        never reached the blob -- a changed grace period, a from_db()
+        which answered None, an exception in an earlier phase. Reading
+        the count is the first thing the loop does with a blob, so
+        asserting it happened is what tells "guarded" from "never
+        examined".
+        """
+        self.assertTrue(
+            self._ref_count_mocks[str(b.uuid)].called,
+            'the pass never read this blob\'s reference count, so the '
+            'assertion that it survived proves nothing')
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
@@ -119,6 +150,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        self._assert_count_was_read(b)
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
@@ -145,6 +177,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        self._assert_count_was_read(b)
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
@@ -177,6 +210,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             [failed, reapable])
 
         self.assertNotEqual(dbo.STATE_DELETED, failed.state)
+        self._assert_count_was_read(failed)
         # Reached at all only because the first blob did not end the
         # pass, which is the thing under test.
         self.assertEqual(dbo.STATE_DELETED, reapable.state)
@@ -271,6 +305,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        self._assert_count_was_read(b)
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
@@ -314,6 +349,7 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)
         self.assertNotEqual(dbo.STATE_DELETED, b.state)
+        self._assert_count_was_read(b)
 
     @mock.patch('shakenfist.daemons.cluster.main.Nodes')
     @mock.patch('shakenfist.daemons.cluster.main.nodes_by_free_disk_descending')
@@ -366,8 +402,8 @@ class ClusterBlobReaperTestCase(base.ShakenFistTestCase):
         # would otherwise be deleted this pass, which keeps it off the
         # database load budget for a cluster of referenced blobs.
         b = self._make_blob(
-            last_used=time.time() - 400, fetched_at=time.time() - 600)
-        b.ref_count = 1
+            last_used=time.time() - 400, fetched_at=time.time() - 600,
+            ref_count=1)
         self._run_pass(
             mock_mariadb, mock_ipam, mock_network, mock_artifact,
             mock_instance, mock_blob, mock_low_disk, mock_nodes, b)

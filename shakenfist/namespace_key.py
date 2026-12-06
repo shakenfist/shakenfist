@@ -364,8 +364,9 @@ class NamespaceKey(dbo):
         holds. A key left in initial is in ACTIVE_STATES and is no
         longer stateless, so expiry governs it normally and the next
         rotation finishes the job. The expected failures -- the tier
-        going away (DatabaseUnavailable is deliberately not an RpcError,
-        so the gRPC wrappers let it through) and a write the store or
+        going away (DatabaseUnavailable is what _grpc_call raises on an
+        exhausted retry budget, and since issue 5019 no wrapper catches
+        it) and a write the store or
         the state machine refused -- are logged here; anything else is
         recorded by the catch-all, which is what makes "nothing escapes"
         a property of this method rather than of today's callees.

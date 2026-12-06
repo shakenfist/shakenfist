@@ -50,27 +50,41 @@ RPC_ERROR_HANDLERS_ALLOWED = {
 }
 
 
+# What a clause belonging to no function at all is attributed to. The
+# reader used to walk ast.FunctionDef and start from the function, so a
+# clause at module scope, in a class body or inside an async def was
+# attributed to nothing and silently dropped -- the pin could be bypassed
+# by shape rather than by editing the allow-list. Neither module has such
+# a clause today; naming it is what keeps that true.
+UNATTRIBUTED_OWNER = '<no enclosing function>'
+
+_FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
 def _rpc_error_handler_owners(source):
     """Name every function holding an `except grpc.RpcError` clause."""
     tree = ast.parse(source)
+    functions = [
+        node for node in ast.walk(tree)
+        if isinstance(node, _FUNCTION_NODES)]
+
     owners = set()
     for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef):
+        if not isinstance(node, ast.ExceptHandler) or not node.type:
             continue
-        for sub in ast.walk(node):
-            if not isinstance(sub, ast.ExceptHandler) or not sub.type:
-                continue
-            caught = ast.unparse(sub.type)
-            if 'grpc.RpcError' not in caught:
-                continue
-            # Attribute the clause to the innermost enclosing function.
-            inner = [
-                f for f in ast.walk(node)
-                if isinstance(f, ast.FunctionDef) and f is not node
-                and f.lineno <= sub.lineno <= (f.end_lineno or f.lineno)
-            ]
-            if not inner:
-                owners.add(node.name)
+        if 'grpc.RpcError' not in ast.unparse(node.type):
+            continue
+        # Attribute the clause to the innermost enclosing function, so a
+        # nested helper's clause is not charged to the function holding
+        # it. Among the functions whose line span contains the clause,
+        # the innermost is the one which starts last.
+        enclosing = [
+            f for f in functions
+            if f.lineno <= node.lineno <= (f.end_lineno or f.lineno)]
+        if not enclosing:
+            owners.add(UNATTRIBUTED_OWNER)
+            continue
+        owners.add(max(enclosing, key=lambda f: f.lineno).name)
     return owners
 
 
@@ -114,6 +128,50 @@ class RpcErrorIsNotHandledByWrappersTestCase(base.ShakenFistTestCase):
                 '        return None\n')
         self.assertEqual(
             {caught: {'_grpc_something'} for caught in seen}, seen)
+
+    def test_an_async_handler_is_attributed_to_its_function(self):
+        # The reader walked ast.FunctionDef only, so the same clause
+        # inside an async def was attributed to nothing and the
+        # invariant passed over it.
+        owners = _rpc_error_handler_owners(
+            'async def _grpc_something():\n'
+            '    try:\n'
+            '        pass\n'
+            '    except grpc.RpcError:\n'
+            '        return None\n')
+        self.assertEqual({'_grpc_something'}, owners)
+
+    def test_a_handler_outside_any_function_is_an_offender(self):
+        # The other way a clause could hide from the allow-list: at
+        # module scope, or in a class body, where there is no function
+        # name to charge it to. It is named rather than dropped, so the
+        # exact-dict assertion above fails on it.
+        for source in ('try:\n'
+                       '    pass\n'
+                       'except grpc.RpcError:\n'
+                       '    pass\n',
+                       'class Thing:\n'
+                       '    try:\n'
+                       '        pass\n'
+                       '    except grpc.RpcError:\n'
+                       '        pass\n'):
+            self.assertEqual(
+                {UNATTRIBUTED_OWNER}, _rpc_error_handler_owners(source))
+
+    def test_a_nested_clause_is_charged_to_the_inner_function(self):
+        # The attribution the rewrite had to preserve: a helper defined
+        # inside a wrapper owns its own clause, so putting one in a
+        # closure does not quietly add the enclosing wrapper to the
+        # offender list instead.
+        owners = _rpc_error_handler_owners(
+            'def _grpc_outer():\n'
+            '    def _inner():\n'
+            '        try:\n'
+            '            pass\n'
+            '        except grpc.RpcError:\n'
+            '            return None\n'
+            '    return _inner\n')
+        self.assertEqual({'_inner'}, owners)
 
     def test_an_unrelated_handler_is_not_reported(self):
         # The negative control: a reader which answered "every function
