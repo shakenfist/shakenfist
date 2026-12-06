@@ -80,6 +80,20 @@ LOG, _ = logs.setup(__name__)
 # How many times power_on() tries to start a domain before giving up.
 POWER_ON_ATTEMPTS = 5
 
+# Bounds on one vsock CID allocation, which runs inside a cluster-wide
+# lock. The pool is four billion values wide, so a genuine collision is
+# vanishingly rare and neither bound is reached by contention. They are
+# here for the database outage: is_vsock_cid_in_use() answers True
+# whenever it could not read the database, deliberately, so during an
+# outage every draw comes back "in use" and an unbounded loop spins at
+# full speed for the length of the outage while holding a lock every
+# other allocation in the cluster needs (issue 5208). The deadline is the
+# bound that matters on the gRPC transport, where one failed read can
+# spend a whole retry budget and so a draw count on its own could outlive
+# the lock's lease.
+VSOCK_CID_ALLOCATION_DRAWS = 10
+VSOCK_CID_ALLOCATION_TIMEOUT = 20
+
 # What agent_state must read for each power_state in which the guest's
 # vCPUs are not executing, and so in which nothing the agent said can
 # still be true. record_observed_agent_state() reconciles the sidechannel
@@ -2984,15 +2998,26 @@ class Instance(dbowo):
         # observe the same CID as unused via is_vsock_cid_in_use()
         # and then both write it via set_vsock_cid(), since the
         # set_vsock_cid lock is per-instance and so does not
-        # serialise allocations across instances.
+        # serialise allocations across instances. The search is bounded
+        # so that a database which cannot answer fails this allocation
+        # instead of holding that lock for the length of the outage; see
+        # VSOCK_CID_ALLOCATION_DRAWS.
         with locks.ClusterLock(
                 'vsock_cids', None, 'global',
                 op='Allocate vsock CID', timeout=30):
-            cid = random.randint(3, 4294967295)
-            while mariadb.is_vsock_cid_in_use(cid):
+            deadline = time.time() + VSOCK_CID_ALLOCATION_TIMEOUT
+            draws = 0
+            for draws in range(1, VSOCK_CID_ALLOCATION_DRAWS + 1):
                 cid = random.randint(3, 4294967295)
-            self.set_vsock_cid(channel_name, cid)
-            return cid
+                if not mariadb.is_vsock_cid_in_use(cid):
+                    self.set_vsock_cid(channel_name, cid)
+                    return cid
+                if time.time() > deadline:
+                    break
+
+            raise exceptions.VsockCIDAllocationFailed(
+                f'Could not allocate a vsock CID for channel '
+                f'{channel_name} after {draws} draws')
 
     def _create_domain_xml(self):
         """Create the domain XML for the instance."""
