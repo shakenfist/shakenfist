@@ -7740,6 +7740,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-guards-and-where-they-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The guards, and where they live
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-two-arms" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15070,6 +15081,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-guards-and-where-they-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The guards, and where they live
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-two-arms" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15378,6 +15400,35 @@ each direction. The bench's server runs in the outer namespace, the
 client in a nested one, and only the veth pair between them is shaped.</p>
 <p>It replicates that setup rather than calling it, because the full rig
 brings a guest, a mock control plane and a SPICE client with it.</p>
+<p>That duplication is deliberate and includes the reduction of an
+explicit <code>0</code>, <code>0.0</code> or <code>0.00</code> loss field to <code>0</code>, which both rigs do
+with their own copy of the same regex: the two building their qdisc
+lines independently is a cross-check the 0% control cell depends on.
+<code>kerbside/tests/unit/test_quic_bench_guards.py</code> holds the two to one
+table of cases without holding them to one implementation, reading
+<code>run-matrix.sh</code>'s condition out of the script rather than carrying a
+copy of the pattern.</p>
+<h3 id="the-guards-and-where-they-live">The guards, and where they live<a class="headerlink" href="#the-guards-and-where-they-live" title="Permanent link">&para;</a></h3>
+<p><code>tools/quic-bench/lib.sh</code> holds <code>run-bench.sh</code>'s pure functions --
+<code>normalise_loss</code>, <code>require_private_dir</code>, <code>make_private_dir</code>, the cell
+count and the namespace-lifetime budget -- so they can be tested.
+<code>run-bench.sh</code> is not sourceable and must not become: its outer half
+execs <code>unshare</code> and its matrix runs at file scope, so sourcing it runs
+the bench.</p>
+<p>The guard worth knowing about is <code>require_private_dir</code>. The run
+generates its TLS material with <code>openssl req -nodes</code>, so the keys land
+unencrypted, and <code>mkdir -p</code> accepts whatever is already at the path. It
+therefore refuses a <code>WORKDIR</code> or TLS directory that is a symlink, that
+this user does not own, or that the group or any local user can write
+-- write alone is enough, since another user who can create the
+directory or a symlink in its place reads the keys at the far end of
+the link. <code>make_private_dir</code> re-checks after creating, which closes the
+window a symlink planted between the two calls would fit through. Only
+those two directories are checked and not every ancestor: a
+measurement host keeps its checkout under a shared parent, and an
+ancestor another user can write is a compromise of the whole checkout
+rather than something this script can narrow. Set <code>WORKDIR</code> to a path
+you own, under a directory nobody else can write.</p>
 <h3 id="the-two-arms">The two arms<a class="headerlink" href="#the-two-arms" title="Permanent link">&para;</a></h3>
 <p>Both arms run byte-for-byte the same exchange; the workload code is
 generic over <code>AsyncRead + AsyncWrite</code>, so the only difference between

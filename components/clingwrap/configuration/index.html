@@ -1175,6 +1175,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#how-target-is-resolved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How --target is resolved
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -14973,6 +14984,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#how-target-is-resolved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How --target is resolved
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15144,6 +15166,22 @@ ZIP file:</p>
 <a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="s">  destination: _commands/uname</span>
 <a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="s">EOF</span>
 </code></pre></div>
+<h3 id="how-target-is-resolved">How <code>--target</code> is resolved<a class="headerlink" href="#how-target-is-resolved" title="Permanent link">&para;</a></h3>
+<p>The target is matched literally, and a file which exists wins. So
+<code>--target myconfig.cwd</code> reads that file when run from the directory
+holding it, and <code>--target /path/to/myconfig.cwd</code> reads it from anywhere.</p>
+<p>A built-in is only ever reached by its bare name, with no extension and
+no <code>/</code>. An existing file is still preferred, though, so a built-in is not
+privileged: <code>--target shakenfist-ci-failure</code> reads the shipped example
+because your own copy of it would be <code>shakenfist-ci-failure.cwd</code>, and
+naming it in full is what reads that instead. A file named exactly
+<code>shakenfist-ci-failure</code>, with no extension, in the working directory
+would be read in place of the built-in.</p>
+<p>A target which contains a <code>/</code> and does not exist is reported as a missing
+file rather than looked up among the built-ins, since a built-in name is
+never a path. The built-ins are read out of the installed package, so they
+resolve the same way whether clingwrap was installed from a wheel or run
+from a source checkout.</p>
 <h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
 <h3 id="organizing-commands">Organizing Commands<a class="headerlink" href="#organizing-commands" title="Permanent link">&para;</a></h3>
 <p>Group related commands together and use descriptive names:</p>

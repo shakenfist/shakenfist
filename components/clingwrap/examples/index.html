@@ -15408,8 +15408,16 @@
 </code></pre></div>
 <h3 id="with-elevated-privileges">With Elevated Privileges<a class="headerlink" href="#with-elevated-privileges" title="Permanent link">&para;</a></h3>
 <p>Many diagnostics require root access:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>sudo<span class="w"> </span>clingwrap<span class="w"> </span>gather<span class="w"> </span>--target<span class="w"> </span>myconfig.cwd<span class="w"> </span>--output<span class="w"> </span>debug.zip
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>sudo<span class="w"> </span>clingwrap<span class="w"> </span>gather<span class="w"> </span>--target<span class="w"> </span>./myconfig.cwd<span class="w"> </span>--output<span class="w"> </span>debug.zip
 </code></pre></div>
+<p>Write the path, not a bare file name, in both directions. A <code>--target</code>
+with no <code>/</code> in it that does not exist in the working directory is looked
+up among the built-in examples instead; and because an existing file is
+preferred to a built-in, a bare built-in name run from a directory
+somebody else can write to would read a file planted there under that
+exact name. Under <code>sudo</code>, run from a directory you control, or name the
+configuration by its path. See
+<a href="/components/clingwrap/configuration/#how---target-is-resolved">How <code>--target</code> is resolved</a>.</p>
 
 
 

@@ -7334,6 +7334,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-compose-demo-lanes-two-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The compose demo lane's two modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bound-runners" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7429,6 +7440,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-nightly-watchdog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nightly watchdog
+      
+    </span>
+  </a>
   
 </li>
       
@@ -7620,6 +7642,17 @@
   
     <nav class="md-nav" aria-label="The oVirt end-to-end kerbside lane">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-one-lane-with-a-real-spice-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The one lane with a real SPICE agent
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#log-derived-oracles" class="md-nav__link">
@@ -15202,6 +15235,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-compose-demo-lanes-two-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The compose demo lane's two modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bound-runners" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15297,6 +15341,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-nightly-watchdog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nightly watchdog
+      
+    </span>
+  </a>
   
 </li>
       
@@ -15488,6 +15543,17 @@
   
     <nav class="md-nav" aria-label="The oVirt end-to-end kerbside lane">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-one-lane-with-a-real-spice-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The one lane with a real SPICE agent
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#log-derived-oracles" class="md-nav__link">
@@ -15748,7 +15814,7 @@ nothing worth saving.</p>
 </tr>
 <tr>
 <td><code>demo-compose.yml</code></td>
-<td>push and pull_request, path-filtered to <code>demo/**</code>, <code>tools/demo/**</code>, the migrations, the proto, <code>pyproject.toml</code> and <code>docs/installation.md</code></td>
+<td>push and pull_request, path-filtered to <code>demo/**</code>, <code>tools/demo/**</code>, the migrations, the proto, <code>pyproject.toml</code> and <code>docs/installation.md</code>, against the checkout; plus a nightly cron and <code>workflow_dispatch</code> against the <em>released</em> package, see "The compose demo lane's two modes" below</td>
 <td>neither (advisory)</td>
 </tr>
 <tr>
@@ -15836,7 +15902,61 @@ does for any change to <code>kerbside/rpc/kerbside.proto</code> until the change
 merges and a new dev wheel is published. <code>tools/demo/pair-proxy.sh</code>
 compares the published binary's <code>--contract-hash</code> with the checkout's
 proto and, when they differ, builds the proxy from the checkout and
-passes it to the image build as <code>KERBSIDE_PROXY</code>.</p>
+passes it to the image build as <code>KERBSIDE_PROXY</code>. That is a checkout
+build's problem only; see below.</p>
+<h3 id="the-compose-demo-lanes-two-modes">The compose demo lane's two modes<a class="headerlink" href="#the-compose-demo-lanes-two-modes" title="Permanent link">&para;</a></h3>
+<p><code>demo-compose.yml</code> runs the same lane two ways, and which one depends
+on the event:</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th><code>KERBSIDE_SOURCE</code></th>
+<th>What it tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pull_request</code>, <code>push</code></td>
+<td><code>/src</code></td>
+<td>the change: the image installs this checkout</td>
+</tr>
+<tr>
+<td><code>schedule</code> (04:10 UTC), <code>workflow_dispatch</code></td>
+<td><code>kerbside</code> (dispatch default; <code>source: checkout</code> builds the checkout instead)</td>
+<td>the demo as an evaluator runs it: this checkout's glue against the <em>released</em> package from PyPI</td>
+</tr>
+</tbody>
+</table>
+<p>The second mode is the one worth explaining. <code>demo/docker-compose.yml</code>
+resolves <code>${KERBSIDE_SOURCE:-kerbside}</code>, so an evaluator who sets
+nothing installs released kerbside from PyPI and pairs it with
+whatever <code>entrypoint.sh</code>, <code>kerbside-demo-env</code>, <code>kerbside.ini</code> and
+<code>sources.yaml</code> the tree they cloned carries. Every run of the lane
+used to override that to <code>/src</code>, so nothing exercised the pairing, and
+glue that reached for an unreleased CLI surface broke the documented
+demo with no symptom in CI. It happened once: the entrypoint called
+<code>kerbside db upgrade</code> before any release carried the <code>db</code> command.</p>
+<p><strong>A red nightly here is a real defect, not a stale fixture.</strong> It means
+the demo that <code>docs/installation.md</code> documents is broken today for
+anyone who clones develop and follows it. There are two honest fixes:
+make the glue work against the current release, or release. Which one
+is right depends on the change.</p>
+<p>For the same reason this lane is deliberately <em>not</em> in the release
+gate in <a href="/components/kerbside/development/#releasing">development.md</a>. Releasing is one
+of its two fixes, so gating a tag on it could deadlock: the glue needs
+a release, and the release waits on the glue.</p>
+<p>A released run does not call <code>tools/demo/pair-proxy.sh</code>. A released
+kerbside pins the matching <code>kerbside-proxy</code> itself, so there is no
+contract window to pair around, and a wheel built from the checkout
+would be refused by the daemon's contract check anyway.
+<code>tools/demo/lane-up.sh</code> refuses that combination outright rather than
+building an image that cannot start.</p>
+<p>Unlike the four heavy lanes, whose crons #792 retired in favour of the
+Shaken Fist conductor's periodic tier, this nightly is a <code>schedule:</code>
+in this repository: the tier's target list does not carry the demo
+lane. Its own silence is covered by <code>nightly-watchdog.yml</code>, which is
+what notices a cron GitHub has disabled for repository inactivity.</p>
 <p>The demo's shell scripts are linted by <code>tox -e shellcheck</code> in
 <code>sanity_checks</code>, not in the demo lane. The lane's path filter would
 leave <code>tools/</code>, which holds most of the repository's shell, unchecked
@@ -16258,6 +16378,91 @@ a password. Issue #357 tracks it.</p>
 known third-party credential formats and needs GitHub Advanced
 Security for custom patterns. The fleet audit behind this lane is
 <a href="https://github.com/shakenfist/development/blob/main/audits/secret-handling.md">secret-handling</a>.</p>
+<h2 id="the-nightly-watchdog">The nightly watchdog<a class="headerlink" href="#the-nightly-watchdog" title="Permanent link">&para;</a></h2>
+<p>A nightly lane reports its own failures, and nothing reported its
+silence. <code>nightly-watchdog.yml</code> (07:00 UTC, a <code>static</code> runner, minutes
+of compute) is what closes that: <code>tools/check-nightly-staleness.py</code>
+asks for the newest run of each lane against develop and, when there
+is not one inside 48 hours, files the lane's own <code>Nightly &lt;lane&gt; lane
+failing</code> issue with <code>--stale</code>. The title is deliberately identical to
+the one a red run files, because a lane that has stopped and a lane
+that is failing are one problem with that lane -- and because the
+release gate in <a href="/components/kerbside/development/#releasing">development.md</a> greps for
+those exact titles.</p>
+<p>Two things about what the check counts as a run are load-bearing, and
+both are pinned by <code>kerbside/tests/unit/test_nightly_watchdog.py</code>:</p>
+<ul>
+<li><strong>The event is filtered, by <code>gh</code> and not in Python.</strong> <code>--branch
+  develop</code> alone is not enough for a workflow that also runs on push to
+  develop, because a push run is a different mode of the same lane.
+  Accepting it would make the watchdog permanently blind for exactly
+  those lanes. Each event is asked for with its own <code>gh run list
+  --event</code>, so push runs are not on the page at all: filtering one
+  unfiltered page in Python instead left a window where a burst of
+  pushes could hide the nightly behind the page limit and report a lane
+  that is running.</li>
+<li><strong>A dispatch that was never served is not evidence.</strong> A run that
+  never gets a runner sits queued for about a day and is then
+  cancelled, and a cancelled lane makes <code>failure()</code> false, so it files
+  nothing either. So a run counts only when it reached <code>in_progress</code>,
+  or reached <code>completed</code> with a conclusion that means its jobs ran --
+  the status alone is not enough, because a cancelled run is
+  <code>completed</code>, and reading only the status made a lane starved of
+  runners look fresh from the day GitHub gave up on it onwards.
+  <code>UNRUN_CONCLUSIONS</code> is a blocklist on purpose: an unrecognised
+  conclusion counts as a run, which can only delay a report, where an
+  allowlist could invent one -- and an invented <code>Nightly &lt;lane&gt; lane
+  failing</code> issue blocks a release.</li>
+</ul>
+<p>The workflow itself holds almost no shell.
+<code>tools/run-nightly-staleness-check.sh</code> runs the check, maps its three
+exit codes to the step outputs the filing jobs key on, and extracts the
+two machine-readable lines; it lives in <code>tools/</code> so that the parsing
+between a verdict and the issues filed from it can be tested, which a
+<code>run:</code> block cannot be. A report that stopped carrying a
+<code>STALE_LANES=</code> line takes the broken-watchdog path rather than reading
+as "no stale lanes": for this workflow in particular, a quiet default
+is the bug.</p>
+<p>Its lane table is held against reality rather than maintained by hand,
+in both directions: a workflow with a <code>nightly_failure_issue</code> job that
+the table does not carry fails the unit tests, and so does a lane one
+of those workflows files issues for that the table neither watches nor
+records as deliberately unwatched. Two are deliberately unwatched --
+<code>check-paths</code> and <code>sanity-checks</code>, which are fast jobs of
+<code>functional-tests.yml</code>'s dispatch rather than nightlies of their own,
+so a dead dispatch is one absence and filing all four would put four
+issues on it. A new nightly lane is watched, or CI says so.</p>
+<p>The irony is deliberate and so is its limit. The fix for a dispatcher
+whose silence nothing notices is a cron whose silence nothing notices.
+That is survivable only because <strong>this workflow gates nothing</strong> --
+losing it loses the watchdog rather than hiding a broken lane behind a
+green check. Do not make it a required check or a release gate; a unit
+test asserts it is not in <code>tools/check-required-checks.sh</code>. Its
+<code>broken_monitor</code> job covers the other failure, a watchdog that runs and
+crashes, which would otherwise be a silence indistinguishable from
+"every lane is running".</p>
+<p>That job files under a deliberately different title, <code>Nightly watchdog
+broken</code>, through the filer's <code>--broken</code> mode rather than <code>--stale</code>. A
+crashed run <em>happened</em>; no lane has stopped, and
+<code>tools/check-nightly-staleness.py</code> exited with neither 0 nor 1, so it
+reached no verdict and filed nothing about any lane. Reporting it as
+staleness would claim a run had not happened, title the watchdog as one
+of the lanes it watches, and send the reader off to re-dispatch a lane
+to prove it green -- the wrong fault. The title also stays clear of the
+<code>Nightly &lt;lane&gt; lane failing</code> pattern the release gate greps for, which
+matters precisely because this workflow gates nothing.</p>
+<p>The stale issue's triage advice depends on the lane, because the lanes
+no longer share a dispatcher. <code>LANES</code> carries a <code>dispatch</code> per entry,
+the check reports the cron-dispatched stale lanes on a
+<code>STALE_CRON_LANES=</code> line (a subset of <code>STALE_LANES=</code>), and
+<code>tools/file-stale-nightly-issues.sh</code> passes it through as
+<code>--dispatch cron</code>. Without it a <code>Nightly demo-compose lane failing</code>
+issue would tell its reader to check the conductor's target list, which
+does not carry that lane. One lane's filing failing does not abandon
+the rest: the loop collects failures and goes red at the end naming
+them, because two lanes stale from one dead dispatch is the common case
+and losing the second report is the failure mode the watchdog exists to
+prevent.</p>
 <h2 id="end-to-end-ci-coverage">End-to-end CI coverage<a class="headerlink" href="#end-to-end-ci-coverage" title="Permanent link">&para;</a></h2>
 <p>The proxy is exercised end to end in CI: the direct-qemu functional
 lane boots a real qemu/SPICE guest, drives it with the ryll headless
@@ -16621,10 +16826,11 @@ drift between the two. This is the one coupling in this file worth
 being careful about, because these four lanes have no cron to fall
 back on: a lane dropped from that target list, or a conductor that
 stops dispatching, leaves the lane running against develop on nothing
-at all, and that absence has no symptom -- no red run, no tracking
-issue, nothing in the Actions tab. Issue #793 tracks giving it one. A
-change to either side is a change to both, and a cron was retired here
-only once a dispatch of that workflow had been seen to arrive.</p>
+at all. A change to either side is a change to both, and a cron was
+retired here only once a dispatch of that workflow had been seen to
+arrive.</p>
+<p>What now notices that is <code>nightly-watchdog.yml</code>; see "The nightly
+watchdog" below.</p>
 <p>A failing run against develop files or updates the "Nightly sf-e2e
 lane failing" tracking issue, because nothing else runs the lane
 against develop itself and a red entry in the Actions tab alerts
@@ -16666,6 +16872,42 @@ through the Rust proxy — asserting from the proxy log that the
 backend leg escalated to TLS with a non-empty certificate-subject
 pin on every escalation, then terminating the in-flight session via
 the REST API and asserting the proxy dropped it.</p>
+<h3 id="the-one-lane-with-a-real-spice-agent">The one lane with a real SPICE agent<a class="headerlink" href="#the-one-lane-with-a-real-spice-agent" title="Permanent link">&para;</a></h3>
+<p>This lane is the only one that asserts the SPICE agent channel comes
+up. <code>tools/direct-qemu/smoke-client.py</code> has always logged
+<code>agent_connected</code> and deliberately not asserted it, because the
+Uncalibrated Sextant fixture the direct-qemu, sf-e2e and Proxmox lanes
+boot ships without a guest-side vdagent, so requiring it there would
+fail every one of those lanes on every run. This lane's guest is the
+fleet's <code>debian-gnome-agents</code> snapshot, whose name is the promise that
+<code>qemu-guest-agent</code> and <code>spice-vdagent</code> are installed.</p>
+<p>So the smoke client takes an opt-in <code>--require-agent</code>, and
+<code>tools/ovirt-e2e/drive-console.py</code> passes it. Without that, nothing in
+the fleet asserted that the agent channel survives the SPICE firewall
+end to end against a real agent, and a regression in the firewall's
+allowlist for agent messages passed every lane.</p>
+<p>Three details:</p>
+<ul>
+<li>The agent has its own, longer deadline: 90 seconds, measured from the
+  moment the surfaces appear rather than from the start of polling,
+  against the surfaces' own 30 from entry. vdagent is started by the
+  guest's desktop session, so it connects after the display does, and
+  the question the budget bounds is "how long after the display" --
+  measured from entry instead, a guest whose display took 25 seconds
+  would leave the agent 65, and the lane's failure mode would be a
+  flake blamed on the firewall allowlist. The surfaces deadline is
+  <em>not</em> extended by the agent's, so a guest whose display never comes
+  up still fails at 30 seconds, naming surfaces rather than the agent.</li>
+<li>Only the lane's first session requires the agent. The second call
+  runs after a deliberate hold past the backend ticket's expiry, and
+  its question is what the session does then; an agent that
+  legitimately reconnected across a multi-minute hold would make it
+  flaky while proving nothing the first call has not.</li>
+<li>If #442's move of that snapshot to Debian 13 / GNOME 48 ever drops
+  <code>spice-vdagent</code>, this lane goes red and says so by name. That is the
+  intended behaviour: the snapshot's published name is a contract, and
+  a snapshot that breaks it should not pass silently.</li>
+</ul>
 <p>The engine also holds a second VM, <code>no-spice-test</code>: diskless,
 network-boot, with a VNC display and therefore no SPICE console
 (<code>tools/create-ovirt-vnc-vm.py</code>). It exists to be ignored. Discovery

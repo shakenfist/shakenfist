@@ -1137,6 +1137,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#running-the-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#continuous-integration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14890,6 +14901,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#running-the-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#continuous-integration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15017,14 +15039,30 @@
 
 <h1 id="development">Development<a class="headerlink" href="#development" title="Permanent link">&para;</a></h1>
 <p>How changes reach <code>develop</code>, and how a release is cut from it.</p>
+<h2 id="running-the-tests">Running the tests<a class="headerlink" href="#running-the-tests" title="Permanent link">&para;</a></h2>
+<p>The unit tests live in <code>clingwrap/tests/</code> and run under stestr, which
+<code>.stestr.conf</code> points at that directory:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tox<span class="w"> </span>-epy3
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>tox<span class="w"> </span>-eflake8
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>tox<span class="w"> </span>-ecover<span class="w">    </span><span class="c1"># the same tests, with an HTML coverage report in cover/</span>
+</code></pre></div>
+<p><code>tox.ini</code> names <code>py3</code> rather than a versioned environment so that a bare
+<code>tox</code> builds something on whatever interpreter a developer has. The floor
+the package actually supports is in <code>pyproject.toml</code>'s <code>requires-python</code>,
+and is 3.9 because clingwrap reads its built-in examples with
+<code>importlib.resources.files()</code>.</p>
+<p>Tests must not execute a gathered configuration: doing so runs shell
+commands against the developer's own machine. The <code>--target</code> tests stop
+<code>gather()</code> at the point where it parses the configuration it resolved,
+which is far enough to cover resolution without collecting anything.</p>
 <h2 id="continuous-integration">Continuous integration<a class="headerlink" href="#continuous-integration" title="Permanent link">&para;</a></h2>
 <p><code>functional-tests.yml</code> is the CI workflow. It runs on pull requests to
 <code>develop</code>, on merge queue entries, and when dispatched by hand (which
 is what the retest bot comment listed in <code>AGENTS.md</code> does, through
 <code>pr-retest.yml</code>).
-Its <code>sanity_checks</code> job lints with flake8, checks the source files
-against the size baseline described below, and checks that the
-dependencies in <code>pyproject.toml</code> install. On a pull request the
+Its <code>sanity_checks</code> job lints with flake8, runs the unit tests, checks
+the source files against the size baseline described below, and checks
+that the dependencies in <code>pyproject.toml</code> install. On a pull request the
 automated reviewer then runs, and the "Can enqueue" check collects the
 result (it also runs on a dispatched run). On a merge queue entry the
 "Can merge" check collects it instead.</p>
@@ -15092,8 +15130,8 @@ shows an error box on GitHub and nothing at all on a mkdocs site.
 <code>mermaid-lint.yml</code> closes that gap by rendering every tracked markdown
 file that contains a <code>mermaid</code> fence, through
 <code>shakenfist/actions/mermaid-lint@main</code>. Run the same check locally:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tools/mermaid-lint.sh<span class="w">                 </span><span class="c1"># every tracked markdown file</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>tools/mermaid-lint.sh<span class="w"> </span>ARCHITECTURE.md<span class="w"> </span><span class="c1"># just this one</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tools/mermaid-lint.sh<span class="w">                 </span><span class="c1"># every tracked markdown file</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>tools/mermaid-lint.sh<span class="w"> </span>ARCHITECTURE.md<span class="w"> </span><span class="c1"># just this one</span>
 </code></pre></div>
 <p><code>tools/mermaid-lint.sh</code> is a wrapper rather than the checker. It looks
 for a <code>shakenfist/actions</code> clone -- wherever <code>SHAKENFIST_ACTIONS</code>
@@ -15143,7 +15181,7 @@ or an allowlist grown wide enough to forgive everything. Green means
 code paths in gitleaks, so a directory-mode control would stay green
 while the history scan read nothing -- and history is the mode this job
 exists for. Run it locally the same way CI does:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tools/gitleaks-scan.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tools/gitleaks-scan.sh
 </code></pre></div>
 <p>Its <code>agent-context</code> job lints <code>AGENTS.md</code> and anything under
 <code>.claude/</code> with <a href="https://skillsaw.org/">skillsaw</a>, looking for
@@ -15234,7 +15272,7 @@ makes that acceptable is not anything in the workflow files -- it is
 a repository setting, that a maintainer must approve a workflow run on
 every outside contributor's pull request, not merely a first-time
 one. Confirm it rather than assuming it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/clingwrap/actions/permissions/fork-pr-contributor-approval
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/clingwrap/actions/permissions/fork-pr-contributor-approval
 </code></pre></div>
 <p>It must report <code>all_external_contributors</code>; it was set to that on both
 the repository and the <code>shakenfist</code> organization as of November 2026.
