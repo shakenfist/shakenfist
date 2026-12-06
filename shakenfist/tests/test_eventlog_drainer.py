@@ -10,8 +10,12 @@ drop).
 """
 from unittest import mock
 
+import grpc
+
 from shakenfist import eventlog_drainer
 from shakenfist import eventlog_spool
+from shakenfist import exceptions
+from shakenfist import mariadb
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.schema.event import EventRecord
 from shakenfist.tests import base
@@ -411,6 +415,60 @@ class DrainOneBatchTestCase(
         self.assertEqual(2, mock_rpc.call_count)
         self.assertEqual(2, len(mock_rpc.call_args_list[1].args[0]))
         self.assertEqual(0, eventlog_spool.get_spool().count())
+
+    def test_a_mixed_version_database_does_not_end_the_thread(self):
+        """The rolling-upgrade shape issue 5019 introduced.
+
+        An sf-database older than RecordEventBatch answers
+        UNIMPLEMENTED. That used to reach the wrapper's `except
+        grpc.RpcError` arm and be logged and answered False; it now
+        raises DatabaseCallFailed out of the wrapper, so the pass has to
+        survive it the way it survives an unreachable tier. The whole
+        real wrapper runs here -- only _grpc_call is replaced -- so this
+        fails if the wrapper ever absorbs it again, as well as if the
+        loop stops catching it.
+        """
+        self._enqueue(2)
+        failed = exceptions.DatabaseCallFailed(
+            'gRPC RecordEventBatch failed',
+            code=grpc.StatusCode.UNIMPLEMENTED)
+
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=True), \
+                mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           side_effect=failed) as mock_call, \
+                mock.patch.object(
+                    self.thread._stop_event, 'wait',
+                    side_effect=lambda _: self.thread.stop()) as mock_wait:
+            self.thread.run()
+
+        # The call was attempted, the exception did not escape run(),
+        # and the batch is still in the spool for the pass after the
+        # upgrade finishes.
+        mock_call.assert_called_once()
+        mock_wait.assert_called_once_with(eventlog_drainer.BACKOFF_INITIAL)
+        self.assertEqual(2, eventlog_spool.get_spool().count())
+
+    def test_the_wrapper_is_what_raises(self):
+        # The negative control for the test above, which would pass
+        # just as well if record_event_batch() quietly answered False:
+        # pin that the wrapper itself refuses to turn UNIMPLEMENTED
+        # into an answer.
+        self._enqueue(1)
+        records, _good, _poison = eventlog_drainer._build_records(
+            eventlog_spool.get_spool().dequeue_batch(1))
+
+        with mock.patch('shakenfist.mariadb._use_database_service',
+                        return_value=True), \
+                mock.patch('shakenfist.mariadb._get_database_stub'), \
+                mock.patch('shakenfist.mariadb._grpc_call',
+                           side_effect=exceptions.DatabaseCallFailed(
+                               'too old',
+                               code=grpc.StatusCode.UNIMPLEMENTED)):
+            self.assertRaises(
+                exceptions.DatabaseCallFailed,
+                mariadb.record_event_batch, records)
 
 
 class BatchSizeCapTestCase(

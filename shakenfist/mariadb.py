@@ -5413,9 +5413,19 @@ def _grpc_get_state_checked(
         )
     except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed every
-        # failed call raises, UNIMPLEMENTED included (issues 3373,
-        # 5019).
+        # whole purpose, so it catches the DatabaseCallFailed a tier
+        # which answered and refused raises, UNIMPLEMENTED included
+        # (issues 3373, 5019).
+        #
+        # DatabaseCallFailed by name rather than the DatabaseUnavailable
+        # it subclasses, which is deliberate and is the choice
+        # floating_ip_reaper._network_floating_gateways() documents. An
+        # exhausted retry budget -- the tier unreachable, not answering
+        # -- raises the parent and propagates, because every read after
+        # this one fails the same way and there is nothing for a caller
+        # to decide one object at a time. A caller which must not raise
+        # converts it at its own call site, as
+        # NamespaceKey._repair_missing_state() does.
         LOG.error(
             f'gRPC GetObjectState failed for {object_type}/{object_uuid}: {e}')
         return False, None
@@ -14085,7 +14095,17 @@ def _grpc_create_namespace_attributes(data: NamespaceAttributesData) -> bool:
 
 
 def _grpc_get_namespace_attributes(name: str) -> Optional[NamespaceAttributesData]:
-    """Get namespace attributes via the database service."""
+    """Get namespace attributes via the database service.
+
+    A failed call raises rather than answering None, which the auth
+    path reads as an authoritative empty key set -- a RESOURCE_EXHAUSTED
+    on an oversized keys blob became cluster-wide 401s this way
+    (issue 3522).
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceAttributesRequest(name=name)
     reply = _grpc_call(stub.GetNamespaceAttributes, request)
@@ -15224,7 +15244,15 @@ def _grpc_get_namespace_key(
 
 def _grpc_get_namespace_key_by_name(
         namespace: str, name: str) -> Optional[NamespaceKeyRow]:
-    """Point read one key by (namespace, name) via the database service."""
+    """Point read one key by (namespace, name) via the database service.
+
+    A failed call raises rather than answering None, which token
+    validation reads as an authoritative 401 (issue 3522).
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceKeyByNameRequest(
         namespace=namespace, name=name)
@@ -15249,7 +15277,15 @@ def _grpc_find_namespace_keys(
         namespace: str,
         include_expired: bool,
         now: float) -> list[NamespaceKeyRow]:
-    """List a namespace's keys via the database microservice."""
+    """List a namespace's keys via the database microservice.
+
+    A failed call raises rather than answering [], which /auth reads as
+    "this namespace has no usable keys" and refuses on (issue 3522).
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.FindNamespaceKeysRequest(
         namespace=namespace,
@@ -15286,7 +15322,15 @@ def _grpc_create_namespace_key_attributes(
 
 def _grpc_get_namespace_key_attributes(
         key_uuid: UUID) -> Optional[NamespaceKeyAttributesData]:
-    """Get NamespaceKey attributes via the database service."""
+    """Get NamespaceKey attributes via the database service.
+
+    A failed call raises rather than answering None, which callers read
+    as "no such row" (issue 3836).
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceKeyAttributesRequest(
         uuid=str(key_uuid))
@@ -16003,6 +16047,17 @@ def _grpc_create_trusted_issuer(data: TrustedIssuerData) -> bool:
 
 def _grpc_get_trusted_issuer(
         issuer_uuid: UUID) -> Optional[TrustedIssuerData]:
+    """Point read one trusted issuer via the database service.
+
+    A failed call raises rather than answering None, which both the
+    CRUD API and the federated exchange read as authoritative -- a 404,
+    or a refusal to believe an identity token. Issue 3522 established
+    this for the namespace key read on the same path.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetTrustedIssuerRequest(uuid=str(issuer_uuid))
     reply = _grpc_call(stub.GetTrustedIssuer, request)
@@ -16013,6 +16068,15 @@ def _grpc_get_trusted_issuer(
 
 def _grpc_get_trusted_issuer_by_name(
         name: str) -> Optional[TrustedIssuerData]:
+    """Point read one trusted issuer by name via the database service.
+
+    A failed call raises rather than answering None, for the reason
+    _grpc_get_trusted_issuer() records.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetTrustedIssuerByNameRequest(name=name)
     reply = _grpc_call(stub.GetTrustedIssuerByName, request)
@@ -16022,6 +16086,16 @@ def _grpc_get_trusted_issuer_by_name(
 
 
 def _grpc_get_all_trusted_issuers() -> list[TrustedIssuerData]:
+    """List every trusted issuer via the database service.
+
+    A failed call raises rather than answering [], which reads as "this
+    cluster trusts nobody" and is indistinguishable from a correct
+    answer.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetAllTrustedIssuersRequest()
     reply = _grpc_call(stub.GetAllTrustedIssuers, request)
@@ -16047,6 +16121,17 @@ def _grpc_create_trusted_issuer_attributes(
 
 def _grpc_get_trusted_issuer_attributes(
         issuer_uuid: UUID) -> Optional[TrustedIssuerAttributesData]:
+    """Get TrustedIssuer attributes via the database service.
+
+    The attributes are the trust configuration itself, so a failed call
+    raises: None here would present an issuer whose issuer_url,
+    jwks_uri and audience all read as null -- a confidently wrong
+    answer rather than an admission that the database is unreachable.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetTrustedIssuerAttributesRequest(
         uuid=str(issuer_uuid))
@@ -16772,6 +16857,16 @@ def _grpc_create_mapping_rule(data: MappingRuleData) -> bool:
 
 
 def _grpc_get_mapping_rule(rule_uuid: UUID) -> Optional[MappingRuleData]:
+    """Point read one mapping rule via the database service.
+
+    A failed call raises rather than answering None, which the exchange
+    reads as authoritative -- a refusal to mint. Issue 3522 established
+    this for the namespace key read on the same path.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetMappingRuleRequest(uuid=str(rule_uuid))
     reply = _grpc_call(stub.GetMappingRule, request)
@@ -16782,6 +16877,15 @@ def _grpc_get_mapping_rule(rule_uuid: UUID) -> Optional[MappingRuleData]:
 
 def _grpc_get_mapping_rule_by_name(
         namespace: str, name: str) -> Optional[MappingRuleData]:
+    """Point read one mapping rule by name via the database service.
+
+    A failed call raises rather than answering None, for the reason
+    _grpc_get_mapping_rule() records.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetMappingRuleByNameRequest(
         namespace=namespace, name=name)
@@ -16793,6 +16897,16 @@ def _grpc_get_mapping_rule_by_name(
 
 def _grpc_get_mapping_rules_in_namespace(
         namespace: str) -> list[MappingRuleData]:
+    """List a namespace's mapping rules via the database service.
+
+    A failed call raises rather than answering [], which reads as "this
+    namespace federates with nobody" -- a valid looking answer and
+    therefore the worst possible thing to invent during an outage.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetMappingRulesInNamespaceRequest(
         namespace=namespace)
@@ -16801,6 +16915,15 @@ def _grpc_get_mapping_rules_in_namespace(
 
 
 def _grpc_get_all_mapping_rules() -> list[MappingRuleData]:
+    """List every mapping rule via the database service.
+
+    A failed call raises rather than answering [], for the reason
+    _grpc_get_mapping_rules_in_namespace() records.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetAllMappingRulesRequest()
     reply = _grpc_call(stub.GetAllMappingRules, request)
@@ -16809,7 +16932,16 @@ def _grpc_get_all_mapping_rules() -> list[MappingRuleData]:
 
 def _grpc_find_mapping_rules(
         issuer: Optional[str]) -> list[MappingRuleRow]:
-    """List mapping rules joined with their policy, via the service."""
+    """List mapping rules joined with their policy, via the service.
+
+    A failed call raises rather than answering []: see the direct path,
+    where an empty listing is an answer the caller cannot distinguish
+    from a decision.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.FindMappingRulesRequest()
     if issuer is not None:
@@ -16845,6 +16977,17 @@ def _grpc_create_mapping_rule_attributes(
 
 def _grpc_get_mapping_rule_attributes(
         rule_uuid: UUID) -> Optional[MappingRuleAttributesData]:
+    """Get MappingRule attributes via the database service.
+
+    The attributes are the policy itself, so a failed call raises: None
+    here would present a rule whose issuer, claims and scopes all read
+    as absent, which is the same confidently wrong answer as a missing
+    rule.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetMappingRuleAttributesRequest(
         uuid=str(rule_uuid))
@@ -16859,10 +17002,9 @@ def _grpc_get_mapping_rule_attributes(
         # cannot distinguish that from an outage, and the API
         # answers 503 instead.
         #
-        # Deliberately not folded into the RpcError handler below.
-        # This is an answer, not a transport failure, and it is not
-        # worth retrying -- the next attempt decodes the same bad
-        # row.
+        # Raised here rather than left to _grpc_call(): this is an
+        # answer, not a transport failure, and it is not worth
+        # retrying -- the next attempt decodes the same bad row.
         raise exceptions.CorruptMappingRule(
             f'mapping rule {rule_uuid} has undecodable attributes')
     if not reply.found:
@@ -18889,8 +19031,17 @@ def _direct_delete_network_interface_attributes(
 
 def _grpc_create_network_interface(
         data: NetworkInterfaceData) -> bool:
-    """Create a NetworkInterface record via the database
-    microservice."""
+    """Create a NetworkInterface record via the database microservice.
+
+    Only success=False on an OK status means a UNIQUE constraint
+    refused the row. A failed call -- the INTERNAL a servicer answers
+    for an unexpected error included -- says nothing about a collision,
+    so it raises rather than being returned as one.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.CreateNetworkInterfaceRequest(
         network_interface=database_pb2.NetworkInterfaceStaticData(
@@ -21359,9 +21510,10 @@ def _grpc_get_agent_operation_attributes_checked(
         )
     except exceptions.DatabaseCallFailed as e:
         # Reporting a failed read as (False, None) is this wrapper's
-        # whole purpose, so it catches the DatabaseCallFailed every
-        # failed call raises, exactly as _grpc_get_state_checked()
-        # does.
+        # whole purpose, so it catches the DatabaseCallFailed a refusal
+        # raises -- and lets the DatabaseUnavailable an exhausted retry
+        # budget raises propagate -- exactly as
+        # _grpc_get_state_checked() does, for the reason it records.
         LOG.error(
             f'gRPC GetAgentOperationAttributes failed for '
             f'{aop_uuid}: {e}')
@@ -22332,14 +22484,18 @@ def _grpc_create_instance(data: InstanceData) -> bool:
     return bool(reply.success)
 
 
-def _grpc_get_instance(
-        inst_uuid: UUID, *, strict: bool = False) -> Optional[InstanceData]:
+def _grpc_get_instance(inst_uuid: UUID) -> Optional[InstanceData]:
     """Get Instance static values via the database microservice.
+
+    No ``strict`` parameter, unlike _direct_get_instance(). There is
+    nothing here for it to switch on: every failed call raises
+    (issues 3373, 5019), so a None return already means the row is
+    absent and the caller's intent cannot change that. get_instance()
+    passes it only to the direct path, where it is still what turns an
+    OperationalError into DatabaseUnavailable rather than a miss.
 
     Args:
         inst_uuid: The UUID of the Instance.
-        strict: If True, a caught grpc.RpcError is re-raised as
-            DatabaseUnavailable instead of being reported as a miss.
     """
     stub = _get_database_stub()
     request = database_pb2.GetInstanceRequest(
@@ -22670,7 +22826,7 @@ def get_instance(
         if cached is not None:
             return cached
     if _use_database_service():
-        row = _grpc_get_instance(inst_uuid, strict=strict)
+        row = _grpc_get_instance(inst_uuid)
     else:
         row = _direct_get_instance(inst_uuid, strict=strict)
     _object_cache_put('instance', inst_uuid, row, config.OBJECT_CACHE_TTL_IMMUTABLE)
@@ -23711,7 +23867,16 @@ def _grpc_create_cluster_operation(
 
 def _grpc_get_cluster_operation(
         uuid: UUID) -> Optional[dict[str, Any]]:
-    """Get a cluster operation header via the database microservice."""
+    """Get a cluster operation header via the database microservice.
+
+    A failed call raises rather than answering None, which the queue
+    workers read as "no such operation" and discard the work item on
+    (issue 3716).
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.GetClusterOperationRequest(
         uuid=str(uuid))
@@ -23874,7 +24039,15 @@ def _grpc_delete_cluster_operation_error(op_uuid: UUID) -> bool:
 
 def _grpc_record_federated_exchange(
         token_id: str, rule_uuid: UUID, expires_at: float) -> bool:
-    """Claim one use of a token via the database service."""
+    """Claim one use of a token via the database service.
+
+    A failed call raises rather than answering False, which the daemon
+    would read as "already claimed", and so as a replay.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.RecordFederatedExchangeRequest(
         token_id=token_id, rule_uuid=str(rule_uuid),
@@ -23897,7 +24070,17 @@ def _grpc_record_federated_exchange(
 
 
 def _grpc_count_federated_attempt(source: str, window_start: int) -> int:
-    """Count one exchange attempt via the database service."""
+    """Count one exchange attempt via the database service.
+
+    A failed call raises rather than answering 0, which read as a count
+    says "nobody has tried this minute, allow" -- turning a database
+    failure into an open door on the one unauthenticated endpoint in
+    the API.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
+    """
     stub = _get_database_stub()
     request = database_pb2.CountFederatedAttemptRequest(
         source=source, window_start=window_start)
@@ -24233,10 +24416,14 @@ def _grpc_find_existing_coalescible_op(
     See ``_direct_find_existing_coalescible_op`` for semantics. A
     return of ``None`` means no match, and enqueue callers fall back to
     inserting a new op (the dispatcher folds the duplicate at execute
-    time). A failed call raises rather than answering ``None``: an
-    adoption lookup which did not happen must not read as "no sibling
-    is queued", which is how a caller would go on to insert a duplicate
-    (issues 3373, 5019).
+    time). A failed call raises rather than answering ``None``, but not
+    because of the duplicate: that is the designed, self-correcting
+    outcome of a lookup which ran and found nothing. It raises because
+    a lookup which did not happen is not an answer, and an enqueue
+    whose dedup step failed should surface as a failed enqueue rather
+    than be absorbed into a success its caller cannot distinguish
+    (issues 3373, 5019). UNIMPLEMENTED is the one exception, and
+    becomes CoalescingUnavailable below.
     """
     try:
         stub = _get_database_stub()
@@ -34623,6 +34810,10 @@ def _grpc_get_namespace_claim(
     there rather than that the tier blinked -- a claim that read as
     absent because of an outage would have the object layer conclude it
     had been deleted.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
     """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimRequest(uuid=claim_uuid)
@@ -34638,6 +34829,10 @@ def _grpc_get_namespace_claims(
 
     An unreachable database raises rather than returning an empty list,
     for the reason _grpc_get_namespace_claim() records.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
     """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimsRequest(
@@ -34711,6 +34906,10 @@ def _grpc_get_namespace_claim_holds(
     failed", so an empty list has to mean "no holds" and nothing else.
     The servicer holds up the other end of that bargain by setting
     INTERNAL on a failed read.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
     """
     stub = _get_database_stub()
     request = database_pb2.GetNamespaceClaimHoldsRequest(
@@ -34734,6 +34933,10 @@ def _grpc_get_consumable_claim_holds(
     failed", so an empty list has to mean "nothing to consume" and
     nothing else. The servicer holds up the other end of that bargain by
     setting INTERNAL on a failed read.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
     """
     stub = _get_database_stub()
     request = database_pb2.GetConsumableNamespaceClaimHoldsRequest(
@@ -34759,6 +34962,10 @@ def _grpc_get_displaced_claim_holds() -> list[dict[str, Any]]:
     failed", so an empty list has to mean "nothing is displaced" and
     nothing else. The servicer holds up the other end of that bargain
     by setting INTERNAL on a failed read.
+
+    Absence is authoritative here: see "Wrappers whose absent
+    answer is authoritative" in
+    docs/developer_guide/database_internals.md.
     """
     stub = _get_database_stub()
     request = database_pb2.GetDisplacedNamespaceClaimHoldsRequest()

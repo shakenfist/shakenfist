@@ -492,6 +492,95 @@ handlers which invoke the stub directly rather than through it --
 a real `grpc.RpcError` of any status, so a new `except grpc.RpcError`
 clause anywhere else is a mistake: there is nothing for it to catch.
 
+### Wrappers whose absent answer is authoritative
+
+Deleting those clauses cost something that behaviour tests cannot
+recover. About two dozen of them raised rather than returning a
+sentinel, each for a reason recorded beside it, usually with the issue
+number of the outage that taught it. Deleting the clause left the
+wrapper a bare `reply = _grpc_call(...)`, textually identical to the
+two hundred whose answer is not load bearing — so nothing at the call
+site says that adding `except exceptions.DatabaseCallFailed: return
+None` here would reintroduce a named defect. The reasons are recorded
+here, and each wrapper's docstring says "absence is authoritative" and
+points back:
+
+| Wrappers | Why absence cannot be invented |
+|---|---|
+| `_grpc_get_namespace_attributes`, `_grpc_get_namespace_key_by_name`, `_grpc_find_namespace_keys`, `_grpc_get_namespace_key_attributes` | The auth path reads `None` or `[]` as an authoritative empty key set and answers 401. A `RESOURCE_EXHAUSTED` on an oversized keys blob became cluster-wide 401s this way (issue 3522; issue 3836 for the attributes row). |
+| `_grpc_get_trusted_issuer`, `_grpc_get_trusted_issuer_by_name`, `_grpc_get_all_trusted_issuers`, `_grpc_get_trusted_issuer_attributes` | The same, on the federated exchange. An empty list reads as "this cluster trusts nobody", and a `None` attributes row presents an issuer whose `issuer_url`, `jwks_uri` and `audience` are all null — a valid-looking answer, which is the worst thing to invent during an outage. |
+| `_grpc_get_mapping_rule`, `_grpc_get_mapping_rule_by_name`, `_grpc_get_mapping_rules_in_namespace`, `_grpc_get_all_mapping_rules`, `_grpc_find_mapping_rules`, `_grpc_get_mapping_rule_attributes` | The same again, one layer in: a missing rule is a refusal to mint, and an absent attributes row presents a rule whose issuer, claims and scopes all read as absent. An empty namespace listing reads as "this namespace federates with nobody". |
+| `_grpc_record_federated_exchange`, `_grpc_count_federated_attempt` | Both guard the one unauthenticated endpoint in the API. `attempts=0` read as a count says "nobody has tried this minute, allow", which turns a database failure into an open door; these also refuse an in-band `ok=False`, because an exception raised with no args produces `attempts=0` with an empty `error`. |
+| `_grpc_get_cluster_operation` | `None` means "no such operation" and the queue workers discard the work item on that basis (issue 3716). |
+| `_grpc_create_network_interface` | Only `success=False` on an OK status means a UNIQUE constraint refused the row. A failed call says nothing about a collision, so it must not be returned as one. |
+| `_grpc_get_namespace_claim`, `_grpc_get_namespace_claims`, `_grpc_get_namespace_claim_holds`, `_grpc_get_consumable_claim_holds`, `_grpc_get_displaced_claim_holds` | A claim which read as absent because the tier blinked would have the object layer conclude it had been deleted. These already carried the reasoning in their docstrings and keep it there. |
+
+The enforcement is in CI, not in the comments:
+`shakenfist/tests/test_mariadb_rpc_error_clauses.py` fails if any of
+these wrappers grows an `except` clause which returns, and its
+allow-list carries a negative control so a renamed or deleted wrapper
+cannot silently drop off the list.
+
+### A rolling upgrade now fails these calls rather than answering
+
+Raising on `UNIMPLEMENTED` is the one behaviour change issue 5019 made,
+and the window where it shows is a rolling upgrade: an `sf-database`
+older than the `sf-api`, `sf-queues` or `sf-net` calling it answers
+`UNIMPLEMENTED` for an RPC it does not have, and a wrapper which used
+to log that and return `False`, `None`, `[]` or `0` now raises
+`DatabaseCallFailed`. That is the intended direction — the sentinel was
+indistinguishable from "the object is not there" (issue 3373) — but it
+means the call fails loudly instead of quietly answering wrong.
+
+Upgrading the database tier before the API and queue tiers is already
+required, for other reasons, by
+[database](../operator_guide/database.md) and
+[upgrades](../operator_guide/upgrades.md). In the wrong order, expect:
+
+* an API read to answer 503 rather than an empty list.
+  `handle_database_unavailable()` in `external_api/base.py` already
+  maps `DatabaseUnavailable` and its subclass to one, with a
+  `Retry-After`, and logs `code()` when it has it, so the shape of the
+  answer is not new — only how often it is given. The wrapper whose RPC
+  is newest, and so the likeliest to meet an `UNIMPLEMENTED`, is
+  `_grpc_list_cluster_operations_for_target()`: it still carries a
+  `HasField('observational')` back-compat branch for a server which
+  does not set the field. It is reached only from the database
+  servicer's own dispatch table and from the CI client today, not from
+  an API route — the per-object `/clusteroperations` listing goes
+  through `get_cluster_operation_targets_for_object()`, which takes
+  `raise_on_error` and defaults to answering `[]`;
+* a daemon pass to abandon that pass and retry on the next one.
+  `record_event_batch()` and `upsert_node_metrics()` are the hot ones
+  and used to answer `False`. Each is called from inside a loop body
+  whose `except Exception` logs and goes round again —
+  `EventlogDrainer.run()` backs off and leaves the batch in the spool,
+  the resources daemon's statistics loop drops the publish via
+  `ignore_exception()` — so the pass is lost, not the daemon. The
+  exception to know about is `sf-queues` startup:
+  `startup_tasks.startup_tasks()` is called unguarded from
+  `daemons/queues/main.py`, and its own `upsert_node_metrics()` would
+  abort startup and let systemd restart the daemon until the database
+  tier catches up. That is not new — an unreachable tier already
+  raises there, from an exhausted retry budget — but `UNIMPLEMENTED`
+  now joins it;
+* enqueue-side coalescing to report itself unavailable rather than
+  silently stopping. The two V2 coalescing RPCs keep a genuine
+  mixed-version fallback and raise `exceptions.CoalescingUnavailable`,
+  so the window is visible in the operation table rather than only in
+  daemon logs.
+
+The wrappers with a real fallback test `DatabaseCallFailed.code()` for
+`UNIMPLEMENTED` and are unaffected, so `RestartQueueClaimsBy` is still
+safe to upgrade in either order. Find them with
+
+```bash
+grep -n 'StatusCode\.UNIMPLEMENTED' shakenfist/mariadb.py
+```
+
+rather than a count here, for the reason the count above is not written
+down either.
+
 The servicer has the matching obligation. A reply whose only payload is
 a `repeated` field has nowhere to say "the read failed", so
 `GetObjectsByState`, `GetStatelessObjectUuids` and `GetReferencesFrom`

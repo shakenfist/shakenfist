@@ -21,7 +21,7 @@
 3908 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
 4269 shakenfist/instance.py
-35056 shakenfist/mariadb.py
+35263 shakenfist/mariadb.py
 2328 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
 1725 shakenfist/tests/external_api/test_claims.py
@@ -37,7 +37,7 @@
 2397 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2564 shakenfist/tests/test_daemon_sidechannel_executor.py
-1535 shakenfist/tests/test_database_unavailable.py
+1588 shakenfist/tests/test_database_unavailable.py
 2101 shakenfist/tests/test_events_storage.py
 3020 shakenfist/tests/test_external_api.py
 1714 shakenfist/tests/test_federation.py
@@ -47,7 +47,7 @@
 3285 shakenfist/tests/test_mariadb_capacity_holds.py
 3052 shakenfist/tests/test_mariadb_capacity_holds_live.py
 2419 shakenfist/tests/test_mariadb_capacity_reconcile.py
-1813 shakenfist/tests/test_mariadb_coalescing.py
+1805 shakenfist/tests/test_mariadb_coalescing.py
 2250 shakenfist/tests/test_mariadb_find.py
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py

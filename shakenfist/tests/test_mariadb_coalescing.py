@@ -889,14 +889,6 @@ DEPENDENT_UUID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 SECOND_SIBLING_UUID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
 
-class FakeRpcError(grpc.RpcError):
-    def __init__(self, code: grpc.StatusCode) -> None:
-        self._code = code
-
-    def code(self) -> grpc.StatusCode:
-        return self._code
-
-
 class _Crash(BaseException):
     """Stands in for the process dying, which no except clause catches."""
 

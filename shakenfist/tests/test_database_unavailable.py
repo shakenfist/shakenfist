@@ -8,6 +8,7 @@ found", and the hot paths that intentionally shrug off an unreachable
 database must catch it explicitly.
 """
 
+import inspect
 import json
 import uuid
 from unittest import mock
@@ -1141,6 +1142,21 @@ class FailedCallIsNotAbsenceTestCase(base.ShakenFistTestCase):
             (False, None),
             mariadb._grpc_get_state_checked(ObjectType.INSTANCE, 'abc'))
 
+    @mock.patch('shakenfist.mariadb._grpc_call',
+                side_effect=exceptions.DatabaseUnavailable('unreachable'))
+    @mock.patch('shakenfist.mariadb._get_database_stub')
+    def test_an_unreachable_tier_escapes_even_that_wrapper(
+            self, mock_stub, mock_call):
+        # The other half of the clause above, and the reason it names
+        # DatabaseCallFailed rather than the parent it subclasses: an
+        # exhausted retry budget is not one object's read failing, it is
+        # every read failing, so it aborts the pass instead of being
+        # reported per object. Without this test the clause could be
+        # widened to the parent and nothing would notice.
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb._grpc_get_state_checked, ObjectType.INSTANCE, 'abc')
+
 
 class StrictInstanceLookupTestCase(base.ShakenFistTestCase):
     """Before the cleaner deletes an unknown domain's disks it must be
@@ -1236,6 +1252,43 @@ class StrictInstanceLookupTestCase(base.ShakenFistTestCase):
         mock_engine.return_value.connect.side_effect = OperationalError(
             'SELECT', {}, Exception('server has gone away'))
         self.assertIsNone(mariadb.get_instance(self.INST_UUID))
+
+    def test_the_grpc_path_does_not_take_strict(self):
+        # strict has nothing to switch on over gRPC -- every failed
+        # call raises, so a None is already a confirmed absence -- and
+        # a parameter the body cannot read is an invitation to
+        # "restore" the None return it used to guard.
+        #
+        # Deliberately not combined with the call-site test below: that
+        # one has to mock _grpc_get_instance, and a MagicMock's
+        # signature is (*args, **kwargs), so the assertion would pass
+        # for any signature at all. Found by mutation, not by reading.
+        self.assertNotIn(
+            'strict',
+            inspect.signature(mariadb._grpc_get_instance).parameters)
+
+    @mock.patch('shakenfist.mariadb._grpc_get_instance', return_value=None)
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=True)
+    def test_strict_is_not_passed_to_the_grpc_path(
+            self, mock_use, mock_grpc_get):
+        # The direct path still takes it, because there it is the only
+        # thing that separates an OperationalError from a miss.
+        mariadb.get_instance(self.INST_UUID, strict=True)
+
+        mock_grpc_get.assert_called_once_with(self.INST_UUID)
+
+    @mock.patch('shakenfist.mariadb._direct_get_instance', return_value=None)
+    @mock.patch('shakenfist.mariadb._use_database_service',
+                return_value=False)
+    def test_strict_is_still_passed_to_the_direct_path(
+            self, mock_use, mock_direct_get):
+        # The negative control for the test above: dropping strict from
+        # both paths would pass it, and would silently give the cleaner
+        # a miss for an OperationalError.
+        mariadb.get_instance(self.INST_UUID, strict=True)
+
+        mock_direct_get.assert_called_once_with(self.INST_UUID, strict=True)
 
     @mock.patch('shakenfist.mariadb._grpc_get_instance')
     @mock.patch('shakenfist.mariadb._object_cache_get')
