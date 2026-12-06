@@ -118,7 +118,7 @@ nothing worth saving.
 | `direct-qemu-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
 | `sf-e2e-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
 | `rust.yml` | push and pull_request, path-filtered to `rust/**` and the proto | neither (advisory) |
-| `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md` | neither (advisory) |
+| `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md`, against the checkout; plus a nightly cron and `workflow_dispatch` against the *released* package, see "The compose demo lane's two modes" below | neither (advisory) |
 | `mermaid-lint.yml` | pull_request, path-filtered to `**.md` excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
 | `dev-proxy-wheel.yml` | push to develop, path-filtered to the proxy binary's inputs; workflow_dispatch (dry-run by default) | neither |
 | `codeql-analysis.yml` | push, pull_request, weekly | neither |
@@ -184,7 +184,52 @@ does for any change to `kerbside/rpc/kerbside.proto` until the change
 merges and a new dev wheel is published. `tools/demo/pair-proxy.sh`
 compares the published binary's `--contract-hash` with the checkout's
 proto and, when they differ, builds the proxy from the checkout and
-passes it to the image build as `KERBSIDE_PROXY`.
+passes it to the image build as `KERBSIDE_PROXY`. That is a checkout
+build's problem only; see below.
+
+### The compose demo lane's two modes
+
+`demo-compose.yml` runs the same lane two ways, and which one depends
+on the event:
+
+| Event | `KERBSIDE_SOURCE` | What it tests |
+|-------|-------------------|---------------|
+| `pull_request`, `push` | `/src` | the change: the image installs this checkout |
+| `schedule` (04:10 UTC), `workflow_dispatch` | `kerbside` (dispatch default; `source: checkout` builds the checkout instead) | the demo as an evaluator runs it: this checkout's glue against the *released* package from PyPI |
+
+The second mode is the one worth explaining. `demo/docker-compose.yml`
+resolves `${KERBSIDE_SOURCE:-kerbside}`, so an evaluator who sets
+nothing installs released kerbside from PyPI and pairs it with
+whatever `entrypoint.sh`, `kerbside-demo-env`, `kerbside.ini` and
+`sources.yaml` the tree they cloned carries. Every run of the lane
+used to override that to `/src`, so nothing exercised the pairing, and
+glue that reached for an unreleased CLI surface broke the documented
+demo with no symptom in CI. It happened once: the entrypoint called
+`kerbside db upgrade` before any release carried the `db` command.
+
+**A red nightly here is a real defect, not a stale fixture.** It means
+the demo that `docs/installation.md` documents is broken today for
+anyone who clones develop and follows it. There are two honest fixes:
+make the glue work against the current release, or release. Which one
+is right depends on the change.
+
+For the same reason this lane is deliberately *not* in the release
+gate in [development.md](/components/kerbside/development/#releasing). Releasing is one
+of its two fixes, so gating a tag on it could deadlock: the glue needs
+a release, and the release waits on the glue.
+
+A released run does not call `tools/demo/pair-proxy.sh`. A released
+kerbside pins the matching `kerbside-proxy` itself, so there is no
+contract window to pair around, and a wheel built from the checkout
+would be refused by the daemon's contract check anyway.
+`tools/demo/lane-up.sh` refuses that combination outright rather than
+building an image that cannot start.
+
+Unlike the four heavy lanes, whose crons #792 retired in favour of the
+Shaken Fist conductor's periodic tier, this nightly is a `schedule:`
+in this repository: the tier's target list does not carry the demo
+lane. Its own silence is covered by `nightly-watchdog.yml`, which is
+what notices a cron GitHub has disabled for repository inactivity.
 
 The demo's shell scripts are linted by `tox -e shellcheck` in
 `sanity_checks`, not in the demo lane. The lane's path filter would
@@ -635,6 +680,98 @@ known third-party credential formats and needs GitHub Advanced
 Security for custom patterns. The fleet audit behind this lane is
 [secret-handling](https://github.com/shakenfist/development/blob/main/audits/secret-handling.md).
 
+## The nightly watchdog
+
+A nightly lane reports its own failures, and nothing reported its
+silence. `nightly-watchdog.yml` (07:00 UTC, a `static` runner, minutes
+of compute) is what closes that: `tools/check-nightly-staleness.py`
+asks for the newest run of each lane against develop and, when there
+is not one inside 48 hours, files the lane's own `Nightly <lane> lane
+failing` issue with `--stale`. The title is deliberately identical to
+the one a red run files, because a lane that has stopped and a lane
+that is failing are one problem with that lane -- and because the
+release gate in [development.md](/components/kerbside/development/#releasing) greps for
+those exact titles.
+
+Two things about what the check counts as a run are load-bearing, and
+both are pinned by `kerbside/tests/unit/test_nightly_watchdog.py`:
+
+* **The event is filtered, by `gh` and not in Python.** `--branch
+  develop` alone is not enough for a workflow that also runs on push to
+  develop, because a push run is a different mode of the same lane.
+  Accepting it would make the watchdog permanently blind for exactly
+  those lanes. Each event is asked for with its own `gh run list
+  --event`, so push runs are not on the page at all: filtering one
+  unfiltered page in Python instead left a window where a burst of
+  pushes could hide the nightly behind the page limit and report a lane
+  that is running.
+* **A dispatch that was never served is not evidence.** A run that
+  never gets a runner sits queued for about a day and is then
+  cancelled, and a cancelled lane makes `failure()` false, so it files
+  nothing either. So a run counts only when it reached `in_progress`,
+  or reached `completed` with a conclusion that means its jobs ran --
+  the status alone is not enough, because a cancelled run is
+  `completed`, and reading only the status made a lane starved of
+  runners look fresh from the day GitHub gave up on it onwards.
+  `UNRUN_CONCLUSIONS` is a blocklist on purpose: an unrecognised
+  conclusion counts as a run, which can only delay a report, where an
+  allowlist could invent one -- and an invented `Nightly <lane> lane
+  failing` issue blocks a release.
+
+The workflow itself holds almost no shell.
+`tools/run-nightly-staleness-check.sh` runs the check, maps its three
+exit codes to the step outputs the filing jobs key on, and extracts the
+two machine-readable lines; it lives in `tools/` so that the parsing
+between a verdict and the issues filed from it can be tested, which a
+`run:` block cannot be. A report that stopped carrying a
+`STALE_LANES=` line takes the broken-watchdog path rather than reading
+as "no stale lanes": for this workflow in particular, a quiet default
+is the bug.
+
+Its lane table is held against reality rather than maintained by hand,
+in both directions: a workflow with a `nightly_failure_issue` job that
+the table does not carry fails the unit tests, and so does a lane one
+of those workflows files issues for that the table neither watches nor
+records as deliberately unwatched. Two are deliberately unwatched --
+`check-paths` and `sanity-checks`, which are fast jobs of
+`functional-tests.yml`'s dispatch rather than nightlies of their own,
+so a dead dispatch is one absence and filing all four would put four
+issues on it. A new nightly lane is watched, or CI says so.
+
+The irony is deliberate and so is its limit. The fix for a dispatcher
+whose silence nothing notices is a cron whose silence nothing notices.
+That is survivable only because **this workflow gates nothing** --
+losing it loses the watchdog rather than hiding a broken lane behind a
+green check. Do not make it a required check or a release gate; a unit
+test asserts it is not in `tools/check-required-checks.sh`. Its
+`broken_monitor` job covers the other failure, a watchdog that runs and
+crashes, which would otherwise be a silence indistinguishable from
+"every lane is running".
+
+That job files under a deliberately different title, `Nightly watchdog
+broken`, through the filer's `--broken` mode rather than `--stale`. A
+crashed run *happened*; no lane has stopped, and
+`tools/check-nightly-staleness.py` exited with neither 0 nor 1, so it
+reached no verdict and filed nothing about any lane. Reporting it as
+staleness would claim a run had not happened, title the watchdog as one
+of the lanes it watches, and send the reader off to re-dispatch a lane
+to prove it green -- the wrong fault. The title also stays clear of the
+`Nightly <lane> lane failing` pattern the release gate greps for, which
+matters precisely because this workflow gates nothing.
+
+The stale issue's triage advice depends on the lane, because the lanes
+no longer share a dispatcher. `LANES` carries a `dispatch` per entry,
+the check reports the cron-dispatched stale lanes on a
+`STALE_CRON_LANES=` line (a subset of `STALE_LANES=`), and
+`tools/file-stale-nightly-issues.sh` passes it through as
+`--dispatch cron`. Without it a `Nightly demo-compose lane failing`
+issue would tell its reader to check the conductor's target list, which
+does not carry that lane. One lane's filing failing does not abandon
+the rest: the loop collects failures and goes red at the end naming
+them, because two lanes stale from one dead dispatch is the common case
+and losing the second report is the failure mode the watchdog exists to
+prevent.
+
 ## End-to-end CI coverage
 
 The proxy is exercised end to end in CI: the direct-qemu functional
@@ -1043,10 +1180,12 @@ drift between the two. This is the one coupling in this file worth
 being careful about, because these four lanes have no cron to fall
 back on: a lane dropped from that target list, or a conductor that
 stops dispatching, leaves the lane running against develop on nothing
-at all, and that absence has no symptom -- no red run, no tracking
-issue, nothing in the Actions tab. Issue #793 tracks giving it one. A
-change to either side is a change to both, and a cron was retired here
-only once a dispatch of that workflow had been seen to arrive.
+at all. A change to either side is a change to both, and a cron was
+retired here only once a dispatch of that workflow had been seen to
+arrive.
+
+What now notices that is `nightly-watchdog.yml`; see "The nightly
+watchdog" below.
 
 A failing run against develop files or updates the "Nightly sf-e2e
 lane failing" tracking issue, because nothing else runs the lane
@@ -1094,6 +1233,45 @@ through the Rust proxy — asserting from the proxy log that the
 backend leg escalated to TLS with a non-empty certificate-subject
 pin on every escalation, then terminating the in-flight session via
 the REST API and asserting the proxy dropped it.
+
+### The one lane with a real SPICE agent
+
+This lane is the only one that asserts the SPICE agent channel comes
+up. `tools/direct-qemu/smoke-client.py` has always logged
+`agent_connected` and deliberately not asserted it, because the
+Uncalibrated Sextant fixture the direct-qemu, sf-e2e and Proxmox lanes
+boot ships without a guest-side vdagent, so requiring it there would
+fail every one of those lanes on every run. This lane's guest is the
+fleet's `debian-gnome-agents` snapshot, whose name is the promise that
+`qemu-guest-agent` and `spice-vdagent` are installed.
+
+So the smoke client takes an opt-in `--require-agent`, and
+`tools/ovirt-e2e/drive-console.py` passes it. Without that, nothing in
+the fleet asserted that the agent channel survives the SPICE firewall
+end to end against a real agent, and a regression in the firewall's
+allowlist for agent messages passed every lane.
+
+Three details:
+
+* The agent has its own, longer deadline: 90 seconds, measured from the
+  moment the surfaces appear rather than from the start of polling,
+  against the surfaces' own 30 from entry. vdagent is started by the
+  guest's desktop session, so it connects after the display does, and
+  the question the budget bounds is "how long after the display" --
+  measured from entry instead, a guest whose display took 25 seconds
+  would leave the agent 65, and the lane's failure mode would be a
+  flake blamed on the firewall allowlist. The surfaces deadline is
+  *not* extended by the agent's, so a guest whose display never comes
+  up still fails at 30 seconds, naming surfaces rather than the agent.
+* Only the lane's first session requires the agent. The second call
+  runs after a deliberate hold past the backend ticket's expiry, and
+  its question is what the session does then; an agent that
+  legitimately reconnected across a multi-minute hold would make it
+  flaky while proving nothing the first call has not.
+* If #442's move of that snapshot to Debian 13 / GNOME 48 ever drops
+  `spice-vdagent`, this lane goes red and says so by name. That is the
+  intended behaviour: the snapshot's published name is a contract, and
+  a snapshot that breaks it should not pass silently.
 
 The engine also holds a second VM, `no-spice-test`: diskless,
 network-boot, with a VNC display and therefore no SPICE console

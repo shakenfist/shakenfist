@@ -896,14 +896,44 @@ nightly rather than in the merge queue (see "CI tiers" in
 [testing.md](/components/kerbside/testing/#ci-tiers)). Before tagging, check that no
 `Nightly oVirt lane failing`, `Nightly OpenStack lane failing` or
 `Nightly proxmox lane failing` issue is open and that the last nightly
-ran on or after the commit you are tagging. Since the crons were
-retired there is no `schedule` badge marking that run, and the
-conductor dispatches with the same account a person does, so its runs
-are not distinguishable by actor either. That does not matter here:
-any `workflow_dispatch` run of `develop` at or after the commit covers
-it, whoever asked for it. What to confirm instead is that the run
-exercised the lanes you need -- for `functional-tests.yml` both cloud
-lanes rather than one, since a hand dispatch may have selected a
+ran on or after the commit you are tagging.
+
+The second half of that check used to rest entirely on you noticing.
+`nightly-watchdog.yml` now files the same issue when a lane's newest
+run of `develop` is more than 48 hours old (see "The nightly watchdog"
+in [testing.md](/components/kerbside/testing/#the-nightly-watchdog)), so a lane that has
+stopped running reaches the first half of the check too. It does not
+replace the second half: the watchdog's threshold is an age, not a
+commit, so a lane whose last run predates the commit you are tagging
+by less than two days is still yours to notice.
+
+**Not every `Nightly <lane> lane failing` issue blocks a tag.** Three
+do, and they are the three named above: oVirt, OpenStack and proxmox.
+Two others share the title's shape and do not:
+
+* `Nightly demo-compose lane failing` means the demo
+  [installation.md](/components/kerbside/installation/) documents is broken *today*
+  against the current release. One of its two honest fixes is to
+  release, so gating a tag on it could deadlock -- the reasoning is in
+  "The compose demo lane's two modes" in
+  [testing.md](/components/kerbside/testing/#the-compose-demo-lanes-two-modes). Worth
+  reading before you tag, and not a blocker.
+* `Nightly watchdog broken` is the watchdog reporting itself, filed
+  under a title that deliberately does not match the pattern above.
+  The watchdog gates nothing, so neither does its breakage. It does
+  mean the staleness half of this check told you nothing on that run.
+
+So grep the titles, and then check which lane each one names rather
+than treating the pattern as the gate.
+
+Identifying the nightly run itself takes a little care. Since the crons
+were retired, no `schedule` badge marks the nightly run of these lanes,
+and the conductor dispatches with the same account a person does, so
+its runs are not distinguishable by actor either. That does not matter
+here: any `workflow_dispatch` run of `develop` at or after the commit
+covers it, whoever asked for it. What to confirm instead is that the
+run exercised the lanes you need -- for `functional-tests.yml` both
+cloud lanes rather than one, since a hand dispatch may have selected a
 single target. If not, dispatch
 `functional-tests.yml` on `develop` with both cloud targets selected,
 and `proxmox-functional.yml` on `develop` when its last nightly

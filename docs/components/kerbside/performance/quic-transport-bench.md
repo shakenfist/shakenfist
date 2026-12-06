@@ -73,6 +73,39 @@ client in a nested one, and only the veth pair between them is shaped.
 It replicates that setup rather than calling it, because the full rig
 brings a guest, a mock control plane and a SPICE client with it.
 
+That duplication is deliberate and includes the reduction of an
+explicit `0`, `0.0` or `0.00` loss field to `0`, which both rigs do
+with their own copy of the same regex: the two building their qdisc
+lines independently is a cross-check the 0% control cell depends on.
+`kerbside/tests/unit/test_quic_bench_guards.py` holds the two to one
+table of cases without holding them to one implementation, reading
+`run-matrix.sh`'s condition out of the script rather than carrying a
+copy of the pattern.
+
+### The guards, and where they live
+
+`tools/quic-bench/lib.sh` holds `run-bench.sh`'s pure functions --
+`normalise_loss`, `require_private_dir`, `make_private_dir`, the cell
+count and the namespace-lifetime budget -- so they can be tested.
+`run-bench.sh` is not sourceable and must not become: its outer half
+execs `unshare` and its matrix runs at file scope, so sourcing it runs
+the bench.
+
+The guard worth knowing about is `require_private_dir`. The run
+generates its TLS material with `openssl req -nodes`, so the keys land
+unencrypted, and `mkdir -p` accepts whatever is already at the path. It
+therefore refuses a `WORKDIR` or TLS directory that is a symlink, that
+this user does not own, or that the group or any local user can write
+-- write alone is enough, since another user who can create the
+directory or a symlink in its place reads the keys at the far end of
+the link. `make_private_dir` re-checks after creating, which closes the
+window a symlink planted between the two calls would fit through. Only
+those two directories are checked and not every ancestor: a
+measurement host keeps its checkout under a shared parent, and an
+ancestor another user can write is a compromise of the whole checkout
+rather than something this script can narrow. Set `WORKDIR` to a path
+you own, under a directory nobody else can write.
+
 ### The two arms
 
 Both arms run byte-for-byte the same exchange; the workload code is
