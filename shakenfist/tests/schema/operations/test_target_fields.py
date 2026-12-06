@@ -293,9 +293,9 @@ class TargetsHaveAReaderTestCase(base.ShakenFistTestCase):
     def test_the_sweep_reads_the_base_class(self):
         """Negative control for the sweep.
 
-        It passes over the real declarations, all of which are clean now
-        bar the allow-listed one, so this proves it is reading the base
-        class rather than vacuously finding nothing. Node is the
+        It passes over the real declarations, all of which are clean now,
+        so this proves it is reading the base class rather than
+        vacuously finding nothing. Node is the
         stand-in: it is the one type a declaration is forbidden to name,
         and it derives from the plain base.
         """

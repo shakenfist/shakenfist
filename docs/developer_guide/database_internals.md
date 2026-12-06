@@ -479,8 +479,8 @@ mixed-version window is the same indistinguishable sentinel the issue
 removed everywhere else -- but it means the window is visible to
 callers, not silent. On a request-serving path it surfaces as a 503
 (`_grpc_list_cluster_operations_for_target`, which backs the operation
-views) and on the network dispatcher's cooldown and circuit-breaker
-checks as a skipped decision
+views) and in the network maintain pass's cooldown and circuit-breaker
+checks as a skipped repair
 (`_grpc_get_recent_terminal_op_states_for_target`). Both recover when
 the upgrade completes, and neither can now report "nothing is happening
 to this object" about a server which was never asked.

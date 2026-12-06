@@ -1212,9 +1212,8 @@ from destroying work which has not finished:
   `shakenfist/tests/schema/operations/test_target_fields.py` pins that
   for every declared target type, so adding a target declaration without
   a reader fails the build rather than raising `AttributeError` later.
-  `interface` and `agentoperation` are still missing theirs and are
-  allow-listed there, tracked as
-  [#5190](https://github.com/shakenfist/shakenfist/issues/5190).
+  Every declared type has one now, so the test's allow-list is empty, and
+  a new declaration must give its type a reader rather than join it.
 
   Joining that class has a second half, on the delete side.
   `DatabaseBackedObjectWithOperations.hard_delete()` deletes the

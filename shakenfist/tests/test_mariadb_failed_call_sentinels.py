@@ -61,9 +61,38 @@ UNATTRIBUTED_OWNER = '<no enclosing function>'
 _FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
+def _rpc_error_names(tree):
+    """The bare names a module could catch grpc.RpcError by.
+
+    Matched on the AST rather than on the clause's text, because the text
+    only names the class one way: ``from grpc import RpcError`` -- or the
+    same with an alias -- and a bare ``except RpcError:`` would otherwise
+    hide from the pin by shape, as the async and module-scope clauses
+    once did. The attribute spelling is matched on its final name, so it
+    is seen whatever ``grpc`` was imported as.
+    """
+    names = {'RpcError'}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == 'grpc':
+            names.update(
+                alias.asname or alias.name for alias in node.names
+                if alias.name == 'RpcError')
+    return names
+
+
+def _catches_rpc_error(caught, names):
+    for node in ast.walk(caught):
+        if isinstance(node, ast.Attribute) and node.attr == 'RpcError':
+            return True
+        if isinstance(node, ast.Name) and node.id in names:
+            return True
+    return False
+
+
 def _rpc_error_handler_owners(source):
     """Name every function holding an `except grpc.RpcError` clause."""
     tree = ast.parse(source)
+    names = _rpc_error_names(tree)
     functions = [
         node for node in ast.walk(tree)
         if isinstance(node, _FUNCTION_NODES)]
@@ -72,7 +101,7 @@ def _rpc_error_handler_owners(source):
     for node in ast.walk(tree):
         if not isinstance(node, ast.ExceptHandler) or not node.type:
             continue
-        if 'grpc.RpcError' not in ast.unparse(node.type):
+        if not _catches_rpc_error(node.type, names):
             continue
         # Attribute the clause to the innermost enclosing function, so a
         # nested helper's clause is not charged to the function holding
@@ -172,6 +201,27 @@ class RpcErrorIsNotHandledByWrappersTestCase(base.ShakenFistTestCase):
             '            return None\n'
             '    return _inner\n')
         self.assertEqual({'_inner'}, owners)
+
+    def test_the_class_is_seen_however_it_was_imported(self):
+        # The reader matched the text `grpc.RpcError`, so importing the
+        # class by name -- or importing grpc under another name -- put
+        # a clause beyond the pin without editing the allow-list.
+        seen = {}
+        for imported, caught in (
+                ('from grpc import RpcError', 'RpcError'),
+                ('from grpc import RpcError as Refused', 'Refused'),
+                ('import grpc as g', 'g.RpcError'),
+                ('from grpc import RpcError',
+                 '(exceptions.DatabaseCallFailed, RpcError)')):
+            seen[(imported, caught)] = _rpc_error_handler_owners(
+                f'{imported}\n'
+                'def _grpc_something():\n'
+                '    try:\n'
+                '        pass\n'
+                f'    except {caught}:\n'
+                '        return None\n')
+        self.assertEqual(
+            {key: {'_grpc_something'} for key in seen}, seen)
 
     def test_an_unrelated_handler_is_not_reported(self):
         # The negative control: a reader which answered "every function

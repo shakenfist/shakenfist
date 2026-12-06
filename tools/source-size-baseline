@@ -35,7 +35,7 @@
 1589 shakenfist/tests/test_cluster_operation_targets.py
 2749 shakenfist/tests/test_daemon_cleaner.py
 4537 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
-2397 shakenfist/tests/test_daemon_network_maintain.py
+2403 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
 2564 shakenfist/tests/test_daemon_sidechannel_executor.py
 1582 shakenfist/tests/test_database_unavailable.py
