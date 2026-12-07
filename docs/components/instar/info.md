@@ -423,6 +423,37 @@ instar info --qemu-version 10.0 image.qcow2
 See [output-formats.md](/components/instar/output-formats/) for detailed documentation on
 output format profiles.
 
+## A qcow2 v2 header's extensions
+
+qemu writes header extensions into a `compat=0.10` (v2) header as well
+as a v3 one, starting at offset 72 where the v2 header ends, and
+`info` reads them from either version. The visible case is a v2
+overlay: `qemu-img create -o compat=0.10 -b base -F qcow2 ovl` records
+the backing format there, and `info` reports it as `qemu-img info`
+does.
+
+Three records mean something different in a v2 header, because v2 has
+no feature words. What `info` does with each matches what qemu-img
+10.0.13 was measured to do:
+
+| Record | v3 | v2 |
+|---|---|---|
+| Backing format (`0xe2792aca`) | Reported | Reported |
+| LUKS header pointer (`0x0537be77`) | Read | Read -- `qemu-img create -o compat=0.10,encrypt.format=luks` writes one, and `crypt_method` is at offset 32 in both versions |
+| External data file (`DATA`) | Reported | Not reported: honouring one needs the `INCOMPAT_EXTERNAL_DATA` bit, which a v2 header has nowhere to carry, so qemu refuses to create the shape and reports no data file for a crafted one |
+| Dirty bitmaps (`0x23852875`) | Usable only with autoclear bit 0 set | Always inconsistent: offset 88 is *inside* a v2 header's extension area, so there is no autoclear word to consult. qemu refuses to create bitmaps in a v2 image ("Cannot store dirty bitmaps in qcow2 v2 files") and warns that a crafted one's bitmaps "must all be considered inconsistent" |
+
+`info` read extensions only from a v3 header until
+[issue #987](https://github.com/shakenfist/instar/issues/987), so a v2
+overlay's "backing file format" line was missing.
+
+The table is about `info`. The decrypting read path the other
+operations share (`convert`, `dd`, `compare`) still scans for the
+LUKS extension only when the header is v3, so for a v2 encrypted
+image `info` can report the pointer while those cannot find it.
+Widening that scan is a change to the read path rather than to the
+header parser, and belongs with the operations that use it.
+
 ## VHDX sizes
 
 A VHDX's virtual size and block size (reported as the cluster size)
