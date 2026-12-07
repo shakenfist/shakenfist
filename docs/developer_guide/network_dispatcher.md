@@ -483,6 +483,19 @@ maintain pass is skipped with an audit event against the node. Rationale: piling
 reconciliation requests on top of an already backed-up queue would worsen
 head-of-line blocking without improving convergence speed.
 
+A depth which cannot be read skips the pass too. Zeros used to be
+answered for a failed read on both transports — `GetQueueLength` caught
+every exception and replied with three zeros on an OK status, and the
+direct path returned `(0, 0, 0)` on `OperationalError` — so a database
+failure read as an idle queue and took this guard off at the moment the
+tier was least able to take more work. The read now raises
+`DatabaseUnavailable`, the guard catches it and answers an unreadable
+depth, and the pass is skipped: it only ever *adds* work to that queue
+family, so skipping is the arm which fails safe. No node event is
+written for it, because that write goes to the tier which just failed to
+answer; the log line is latched to once per episode instead, like the
+stray vxlan handling (issue 5215).
+
 #### Guard 2 — Per-network gating
 
 For each network with detected drift, `mariadb.has_pending_cluster_operation(

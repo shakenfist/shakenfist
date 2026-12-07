@@ -567,3 +567,16 @@ class WorkItemResolutionTest(base.ShakenFistTestCase):
             exceptions.StateWriteFailed(
                 'Failed to write state executing for net_op/x to MariaDB'))
         mock_mariadb.resolve_work_item.assert_not_called()
+
+    def test_cannot_enqueue_work_leaves_item_claimed(self):
+        """Issue 5215: a defer() whose enqueue the database refused
+        leaves the operation queued with no work item to run it, which
+        is the same stranding as a worker crash. Resolving this item
+        would make the reaper's re-queue impossible. The gRPC path
+        raised nothing at all before, so this arm is reachable on both
+        transports now rather than on the direct one alone.
+        """
+        mock_mariadb = self._run_job(
+            exceptions.CannotEnqueueWork(
+                'work_queue insert failed for q'))
+        mock_mariadb.resolve_work_item.assert_not_called()

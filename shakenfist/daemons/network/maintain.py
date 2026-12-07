@@ -59,6 +59,14 @@ EXTRA_VLANS_WARNED: dict[int, set[str]] = {}
 QUIESCE_REPORTED: set[str] = set()
 STRAY_VXLAN_HANDLING_FAILING: bool = False
 
+# Whether the quiesce guard's queue depth read is currently failing.
+# Latched like the stray vxlan handling below: it fails for every queue
+# in the family at once -- an sf-database which is not answering, or a
+# MariaDB which could not run the count -- and for every pass until that
+# ends, so it is logged on the way in and on the way out rather than
+# once per queue per pass.
+QUEUE_DEPTH_READ_FAILING: bool = False
+
 # Whether the current run of passes which spent their health check
 # budget has been reported. The budget is only reached while the node is
 # degraded, which usually lasts many passes, so the deferral is reported
@@ -264,19 +272,46 @@ class Job(util_concurrency.Job):
 
     def _combined_network_queue_depth(self):
         """Return the summed processing+queued+deferred depth for the
-        network queue family this node services. The queue list mirrors
-        the worker's execute() in shakenfist.daemons.network.workitem so
-        the guard observes exactly the queues that are actually draining
-        on this node."""
+        network queue family this node services, or None when a depth
+        could not be read. The queue list mirrors the worker's execute()
+        in shakenfist.daemons.network.workitem so the guard observes
+        exactly the queues that are actually draining on this node.
+
+        None rather than a partial sum, because the caller compares the
+        answer against a threshold and a sum missing a queue is
+        indistinguishable from a shallower queue family. And None rather
+        than letting the error out: nothing between here and execute()
+        catches a database error, so one escaping would end the pass --
+        every network, the mesh and route repairs and the stray vxlan
+        handling with it -- and the monitor would restart it every 30
+        seconds for as long as the read keeps failing (issue 5215).
+        """
+        global QUEUE_DEPTH_READ_FAILING
         queue_names = list(get_node_network_queues(config.NODE_UUID))
         if config.NODE_IS_NETWORK_NODE:
             queue_names += get_all_network_queues()
 
         total = 0
         for queue_name in queue_names:
-            processing, queued, deferred = mariadb.get_work_queue_length(
-                queue_name)
+            try:
+                processing, queued, deferred = (
+                    mariadb.get_work_queue_length(queue_name))
+            except DatabaseUnavailable as e:
+                if not QUEUE_DEPTH_READ_FAILING:
+                    QUEUE_DEPTH_READ_FAILING = True
+                    LOG.with_fields({
+                        'queue': queue_name,
+                        'error': str(e)
+                    }).warning(
+                        'Cannot read the network queue depth, so '
+                        'maintenance passes are skipped until it can be '
+                        'read')
+                return None
             total += processing + queued + deferred
+
+        if QUEUE_DEPTH_READ_FAILING:
+            QUEUE_DEPTH_READ_FAILING = False
+            LOG.info('Network queue depth can be read again')
         return total
 
     def _local_instance_vxids(self, this_node: Node | None) -> set[int] | None:
@@ -923,6 +958,16 @@ class Job(util_concurrency.Job):
             # including the extra-vxlan check at the end, which is not
             # actionable when the queue is overloaded anyway.
             total_depth = self._combined_network_queue_depth()
+            if total_depth is None:
+                # An unreadable depth is not an idle queue. Skipping is
+                # the arm which fails safe: this pass only ever adds
+                # reconciliation work to that queue family, and adding
+                # to a queue family whose depth the database tier cannot
+                # report is what this guard exists to prevent.
+                # No node event is written for it -- that write goes to
+                # the tier which just failed to answer -- so the latched
+                # log line in the depth read is the operator signal.
+                continue
             if total_depth > config.MAINTAIN_QUEUE_DEPTH_THRESHOLD:
                 n = Node.from_db(config.NODE_NAME)
                 if n:

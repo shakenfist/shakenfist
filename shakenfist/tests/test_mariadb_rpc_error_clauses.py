@@ -69,6 +69,11 @@ AUTHORITATIVE_ABSENCE = {
     '_grpc_get_cluster_operation',
     # Only success=False on an OK status is a UNIQUE collision.
     '_grpc_create_network_interface',
+    # The work queue: success=False is a work item which was not
+    # inserted, and zeros are an idle queue the maintain pass stops
+    # deferring on (issue 5215).
+    '_grpc_work_queue_enqueue',
+    '_grpc_work_queue_length',
     # A claim which read absent would have the object layer conclude it
     # was deleted.
     '_grpc_get_namespace_claim',

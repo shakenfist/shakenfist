@@ -193,12 +193,31 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         request: database_pb2.QueueLengthRequest,
         context: grpc.ServicerContext
     ) -> database_pb2.QueueLengthReply:
-        """Get queue statistics."""
+        """Get queue statistics.
+
+        A reply of zeros must mean "this queue is empty", never "the
+        read failed": three counts have nowhere to say otherwise, and
+        the network maintain pass's quiesce guard reads their sum as
+        the depth it decides on, so zeros answered for a failed read
+        take that guard off (issue 5215). Follow
+        ListUnclaimedWorkQueueRows -- UNAVAILABLE for a transient
+        MariaDB failure, which _grpc_call retries and then surfaces as
+        DatabaseUnavailable, and INTERNAL for an unexpected exception,
+        which is non-retryable and becomes DatabaseCallFailed.
+        """
         try:
             self.monitor.counters['get_queue_length'].inc()
-            processing, queued, deferred = (
-                mariadb._direct_work_queue_length(
-                    request.queue_name))
+            lengths = mariadb._direct_work_queue_length(
+                request.queue_name)
+            if lengths is None:
+                LOG.warning(
+                    f'GetQueueLength transient MariaDB error for queue '
+                    f'{request.queue_name}')
+                context.set_code(grpc.StatusCode.UNAVAILABLE)
+                context.set_details('work queue length read failed')
+                return database_pb2.QueueLengthReply(
+                    processing=0, queued=0, deferred=0)
+            processing, queued, deferred = lengths
             return database_pb2.QueueLengthReply(
                 processing=processing,
                 queued=queued,
@@ -206,6 +225,11 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             )
         except Exception as e:
             util_exceptions.ignore_exception('database GetQueueLength failed', e)
+            # INTERNAL rather than UNAVAILABLE: an unexpected exception
+            # here is a bug, not a transient outage, so retrying it
+            # wastes the caller's budget.
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetQueueLength'))
             return database_pb2.QueueLengthReply(
                 processing=0, queued=0, deferred=0)
 

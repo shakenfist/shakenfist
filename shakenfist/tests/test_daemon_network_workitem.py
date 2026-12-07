@@ -955,6 +955,39 @@ class DatabaseUnavailableTest(base.ShakenFistTestCase):
 
         self.assertEqual(['op-1', 'op-2'], executed)
 
+    def test_worker_abandons_item_on_cannot_enqueue_work(self):
+        """Issue 5215: a defer() whose enqueue the database refused
+        leaves the operation queued with no work item to run it, which
+        is the same stranding as a worker crash and wants the same
+        recovery. Resolving the item would make the reaper's re-queue
+        impossible, and until this issue the gRPC path did not report
+        the refusal at all."""
+        executed = []
+
+        def fake_execute(queue_name, op, batch_size, defer_delays,
+                         dequeued_at=None, deliveries=None):
+            executed.append(op.uuid)
+            if op.uuid == 'op-1':
+                raise exceptions.CannotEnqueueWork(
+                    'work_queue insert failed for %s' % queue_name)
+
+        items = [
+            (QUEUE_NAME, 'job-op-1', FakeNetOp('op-1', 'net-a'), 1,
+             10_000.0, 1),
+            (QUEUE_NAME, 'job-op-2', FakeNetOp('op-2', 'net-a'), 1,
+             10_000.0, 1),
+        ]
+
+        with mock.patch(
+                'shakenfist.daemons.network.workitem.mariadb') as mock_mariadb:
+            self._run_worker_loop(items, fake_execute)
+
+            # op-1's work item stays claimed; only op-2 resolves.
+            mock_mariadb.resolve_work_item.assert_called_once_with(
+                QUEUE_NAME, 'job-op-2')
+
+        self.assertEqual(['op-1', 'op-2'], executed)
+
     def test_worker_survives_database_unavailable_during_resolve(self):
         """DatabaseUnavailable from resolve_work_item itself must not
         kill the worker thread; the next item is still processed."""

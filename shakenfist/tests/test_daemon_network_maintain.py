@@ -114,6 +114,7 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
             maintain.EXTRA_VLANS_HISTORY.clear()
             maintain.EXTRA_VLANS_WARNED.clear()
             maintain.STRAY_VXLAN_HANDLING_FAILING = False
+            maintain.QUEUE_DEPTH_READ_FAILING = False
             maintain.QUIESCE_REPORTED.clear()
             maintain.HEALTH_CHECK_LAST.clear()
             maintain.BUDGET_DEFERRAL_REPORTED = False
@@ -124,6 +125,7 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
 
     def _run_one_iteration(self, *, network_node=True,
                            queue_depth_per_queue=0,
+                           queue_depth_error=None,
                            pending_op=False, recent_history=None,
                            networks=None, floating_network=None,
                            vxid_to_mac=None, db_network_vxids=None,
@@ -300,6 +302,11 @@ class MaintainPipelineTest(base.ShakenFistTestCase):
             mar = active['mariadb']
             mar.get_work_queue_length.return_value = (
                 queue_depth_per_queue, 0, 0)
+            # ``queue_depth_error`` makes the depth read raise, which is
+            # what an sf-database which cannot answer looks like to the
+            # quiesce guard (issue 5215).
+            if queue_depth_error is not None:
+                mar.get_work_queue_length.side_effect = queue_depth_error
             mar.has_pending_cluster_operation_target.return_value = pending_op
             mar.get_recent_terminal_op_states_for_target.return_value = (
                 recent_history)

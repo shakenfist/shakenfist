@@ -24148,7 +24148,16 @@ def _grpc_reap_federation_rate_limits(cutoff: int) -> int:
 def _grpc_work_queue_enqueue(
         queue_name: str, work_item: dict[str, Any],
         delay: float = 0.0) -> None:
-    """Enqueue a work item via the database microservice."""
+    """Enqueue a work item via the database microservice.
+
+    Absence is authoritative here: the servicer answers success=False
+    on an OK status for the very OperationalError which makes
+    _direct_work_queue_enqueue() raise CannotEnqueueWork, so logging
+    that and returning lost a work item sf-database tried and failed
+    to insert, and left the two transports disagreeing about the one
+    failure a caller of enqueue_work_item() most needs to hear
+    (issue 5215).
+    """
     stub = _get_database_stub()
     request = database_pb2.EnqueueRequest(
         queue_name=queue_name,
@@ -24157,9 +24166,8 @@ def _grpc_work_queue_enqueue(
     )
     reply = _grpc_call(stub.Enqueue, request)
     if not reply.success:
-        LOG.error(
-            f'gRPC Enqueue failed for {queue_name}: '
-            f'{reply.error}')
+        raise exceptions.CannotEnqueueWork(
+            f'work_queue insert failed for {queue_name}: {reply.error}')
 
 
 def _grpc_work_queue_dequeue_batch(
@@ -24209,7 +24217,15 @@ def _grpc_work_queue_resolve(
 
 def _grpc_work_queue_length(
         queue_name: str) -> tuple[int, int, int]:
-    """Get queue length statistics via the database microservice."""
+    """Get queue length statistics via the database microservice.
+
+    Absence is authoritative here: zeros read as an idle queue, which
+    the network maintain pass stops deferring on. So there is
+    deliberately nothing here to absorb a failed call -- the servicer
+    sets UNAVAILABLE or INTERNAL rather than answering zeros, and the
+    DatabaseUnavailable that becomes is what a caller acts on
+    (issue 5215).
+    """
     stub = _get_database_stub()
     request = database_pb2.QueueLengthRequest(queue_name=queue_name)
     reply = _grpc_call(stub.GetQueueLength, request)
@@ -25054,12 +25070,19 @@ def _direct_work_queue_resolve(
 
 
 def _direct_work_queue_length(
-        queue_name: str) -> tuple[int, int, int]:
+        queue_name: str) -> Optional[tuple[int, int, int]]:
     """Return (processing, queued, deferred) counts for a queue.
 
     - processing: claimed rows (claimed_at IS NOT NULL)
     - queued: unclaimed rows whose scheduled_at is now or in the past
     - deferred: unclaimed rows whose scheduled_at is in the future
+
+    Returns None when the read failed, which is distinct from a queue
+    with nothing in it: a depth of zero reads as an idle queue, which
+    the network maintain pass stops deferring on (issue 5215). The
+    servicer turns the None into an UNAVAILABLE status and
+    get_work_queue_length() into a DatabaseUnavailable, so both
+    transports report the failure the same way.
     """
     engine = _get_engine()
     table = _get_work_queue_table()
@@ -25099,7 +25122,7 @@ def _direct_work_queue_length(
         LOG.warning(
             f'MariaDB length query failed for work_queue '
             f'{queue_name}: {e}')
-        return 0, 0, 0
+        return None
 
 
 def _direct_work_queue_restart(
@@ -26819,8 +26842,11 @@ def enqueue_work_item(
 
     Routes to the database microservice or direct MariaDB depending
     on _use_database_service(). Raises
-    shakenfist.exceptions.CannotEnqueueWork on unrecoverable failure
-    in the direct path; the gRPC path logs and returns.
+    shakenfist.exceptions.CannotEnqueueWork on unrecoverable failure,
+    on either transport: the gRPC path used to log the server's
+    success=False and return, so a work item sf-database tried and
+    failed to insert was lost without the caller hearing of it
+    (issue 5215).
     """
     if _use_database_service():
         _grpc_work_queue_enqueue(queue_name, work_item, delay)
@@ -26886,10 +26912,23 @@ def resolve_work_item(queue_name: str, job_name: str) -> None:
 
 def get_work_queue_length(
         queue_name: str) -> tuple[int, int, int]:
-    """Return (processing, queued, deferred) counts for a queue."""
+    """Return (processing, queued, deferred) counts for a queue.
+
+    Raises DatabaseUnavailable when the depth could not be read, on
+    either transport: zeros read as an idle queue to the network
+    maintain pass's quiesce guard, so answering them for a failed read
+    takes that guard off at the moment the database tier is least able
+    to take more work (issue 5215). Callers which only log the depth
+    already tolerate this -- the gRPC path has always raised it when
+    the tier was unreachable.
+    """
     if _use_database_service():
         return _grpc_work_queue_length(queue_name)
-    return _direct_work_queue_length(queue_name)
+    lengths = _direct_work_queue_length(queue_name)
+    if lengths is None:
+        raise exceptions.DatabaseUnavailable(
+            f'work_queue length read failed for {queue_name}')
+    return lengths
 
 
 def restart_work_queue(queue_name: str) -> None:

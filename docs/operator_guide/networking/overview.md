@@ -758,6 +758,13 @@ A pass skipped because the network queues are already backed up (see
 it records a `maintain pass skipped` event against the node instead, so
 a gap in the log stream has its explanation in the node's events.
 
+A pass skipped because the queue depth could not be *read* at all
+records no event, since the event would be written to the database tier
+which just failed to answer. It logs `Cannot read the network queue
+depth` once when the condition starts and `Network queue depth can be
+read again` once when it ends, so the gap's explanation is in the log
+stream for that case.
+
 These are log lines rather than events deliberately: a pass runs twice
 a minute for the life of the node, and an event row at that rate would
 say nothing the first one said. Reconstruct pass duration against
