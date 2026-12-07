@@ -1569,6 +1569,58 @@ regression, and its file list should be a subset of that one.
   `actions` matched the survey, and found three more unclassified
   workflows, each `actions`' own on reading it, which decision 4 now
   names.
+- The plan's first pull request (#522) merged before the pilot did, so
+  4d's and 4e's records are a pull request of their own. 4a's and 4b's
+  `llm-setup` commits went to GitLab as merge request 29, not as a
+  push to `main`.
+- 4d is shakenfist/actions#295 (b232de4, 581924f, 8fdf1ab). The pilot
+  agent committed each file as the skill's last step does, since the
+  shared baselines cannot be split by path afterwards; the management
+  session read all three diffs before the push and changed nothing.
+
+  | File | Lines | Oversize blocks (count / total / longest) |
+  |---|---|---|
+  | `smoke-cluster.yml` | 825 → 684 | 7 / 239 / 63 → none |
+  | `ci_headroom_collect.sh` | 414 → 317 | 1 / 112 / 112 → none |
+  | `mermaid-lint.sh` | 782 → 651 | 10 / 284 / 50 → 4 / 79 / 23 |
+
+  `--report` went from 138 blocks to 124. The must-keep list the pilot
+  derived for the `runs-on` block matched this section's; the pull
+  request maps each item to its line. Three comments were wrong, not
+  only long, and were fixed. `mermaid-lint.sh`'s four remaining blocks
+  sit inside its `awk` program and its container's `sh -c` script,
+  which the skill as written put off limits.
+- The pilot's overrides, each a rule the skill lacked, and what 4e
+  (`llm-setup` dea32ae) made of it:
+  - comments in a program embedded in a string or heredoc (`awk`,
+    `sh -c`, `bash -s`) were left alone: now trimmable, data still
+    never edited, the quoting must not change, and the file's own
+    syntax check runs after the edit, since `check` cannot see a
+    quoting change (`SKILL.md`);
+  - a caller list and usage example the docs held were dropped as
+    restatement: inventory now sits in that row (`SKILL.md`);
+  - wrong comments were fixed: now the rule, named in the commit
+    message (`SKILL.md`);
+  - `test_ci_headroom_verdict` slices `smoke-cluster.yml` between two
+    step names, which made comment text load-bearing where `check`
+    could not see it: `check` now lists every test line naming the
+    file, before any edit too (helper, with tests);
+  - a fixture and a docstring naming what `mermaid-lint.sh` names were
+    kept as dependents though nothing asserts them (`SKILL.md`);
+  - no page owns `tools/`, so the collector's design went to the page
+    of its output's consumer: now the rule (`SKILL.md`);
+  - the ratchet's block rule, that only a code line ends a block, and
+    that shorter blocks in a trimmed file are out of scope, were
+    unstated (`SKILL.md`);
+  - `check`'s identifier list was noisy: a token now counts only in a
+    code span or with `_ . / -` inside it; hyphenated words stay,
+    being indistinguishable from names like `bound-s` (helper, with
+    tests);
+  - the helper fetches development by default, moving that clone's
+    remote refs: kept, and `SKILL.md` says `--ref` skips it.
+
+  `$HOME/bin/trim-comments` was missing until `install.sh` was re-run;
+  no change was needed. 928 tests pass; 6 mutants were killed.
 
 **Risks.**
 
