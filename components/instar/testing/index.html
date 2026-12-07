@@ -18313,7 +18313,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>195 cases</strong>, in nineteen groups. The prose below
+<p>There are <strong>208 cases</strong>, in twenty groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -18404,8 +18404,12 @@ here are not, so they are the thing to re-derive if the two disagree.</p>
 <td style="text-align: right;">11</td>
 </tr>
 <tr>
+<td>output locate and verify</td>
+<td style="text-align: right;">13</td>
+</tr>
+<tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>195</strong></td>
+<td style="text-align: right;"><strong>208</strong></td>
 </tr>
 </tbody>
 </table>
@@ -18859,6 +18863,16 @@ the read side holds that invariant by rounding every extent's file
 length up to a sector before laying the next extent after it, and a
 boundary inside a sector would leave a sector of the output that no
 write could reach.</p>
+<p>The next group is <strong>13 output-locate and verify cases</strong>, guarding
+<code>OutputConfig::locate_virtual</code> and <code>verify_output_config</code>. Four weaken
+the resolver: the span walk, the device-address <code>checked_add</code> made
+wrapping, the reserved-run refusal and the <code>remaining_in_span</code>
+subtraction. Eight weaken the gate, one per refusal (a null pointer, a
+zero length, a page shorter than the structure, an invalid page, an
+unsound table, the capacity bound exactly and the capacity refusal
+altogether) plus the sector-size multiplication that makes the
+comparison one in bytes. The thirteenth is the survivor
+<code>output-verify-reserved-total-overflow</code> described below.</p>
 <p>Most of the reader cases name a test in the <code>qcow2</code> crate and run it
 with the full input-format feature list, because the
 arms are behind <code>vhd-input</code> and <code>vhdx-input</code> and a run without those
@@ -18879,7 +18893,7 @@ property of the state's geometry rather than of any read. That is not
 a weak arm test; it is where the property lives. Each such case says
 so where it is defined, and each was established by watching the case
 fail while it named an arm test.</p>
-<p><strong>2 survivor cases</strong> are among them: <code>rust_survivor_case</code> asserts that
+<p><strong>3 survivor cases</strong> are among them: <code>rust_survivor_case</code> asserts that
 a mutation is <em>not</em> caught, with the reason recorded at the case.
 <code>output-extent-count-non-zero</code> drops the zero half of the output
 extent table's count rule; it survives because a count of zero leaves
@@ -18887,6 +18901,12 @@ the extent slice empty, so the first-entry rule refuses the table
 anyway. The explicit check is kept so that the count rule does not
 depend on a later rule's ordering, which makes the redundancy
 deliberate rather than dead.
+<code>output-verify-reserved-total-overflow</code> makes the capacity check's
+overflow arm accept; it survives because the arm is unreachable once
+<code>extents_are_sound</code> has passed, the runs then tiling exactly from zero
+so that their total is the last run's end and cannot wrap. The arm is
+kept because a wrapped total compares small and would admit the one
+table nothing before it refuses.
 <code>vhd-read-classify-stops-at-the-first-mixed-verdict</code> applies an early
 exit a review suggested for <code>classify_vhd_chunk_ownership</code>; it
 survives because the classifier's full walk is also the chunk's

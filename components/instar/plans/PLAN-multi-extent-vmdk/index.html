@@ -15726,13 +15726,13 @@ this table whether it is merged.</p>
 <tr>
 <td>6. ABI: the output extent table</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/">PLAN-multi-extent-vmdk-phase-06-abi.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>2709e7e7</td>
 </tr>
 <tr>
-<td>7. Core: rotation in the guest</td>
-<td>PLAN-multi-extent-vmdk-phase-07-core.md</td>
-<td>Not started</td>
+<td>7. Guest-side output extent resolution</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/">PLAN-multi-extent-vmdk-phase-07-core.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -15910,12 +15910,28 @@ needed. Re-measure core's <code>.bss</code>-inclusive extent with
 <code>scripts/check-binary-sizes.sh</code> as part of the phase's definition of
 done, and expect it <em>unchanged</em>: the page is read in place through a
 returned pointer and core gains no static.</p>
-<p><strong>7. Core: the guest side of a multi-extent output.</strong> Rewritten with
-phase 6's. What an operation sees: reading the output extent table,
-resolving a virtual offset to the extent that owns it and to that
-extent's base in the device's address space, bounds, and what happens
-when the table is absent or unsound. Guest operations are <code>no_std</code> and
-panic-free; an unsound table is an error code, never a fault.</p>
+<p><strong>7. The guest side of a multi-extent output.</strong> Rewritten with phase
+6's, and renamed when phase 7 was planned: this intent and the
+Execution row both said "Core", and phase 7's survey found core holds
+no extent walker at all. On the input side <code>src/core/</code> has only a
+pointer thunk (<code>ct_get_chain_config</code>, and phase 6's
+<code>ct_get_output_config</code>) and the walker lives in the qcow2 crate, so
+the output-side resolver goes in <code>src/shared/</code> beside
+<code>OutputConfig::extent_of</code> and core is not edited. The row also still
+said "rotation", which open question 1's second amendment abandoned.
+What an operation sees: reading the output extent table, resolving a
+virtual offset to the extent that owns it and to that extent's base in
+the device's address space, bounds, and what happens when the table is
+absent or unsound. Phase 7's survey found half of that already
+shipped -- <code>extent_of</code> resolves by <em>device</em> offset -- so the phase adds
+the virtual-offset sibling and a test that the two agree. It also
+found the soundness predicate cannot check the table against the
+device, because it is a pure function on the struct, so the gate
+phase 7 adds makes that comparison against <code>get_output_capacity</code>.
+Guest operations are <code>no_std</code> and panic-free; an unsound table is an
+error code, never a fault -- which phase 7's survey found is a property
+held by review and checked arithmetic, since nothing lints against
+indexing or arithmetic and a guest panic is a halt rather than a code.</p>
 <p><strong>8. VMM: extent lifecycle and safety.</strong> Rewritten with phase 6's. The
 host side: <code>write_concatenated</code>, the mirror of the <code>read_concatenated</code>
 phase 3 shipped, which <code>BackingStore</code> refuses today by explicit design
@@ -16024,9 +16040,18 @@ mechanical.</p>
 <li><strong>Run the consumer suites.</strong> A change to a crate can alter
   non-gated behaviour in the operations that link it; crate tests
   alone are not enough.</li>
-<li><strong>Re-measure the binary sizes.</strong> Phases 6 and 7 change core's
-  <code>.bss</code>. <code>scripts/check-binary-sizes.sh</code> is part of their definition
-  of done.</li>
+<li><strong>Re-measure the binary sizes.</strong> <code>scripts/check-binary-sizes.sh</code> is
+  part of the definition of done for every phase that touches guest
+  code. This item used to say phases 6 and 7 change core's <code>.bss</code>;
+  that was always in tension with the phase 6 intent above, and phase
+  6 measured the figure unchanged (RW program header <code>FileSiz 0xa0</code>,
+  <code>MemSiz 0x6f0</code> on both develop and its branch, with 64 bytes of
+  <code>.text</code> growth for the thunk). It was corrected when phase 7 was
+  planned. Expect core's figure <em>unchanged</em> in both phases and treat a
+  movement as a defect to investigate rather than as the phase
+  working: the script is <code>.bss</code>-inclusive, and core <code>.bss</code> growth
+  silently corrupting a loaded operation is the defect class that
+  twice moved <code>OPERATION_LOAD_ADDR</code>.</li>
 <li><strong>Mutation-check the guards.</strong> Where a phase adds a test that is
   meant to prove a refusal or a bound, prove the test would notice its
   absence.</li>
@@ -16119,6 +16144,25 @@ Status line above.</p>
   <code>terminal_safe_path</code> so the <code>render</code> closure that exists only to keep
   the two writers' quoting apart can go. Neither is a defect; the
   closure should not outlive the deferral that created it.</p>
+</li>
+<li>
+<p><a href="https://github.com/shakenfist/instar/issues/1035">#1035</a>, the output
+  config gate <code>verify_output_config</code> signals an unsound table by
+  returning <code>None</code> plus a <code>debug_print</code> message, mirroring
+  <code>init_chain_states</code>. There is no per-operation <code>ERROR_*</code> code and no
+  host-side rendering, because no operation consumes the table yet. The
+  first one that does, the sparse create, needs to add one. Deferred by
+  phase 7.</p>
+</li>
+<li>
+<p><a href="https://github.com/shakenfist/instar/issues/1036">#1036</a>,
+  <code>extents_are_sound</code> relating an output extent's <code>virtual_span</code> to its
+  <code>reserved_length</code> by no rule, deliberately, so a table can satisfy
+  every rule while describing a flat extent whose reserved run is too
+  short for its data. <code>locate_virtual</code> refuses such a byte at the point
+  of use, so this is an open edge rather than a live defect. Only a
+  newtype over the two <code>u64</code>s would catch a mix-up mechanically.
+  Deferred by phase 7.</p>
 </li>
 <li>
 <p>Extending phase 4's pin-literal guard,

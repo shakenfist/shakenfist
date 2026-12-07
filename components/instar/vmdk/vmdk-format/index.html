@@ -7119,6 +7119,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multi-extent-output-resolving-a-position-in-the-guest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-extent output: resolving a position in the guest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-extent output: resolving a position in the guest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#span-versus-reserved-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Span versus reserved run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resolving-a-virtual-offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolving a virtual offset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gating-the-table-before-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gating the table before use
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15096,6 +15146,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multi-extent-output-resolving-a-position-in-the-guest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-extent output: resolving a position in the guest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-extent output: resolving a position in the guest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#span-versus-reserved-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Span versus reserved run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resolving-a-virtual-offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolving a virtual offset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gating-the-table-before-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gating the table before use
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15383,6 +15483,133 @@ It supports multiple sub-formats with varying features.</p>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>[EOF - 1024]      Footer Header (VMDK4_MAGIC + Header)
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>[EOF - 512]       End-of-Stream Marker
 </code></pre></div>
+<h2 id="multi-extent-output-resolving-a-position-in-the-guest">Multi-extent output: resolving a position in the guest<a class="headerlink" href="#multi-extent-output-resolving-a-position-in-the-guest" title="Permanent link">&para;</a></h2>
+<p>A multi-extent output (<code>twoGbMaxExtent*</code>) is one output device whose
+address space is the extent files laid end to end. The host publishes
+the layout to the guest as an <code>OutputConfig</code> table at
+<code>OUTPUT_CONFIG_ADDR</code>, one <code>OutputExtent</code> entry per extent. Nothing
+publishes that table yet and a multi-extent write is still refused, so
+this section describes what the guest code can already do with a table
+once one exists. Read-side extent handling is in
+<a href="/components/instar/vmdk/vmdk-extents/">vmdk-extents.md</a>.</p>
+<h3 id="span-versus-reserved-run">Span versus reserved run<a class="headerlink" href="#span-versus-reserved-run" title="Permanent link">&para;</a></h3>
+<p>Each entry states two lengths, and they are not the same quantity:</p>
+<ul>
+<li><code>virtual_span</code> is how many bytes of the <strong>virtual disk</strong> the extent
+  covers. It is what the descriptor's extent line declares, in sectors,
+  and the spans of successive extents sum to the image's capacity.</li>
+<li><code>reserved_length</code> is how many bytes of the <strong>output device's address
+  space</strong> the host set aside for the extent's file. It is a budget for a
+  file that does not exist yet, not a measurement of one that does.</li>
+</ul>
+<p>A flat extent's file is its sectors byte for byte, so its run is
+naturally about its span. A sparse extent's file is not: it holds a
+header, a grain directory and grain tables before any data, and then
+only the grains that were actually allocated. A run legitimately
+shorter than the span it covers (little data, many unallocated grains)
+is therefore ordinary, and so is a run longer than the span (metadata
+counted on top of the data). How the two relate depends on the sparse
+geometry, which is not built yet, so no rule in <code>extents_are_sound</code>
+relates them. The table's rules constrain each length on its own: the
+runs must tile the device with no gaps or overlaps, each length must be
+a whole number of sectors, and neither may be zero. The spans are not
+checked for tiling because there is nothing they could disagree with:
+an entry states no virtual offset, so the spans lie end to end by
+construction, in the order the walk subtracts them.</p>
+<p>Anything that reports a length, or that lays out a descriptor, must say
+which of the two it means. Treating a ceiling as a measurement
+produces an image with every file present and every length plausible
+that holds the wrong bytes.</p>
+<h3 id="resolving-a-virtual-offset">Resolving a virtual offset<a class="headerlink" href="#resolving-a-virtual-offset" title="Permanent link">&para;</a></h3>
+<p><code>OutputConfig::locate_virtual</code> takes an offset into the virtual disk
+and returns an <code>OutputLocation</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>extent_index</code></td>
+<td>Which table entry covers the offset, in table order.</td>
+</tr>
+<tr>
+<td><code>extent</code></td>
+<td>The entry itself.</td>
+</tr>
+<tr>
+<td><code>within</code></td>
+<td>Bytes into that extent's <strong>span</strong>. Not an offset into the file.</td>
+</tr>
+<tr>
+<td><code>device_offset</code></td>
+<td>A device address: the entry's <code>device_offset</code> plus <code>within</code>, added once and checked. Whether it is <em>this byte's</em> address depends on the extent's kind — see below.</td>
+</tr>
+<tr>
+<td><code>remaining_in_span</code></td>
+<td>Span bytes left from the located byte, counting it, so never zero. One of the two bounds a write clamps to, so it stops at the extent boundary rather than straddling two files.</td>
+</tr>
+</tbody>
+</table>
+<p><code>within</code> and <code>remaining_in_span</code> are in span terms; <code>device_offset</code> is
+a device address. Two consequences a writer has to act on.</p>
+<p><strong><code>remaining_in_span</code> is not the whole bound.</strong> It says nothing about
+how much room the run has left, so where an extent's run is shorter
+than its span, a write clamped to <code>remaining_in_span</code> alone runs past
+the end of the run into the next extent's. A writer clamps to the
+smaller of <code>remaining_in_span</code> and <code>reserved_length - within</code>, and
+computes the second itself because no field carries it.
+<code>locate_virtual</code> refuses a byte whose <em>start</em> is outside the run; the
+length of a write is the caller's to bound.</p>
+<p><strong><code>device_offset</code> is the located byte's own address only for a
+<code>FLAT</code> extent</strong>, whose file is its sectors byte for byte, so that its
+span offset is also its file offset. A <code>SPARSE</code> extent's file leads
+with a header, a grain directory and grain tables, so a virtual byte's
+position in it is the sparse geometry's to decide and diverges from its
+span offset at the first byte. For such an extent <code>device_offset</code> is a
+valid address inside the extent's run, but not where that byte's data
+belongs. A sparse writer therefore takes the extent and its base from
+a location and the file position from its own geometry, which is not
+built yet: as it stands <code>locate_virtual</code> resolves a flat output
+directly, and for a sparse one only names the extent. Tracked as
+<a href="https://github.com/shakenfist/instar/issues/1036">#1036</a>.</p>
+<p>It returns nothing, rather than a wrong answer, for three inputs:</p>
+<ul>
+<li>an offset at or past the end of the last span, which belongs to no
+  extent rather than to the last one;</li>
+<li>a device address that would overflow, which is refused instead of
+  wrapped back to the start of the device;</li>
+<li>a byte inside the span but past the end of the reserved run, because
+  the address computed for it has left the run this extent was given.
+  The table permits that shape, and for a flat extent it means the
+  host reserved less than the extent's sectors need: instar
+  disagreeing with itself (the host computed and published that
+  layout), so a caller reports it as an internal inconsistency, not as
+  bad input. For a sparse extent a run shorter than its span is
+  ordinary, so most of such an extent's span is refused here — right
+  about the address, and of no use to a sparse writer, per #1036
+  above.</li>
+</ul>
+<p><code>OutputConfig::extent_of</code> is the same walk keyed the other way, from a
+device address to the run containing it. For every byte the two name
+the same extent.</p>
+<h3 id="gating-the-table-before-use">Gating the table before use<a class="headerlink" href="#gating-the-table-before-use" title="Permanent link">&para;</a></h3>
+<p>A guest calls <code>verify_output_config</code> once before trusting the table.
+It returns the table, or nothing, and in the nothing case names the
+reason through <code>debug_print</code>. It refuses, in this order:</p>
+<ol>
+<li>no page published at all;</li>
+<li>a page shorter than the <code>OutputConfig</code> structure;</li>
+<li>a page this build does not read (wrong magic, version or count);</li>
+<li>a table that is not what the host lays out (<code>extents_are_sound</code>);</li>
+<li>a table reserving more bytes than the output device holds. The
+   device's capacity is a sector count, so the comparison is made in
+   bytes: capacity multiplied by sector size.</li>
+</ol>
+<p>There is no per-operation error code for these refusals yet, because no
+operation consumes the table.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li>qemu source: <code>block/vmdk.c</code></li>
