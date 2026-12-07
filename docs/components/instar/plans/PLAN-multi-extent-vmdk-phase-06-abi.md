@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 6: the output extent ABI
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 
@@ -579,7 +579,7 @@ in the single worktree.
    the virtqueue region; it does not reserve the gap. The comment
    beside the assert and the risk row now say so rather than
    promising that any further page fails the build. Commit
-   `f07c0ca2`.
+   `bfe96743`.
 5. **Definition of done item 10 clarified.** The `.bss`-inclusive
    figure is identical; the `.bin` byte count grows by the thunk's own
    code, which is `.text`. Both figures are below.
@@ -599,7 +599,7 @@ in the single worktree.
    them with `E0063`. Step 6b verified with the shared crate's own
    tests and a guest-operation run, neither of which compiles those
    crates, so the break surfaced only when 6c ran the whole suite.
-   Fixed in its own commit, `7f44c9e7`, rather than folded into the
+   Fixed in its own commit, `b626c614`, rather than folded into the
    step that found it.
 9. **The write-routing rule was stated four ways**, two of them
    saying the host splits a boundary-crossing write -- the opposite of
