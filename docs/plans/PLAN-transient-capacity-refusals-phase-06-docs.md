@@ -379,7 +379,7 @@ items and phase 5 had two, each found by executing them.
    returns exactly one hit, `:83`, and `git diff` shows that line
    unchanged.
 2. For each of `PLAN-ci-cloud-sizing*.md`,
-   `PLAN-agent-operation-deadlines-phase-04-enforcement.md`,
+   [`PLAN-agent-operation-deadlines-phase-04-enforcement.md`](https://github.com/shakenfist/shakenfist/blob/04eaeb0014ecbcbcccd550d7f4ea57eef4289326/docs/plans/PLAN-agent-operation-deadlines-phase-04-enforcement.md),
    `PLAN-scheduler-reservations-phase-0{4b,4c,6}*.md` and
    `PLAN-transient-capacity-refusals-phase-04-retry-after.md`, the count
    of `Debian 12 tier` is identical before and after this phase.

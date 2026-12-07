@@ -238,7 +238,7 @@ Phase 5 itself is complete:
    6i). Nothing in that repository is edited from this phase, and
    findings become client-python issues. This follows decision 3 of
    [the agent operation deadlines
-   audit](PLAN-agent-operation-deadlines-phase-08-push-audit.md), for
+   audit](https://github.com/shakenfist/shakenfist/blob/b98297dd64f40f88898c61a86893dd0d6834280f/docs/plans/PLAN-agent-operation-deadlines-phase-08-push-audit.md), for
    the same reason. The defect class lives at the boundary, and no
    other reviewer sits on both sides of it.
 

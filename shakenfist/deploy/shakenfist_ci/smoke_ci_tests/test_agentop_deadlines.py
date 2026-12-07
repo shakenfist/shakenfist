@@ -4,7 +4,8 @@ The sidechannel daemon used to give every agent operation a hardcoded 900
 second backstop. It now has two budgets a caller can set per operation: a
 wall-clock deadline, and a progress timeout which only applies to commands
 which can actually report progress (see
-docs/plans/PLAN-agent-operation-deadlines.md). Until this suite existed,
+docs/developer_guide/subsystem_internals.md and
+docs/operator_guide/agent_operations.md). Until this suite existed,
 nothing in functional CI exercised either of them.
 
 Every assertion here is about a state, or about the presence and rough

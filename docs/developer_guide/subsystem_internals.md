@@ -1087,6 +1087,171 @@ bootstrap and rotate it. The trust model is in
 [security_model.md](security_model.md); the operator runbook is the
 [VDI console tokens operator guide](../operator_guide/vdi_console_tokens.md).
 
+## Agent operation timing budgets and retry
+
+What the two budgets are, and what an operator tunes when an operation
+is being killed, is in
+[the agent operations operator guide](../operator_guide/agent_operations.md);
+what a caller programs against is in
+[agent operations](agent_operations.md). This section records why the
+mechanism is shaped the way it is, which neither of those pages needs
+in order to be useful.
+
+### Two budgets rather than one
+
+The sidechannel daemon used to carry a single hardcoded 900 second
+backstop, counted from the moment the executor connected. One
+wall-clock number has to be large enough for the largest legitimate
+transfer, which makes it useless for detecting a stall — and 900
+seconds was longer than every await in the CI suite (120 to 377
+seconds), so from the caller's side the operation was still wedged in
+`executing` when it gave up, while the server ground on for the
+remainder doing work nobody wanted and holding the instance's only
+executor slot. A deadline states the caller's budget and a progress
+timeout states that a transfer has stopped moving. They are
+independent because the useful combination for a very large transfer
+is no deadline at all alongside a live progress timeout.
+
+### Where the 30 second progress default comes from
+
+It was measured rather than chosen. Across 50 transfers in five
+merge-queue CI runs the worst complete transfer was 625 MB in 2.83
+seconds (~220 MB/s) and 48 of the 50 finished in under 0.44 seconds,
+so 30 seconds is roughly ten times the worst *total* duration, let
+alone any gap inside one, while still detecting the #3516 wedge thirty
+times faster than the constant it replaced.
+
+That measurement is of transfer duration, which is the only gap the
+window was ever fitted against. Issue 3995 is the case it does not
+cover: a guest which answers the stat in 20 ms and then sends nothing
+for 30 seconds. It asks for a measurement of what a guest does before
+its first chunk rather than for a larger constant, because a blanket
+increase slackens the detection the window exists for.
+
+### Progress is observed in the reply handlers
+
+The executor's `last_data` is refreshed by any socket traffic,
+including ping replies, so it is liveness and not progress. Forward
+progress is recorded explicitly by the command reply handlers, which
+dispatch on the protobuf field a reply carries rather than on a
+command name — `file_chunk_reply` acks a put-blob chunk while
+`file_chunk` carries a get-file payload, and one handler serves
+whichever command is in flight. That is why the per-command registry
+declares only whether a command's progress may be timed out and
+whether it may be retried, and does not own reply handling.
+
+### A retry is a state transition, not a re-enqueue
+
+A retry returns an operation to the *head* of its instance's queue: it
+is `executing -> queued` applied to an operation whose queue entry
+never left the head, after which the dispatcher treats it exactly like
+a first attempt. Two alternatives were rejected. Appending the
+operation onto the tail of the queue reorders it behind operations
+submitted later, which breaks the ordering the queue exists to provide
+— "put a file, then execute it" would run the other way round. Having
+the executor re-execute in place bypasses dispatch, losing the attempt
+throttle that acts as natural backoff and the per-dispatch audit
+events, and still needs a second, queue-based mechanism for an
+executor which died with its daemon.
+
+The pop rule is therefore "pop only an operation in a terminal state",
+and the invariant is that a queue entry lives at the head until its
+operation is terminal. That is a strengthening of the previous rule
+rather than a new mechanism, but it cannot ship on its own: without
+the reaper, the pop rule turns a daemon restart from a leaked state
+row into a permanently wedged queue. Reaping and dispatching are
+serialised in one process, because only the sidechannel daemon on the
+instance's placement node dispatches that instance's executors, so
+neither the retry transition nor the reaper can race a pop.
+
+### Abort and retry needs no agent protocol change
+
+Recovery by reconnection already works at the transport level. The
+executor's vsock connection is scoped to the executor job, so any exit
+closes the hypervisor side; the agent accepts concurrent connections
+and spawns a worker thread per accept, so a retried dispatch is
+welcomed even while a previous worker is still wedged; a worker
+blocked in `recv()` sees EOF and exits, and one mid-transfer takes a
+`BrokenPipeError` on its next send, abandons the command and then
+exits on EOF.
+
+The one shape which does not recover is a worker wedged in something
+which neither sends nor receives: an `execute` child, since the agent
+waits on it with no timeout and no cancellation when the connection
+closes, or a file read hung in the guest kernel. Because workers are
+per-connection daemon threads that costs the guest a thread rather
+than the operation path, but it does mean a retried attempt can run
+beside a zombie attempt inside the guest. Concurrent reads of one file
+are harmless, so a retried `agent/get` is safe that way; running a
+guest command a second time is not, which is the other reason
+`agent/execute` is never retried. Agent-side cancellation of in-flight
+guest work does not exist, and nothing here depends on it.
+
+### An absolute deadline, and why NULL is not zero
+
+The API node computes `time.time() + deadline_seconds` at request
+receipt and the hypervisor enforces it. That is sound because the
+cluster is already assumed to be NTP synchronised and a few seconds of
+skew is immaterial against a 600 second default, while the progress
+timeout is computed entirely node-locally.
+
+The three-way reading of the stored columns is in
+[the database operator guide](../operator_guide/database.md).
+NULL means "apply the server default" rather than "no deadline"
+because NULL is exactly what a legacy row and a row written by a
+not-yet-upgraded API node carry, so the other reading would have left
+those rows unbounded at the moment the 900 second constant was
+deleted. `0.0` is an unambiguous sentinel for "no wall-clock deadline"
+because a real deadline is an absolute timestamp of order 1.7e9.
+
+Both fields were added without bumping `AgentOperation`'s object
+version, deliberately. `baseobject.upgrade()` cannot read a row whose
+version exceeds the reader's, and an agent operation is written on an
+API node and read by the hypervisor's `sf-sidechannel`, so a bump
+would break agent operations on every not-yet-rolled node for the
+length of a rolling upgrade. Whether a given database has the columns
+is answered by the table schema version instead, which `sf-database`
+refuses to start behind.
+
+### Why one executor per instance stays
+
+The limit is not a transport one — the agent already runs a worker
+thread per connection — but it is load bearing in three places. The
+strict FIFO queue is a user-visible semantic callers rely on to chain
+operations; `Instance.agent_operation_next()`'s crash-safety argument
+is literally that the head of the queue cannot be double dispatched
+because there is only one executor; and both the retry transition and
+the reaper above are race-free *because* dispatch and reaping for an
+instance serialise in one process. Relaxing it would replace the head
+pointer with per-operation claims or leases and would need explicit
+dependency declaration in the API, so it is its own body of work
+rather than a tuning change. The nearer future — ordering and fate
+sharing without concurrency — is
+[dependency-aware agent operations](../plans/PLAN-agent-operation-dependencies.md).
+
+For the same reason of scope, the budgets are agent-operation scoped:
+`expired` and the two columns live on `AgentOperation` rather than on
+`BaseOperation`, and lifting the pattern to cluster operations is a
+later change if it ever proves useful.
+
+### Two accepted rough edges
+
+Both were found by review of the shipped mechanism and deliberately
+not changed:
+
+* **A requeue-then-expire window.** A narrow ordering between the
+  executor's `finally` block and the reaper can leave an audit trail
+  which reads oddly — a requeue immediately followed by an expiry —
+  even though the outcome is correct in every ordering and no
+  operator-visible state is wrong. If the event sequence ever confuses
+  a real triage, the fix is to order the `finally` against the reaper
+  rather than to change either one's outcome.
+* **A truncated guest error string.** A guest-controlled error is
+  interpolated into a `String(255)` state message, so a guest which
+  returns a longer error loses the tail of it there. The value is
+  bound as a query parameter and the column truncates rather than
+  overflowing, and the instance's event log keeps the whole string.
+
 ## Object References
 
 The `object_references` table in MariaDB tracks relationships between objects.

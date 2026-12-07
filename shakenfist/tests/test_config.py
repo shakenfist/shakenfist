@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from unittest import mock
 
 from pydantic import SecretStr
@@ -726,3 +727,71 @@ class PlaintextUrlDefaultTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             'http://mirror.example.com/%(vernum)s/disk.img',
             str(SFConfig().DOWNLOAD_URL_CIRROS))
+
+
+class ConfigDocumentationPointerTestCase(base.ShakenFistTestCase):
+    """A page a config description sends an operator to has to be there.
+
+    A description is the only text an operator reads before changing an
+    option, and a handful of them answer "why is the default this
+    number?" by naming a page rather than restating the reasoning. That
+    pointer is rendered nowhere, so nothing notices when the page is
+    renamed, folded into another one, or deleted -- which is exactly
+    what happens to a page whose content came out of a plan that has
+    since been retired. The same hazard as a plan pointer in source,
+    which tools/check-plan-phase-references.py already covers, for the
+    one kind of pointer it does not read.
+    """
+
+    #: A documentation path in a description, as the descriptions write
+    #: one: repository relative, because that is how a reader of
+    #: `sf-ctl show-config` finds it in a checkout.
+    DOC_PATH_RE = re.compile(r'docs/[A-Za-z0-9_./-]+\.md')
+
+    def _repo_root(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        return os.path.dirname(os.path.dirname(here))
+
+    def _pointers(self):
+        found = []
+        for name, field in SFConfig.model_fields.items():
+            for path in self.DOC_PATH_RE.findall(field.description or ''):
+                found.append((name, path))
+        return found
+
+    def test_every_page_a_description_names_is_here(self):
+        pointers = self._pointers()
+
+        # Vacuity guard: the regular expression has to still match the
+        # way descriptions are written. A reworded description which
+        # stopped matching would otherwise make this test assert
+        # nothing at all.
+        self.assertNotEqual([], pointers)
+
+        root = self._repo_root()
+        missing = ['%s names %s' % (name, path)
+                   for name, path in pointers
+                   if not os.path.isfile(os.path.join(root, path))]
+        self.assertEqual(
+            [], missing,
+            'these configuration descriptions send an operator to a page '
+            'which is not in the tree: %s' % ', '.join(missing))
+
+    def test_the_progress_timeout_names_where_its_measurement_lives(self):
+        # The one pointer which carries a figure rather than context:
+        # 30 seconds is a measured value, and the measurement is now
+        # only in the tree on the page this description names. Deleting
+        # that section leaves a shipped default with no justification
+        # anywhere, so it fails here rather than silently.
+        field = SFConfig.model_fields[
+            'AGENT_OPERATION_DEFAULT_PROGRESS_TIMEOUT']
+        paths = self.DOC_PATH_RE.findall(field.description)
+        self.assertEqual(1, len(paths))
+
+        with open(os.path.join(self._repo_root(), paths[0])) as f:
+            page = f.read()
+
+        # The two figures the default was derived from, and the default
+        # itself, as the page states them.
+        for figure in ['625 MB in 2.83', '48 of the 50', '30 seconds']:
+            self.assertIn(figure, page)

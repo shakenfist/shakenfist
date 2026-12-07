@@ -17,7 +17,7 @@ the agent operation object and its queue
 sidechannel dispatch loop
 (`shakenfist/daemons/sidechannel/main.py`), and the deadlines plan
 this plan is gated on
-(`docs/plans/PLAN-agent-operation-deadlines.md`), whose design this
+([`PLAN-agent-operation-deadlines.md`](https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md)), whose design this
 plan assumes has landed. The client-side surface lives in the sibling
 `client-python` repository, and the first example application in the
 sibling `client-python-k3s` repository. Ground your answers in what
@@ -51,7 +51,7 @@ phase. Do not batch unrelated changes into a single commit.
 
 Agent operations execute linearly per instance with independent
 outcomes — ordering, not dependency; shell `;`, not `&&` (see the
-failure semantics section of `PLAN-agent-operation-deadlines.md`).
+failure semantics section of [`PLAN-agent-operation-deadlines.md`](https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md)).
 Callers who need dependency semantics today either submit-and-await
 each operation serially, or rely on the intra-operation command list
 (which aborts remaining commands on error but is not composable from
@@ -197,7 +197,7 @@ are in
    queue being the unit of recovery, and its crash-safety argument is
    that an instance has one executor; returning a dispatchable
    non-head candidate replaces that head pointer with per-operation
-   claims, which `PLAN-agent-operation-deadlines.md` named as the
+   claims, which [`PLAN-agent-operation-deadlines.md`](https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md) named as the
    reason concurrency is its own master plan. The alternative is also
    not merely "better utilisation": it gives the instance queue two
    contracts, so "put a file, then execute it" would hold only for

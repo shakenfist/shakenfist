@@ -404,7 +404,7 @@ class SFConfig(BaseSettings):
             'command when the creator did not ask for one. A client may '
             'pass an explicit progress_timeout_seconds of 0 to disable it. '
             'The value comes from a measurement recorded in '
-            'PLAN-agent-operation-deadlines-phase-00-decisions.md: across 50 '
+            'docs/developer_guide/subsystem_internals.md: across 50 '
             'transfers in five merge-queue CI runs the worst complete '
             'transfer was 625 MB in 2.83 s and 48 of 50 finished in under '
             '0.44 s, so 30 seconds is roughly ten times the worst total '

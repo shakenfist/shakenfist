@@ -67,8 +67,8 @@ class AgentOperation(BaseOperation, dbowo):
     # This is deliberately distinct from STATE_ERROR, which means the
     # operation itself failed. It lives here rather than on
     # BaseOperation because deadlines are agent operation scoped for
-    # now; see the non-goals in
-    # docs/plans/PLAN-agent-operation-deadlines.md.
+    # now; see "why one executor per instance stays" in
+    # docs/developer_guide/subsystem_internals.md.
     STATE_EXPIRED = 'expired'
 
     # The two timing budgets an operation can exhaust, as expire()

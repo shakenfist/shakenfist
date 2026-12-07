@@ -18,7 +18,7 @@ static and two attribute columns to the same two tables with
 additive `ADD COLUMN IF NOT EXISTS` migrations, and whose phase 3
 declared the REST parameters on the same three endpoints. Read that
 commit and
-[its phase plan](PLAN-agent-operation-deadlines-phase-02-schema.md)
+[its phase plan](https://github.com/shakenfist/shakenfist/blob/f45ef2cd9373091c2b33cdcd32aa3a6ad2bbb791/docs/plans/PLAN-agent-operation-deadlines-phase-02-schema.md)
 before starting: its decisions 2, 4, 7 and 8 are reused here by
 reference rather than re-argued.
 
