@@ -16789,7 +16789,77 @@ regression, and its file list should be a subset of that one.</p>
   <code>actions</code> matched the survey, and found three more unclassified
   workflows, each <code>actions</code>' own on reading it, which decision 4 now
   names.</li>
+<li>The plan's first pull request (#522) merged before the pilot did, so
+  4d's and 4e's records are a pull request of their own. 4a's and 4b's
+  <code>llm-setup</code> commits went to GitLab as merge request 29, not as a
+  push to <code>main</code>.</li>
+<li>4d is <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/295" title="GitHub Issue: shakenfist/actions #295">actions#295</a> (b232de4, 581924f, 8fdf1ab). The pilot
+  agent committed each file as the skill's last step does, since the
+  shared baselines cannot be split by path afterwards; the management
+  session read all three diffs before the push and changed nothing.</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Oversize blocks (count / total / longest)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>smoke-cluster.yml</code></td>
+<td>825 → 684</td>
+<td>7 / 239 / 63 → none</td>
+</tr>
+<tr>
+<td><code>ci_headroom_collect.sh</code></td>
+<td>414 → 317</td>
+<td>1 / 112 / 112 → none</td>
+</tr>
+<tr>
+<td><code>mermaid-lint.sh</code></td>
+<td>782 → 651</td>
+<td>10 / 284 / 50 → 4 / 79 / 23</td>
+</tr>
+</tbody>
+</table>
+<p><code>--report</code> went from 138 blocks to 124. The must-keep list the pilot
+  derived for the <code>runs-on</code> block matched this section's; the pull
+  request maps each item to its line. Three comments were wrong, not
+  only long, and were fixed. <code>mermaid-lint.sh</code>'s four remaining blocks
+  sit inside its <code>awk</code> program and its container's <code>sh -c</code> script,
+  which the skill as written put off limits.
+- The pilot's overrides, each a rule the skill lacked, and what 4e
+  (<code>llm-setup</code> dea32ae) made of it:
+  - comments in a program embedded in a string or heredoc (<code>awk</code>,
+    <code>sh -c</code>, <code>bash -s</code>) were left alone: now trimmable, data still
+    never edited, the quoting must not change, and the file's own
+    syntax check runs after the edit, since <code>check</code> cannot see a
+    quoting change (<code>SKILL.md</code>);
+  - a caller list and usage example the docs held were dropped as
+    restatement: inventory now sits in that row (<code>SKILL.md</code>);
+  - wrong comments were fixed: now the rule, named in the commit
+    message (<code>SKILL.md</code>);
+  - <code>test_ci_headroom_verdict</code> slices <code>smoke-cluster.yml</code> between two
+    step names, which made comment text load-bearing where <code>check</code>
+    could not see it: <code>check</code> now lists every test line naming the
+    file, before any edit too (helper, with tests);
+  - a fixture and a docstring naming what <code>mermaid-lint.sh</code> names were
+    kept as dependents though nothing asserts them (<code>SKILL.md</code>);
+  - no page owns <code>tools/</code>, so the collector's design went to the page
+    of its output's consumer: now the rule (<code>SKILL.md</code>);
+  - the ratchet's block rule, that only a code line ends a block, and
+    that shorter blocks in a trimmed file are out of scope, were
+    unstated (<code>SKILL.md</code>);
+  - <code>check</code>'s identifier list was noisy: a token now counts only in a
+    code span or with <code>_ . / -</code> inside it; hyphenated words stay,
+    being indistinguishable from names like <code>bound-s</code> (helper, with
+    tests);
+  - the helper fetches development by default, moving that clone's
+    remote refs: kept, and <code>SKILL.md</code> says <code>--ref</code> skips it.</p>
+<p><code>$HOME/bin/trim-comments</code> was missing until <code>install.sh</code> was re-run;
+  no change was needed. 928 tests pass; 6 mutants were killed.</p>
 <p><strong>Risks.</strong></p>
 <ul>
 <li><em>A trim removes a load-bearing sentence.</em> Mitigation: <code>check</code>'s
