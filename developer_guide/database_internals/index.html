@@ -15529,6 +15529,10 @@ points back:</p>
 <td>Only <code>success=False</code> on an OK status means a UNIQUE constraint refused the row. A failed call says nothing about a collision, so it must not be returned as one.</td>
 </tr>
 <tr>
+<td><code>_grpc_work_queue_enqueue</code>, <code>_grpc_work_queue_length</code></td>
+<td>Only <code>success=False</code> on an OK status means the work item was not inserted, and the direct path raises <code>CannotEnqueueWork</code> for the same failure — logging it and returning left a work item lost on the gRPC path alone. A queue depth of zeros reads as an idle queue, which is what takes the network maintain pass's quiesce guard off (issue 5215).</td>
+</tr>
+<tr>
 <td><code>_grpc_get_namespace_claim</code>, <code>_grpc_get_namespace_claims</code>, <code>_grpc_get_namespace_claim_holds</code>, <code>_grpc_get_consumable_claim_holds</code>, <code>_grpc_get_displaced_claim_holds</code></td>
 <td>A claim which read as absent because the tier blinked would have the object layer conclude it had been deleted. These already carried the reasoning in their docstrings and keep it there.</td>
 </tr>

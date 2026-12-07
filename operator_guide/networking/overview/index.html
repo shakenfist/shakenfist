@@ -15821,6 +15821,12 @@ than the 30 second cadence allows for.</p>
 <code>MAINTAIN_QUEUE_DEPTH_THRESHOLD</code>) does no work and logs no cost line;
 it records a <code>maintain pass skipped</code> event against the node instead, so
 a gap in the log stream has its explanation in the node's events.</p>
+<p>A pass skipped because the queue depth could not be <em>read</em> at all
+records no event, since the event would be written to the database tier
+which just failed to answer. It logs <code>Cannot read the network queue
+depth</code> once when the condition starts and <code>Network queue depth can be
+read again</code> once when it ends, so the gap's explanation is in the log
+stream for that case.</p>
 <p>These are log lines rather than events deliberately: a pass runs twice
 a minute for the life of the node, and an event row at that rate would
 say nothing the first one said. Reconstruct pass duration against
