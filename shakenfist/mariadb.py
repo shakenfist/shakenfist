@@ -22822,20 +22822,9 @@ def _grpc_get_consumed_ports_for_node(
 def _grpc_is_vsock_cid_in_use(cid: int) -> bool:
     """Check if a vsock CID is in use via the database service.
 
-    Returns True on a *refused* call as a fail-safe so the caller picks
+    Returns True on RPC failure as a fail-safe so the caller picks
     another CID from the 4-billion-wide range rather than risking a
     duplicate allocation.
-
-    Unlike the other fail-safe readers, the clause here is deliberately
-    the narrow DatabaseCallFailed rather than DatabaseUnavailable. The
-    one caller, Instance._allocate_vsock_cid(), asks this in a ``while``
-    loop with no bound of its own, so answering True for an exhausted
-    retry budget would spin that loop for the length of the outage
-    while holding the global ``vsock_cids`` cluster lock. Letting the
-    exhausted budget propagate ends the allocation instead, which is
-    the bounded answer. The direct path above has no such clause and
-    spins; bounding the loop so both transports can fail closed is
-    issue 5208.
     """
     try:
         stub = _get_database_stub()
