@@ -346,7 +346,8 @@ class Network(dbowo):
             'vxlan_id': self.__vxid,
             'error_message': self.error,
             'last_cluster_operation': self.last_cluster_operation,
-            'has_pending_operations': self.has_pending_cluster_operation()
+            'has_pending_operations': self.has_pending_cluster_operation(
+                raise_on_error=True)
         })
 
         return n

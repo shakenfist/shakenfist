@@ -4280,7 +4280,7 @@ class MockMariaDB():
         return results[-1]
 
     def _mariadb_has_pending_cluster_operation_target(
-            self, target_object_type, target_uuid):
+            self, target_object_type, target_uuid, raise_on_error=False):
         """Mock implementation of mariadb.has_pending_cluster_operation_target()
 
         True if a non-observational op targeting the object is queued,

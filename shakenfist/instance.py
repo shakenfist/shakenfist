@@ -1009,7 +1009,8 @@ class Instance(dbowo):
             'error_transient': constants.capacity_refusal_is_transient(
                 error_stage or ''),
             'last_cluster_operation': self.last_cluster_operation,
-            'has_pending_operations': self.has_pending_cluster_operation()
+            'has_pending_operations': self.has_pending_cluster_operation(
+                raise_on_error=True)
         })
 
         if self.requested_placement:

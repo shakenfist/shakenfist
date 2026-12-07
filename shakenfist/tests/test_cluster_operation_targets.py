@@ -330,7 +330,8 @@ class HasPendingClusterOperationTestCase(base.ShakenFistTestCase):
         d = DatabaseBackedObjectWithOperations(TEST_UUID)
         result = d.has_pending_cluster_operation()
         self.assertFalse(result)
-        mock_has_pending.assert_called_once_with(d.object_type, TEST_UUID)
+        mock_has_pending.assert_called_once_with(
+            d.object_type, TEST_UUID, raise_on_error=False)
 
     @mock.patch('shakenfist.mariadb.has_pending_cluster_operation_target',
                 return_value=True)
@@ -338,7 +339,8 @@ class HasPendingClusterOperationTestCase(base.ShakenFistTestCase):
         d = DatabaseBackedObjectWithOperations(TEST_UUID)
         result = d.has_pending_cluster_operation()
         self.assertTrue(result)
-        mock_has_pending.assert_called_once_with(d.object_type, TEST_UUID)
+        mock_has_pending.assert_called_once_with(
+            d.object_type, TEST_UUID, raise_on_error=False)
 
     @mock.patch('shakenfist.mariadb.has_pending_cluster_operation_target')
     def test_in_memory_object_short_circuits(self, mock_has_pending):
@@ -359,7 +361,7 @@ class HasPendingClusterOperationQueryTestCase(base.ShakenFistTestCase):
         result = mariadb.has_pending_cluster_operation_target(
             'instance', TEST_UUID)
         self.assertFalse(result)
-        mock_direct.assert_called_once_with('instance', TEST_UUID)
+        mock_direct.assert_called_once_with('instance', TEST_UUID, False)
 
     @mock.patch('shakenfist.mariadb._grpc_has_pending_cluster_operation_target',
                 return_value=True)
@@ -369,7 +371,7 @@ class HasPendingClusterOperationQueryTestCase(base.ShakenFistTestCase):
         result = mariadb.has_pending_cluster_operation_target(
             'instance', TEST_UUID)
         self.assertTrue(result)
-        mock_grpc.assert_called_once_with('instance', TEST_UUID)
+        mock_grpc.assert_called_once_with('instance', TEST_UUID, False)
 
 
 class DirectHasPendingClusterOperationTargetTestCase(
