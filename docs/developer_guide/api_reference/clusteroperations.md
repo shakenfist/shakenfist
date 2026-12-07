@@ -93,14 +93,21 @@ when sf-database was too old to store the flag.
 
 Instance, network and artifact views carry a `has_pending_operations` boolean
 beside `last_cluster_operation`. It is true while any non-observational
-cluster operation targeting the object is queued, in preflight or executing,
-and it is true when the server cannot tell, so a transient database problem
-makes an object look busy rather than idle. Unlike `last_cluster_operation`,
-it is not masked by a later operation which has already finished. It is also
-present on the objects returned by the list endpoints. The field, and the
-per-object `/clusteroperations` listings which report every operation
-targeting the object, each with an `observational` key, are advertised by the
-`object-pending-operations` capability.
+cluster operation targeting the object is queued, in preflight or executing.
+Unlike `last_cluster_operation`, it is not masked by a later operation which
+has already finished. It is also present on the objects returned by the list
+endpoints. The field, and the per-object `/clusteroperations` listings which
+report every operation targeting the object, each with an `observational` key,
+are advertised by the `object-pending-operations` capability.
+
+If the server cannot read the answer it does not guess one. The request is
+refused with a 503 and a `Retry-After`, the same as when any other part of the
+view cannot be read, so a `false` means the object really is idle and a `true`
+means an operation really is in flight. A client which polls this field should
+therefore retry the 503 and carry on waiting, rather than reporting it as a
+failure of the object it is watching: the field used to answer `true` for a
+read which did not happen, which a client could not tell from an operation
+which would never finish.
 
 Observational operations never make an object pending. A background sweep, or
 a checksum verification requested through

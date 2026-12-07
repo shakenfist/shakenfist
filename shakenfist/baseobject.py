@@ -1168,18 +1168,24 @@ class DatabaseBackedObjectWithOperations(DatabaseBackedObject):
             }
         return None
 
-    def has_pending_cluster_operation(self) -> bool:
+    def has_pending_cluster_operation(
+            self, raise_on_error: bool = False) -> bool:
         """True if any in-flight cluster operation targets this object.
 
         Replaces the legacy pattern of reading ``last_cluster_operation``
         and inspecting the embedded operation's state. That pattern was
         racy: a later terminal op against the same object would mask an
         earlier in-flight op. This query inspects every target row.
+
+        A read that fails answers True, which a caller which defers on
+        True wants and a caller which only reports the answer does not;
+        the latter passes raise_on_error and gets DatabaseUnavailable
+        instead, as latest_cluster_operation() does.
         """
         if self.in_memory_only:
             return False
         return mariadb.has_pending_cluster_operation_target(
-            self.object_type, str(self.uuid))
+            self.object_type, str(self.uuid), raise_on_error=raise_on_error)
 
     def get_cluster_operations(
             self, outstanding_only: bool = True,

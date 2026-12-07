@@ -518,6 +518,23 @@ timeout, raising when they are spent — and the reader can then fail closed on
 `DatabaseUnavailable` like everything else. A fail-safe which cannot be
 widened is usually telling you the loop above it has no bound.
 
+There is a third direction, and it is about who reads the answer. A fail-safe
+is a decision made on a caller's behalf, so it is only honest for a caller
+which *acts* on it. `has_pending_cluster_operation_target()` answers "pending"
+for a read which did not happen, which is right for the blob reapers, the
+network maintain pass and `Network.delete()`: they act on "not pending" by
+deleting or reconciling, and deferring costs a pass. The same primitive backs
+the `has_pending_operations` field of the instance, network and artifact
+views, and there the caller does not act on the answer at all -- it publishes
+it. A client cannot tell a fabricated `true` from a real in-flight operation,
+so it waits on an idle object instead of retrying, and the one thing a view
+can honestly say about a read it could not make -- a 503 -- is the one thing
+the fail-safe prevented it from saying (issue 5214). So a reader with both
+kinds of caller carries a `raise_on_error` parameter: the fail-safe stays the
+default for the gate, and every caller which only reports the answer asks for
+the exception. `latest_cluster_operation()` and
+`get_cluster_operation_targets_for_object()` are the same shape.
+
 `UNIMPLEMENTED` arrives as a `DatabaseCallFailed` like every other
 non-retryable code (issue 5019). It is how an sf-database older than an RPC
 answers, so the wrappers with a mixed-version fallback have to recognise it:

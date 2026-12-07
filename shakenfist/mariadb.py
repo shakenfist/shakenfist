@@ -6357,12 +6357,17 @@ _ACTIVE_OPERATION_STATES = ACTIVE_OPERATION_STATES
 
 def _direct_has_pending_cluster_operation_target(
     target_object_type: ObjectType,
-    target_uuid: str
+    target_uuid: str,
+    raise_on_error: bool = False
 ) -> bool:
     """True if any in-flight mutating cluster operation targets this object.
 
     Observational operations are excluded: an in-flight checksum sweep or
     health probe does not make an object busy.
+
+    A failed read answers True, unless raise_on_error, when it raises
+    DatabaseUnavailable, for the same reason as
+    _direct_get_latest_cluster_operation_target.
     """
     engine = _get_engine()
     table = _get_cluster_operation_targets_table()
@@ -6389,6 +6394,10 @@ def _direct_has_pending_cluster_operation_target(
             result = conn.execute(stmt).scalar()
             return bool(result)
     except OperationalError as e:
+        if raise_on_error:
+            raise exceptions.DatabaseUnavailable(
+                f'MariaDB read failed for has_pending_cluster_operation '
+                f'{target_object_type}/{target_uuid}: {e}') from e
         LOG.warning(
             f'MariaDB read failed for has_pending_cluster_operation '
             f'{target_object_type}/{target_uuid}: {e}')
@@ -6663,7 +6672,8 @@ def _grpc_get_latest_cluster_operation_target(
 
 def _grpc_has_pending_cluster_operation_target(
     target_object_type: ObjectType,
-    target_uuid: str
+    target_uuid: str,
+    raise_on_error: bool = False
 ) -> bool:
     """True if any in-flight cluster operation targets this object (gRPC)."""
     try:
@@ -6678,6 +6688,10 @@ def _grpc_has_pending_cluster_operation_target(
             stub.HasPendingClusterOperationTarget, request)
         return bool(reply.pending)
     except exceptions.DatabaseCallFailed as e:
+        if raise_on_error:
+            raise exceptions.DatabaseUnavailable(
+                f'gRPC HasPendingClusterOperationTarget failed for '
+                f'{target_object_type}/{target_uuid}: {e}') from e
         # True is the deliberate fail-safe for a read which did not
         # happen, whatever stopped it (issue 3373).
         LOG.error(
@@ -6837,7 +6851,8 @@ def get_latest_cluster_operation_target(
 
 def has_pending_cluster_operation_target(
     target_object_type: ObjectType,
-    target_uuid: str
+    target_uuid: str,
+    raise_on_error: bool = False
 ) -> bool:
     """True if any in-flight mutating cluster operation targets this object.
 
@@ -6850,12 +6865,19 @@ def has_pending_cluster_operation_target(
     Observational operations (every task only observes the target) are
     excluded, so an in-flight background sweep does not make the object
     busy.
+
+    A failed read answers True on both paths, because every caller which
+    acts on False deletes or reconciles the object. That fail-safe is a
+    fabrication for a caller which only reports the answer, so the three
+    external views pass raise_on_error and get DatabaseUnavailable --
+    which the API turns into a 503 -- rather than a confident "pending"
+    a client cannot tell from a real operation (issue 5214).
     """
     if _use_database_service():
         return _grpc_has_pending_cluster_operation_target(
-            target_object_type, target_uuid)
+            target_object_type, target_uuid, raise_on_error)
     return _direct_has_pending_cluster_operation_target(
-        target_object_type, target_uuid)
+        target_object_type, target_uuid, raise_on_error)
 
 
 def get_recent_terminal_op_states_for_target(
