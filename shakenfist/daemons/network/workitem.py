@@ -12,6 +12,7 @@ from shakenfist.constants import get_object_class
 from shakenfist.daemons import daemon
 from shakenfist.daemons.daemon import IdlePollBackoff
 from shakenfist import mariadb
+from shakenfist.exceptions import CannotEnqueueWork
 from shakenfist.exceptions import DatabaseCallFailed
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import StateWriteFailed
@@ -270,12 +271,17 @@ class Job(util_concurrency.Job):
                 self._cluster_operation_execute(
                     queue_name, op, batch_size, defer_delays,
                     dequeued_at, deliveries)
-            except (DatabaseUnavailable, StateWriteFailed):
+            except (DatabaseUnavailable, StateWriteFailed,
+                    CannotEnqueueWork):
                 # The database went away mid-operation, or answered but
                 # reported a state write as failed (issue 4273: an
-                # InnoDB deadlock whose retries were exhausted). Leave
-                # the work item claimed rather than resolving it: the
-                # stuck-row reaper re-queues it once the database
+                # InnoDB deadlock whose retries were exhausted), or
+                # refused the insert of a work item -- a defer() whose
+                # enqueue failed leaves the operation queued with
+                # nothing to run it, which is the same stranding as a
+                # worker crash and wants the same recovery (issue 5215).
+                # Leave the work item claimed rather than resolving
+                # it: the stuck-row reaper re-queues it once the database
                 # recovers, exactly as for a worker crash, so the op is
                 # retried rather than orphaned in 'queued' where the
                 # enqueue-side dedup adopts it forever.

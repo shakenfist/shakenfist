@@ -363,7 +363,9 @@ class WorkQueueLengthTestCase(base.ShakenFistTestCase):
         self.assertEqual(mock_conn.execute.call_count, 3)
 
     @mock.patch('shakenfist.mariadb._get_engine')
-    def test_length_returns_zeros_on_error(self, mock_get_engine):
+    def test_length_returns_none_on_error(self, mock_get_engine):
+        # Not (0, 0, 0): zeros read as an idle queue, and the network
+        # maintain pass stops deferring on that (issue 5215).
         mock_engine, mock_conn = _make_mock_engine()
         mock_conn.execute.side_effect = OperationalError(
             'select', {}, Exception('DB down'))
@@ -371,7 +373,7 @@ class WorkQueueLengthTestCase(base.ShakenFistTestCase):
 
         result = mariadb._direct_work_queue_length('my-queue')
 
-        self.assertEqual(result, (0, 0, 0))
+        self.assertIsNone(result)
 
 
 class WorkQueueRestartTestCase(base.ShakenFistTestCase):

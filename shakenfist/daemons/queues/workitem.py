@@ -7,6 +7,7 @@ from shakenfist.constants import EVENT_TYPE_USAGE
 from shakenfist.constants import get_object_class
 from shakenfist.daemons import daemon
 from shakenfist import mariadb
+from shakenfist.exceptions import CannotEnqueueWork
 from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import StateWriteFailed
 from shakenfist.operations.baseoperation import BaseClusterOperation
@@ -83,14 +84,18 @@ class Job(util_concurrency.Job):
         resolve = True
         try:
             self._cluster_operation_execute()
-        except (DatabaseUnavailable, StateWriteFailed):
+        except (DatabaseUnavailable, StateWriteFailed, CannotEnqueueWork):
             # The database went away during the operation lookup or the
             # operation itself, or answered but reported a state write
             # as failed (issue 4273: an InnoDB deadlock whose retries
-            # were exhausted). Leave the work item claimed rather than
-            # resolving it: the stuck-row reaper re-queues it once the
-            # database recovers, exactly as for a worker crash, so the op
-            # is retried rather than silently dropped (issue 3716 -- a
+            # were exhausted), or refused the insert of a work item --
+            # a defer() whose enqueue failed leaves the operation queued
+            # with nothing to run it, which is the same stranding as a
+            # worker crash and wants the same recovery (issue 5215).
+            # Leave the work item claimed rather than resolving it:
+            # the stuck-row reaper re-queues it once the database
+            # recovers, exactly as for a worker crash, so the op is
+            # retried rather than silently dropped (issue 3716 -- a
             # "Too many connections" storm made this path discard 596
             # queued cluster operations, permanently leaking hypervisor
             # state).

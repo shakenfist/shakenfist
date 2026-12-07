@@ -513,6 +513,7 @@ points back:
 | `_grpc_record_federated_exchange`, `_grpc_count_federated_attempt` | Both guard the one unauthenticated endpoint in the API. `attempts=0` read as a count says "nobody has tried this minute, allow", which turns a database failure into an open door; these also refuse an in-band `ok=False`, because an exception raised with no args produces `attempts=0` with an empty `error`. |
 | `_grpc_get_cluster_operation` | `None` means "no such operation" and the queue workers discard the work item on that basis (issue 3716). |
 | `_grpc_create_network_interface` | Only `success=False` on an OK status means a UNIQUE constraint refused the row. A failed call says nothing about a collision, so it must not be returned as one. |
+| `_grpc_work_queue_enqueue`, `_grpc_work_queue_length` | Only `success=False` on an OK status means the work item was not inserted, and the direct path raises `CannotEnqueueWork` for the same failure — logging it and returning left a work item lost on the gRPC path alone. A queue depth of zeros reads as an idle queue, which is what takes the network maintain pass's quiesce guard off (issue 5215). |
 | `_grpc_get_namespace_claim`, `_grpc_get_namespace_claims`, `_grpc_get_namespace_claim_holds`, `_grpc_get_consumable_claim_holds`, `_grpc_get_displaced_claim_holds` | A claim which read as absent because the tier blinked would have the object layer conclude it had been deleted. These already carried the reasoning in their docstrings and keep it there. |
 
 The enforcement is in CI, not in the comments:

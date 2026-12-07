@@ -146,6 +146,24 @@ class PublicWorkQueueDispatchTestCase(base.ShakenFistTestCase):
             (4, 5, 6), mariadb.get_work_queue_length('q'))
         grpc.assert_not_called()
 
+    @mock.patch('shakenfist.mariadb._grpc_work_queue_length')
+    @mock.patch('shakenfist.mariadb._direct_work_queue_length')
+    @mock.patch(
+        'shakenfist.mariadb._use_database_service',
+        return_value=False)
+    def test_length_direct_mode_raises_on_a_failed_read(
+            self, _svc, direct, grpc):
+        # An unreadable depth is not an empty queue. The direct helper
+        # answers None for it, and the public wrapper turns that into
+        # the same DatabaseUnavailable the gRPC path raises, so a caller
+        # has one failure to tolerate rather than a lie on one transport
+        # (issue 5215).
+        direct.return_value = None
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            mariadb.get_work_queue_length, 'q')
+        grpc.assert_not_called()
+
     @mock.patch('shakenfist.mariadb._grpc_work_queue_restart')
     @mock.patch('shakenfist.mariadb._direct_work_queue_restart')
     @mock.patch(
