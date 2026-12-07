@@ -15821,8 +15821,14 @@ history:</p>
   joins <code>cluster_operation_targets</code> against <code>object_states</code>, so a later
   terminal operation cannot mask an earlier in-flight one.
   <code>external_view()</code> on instances, networks and artifacts renders this as
-  <code>has_pending_operations</code>. It is false for an in-memory object and true when
-  the database cannot answer.</li>
+  <code>has_pending_operations</code>. It is false for an in-memory object, and a read
+  which did not happen answers true, because every caller which acts on false
+  deletes or reconciles the object. That fail-safe is a fabrication for a
+  caller which only reports the answer, so the three views pass
+  <code>raise_on_error=True</code> and get <code>DatabaseUnavailable</code> -- a 503 to the client --
+  rather than a confident "pending" nothing can distinguish from a real
+  operation (issue 5214). <code>latest_cluster_operation()</code> carries the same
+  parameter for the same reason.</li>
 <li><strong><code>get_cluster_operations()</code> (method)</strong>: returns the target rows for the
   object, newest first by sequence number, each hydrated into its operation and
   paired with the <code>observational</code> flag stored on its row. By default the rows

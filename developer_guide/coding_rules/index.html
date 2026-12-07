@@ -15217,6 +15217,22 @@ Bound the caller first — a draw count and a deadline inside the lock's own
 timeout, raising when they are spent — and the reader can then fail closed on
 <code>DatabaseUnavailable</code> like everything else. A fail-safe which cannot be
 widened is usually telling you the loop above it has no bound.</p>
+<p>There is a third direction, and it is about who reads the answer. A fail-safe
+is a decision made on a caller's behalf, so it is only honest for a caller
+which <em>acts</em> on it. <code>has_pending_cluster_operation_target()</code> answers "pending"
+for a read which did not happen, which is right for the blob reapers, the
+network maintain pass and <code>Network.delete()</code>: they act on "not pending" by
+deleting or reconciling, and deferring costs a pass. The same primitive backs
+the <code>has_pending_operations</code> field of the instance, network and artifact
+views, and there the caller does not act on the answer at all -- it publishes
+it. A client cannot tell a fabricated <code>true</code> from a real in-flight operation,
+so it waits on an idle object instead of retrying, and the one thing a view
+can honestly say about a read it could not make -- a 503 -- is the one thing
+the fail-safe prevented it from saying (issue 5214). So a reader with both
+kinds of caller carries a <code>raise_on_error</code> parameter: the fail-safe stays the
+default for the gate, and every caller which only reports the answer asks for
+the exception. <code>latest_cluster_operation()</code> and
+<code>get_cluster_operation_targets_for_object()</code> are the same shape.</p>
 <p><code>UNIMPLEMENTED</code> arrives as a <code>DatabaseCallFailed</code> like every other
 non-retryable code (issue 5019). It is how an sf-database older than an RPC
 answers, so the wrappers with a mixed-version fallback have to recognise it:

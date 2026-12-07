@@ -17907,8 +17907,10 @@ which fixed <a href="https://github.com/shakenfist/shakenfist/issues/4585">issue
 <p>Instance, network and artifact views, including the list endpoints, now carry
 a <code>has_pending_operations</code> boolean beside <code>last_cluster_operation</code>. It is true
 while any non-observational operation targeting the object is queued, in
-preflight or executing, true when the server cannot tell, and false for an
-object which is not stored. Operations marked observational, such as the
+preflight or executing, and false for an object which is not stored. A read
+the server could not make refuses the whole request with a 503 and a
+<code>Retry-After</code> rather than reporting a value, so neither answer is ever a
+guess. Operations marked observational, such as the
 billing and health sweep or a checksum verification, never make an object
 pending. A client which requested a blob hash waits by polling
 <code>GET /blobs/{blob_uuid}/checksum/{algorithm}</code>. The field, and the per-object
