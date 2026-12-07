@@ -693,8 +693,8 @@ this table whether it is merged.
 | 3. Read side: lift the extent ceiling | [PLAN-multi-extent-vmdk-phase-03-read-ceiling.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-03-read-ceiling/) | Complete | 64e6fbc6 |
 | 4. Multi-extent descriptor emitter | [PLAN-multi-extent-vmdk-phase-04-descriptor.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/) | Complete | 3aa85cc5 |
 | 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Complete | 31e8391c |
-| 6. ABI: the output extent table | [PLAN-multi-extent-vmdk-phase-06-abi.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/) | In progress | |
-| 7. Core: rotation in the guest | PLAN-multi-extent-vmdk-phase-07-core.md | Not started | |
+| 6. ABI: the output extent table | [PLAN-multi-extent-vmdk-phase-06-abi.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/) | Complete | 2709e7e7 |
+| 7. Guest-side output extent resolution | [PLAN-multi-extent-vmdk-phase-07-core.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/) | In progress | |
 | 8. VMM: extent lifecycle and safety | PLAN-multi-extent-vmdk-phase-08-vmm.md | Not started | |
 | 9. Streaming grain tables | PLAN-multi-extent-vmdk-phase-09-grain-tables.md | Not started | |
 | 10. Sparse create | PLAN-multi-extent-vmdk-phase-10-sparse-create.md | Not started | |
@@ -822,12 +822,28 @@ needed. Re-measure core's `.bss`-inclusive extent with
 done, and expect it *unchanged*: the page is read in place through a
 returned pointer and core gains no static.
 
-**7. Core: the guest side of a multi-extent output.** Rewritten with
-phase 6's. What an operation sees: reading the output extent table,
-resolving a virtual offset to the extent that owns it and to that
-extent's base in the device's address space, bounds, and what happens
-when the table is absent or unsound. Guest operations are `no_std` and
-panic-free; an unsound table is an error code, never a fault.
+**7. The guest side of a multi-extent output.** Rewritten with phase
+6's, and renamed when phase 7 was planned: this intent and the
+Execution row both said "Core", and phase 7's survey found core holds
+no extent walker at all. On the input side `src/core/` has only a
+pointer thunk (`ct_get_chain_config`, and phase 6's
+`ct_get_output_config`) and the walker lives in the qcow2 crate, so
+the output-side resolver goes in `src/shared/` beside
+`OutputConfig::extent_of` and core is not edited. The row also still
+said "rotation", which open question 1's second amendment abandoned.
+What an operation sees: reading the output extent table, resolving a
+virtual offset to the extent that owns it and to that extent's base in
+the device's address space, bounds, and what happens when the table is
+absent or unsound. Phase 7's survey found half of that already
+shipped -- `extent_of` resolves by *device* offset -- so the phase adds
+the virtual-offset sibling and a test that the two agree. It also
+found the soundness predicate cannot check the table against the
+device, because it is a pure function on the struct, so the gate
+phase 7 adds makes that comparison against `get_output_capacity`.
+Guest operations are `no_std` and panic-free; an unsound table is an
+error code, never a fault -- which phase 7's survey found is a property
+held by review and checked arithmetic, since nothing lints against
+indexing or arithmetic and a guest panic is a halt rather than a code.
 
 **8. VMM: extent lifecycle and safety.** Rewritten with phase 6's. The
 host side: `write_concatenated`, the mirror of the `read_concatenated`
@@ -955,9 +971,18 @@ mechanical.
 * **Run the consumer suites.** A change to a crate can alter
   non-gated behaviour in the operations that link it; crate tests
   alone are not enough.
-* **Re-measure the binary sizes.** Phases 6 and 7 change core's
-  `.bss`. `scripts/check-binary-sizes.sh` is part of their definition
-  of done.
+* **Re-measure the binary sizes.** `scripts/check-binary-sizes.sh` is
+  part of the definition of done for every phase that touches guest
+  code. This item used to say phases 6 and 7 change core's `.bss`;
+  that was always in tension with the phase 6 intent above, and phase
+  6 measured the figure unchanged (RW program header `FileSiz 0xa0`,
+  `MemSiz 0x6f0` on both develop and its branch, with 64 bytes of
+  `.text` growth for the thunk). It was corrected when phase 7 was
+  planned. Expect core's figure *unchanged* in both phases and treat a
+  movement as a defect to investigate rather than as the phase
+  working: the script is `.bss`-inclusive, and core `.bss` growth
+  silently corrupting a loaded operation is the defect class that
+  twice moved `OPERATION_LOAD_ADDR`.
 * **Mutation-check the guards.** Where a phase adds a test that is
   meant to prove a refusal or a bound, prove the test would notice its
   absence.
@@ -1049,6 +1074,23 @@ Filled in as the plan runs. Already known:
   `terminal_safe_path` so the `render` closure that exists only to keep
   the two writers' quoting apart can go. Neither is a defect; the
   closure should not outlive the deferral that created it.
+
+* [#1035](https://github.com/shakenfist/instar/issues/1035), the output
+  config gate `verify_output_config` signals an unsound table by
+  returning `None` plus a `debug_print` message, mirroring
+  `init_chain_states`. There is no per-operation `ERROR_*` code and no
+  host-side rendering, because no operation consumes the table yet. The
+  first one that does, the sparse create, needs to add one. Deferred by
+  phase 7.
+
+* [#1036](https://github.com/shakenfist/instar/issues/1036),
+  `extents_are_sound` relating an output extent's `virtual_span` to its
+  `reserved_length` by no rule, deliberately, so a table can satisfy
+  every rule while describing a flat extent whose reserved run is too
+  short for its data. `locate_virtual` refuses such a byte at the point
+  of use, so this is an open edge rather than a live defect. Only a
+  newtype over the two `u64`s would catch a mix-up mechanically.
+  Deferred by phase 7.
 
 * Extending phase 4's pin-literal guard,
   `tools/ci/check-vmdk-split-pins.py`, to the VHDX literals in

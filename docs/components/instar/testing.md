@@ -2949,7 +2949,7 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **195 cases**, in nineteen groups. The prose below
+There are **208 cases**, in twenty groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
@@ -2977,7 +2977,8 @@ here are not, so they are the thing to re-derive if the two disagree.
 | VHD footer copy | 4 |
 | partial last block | 4 |
 | output extent table | 11 |
-| **total** | **195** |
+| output locate and verify | 13 |
+| **total** | **208** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -3458,6 +3459,17 @@ length up to a sector before laying the next extent after it, and a
 boundary inside a sector would leave a sector of the output that no
 write could reach.
 
+The next group is **13 output-locate and verify cases**, guarding
+`OutputConfig::locate_virtual` and `verify_output_config`. Four weaken
+the resolver: the span walk, the device-address `checked_add` made
+wrapping, the reserved-run refusal and the `remaining_in_span`
+subtraction. Eight weaken the gate, one per refusal (a null pointer, a
+zero length, a page shorter than the structure, an invalid page, an
+unsound table, the capacity bound exactly and the capacity refusal
+altogether) plus the sector-size multiplication that makes the
+comparison one in bytes. The thirteenth is the survivor
+`output-verify-reserved-total-overflow` described below.
+
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the
 arms are behind `vhd-input` and `vhdx-input` and a run without those
@@ -3480,7 +3492,7 @@ a weak arm test; it is where the property lives. Each such case says
 so where it is defined, and each was established by watching the case
 fail while it named an arm test.
 
-**2 survivor cases** are among them: `rust_survivor_case` asserts that
+**3 survivor cases** are among them: `rust_survivor_case` asserts that
 a mutation is *not* caught, with the reason recorded at the case.
 `output-extent-count-non-zero` drops the zero half of the output
 extent table's count rule; it survives because a count of zero leaves
@@ -3488,6 +3500,12 @@ the extent slice empty, so the first-entry rule refuses the table
 anyway. The explicit check is kept so that the count rule does not
 depend on a later rule's ordering, which makes the redundancy
 deliberate rather than dead.
+`output-verify-reserved-total-overflow` makes the capacity check's
+overflow arm accept; it survives because the arm is unreachable once
+`extents_are_sound` has passed, the runs then tiling exactly from zero
+so that their total is the last run's end and cannot wrap. The arm is
+kept because a wrapped total compares small and would admit the one
+table nothing before it refuses.
 `vhd-read-classify-stops-at-the-first-mixed-verdict` applies an early
 exit a review suggested for `classify_vhd_chunk_ownership`; it
 survives because the classifier's full walk is also the chunk's

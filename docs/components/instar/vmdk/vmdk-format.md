@@ -145,6 +145,124 @@ typedef struct VMDK3Header {
 [EOF - 512]       End-of-Stream Marker
 ```
 
+## Multi-extent output: resolving a position in the guest
+
+A multi-extent output (`twoGbMaxExtent*`) is one output device whose
+address space is the extent files laid end to end. The host publishes
+the layout to the guest as an `OutputConfig` table at
+`OUTPUT_CONFIG_ADDR`, one `OutputExtent` entry per extent. Nothing
+publishes that table yet and a multi-extent write is still refused, so
+this section describes what the guest code can already do with a table
+once one exists. Read-side extent handling is in
+[vmdk-extents.md](/components/instar/vmdk/vmdk-extents/).
+
+### Span versus reserved run
+
+Each entry states two lengths, and they are not the same quantity:
+
+* `virtual_span` is how many bytes of the **virtual disk** the extent
+  covers. It is what the descriptor's extent line declares, in sectors,
+  and the spans of successive extents sum to the image's capacity.
+* `reserved_length` is how many bytes of the **output device's address
+  space** the host set aside for the extent's file. It is a budget for a
+  file that does not exist yet, not a measurement of one that does.
+
+A flat extent's file is its sectors byte for byte, so its run is
+naturally about its span. A sparse extent's file is not: it holds a
+header, a grain directory and grain tables before any data, and then
+only the grains that were actually allocated. A run legitimately
+shorter than the span it covers (little data, many unallocated grains)
+is therefore ordinary, and so is a run longer than the span (metadata
+counted on top of the data). How the two relate depends on the sparse
+geometry, which is not built yet, so no rule in `extents_are_sound`
+relates them. The table's rules constrain each length on its own: the
+runs must tile the device with no gaps or overlaps, each length must be
+a whole number of sectors, and neither may be zero. The spans are not
+checked for tiling because there is nothing they could disagree with:
+an entry states no virtual offset, so the spans lie end to end by
+construction, in the order the walk subtracts them.
+
+Anything that reports a length, or that lays out a descriptor, must say
+which of the two it means. Treating a ceiling as a measurement
+produces an image with every file present and every length plausible
+that holds the wrong bytes.
+
+### Resolving a virtual offset
+
+`OutputConfig::locate_virtual` takes an offset into the virtual disk
+and returns an `OutputLocation`:
+
+| Field | Meaning |
+|-------|---------|
+| `extent_index` | Which table entry covers the offset, in table order. |
+| `extent` | The entry itself. |
+| `within` | Bytes into that extent's **span**. Not an offset into the file. |
+| `device_offset` | A device address: the entry's `device_offset` plus `within`, added once and checked. Whether it is *this byte's* address depends on the extent's kind — see below. |
+| `remaining_in_span` | Span bytes left from the located byte, counting it, so never zero. One of the two bounds a write clamps to, so it stops at the extent boundary rather than straddling two files. |
+
+`within` and `remaining_in_span` are in span terms; `device_offset` is
+a device address. Two consequences a writer has to act on.
+
+**`remaining_in_span` is not the whole bound.** It says nothing about
+how much room the run has left, so where an extent's run is shorter
+than its span, a write clamped to `remaining_in_span` alone runs past
+the end of the run into the next extent's. A writer clamps to the
+smaller of `remaining_in_span` and `reserved_length - within`, and
+computes the second itself because no field carries it.
+`locate_virtual` refuses a byte whose *start* is outside the run; the
+length of a write is the caller's to bound.
+
+**`device_offset` is the located byte's own address only for a
+`FLAT` extent**, whose file is its sectors byte for byte, so that its
+span offset is also its file offset. A `SPARSE` extent's file leads
+with a header, a grain directory and grain tables, so a virtual byte's
+position in it is the sparse geometry's to decide and diverges from its
+span offset at the first byte. For such an extent `device_offset` is a
+valid address inside the extent's run, but not where that byte's data
+belongs. A sparse writer therefore takes the extent and its base from
+a location and the file position from its own geometry, which is not
+built yet: as it stands `locate_virtual` resolves a flat output
+directly, and for a sparse one only names the extent. Tracked as
+[#1036](https://github.com/shakenfist/instar/issues/1036).
+
+It returns nothing, rather than a wrong answer, for three inputs:
+
+* an offset at or past the end of the last span, which belongs to no
+  extent rather than to the last one;
+* a device address that would overflow, which is refused instead of
+  wrapped back to the start of the device;
+* a byte inside the span but past the end of the reserved run, because
+  the address computed for it has left the run this extent was given.
+  The table permits that shape, and for a flat extent it means the
+  host reserved less than the extent's sectors need: instar
+  disagreeing with itself (the host computed and published that
+  layout), so a caller reports it as an internal inconsistency, not as
+  bad input. For a sparse extent a run shorter than its span is
+  ordinary, so most of such an extent's span is refused here — right
+  about the address, and of no use to a sparse writer, per #1036
+  above.
+
+`OutputConfig::extent_of` is the same walk keyed the other way, from a
+device address to the run containing it. For every byte the two name
+the same extent.
+
+### Gating the table before use
+
+A guest calls `verify_output_config` once before trusting the table.
+It returns the table, or nothing, and in the nothing case names the
+reason through `debug_print`. It refuses, in this order:
+
+1. no page published at all;
+2. a page shorter than the `OutputConfig` structure;
+3. a page this build does not read (wrong magic, version or count);
+4. a table that is not what the host lays out (`extents_are_sound`);
+5. a table reserving more bytes than the output device holds. The
+   device's capacity is a sector count, so the comparison is made in
+   bytes: capacity multiplied by sector size.
+
+There is no per-operation error code for these refusals yet, because no
+operation consumes the table.
+
 ## References
 
 - qemu source: `block/vmdk.c`
