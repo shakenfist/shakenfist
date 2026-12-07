@@ -5251,6 +5251,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-qcow2-v2-headers-extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A qcow2 v2 header's extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vhdx-sizes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15177,6 +15188,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-qcow2-v2-headers-extensions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A qcow2 v2 header's extensions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#vhdx-sizes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15607,6 +15629,56 @@ output. This ensures true drop-in replacement compatibility.</p>
 </code></pre></div>
 <p>See <a href="/components/instar/output-formats/">output-formats.md</a> for detailed documentation on
 output format profiles.</p>
+<h2 id="a-qcow2-v2-headers-extensions">A qcow2 v2 header's extensions<a class="headerlink" href="#a-qcow2-v2-headers-extensions" title="Permanent link">&para;</a></h2>
+<p>qemu writes header extensions into a <code>compat=0.10</code> (v2) header as well
+as a v3 one, starting at offset 72 where the v2 header ends, and
+<code>info</code> reads them from either version. The visible case is a v2
+overlay: <code>qemu-img create -o compat=0.10 -b base -F qcow2 ovl</code> records
+the backing format there, and <code>info</code> reports it as <code>qemu-img info</code>
+does.</p>
+<p>Three records mean something different in a v2 header, because v2 has
+no feature words. What <code>info</code> does with each matches what qemu-img
+10.0.13 was measured to do:</p>
+<table>
+<thead>
+<tr>
+<th>Record</th>
+<th>v3</th>
+<th>v2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backing format (<code>0xe2792aca</code>)</td>
+<td>Reported</td>
+<td>Reported</td>
+</tr>
+<tr>
+<td>LUKS header pointer (<code>0x0537be77</code>)</td>
+<td>Read</td>
+<td>Read -- <code>qemu-img create -o compat=0.10,encrypt.format=luks</code> writes one, and <code>crypt_method</code> is at offset 32 in both versions</td>
+</tr>
+<tr>
+<td>External data file (<code>DATA</code>)</td>
+<td>Reported</td>
+<td>Not reported: honouring one needs the <code>INCOMPAT_EXTERNAL_DATA</code> bit, which a v2 header has nowhere to carry, so qemu refuses to create the shape and reports no data file for a crafted one</td>
+</tr>
+<tr>
+<td>Dirty bitmaps (<code>0x23852875</code>)</td>
+<td>Usable only with autoclear bit 0 set</td>
+<td>Always inconsistent: offset 88 is <em>inside</em> a v2 header's extension area, so there is no autoclear word to consult. qemu refuses to create bitmaps in a v2 image ("Cannot store dirty bitmaps in qcow2 v2 files") and warns that a crafted one's bitmaps "must all be considered inconsistent"</td>
+</tr>
+</tbody>
+</table>
+<p><code>info</code> read extensions only from a v3 header until
+<a href="https://github.com/shakenfist/instar/issues/987">issue #987</a>, so a v2
+overlay's "backing file format" line was missing.</p>
+<p>The table is about <code>info</code>. The decrypting read path the other
+operations share (<code>convert</code>, <code>dd</code>, <code>compare</code>) still scans for the
+LUKS extension only when the header is v3, so for a v2 encrypted
+image <code>info</code> can report the pointer while those cannot find it.
+Widening that scan is a change to the read path rather than to the
+header parser, and belongs with the operations that use it.</p>
 <h2 id="vhdx-sizes">VHDX sizes<a class="headerlink" href="#vhdx-sizes" title="Permanent link">&para;</a></h2>
 <p>A VHDX's virtual size and block size (reported as the cluster size)
 are read from the File Parameters and Virtual Disk Size metadata

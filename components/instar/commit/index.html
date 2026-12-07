@@ -4592,32 +4592,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#known-divergences-from-qemu-img-commit" class="md-nav__link">
+  <a href="#what-a-zero-flag-overlay-cluster-commits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Known divergences from qemu-img commit
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Examples
+        What a zero-flag overlay cluster commits
       
     </span>
   </a>
@@ -14962,32 +14940,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#known-divergences-from-qemu-img-commit" class="md-nav__link">
+  <a href="#what-a-zero-flag-overlay-cluster-commits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Known divergences from qemu-img commit
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#future-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Future work
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Examples
+        What a zero-flag overlay cluster commits
       
     </span>
   </a>
@@ -15202,8 +15158,73 @@ both sides, so step 1 is a no-op, and the overlay-clear
 pass completes.</p>
 <p>This matches <code>qemu-img commit</code>'s all-or-nothing observable
 behaviour.</p>
+<h2 id="what-a-zero-flag-overlay-cluster-commits">What a zero-flag overlay cluster commits<a class="headerlink" href="#what-a-zero-flag-overlay-cluster-commits" title="Permanent link">&para;</a></h2>
+<p><code>QCOW_OFLAG_ZERO</code> means "this range reads as zeros", whatever host
+offset the L2 entry carries, so committing such a cluster means
+making the base read as zeros there. commit asks the shared
+classifier what each overlay entry means rather than reading its
+host offset:</p>
+<table>
+<thead>
+<tr>
+<th>Overlay entry</th>
+<th>Committed as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Normal</code></td>
+<td>its host cluster's bytes</td>
+</tr>
+<tr>
+<td><code>ZeroPlain</code> (flag, no host offset)</td>
+<td>a cluster of zeros</td>
+</tr>
+<tr>
+<td><code>ZeroAlloc</code> (flag plus a host offset)</td>
+<td>a cluster of zeros; the entry's own host bytes are stale and are <strong>not</strong> copied</td>
+</tr>
+<tr>
+<td><code>UnallocatedPlain</code></td>
+<td>nothing: the range already reads through to the base</td>
+</tr>
+<tr>
+<td><code>Compressed</code></td>
+<td>refused (error 16)</td>
+</tr>
+</tbody>
+</table>
+<p>It used to decode the entries itself and never test the flag, which
+got both zero shapes wrong: a zero-plain entry looked unallocated and
+was skipped, leaving the base's superseded bytes in place, and a
+zero-alloc entry's stale host cluster was copied in as if it were
+data. Both exited 0 and left a base that <code>qemu-img compare</code> reported
+as differing from qemu-img's result at offset 0 ([issue</p>
+<h1 id="795httpsgithubcomshakenfistinstarissues795">795](<a href="https://github.com/shakenfist/instar/issues/795">https://github.com/shakenfist/instar/issues/795</a>)).<a class="headerlink" href="#795httpsgithubcomshakenfistinstarissues795" title="Permanent link">&para;</a></h1>
+<p><strong>One divergence survives this, deliberately.</strong> qemu's commit
+discards the base cluster and records a zero-flag entry, so the base
+reads as zeros with nothing allocated for it. instar writes a cluster
+of zeros, through the same write planner data goes through, so the
+base reads as zeros with a cluster allocated. The content is
+identical -- <code>qemu-img compare</code> is clean, which is what the tests
+assert -- but <code>qemu-img map</code> reports <code>zero: true, data: false</code> for
+qemu's result where instar reports <code>data: true</code>. Emitting a zero-flag
+entry instead needs a write-zeroes (or discard) planner that
+<code>crates/qcow2-write</code> does not have; commit's output is in any case
+already documented as not matching qemu's allocation placement, since
+its copy-on-write writes do not either.</p>
+<p>The cost is one allocated base cluster per zero-flag overlay
+cluster, against none for <code>qemu-img commit</code>, plus the write I/O to
+zero each one. An overlay whose guest wrote a large <code>write -z -u</code>
+range therefore commits as a fully-allocated base region: size the
+base for the zeroed range, not for the bytes it holds.</p>
 <h2 id="known-divergences-from-qemu-img-commit">Known divergences from <code>qemu-img commit</code><a class="headerlink" href="#known-divergences-from-qemu-img-commit" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>A zero-flag overlay cluster commits as an allocated cluster of
+ zeros</strong>, where qemu records a zero-flag entry with nothing
+ allocated for it. Content-identical, visible in <code>qemu-img map</code> and
+ in the base's size; see "What a zero-flag overlay cluster commits"
+ above for why and what lifting it needs.</li>
 <li><strong><code>-d</code> (drop overlay after commit) not yet supported.</strong>
  qemu-img deletes the overlay file after a successful
  commit when <code>-d</code> is set. instar leaves the overlay in

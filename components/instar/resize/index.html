@@ -4740,6 +4740,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="--shrink semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-a-qcow2-shrink-frees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a qcow2 shrink frees
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4758,6 +4775,17 @@
     <span class="md-ellipsis">
       
         If a resize is interrupted
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-header-rebuild-carries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the header rebuild carries
       
     </span>
   </a>
@@ -14947,6 +14975,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="--shrink semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-a-qcow2-shrink-frees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a qcow2 shrink frees
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -14965,6 +15010,17 @@
     <span class="md-ellipsis">
       
         If a resize is interrupted
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-header-rebuild-carries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the header rebuild carries
       
     </span>
   </a>
@@ -15255,6 +15311,38 @@ imply the flag: <code>instar resize -f raw foo.raw -32M</code> still requires
 the operation unconditionally with <code>shrink not yet supported for this
 format</code>. Lifting any of these is queued under Future work; qemu-img
 has no upstream shrink for vhdx either.</p>
+<h3 id="what-a-qcow2-shrink-frees">What a qcow2 shrink frees<a class="headerlink" href="#what-a-qcow2-shrink-frees" title="Permanent link">&para;</a></h3>
+<p>A shrink clears the L2 entries at or above the new size and
+decrements the refcount of each host cluster they named. Whether an
+entry names a host cluster at all is decided by the shared
+classifier, which is a transcription of qemu's own cluster-type
+rules, not by masking the offset out of the L2 word:</p>
+<ul>
+<li>an entry carrying the all-zeroes flag with <strong>no</strong> host offset
+  (<code>ZERO_PLAIN</code>, what <code>qemu-io -c 'write -z -u ...'</code> writes) names no
+  cluster, so nothing is freed for it. Its L2 word is non-zero while
+  its masked offset is 0, so reading the offset without classifying
+  the entry freed <em>cluster 0</em> -- the image header -- and left the
+  image reporting <code>cluster 0 refcount=0 reference=1</code> after a resize
+  that said it succeeded (<a href="https://github.com/shakenfist/instar/issues/794">issue
+  #794</a>);</li>
+<li>an entry carrying the flag <strong>and</strong> a host offset (<code>ZERO_ALLOC</code>)
+  does name one, and it is freed, as qemu frees it;</li>
+<li>an entry at host offset 0 in an image with an external data file is
+  a real cluster, which is why the classifier takes the data-file
+  flag. resize refuses such images outright, so the question does
+  not arise here, but the rule lives in one place for every caller;</li>
+<li>a <strong>compressed</strong> entry names a byte range with a sector count
+  packed above it, which can share host clusters with other
+  compressed clusters, so there is no cluster the planner can
+  safely free for it. A shrink that would discard one is refused
+  (<code>ResizeResult::ERROR_SHRINK_DISCARDS_COMPRESSED</code>) rather than
+  leaking the range. zlib-compressed clusters, which is what
+  <code>qemu-img convert -c</code> writes, set no incompatible-features bit, so
+  this is the only gate that sees them.</li>
+</ul>
+<p>A <code>--shrink</code> of an image with internal snapshots that would free
+any cluster is refused too; see the divergence list below.</p>
 <h2 id="preallocation-modes">Preallocation modes<a class="headerlink" href="#preallocation-modes" title="Permanent link">&para;</a></h2>
 <p>The mode controls how the newly-added file region is treated after a
 grow. Shrink and noop ignore the mode; pairing
@@ -15352,43 +15440,132 @@ implementation detail.</p>
 <p>After an interrupted resize, <code>instar check</code> (or <code>qemu-img check -r</code>
 for a qcow2 needing repair) is the way to find out which side of the
 commit point the file ended up on.</p>
+<h2 id="what-the-header-rebuild-carries">What the header rebuild carries<a class="headerlink" href="#what-the-header-rebuild-carries" title="Permanent link">&para;</a></h2>
+<p>Every qcow2 resize path rebuilds the whole header cluster through the
+create writer's <code>build_header</code>, which zero-fills the buffer and then
+writes the fields it is given. Anything the image carried that the
+rebuild is not handed is therefore destroyed, so each such field has
+to be either carried or refused. The table below is the enumeration:</p>
+<table>
+<thead>
+<tr>
+<th>Header state</th>
+<th>What resize does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The qcow2 version (4)</td>
+<td><strong>Carried.</strong> <code>qemu-img resize</code> leaves the version where it found it; instar rebuilt every image as v3, so a <code>compat=0.10</code> image came out <code>compat=1.1</code> (<a href="https://github.com/shakenfist/instar/issues/1034">issue #1034</a>). A v2 header is not a v3 one with the version word changed: it has no feature words, no <code>refcount_order</code> and no <code>header_length</code>, and its extension chain starts at offset 72 where v3 keeps its feature words. Asking for a v2 header alongside extended L2, lazy refcounts or a refcount width other than 16 bits is refused, since each lives in a word v2 does not have</td>
+</tr>
+<tr>
+<td><code>nb_snapshots</code> (60), <code>snapshots_offset</code> (64)</td>
+<td><strong>Carried.</strong> <code>qemu-img resize</code> keeps a snapshot-bearing image's snapshots on grow and on shrink alike, so instar does too. These are fixed header fields rather than an extension, so nothing in the extension machinery covered them: the rebuild used to write zeros, orphaning the snapshot table -- clusters still allocated and refcounted, pointed at by nothing, every snapshot gone and <code>qemu-img check</code> reporting them leaked (<a href="https://github.com/shakenfist/instar/issues/1011">issue #1011</a>). A zero count beside a non-zero offset is carried as it stands, as qemu carries it. Carrying the table is not the whole story for <code>--shrink</code>, which is refused when it would free a cluster the snapshots share, as the divergence list below records (<a href="https://github.com/shakenfist/instar/issues/1044">issue #1044</a>)</td>
+</tr>
+<tr>
+<td>Backing file path and format</td>
+<td>Carried, from the parsed source header</td>
+</tr>
+<tr>
+<td><code>refcount_order</code> (96)</td>
+<td>Carried; writing the default 16 over a sub-byte image corrupted it (<a href="https://github.com/shakenfist/instar/issues/365">issue #365</a>)</td>
+</tr>
+<tr>
+<td><code>compatible_features</code> lazy-refcounts bit</td>
+<td>Carried</td>
+</tr>
+<tr>
+<td>Bitmaps extension and autoclear word (88)</td>
+<td><strong>Refused</strong> when the autoclear bitmaps bit is set: see the divergence list below. A bitmaps extension <em>without</em> the bit -- which includes every one in a v2 header, since v2 has no autoclear word -- is one qemu itself treats as inconsistent, so the rebuild drops it as qemu does. Measured against qemu-img 10.0.13 on a v2 image carrying a bitmaps record: <code>qemu-img check</code> already reports the bitmap directory and table clusters as leaked before any resize, because it does not count an inconsistent bitmap's clusters; <code>qemu-img resize</code>, grow or shrink, drops the record and leaves those clusters leaked, and instar's result reports the same leaks. <code>qemu-img check -r leaks</code> reclaims them</td>
+</tr>
+<tr>
+<td><code>crypt_method</code> (32) and the LUKS header-pointer extension</td>
+<td><strong>Refused</strong>, grow and shrink alike, with <code>refusing to resize an encrypted qcow2</code> (<code>ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED</code>). <code>build_header</code> writes <code>crypt_method</code> only when it is handed a LUKS header, and no resize call site hands it one, so a resize used to exit 0 having written <code>crypt_method</code> back as 0 and dropped the pointer record: the image was no longer encrypted as far as any reader was concerned, its LUKS header clusters were leaked, and its payload was unreadable. qcow2 encryption is signalled by <code>crypt_method</code> rather than an incompatible-features bit, so it has a gate of its own. <a href="https://github.com/shakenfist/instar/issues/1043">Issue #1043</a> tracks carrying both instead</td>
+</tr>
+<tr>
+<td>Unknown header extensions</td>
+<td>Dropped, which is why a bitmap-bearing image is refused rather than rebuilt</td>
+</tr>
+</tbody>
+</table>
+<p><code>instar create</code> still writes v3 whatever <code>-o compat=0.10</code> asks for,
+which is a create-side divergence of its own; <code>instar amend -o
+compat=0.10</code> is the way to get a v2 image out of instar today.</p>
 <h2 id="known-divergences-from-qemu-img-resize">Known divergences from <code>qemu-img resize</code><a class="headerlink" href="#known-divergences-from-qemu-img-resize" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>vmdk / vpc / vhdx supported by instar only</strong>. <code>qemu-img resize</code>
+<li><strong>An encrypted qcow2 is refused</strong>. <code>qemu-img resize</code> resizes a
+ LUKS-encrypted qcow2 and keeps it encrypted; instar refuses it
+ with <code>refusing to resize an encrypted qcow2</code>, because the header rebuild
+ cannot yet carry <code>crypt_method</code> and the LUKS header-pointer
+ extension, and dropping them leaves a payload nothing can decrypt.
+ <a href="https://github.com/shakenfist/instar/issues/1043">Issue #1043</a>
+ tracks carrying them.</li>
+<li><strong><code>--shrink</code> of a qcow2 with internal snapshots is refused when
+ it would free a cluster or change an L2 table</strong>. Taking a snapshot shares every L2 table
+ and data cluster with the active image. The shrink planner frees
+ a cluster by setting its refcount to 0 and rewrites a straddling
+ L2 table in place, where qemu copies a shared L2 table on write
+ and decrements a shared cluster's refcount rather than freeing it.
+ Freeing anyway lost the snapshots' data above the new size --
+ silently when only a straddling table was rewritten, and with
+ <code>qemu-img check</code> reporting <code>refcount=0 reference=1</code> when a whole
+ L2 table the snapshot still points at was freed -- so instar now
+ fails with:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>refusing to shrink past allocated data in an image with internal
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>snapshots: the snapshots share those clusters and would lose them;
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>delete the snapshots first, or shrink no further than the
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>allocated data
+</code></pre></div>
+<p>A zero-flag entry above the new size frees no cluster, but clearing
+ it still rewrites the straddling table the snapshots share, so that
+ is refused too. A shrink that changes nothing they share -- every
+ allocated or zero-flag entry below the new size -- proceeds and
+ keeps the snapshots. The refusal is
+ broader than it has to be: a cluster written after the last
+ snapshot is not shared, but telling it apart needs the
+ copy-on-write machinery
+ <a href="https://github.com/shakenfist/instar/issues/1044">issue #1044</a>
+ tracks.
+- <strong><code>--shrink</code> past compressed clusters is refused</strong>, where
+ <code>qemu-img resize</code> frees them; see "What a qcow2 shrink frees"
+ above. instar fails with <code>refusing to shrink past compressed
+ clusters, which resize cannot free; convert the image without
+ compression first</code>.
+- <strong>vmdk / vpc / vhdx supported by instar only</strong>. <code>qemu-img resize</code>
  rejects every version of these formats with <code>Image format driver
  does not support resize</code>. instar resizes all three (vhdx only when
  dynamic: fixed and differencing images are refused); the baseline
  matrix has no qemu side to diff against, so coverage is via the
- internal consistency suite (<code>TestResizeConsistency</code>).</li>
-<li><strong>Sparse-format data-region preallocation</strong>. For grow with
+ internal consistency suite (<code>TestResizeConsistency</code>).
+- <strong>Sparse-format data-region preallocation</strong>. For grow with
  <code>falloc</code>/<code>full</code>, instar preallocates only the appended file
  region; qemu preallocates the entire data region. Documented in
- <code>docs/quirks.md</code>. Full parity queued under Future work.</li>
-<li><strong><code>--preallocation=falloc|full</code> + <code>--shrink</code></strong>. qemu silently
+ <code>docs/quirks.md</code>. Full parity queued under Future work.
+- <strong><code>--preallocation=falloc|full</code> + <code>--shrink</code></strong>. qemu silently
  accepts and discards the flag; instar rejects with a clear
- message. Deliberate divergence for user clarity.</li>
-<li><strong><code>--preallocation=metadata</code> on raw</strong>. qemu accepts and no-ops;
+ message. Deliberate divergence for user clarity.
+- <strong><code>--preallocation=metadata</code> on raw</strong>. qemu accepts and no-ops;
  instar rejects with <code>--preallocation=metadata is not supported
- for raw</code>. Same rationale.</li>
-<li><strong>qcow2 <code>--preallocation=metadata</code></strong>. The qcow2 grow planner
+ for raw</code>. Same rationale.
+- <strong>qcow2 <code>--preallocation=metadata</code></strong>. The qcow2 grow planner
  rejects with <code>preallocation mode not supported by this format</code>;
  qemu supports it. Queued under Future work as the
- <code>Preallocation::Metadata</code> planner gap.</li>
-<li><strong>VHD CHS-rounded virtual_size carry-forward</strong>. VHD's legacy
+ <code>Preallocation::Metadata</code> planner gap.
+- <strong>VHD CHS-rounded virtual_size carry-forward</strong>. VHD's legacy
  geometry rounds virtual_size up to the next CHS-aligned multiple;
  qemu rounds during create, instar emits exact bytes (documented
  under <code>## create subcommand quirks</code>). The divergence persists
  through resize — the resize planner preserves whatever the create
- writer chose.</li>
-<li><strong>qcow2 images carrying persistent dirty bitmaps</strong>. instar
+ writer chose.
+- <strong>qcow2 images carrying persistent dirty bitmaps</strong>. instar
  <strong>refuses</strong> to resize them, because resizing rebuilds the header
  cluster and would drop the qcow2 bitmaps extension (and its
  bitmaps). <code>qemu-img resize</code> instead resizes the image,
- dropping/invalidating the bitmaps. instar fails with:</li>
-</ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>refusing to resize an image with persistent dirty bitmaps (would
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>discard them); remove the bitmaps first with `instar bitmap
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>--remove` or qemu-img
+ dropping/invalidating the bitmaps. instar fails with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>refusing to resize an image with persistent dirty bitmaps (would
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>discard them); remove the bitmaps first with `instar bitmap
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>--remove` or qemu-img
 </code></pre></div>
 <p>The refusal prevents silent bitmap-data loss; remove the bitmaps
   first with <code>instar bitmap --remove</code> (see
@@ -15399,6 +15576,12 @@ The create-side carry-forwards are listed in
 <code>tests/test_create.py:KNOWN_WRITER_DIVERGENCES</code>.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
+<li>Carry a LUKS-encrypted qcow2's <code>crypt_method</code> and header-pointer
+ extension through the header rebuild, lifting the refusal
+ (<a href="https://github.com/shakenfist/instar/issues/1043">#1043</a>).</li>
+<li>Copy-on-write the metadata a <code>--shrink</code> shares with an internal
+ snapshot, lifting the refusal
+ (<a href="https://github.com/shakenfist/instar/issues/1044">#1044</a>).</li>
 <li>qcow2 <code>Preallocation::Metadata</code>: emit the populated
  L1/L2/refcount layout for the new range, mirroring create's
  metadata mode.</li>
@@ -15489,24 +15672,24 @@ baseline comparison, see <code>tests/helpers/info_json.py</code> and the
 <code>tests/test_resize.py</code>.</p>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Grow a qcow2 image by 1 GiB:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>instar resize -f qcow2 disk.qcow2 +1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>instar resize -f qcow2 disk.qcow2 +1G
 </code></pre></div>
 <p>Grow a raw image to an absolute size with preallocation:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>instar resize -f raw --preallocation falloc disk.raw 64M
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>instar resize -f raw --preallocation falloc disk.raw 64M
 </code></pre></div>
 <p>Shrink a qcow2 image, discarding data above the new EOF:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>instar resize -f qcow2 --shrink disk.qcow2 -512M
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar resize -f qcow2 --shrink disk.qcow2 -512M
 </code></pre></div>
 <p>Grow a VHDX image (qemu-img cannot — <code>Image format driver does
 not support resize</code>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar resize -f vhdx disk.vhdx 100G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>instar resize -f vhdx disk.vhdx 100G
 </code></pre></div>
 <p>JSON output for scripting:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>instar resize -f qcow2 --output=json disk.qcow2 16M
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>instar resize -f qcow2 --output=json disk.qcow2 16M
 </code></pre></div>
 <p>Auto-detect the format from the file's magic bytes (works for
 any of raw / qcow2 / vmdk / vpc / vhdx):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>instar resize disk.qcow2 +1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>instar resize disk.qcow2 +1G
 </code></pre></div>
 
 
