@@ -288,7 +288,8 @@ class BlobPendingClusterOperationTestCase(base.ShakenFistTestCase):
 
         self.assertTrue(b.has_pending_cluster_operation())
         mock_pending.assert_called_once_with(
-            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012')
+            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012',
+            raise_on_error=False)
 
     @mock.patch('shakenfist.mariadb.has_pending_cluster_operation_target',
                 return_value=False)
@@ -301,7 +302,8 @@ class BlobPendingClusterOperationTestCase(base.ShakenFistTestCase):
 
         self.assertFalse(b.has_pending_cluster_operation())
         mock_pending.assert_called_once_with(
-            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012')
+            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012',
+            raise_on_error=False)
 
 
 class MariaDBBlobFunctionsTestCase(base.ShakenFistTestCase):
