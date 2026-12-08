@@ -58,9 +58,6 @@ SILENT_FAILURE_ARMS: dict[str, str] = {
         'caller needs to know and ClusterLock retries',
     'ClaimCoalescibleSiblingsV2':
         'unconverted: an empty list reads as no siblings claimed',
-    'CountReferencesTo':
-        'unconverted here: issue 5181 converts this handler, and its '
-        'pull request deletes this entry',
     'DeleteAllArtifactIndexes':
         'unconverted: count=0 reads as an artifact which had no indexes',
     'DeleteBlobTransfersForBlob':
@@ -135,8 +132,6 @@ SILENT_FAILURE_ARMS: dict[str, str] = {
         'unconverted: an empty list reads as a network with no interfaces',
     'GetObjectEvents':
         'unconverted: an empty list reads as an object with no event history',
-    'GetQueueLength':
-        'unconverted: zeroes read as an idle queue',
     'GetReservationsForIPAM':
         'unconverted: an empty list reads as an IPAM with no reservations',
     'GetSchedulerNodeCapacity':

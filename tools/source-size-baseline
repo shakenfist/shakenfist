@@ -12,9 +12,9 @@
 
 1563 shakenfist/blob.py
 1772 shakenfist/config.py
-1541 shakenfist/daemons/cluster/main.py
+1552 shakenfist/daemons/cluster/main.py
 2700 shakenfist/daemons/cluster/scheduled_tasks.py
-7693 shakenfist/daemons/database/main.py
+7731 shakenfist/daemons/database/main.py
 3104 shakenfist/daemons/sidechannel/main.py
 1668 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
@@ -22,7 +22,7 @@
 3908 shakenfist/external_api/base.py
 3381 shakenfist/external_api/instance.py
 4295 shakenfist/instance.py
-35380 shakenfist/mariadb.py
+35402 shakenfist/mariadb.py
 2328 shakenfist/scheduler.py
 2053 shakenfist/tests/external_api/test_auth.py
 1725 shakenfist/tests/external_api/test_claims.py

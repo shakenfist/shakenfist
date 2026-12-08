@@ -89,30 +89,27 @@ class DirectReferenceReadTestCase(base.ShakenFistTestCase):
 class GrpcReferenceReadTestCase(base.ShakenFistTestCase):
     """The client wrapper keeps the contract on the gRPC transport too.
 
-    Everything but UNIMPLEMENTED already arrives as
-    ``DatabaseUnavailable`` from ``_grpc_call``'s retry exhaustion.
-    UNIMPLEMENTED is re-raised as a bare ``RpcError`` -- a gateway too
-    old to serve the read -- and must not become an empty list either.
+    The stub raises a real ``RpcError`` and ``_grpc_call`` converts it:
+    UNIMPLEMENTED (a gateway too old to serve the read) arrives as
+    ``DatabaseCallFailed`` and must not become an empty list.
     """
 
-    @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
-    def test_references_to_unimplemented_raises(
-            self, mock_use, mock_stub, mock_call):
+    def test_references_to_unimplemented_raises(self, mock_use, mock_stub):
+        mock_stub.return_value.GetReferencesTo.side_effect = FakeRpcError(
+            grpc.StatusCode.UNIMPLEMENTED)
         self.assertRaises(
             exceptions.DatabaseUnavailable,
             mariadb.get_references_to, ObjectType.BLOB, TARGET_UUID)
 
-    @mock.patch('shakenfist.mariadb._grpc_call',
-                side_effect=FakeRpcError(grpc.StatusCode.UNIMPLEMENTED))
     @mock.patch('shakenfist.mariadb._get_database_stub')
     @mock.patch('shakenfist.mariadb._use_database_service',
                 return_value=True)
-    def test_stale_references_unimplemented_raises(
-            self, mock_use, mock_stub, mock_call):
+    def test_stale_references_unimplemented_raises(self, mock_use, mock_stub):
+        mock_stub.return_value.GetStaleReferences.side_effect = FakeRpcError(
+            grpc.StatusCode.UNIMPLEMENTED)
         self.assertRaises(
             exceptions.DatabaseUnavailable,
             mariadb.get_stale_references, 1234567890.0)
