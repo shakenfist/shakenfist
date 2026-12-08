@@ -15012,6 +15012,18 @@ the link checker deliberately does not read. It recomputes what
 <li><strong>Registration</strong> — every master plan appears in both <code>index.md</code> and
   <code>order.yml</code>, and neither names a plan which is not there or lists one
   twice.</li>
+<li><strong>Shared block versions</strong> — a plan embeds verbatim copies of the shared
+  blocks in <code>templates/shared-blocks/</code> in shakenfist/development, and a copy
+  goes stale the moment the canonical block is bumped. That repository is not
+  readable from here, but <code>PLAN-TEMPLATE.md</code> is the local copy the
+  consistency audit keeps current, so no plan whose index status is live may
+  carry a block <em>behind</em> the template's. A plan ahead of it is how a bump
+  arrives, and the template's own staleness is the audit's <code>plan-template</code>
+  finding rather than this one reported twice. Plans whose status is
+  <code>Complete</code>, <code>Abandoned</code> or <code>Superseded</code> are exempt, because nobody plans a
+  phase from a finished plan; a phase file is read against its master plan's
+  status. Fix a finding by copying the whole marked region, begin marker to
+  end marker, from the canonical file.</li>
 <li><strong>Reachability</strong> — every plan-to-plan link resolves, and every phase plan
   has an inbound link. This one matters because phase plans are deliberately
   absent from <code>order.yml</code> and the index lists master plans only, which leaves
