@@ -357,21 +357,38 @@ jobs:
       # Downloading into the per-job runner.temp is then the cheaper
       # way to get a directory nothing else has written to, without
       # paying for a checkout to clean one.
-      #
-      # fail_on_unmatched_files is the other half -- action-gh-release
-      # treats a glob that matches nothing as a warning, so without it
-      # a release that attached no files at all still reported
-      # success.
       - name: Download artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
           path: ${{ runner.temp }}/dist/
 
+      # No generate_release_notes. The release notes for a version are
+      # written by hand, in docs/release_notes/, and pasted into the
+      # release -- which is also how the tag gets pushed, so by the time
+      # this job runs the release already exists and already has its
+      # body. generate_release_notes does not add to that body, it
+      # replaces it: with no "body" input, action-gh-release computes an
+      # empty workflow body, takes the branch which deliberately does not
+      # fall back to the existing text, and then fills the empty body with
+      # GitHub's generated commit list (github.ts, releaseBody and
+      # prepareReleaseMutation). Re-running a failed release would
+      # therefore overwrite the curated notes with a commit dump -- which
+      # is what a v0.8.0 re-run was about to do.
+      #
+      # Without it, body resolves to the existing body unchanged, the
+      # "metadata is unchanged; skipping the release update" path is
+      # taken, and the job does only the thing it is here for: attaching
+      # the artifacts. On a release created without a body, the body stays
+      # empty, which is the right outcome -- an empty release is a missing
+      # write-up, not a reason to publish a commit list as one.
+      #
+      # fail_on_unmatched_files is the other half -- action-gh-release
+      # treats a glob that matches nothing as a warning, so without it
+      # a release that attached no files at all still reported success.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          generate_release_notes: true
           files: ${{ runner.temp }}/dist/*
           fail_on_unmatched_files: true
         env:

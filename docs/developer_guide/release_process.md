@@ -238,6 +238,20 @@ cosign verify-attestation \
   new tag. See
   [What the first Galaxy publish established](#what-the-first-galaxy-publish-established)
 
+### The GitHub release body
+
+The release notes are written by hand, in `docs/release_notes/`, and
+pasted into the release when it is created -- which is also what pushes
+the tag and starts the workflow. So `github-release` always finds a
+release that already has its body, and its only job is to attach the
+built artifacts to it.
+
+It must stay that way. `generate_release_notes` on this action does not
+add to an existing body, it replaces it with GitHub's generated commit
+list, so the input was removed: a re-run of a failed release would
+otherwise have destroyed the curated notes. Do not add it back to attach
+notes to a release created without any -- write them instead.
+
 ### Tag signing fails
 
 - This usually indicates an issue with the Sigstore service or OIDC token
