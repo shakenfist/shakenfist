@@ -48,6 +48,63 @@ class ResetNetworkQueuesTestCase(base.ShakenFistTestCase):
         self.assertEqual(5, len(reset))
 
 
+class QueueLengthDoesNotGateWorkerSupervisionTestCase(
+        base.ShakenFistTestCase):
+    """A metrics read must not stop a dead worker being restarted.
+
+    The queue length feeds one debug log. It used to answer (0, 0, 0) on
+    a failed read; since #5019 it raises, and it sits in the same try as
+    the worker (re)start loop -- so sharing that handler meant a
+    transient database failure abandoned the iteration before any dead
+    worker was restarted, and the loop then idled five seconds and tried
+    again. Self-healing, but it made worker supervision depend on an
+    advisory metric.
+    """
+
+    def _one_iteration(self, queue_length_error=None):
+        m = network_main.Monitor.__new__(network_main.Monitor)
+        m.abort_path = '/nonexistent/sf-test-net-abort-path'
+        m.workers = {}
+        m.wait_for_nodelock = mock.MagicMock()
+        m.reap_workers = mock.MagicMock()
+        m.cluster_stable = mock.MagicMock(return_value=True)
+        m.start_job = mock.MagicMock()
+        # Run the body once, then leave: idle() is the only call after
+        # the worker loop, so raising out of it ends the iteration
+        # without reaching the next check_abort_path().
+        m.idle = mock.MagicMock(side_effect=_StopIterating())
+
+        with mock.patch.object(network_main, 'mariadb') as mock_mariadb, \
+                mock.patch.object(network_main, 'node_job_classes',
+                                  return_value={'job': object()}):
+            if queue_length_error is None:
+                mock_mariadb.get_work_queue_length.return_value = (0, 0, 0)
+            else:
+                mock_mariadb.get_work_queue_length.side_effect = (
+                    queue_length_error)
+            try:
+                m._run_inner()
+            except _StopIterating:
+                pass
+
+        return m
+
+    def test_a_failed_queue_length_read_still_starts_the_workers(self):
+        m = self._one_iteration(
+            exceptions.DatabaseUnavailable('tier down'))
+        m.start_job.assert_called_once()
+
+    def test_the_workers_start_when_the_read_succeeds_too(self):
+        # The control: proves the assertion above is about the failed
+        # read and not about a loop which starts nothing either way.
+        m = self._one_iteration()
+        m.start_job.assert_called_once()
+
+
+class _StopIterating(Exception):
+    """Ends the single loop iteration the test above drives."""
+
+
 class MainResetsBeforeDispatchTestCase(base.ShakenFistTestCase):
     def _main(self, order, node_uuid):
         """Run sf-net's main() with config.NODE_UUID set to node_uuid, and

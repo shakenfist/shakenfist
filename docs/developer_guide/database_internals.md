@@ -420,10 +420,14 @@ caller). Once those retries are exhausted, `_grpc_call()` raises
 `shakenfist.exceptions.DatabaseUnavailable` rather than the underlying
 RpcError. A non-retryable status code fails on the first attempt and
 raises `exceptions.DatabaseCallFailed`, a subclass of the same
-exception, for the same reason: the client wrappers in `mariadb.py`
-translate an `RpcError` into "object not found" return values
-(`None`/`False`/`[]`), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. `UNIMPLEMENTED` is included
+exception, for the same reason: a `None`/`False`/`[]` from a client
+wrapper means "object not found", and a failed call must not be
+reportable as one. Until #5019 the client wrappers in `mariadb.py`
+translated an `RpcError` into those return values, and what kept a
+failed call out of them was that neither exception is an `RpcError`
+subclass; since #5019 no wrapper catches a raw `RpcError` at all, and
+the wrappers which still report a failed read distinguishably catch
+`DatabaseCallFailed` by name. `UNIMPLEMENTED` is included
 (issue 5019): it is how an sf-database older than an RPC answers, so a
 wrapper with a mixed-version fallback has to be able to recognise it,
 but it is still a call which did not happen and a wrapper without a
@@ -469,6 +473,25 @@ is what the servicer can actually answer with, which today is:
 * `RESOURCE_EXHAUSTED`, from any RPC whose reply outgrows the 32 MiB
   client receive limit in `util/grpc_channel.py` -- a list reader or a
   Dequeue over a large backlog, as in issue 3638.
+
+`UNIMPLEMENTED` has a separate blast radius, and it is an upgrade
+ordering constraint rather than a failure mode: **sf-database must be
+upgraded before the rest of the tier.** No handler sets that status --
+it is what gRPC itself answers for an RPC the server does not have, so
+it is reachable only in a rolling upgrade window, for any RPC newer than
+the oldest running sf-database. Before #5019 each swept wrapper
+degraded to its sentinel in that window; now only the wrappers with an
+explicit fallback arm choose one, and the rest raise
+`DatabaseCallFailed`. That is deliberate -- a degraded answer in a
+mixed-version window is the same indistinguishable sentinel the issue
+removed everywhere else -- but it means the window is visible to
+callers, not silent. On a request-serving path it surfaces as a 503
+(`_grpc_list_cluster_operations_for_target`, which backs the operation
+views) and in the network maintain pass's cooldown and circuit-breaker
+checks as a skipped repair
+(`_grpc_get_recent_terminal_op_states_for_target`). Both recover when
+the upgrade completes, and neither can now report "nothing is happening
+to this object" about a server which was never asked.
 
 Most write RPCs report failure in-band (`success=False` with an
 `error`) rather than as a status code, so they are unaffected. Two

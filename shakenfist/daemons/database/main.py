@@ -1893,11 +1893,28 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         request: database_pb2.CountReferencesToRequest,
         context: grpc.ServicerContext
     ) -> database_pb2.CountReply:
-        """Count references to a target object."""
+        """Count references to a target object.
+
+        A CountReply has nowhere to say "the count failed", and zero is
+        exactly the answer both blob reapers delete on, so this handler
+        must not answer one for a failed read: it sets a status instead.
+        UNAVAILABLE for a transient MariaDB failure, which _grpc_call
+        retries and then surfaces as DatabaseUnavailable; INVALID_ARGUMENT
+        for a request naming an object type this build cannot decode,
+        which is a caller bug and not retryable; INTERNAL for an
+        unexpected exception. Before issue 5181 every one of those was a
+        CountReply(count=0) with an OK status, which reached the reaper as
+        a genuine "nothing uses this blob".
+        """
         try:
             self.monitor.counters['count_references_to'].inc()
             target_type = ObjectType.from_proto_id(request.target_type)
             if target_type is None:
+                LOG.warning(
+                    f'CountReferencesTo cannot decode target object type '
+                    f'{request.target_type}')
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details('unknown target object type')
                 return database_pb2.CountReply(count=0)
             exclude_relationships: list[RelationshipType] | None = None
             if request.exclude_relationships:
@@ -1910,9 +1927,18 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
             count = mariadb._direct_count_references_to(
                 target_type, request.target_uuid, exclude_relationships)
             return database_pb2.CountReply(count=count)
+        except exceptions.DatabaseUnavailable as e:
+            LOG.warning(
+                f'CountReferencesTo transient MariaDB error for '
+                f'{request.target_type}/{request.target_uuid}: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details(_rpc_error('CountReferencesTo'))
+            return database_pb2.CountReply(count=0)
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database CountReferencesTo failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('CountReferencesTo'))
             return database_pb2.CountReply(count=0)
 
     def RemoveAllReferencesFrom(

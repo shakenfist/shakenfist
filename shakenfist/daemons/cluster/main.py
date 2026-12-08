@@ -82,6 +82,24 @@ CAPACITY_TABLE_EMPTY = 'capacity-table-empty'
 ELECTION_POLL_MINIMUM_SECONDS = 2.5
 ELECTION_POLL_MAXIMUM_SECONDS = 7.5
 
+# How many blobs in a row may fail to have their reference count read
+# before the cluster-wide cleanup gives up on the pass. Skipping one
+# blob and ending the pass are each right for one of two failures a
+# client cannot tell apart; this bounds the skipping instead. See "What
+# stops a reaper deleting work in flight" in
+# docs/developer_guide/subsystem_internals.md.
+#
+# The worst case this buys is five full _grpc_call budgets in a pass. A
+# dead tier answers UNAVAILABLE fast, so that is six attempts and ~7.5s
+# of backoff per blob; a tier which is up but wedged consumes the 30s
+# deadline and stops after GRPC_RETRIES slow failures, so up to ~90s per
+# blob and ~7.5 minutes before the pass gives up. The watchdog is safe
+# either way because _grpc_call() pets before each attempt. Deliberately
+# a module constant rather than config: the number only has to be small
+# enough that a dead tier is noticed within a pass, which does not vary
+# by deployment the way a timeout does.
+MAX_CONSECUTIVE_BLOB_COUNT_FAILURES = 5
+
 
 def replication_target_available(locations, candidate_fqdns):
     """Whether any node could hold another copy of a blob.
@@ -433,6 +451,10 @@ class Monitor(daemon.Daemon):
             replication_candidates = [
                 n.fqdn for n in Nodes([], prefilter='active')]
 
+        # Blobs in a row whose reference count could not be read. See
+        # MAX_CONSECUTIVE_BLOB_COUNT_FAILURES.
+        consecutive_count_failures = 0
+
         for blob_uuid in active_blob_uuids:
             self._maintenance_checkpoint()
 
@@ -448,7 +470,32 @@ class Monitor(daemon.Daemon):
             # conditions where a relationship is being created while the
             # cleanup runs. With the MariaDB-based object_references table,
             # ref_count is computed dynamically from actual relationships.
-            if b.ref_count < 1:
+            #
+            # A count which could not be read is not a count of zero
+            # (issue 5181), so skip the blob rather than reap it. Every
+            # way the read can fail is caught, including the transient
+            # MariaDB error the issue was filed about, which arrives as
+            # plain DatabaseUnavailable rather than DatabaseCallFailed.
+            # Only the consecutive-failure budget ends the pass; see
+            # MAX_CONSECUTIVE_BLOB_COUNT_FAILURES.
+            try:
+                reference_count = b.ref_count
+            except exceptions.DatabaseUnavailable as e:
+                consecutive_count_failures += 1
+                LOG.with_fields({
+                    'blob': b.uuid, 'error': str(e),
+                    'consecutive_failures': consecutive_count_failures
+                }).warning(
+                    'Could not count references to blob, leaving it alone '
+                    'this pass')
+                if (consecutive_count_failures
+                        >= MAX_CONSECUTIVE_BLOB_COUNT_FAILURES):
+                    raise
+                continue
+
+            consecutive_count_failures = 0
+
+            if reference_count < 1:
                 # Use fetched_at as fallback for last_used. This handles new
                 # blobs that haven't been registered yet - they get a 300s
                 # grace period from creation time instead of appearing unused
@@ -468,9 +515,12 @@ class Monitor(daemon.Daemon):
                     # this count is missing (issue 5182, and "A grace
                     # period is not a guard" in coding_rules.md). Asked
                     # only of a blob we would otherwise delete, so the
-                    # pass does not pay a query per active blob. Blob is
-                    # a plain DatabaseBackedObject, so the primitive is
-                    # called directly, as the network maintain pass does.
+                    # pass does not pay a query per active blob. Blob
+                    # has the mixin's has_pending_cluster_operation()
+                    # reader, but the primitive is called directly as
+                    # the network maintain pass does: the reader answers
+                    # False for an in_memory_only object, which is a
+                    # fail-open this guard must not have.
                     if mariadb.has_pending_cluster_operation_target(
                             ObjectType.BLOB, str(b.uuid)):
                         LOG.with_fields({
@@ -1077,10 +1127,12 @@ class Monitor(daemon.Daemon):
 
         if not metrics:
             # An empty list is not an authoritative "this cluster has no
-            # nodes". Neither transport raises on a failed read: both
-            # _grpc_get_all_node_metrics() (on RpcError) and
-            # _direct_get_all_node_metrics() (on OperationalError) log
-            # and return []. And sf-resources publishes from every node
+            # nodes". Since issue 5019 the gRPC path raises on a failed
+            # read, so it lands in the clause above and never reaches
+            # here; the direct path still logs an OperationalError and
+            # returns [], so this is the shape a direct deployment's
+            # failed read arrives in and both answers must be the same
+            # None. And sf-resources publishes from every node
             # whatever its roles, so a running cluster with no
             # node_metrics rows at all is a cluster whose metrics could
             # not be read rather than one with nothing to report.

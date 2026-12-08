@@ -251,6 +251,61 @@ class BlobClassTestCase(base.ShakenFistTestCase):
                 delattr(blob.Blob, step_name)
 
 
+class BlobPendingClusterOperationTestCase(base.ShakenFistTestCase):
+    """A real Blob can be asked whether an operation targets it.
+
+    The blob reapers' guard against deleting work in flight calls
+    b.has_pending_cluster_operation() (issue 5182). That reader lives on
+    DatabaseBackedObjectWithOperations, and Blob derived from the plain
+    DatabaseBackedObject when the guard was written, so the guard raised
+    AttributeError on a real Blob -- on the reap path, which is reached
+    only for a blob which is unreferenced and past its grace period.
+
+    The reaper tests cannot see that: they drive MagicMock blobs, which
+    answer any method. So this one takes a real Blob and patches the
+    mariadb call underneath instead of the object's own method.
+
+    TargetsHaveAReaderTestCase in
+    shakenfist/tests/schema/operations/test_target_fields.py pins the
+    same thing for every declared target type.
+    """
+
+    def _blob(self):
+        data = BlobData(
+            uuid='12345678-1234-4321-8234-123456789012',
+            modified=1234567890.0,
+            fetched_at=1234567891.0,
+            version=blob.Blob.current_version
+        )
+        with mock.patch('shakenfist.baseobject.get_minimum_object_version',
+                        return_value=blob.Blob.current_version):
+            return blob.Blob(data)
+
+    @mock.patch('shakenfist.mariadb.has_pending_cluster_operation_target',
+                return_value=True)
+    def test_a_real_blob_reports_an_operation_in_flight(self, mock_pending):
+        b = self._blob()
+
+        self.assertTrue(b.has_pending_cluster_operation())
+        mock_pending.assert_called_once_with(
+            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012',
+            raise_on_error=False)
+
+    @mock.patch('shakenfist.mariadb.has_pending_cluster_operation_target',
+                return_value=False)
+    def test_a_real_blob_reports_nothing_in_flight(self, mock_pending):
+        # The negative control. Without it the test above passes for a
+        # reader which answers True unconditionally, and True is the
+        # answer that stops a reap -- so a broken reader would look like
+        # a working guard.
+        b = self._blob()
+
+        self.assertFalse(b.has_pending_cluster_operation())
+        mock_pending.assert_called_once_with(
+            ObjectType.BLOB, '12345678-1234-4321-8234-123456789012',
+            raise_on_error=False)
+
+
 class MariaDBBlobFunctionsTestCase(base.ShakenFistTestCase):
     """Tests for mariadb blob functions."""
 
@@ -899,6 +954,8 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
             'remove_all_references_from',
             mariadb_hard_delete.HARD_DELETE_BATCH_FUNCTIONS[ObjectType.BLOB])
 
+    @mock.patch(
+        'shakenfist.mariadb.delete_cluster_operation_targets_for_object')
     @mock.patch('shakenfist.blob.Blob.add_event')
     @mock.patch('shakenfist.mariadb.delete_object_events')
     @mock.patch('shakenfist.mariadb.delete_object_metadata')
@@ -912,14 +969,17 @@ class BlobDeleteReferencesTestCase(base.ShakenFistTestCase):
     def test_hard_delete_per_call_removes_references_held(
             self, mock_batch, mock_hashes, mock_transfers, mock_attributes,
             mock_delete, mock_delete_state, mock_metadata, mock_events,
-            mock_add_event):
+            mock_add_event, mock_targets):
         # Against an sf-database without the batch, the per-call fallback
-        # makes the same removal.
+        # makes the same removal, and the targets delete Blob gained with
+        # DatabaseBackedObjectWithOperations runs here too.
         self.blob.hard_delete()
 
         self.db.remove_all_references_from.assert_called_once_with(
             ObjectType.BLOB, str(self.blob.uuid))
         mock_delete.assert_called_once_with(self.blob.uuid)
+        mock_targets.assert_called_once_with(
+            ObjectType.BLOB, str(self.blob.uuid))
 
 
 class BlobFromDbMalformedUuidTestCase(base.ShakenFistTestCase):
@@ -1098,6 +1158,75 @@ class BlobExternalViewReferencesTestCase(base.ShakenFistTestCase):
                     self._references_from()[1].external_view()],
             },
             out['references_from'])
+
+    @mock.patch('shakenfist.schema.object_reference.request_namespace',
+                return_value='testns')
+    @mock.patch('shakenfist.blob.request_namespace', return_value='testns')
+    @mock.patch('shakenfist.mariadb.get_references_to', return_value=[])
+    @mock.patch('shakenfist.mariadb.get_references_from', return_value=[])
+    @mock.patch('shakenfist.mariadb.count_references_to')
+    @mock.patch('shakenfist.mariadb.get_blob_attributes', return_value=None)
+    @mock.patch('shakenfist.mariadb.get_valid_checksums',
+                return_value={'sha512': 'cafebeef'})
+    @mock.patch('shakenfist.mariadb.get_object_metadata', return_value=None)
+    @mock.patch('shakenfist.mariadb.get_state',
+                return_value=State(value='created', update_time=1234567890.0))
+    @mock.patch('shakenfist.baseobject.get_minimum_object_version',
+                return_value=blob.Blob.current_version)
+    def test_external_view_raises_on_an_unreadable_count(
+            self, mock_get_min, mock_get_state, mock_get_metadata,
+            mock_get_checksums, mock_get_blob_attrs, mock_count_refs,
+            mock_refs_from, mock_refs_to, mock_req_ns, mock_req_ns_schema):
+        # Deliberate, and pinned so it stays deliberate: the view does
+        # not catch the failed count, so a blob or artifact show or
+        # listing answers 503 during a database outage rather than
+        # reporting reference_count: 0 (issue 5181).
+        #
+        # Zero is the one value a reader acts on -- it is what "this
+        # blob is unused" looks like -- so a fabricated zero in an API
+        # response is the same defect as a fabricated zero in the
+        # reaper, and the reaper is not the only consumer. An absent or
+        # null field would also be honest, but it moves the problem to
+        # every client which reads the field; a 503 is a failure every
+        # client already handles.
+        mock_count_refs.side_effect = exceptions.DatabaseUnavailable(
+            'lock wait timeout')
+
+        data = BlobData(
+            uuid=self.BLOB_UUID,
+            modified=1234567890.0,
+            fetched_at=1234567891.0,
+            version=blob.Blob.current_version)
+        b = blob.Blob(data)
+
+        self.assertRaises(
+            exceptions.DatabaseUnavailable, b.external_view)
+
+    def test_artifact_external_view_raises_on_an_unreadable_count(self):
+        # The second consumer of the same count, pinned for the same
+        # reason: an artifact show or listing reads every index's blob,
+        # and a try around that loop would quietly bring the fabricated
+        # zero back for one blob in an otherwise good answer.
+        from shakenfist.artifact import Artifact
+
+        b = mock.MagicMock()
+        type(b).ref_count = mock.PropertyMock(
+            side_effect=exceptions.DatabaseUnavailable('lock wait timeout'))
+
+        a = Artifact.__new__(Artifact)
+        with mock.patch.object(
+                Artifact, 'external_view_without_index', return_value={}), \
+                mock.patch.object(
+                    Artifact, 'most_recent_index',
+                    new_callable=mock.PropertyMock, return_value={}), \
+                mock.patch.object(
+                    Artifact, 'get_all_indexes',
+                    return_value=[{'blob_uuid': self.BLOB_UUID,
+                                   'index': 1}]), \
+                mock.patch('shakenfist.artifact.blob.Blob.from_db',
+                           return_value=b):
+            self.assertRaises(
+                exceptions.DatabaseUnavailable, a.external_view)
 
     def test_depends_on_from_references_ignores_other_relationships(self):
         refs = self._references_from()

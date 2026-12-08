@@ -367,11 +367,13 @@ HARD_DELETE_BATCH_FUNCTIONS: dict[ObjectType, tuple[str, ...]] = {
     # An agent operation is not a cluster operation and has no cluster
     # operation rows. Its references go as delete() removes them: an
     # expired agent operation is swept here too, and a reference row left
-    # behind would leak forever.
+    # behind would leak forever. Then the targets every
+    # DatabaseBackedObjectWithOperations has.
     ObjectType.AGENTOPERATION: (
         'delete_agent_operation_attributes',
         'delete_agent_operation',
         'remove_all_references_from',
+        'delete_cluster_operation_targets_for_object',
     ),
     # Artifact's rows, then the targets every
     # DatabaseBackedObjectWithOperations has
@@ -390,18 +392,22 @@ HARD_DELETE_BATCH_FUNCTIONS: dict[ObjectType, tuple[str, ...]] = {
     ),
     # The references a blob holds first: a blob removes them on its
     # transition to deleted, and this is the backstop for one deleted
-    # before it did, or whose removal failed then (issue 4558).
+    # before it did, or whose removal failed then (issue 4558). Then
+    # Blob's own rows, then the targets every
+    # DatabaseBackedObjectWithOperations has.
     ObjectType.BLOB: (
         'remove_all_references_from',
         'delete_blob_hashes',
         'delete_blob_transfers_for_blob',
         'delete_blob_attributes',
         'delete_blob',
+        'delete_cluster_operation_targets_for_object',
     ),
     ObjectType.DHCP: ('delete_dnsmasq',),
     ObjectType.INTERFACE: (
         'delete_network_interface_attributes',
         'delete_network_interface',
+        'delete_cluster_operation_targets_for_object',
     ),
     # An IPAM which is in memory only has no rows, and deletes nothing
     ObjectType.IPAM: (

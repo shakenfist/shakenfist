@@ -420,9 +420,10 @@ def _sweep_work_list(sweep: str, object_type: ObjectType,
     when the call itself failed -- the RESOURCE_EXHAUSTED
     oversized-reply case of #3638 -- but a database tier that is down or
     mid rolling-restart exhausts the retry budget in ``_grpc_call``
-    instead, which raises ``DatabaseUnavailable``. That exception is
-    deliberately not a ``grpc.RpcError`` (issue 3373), so it propagates
-    straight through the wrapper; catching it here is what keeps the
+    instead, which raises ``DatabaseUnavailable``. The wrapper catches
+    the narrow ``DatabaseCallFailed`` by name (issue 3373, and since
+    issue 5019 it catches nothing else), so that one propagates straight
+    through; catching it here is what keeps the
     streak gauge truthful during precisely the outage it exists to make
     visible, and what keeps one object type's failure from unwinding the
     deleted-object sweep for every type after it. The two shapes are
@@ -717,9 +718,11 @@ def _pending_operation_defers_reaping(b):
     alive.
 
     Asked only of a blob this sweep would otherwise delete, so the sweep
-    does not pay an extra query per blob on the cluster. Blob is a plain
-    DatabaseBackedObject rather than one with operations, so the
-    primitive is called directly, as the network maintain pass does.
+    does not pay an extra query per blob on the cluster. Blob has the
+    mixin's has_pending_cluster_operation() reader, but the primitive is
+    called directly as the network maintain pass does: the reader
+    answers False for an in_memory_only object, which is a fail-open
+    this guard must not have.
     """
     if not mariadb.has_pending_cluster_operation_target(
             ObjectType.BLOB, str(b.uuid)):
@@ -768,7 +771,28 @@ def _process_per_blob_queue(execution_limit=10):
                 b.state = Blob.STATE_DELETED
             continue
 
-        if b.ref_count == 0:
+        # A count which could not be read is not a count of zero
+        # (issue 5181): deleting on it destroys the blob and every
+        # replica of it. Skip the blob for this pass instead, as the
+        # cluster-wide sweep does, and for every way the read can fail
+        # rather than only the non-retryable ones -- a transient MariaDB
+        # error reaches here as plain DatabaseUnavailable, and that is
+        # the case the issue was filed about.
+        #
+        # This loop needs no equivalent of the cluster-wide sweep's
+        # consecutive-failure budget: the execution_limit above bounds
+        # the whole loop by wall clock, so a tier which died mid-sweep
+        # costs one limit's worth of retries rather than one per blob
+        # for every blob on the cluster.
+        try:
+            reference_count = b.ref_count
+        except DatabaseUnavailable as e:
+            LOG.with_fields({'blob': b.uuid, 'error': str(e)}).warning(
+                'Could not count references to blob, leaving it alone '
+                'this pass')
+            continue
+
+        if reference_count == 0:
             # Grace period prevents racing freshly-registered blobs whose
             # owning reference (e.g. an artifact_index) has not yet been
             # written. snapshot_disk() registers the blob before the

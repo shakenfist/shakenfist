@@ -530,6 +530,16 @@ intervened and a fresh reconciliation has succeeded, the most recent terminal op
 is `STATE_COMPLETE` and the pipeline proceeds. There is no manual circuit-reset
 command — the history naturally re-evaluates.
 
+Both guards fail closed. If the history cannot be read -- an older
+`sf-database` in a rolling upgrade answers the RPC `UNIMPLEMENTED`, or the
+tier is not answering -- the network is skipped for this pass as though a
+guard had fired, and the rest of the pass carries on. The guard logs the
+failure once when it starts and once when the history can be read again,
+rather than once per network per pass. The gRPC client still logs each failed
+call itself, at warning for `UNIMPLEMENTED` and at error for anything else, so
+an upgrade window produces one warning per network per pass from
+`mariadb.py`.
+
 #### Guard 5 — Enqueue at background priority
 
 If all four guards pass, maintain enqueues the reconciliation via the schema
