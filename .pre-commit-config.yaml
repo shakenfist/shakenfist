@@ -247,7 +247,10 @@ repos:
           order.yml. Also reject a finished phase row which names a plan file
           as text when no such file is here: a cross-repository phase plan is
           cited as an absolute link, because a bare name resolves to nothing
-          once the other repository retires it.
+          once the other repository retires it. Also reject a shared block in
+          a live plan which is behind the copy in PLAN-TEMPLATE.md, so a
+          version bump cannot leave a plan being planned from replaced
+          wording until the fleet-wide audit reports it the next morning.
         entry: python3 tools/check-plan-status.py
         language: system
         files: ^(docs/plans/.*\.(md|yml)|PLAN-TEMPLATE\.md)$

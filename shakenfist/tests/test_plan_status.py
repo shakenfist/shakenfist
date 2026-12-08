@@ -82,6 +82,13 @@ VOCABULARY_BLOCK = """<!-- shared-block: plan-status-vocabulary v1 -->
 <!-- shared-block-end -->
 """
 
+# The same block a version on. Which block it is does not matter to the
+# version comparison -- the vocabulary one is reused because the fixture
+# template has to carry it anyway, so one write sets both the yardstick and
+# the terms the status checks need.
+NEWER_VOCABULARY_BLOCK = VOCABULARY_BLOCK.replace(
+    'plan-status-vocabulary v1', 'plan-status-vocabulary v2')
+
 MASTER = """# A plan
 
 The last phase runs `PUSH-AUDIT.md` over the accumulated diff.
@@ -157,6 +164,23 @@ class PlanStatusHelperTestCase(base.ShakenFistTestCase):
             with open(path, 'w') as f:
                 f.write('no block here\n')
             self.assertEqual([], checker.vocabulary(path))
+
+    def test_shared_block_versions_reads_the_markers(self):
+        # A marker is read where it is a line of its own outside a fence.
+        # A sentence about one is prose, a fenced one is a quotation, and
+        # the first copy of a block wins -- a document with two is a
+        # duplicate, which this reports nothing about.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'FIXTURE-plan.md')
+            with open(path, 'w') as f:
+                f.write('see <!-- shared-block: prose-block v9 --> above\n'
+                        + VOCABULARY_BLOCK
+                        + '```\n'
+                        + VOCABULARY_BLOCK.replace('v1', 'v9')
+                        + '```\n'
+                        + VOCABULARY_BLOCK.replace('v1', 'v9'))
+            self.assertEqual({'plan-status-vocabulary': (2, 1)},
+                             checker.shared_block_versions(path))
 
     def test_execution_table_finds_the_status_column(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -579,6 +603,69 @@ class PlanStatusFixtureTestCase(base.ShakenFistTestCase):
         # docs/plans/, and plans cite it when they describe the convention.
         self._write('FIXTURE-plan.md', MASTER.replace(
             '| 1. One |', '| 1. One, per PLAN-TEMPLATE.md |'))
+        self.assertEqual([], checker.problems())
+
+    def _bump_template(self):
+        """Put the template a version ahead of the fixture plan's copy."""
+        self._write('PLAN-TEMPLATE.md', NEWER_VOCABULARY_BLOCK, root=True)
+
+    def test_a_live_plan_behind_the_template_fails(self):
+        # The regression this exists for: three blocks were bumped at once
+        # and five copies across three live plans were left behind, which
+        # the fleet-wide audit reported the morning after (#5221). A
+        # planner reading one of them is working from replaced wording.
+        self._bump_template()
+        self._write('FIXTURE-plan.md', MASTER + VOCABULARY_BLOCK)
+        self.assertProblem('shared block is v1, but')
+        self.assertProblem('PLAN-TEMPLATE.md carries v2')
+
+    def test_a_live_plan_ahead_of_the_template_passes(self):
+        # Which is what a bump looks like on the way in: a plan re-synced
+        # from the canonical block lands before or after the template's own
+        # re-sync rather than with it, and the template's staleness is the
+        # consistency audit's plan-template finding rather than this one
+        # reported twice.
+        self._write('FIXTURE-plan.md', MASTER + NEWER_VOCABULARY_BLOCK)
+        self.assertEqual([], checker.problems())
+
+    def test_a_terminal_plan_behind_the_template_passes(self):
+        # The criterion's own carve-out: nobody plans a phase from a
+        # finished plan, so binding them would turn every version bump into
+        # a sweep across every plan ever closed.
+        self._bump_template()
+        self._write('FIXTURE-plan.md',
+                    MASTER.replace('| Not started |', '| Complete |')
+                    + VOCABULARY_BLOCK)
+        self._write('index.md', INDEX.replace('| In progress | 1 of 2 |',
+                                              '| Complete | 2 of 2 |'))
+        self.assertEqual([], checker.problems())
+
+    def test_a_phase_file_is_read_against_its_master_plans_status(self):
+        # A phase file has no index row of its own, and it is read by
+        # whoever is planning that phase, so it is governed by the master
+        # plan's status rather than skipped.
+        self._bump_template()
+        self._write('FIXTURE-plan-phase-01-one.md', '# One\n'
+                    + VOCABULARY_BLOCK)
+        self.assertProblem('FIXTURE-plan-phase-01-one.md:2: the '
+                           'plan-status-vocabulary shared block is v1')
+
+    def test_a_marker_inside_a_fence_is_not_a_copy(self):
+        # A plan quoting an older block to reason about what changed is
+        # talking about the block rather than carrying it, and the only fix
+        # a version check could offer there is to overwrite the quotation.
+        self._bump_template()
+        self._write('FIXTURE-plan.md',
+                    MASTER + '```\n' + VOCABULARY_BLOCK + '```\n')
+        self.assertEqual([], checker.problems())
+
+    def test_a_block_the_template_does_not_carry_is_not_compared(self):
+        # The template carries ten of the blocks, not all of them, and a
+        # plan naming one this repository has never shipped is a different
+        # complaint from a stale one.
+        self._write('FIXTURE-plan.md', MASTER
+                    + '<!-- shared-block: fixture-only-block v1 -->\n'
+                    + 'words\n<!-- shared-block-end -->\n')
         self.assertEqual([], checker.problems())
 
 
