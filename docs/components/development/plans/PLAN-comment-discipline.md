@@ -574,7 +574,7 @@ semicolons.
 | 1. `comment-proportion` v2 | Complete | d9dc7fc (#517); llm-setup 4ea1cf2 |
 | 2. Close the review inflow | Complete | fc305a8 (#519); f6f108d (#520); actions 914ce70 (#291); actions fb012e9 (#293); llm-setup b906421 |
 | 3. The comment ratchet | Complete | 64b6a7c (#521) |
-| 4. `trim-comments` and the `actions` pilot | In progress | |
+| 4. `trim-comments` and the `actions` pilot | In progress | 3646924 (#522); a735032 (#524); llm-setup 61f6bb7; llm-setup 2afa5b6; actions 3c7079b (#294); actions b4032e0 (#295); actions e1935f3 (#299); actions 87e6f0d (#300); actions a17d2e1 (#301); actions c84dce3 (#302); actions 4350243 (#303); actions 7927fa7 (#304); actions ca0462d (#305) |
 | 5. Fleet rollout through the audit | Not started | |
 | 6. Push audit | Not started | |
 
@@ -1621,6 +1621,117 @@ regression, and its file list should be a subset of that one.
 
   `$HOME/bin/trim-comments` was missing until `install.sh` was re-run;
   no change was needed. 928 tests pass; 6 mutants were killed.
+- **4f ran as seven pull requests** in `actions`, one sub-agent each,
+  every diff read by the management session before its push. Batches
+  5 and 6 split `ansible/` and ran together in separate worktrees, so
+  they agreed the text of the mesh-interface blocks that three
+  playbooks carry identically. Every rebase conflict was in the
+  baselines and was resolved by this section's rule.
+
+  | Pull request | Files | Merged |
+  |---|---|---|
+  | shakenfist/actions#299 | 8 workflows, `pr-bot-trigger/action.yml`, `review-pr-with-claude.sh` | e1935f3 |
+  | shakenfist/actions#300 | 11 in `tools/` | 87e6f0d |
+  | shakenfist/actions#301 | 11 in `tools/`, `mermaid-lint.sh`'s last four blocks included | a17d2e1 |
+  | shakenfist/actions#302 | 11 in `tools/` | c84dce3 |
+  | shakenfist/actions#304 | 12 in `ansible/` | 7927fa7 |
+  | shakenfist/actions#303 | 12 in `ansible/` | 4350243 |
+  | shakenfist/actions#305 | `.vscode/review-scope.toml`, `.gitleaks.toml`, `.pre-commit-config.yaml` and two tests | ca0462d |
+
+  Oversize blocks by area, as files / blocks / comment lines, from
+  `--report` at the merge of 4c, of 4d and of the last sweep pull
+  request:
+
+  | Area | Before 4d (3c7079b) | After 4d (b4032e0) | After 4f (c84dce3) |
+  |---|---|---|---|
+  | Workflows | 9 / 25 / 694 | 8 / 18 / 455 | none |
+  | `tools/` | 34 / 47 / 1453 | 33 / 40 / 1136 | none |
+  | `*/action.yml` | 1 / 1 / 24 | 1 / 1 / 24 | none |
+  | `ansible/` | 24 / 48 / 1322 | 24 / 48 / 1322 | 1 / 1 / 16 |
+  | The rest | 6 / 9 / 195 | 6 / 9 / 195 | none |
+  | The five copies | 5 / 8 / 207 | 5 / 8 / 207 | 5 / 8 / 207 |
+  | Total | 79 / 138 / 3895 | 77 / 124 / 3132 | 6 / 9 / 223 |
+
+- **What is left over fifteen lines, and why.**
+  - `ansible/tasks/proxmox/network.yml:142`, 16 lines: comment lines
+    inside the dnsmasq configuration a `copy: content:` task writes.
+    They are data, so the skill does not edit them, and the file keeps
+    its baseline entry.
+  - `tools/ci-prune-reviews.sh` (39 and 31 lines),
+    `tools/review-tracking.sh` (35) and
+    `.github/workflows/prune-reviews.yml` (21 and 16) are copies of
+    `templates/review-tracking/` at its current version, and
+    `.github/workflows/pr-re-review.yml` (31 and 16) and
+    `.github/workflows/pr-retest.yml` (18) of
+    `templates/ci-review-automation/`. `classify` refuses each, since
+    the next resync would revert a trim; trimming them is a change to
+    those templates here (*Future work*).
+- **Departures.**
+  - `proxmox-publish-node.sh` moved its header's reasoning beside the
+    steps it explains, lengthening two blocks that stay under the
+    limit.
+  - Batch 4 dropped two figures rather than moving them, since no
+    `docs/` page covers the oVirt lane: the `seavgabios-bin` release
+    numbers in `ovirt-enable-el9-spice.sh`, and the runtime of the
+    per-package loop `ovirt-gather-artifacts.sh` replaced.
+  - Two subjects read "Trim comments in" to fit fifty characters, and
+    `ci-topology-slim-primary.yml` took a second commit to match the
+    mesh text #303 settled.
+  - Two management-session commits: a255cf9 repointed
+    `proxmox-api-lib.sh` at the secrets section an earlier batch had
+    moved, and abf1f38 corrected a sentence moved into `docs/ci.md`,
+    whose comment had called the two `.j2` files Ansible templates
+    that provision the CI clusters; they are the oVirt `engine-setup`
+    answer files kerbside's functional tests render.
+  - `review-pr-with-claude.sh`'s six heredocs are byte-identical before
+    and after its trim, so its prompt was not touched.
+- **Comments fixed because they were wrong:** `proxmox-substrate.yml`
+  called its action the only one here a relative reference can test
+  before merge, where `mermaid-lint` is a second;
+  `ci_node_checks.sh` claimed to run through `run_remote`;
+  `ci_headroom_launch.sh` said a value was never hard-coded;
+  `proxmox-publish-node.sh`'s step list did not match its steps;
+  `ansible-syntax-check.sh` said nothing else gates the playbooks;
+  `install-collection.sh` placed `build-collection.py` wrongly;
+  `ci-make-inventory.py`'s group list missed `etcd_master`;
+  `ci-node-checks.yml` listed `ignore_unreachable` among settings it
+  avoids, which its `all` play sets, and its invocation example was
+  stale; `tasks/proxmox/install.yml` named only the Debian 13 install.
+- **Wrong text found outside the trimmed comments**, fixed in
+  shakenfist/actions#308:
+  - `docs/ansible.md` *Linting* says nothing in the repository calls
+    the playbook syntax checks, and `tests/test_ansible_syntax_check.py`
+    calls itself the only gate;
+  - `ARCHITECTURE.md` (around line 211) says `ci_node_checks.sh` runs
+    through `run_remote`;
+  - the galaxy paragraph in `docs/ansible.md` sits under *Waiting for
+    capacity*;
+  - `tests/test_workflow_references.py` and `docs/ci.md` say the scope
+    file's header argues `.flake8` and `.gitignore` out of scope, where
+    the reasons are comments on the exclude list.
+
+  The sweep also flagged `docs/actions.md`'s `pr-bot-trigger` usage
+  example as carrying a trigger phrase. It does not: the example's
+  `trigger-phrase` has no `@shakenfist-bot` prefix, and only the
+  prefixed phrase fires.
+- **Definition of done**, checked on 2026-12-08 against `actions` main
+  at bc5340d, development main at a735032 and `llm-setup` main at
+  2afa5b6:
+  - `template-resync status` lists one copied file, in sync, and two
+    steps by hand; `llm-setup`'s 928 tests pass;
+  - `classify` refuses `tools/ci-prune-reviews.sh` as a copy, and
+    refuses `tools/mermaid-lint.sh` as unclassified without `--own` and
+    passes it with;
+  - `cmp` against the template script is silent; `audit-check.py`
+    reports `push-audit` and `source-size-ratchet` compliant;
+    `tools/comment-block-baseline` exists and is in review-scope's
+    `exclude` list;
+  - `grep -c 2714 docs/consuming.md` gives 2;
+  - `--report` lists the five copies and `network.yml:142`, and
+    nothing else;
+  - `review-coverage` lists 83 files, every one changed by this
+    phase in `actions` or already on shakenfist/actions#275, as
+    expected above. The re-review list went to the operator.
 
 **Risks.**
 
@@ -1678,6 +1789,16 @@ skill with a wrong rule is this phase's expensive mistake, and three
 is the cheap one.
 
 ### Phase 5: fleet rollout through the audit
+
+**To be superseded by [PLAN-size-audit.md](/components/development/plans/PLAN-size-audit/)**
+(written 2026-12-08). That plan removes the per-pull-request
+ratchet, comment pass included, from every repository and measures
+comment blocks in the weekly audit instead, filing one issue per file
+with a block over 15 lines that is not on an accepted list. The resync
+and `--init comments` this phase would drive are the work it
+removes. Its phase 1 sets this phase to `Superseded`; phases 1 to 4
+and phase 6 here are unaffected, except that the comment pass phase 3
+added moves to `scripts/source-size.py` and stops gating commits.
 
 Effort: medium to plan; high where it touches what the
 `source-size-ratchet` criterion reports.
