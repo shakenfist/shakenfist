@@ -37,6 +37,12 @@ These things are checked:
   `plan-push-audit-phase` shared block requires every open plan to end with
   a phase that runs it, and the consistency audit that enforces the block
   fleet-wide only reports the drift the morning after it lands;
+* no shared block embedded in a plan whose index status is not terminal is
+  behind the copy in `PLAN-TEMPLATE.md`, which is the one file here that is
+  re-synced from the canonical blocks in shakenfist/development. A plan
+  behind it is being planned from wording that has been replaced, and the
+  fleet-wide consistency audit only reports that the morning after the bump
+  lands;
 * every markdown link between plans resolves to a file that exists;
 * every phase plan is linked from somewhere in `docs/plans/`; and
 * no finished row of a phase table names a plan file as bare text when no
@@ -98,6 +104,15 @@ in the canonical block (which lives in shakenfist/development, at
 `templates/shared-blocks/plan-status-vocabulary.md`) cannot leave this
 checker rejecting a status the template tells authors to write.
 
+The template is the yardstick for the shared-block versions too, and for
+the same reason: the canonical blocks are in another repository, which this
+cannot read, and the template is the local copy the consistency audit keeps
+current. The comparison is one-directional. A plan behind the template was
+written before a bump and never re-synced; a plan ahead of it is what a
+bump looks like on the way in, since a plan re-synced from the canonical
+block lands before or after the template's own re-sync rather than with it,
+and the template's staleness has its own audit criterion and its own issue.
+
 Two plans predate the Execution-table convention and are counted by hand,
 and three more keep a table which is a placeholder rather than a phase list.
 They are named in `HAND_COUNTED` and `PROVISIONAL` rather than detected, so
@@ -139,6 +154,10 @@ VOCABULARY_BLOCK_RE = re.compile(
     r'<!-- shared-block: plan-status-vocabulary v\d+ -->(.*?)<!-- shared-block-end -->',
     re.DOTALL)
 VOCABULARY_TERM_RE = re.compile(r'^- `([^`]+)`', re.MULTILINE)
+
+# Any shared block's begin marker. The version is at most six digits, which
+# is the canonical format in templates/shared-blocks/README.md.
+SHARED_BLOCK_RE = re.compile(r'^<!-- shared-block: ([a-z0-9-]+) v(\d{1,6}) -->$')
 
 # Plans whose phases are not in an Execution table, so their index arithmetic
 # cannot be recomputed. See the index preamble, which names the same two. A
@@ -358,6 +377,29 @@ def vocabulary(template_path):
     if not block:
         return []
     return VOCABULARY_TERM_RE.findall(block.group(1))
+
+
+def shared_block_versions(path):
+    """The shared blocks a document embeds, as {name: (lineno, version)}.
+
+    Fenced blocks are skipped for the reason they are everywhere else here:
+    a marker inside a fence is a plan quoting a block to reason about it,
+    not a copy of it, and the only fix a version check could offer there is
+    to overwrite the quotation. A marker must also start in column zero and
+    be the whole line, so that a sentence about one is not read as one.
+
+    The first copy wins. A document with two copies of a block has a
+    problem this cannot describe, and that is the fleet-wide audit's
+    finding, which reports a duplicate under its own title.
+    """
+    found = {}
+    with open(path, encoding='utf-8') as f:
+        lines = outside_code(f.read().splitlines())
+    for lineno, line in enumerate(lines, start=1):
+        marker = SHARED_BLOCK_RE.match(line)
+        if marker and marker.group(1) not in found:
+            found[marker.group(1)] = (lineno, int(marker.group(2)))
+    return found
 
 
 def plan_links(plans_dir):
@@ -587,6 +629,48 @@ def problems():
                         'is cited as an absolute link: the live file, or a '
                         'permalink pinned to a SHA once it has been retired.'
                         % (plan_path, lineno, cited, plans_dir))
+
+    # A plan carries its own copy of each shared block it quotes, so a copy
+    # goes stale the moment the canonical block in shakenfist/development is
+    # bumped. Nothing here can read that repository, but PLAN-TEMPLATE.md is
+    # re-synced from it, so a plan behind the template is a plan nobody
+    # re-synced -- and a planner reading it is working from wording which has
+    # been replaced. Five such copies across three live plans were found by
+    # the fleet-wide audit the morning after three blocks were bumped at
+    # once (#5221), which is the gap this closes.
+    #
+    # Behind only. A plan *ahead* of the template is how a bump arrives, and
+    # the template's own staleness is reported under the consistency audit's
+    # plan-template criterion rather than a second time here.
+    #
+    # Terminal plans are the criterion's own carve-out: nobody plans a phase
+    # from a finished plan, so a stale block in one misleads no one, and
+    # binding them would turn every version bump into a sweep across every
+    # plan ever closed. A phase file has no index row of its own and is
+    # governed by its master plan's.
+    template_blocks = shared_block_versions(template)
+    for name in sorted(os.listdir(plans_dir)):
+        if not name.endswith('.md') or name == 'index.md':
+            continue
+        master = name
+        if PHASE_FILE_RE.search(name):
+            master = PHASE_FILE_RE.split(name)[0] + '.md'
+        entries = rows.get(master)
+        if not entries or entries[0][1].lower() not in UNFINISHED:
+            continue
+        plan_path = os.path.join(plans_dir, name)
+        embedded = shared_block_versions(plan_path)
+        for block, (lineno, version) in sorted(embedded.items()):
+            current = template_blocks.get(block)
+            if current and version < current[1]:
+                found.append(
+                    '%s:%d: the %s shared block is v%d, but %s carries v%d, '
+                    'so this plan is planned from wording that has been '
+                    'replaced. Copy the whole marked region, begin marker to '
+                    'end marker, from templates/shared-blocks/%s.md in '
+                    'shakenfist/development.'
+                    % (plan_path, lineno, block, version, template,
+                       current[1], block))
 
     for name in sorted(os.listdir(plans_dir)):
         if not name.endswith('.md') or not PHASE_FILE_RE.search(name):
