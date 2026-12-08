@@ -14908,6 +14908,7 @@
 <li>what configuration drive type is used, with a default of OpenStack style</li>
 <li>key and value metadata</li>
 </ul>
+<p>Instances which run the in-guest agent can also be driven over a side channel which needs no network connectivity at all: you can execute a command inside the guest, copy a blob into it, or fetch a file out of it, each as an agent operation queued against the instance. Side channels to the agent arrived in v0.6 and agent operations in v0.7. See <a href="../operator_guide/agent_operations/">agent operations</a> for what that looks like operationally.</p>
 <p>Note that instances exist in namespaces. This means that your instances are private to your namespace, and can't be seen or used by other namespaces. There is one exception -- the "system" administrative namespace can see all instances.</p>
 <h1 id="other-features">Other features<a class="headerlink" href="#other-features" title="Permanent link">&para;</a></h1>
 <p>Shaken Fist supports the follow other features that are not directly related to an object type:</p>
@@ -14947,7 +14948,7 @@ agents).</p>
 </tr>
 <tr>
 <td>Multiple NIC's for a given server</td>
-<td>v0.1</td>
+<td>v0.1, hot plug since v0.8</td>
 <td></td>
 <td></td>
 </tr>
@@ -15024,6 +15025,12 @@ agents).</p>
 <td></td>
 </tr>
 <tr>
+<td>Federated identity from an external OIDC issuer</td>
+<td>v0.8</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td>Snapshots (of all disks)</td>
 <td>v0.1</td>
 <td></td>
@@ -15049,9 +15056,9 @@ agents).</p>
 </tr>
 <tr>
 <td>Quotas</td>
+<td>v0.8, we call them "namespace capacity claims", and they cover placement capacity rather than stored bytes</td>
 <td></td>
 <td></td>
-<td>No plans</td>
 </tr>
 <tr>
 <td>API versioning</td>
@@ -15079,9 +15086,9 @@ agents).</p>
 </tr>
 <tr>
 <td>Server groups</td>
+<td>v0.5, we call it "affinity", and it is set per instance rather than as a group object</td>
 <td></td>
 <td></td>
-<td>No plans</td>
 </tr>
 <tr>
 <td>Change admin password</td>
@@ -15121,9 +15128,9 @@ agents).</p>
 </tr>
 <tr>
 <td>Guest agents</td>
+<td>v0.6, with agent operations since v0.7</td>
 <td></td>
 <td></td>
-<td>No plans</td>
 </tr>
 <tr>
 <td>Host aggregates</td>
@@ -15139,13 +15146,19 @@ agents).</p>
 </tr>
 <tr>
 <td>~~Persistence in MySQL~~</td>
-<td>v0.1</td>
+<td>v0.1, replaced by etcd in v0.2</td>
 <td></td>
 <td></td>
 </tr>
 <tr>
-<td>Distributed etcd for locking and persistence</td>
-<td>v0.2</td>
+<td>~~Distributed etcd for locking and persistence~~</td>
+<td>v0.2, removed in v0.8</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Persistence and locking in MariaDB, reached through <code>sf-database</code></td>
+<td>v0.8</td>
 <td></td>
 <td></td>
 </tr>
