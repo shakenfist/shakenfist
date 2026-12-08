@@ -111,6 +111,41 @@ via parentFileNameHint), check validates:
 - streamOptimized footer validation (magic, GD offset)
 - Fragmentation measurement
 
+A flat extent has none of that to walk: it is its own sectors, byte
+for byte, with no grain directory, no grain table and no overlap to
+find. So a descriptor whose extents are all flat -- monolithicFlat,
+and twoGbMaxExtentFlat -- is reported clean, exit 0, which is what
+`qemu-img check` reports for one. What is validated for it is the
+descriptor: its extent lines, each line's kind and declared span, and
+the bound on how many extents there may be, all of which are checked
+before the guest starts, so a descriptor that fails any of them is
+refused rather than reported on. The verdict and the exit code are
+qemu-img's; the report is not, for this or any other VMDK, because
+instar prints allocation figures and an image end offset that qemu's
+vmdk driver does not compute (#1051).
+
+An extent whose declared span is longer than the file behind it is
+not a corruption. The bytes past the end of the file are served as
+zeros, which is what a flat extent means, and `qemu-img check` passes
+such an image too (measured on qemu-img 10.0.13 against a flat extent
+truncated to a quarter of its declared span).
+
+A descriptor whose first extent is *sparse* -- twoGbMaxExtentSparse --
+is walked as before: its device starts with that extent's own VMDK4
+header, and the grain directory and tables behind it are validated as
+for monolithicSparse, exiting 0 when clean, as `qemu-img check` does.
+Only a descriptor that starts with a flat extent and names a sparse one
+later answers "does not support checks" and exits 63, now under the
+name `vmdk`: that later extent's grain metadata is not walked, which is
+part of the multi-extent VMDK work rather than of this.
+
+Under `--unsafe-quirks` a flat descriptor is detected as the raw
+payload its device holds, which is what that mode means everywhere
+else, and so it is not checked: it exits 63 with `This image format
+(raw) does not support checks`. That is the one place the quirks mode
+is further from `qemu-img check` than the secure default, which exits
+0 for the same image.
+
 ## VHD validation
 
 For VHD images (dynamic and fixed), check validates:

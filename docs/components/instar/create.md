@@ -395,6 +395,18 @@ the path **relative to the new image's directory** when opening the
 backing file, so the resulting reference is portable across moves of
 the parent.
 
+A reference written in Windows convention is refused rather than
+recorded, before any output file is opened: `C:\images\base.qcow2`,
+`C:/images/base.qcow2` and `\\server\share\base.qcow2` all name no
+file on a POSIX host, and chain discovery refuses such a reference
+when it reads one back, so recording one would author an image whose
+chain neither instar nor `qemu-img` can walk. `qemu-img create`
+writes it and leaves the failure to whoever opens the image next;
+instar is deliberately the stricter of the two here, as `rebase -b`
+is. This is about the reference the *operator* types: the Windows-
+convention locator a vpc or vhdx child records for its parent is a
+rendering instar does itself, described above.
+
 A backing file requires either `-F FMT` (explicit format hint) or `-u`
 (unsafe; skip the accessibility check). `-u` is **not** a shorthand for
 `-F raw` — it asserts nothing about the format at all. See
@@ -632,6 +644,12 @@ no baseline to skip — qemu-img cannot produce the output at all.
   encoder when zstd is requested. The cluster data itself is empty in
   a fresh image so the field-only divergence has no functional
   impact, but `qemu-img info` reports the discrepancy.
+- **A Windows-convention `-b` is refused**: `C:\images\base.qcow2`,
+  `C:/images/base.qcow2` and `\\server\share\base.qcow2` are refused
+  before any output file is opened, where `qemu-img create` writes
+  them. Deliberately stricter, for the reason given under
+  "Backing-file semantics" above; `rebase -b` refuses the same
+  spellings. No baseline entry, because nothing is produced to compare.
 - **vpc / vhdx differencing children**: instar can create a
   differencing VHD or VHDX (`-b` with `-f vpc` / `-f vhdx`); qemu-img
   refuses to create either ("Backing file not supported for file
