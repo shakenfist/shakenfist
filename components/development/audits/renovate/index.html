@@ -4316,6 +4316,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../plans/PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -15610,9 +15638,29 @@ which says <code>workflow</code> when the reference's sub-path matches
 to the commit 44.227.4 was tagged from.</p>
 <p>The preset sets no <code>vulnerabilityAlerts</code>: Renovate's defaults
 already drop the schedule, <code>minimumReleaseAge</code> and grouping for a
-security fix, so a fix for a vulnerability Dependabot reports arrives
-at once rather than waiting for Saturday. One rule is an exception to
-that. A <code>packageRules</code> entry with <code>enabled: false</code> suppresses even a
+security fix, so a fix for a vulnerability Dependabot or OSV reports
+arrives at once rather than waiting for Saturday.</p>
+<p>Renovate hears of a vulnerability from two sources: the repository's
+Dependabot alerts, and OSV, which the preset turns on with
+<code>osvVulnerabilityAlerts</code> (still marked experimental in Renovate). OSV
+reaches no ecosystem Dependabot misses, because Renovate's map from
+datasource to OSV ecosystem has no entry for docker or for the
+<code>github-tags</code> datasource the pre-commit manager uses. What it adds is
+time. OSV carries RustSec advisories as RustSec publishes them, and a
+Dependabot alert waits for GitHub to import the advisory into its own
+database. RUSTSEC-2026-0649 and RUSTSEC-2026-0650, against
+<code>serde_json</code>, were on OSV on 2026-12-06 and still had no GitHub
+advisory on 2026-12-08. With Dependabot as the only source, the fix
+sat out the three day <code>minimumReleaseAge</code> while <code>cargo deny</code> and
+<code>cargo audit</code> failed every ryll pull request (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/886" title="GitHub Issue: shakenfist/ryll #886">ryll#886</a>,
+<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/ryll/issues/887" title="GitHub Issue: shakenfist/ryll #887">ryll#887</a>). Renovate merges the same <code>vulnerabilityAlerts</code>
+settings into a fix from either source; see
+<code>lib/workers/repository/process/vulnerabilities.ts</code> and the
+<code>vulnerabilityAlerts</code> default in <code>lib/config/options/index.ts</code>, read
+at 45.12.1. OSV is consulted only for dependencies Renovate extracts
+from a manifest, at their locked version, so a crate that appears only
+in a lockfile is still Dependabot's alone.</p>
+<p>One rule is an exception to the immediate security path. A <code>packageRules</code> entry with <code>enabled: false</code> suppresses even a
 vulnerability fix, and
 the preset's Node-major disable rule is one, so Node majors in the
 runner's workflow are the one update type the immediate security path

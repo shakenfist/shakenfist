@@ -4086,6 +4086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../components/development/plans/PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../components/development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -13299,6 +13327,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-failed-database-read-is-no-longer-answered-with-a-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failed database read is no longer answered with a value
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -15710,6 +15749,17 @@
     <span class="md-ellipsis">
       
         A numeric file mode in an agent/put is octal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-failed-database-read-is-no-longer-answered-with-a-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failed database read is no longer answered with a value
       
     </span>
   </a>
@@ -18275,6 +18325,34 @@ resolves to nothing -- <code>nonsense</code>, an empty string -- is also a 406 n
 where the API used to accept it and the dispatcher then dropped the
 chmod with only an event on the operation to say why. A mode of <code>0</code> is
 now applied rather than treated as a failure to decode.</p>
+<h2 id="a-failed-database-read-is-no-longer-answered-with-a-value">A failed database read is no longer answered with a value<a class="headerlink" href="#a-failed-database-read-is-no-longer-answered-with-a-value" title="Permanent link">&para;</a></h2>
+<p>A read from the database tier which did not happen used to come back as
+<code>None</code>, <code>False</code>, <code>[]</code> or <code>0</code> -- the same values a successful read of a
+missing object returns. Around two hundred wrappers in the database client
+did that, and a caller had no way to tell the two apart. They no longer do:
+a failed call raises, and the callers which are meant to ride out a database
+that cannot answer catch that exception and say so.</p>
+<p>Two consequences are visible from outside the cluster.</p>
+<p><strong>A blob or artifact show answers 503 during a database outage</strong>, where it
+used to report <code>reference_count: 0</code>. That number is one a reader acts on,
+and zero is the single value which means "nothing uses this blob", so a
+fabricated zero is worse than no answer. An artifact listing answers 503 if
+any one of its blobs' counts cannot be read.</p>
+<p><strong>The reapers no longer delete a blob they could not count.</strong> Both the
+cluster sweep and the per-blob sweep delete an unreferenced blob 300 seconds
+after its last use; a count which failed is now a reason to leave the blob
+alone for that pass rather than a count of zero. They also ask whether a
+cluster operation is in flight against the blob before deleting it, because
+the operation is what will attach the reference the count is missing, and
+queue latency alone can outlast the grace period. Expect a blob which is the
+target of a queued operation to survive indefinitely, by design.</p>
+<p><strong><code>sf-database</code> must be upgraded before the rest of the tier.</strong> This is not
+new advice, but it now has a visible consequence rather than a silent one:
+during a window where a newer daemon talks to an older <code>sf-database</code>, an RPC
+the server does not have is refused rather than degraded to an empty answer.
+See <a href="../../operator_guide/upgrades/#upgrade-sf-database-before-the-rest-of-the-tier">Upgrade <code>sf-database</code> before the rest of the
+tier</a>
+for what that looks like and why nothing is lost.</p>
 
 
 

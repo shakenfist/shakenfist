@@ -4086,6 +4086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../components/development/plans/PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../components/development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -16490,6 +16518,15 @@ network and emits a prominent audit event:</p>
 intervened and a fresh reconciliation has succeeded, the most recent terminal op
 is <code>STATE_COMPLETE</code> and the pipeline proceeds. There is no manual circuit-reset
 command — the history naturally re-evaluates.</p>
+<p>Both guards fail closed. If the history cannot be read -- an older
+<code>sf-database</code> in a rolling upgrade answers the RPC <code>UNIMPLEMENTED</code>, or the
+tier is not answering -- the network is skipped for this pass as though a
+guard had fired, and the rest of the pass carries on. The guard logs the
+failure once when it starts and once when the history can be read again,
+rather than once per network per pass. The gRPC client still logs each failed
+call itself, at warning for <code>UNIMPLEMENTED</code> and at error for anything else, so
+an upgrade window produces one warning per network per pass from
+<code>mariadb.py</code>.</p>
 <h4 id="guard-5-enqueue-at-background-priority">Guard 5 — Enqueue at background priority<a class="headerlink" href="#guard-5-enqueue-at-background-priority" title="Permanent link">&para;</a></h4>
 <p>If all four guards pass, maintain enqueues the reconciliation via the schema
 helpers using <code>PRIORITY.background</code> (not <code>user_facing</code>). The maintain thread

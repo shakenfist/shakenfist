@@ -4082,6 +4082,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../components/development/plans/PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../components/development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -15447,10 +15475,14 @@ caller). Once those retries are exhausted, <code>_grpc_call()</code> raises
 <code>shakenfist.exceptions.DatabaseUnavailable</code> rather than the underlying
 RpcError. A non-retryable status code fails on the first attempt and
 raises <code>exceptions.DatabaseCallFailed</code>, a subclass of the same
-exception, for the same reason: the client wrappers in <code>mariadb.py</code>
-translate an <code>RpcError</code> into "object not found" return values
-(<code>None</code>/<code>False</code>/<code>[]</code>), and neither exception is an RpcError subclass, so
-neither can be reported as a missing object. <code>UNIMPLEMENTED</code> is included
+exception, for the same reason: a <code>None</code>/<code>False</code>/<code>[]</code> from a client
+wrapper means "object not found", and a failed call must not be
+reportable as one. Until #5019 the client wrappers in <code>mariadb.py</code>
+translated an <code>RpcError</code> into those return values, and what kept a
+failed call out of them was that neither exception is an <code>RpcError</code>
+subclass; since #5019 no wrapper catches a raw <code>RpcError</code> at all, and
+the wrappers which still report a failed read distinguishably catch
+<code>DatabaseCallFailed</code> by name. <code>UNIMPLEMENTED</code> is included
 (issue 5019): it is how an sf-database older than an RPC answers, so a
 wrapper with a mixed-version fallback has to be able to recognise it,
 but it is still a call which did not happen and a wrapper without a
@@ -15493,6 +15525,24 @@ is what the servicer can actually answer with, which today is:</p>
   client receive limit in <code>util/grpc_channel.py</code> -- a list reader or a
   Dequeue over a large backlog, as in issue 3638.</li>
 </ul>
+<p><code>UNIMPLEMENTED</code> has a separate blast radius, and it is an upgrade
+ordering constraint rather than a failure mode: <strong>sf-database must be
+upgraded before the rest of the tier.</strong> No handler sets that status --
+it is what gRPC itself answers for an RPC the server does not have, so
+it is reachable only in a rolling upgrade window, for any RPC newer than
+the oldest running sf-database. Before #5019 each swept wrapper
+degraded to its sentinel in that window; now only the wrappers with an
+explicit fallback arm choose one, and the rest raise
+<code>DatabaseCallFailed</code>. That is deliberate -- a degraded answer in a
+mixed-version window is the same indistinguishable sentinel the issue
+removed everywhere else -- but it means the window is visible to
+callers, not silent. On a request-serving path it surfaces as a 503
+(<code>_grpc_list_cluster_operations_for_target</code>, which backs the operation
+views) and in the network maintain pass's cooldown and circuit-breaker
+checks as a skipped repair
+(<code>_grpc_get_recent_terminal_op_states_for_target</code>). Both recover when
+the upgrade completes, and neither can now report "nothing is happening
+to this object" about a server which was never asked.</p>
 <p>Most write RPCs report failure in-band (<code>success=False</code> with an
 <code>error</code>) rather than as a status code, so they are unaffected. Two
 callers were written against the old sentinels and were checked:

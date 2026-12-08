@@ -4255,6 +4255,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -15712,7 +15740,7 @@ semicolons.</p>
 <tr>
 <td>4. <code>trim-comments</code> and the <code>actions</code> pilot</td>
 <td>In progress</td>
-<td></td>
+<td>3646924 (#522); a735032 (#524); llm-setup 61f6bb7; llm-setup 2afa5b6; actions 3c7079b (#294); actions b4032e0 (#295); actions e1935f3 (#299); actions 87e6f0d (#300); actions a17d2e1 (#301); actions c84dce3 (#302); actions 4350243 (#303); actions 7927fa7 (#304); actions ca0462d (#305)</td>
 </tr>
 <tr>
 <td>5. Fleet rollout through the audit</td>
@@ -16887,7 +16915,197 @@ regression, and its file list should be a subset of that one.</p>
   - the helper fetches development by default, moving that clone's
     remote refs: kept, and <code>SKILL.md</code> says <code>--ref</code> skips it.</p>
 <p><code>$HOME/bin/trim-comments</code> was missing until <code>install.sh</code> was re-run;
-  no change was needed. 928 tests pass; 6 mutants were killed.</p>
+  no change was needed. 928 tests pass; 6 mutants were killed.
+- <strong>4f ran as seven pull requests</strong> in <code>actions</code>, one sub-agent each,
+  every diff read by the management session before its push. Batches
+  5 and 6 split <code>ansible/</code> and ran together in separate worktrees, so
+  they agreed the text of the mesh-interface blocks that three
+  playbooks carry identically. Every rebase conflict was in the
+  baselines and was resolved by this section's rule.</p>
+<table>
+<thead>
+<tr>
+<th>Pull request</th>
+<th>Files</th>
+<th>Merged</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/299" title="GitHub Issue: shakenfist/actions #299">actions#299</a></td>
+<td>8 workflows, <code>pr-bot-trigger/action.yml</code>, <code>review-pr-with-claude.sh</code></td>
+<td>e1935f3</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/300" title="GitHub Issue: shakenfist/actions #300">actions#300</a></td>
+<td>11 in <code>tools/</code></td>
+<td>87e6f0d</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/301" title="GitHub Issue: shakenfist/actions #301">actions#301</a></td>
+<td>11 in <code>tools/</code>, <code>mermaid-lint.sh</code>'s last four blocks included</td>
+<td>a17d2e1</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/302" title="GitHub Issue: shakenfist/actions #302">actions#302</a></td>
+<td>11 in <code>tools/</code></td>
+<td>c84dce3</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/304" title="GitHub Issue: shakenfist/actions #304">actions#304</a></td>
+<td>12 in <code>ansible/</code></td>
+<td>7927fa7</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/303" title="GitHub Issue: shakenfist/actions #303">actions#303</a></td>
+<td>12 in <code>ansible/</code></td>
+<td>4350243</td>
+</tr>
+<tr>
+<td><a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/305" title="GitHub Issue: shakenfist/actions #305">actions#305</a></td>
+<td><code>.vscode/review-scope.toml</code>, <code>.gitleaks.toml</code>, <code>.pre-commit-config.yaml</code> and two tests</td>
+<td>ca0462d</td>
+</tr>
+</tbody>
+</table>
+<p>Oversize blocks by area, as files / blocks / comment lines, from
+  <code>--report</code> at the merge of 4c, of 4d and of the last sweep pull
+  request:</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before 4d (3c7079b)</th>
+<th>After 4d (b4032e0)</th>
+<th>After 4f (c84dce3)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Workflows</td>
+<td>9 / 25 / 694</td>
+<td>8 / 18 / 455</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>tools/</code></td>
+<td>34 / 47 / 1453</td>
+<td>33 / 40 / 1136</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>*/action.yml</code></td>
+<td>1 / 1 / 24</td>
+<td>1 / 1 / 24</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>ansible/</code></td>
+<td>24 / 48 / 1322</td>
+<td>24 / 48 / 1322</td>
+<td>1 / 1 / 16</td>
+</tr>
+<tr>
+<td>The rest</td>
+<td>6 / 9 / 195</td>
+<td>6 / 9 / 195</td>
+<td>none</td>
+</tr>
+<tr>
+<td>The five copies</td>
+<td>5 / 8 / 207</td>
+<td>5 / 8 / 207</td>
+<td>5 / 8 / 207</td>
+</tr>
+<tr>
+<td>Total</td>
+<td>79 / 138 / 3895</td>
+<td>77 / 124 / 3132</td>
+<td>6 / 9 / 223</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>What is left over fifteen lines, and why.</strong></li>
+<li><code>ansible/tasks/proxmox/network.yml:142</code>, 16 lines: comment lines
+    inside the dnsmasq configuration a <code>copy: content:</code> task writes.
+    They are data, so the skill does not edit them, and the file keeps
+    its baseline entry.</li>
+<li><code>tools/ci-prune-reviews.sh</code> (39 and 31 lines),
+    <code>tools/review-tracking.sh</code> (35) and
+    <code>.github/workflows/prune-reviews.yml</code> (21 and 16) are copies of
+    <code>templates/review-tracking/</code> at its current version, and
+    <code>.github/workflows/pr-re-review.yml</code> (31 and 16) and
+    <code>.github/workflows/pr-retest.yml</code> (18) of
+    <code>templates/ci-review-automation/</code>. <code>classify</code> refuses each, since
+    the next resync would revert a trim; trimming them is a change to
+    those templates here (<em>Future work</em>).</li>
+<li><strong>Departures.</strong></li>
+<li><code>proxmox-publish-node.sh</code> moved its header's reasoning beside the
+    steps it explains, lengthening two blocks that stay under the
+    limit.</li>
+<li>Batch 4 dropped two figures rather than moving them, since no
+    <code>docs/</code> page covers the oVirt lane: the <code>seavgabios-bin</code> release
+    numbers in <code>ovirt-enable-el9-spice.sh</code>, and the runtime of the
+    per-package loop <code>ovirt-gather-artifacts.sh</code> replaced.</li>
+<li>Two subjects read "Trim comments in" to fit fifty characters, and
+    <code>ci-topology-slim-primary.yml</code> took a second commit to match the
+    mesh text #303 settled.</li>
+<li>Two management-session commits: a255cf9 repointed
+    <code>proxmox-api-lib.sh</code> at the secrets section an earlier batch had
+    moved, and abf1f38 corrected a sentence moved into <code>docs/ci.md</code>,
+    whose comment had called the two <code>.j2</code> files Ansible templates
+    that provision the CI clusters; they are the oVirt <code>engine-setup</code>
+    answer files kerbside's functional tests render.</li>
+<li><code>review-pr-with-claude.sh</code>'s six heredocs are byte-identical before
+    and after its trim, so its prompt was not touched.</li>
+<li><strong>Comments fixed because they were wrong:</strong> <code>proxmox-substrate.yml</code>
+  called its action the only one here a relative reference can test
+  before merge, where <code>mermaid-lint</code> is a second;
+  <code>ci_node_checks.sh</code> claimed to run through <code>run_remote</code>;
+  <code>ci_headroom_launch.sh</code> said a value was never hard-coded;
+  <code>proxmox-publish-node.sh</code>'s step list did not match its steps;
+  <code>ansible-syntax-check.sh</code> said nothing else gates the playbooks;
+  <code>install-collection.sh</code> placed <code>build-collection.py</code> wrongly;
+  <code>ci-make-inventory.py</code>'s group list missed <code>etcd_master</code>;
+  <code>ci-node-checks.yml</code> listed <code>ignore_unreachable</code> among settings it
+  avoids, which its <code>all</code> play sets, and its invocation example was
+  stale; <code>tasks/proxmox/install.yml</code> named only the Debian 13 install.</li>
+<li><strong>Wrong text found outside the trimmed comments</strong>, fixed in
+  <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/308" title="GitHub Issue: shakenfist/actions #308">actions#308</a>:</li>
+<li><code>docs/ansible.md</code> <em>Linting</em> says nothing in the repository calls
+    the playbook syntax checks, and <code>tests/test_ansible_syntax_check.py</code>
+    calls itself the only gate;</li>
+<li><code>ARCHITECTURE.md</code> (around line 211) says <code>ci_node_checks.sh</code> runs
+    through <code>run_remote</code>;</li>
+<li>the galaxy paragraph in <code>docs/ansible.md</code> sits under <em>Waiting for
+    capacity</em>;</li>
+<li><code>tests/test_workflow_references.py</code> and <code>docs/ci.md</code> say the scope
+    file's header argues <code>.flake8</code> and <code>.gitignore</code> out of scope, where
+    the reasons are comments on the exclude list.</li>
+</ul>
+<p>The sweep also flagged <code>docs/actions.md</code>'s <code>pr-bot-trigger</code> usage
+  example as carrying a trigger phrase. It does not: the example's
+  <code>trigger-phrase</code> has no <code>@shakenfist-bot</code> prefix, and only the
+  prefixed phrase fires.
+- <strong>Definition of done</strong>, checked on 2026-12-08 against <code>actions</code> main
+  at bc5340d, development main at a735032 and <code>llm-setup</code> main at
+  2afa5b6:
+  - <code>template-resync status</code> lists one copied file, in sync, and two
+    steps by hand; <code>llm-setup</code>'s 928 tests pass;
+  - <code>classify</code> refuses <code>tools/ci-prune-reviews.sh</code> as a copy, and
+    refuses <code>tools/mermaid-lint.sh</code> as unclassified without <code>--own</code> and
+    passes it with;
+  - <code>cmp</code> against the template script is silent; <code>audit-check.py</code>
+    reports <code>push-audit</code> and <code>source-size-ratchet</code> compliant;
+    <code>tools/comment-block-baseline</code> exists and is in review-scope's
+    <code>exclude</code> list;
+  - <code>grep -c 2714 docs/consuming.md</code> gives 2;
+  - <code>--report</code> lists the five copies and <code>network.yml:142</code>, and
+    nothing else;
+  - <code>review-coverage</code> lists 83 files, every one changed by this
+    phase in <code>actions</code> or already on <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/275" title="GitHub Issue: shakenfist/actions #275">actions#275</a>, as
+    expected above. The re-review list went to the operator.</p>
 <p><strong>Risks.</strong></p>
 <ul>
 <li><em>A trim removes a load-bearing sentence.</em> Mitigation: <code>check</code>'s
@@ -16943,6 +17161,15 @@ pilot's three diffs and 4e's revisions: seventy files trimmed by a
 skill with a wrong rule is this phase's expensive mistake, and three
 is the cheap one.</p>
 <h3 id="phase-5-fleet-rollout-through-the-audit">Phase 5: fleet rollout through the audit<a class="headerlink" href="#phase-5-fleet-rollout-through-the-audit" title="Permanent link">&para;</a></h3>
+<p><strong>To be superseded by <a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a></strong>
+(written 2026-12-08). That plan removes the per-pull-request
+ratchet, comment pass included, from every repository and measures
+comment blocks in the weekly audit instead, filing one issue per file
+with a block over 15 lines that is not on an accepted list. The resync
+and <code>--init comments</code> this phase would drive are the work it
+removes. Its phase 1 sets this phase to <code>Superseded</code>; phases 1 to 4
+and phase 6 here are unaffected, except that the comment pass phase 3
+added moves to <code>scripts/source-size.py</code> and stops gating commits.</p>
 <p>Effort: medium to plan; high where it touches what the
 <code>source-size-ratchet</code> criterion reports.</p>
 <table>

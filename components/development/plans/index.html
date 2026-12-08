@@ -4102,6 +4102,34 @@
   
   
     <li class="md-nav__item">
+      <a href="PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -14934,7 +14962,7 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-10-10</td>
 <td><a href="/components/development/plans/PLAN-size-ratchet/">Source size ratchet</a></td>
-<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Revisits the advisory-only decision in PLAN-review-unit-size.md. Phases 1 to 4 complete; the ratchet applies to 23 repositories and fails 20, the function-length lint to 6 and fails 5. Phase 5, the push audit, ran on 2026-11-29 and raised eight findings, none critical or high. The plan stays In progress until the findings pull request lands, which carries phase 5's Merged cell and closes both rows</td>
+<td>Stop already-oversize source files growing silently: a baseline ratchet template every repository runs in pre-commit, <code>source-file-size</code> v2 telling push auditors to read touched files rather than diffs, and a required clippy <code>too_many_lines</code> for Rust, piloted on ryll. Phases 1 to 4 complete; phase 5's push audit raised eight findings. <a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a> replaces the ratchet with a weekly audit, and its phase 1 disposes of the findings and marks this plan Superseded</td>
 <td>In progress</td>
 </tr>
 <tr>
@@ -14970,8 +14998,14 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-12-05</td>
 <td><a href="/components/development/plans/PLAN-comment-discipline/">Comment discipline</a></td>
-<td>Stop comments growing into changelogs: <code>comment-proportion</code> v2 (history only as a lesson not to repeat), a reviewer and <code>respond-to-review</code> that rewrite rather than append, a comment-block ratchet inside <code>source-size-ratchet.py</code> that reaches the fleet through the existing criterion, and a <code>trim-comments</code> skill piloted on, then swept across, <code>shakenfist/actions</code></td>
+<td>Stop comments growing into changelogs: <code>comment-proportion</code> v2 (history only as a lesson not to repeat), a reviewer and <code>respond-to-review</code> that rewrite rather than append, a comment-block ratchet inside <code>source-size-ratchet.py</code>, and a <code>trim-comments</code> skill piloted on <code>shakenfist/actions</code>. Phases 1 to 3 complete and phase 4 in progress; <a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a> replaces phase 5's fleet rollout of the ratchet with a weekly audit</td>
 <td>In progress</td>
+</tr>
+<tr>
+<td>2026-12-08</td>
+<td><a href="/components/development/plans/PLAN-size-audit/">Size audit</a></td>
+<td>Take the source-size and comment-block ratchets off the pull request, where their baselines became a merge hot spot, and measure both standards in the weekly audit instead: one issue per oversize file not on a reasoned accepted list, a push-audit step that asks the same script about the files a plan touched, and the copies, hooks and baselines removed from the fleet</td>
+<td>Not started</td>
 </tr>
 </tbody>
 </table>

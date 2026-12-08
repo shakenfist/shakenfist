@@ -4086,6 +4086,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../components/development/plans/PLAN-size-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../components/development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
@@ -14753,6 +14781,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#upgrade-sf-database-before-the-rest-of-the-tier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade sf-database before the rest of the tier
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#free-page-reporting-applies-to-new-instances" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15109,6 +15148,17 @@
   
     <nav class="md-nav" aria-label="Upgrade process">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-sf-database-before-the-rest-of-the-tier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade sf-database before the rest of the tier
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#free-page-reporting-applies-to-new-instances" class="md-nav__link">
@@ -15500,6 +15550,38 @@ installed package files, not the wheel, so a rebuilt-but-identical wheel does
 not trigger a spurious restart. See the collection's <em>Idempotence and
 restart-on-change</em> section for details. This automates, per node, the same
 restart the manual procedure below performs by hand.</p>
+<h3 id="upgrade-sf-database-before-the-rest-of-the-tier">Upgrade <code>sf-database</code> before the rest of the tier<a class="headerlink" href="#upgrade-sf-database-before-the-rest-of-the-tier" title="Permanent link">&para;</a></h3>
+<p><strong>Roll the database node's <code>sf-database</code> before you roll any other node's
+daemons.</strong> Every other node reaches MariaDB through <code>sf-database</code>'s gRPC
+service, so an RPC a newer daemon makes against an older <code>sf-database</code> is
+one the server does not have, and gRPC answers <code>UNIMPLEMENTED</code>. A client
+cannot retry its way out of that, and from this release it no longer
+pretends the call succeeded with an empty answer.</p>
+<p>What you see if the order is violated, for the length of the window only:</p>
+<ul>
+<li>a warning from the client for every such call, naming the RPC and
+  <code>UNIMPLEMENTED</code> -- warning rather than error, because finishing the
+  upgrade is the remedy;</li>
+<li>the operation views (<code>/instances/&lt;uuid&gt;/operations</code> and its siblings)
+  answer <code>503</code> rather than reporting an empty list of operations;</li>
+<li><code>sf-net</code>'s maintenance pass logs that it cannot read reconciliation
+  history, and leaves any network which has drifted to be repaired once it
+  can;</li>
+<li><code>sf-queues</code> and <code>sf-net</code> back off on a refused <code>Dequeue</code> as they do on
+  an empty queue, so a queue drains more slowly rather than silently
+  dropping jobs.</li>
+</ul>
+<p>All of these resolve themselves as soon as the roll reaches the database
+node, and none of them loses work. Nothing needs doing beyond finishing
+the upgrade. This is a deliberate change: before it, each of those calls
+degraded to an answer -- no operations, no recent states, an empty queue
+-- that the caller could not tell from the truth. The reasoning, and the
+full list of what the window reaches, is in <a href="../../developer_guide/database_internals/#grpc-reliability">the database developer
+guide</a>.</p>
+<p>Two specific orderings elsewhere in this document are instances of this
+rule rather than exceptions to it: the <code>cluster_operation_targets</code> v3
+gateway roll below, and <code>sf-database</code> before <code>sf-cluster</code> for the
+<a href="../database/#the-deleted-object-sweep">deleted-object sweep</a>.</p>
 <h3 id="free-page-reporting-applies-to-new-instances">Free page reporting applies to new instances<a class="headerlink" href="#free-page-reporting-applies-to-new-instances" title="Permanent link">&para;</a></h3>
 <p>An upgrade never rewrites the libvirt domain XML of an instance that
 already exists. A libvirt domain definition is persistent, and Shaken
