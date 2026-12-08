@@ -24,6 +24,8 @@ model which did would have moved HEAD onto its own edits.
 
 import fnmatch
 import os
+import re
+import subprocess
 
 from shakenfist.tests import base
 
@@ -95,7 +97,7 @@ class IssueFixWorkflowSeamsTestCase(base.ShakenFistTestCase):
     def test_the_size_cap_is_measured_with_the_tested_script(self):
         self.assertIn(
             '${{ runner.temp }}/measure-change-size.sh \\\n'
-            '            "${BASE_SHA}" "${TEST_PATH_PATTERN}"',
+            '            "${BASE_SHA}" "${uncounted}"',
             self.workflow,
             'the workflow no longer measures with the tested script. If '
             'the measurement was rewritten, rewrite '
@@ -185,3 +187,152 @@ class GeneratedFilesExemptionTestCase(base.ShakenFistTestCase):
                 self._exempt(path),
                 '%s is hand-written but .gitattributes exempts it from the '
                 'issue-fix size cap' % path)
+
+
+class IssueFixSizeGateTestCase(base.ShakenFistTestCase):
+    """Size is decided before the fix is written, not after.
+
+    The workflow used to measure a finished, passing fix and push it to a
+    branch with no PR when it was over budget: all of its cost paid, and
+    none of its review done. The four it held back here were carried by
+    hand, and two of them were not product code at all -- a functional
+    test script in shakenfist/deploy/ and a plan retirement which was
+    mostly deleted prose. These pin the replacement: a finished fix is
+    proposed below the ceiling, labelled when it is over the budget, and
+    the budget counts product code rather than tests and docs.
+    """
+
+    def setUp(self):
+        super().setUp()
+        with open(_workflow_path()) as f:
+            self.workflow = f.read()
+
+    def _env_pattern(self, name):
+        match = re.search(r"^  %s: '(.*)'$" % name, self.workflow, re.M)
+        self.assertIsNotNone(match, '%s is not set in the workflow' % name)
+        return match.group(1)
+
+    def _counted(self, path):
+        uncounted = re.compile('%s|%s' % (
+            self._env_pattern('TEST_PATH_PATTERN'),
+            self._env_pattern('DOC_PATH_PATTERN')))
+        # awk's ERE and Python's re agree on everything these use.
+        return not uncounted.search(path)
+
+    def _condition(self, step):
+        start = self.workflow.index('- name: %s\n' % step)
+        cond = self.workflow.index('if: |', start)
+        ends = [self.workflow.find(k, cond)
+                for k in ('\n        env:', '\n        run:')]
+        return self.workflow[cond:min(e for e in ends if e != -1)]
+
+    def test_deploy_functional_suites_are_tests(self):
+        files = subprocess.run(
+            ['git', 'ls-files', 'shakenfist/deploy'], cwd=_repo_root(),
+            capture_output=True, text=True, check=True).stdout.split()
+        suites = [f for f in files
+                  if re.match(r'shakenfist/deploy/[^/]*tests\.(py|sh)$', f)]
+        self.assertIn('shakenfist/deploy/nodelifecycletests.sh', suites)
+        for path in suites:
+            self.assertFalse(self._counted(path), path)
+
+    def test_the_collection_is_still_counted(self):
+        # Shipped code which happens to live beside the suites.
+        self.assertTrue(self._counted(
+            'shakenfist/deploy/collection/plugins/modules/sf_instance.py'))
+        self.assertTrue(self._counted('shakenfist/mariadb.py'))
+        self.assertTrue(self._counted('tools/measure-change-size.sh'))
+
+    def test_documentation_is_not_counted(self):
+        for path in ('docs/developer_guide/ci.md', 'AGENTS.md',
+                     'docs/operator_guide/upgrades.md'):
+            self.assertFalse(self._counted(path), path)
+
+    def test_a_finished_fix_is_proposed_below_the_ceiling(self):
+        condition = self._condition('Publish draft PR')
+        self.assertIn("within_ceiling == 'true'", condition)
+        self.assertNotIn('within_budget', condition)
+        self.assertIn('labels+=(--label automated-fix-large)', self.workflow)
+
+    def test_only_a_runaway_fix_is_held_back(self):
+        self.assertIn("within_ceiling == 'false'",
+                      self._condition('Report runaway fix'))
+
+    def test_the_model_estimates_before_it_writes(self):
+        self.assertIn('"ESTIMATE: <number>"', self.workflow)
+        self.assertIn('Once you have started the fix, finish it.',
+                      self.workflow)
+        self.assertIn(
+            'echo "The budget for step 2 is ${MAX_DIFF_LINES}', self.workflow)
+
+    def test_only_patterns_which_are_set_are_joined(self):
+        # "${TEST_PATH_PATTERN}|${DOC_PATH_PATTERN}" with either blank is a
+        # pattern matching every path. Run the workflow's own joining lines
+        # with each combination.
+        start = self.workflow.index('          uncounted="${TEST_PATH_PATTERN}"')
+        end = self.workflow.index('          counted=$(', start)
+        join = re.sub(r'(?m)^ {10}', '', self.workflow[start:end])
+        cases = [
+            ('^tests/', '^docs/', '^tests/|^docs/'),
+            ('^tests/', '', '^tests/'),
+            ('', '^docs/', '^docs/'),
+            ('', '', ''),
+        ]
+        for test, doc, expected in cases:
+            with self.subTest(test=test, doc=doc):
+                proc = subprocess.run(
+                    ['bash', '-euc', join + 'printf %s "${uncounted}"'],
+                    env=dict(os.environ, TEST_PATH_PATTERN=test,
+                             DOC_PATH_PATTERN=doc),
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(0, proc.returncode, proc.stderr)
+                self.assertEqual(expected, proc.stdout)
+
+    def test_the_ceiling_must_be_at_least_the_budget(self):
+        # A ceiling under the budget holds back fixes which should have been
+        # published labelled, with a message which does not say why.
+        self.assertIn(
+            'if [ "${MAX_DIFF_LINES_CEILING}" -lt "${MAX_DIFF_LINES}" ]',
+            self.workflow)
+        self.assertLess(self.workflow.index('for limit in'),
+                        self.workflow.index('-lt "${MAX_DIFF_LINES}"'),
+                        'compare the limits only once they are numbers')
+
+
+ESTIMATE_RE = '^[[:space:]>*_-]*ESTIMATE[*_]*:[*_[:space:]]*[0-9]+'
+
+
+class EstimateParseTestCase(base.ShakenFistTestCase):
+    """The ESTIMATE line is read leniently, but only at a line's start."""
+
+    def setUp(self):
+        super().setUp()
+        with open(_workflow_path()) as f:
+            self.workflow = f.read()
+
+    def estimate(self, output):
+        first = subprocess.run(
+            ['grep', '-m1', '-oE', ESTIMATE_RE], input=output,
+            capture_output=True, text=True, timeout=10).stdout
+        return subprocess.run(
+            ['grep', '-oE', '[0-9]+$'], input=first,
+            capture_output=True, text=True, timeout=10).stdout.strip()
+
+    def test_the_workflow_uses_this_expression(self):
+        self.assertIn("grep -m1 -oE '%s'" % ESTIMATE_RE, self.workflow)
+        self.assertIn("grep -oE '[0-9]+$'", self.workflow)
+
+    def test_decorated_estimates_are_read(self):
+        for line in ('ESTIMATE: 45', '**ESTIMATE: 45**', '**ESTIMATE:** 45',
+                     '  - ESTIMATE: 45', '> ESTIMATE:45', '_ESTIMATE_: 45'):
+            with self.subTest(line=line):
+                self.assertEqual('45', self.estimate('diagnosis\n%s\n' % line))
+
+    def test_prose_mentioning_an_estimate_is_not(self):
+        for line in ('My ESTIMATE: 99 was low', 'ESTIMATE: about 45'):
+            with self.subTest(line=line):
+                self.assertEqual('', self.estimate(line + '\n'))
+
+    def test_the_first_estimate_wins(self):
+        self.assertEqual('45', self.estimate(
+            'ESTIMATE: 45\nlater\nESTIMATE: 300\n'))

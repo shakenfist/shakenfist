@@ -13,8 +13,9 @@ templates/issue-fix/, and these tests are ported from that repository's
 scripts/tests/test_issue_fix_measurement.py. Each pins one of the rules in the
 script's header -- fail closed, measure from the recorded base rather than
 HEAD, read .gitattributes from the base, honour both spellings of
-linguist-generated, respect linguist's opt-out -- none of which actionlint or
-shellcheck can see. The seam between the script and the workflow is pinned in
+linguist-generated, respect linguist's opt-out, take the pattern from the
+environment rather than "awk -v", refuse a pattern which matches every path --
+none of which actionlint or shellcheck can see. The seam between the script and the workflow is pinned in
 test_issue_fix_workflow_seams.py.
 """
 
@@ -34,6 +35,7 @@ def _script_path():
 
 SCRIPT = _script_path()
 TEST_PATH_PATTERN = '^tests/'
+DOC_PATH_PATTERN = r'^docs/|\.md$'
 
 GIT_ENV = {
     'GIT_AUTHOR_NAME': 'test',
@@ -293,3 +295,37 @@ class MeasureChangeSizeTestCase(base.ShakenFistTestCase):
             capture_output=True, text=True, timeout=60)
         self.assertEqual(0, proc.returncode, proc.stderr)
         self.assertEqual('7', proc.stdout.strip())
+
+    def test_a_backslash_in_the_pattern_reaches_the_regex(self):
+        # Passed with "awk -v", "\.md$" lost its backslash to escape
+        # processing under gawk and became ".md$", which also matches a file
+        # named "cmd".
+        base = self.commit()
+        self.write('bin/cmd', 4)
+        self.write('notes.md', 9)
+        self.assertEqual(4, self.count(base, pattern=DOC_PATH_PATTERN))
+
+    def test_an_empty_pattern_leaves_nothing_out(self):
+        base = self.commit()
+        self.write('src/a.py', 3)
+        self.write('tests/test_a.py', 5)
+        self.assertEqual(8, self.count(base, pattern=''))
+
+    def test_a_pattern_matching_every_path_is_refused(self):
+        # Any of these leaves every path out and measures any fix as 0. The
+        # first is what joining a blank DOC_PATH_PATTERN onto the test
+        # pattern used to produce.
+        base = self.commit()
+        self.write('src/a.py', 500)
+        for pattern in ('^tests/|', '|^docs/', '^tests/||^docs/', '.*', '^$'):
+            with self.subTest(pattern=pattern):
+                out, err, status = self.measure(base, pattern=pattern)
+                self.assertEqual(2, status, err)
+                self.assertEqual('', out, 'a refused pattern printed a count')
+
+    def test_a_pattern_which_does_not_compile_is_refused(self):
+        base = self.commit()
+        self.write('src/a.py', 5)
+        out, _, status = self.measure(base, pattern='^tests/(')
+        self.assertNotEqual(0, status)
+        self.assertEqual('', out)
