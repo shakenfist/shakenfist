@@ -136,6 +136,26 @@ Avoid `-u` when:
   silently broken; reads through the rebased overlay would
   return stale or incorrect content.
 
+Neither the overlay's current chain nor a new backing that is not
+there yet has to be openable. `-u` reads no backing content, so it
+discovers neither of those, and both of the shapes that follow from
+that work, as they do under `qemu-img rebase -u`:
+
+- the new backing does not exist yet (`instar rebase -u -F raw
+  -b not-yet-there.raw overlay.qcow2`), which is what `-u` is
+  for when an image is being staged;
+- the overlay's *current* backing has been moved away, which is
+  the other reason to reach for it.
+
+A new backing that *does* exist is still discovered under `-u`,
+because the format it records is taken from that discovery (see
+below), so a new backing chain discovery refuses -- a format it does
+not read, or a chain it will not walk -- still refuses the run where
+`qemu-img rebase -u` would write the reference without opening it.
+
+Without `-u` the new backing must exist, and the error says to
+pass `-u` to skip that check.
+
 ## `-b` (new backing) semantics
 
 `-b BACKING` is required (no implicit "current parent" — that's
@@ -147,15 +167,28 @@ verbatim — instar does not canonicalise to absolute paths.
 Detach is signalled by `-b ""`. The backing pointer is zeroed
 and the overlay becomes standalone.
 
+A reference written in Windows convention is refused rather
+than recorded: `C:\images\base.qcow2`, `C:/images/base.qcow2`
+and `\\server\share\base.qcow2` all name no file on a POSIX
+host, and chain discovery refuses such a reference when it reads
+one back, so recording one would author an image whose chain
+neither instar nor `qemu-img` can walk. `qemu-img` writes it and
+leaves the failure to whoever opens the image next; instar is
+deliberately the stricter of the two here. `create -b` refuses
+the same spellings.
+
 A qcow2 overlay also records its backing's *format*, in a header
 extension, and a reader trusts that field over probing the file. So
 a rebase that changes format rewrites it: without `-F`, to the
 format chain discovery found for the new backing; with `-F`, to
-what `-F` says. `-u` is no exception -- the new backing is still
-opened to discover its format, so `rebase -u -b new.raw` records
-`raw` with no `-F` given. A v2 (`compat=0.10`) overlay is no
-exception either: qemu writes the record into v2 headers too, at
-offset 72, and rebase finds and rewrites it there. The record is
+what `-F` says. `-u` is no exception while the new backing is
+there -- it is still opened to discover its format, so `rebase -u
+-b new.raw` records `raw` with no `-F` given. A `-u` naming a
+backing file that does not exist yet has nothing to discover, so
+it records what `-F` says, or no format at all. A v2
+(`compat=0.10`) overlay is no exception either: qemu writes the
+record into v2 headers too, at offset 72, and rebase finds and
+rewrites it there. The record is
 looked for in the overlay's first sector, where qemu and instar
 always put it; one a third-party writer placed further out is left
 as it was.
@@ -214,6 +247,14 @@ not be composed
 
 ## Known divergences from `qemu-img rebase`
 
+- **A Windows-convention `-b` is refused.** `C:\images\base.qcow2`,
+ `C:/images/base.qcow2` and `\\server\share\base.qcow2` are refused
+ before the overlay is touched, where `qemu-img rebase` records them
+ and leaves the failure to whoever opens the image next. Deliberately
+ stricter: chain discovery refuses such a reference when it reads one
+ back, so recording it would author a chain neither tool can walk.
+ See "`-b` (new backing) semantics" above; `create -b` refuses the
+ same spellings.
 - **Long-path relocation is rejected.** Long new-backing paths
  that don't fit the overlay's existing header slot are
  refused with `ERROR_BACKING_PATH_TOO_LONG` (the planner's
@@ -223,15 +264,6 @@ not be composed
  master-plan TODO; for now the picker in the differential
  fuzzer matches the backing-name length to the overlay's
  existing slot.
-- **`-u` still requires the new backing to exist.** `qemu-img
- rebase -u -F raw -b not-yet-there.raw overlay.qcow2` succeeds,
- writing the reference for a file that is not there yet; instar
- refuses it with `Path resolution error: ... No such file or
- directory`, because chain discovery runs on the new backing
- whatever mode it is in -- which is also how `-u` comes to record
- the discovered format. The error message says to pass `-u` to
- skip the existence check, which only applies to the check at
- argument-parsing time. Tracked as issue #979.
 - **Safe-mode rebase for vmdk is not yet supported.** instar
  rejects with `ERROR_UNSUPPORTED_FORMAT`. qemu-img also
  rejects vmdk rebase entirely (there is no upstream vmdk

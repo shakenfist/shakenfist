@@ -118,6 +118,17 @@ by `tests/test_resize.py:TestResizeBaselineMatrix`). For vmdk / vpc
 post-resize state is verified by `tests/test_resize.py:TestResize
 Consistency` (instar resize → instar info → instar check).
 
+**A backed qcow2 overlay resizes like any other.** Growing an
+overlay without touching its shared base is one of the commonest
+resize shapes, and `qemu-img resize` has always allowed it. The
+resize rebuilds the whole header cluster, so the guest reads the
+overlay's backing reference out of the image -- the path bytes and
+the backing-format record -- and the rebuild writes both back. A
+reference that cannot fit the rebuilt header cluster is refused by
+name rather than silently dropped; see the resize section of
+[quirks.md](/components/instar/quirks/) for that case and for what happens to an
+overlay that records no backing format.
+
 **A qcow2 shrink keeps the size it was given.** The header records
 the requested size, not a cluster-aligned version of it, as qemu does:
 shrinking a 10 MiB image to 5 MiB + 4096 reports a virtual size of
@@ -429,6 +440,31 @@ compat=0.10` is the way to get a v2 image out of instar today.
   The refusal prevents silent bitmap-data loss; remove the bitmaps
   first with `instar bitmap --remove` (see
   [docs/bitmap.md](/components/instar/bitmap/)).
+- **The header rebuild drops every extension it is not handed**. It
+ writes the backing path and its format record, both byte for byte as
+ the image held them (a format name instar does not recognise
+ included), and nothing else: the feature name table qemu writes into
+ every qcow2 is gone after a resize, backed or not, and so is any
+ extension of a type instar does not know. `qemu-img resize` keeps
+ both. Losing the feature name table changes nothing a reader computes
+ (it names feature bits for error messages); losing a third-party
+ extension loses its data, and the resize still exits 0 (#1050).
+
+- **A backed qcow2 overlay resizes without its parent present**.
+ The backing reference is read out of the overlay's own header and
+ carried into the rebuilt one; the parent is never resolved or
+ opened, because a resize does not read through it. So `instar
+ resize overlay.qcow2 32M` succeeds with the parent moved away, where
+ `qemu-img resize` opens the chain and fails with "Could not open
+ backing file" unless given `-u`.
+- **A backed overlay whose extension area outruns 4 KiB is refused**.
+ The backing-format record is found by walking the header extensions
+ in the first 4 KiB of the image, bounded by the backing path. A
+ qemu 10 overlay's extensions end near byte 520, so no image qemu or
+ instar writes reaches the limit, but one whose chain runs past it
+ without the record or the end marker is refused (`the image header
+ could not be parsed`) rather than resized with its path and without
+ the format it names.
 
 The canonical resize-side divergence whitelist is
 `KNOWN_RESIZE_DIVERGENCES` at the top of `tests/test_resize.py`.
@@ -443,6 +479,10 @@ The create-side carry-forwards are listed in
 - Copy-on-write the metadata a `--shrink` shares with an internal
  snapshot, lifting the refusal
  ([#1044](https://github.com/shakenfist/instar/issues/1044)).
+- Preserve the header extensions a resize does not interpret,
+ rather than rebuilding a header holding only the backing
+ reference (see the divergences above;
+ [#1050](https://github.com/shakenfist/instar/issues/1050)).
 - qcow2 `Preallocation::Metadata`: emit the populated
  L1/L2/refcount layout for the new range, mirroring create's
  metadata mode.

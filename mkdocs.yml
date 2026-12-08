@@ -167,6 +167,7 @@ nav:
                 - "Audit: Rust unwrap lint": components/development/audits/rust-unwrap-lint.md
                 - "Audit: Scheduled workflow health": components/development/audits/scheduled-workflow-health.md
                 - "Audit: Secrets passed to reusable workflows": components/development/audits/reusable-workflow-secrets.md
+                - "Audit: Security policy": components/development/audits/security-policy.md
                 - "Audit: sfui vendored copy": components/development/audits/sfui-vendor.md
                 - "Audit: Source size ratchet": components/development/audits/source-size-ratchet.md
                 - "Audit: Test coverage": components/development/audits/test-coverage.md
@@ -488,7 +489,6 @@ nav:
     - Release notes:
         - "v0.7 to v0.8 (unreleased)": release_notes/v07-v08.md
     - Community: community.md
-    - Security: security.md
     - User Guide:
         - "Usage": user_guide/usage.md
         - "Authentication": user_guide/authentication.md
@@ -522,7 +522,6 @@ nav:
         - "gRPC stub regeneration": developer_guide/grpc-stub-regeneration.md
         - "Network dispatcher": developer_guide/network_dispatcher.md
         - "Release process": developer_guide/release_process.md
-        - "Security model": developer_guide/security_model.md
         - "Standards": developer_guide/standards.md
         - "State machine": developer_guide/state_machine.md
         - "Updating docs": developer_guide/updating_docs.md

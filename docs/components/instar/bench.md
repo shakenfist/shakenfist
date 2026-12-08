@@ -357,13 +357,13 @@ listed.
 | `--image-opts` alone | `bench: --image-opts is not yet supported` |
 | Filename count != 1 | `Expecting one image file name` + second line `Try 'instar bench --help' for more info` |
 | `-w` against a discovered format other than raw/qcow2 | `bench: write tests are not yet supported for <fmt>` |
-| Backing chain discovery failure (e.g. a zero-byte image) | `error discovering backing chain for <file>: <detail>` |
+| Backing chain discovery failure (e.g. a detect-only input format such as QED) | `error discovering backing chain for <file>: <detail>` |
 
 ### Guest-side (mapped from the structured result code)
 
 | Condition | Message |
 |---|---|
-| I/O read failure | `Failed request: Input/output error` (bare, qemu-parity text) |
+| I/O read failure | `Failed request: Input/output error` (bare, qemu-parity text). A source with no bytes lands here: the header prints and the first request fails, which is what `qemu-img bench` does for one too (#1030). |
 | Guest rejected the configuration | `bench: guest rejected the configuration` |
 | Unsupported input format | `bench: unsupported input format` |
 | Image parse failed | `bench: failed to parse the image` |
@@ -463,12 +463,6 @@ registered there is treated as a real regression.
 - **`help-hint-names-instar`.** The filename-count error's second
  line names instar, not qemu-img: `Try 'instar bench --help' for
  more info` vs qemu's `Try 'qemu-img bench --help' for more info`.
-- **`zero-byte-early-failure`.** instar fails during backing-chain
- discovery for a zero-byte image, before any header ever prints
- (`error discovering backing chain for <file>:...`); qemu-img
- prints the header unconditionally then fails the first request
- (`Failed request: Input/output error`). Both exit 1, but the
- failure point and text are unrelated.
 - **`write-formats-limited`.** `-w` is refused on vmdk/vhd/vhdx
  (`bench: write tests are not yet supported for <fmt>`); `qemu-img`
  writes all of them. instar v1 only supports write tests on raw

@@ -553,7 +553,7 @@ full reference.
 
 | Check | Description | oslo.utils | instar | Test Images |
 |-------|-------------|------------|-------|-------------|
-| descriptor path traversal | Extent paths with `/` | Rejects | Detects multi-extent (FLAG_NOT_SUPPORTED) | vmdk-path-traversal |
+| descriptor path traversal | Extent paths with `/` | Rejects | Rejects: an extent outside the allowed paths is refused before the guest starts. A descriptor whose extents are all allowed and flat checks clean; only one led by a flat extent that names a sparse one later is `FLAG_NOT_SUPPORTED` (see [check.md](/components/instar/check/#vmdk-validation)) | vmdk-path-traversal |
 | descriptor missing extents | No extent declarations | Rejects | Validated via GD/GT walk | vmdk-no-extents |
 | header/footer consistency | Signature mismatch | Rejects | Footer magic validated (streamOptimized) | vmdk-streamoptimized |
 | createType validation | Unsupported types | Partial | Reports createType | vmdk-streamoptimized |

@@ -134,6 +134,7 @@ permissions, each read-only:
   `scheduled-workflow-health` reads.
 * **Administration** -- `security_and_analysis`, which GitHub leaves
   out of the REST repository answer for a caller without admin access,
+  the private vulnerability reporting setting `security-policy` reads,
   and `deleteBranchOnMerge`. The REST answer leaves that one, and every
   other merge setting, out even for this token, so
   `delete-branch-on-merge` reads it through GraphQL, which answers it.
