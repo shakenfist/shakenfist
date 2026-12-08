@@ -1881,10 +1881,27 @@ landing across partially implemented plans and having to be unpicked
 (see the step 3 note in
 `docs/plans/PLAN-scheduler-reservations-phase-01-node-metrics-columns.md`).
 
-`issue-fix.yml` will not publish a fix whose non-test diff exceeds
-`max_diff_lines` (400 by default); an over-budget fix is pushed to its
-`issue-fix-<N>` branch for a human instead. Files that `.gitattributes`
-marks `linguist-generated` are not counted. That attribute covers the
+`issue-fix.yml` decides a fix's size before it is written, not after.
+Triage prefers issues it estimates at under 100 changed lines, and the
+fix job has the model print an `ESTIMATE:` line after diagnosis and
+decline with `NO_FIX` if it is over `max_diff_lines` (400 by default).
+Once the model starts writing it finishes, and a finished fix which
+passes the tests is always proposed as a draft PR: over the budget it
+is labelled `automated-fix-large` and its description opens with the
+counted size, the budget and the estimate. Only a change over
+`max_diff_lines_ceiling` (2000 by default) is pushed to its
+`issue-fix-<N>` branch for a human instead of proposed. The workflow
+used to hold back anything over 400 as a branch, which paid the whole
+cost of the fix and then hid it from CI and review; the four it held
+back this way were carried by hand in #5057, and the two which were
+real code each had a defect that review found.
+
+The budget counts product code. Tests are not counted -- the test
+tree, `shakenfist/deploy/shakenfist_ci/`, and the functional suites in
+`shakenfist/deploy/` named `*tests.py` or `*tests.sh`, though not the
+ansible collection beside them -- and nor is documentation (`docs/`
+and any `.md` file). Files that `.gitattributes` marks
+`linguist-generated` are not counted either. That attribute covers the
 protobuf stubs `tox -e genprotos` writes, because adding one field to a
 message rewrites every serialized offset in the regenerated `_pb2.py`
 and once made a fix of about 200 lines measure 1800. The count is made
@@ -1893,11 +1910,19 @@ shakenfist/development's `templates/issue-fix/`. It reads both the
 attributes and the diff base from the commit recorded before the model
 ran, so a fix cannot mark its own code generated. It also fails closed:
 an inline `git diff | awk` without pipefail would measure a failing git
-as zero lines. `shakenfist/tests/test_measure_change_size.py` pins those
+as zero lines, and for the same reason it refuses a path pattern which
+matches the empty string, since that matches every path and would count
+any fix as zero. `shakenfist/tests/test_measure_change_size.py` pins those
 rules, and `test_issue_fix_workflow_seams.py` checks that every stub
 under `shakenfist/protos/` is still covered. Mark only files a
-generator writes: the attribute is an exemption from the cap as well as
-a display hint.
+generator writes: the attribute is an exemption from the budget as well
+as a display hint.
+
+The ceiling inherits these exclusions, so it does not bound a change
+which is all tests or all documentation. The run log prints the full
+diffstat beside the count, and the pull request's own diffstat is what
+shows a reviewer the real size. The ceiling must be at least the
+budget, and the step fails if it is not.
 
 `issue-fix.yml` asks the model for two marker delimited blocks on
 stdout: a commit message and a pull request description. The commit
