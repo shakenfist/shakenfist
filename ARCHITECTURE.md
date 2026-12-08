@@ -38,7 +38,8 @@ pages, in reading order, is the `nav:` section of
 
 ### Daemons
 
-Shaken Fist runs several daemons on each cluster node:
+Shaken Fist runs these daemons on each cluster node, every one of them a
+systemd unit under `sf.target`:
 
 | Daemon | Purpose | Port |
 |--------|---------|------|
@@ -49,8 +50,18 @@ Shaken Fist runs several daemons on each cluster node:
 | `sf-net` | Network daemon | - |
 | `sf-queues` | Job queue processing | - |
 | `sf-resources` | Resource tracking; also drives `node.state` from storage health ([node resource health](docs/developer_guide/subsystem_internals.md#node-resource-health)) | - |
+| `sf-sidechannel` | Talks to each local instance's in-guest agent over its virtio serial port, records what the agent reports, and runs agent operations ([agent protocol](docs/developer_guide/agent_protocol.md)) | - |
 | `sf-transfers` | Blob transfers | - |
 | `sf-privexec` | Privileged execution | - |
+| `sf-nodelock` | Machine-local advisory locks, served over a unix socket instead of a litter of on-disk lock files | - |
+| `sf-sentinel-first` | Starts first and stops last, recording a graceful whole-node stop ([daemon start ordering](docs/developer_guide/subsystem_internals.md#daemon-start-ordering)) | - |
+| `sf-sentinel-last` | Starts last and stops first, declaring the node up once every other daemon is, and stopping rather than missing on the way down | - |
+
+The two sentinels run no cloud function of their own. They exist because
+systemd stops units in the reverse of their start order, so bracketing the
+control plane with a unit at each end is what lets a node tell a graceful
+shutdown from a crash. The reasoning is in the comment at the top of
+`shakenfist/deploy/collection/roles/node/templates/sf.service`.
 
 ### Optional components
 
