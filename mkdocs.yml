@@ -198,6 +198,7 @@ nav:
                 - "Require the shellcheck-py versioning rule": components/development/plans/PLAN-renovate-shellcheck-audit.md
                 - "Review coverage steady state": components/development/plans/PLAN-review-coverage.md
                 - "Review import": components/development/plans/PLAN-review-import.md
+                - "Size audit": components/development/plans/PLAN-size-audit.md
                 - "Systematic whole-codebase review tracking": components/development/plans/PLAN-code-review-tracking.md
                 - "Workflow ref trust": components/development/plans/PLAN-workflow-ref-trust.md
         - Hunky Dory:

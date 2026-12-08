@@ -309,6 +309,18 @@ Deliberately out of scope:
 
 ## Execution
 
+**Superseded by [PLAN-size-audit.md](/components/development/plans/PLAN-size-audit/)** (written
+2026-12-08). The baselines this plan added became a merge hot spot:
+every pull request that grows a listed file edits that file's line,
+and neighbouring lines conflict too. That plan removes the hook, the
+CI lane, the copies and the baselines from the fleet and moves the
+1,500-line standard to the weekly audit, which files an issue per
+oversize file that is not on an accepted list. Its phase 1 disposes
+of this plan's eight push-audit findings in writing -- finding 6
+carried into its measuring script, the other seven declined because
+what they are about is deleted -- and sets this plan to
+`Superseded`. Until then the status below is unchanged.
+
 Phases are the sections below rather than separate files,
 following this repository's convention. Phases 1 and 2 shipped
 together from the branch `size-ratchet`; from phase 3 on, each

@@ -446,9 +446,31 @@ to the commit 44.227.4 was tagged from.
 
 The preset sets no `vulnerabilityAlerts`: Renovate's defaults
 already drop the schedule, `minimumReleaseAge` and grouping for a
-security fix, so a fix for a vulnerability Dependabot reports arrives
-at once rather than waiting for Saturday. One rule is an exception to
-that. A `packageRules` entry with `enabled: false` suppresses even a
+security fix, so a fix for a vulnerability Dependabot or OSV reports
+arrives at once rather than waiting for Saturday.
+
+Renovate hears of a vulnerability from two sources: the repository's
+Dependabot alerts, and OSV, which the preset turns on with
+`osvVulnerabilityAlerts` (still marked experimental in Renovate). OSV
+reaches no ecosystem Dependabot misses, because Renovate's map from
+datasource to OSV ecosystem has no entry for docker or for the
+`github-tags` datasource the pre-commit manager uses. What it adds is
+time. OSV carries RustSec advisories as RustSec publishes them, and a
+Dependabot alert waits for GitHub to import the advisory into its own
+database. RUSTSEC-2026-0649 and RUSTSEC-2026-0650, against
+`serde_json`, were on OSV on 2026-12-06 and still had no GitHub
+advisory on 2026-12-08. With Dependabot as the only source, the fix
+sat out the three day `minimumReleaseAge` while `cargo deny` and
+`cargo audit` failed every ryll pull request (shakenfist/ryll#886,
+shakenfist/ryll#887). Renovate merges the same `vulnerabilityAlerts`
+settings into a fix from either source; see
+`lib/workers/repository/process/vulnerabilities.ts` and the
+`vulnerabilityAlerts` default in `lib/config/options/index.ts`, read
+at 45.12.1. OSV is consulted only for dependencies Renovate extracts
+from a manifest, at their locked version, so a crate that appears only
+in a lockfile is still Dependabot's alone.
+
+One rule is an exception to the immediate security path. A `packageRules` entry with `enabled: false` suppresses even a
 vulnerability fix, and
 the preset's Node-major disable rule is one, so Node majors in the
 runner's workflow are the one update type the immediate security path
