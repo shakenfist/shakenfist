@@ -222,4 +222,4 @@ an artifact, use the `sf-client artifact download` command.
 Shaken Fist will calculate a checksum for the new blob created by an upload, and
 if it already has a blob matching that checksum it will only store the data once.
 This makes uploading a given artifact more than once effectively free apart from
-a small amount of etcd storage.
+a small amount of database storage.

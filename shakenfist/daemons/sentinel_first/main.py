@@ -1,8 +1,8 @@
 # NOTE(mikal): this daemon's role is to notice that the node has been started
 # or shutdown. You should never manually stop this daemon!
 #
-# This daemon starts after the database service, so it uses the database
-# service for both etcd and MariaDB access like other daemons.
+# This daemon starts after the database service, so it reaches MariaDB through
+# the database service like other daemons.
 import setproctitle
 import signal
 import time
