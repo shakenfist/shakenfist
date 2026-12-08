@@ -14,6 +14,18 @@
         "(?<depName>ansible-core|ansible-lint)==(?<currentValue>[^\\s\"']+)"
       ],
       "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "Pick up the galaxy-importer pin in tools/ci-test-collection-import.sh, which runs Ansible Galaxy's own importer over the built collection so that a collection Galaxy would reject fails in CI rather than mid-release. It is pinned for the same reason the two above are, and has no manager for the same reason: a shell variable assignment in a script is not a manifest Renovate knows. It needs its own entry rather than another matchString in the one above because the version is assigned to a variable, so the dependency name is not in the matched text and has to come from depNameTemplate. Worth keeping current: galaxy-importer caps ansible-lint (0.4.45 requires <=26.11.1), which is the pin above, so letting it fall behind eventually blocks an ansible-lint update",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^tools/ci-test-collection-import\\.sh$/"
+      ],
+      "matchStrings": [
+        "GALAXY_IMPORTER_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "galaxy-importer",
+      "datasourceTemplate": "pypi"
     }
   ],
   "packageRules": [

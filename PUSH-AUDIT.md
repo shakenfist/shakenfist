@@ -589,6 +589,34 @@ copy lives in shakenfist/development at
 - If database schema changed, verify there is migration
   guidance (either in-tree migration code or a documented
   upgrade path).
+- Release notes carry only what a reader upgrading between
+  those two versions has to know: the highlights, the
+  breaking changes, and what an operator must do. They are
+  not a merge log. A new entry states what changed and what
+  to do about it, and links the operator or developer guide
+  for the detail -- it does not restate the design
+  rationale, the measurements, or the per-metric and
+  per-setting reference that guide already carries, and it
+  does not narrate the path development took within the
+  release ("earlier in the cycle X, then Y"), which nobody
+  upgrading from the previous version ever saw. An entry
+  that reads as a design note, or that repeats a required
+  action a sibling entry already states, is a finding.
+- **Release notes have a maximum size.** A GitHub release
+  body is capped at 125,000 characters and is silently
+  truncated mid-word above it, so a file that is pasted into
+  a release and is near that cap ships incomplete. The
+  v0.7-to-v0.8 notes reached 163,000 characters and the
+  published release lost its last 800 lines that way.
+  Check the size of any release-notes file the diff grows:
+
+```
+wc -c docs/release_notes/*.md
+```
+
+  Over about 100,000 characters, cutting low-value entries
+  is the fix, not raising the ceiling -- and a file that
+  long is evidence the entries are at the wrong altitude.
 
 Report findings as a bullet list. "No documentation gaps
 found" is a valid answer.

@@ -113,35 +113,50 @@ publishing jobs, and only builds and checks the packages.
 - **Ansible Galaxy**: The `shakenfist.shakenfist` collection
 - **GitHub Releases**: The package files
 
-### The Ansible Galaxy publish has never run
+### What the first Galaxy publish established
 
 `publish-collection` was added on 2026-06-26 and only runs on a `v*` tag
-push. No tag has been pushed since, so `shakenfist.shakenfist` has never
-been published and the job has never executed. Expect the next release to
-be the first time anyone sees it work. Issue
-[#4613](https://github.com/shakenfist/shakenfist/issues/4613) tracks that.
+push, so until the v0.8.0 attempt on 2026-12-08 it had never executed
+(issue [#4613](https://github.com/shakenfist/shakenfist/issues/4613)).
+That attempt got most of the way:
 
-What *is* established, and what is not:
+- **The token and the namespace work.** `ansible-galaxy` authenticated
+  and uploaded the tarball, and Galaxy accepted both the `shakenfist`
+  namespace and the plain `0.8.0` version string `build-collection.py`
+  derives. `ANSIBLE_GALAXY_TOKEN` is a secret of the `release`
+  environment, not a repository or organisation secret: look under
+  Settings > Environments > release. The publish step refuses to run when
+  it resolves empty, so a token moved to the wrong level fails with that
+  sentence rather than with a 401.
+- **Galaxy's *import* then rejected the collection**, with `Galaxy import
+  process failed: No role readme found.` Uploading and importing are two
+  steps, and `ansible-galaxy collection publish` reports success for the
+  upload before polling the import, so the log says the collection "has
+  been published" immediately above the error that means it was not. A
+  failed import publishes nothing: no version appeared on Galaxy, and the
+  same version could be uploaded again.
+- **The cause was that no role had a `README.md`.** Galaxy's importer
+  requires one in every role directory -- that exact name, and only
+  `.md`. Nothing here checked for it: `ansible-galaxy` builds and
+  installs such a collection happily, and ansible-lint has no such rule.
 
-- **The token exists.** `ANSIBLE_GALAXY_TOKEN` is a secret of the
-  `release` environment, not a repository secret and not an organisation
-  secret. Look for it under Settings > Environments > release, not under
-  Settings > Secrets. The publish step refuses to run when it resolves
-  empty, so a token moved to the wrong level fails with that sentence
-  rather than with a 401 from Galaxy.
-- **The namespace exists.** The `shakenfist` Galaxy namespace is owned by
-  `mikalstill` and `shakenfist-bot`, and already carries
-  `shakenfist.k3s` and `shakenfist.kerbside`.
-- **The artifact installs.** `tools/build-collection.py` installs the
-  tarball it just built into a temporary collections path and checks that
-  the manifest names `shakenfist.shakenfist` at the built version and
-  that a role and a module both survived packaging. That runs on every
-  pull request, not only on a tag, so a collection which builds but is
-  not usable fails long before a release.
-- **The publish itself is still unexercised.** Nothing short of a tag
-  push sends the HTTP request, so the Galaxy end -- the token's
-  permissions on that namespace, and whether Galaxy accepts the
-  version string setuptools_scm produces -- is unverified.
+`tools/ci-test-collection-import.sh` closes that gap. It builds the
+collection and runs `galaxy-importer`, the same package the Galaxy
+service runs, over the tarball, so a collection Galaxy would reject now
+fails in the `sanity_checks` job on a pull request instead of after a tag
+has been signed. Run it by hand the same way:
+
+```bash
+tools/ci-test-collection-import.sh
+```
+
+Warnings do not fail it. A missing changelog and the collection's known
+ansible-lint warnings are both expected, and Galaxy imports successfully
+with them.
+
+What is still unexercised is only the import *succeeding* against the
+real service: the check reproduces the importer, not Galaxy's own
+storage and indexing of an accepted collection.
 
 ## Verifying a release
 
@@ -189,7 +204,19 @@ cosign verify-attestation \
 
 ### PyPI publish fails
 
-- Verify the Trusted Publisher is configured correctly in PyPI
+- `invalid-publisher: valid token, but no corresponding publisher`
+  means PyPI has no trusted publisher matching this workflow. That is
+  what the v0.8.0 attempt hit: the `shakenfist` project on PyPI already
+  had releases, published by the legacy token-based process, but step 1
+  of `RELEASE-SETUP.md` had never been done, so OIDC had nothing to
+  match. Add the publisher with owner `shakenfist`, repository
+  `shakenfist`, workflow `release.yml` and environment `release`, then
+  re-run the failed jobs
+- The failure annotation prints the claims the token actually carried.
+  Compare them with the publisher's configuration rather than using them
+  to create one, since a mismatch is as likely to be in the claims
+- Nothing is uploaded when the token exchange fails, so the version is
+  still free and a re-run is safe
 - Ensure the workflow filename and environment name match exactly
 
 ### Ansible Galaxy publish fails
@@ -204,9 +231,26 @@ cosign verify-attestation \
   `tools/build-collection.py` converts the setuptools_scm version to
   semver, and a local build (`python3 tools/build-collection.py`) prints
   the collection version it would publish
-- This job has never succeeded, so a first failure is as likely to be the
-  job as the release; see
-  [The Ansible Galaxy publish has never run](#the-ansible-galaxy-publish-has-never-run)
+- `Galaxy import process failed: <reason>` is the import, not the upload,
+  and nothing was published despite the "has been published" line above
+  it. Reproduce it locally with `tools/ci-test-collection-import.sh`,
+  which runs the same importer; the fix is a code change, so it needs a
+  new tag. See
+  [What the first Galaxy publish established](#what-the-first-galaxy-publish-established)
+
+### The GitHub release body
+
+The release notes are written by hand, in `docs/release_notes/`, and
+pasted into the release when it is created -- which is also what pushes
+the tag and starts the workflow. So `github-release` always finds a
+release that already has its body, and its only job is to attach the
+built artifacts to it.
+
+It must stay that way. `generate_release_notes` on this action does not
+add to an existing body, it replaces it with GitHub's generated commit
+list, so the input was removed: a re-run of a failed release would
+otherwise have destroyed the curated notes. Do not add it back to attach
+notes to a release created without any -- write them instead.
 
 ### Tag signing fails
 

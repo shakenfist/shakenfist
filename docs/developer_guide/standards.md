@@ -582,6 +582,20 @@ Current hooks:
   `argument_specs` or defaults, the `internal_ca` role or the script change. The
   sanity-checks workflow runs the same script
 
+Not a pre-commit hook, but run by the same `Sanity checks` job:
+
+- `tools/ci-test-collection-import.sh` builds the collection and runs
+  `galaxy-importer`, the package the Ansible Galaxy service itself runs,
+  over the tarball. It is what catches a collection Galaxy would refuse
+  to import -- a role without a `README.md`, most immediately, which is
+  what the v0.8.0 release hit after its tag had already been signed. It
+  builds its own pinned virtualenv rather than using the job's, because
+  `galaxy-importer` constrains packages the job's venv also holds, so it
+  needs network access to PyPI but nothing else. It is not a pre-commit
+  hook because of that install: run it by hand when changing the
+  collection's roles or packaging. `KEEP_WORK=1` leaves its working
+  directory behind.
+
 The three rootless Ansible tests above share their sandbox --
 `fail`, `need`, the working directory, the collection symlink and the
 `ANSIBLE_*` environment which keeps a developer's own Ansible
