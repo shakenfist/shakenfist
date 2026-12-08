@@ -12820,7 +12820,7 @@
   <span class="md-ellipsis">
     
   
-    v0.7 to v0.8 (unreleased)
+    v0.7 to v0.8
   
 
     
@@ -14011,10 +14011,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#the-ansible-galaxy-publish-has-never-run" class="md-nav__link">
+  <a href="#what-the-first-galaxy-publish-established" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Ansible Galaxy publish has never run
+        What the first Galaxy publish established
       
     </span>
   </a>
@@ -14126,6 +14126,17 @@
     <span class="md-ellipsis">
       
         Ansible Galaxy publish fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-github-release-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The GitHub release body
       
     </span>
   </a>
@@ -15211,10 +15222,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#the-ansible-galaxy-publish-has-never-run" class="md-nav__link">
+  <a href="#what-the-first-galaxy-publish-established" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Ansible Galaxy publish has never run
+        What the first Galaxy publish established
       
     </span>
   </a>
@@ -15326,6 +15337,17 @@
     <span class="md-ellipsis">
       
         Ansible Galaxy publish fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-github-release-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The GitHub release body
       
     </span>
   </a>
@@ -15483,51 +15505,62 @@ publishing jobs, and only builds and checks the packages.</p>
 <li><strong>Ansible Galaxy</strong>: The <code>shakenfist.shakenfist</code> collection</li>
 <li><strong>GitHub Releases</strong>: The package files</li>
 </ul>
-<h3 id="the-ansible-galaxy-publish-has-never-run">The Ansible Galaxy publish has never run<a class="headerlink" href="#the-ansible-galaxy-publish-has-never-run" title="Permanent link">&para;</a></h3>
+<h3 id="what-the-first-galaxy-publish-established">What the first Galaxy publish established<a class="headerlink" href="#what-the-first-galaxy-publish-established" title="Permanent link">&para;</a></h3>
 <p><code>publish-collection</code> was added on 2026-06-26 and only runs on a <code>v*</code> tag
-push. No tag has been pushed since, so <code>shakenfist.shakenfist</code> has never
-been published and the job has never executed. Expect the next release to
-be the first time anyone sees it work. Issue
-<a href="https://github.com/shakenfist/shakenfist/issues/4613">#4613</a> tracks that.</p>
-<p>What <em>is</em> established, and what is not:</p>
+push, so until the v0.8.0 attempt on 2026-12-08 it had never executed
+(issue <a href="https://github.com/shakenfist/shakenfist/issues/4613">#4613</a>).
+That attempt got most of the way:</p>
 <ul>
-<li><strong>The token exists.</strong> <code>ANSIBLE_GALAXY_TOKEN</code> is a secret of the
-  <code>release</code> environment, not a repository secret and not an organisation
-  secret. Look for it under Settings &gt; Environments &gt; release, not under
-  Settings &gt; Secrets. The publish step refuses to run when it resolves
-  empty, so a token moved to the wrong level fails with that sentence
-  rather than with a 401 from Galaxy.</li>
-<li><strong>The namespace exists.</strong> The <code>shakenfist</code> Galaxy namespace is owned by
-  <code>mikalstill</code> and <code>shakenfist-bot</code>, and already carries
-  <code>shakenfist.k3s</code> and <code>shakenfist.kerbside</code>.</li>
-<li><strong>The artifact installs.</strong> <code>tools/build-collection.py</code> installs the
-  tarball it just built into a temporary collections path and checks that
-  the manifest names <code>shakenfist.shakenfist</code> at the built version and
-  that a role and a module both survived packaging. That runs on every
-  pull request, not only on a tag, so a collection which builds but is
-  not usable fails long before a release.</li>
-<li><strong>The publish itself is still unexercised.</strong> Nothing short of a tag
-  push sends the HTTP request, so the Galaxy end -- the token's
-  permissions on that namespace, and whether Galaxy accepts the
-  version string setuptools_scm produces -- is unverified.</li>
+<li><strong>The token and the namespace work.</strong> <code>ansible-galaxy</code> authenticated
+  and uploaded the tarball, and Galaxy accepted both the <code>shakenfist</code>
+  namespace and the plain <code>0.8.0</code> version string <code>build-collection.py</code>
+  derives. <code>ANSIBLE_GALAXY_TOKEN</code> is a secret of the <code>release</code>
+  environment, not a repository or organisation secret: look under
+  Settings &gt; Environments &gt; release. The publish step refuses to run when
+  it resolves empty, so a token moved to the wrong level fails with that
+  sentence rather than with a 401.</li>
+<li><strong>Galaxy's <em>import</em> then rejected the collection</strong>, with <code>Galaxy import
+  process failed: No role readme found.</code> Uploading and importing are two
+  steps, and <code>ansible-galaxy collection publish</code> reports success for the
+  upload before polling the import, so the log says the collection "has
+  been published" immediately above the error that means it was not. A
+  failed import publishes nothing: no version appeared on Galaxy, and the
+  same version could be uploaded again.</li>
+<li><strong>The cause was that no role had a <code>README.md</code>.</strong> Galaxy's importer
+  requires one in every role directory -- that exact name, and only
+  <code>.md</code>. Nothing here checked for it: <code>ansible-galaxy</code> builds and
+  installs such a collection happily, and ansible-lint has no such rule.</li>
 </ul>
+<p><code>tools/ci-test-collection-import.sh</code> closes that gap. It builds the
+collection and runs <code>galaxy-importer</code>, the same package the Galaxy
+service runs, over the tarball, so a collection Galaxy would reject now
+fails in the <code>sanity_checks</code> job on a pull request instead of after a tag
+has been signed. Run it by hand the same way:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tools/ci-test-collection-import.sh
+</code></pre></div>
+<p>Warnings do not fail it. A missing changelog and the collection's known
+ansible-lint warnings are both expected, and Galaxy imports successfully
+with them.</p>
+<p>What is still unexercised is only the import <em>succeeding</em> against the
+real service: the check reproduces the importer, not Galaxy's own
+storage and indexing of an accepted collection.</p>
 <h2 id="verifying-a-release">Verifying a release<a class="headerlink" href="#verifying-a-release" title="Permanent link">&para;</a></h2>
 <h3 id="verify-the-signed-tag">Verify the signed tag<a class="headerlink" href="#verify-the-signed-tag" title="Permanent link">&para;</a></h3>
 <p>Anyone can verify the release tag signature using gitsign:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>gitsign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span>--certificate-identity-regexp<span class="o">=</span><span class="s1">'.*'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span>--certificate-oidc-issuer<span class="o">=</span><span class="s1">'https://token.actions.githubusercontent.com'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span>v0.X.Y
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>gitsign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span>--certificate-identity-regexp<span class="o">=</span><span class="s1">'.*'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span>--certificate-oidc-issuer<span class="o">=</span><span class="s1">'https://token.actions.githubusercontent.com'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span>v0.X.Y
 </code></pre></div>
 <h3 id="verify-pypi-package-attestation">Verify PyPI package attestation<a class="headerlink" href="#verify-pypi-package-attestation" title="Permanent link">&para;</a></h3>
 <p>PyPI shows attestation status on the package page under the "Provenance"
 section. You can also verify locally:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pip<span class="w"> </span>download<span class="w"> </span><span class="nv">shakenfist</span><span class="o">==</span><span class="m">0</span>.X.Y<span class="w"> </span>--no-deps
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>cosign<span class="w"> </span>verify-attestation<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span>--certificate-identity-regexp<span class="o">=</span><span class="s1">'.*'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span>--certificate-oidc-issuer<span class="o">=</span><span class="s1">'https://token.actions.githubusercontent.com'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span>shakenfist-0.X.Y.tar.gz
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pip<span class="w"> </span>download<span class="w"> </span><span class="nv">shakenfist</span><span class="o">==</span><span class="m">0</span>.X.Y<span class="w"> </span>--no-deps
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>cosign<span class="w"> </span>verify-attestation<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span>--certificate-identity-regexp<span class="o">=</span><span class="s1">'.*'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span>--certificate-oidc-issuer<span class="o">=</span><span class="s1">'https://token.actions.githubusercontent.com'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span>shakenfist-0.X.Y.tar.gz
 </code></pre></div>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="ci-gate-fails"><code>ci-gate</code> fails<a class="headerlink" href="#ci-gate-fails" title="Permanent link">&para;</a></h3>
@@ -15547,7 +15580,19 @@ section. You can also verify locally:</p>
 </ul>
 <h3 id="pypi-publish-fails">PyPI publish fails<a class="headerlink" href="#pypi-publish-fails" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Verify the Trusted Publisher is configured correctly in PyPI</li>
+<li><code>invalid-publisher: valid token, but no corresponding publisher</code>
+  means PyPI has no trusted publisher matching this workflow. That is
+  what the v0.8.0 attempt hit: the <code>shakenfist</code> project on PyPI already
+  had releases, published by the legacy token-based process, but step 1
+  of <code>RELEASE-SETUP.md</code> had never been done, so OIDC had nothing to
+  match. Add the publisher with owner <code>shakenfist</code>, repository
+  <code>shakenfist</code>, workflow <code>release.yml</code> and environment <code>release</code>, then
+  re-run the failed jobs</li>
+<li>The failure annotation prints the claims the token actually carried.
+  Compare them with the publisher's configuration rather than using them
+  to create one, since a mismatch is as likely to be in the claims</li>
+<li>Nothing is uploaded when the token exchange fails, so the version is
+  still free and a re-run is safe</li>
 <li>Ensure the workflow filename and environment name match exactly</li>
 </ul>
 <h3 id="ansible-galaxy-publish-fails">Ansible Galaxy publish fails<a class="headerlink" href="#ansible-galaxy-publish-fails" title="Permanent link">&para;</a></h3>
@@ -15562,10 +15607,24 @@ section. You can also verify locally:</p>
   <code>tools/build-collection.py</code> converts the setuptools_scm version to
   semver, and a local build (<code>python3 tools/build-collection.py</code>) prints
   the collection version it would publish</li>
-<li>This job has never succeeded, so a first failure is as likely to be the
-  job as the release; see
-  <a href="#the-ansible-galaxy-publish-has-never-run">The Ansible Galaxy publish has never run</a></li>
+<li><code>Galaxy import process failed: &lt;reason&gt;</code> is the import, not the upload,
+  and nothing was published despite the "has been published" line above
+  it. Reproduce it locally with <code>tools/ci-test-collection-import.sh</code>,
+  which runs the same importer; the fix is a code change, so it needs a
+  new tag. See
+  <a href="#what-the-first-galaxy-publish-established">What the first Galaxy publish established</a></li>
 </ul>
+<h3 id="the-github-release-body">The GitHub release body<a class="headerlink" href="#the-github-release-body" title="Permanent link">&para;</a></h3>
+<p>The release notes are written by hand, in <code>docs/release_notes/</code>, and
+pasted into the release when it is created -- which is also what pushes
+the tag and starts the workflow. So <code>github-release</code> always finds a
+release that already has its body, and its only job is to attach the
+built artifacts to it.</p>
+<p>It must stay that way. <code>generate_release_notes</code> on this action does not
+add to an existing body, it replaces it with GitHub's generated commit
+list, so the input was removed: a re-run of a failed release would
+otherwise have destroyed the curated notes. Do not add it back to attach
+notes to a release created without any -- write them instead.</p>
 <h3 id="tag-signing-fails">Tag signing fails<a class="headerlink" href="#tag-signing-fails" title="Permanent link">&para;</a></h3>
 <ul>
 <li>This usually indicates an issue with the Sigstore service or OIDC token</li>
@@ -15585,7 +15644,7 @@ section. You can also verify locally:</p>
 </li>
 <li>
 <p><strong>GitHub</strong>: Delete the release and tag if needed:
-    <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>:refs/tags/v0.X.Y
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>:refs/tags/v0.X.Y
 </code></pre></div>
     Then delete the release from the GitHub Releases page.</p>
 </li>
