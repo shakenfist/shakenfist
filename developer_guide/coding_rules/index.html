@@ -15360,6 +15360,38 @@ own raising accessor, <code>get_node_blob_uuids()</code>, built on the truthful 
 <code>_get_references_from()</code>. Two accessors over one read, named for what their
 callers may assume, beats one accessor with a <code>raise_on_failure</code> flag that
 every call site has to remember to set.</p>
+<h2 id="a-reply-with-nowhere-to-say-it-failed-is-not-an-answer">A reply with nowhere to say it failed is not an answer<a class="headerlink" href="#a-reply-with-nowhere-to-say-it-failed-is-not-an-answer" title="Permanent link">&para;</a></h2>
+<p>The rule above is about the client. This one is about the other end of the
+same call. A <code>DatabaseService</code> handler has exactly two ways to report a
+failure: a gRPC status code, or a field in the reply. A handler which catches
+an exception and answers an OK status with a reply that has no such field --
+an empty list, a zero count, <code>found=False</code> -- has told the client wrapper a
+lie it cannot detect, and the wrapper returns it as data. Fixing the caller
+cannot help, because there is nothing for the caller to test.</p>
+<p><code>CountReferencesTo</code> answered <code>CountReply(count=0)</code> for every exception. Both
+blob reapers delete a blob whose reference count is zero, so a database error
+on one gateway arrived at every node as a genuine-looking "nothing uses this
+blob" (issue 5181). <code>GetReferencesTo</code> was the same defect on the list rather
+than the count: <code>Blob.locations</code> <em>is</em> that read, and the cluster daemon marks
+a created blob errored -- permanently -- when it has no remaining locations
+and therefore no possible replication source, so one <code>OperationalError</code>
+condemned every blob the pass examined (issue 5186).</p>
+<p>So: set <code>UNAVAILABLE</code> for a transient MariaDB failure, which <code>_grpc_call</code>
+retries and then surfaces as <code>DatabaseUnavailable</code>; <code>INVALID_ARGUMENT</code> for a
+request this build cannot decode, which is a bad request and not an object
+with nothing attached to it; and <code>INTERNAL</code> for an unexpected exception,
+which no retry improves. Move the <code>_direct_</code> accessor in the same change, or
+the exception never reaches the handler at all -- it has been flattened into
+the sentinel on the way out, and the handler's new status arm is dead code.
+<code>GetObjectsByState</code>, <code>ListUnclaimedWorkQueueRows</code> and <code>GetReferencesTo</code> are
+the worked examples.</p>
+<p>A deliberately <em>fail-safe</em> value is a legitimate answer and stays:
+<code>IsVsockCidInUse(in_use=True)</code> never hands out a CID which may be taken. The
+difference is recorded per handler in <code>SILENT_FAILURE_ARMS</code> in
+<code>shakenfist/tests/test_database_servicer_silent_failures.py</code>, which derives
+the set of silent handlers from the servicer source. A new one fails the
+build until it is converted or registered with its reasoning; a converted one
+fails the build until its entry is deleted.</p>
 <h2 id="cluster-ci-tests-only-run-in-the-merge-queue">Cluster CI tests only run in the merge queue<a class="headerlink" href="#cluster-ci-tests-only-run-in-the-merge-queue" title="Permanent link">&para;</a></h2>
 <p>The functional cluster lanes in <code>Functional tests</code> -- everything under
 <code>deploy/shakenfist_ci/cluster_ci_tests/</code> -- are skipped on <code>pull_request</code> and

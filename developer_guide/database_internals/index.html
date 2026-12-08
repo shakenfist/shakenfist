@@ -14924,6 +14924,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#a-handlers-reply-must-be-able-to-say-the-call-failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A handler's reply must be able to say the call failed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15766,6 +15777,38 @@ objects from iteration results (e.g. interfaces during instance deletion).
 A database outage instead raises <code>DatabaseUnavailable</code> out of the iterator.</p>
 <p>Object iterators read from MariaDB via <code>get_all_*()</code> functions. All
 object static values now live in MariaDB.</p>
+<h3 id="a-handlers-reply-must-be-able-to-say-the-call-failed">A handler's reply must be able to say the call failed<a class="headerlink" href="#a-handlers-reply-must-be-able-to-say-the-call-failed" title="Permanent link">&para;</a></h3>
+<p>A servicer handler has two ways to report a failure: a gRPC status
+code, or a field in the reply. It must use one of them. A handler
+which catches an exception and answers an OK status with a reply that
+has nowhere to say so -- an empty list, a zero count, <code>found=False</code> --
+is indistinguishable from a real answer, and the client wrapper
+returns it as data.</p>
+<p>That is not a tidiness point. <code>CountReferencesTo</code> answered
+<code>CountReply(count=0)</code> for every exception, both blob reapers delete a
+blob whose count is zero, and so a database error on one gateway
+reached every node as a genuine-looking "nothing uses this blob"
+(#5181). <code>GetReferencesTo</code> is the same defect on the list: <code>Blob
+.locations</code> <em>is</em> that read, and the cluster daemon marks a created
+blob errored, permanently, when it has no remaining locations and
+therefore no possible replication source.</p>
+<p>The shape to copy is <code>GetObjectsByState</code>, <code>ListUnclaimedWorkQueueRows</code>
+and <code>GetReferencesTo</code>: <code>UNAVAILABLE</code> for a transient MariaDB failure,
+which <code>_grpc_call</code> retries and then surfaces as <code>DatabaseUnavailable</code>;
+<code>INVALID_ARGUMENT</code> for a request this build cannot decode;
+<code>INTERNAL</code> for an unexpected exception. The direct accessor in
+<code>mariadb.py</code> has to move in the same change, because otherwise the
+exception never reaches the handler -- it has already been flattened
+into the sentinel on the way out.</p>
+<p>Where the value answered is deliberately the <em>fail-safe</em> one --
+<code>IsVsockCidInUse(in_use=True)</code>, <code>GetClusterCapacityReply(degraded=
+True)</code> -- that is a legitimate answer and stays. The difference is
+recorded per handler in <code>SILENT_FAILURE_ARMS</code> in
+<code>shakenfist/tests/test_database_servicer_silent_failures.py</code>, which
+derives the set of silent handlers from the source: a new one fails
+the build until it is either converted or registered with its
+reasoning, and a converted one fails the build until its entry is
+deleted. The registry is therefore the remaining worklist for #5186.</p>
 <h2 id="cluster-operation-tracking">Cluster Operation Tracking<a class="headerlink" href="#cluster-operation-tracking" title="Permanent link">&para;</a></h2>
 <p>Every operation schema's <code>model</code> class declares its target objects via a
 <code>target_fields: ClassVar[dict[str, ObjectType]]</code> class variable. When
