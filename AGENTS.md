@@ -60,6 +60,7 @@ metrics. The headlines:
 - Fail closed on a field, not on a formatting accident.
 - Credential-carrying routes are not logged, not redacted.
 - A failed RPC names itself, and says nothing else.
+- A reply with nowhere to say it failed is not an answer.
 - Cluster CI tests only run in the merge queue.
 - A signal handler only sets flags.
 - A backfill cannot finish while the old writers are still running.

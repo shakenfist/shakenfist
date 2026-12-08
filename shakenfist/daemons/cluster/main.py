@@ -539,9 +539,20 @@ class Monitor(daemon.Daemon):
                 continue
 
             # Each locations read is a database round trip, so read once
-            # and reuse below.
-            blob_locations = b.locations
-            incomplete_nodes = [loc['node'] for loc in b.incomplete_healthy_locations]
+            # and reuse below. A read which did not happen must not reach
+            # the arithmetic: "no locations" is what marks a created blob
+            # errored for having no replication source, which is not
+            # recoverable, so a failed read answered as an empty list
+            # would condemn every blob here (#5186). Skip just this blob.
+            try:
+                blob_locations = b.locations
+                incomplete_nodes = [
+                    loc['node'] for loc in b.incomplete_healthy_locations]
+            except exceptions.DatabaseUnavailable as e:
+                LOG.with_fields({'blob': b, 'error': str(e)}).warning(
+                    'Could not read blob locations, skipping replication '
+                    'decision for this blob')
+                continue
             locations = blob_locations + incomplete_nodes
             delta = len(locations) - config.BLOB_REPLICATION_FACTOR
             if delta > 0:

@@ -9632,6 +9632,11 @@ def _direct_get_references_to(
 
     Returns:
         List of ObjectReference objects referencing the target.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the read did not happen. See
+            get_references_to() below for why that is not an empty
+            list (#5186).
     """
     engine = _get_engine()
     table = _get_object_references_table()
@@ -9664,8 +9669,9 @@ def _direct_get_references_to(
                 ))
             return refs
     except OperationalError as e:
-        LOG.warning(f'MariaDB get_references_to failed: {e}')
-        return []
+        raise exceptions.DatabaseUnavailable(
+            f'MariaDB get_references_to failed for '
+            f'{target_type}/{target_uuid}: {e}') from e
 
 
 @util_callstack.restrict_caller(
@@ -9889,6 +9895,10 @@ def _direct_get_stale_references(older_than: float) -> list[ObjectReference]:
 
     Returns:
         List of stale ObjectReference objects.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the read did not happen, which
+            is not "no reference is stale" (#5186).
     """
     engine = _get_engine()
     table = _get_object_references_table()
@@ -9915,8 +9925,9 @@ def _direct_get_stale_references(older_than: float) -> list[ObjectReference]:
                 ))
             return refs
     except OperationalError as e:
-        LOG.warning(f'MariaDB get_stale_references failed: {e}')
-        return []
+        raise exceptions.DatabaseUnavailable(
+            f'MariaDB get_stale_references failed for older_than '
+            f'{older_than}: {e}') from e
 
 
 # =============================================================================
@@ -10764,6 +10775,13 @@ def get_references_to(
 
     Returns:
         List of ObjectReference objects referencing the target.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the read did not happen, on
+            either transport. An empty list means there are no such
+            references and nothing else -- Blob.locations is this read,
+            and a blob which reads as having no remaining locations is
+            marked errored by the cluster daemon (#5186).
     """
     if _use_database_service():
         return _grpc_get_references_to(target_type, target_uuid, relationship)
@@ -10918,6 +10936,10 @@ def get_stale_references(older_than: float) -> list[ObjectReference]:
 
     Returns:
         List of stale ObjectReference objects.
+
+    Raises:
+        exceptions.DatabaseUnavailable: the read did not happen, on
+            either transport (#5186).
     """
     if _use_database_service():
         return _grpc_get_stale_references(older_than)

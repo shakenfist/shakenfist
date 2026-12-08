@@ -1793,11 +1793,25 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         request: database_pb2.GetReferencesToRequest,
         context: grpc.ServicerContext
     ) -> database_pb2.GetReferencesReply:
-        """Get all references to a target object."""
+        """Get all references to a target object.
+
+        An empty reply must mean "nothing references this object", never
+        "the read failed": GetReferencesReply carries a repeated field
+        and nothing else, so it has nowhere to say otherwise, and the
+        emptiness is acted on. Blob.locations is this read, and the
+        cluster daemon marks a created blob errored -- permanently --
+        when it has no remaining locations and so no replication
+        source, so one OperationalError answered as an OK empty list
+        condemns every blob the pass examines (#5186). Statuses as
+        GetObjectsByState above.
+        """
         try:
             self.monitor.counters['get_references_to'].inc()
             target_type = ObjectType.from_proto_id(request.target_type)
             if target_type is None:
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details(
+                    f'unknown object type id {request.target_type}')
                 return database_pb2.GetReferencesReply(references=[])
             relationship = None
             if request.HasField('relationship'):
@@ -1824,9 +1838,18 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     last_active=ref.last_active
                 ))
             return database_pb2.GetReferencesReply(references=result)
+        except exceptions.DatabaseUnavailable as e:
+            LOG.warning(
+                f'GetReferencesTo transient MariaDB error for '
+                f'{request.target_type}/{request.target_uuid}: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('reference read failed')
+            return database_pb2.GetReferencesReply(references=[])
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database GetReferencesTo failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetReferencesTo'))
             return database_pb2.GetReferencesReply(references=[])
 
     def GetReferencesFrom(
@@ -2004,7 +2027,13 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
         request: database_pb2.GetStaleReferencesRequest,
         context: grpc.ServicerContext
     ) -> database_pb2.GetReferencesReply:
-        """Get references with last_active older than specified time."""
+        """Get references with last_active older than specified time.
+
+        The same contract as GetReferencesTo above: an empty reply means
+        no reference is stale, so a failed read is reported on the
+        status rather than answered as a sweep with nothing to do
+        (#5186).
+        """
         try:
             self.monitor.counters['get_stale_references'].inc()
             refs = mariadb._direct_get_stale_references(request.older_than)
@@ -2027,9 +2056,18 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     last_active=ref.last_active
                 ))
             return database_pb2.GetReferencesReply(references=result)
+        except exceptions.DatabaseUnavailable as e:
+            LOG.warning(
+                f'GetStaleReferences transient MariaDB error for '
+                f'older_than {request.older_than}: {e}')
+            context.set_code(grpc.StatusCode.UNAVAILABLE)
+            context.set_details('stale reference read failed')
+            return database_pb2.GetReferencesReply(references=[])
         except Exception as e:
             util_exceptions.ignore_exception(
                 'database GetStaleReferences failed', e)
+            context.set_code(grpc.StatusCode.INTERNAL)
+            context.set_details(_rpc_error('GetStaleReferences'))
             return database_pb2.GetReferencesReply(references=[])
 
     # =========================================================================
