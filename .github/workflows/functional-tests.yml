@@ -426,6 +426,17 @@ jobs:
           . /tmp/venv-test/bin/activate
           tools/ci-test-kerbside-wiring.sh
 
+      # Build the collection and run Galaxy's own importer over the
+      # tarball, which is what decides whether a release's
+      # publish-collection job succeeds. Deliberately not using the venv
+      # above: the script builds its own, because galaxy-importer
+      # constrains packages this one also holds. See the script's header
+      # for why it exists -- the v0.8.0 release reached Galaxy before
+      # anything had run Galaxy's checks.
+      - name: Test the collection imports into Galaxy
+        timeout-minutes: 10
+        run: tools/ci-test-collection-import.sh
+
       - name: Attempt to install requirements
         timeout-minutes: 5
         run: |
