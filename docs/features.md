@@ -95,6 +95,8 @@ When creating an instance you can configure:
 * what configuration drive type is used, with a default of OpenStack style
 * key and value metadata
 
+Instances which run the in-guest agent can also be driven over a side channel which needs no network connectivity at all: you can execute a command inside the guest, copy a blob into it, or fetch a file out of it, each as an agent operation queued against the instance. Side channels to the agent arrived in v0.6 and agent operations in v0.7. See [agent operations](operator_guide/agent_operations.md) for what that looks like operationally.
+
 Note that instances exist in namespaces. This means that your instances are private to your namespace, and can't be seen or used by other namespaces. There is one exception -- the "system" administrative namespace can see all instances.
 
 # Other features
@@ -119,7 +121,7 @@ Here's a simple feature matrix listing when a feature was introduced:
 |---------------------------------------------------|-------------|---------|-------------|
 | Servers / instances                               | v0.1        |         |             |
 | Networks                                          | v0.1        |         |             |
-| Multiple NIC's for a given server                 | v0.1        |         |             |
+| Multiple NIC's for a given server                 | v0.1, hot plug since v0.8 |  |      |
 | Pre-cache a server image                          | v0.1        |         |             |
 | Floating IPs                                      | v0.1        |         |             |
 | Pause                                             | v0.1        |         |             |
@@ -132,27 +134,29 @@ Here's a simple feature matrix listing when a feature was introduced:
 | Keypairs                                          | v0.1        |         |             |
 | Virtual networks allow overlapping IP allocations | v0.1        |         |             |
 | REST API authentication and object ownership      | v0.2        |         |             |
+| Federated identity from an external OIDC issuer   | v0.8        |         |             |
 | Snapshots (of all disks)                          | v0.1        |         |             |
 | Central API service                               | v0.1        |         |             |
 | Scheduling                                        | v0.1        |         |             |
 | Volumes                                           |             |         | No plans    |
-| Quotas                                            |             |         | No plans    |
+| Quotas                                            | v0.8, we call them "namespace capacity claims", and they cover placement capacity rather than stored bytes | | |
 | API versioning                                    |             |         | No plans    |
 | Keystone style service lookup and URLs            |             |         | No plans    |
 | Create multiple servers in a single request       |             |         | No plans    |
 | Resize a server                                   |             |         | No plans    |
-| Server groups                                     |             |         | No plans    |
+| Server groups                                     | v0.5, we call it "affinity", and it is set per instance rather than as a group object | | |
 | Change admin password                             |             |         | No plans    |
 | Rebuild a server                                  |             |         | No plans    |
 | Shelve / unshelve                                 |             |         | No plans    |
 | Trigger crash dump                                |             |         | No plans    |
 | Live migration                                    |             |         | No plans    |
 | Flavors                                           |             |         | No plans    |
-| Guest agents                                      |             |         | No plans    |
+| Guest agents                                      | v0.6, with agent operations since v0.7 | |  |
 | Host aggregates                                   |             |         | No plans    |
-| Server tags                                       | v0.2, we call them "metadata"  |             |
-| ~~Persistence in MySQL~~                          | v0.1        |         |             |
-| Distributed etcd for locking and persistence      | v0.2        |         |             |
+| Server tags                                       | v0.2, we call them "metadata" | |         |
+| ~~Persistence in MySQL~~                          | v0.1, replaced by etcd in v0.2 | |     |
+| ~~Distributed etcd for locking and persistence~~  | v0.2, removed in v0.8 | |              |
+| Persistence and locking in MariaDB, reached through `sf-database` | v0.8 | |              |
 | Production grade REST API via gunicorn            | v0.2        |         |             |
 | Python REST API client                            | v0.1        |         |             |
 | [golang REST API client](http://github.com/shakenfist/client-go) | v0.2        |         |             |
