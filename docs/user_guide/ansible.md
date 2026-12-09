@@ -21,19 +21,12 @@ The modules import the `shakenfist_client` python SDK and call the Shaken
 Fist REST API directly — they do not shell out to `sf-client`, and the
 control node never needs the Shaken Fist server package installed.
 
-`sf_claim` is the exception to that `pip3 install`. It calls the namespace
-capacity claim verbs, which are on the client's `develop` branch and are not
-in any release yet, so there is no minimum released version to ask for. A
-control node which uses `sf_claim` installs the client from git instead:
-
-```bash
-pip3 install git+https://github.com/shakenfist/client-python@develop
-```
-
-which is how the Shaken Fist CI conductor installs it. The module checks the
-client for those verbs and fails with this advice, naming the verb it could
-not find, rather than raising an `AttributeError`. Every other module works
-with the released client.
+`sf_claim` needs a newer client than the other modules do, and some of its
+features need one which is not released yet. See
+[Shaken Fist client versions](#shaken-fist-client-versions) for which
+client carries which verbs. The module checks the client for the verbs it
+needs and fails naming the one it could not find, rather than raising an
+`AttributeError`. Every other module works with the released client.
 
 ???+ note
     This example installs the Shaken Fist client in the system pip so that it
@@ -71,6 +64,28 @@ with the released client.
     --break-system-packages.
     hint: See PEP 668 for the detailed specification.
 ```
+
+## Shaken Fist client versions
+
+This is the one place which says which `shakenfist-client` release carries
+which verbs. Everywhere else in the collection's documentation points here.
+
+| Client verbs | Carried by |
+|--------------|------------|
+| `get_namespace_claims`, `create_namespace_claim`, `update_namespace_claim` and `delete_namespace_claim`, which `sf_claim` uses to hold a claim | 0.8.4 or later |
+| `create_instance(timeout=)`, which `sf_instance` probes for | 0.8.4 or later |
+| `retry_transient_capacity` on `Client` | 0.8.4 or later |
+| `get_namespace_claim_holds`, `book_namespace_claim_holds`, `release_namespace_claim_hold` and `create_instance(hold=)`, which `sf_claim` uses for `shapes:` and `sf_instance` for `hold:` | **No release yet.** They are on client-python's `develop` branch, and 0.8.5, the latest release, does not have them. |
+
+A control node which needs the verbs in the last row installs the client from
+git until a release carries them:
+
+```bash
+pip3 install git+https://github.com/shakenfist/client-python@develop
+```
+
+which is how the Shaken Fist CI conductor installs it. A control node which
+does not use `shapes:` or `hold:` needs only the released client.
 
 ## Referencing the modules
 

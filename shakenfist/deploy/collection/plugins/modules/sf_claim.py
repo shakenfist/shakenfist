@@ -26,12 +26,11 @@ module: sf_claim
 short_description: Manage a Shaken Fist namespace capacity claim.
 requirements:
   - >-
-    shakenfist-client on the ansible control node, built from a source tree
-    which carries the namespace claim verbs. No release carries them yet, so
-    today that means installing the client from git - pip install
-    git+https://github.com/shakenfist/client-python@develop. The module says
-    so, and names the verb it could not find, rather than raising an
-    AttributeError at the first call.
+    shakenfist-client on the ansible control node, new enough to carry the
+    namespace claim verbs, and for C(shapes) the claim hold verbs. The user
+    guide section "Shaken Fist client versions" says which release carries
+    which. The module names the verb it could not find, rather than raising
+    an AttributeError at the first call.
 description:
   - Idempotently ensure a namespace holds a capacity claim of a given size,
     or holds none at all.
@@ -402,15 +401,14 @@ CLAIM_VERBS = ('get_namespace_claims', 'create_namespace_claim',
 
 
 def _require_claim_verbs(client, module, log):
-    """Fail clearly when the installed client SDK predates the claim verbs.
+    """Fail clearly when the installed client SDK lacks a verb this module needs.
 
-    The verbs landed on client-python's develop branch and no release
-    carries them yet, so "your client is too old" is the most likely
-    reason this module does not work on a control node which has done
-    nothing wrong. An AttributeError traceback names the attribute and
-    nothing an operator can act on, so name the fix instead. The check is
-    against the client which was actually built, so it starts passing on
-    its own once a release does carry the verbs.
+    The control node's client may be older than the module, and an
+    AttributeError traceback names the attribute and nothing an operator can
+    act on, so name the missing verb and the fix instead. The check is
+    against the client which was actually built, so it starts passing on its
+    own once the client does carry the verbs, with no version comparison to
+    keep right.
     """
     missing = [verb for verb in CLAIM_VERBS
                if not callable(getattr(client, verb, None))]
@@ -419,9 +417,9 @@ def _require_claim_verbs(client, module, log):
 
     module.fail_json(
         msg='The installed shakenfist-client does not have the namespace '
-            'claim verbs this module needs (missing: %s). They are not in a '
-            'released client yet, so install the client from git on the '
-            'ansible control node: pip install '
+            'claim verbs this module needs (missing: %s). Install a client '
+            'which carries them on the ansible control node, for example: '
+            'pip install '
             'git+https://github.com/shakenfist/client-python@develop'
             % ', '.join(missing),
         meta=None, log=log)

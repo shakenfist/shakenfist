@@ -956,7 +956,7 @@ class SfClaimHoldsTestCase(base.ShakenFistTestCase):
 
 
 class SfClaimClientVerbsTestCase(base.ShakenFistTestCase):
-    """The claim verbs are newer than any released client."""
+    """A client without the verbs fails with advice, not an AttributeError."""
 
     class OldClient:
         def get_namespace_claims(self, namespace):
@@ -990,7 +990,8 @@ class SfClaimClientVerbsTestCase(base.ShakenFistTestCase):
             sf_claim._require_claim_verbs(self.OldClient(), FakeModule(), [])
         except ModuleFailed as e:
             self.assertIn('create_namespace_claim', e.result['msg'])
-            self.assertIn('client-python@develop', e.result['msg'])
+            self.assertIn('pip install git+https://github.com/shakenfist/'
+                          'client-python@develop', e.result['msg'])
         else:
             self.fail('the module did not fail')
 

@@ -1502,13 +1502,12 @@ def run_module():
             # (shakenfist/client-python#369).
             #
             # requirements.txt declares a floor, but it is below the
-            # release that grew this argument (it is not in any release up
-            # to and including v0.8.3), and ansible-galaxy does not read
-            # that file anyway -- so the control node can be running a
-            # client without it. Passing it blindly there is a TypeError
-            # and every instance creation in the fleet stops working, so
-            # ask before passing it. The elapsed-time deduction below
-            # covers the older client: it cannot get the task down to
+            # release that grew this argument (v0.8.4), and ansible-galaxy
+            # does not read that file anyway -- so the control node can be
+            # running a client without it. Passing it blindly there is a
+            # TypeError and every instance creation in the fleet stops
+            # working, so ask before passing it. The elapsed-time
+            # deduction below covers the older client: it cannot get the task down to
             # await_timeout, but it does stop the two budgets from being
             # added together.
             #
