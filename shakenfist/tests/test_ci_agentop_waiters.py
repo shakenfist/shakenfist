@@ -95,7 +95,8 @@ def _load_suite_modules():
     """
     stub_names = ('prettytable', 'shakenfist_client',
                   'shakenfist_client.apiclient', 'shakenfist_ci',
-                  'shakenfist_ci.base', 'shakenfist_ci.instance_hotplug',
+                  'shakenfist_ci.agent_operations', 'shakenfist_ci.base',
+                  'shakenfist_ci.instance_hotplug',
                   'shakenfist_ci.process', 'shakenfist_ci.retries',
                   'shakenfist_ci.smoke_ci_tests',
                   'shakenfist_ci.smoke_ci_tests.test_agentop_deadlines',
@@ -146,16 +147,27 @@ def _load_suite_modules():
  guest_agentops) = _load_suite_modules()
 
 
-# Every suite class which calls a waiter. Four rather than two: the
-# smoke and guest test_agentops.py both do, and a copy of a waiter left
-# on either of those leaf classes was exactly the shape this file was
-# written to catch and would have been missed.
-# test_every_waiting_suite_is_covered() derives this set from the suite
-# tree rather than trusting the list, so it cannot fall behind again.
+# Every suite class which calls a waiter, directly or through a shared
+# mixin. Four rather than two: the smoke and guest TestAgentOperations
+# are both in it, and a copy of a waiter left on either of those leaf
+# classes was exactly the shape this file was written to catch and would
+# have been missed. test_every_waiting_suite_is_covered() derives the
+# set of waiting modules from the suite tree rather than trusting the
+# list, so it cannot fall behind again.
 SUITE_CLASSES = (deadlines.TestAgentOperationDeadlines,
                  dependencies.TestAgentOperationDependencies,
                  smoke_agentops.TestAgentOperations,
                  guest_agentops.TestAgentOperations)
+
+# Modules under shakenfist_ci/ which define test bodies for a suite
+# class rather than being one. agent_operations.py carries the agent
+# operation tests both suites run (issue 5244), so it calls a waiter
+# while owning no class which can resolve one; the resolution happens
+# through the two TestAgentOperations classes above, which
+# test_ci_agentops_shared.py holds to mixing it in. A module listed
+# here is not exempt from the ownership check -- there is nothing on it
+# to check.
+SHARED_TEST_MODULES = ('shakenfist_ci.agent_operations',)
 
 
 class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
@@ -217,10 +229,10 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
                     tree = ast.parse(source, filename=path)
                 except SyntaxError:
                     # The tree carries guest payloads as well as suite
-                    # modules -- smoke_ci_tests/files/fibonacci.py and
-                    # its sibling are uploaded into a guest and run by
-                    # the guest's interpreter, not imported here -- so
-                    # they are not required to parse under this one. A
+                    # modules -- files/fibonacci.py is uploaded into a
+                    # guest and run by the guest's interpreter, not
+                    # imported here -- so they are not required to
+                    # parse under this one. A
                     # file nothing here imports cannot call a waiter,
                     # and crashing on it would fail this test in a file
                     # which has nothing to do with waiters.
@@ -236,13 +248,26 @@ class AgentOperationWaiterOwnershipTestCase(test_base.ShakenFistTestCase):
                 waiting.add(
                     relative[:-len('.py')].replace(os.sep, '.'))
 
+        covered = ({suite_class.__module__ for suite_class in SUITE_CLASSES}
+                   | set(SHARED_TEST_MODULES))
         self.assertEqual(
-            waiting,
-            {suite_class.__module__ for suite_class in SUITE_CLASSES},
+            set(), waiting - covered,
             'a suite module calls or defines one of the shared waiters '
-            'and is not in SUITE_CLASSES, so nothing checks that it '
-            'resolves the shared implementation rather than a leaf class '
-            'copy')
+            'and is in neither SUITE_CLASSES nor SHARED_TEST_MODULES, so '
+            'nothing checks that it resolves the shared implementation '
+            'rather than a leaf class copy: %s' % sorted(waiting - covered))
+
+        # The other direction, for the shared modules only. A suite
+        # class whose own module has stopped calling a waiter is still
+        # worth checking, because it inherits one through a mixin and
+        # could still shadow it -- which is what guest test_agentops.py
+        # became when issue 5244 moved its bodies out. A
+        # SHARED_TEST_MODULES entry which calls nothing is just stale.
+        self.assertEqual(
+            set(), set(SHARED_TEST_MODULES) - waiting,
+            'a module in SHARED_TEST_MODULES no longer calls a shared '
+            'waiter, so listing it says nothing: %s'
+            % sorted(set(SHARED_TEST_MODULES) - waiting))
 
     def test_every_waiting_suite_resolves_the_shared_waiter(self):
         for suite_class in SUITE_CLASSES:

@@ -725,6 +725,20 @@ Prefer this whenever a cluster test's preconditions are met by the single-node
 API and sf-database share a machine there, so it is the most exposed to the
 direct-MariaDB routing regression #3708 was about.
 
+The smoke and guest suites are the same problem with the same answer, and
+`test_agentops.py` is where it has now been answered twice. Issue 4318 moved
+the interface hot plug tests both suites ran into
+`instance_hotplug.InstanceHotplugTestsMixin`; issue 5244 moved the six agent
+operation tests which were still duplicated behind it into
+`agent_operations.AgentOperationTestsMixin`. The cost of the second had
+already been paid by then: `a0cc243ad` fixed a shared poll clock in the smoke
+copy only, and the guest copy's failures were roughly 9% of merge-queue runs
+until somebody read the two files side by side. Both mixins are held in place
+by `shakenfist/tests/test_ci_agentops_shared.py`, which fails if either suite
+class stops inheriting one, shadows a shared test, or grows a test of its own
+which is not on its allowed list -- so a test which belongs to both suites
+cannot be written into one of them without the pull request saying so.
+
 ### tearDown runs before addCleanup, and the base class already deletes
 
 `BaseNamespacedTestCase.tearDown()` deletes every instance in the namespace and
