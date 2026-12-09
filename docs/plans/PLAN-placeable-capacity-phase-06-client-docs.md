@@ -842,3 +842,79 @@ Two semantics the step was asked to determine rather than assume:
 The release order for a surplus — unconsumed first, then newest —
 matches the order the holds query's own docstring says a claim
 shrink releases in.
+
+## Results
+
+Step `6j`'s mutation sweep, run with the `mutation-check` skill
+against `shakenfist/tests/test_ansible_sf_claim.py` and
+`shakenfist/tests/test_ansible_sf_instance.py` (219 tests, green
+baseline). The command was
+`PYTHONDONTWRITEBYTECODE=1 .tox/py3/bin/python -B -m stestr run
+'test_ansible_sf_(claim|instance)'`, one mutant at a time, each
+restored from a saved copy and the two files confirmed
+byte-identical afterwards.
+
+**15 mutants, 15 killed, none survived, none killed only by the
+wrong tests.** `sf_claim.py` is abbreviated to `sf_claim` and
+`sf_instance.py` to `sf_instance` below; the "right test" column
+names the test the mutant was aimed at, and the count is how many
+tests failed in all.
+
+| # | File | Edit | Right test failed | Tests failed | Verdict |
+| - | ---- | ---- | ----------------- | -----------: | ------- |
+| 1 | `sf_claim` | `_plan_holds()` compares ordered lists (with `count` still expanded), so a response in another order releases every hold and books the whole request again | `test_a_reordered_response_is_not_a_difference`, `test_a_reordered_response_reports_unchanged` | 9 | killed |
+| 2 | `sf_claim` | `_requested_slots()` adds 1 per shape whatever `count` says | `test_the_same_shape_twice_is_not_one_of_it`, `test_the_same_shape_twice_reports_unchanged` | 7 | killed |
+| 2b | `sf_claim` | `_requested_slots()` assigns instead of accumulating: a set, not a multiset, while `count` still expands | `test_two_identical_entries_are_two_holds` | 1 | killed |
+| 3 | `sf_claim` | `_hold_slot()` reads `memory` and `disk` (the request's spelling) instead of `memory_mb` and `disk_gb` | `test_the_request_and_the_hold_spell_the_figures_differently` | 17 | killed |
+| 4 | `sf_claim` | `_shape_slot()` uses `int(disk_gb)` rather than `int(disk_gb or 0)`, so an omitted disk is `None` | `test_an_omitted_disk_matches_a_hold_of_zero` | 1 | killed |
+| 5 | `sf_claim` | `_hold_is_displaced()` always returns `False` | `test_a_displaced_hold_is_released_and_rebooked` | 3 | killed |
+| 6 | `sf_claim` | `_plan_holds()` skips a hold with a non-empty `instance_uuid` | `test_a_consumed_hold_fills_its_slot` | 2 | killed |
+| 7 | `sf_claim` | `_hold_plan()` reads an absent `shapes` as an empty list | `test_absent_shapes_leave_the_holds_alone` | 1 | killed |
+| 8 | `sf_claim` | `CLAIM_VERBS` drops the three hold verbs | `test_a_client_without_the_hold_verbs_names_them` | 1 | killed |
+| 11 | `sf_claim` | `_release_order()` no longer puts a consumed hold last | `test_a_surplus_releases_the_unconsumed_newest_first` | 1 | killed |
+| 12 | `sf_claim` | `_apply_hold_plan()` books before it releases | `test_a_displaced_hold_is_given_back_before_its_replacement` | 5 | killed |
+| 9 | `sf_instance` | `_create_accepts_hold()` always returns `True` | `test_a_client_without_hold_fails_clearly`, `test_hold_detection` | 2 | killed |
+| 9b | `sf_instance` | the `hold=` refusal is no longer behind `and dirty` | `test_an_old_client_does_not_stop_a_play_which_makes_no_create` | 2 | killed |
+| 10 | `sf_instance` | `'hold'` joins the single-string dirtiness loop (`placement`, `nvram_template`, `configdrive`, `namespace`) | `test_setting_a_hold_does_not_make_a_matching_instance_dirty`, `test_an_old_client_does_not_stop_a_play_which_makes_no_create` | 2 | killed |
+| 13 | `sf_instance` | `instance_kwargs['hold']` is never set | `test_a_hold_is_carried_when_the_instance_is_dirty` | 3 | killed |
+
+Nothing survived, so there is no test to go and write. Three
+things the sweep settled are worth keeping.
+
+**`D11`'s assertion needs three mutants, not one.** The step was
+written expecting a single ordered-comparison mutant to fail both
+the same-shape-twice and the reordered-response tests. It does
+not, and that is right rather than a gap: an ordered comparison
+which still expands `count` agrees with the multiset whenever the
+server happens to list the holds in the order they were asked
+for, which is exactly the same-shape-twice case. Ordering is
+caught by mutant 1 and expansion by mutant 2, and mutant 2b
+separates "a set" from "an unexpanded count" by way of
+`test_two_identical_entries_are_two_holds`. All three failure
+modes `D11` describes are therefore covered, by three tests
+rather than two.
+
+**Mutant 10 is confirmed.** Adding `'hold'` to the dirtiness loop
+fails exactly two tests,
+`test_setting_a_hold_does_not_make_a_matching_instance_dirty` and
+`test_an_old_client_does_not_stop_a_play_which_makes_no_create`.
+This is the mutant that matters most in the phase: the server does
+not report a hold on an instance, so the comparison could never
+match and every instance in the fleet would be deleted and
+recreated on every run.
+
+**The `hold=` probe has two claims and they are proved
+separately.** Mutant 9 (the probe always says yes) is caught by
+`test_a_client_without_hold_fails_clearly` and `test_hold_detection`,
+not by the old-client test, because a clean instance makes no
+create and never reaches the probe. What the old-client test
+proves is the probe's *position* — behind `and dirty` — which is
+mutant 9b. The sweep's first pass recorded mutant 9 as
+`WRONG-TESTS` for aiming at the old-client test, and the
+expectation was corrected rather than the mutant.
+
+**`6d`'s first-24-keys positional assertion could not be mutated
+here.** It lives in client-python, not this repository. It was
+proved in the client pull request instead: inserting `cpu_held`
+into the server's publication order there failed four tests,
+including the positional one.
