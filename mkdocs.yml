@@ -181,6 +181,7 @@ nav:
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md
+                - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
                 - "Plan references in code": components/development/plans/PLAN-plan-references-in-code.md
                 - "Plan retirement": components/development/plans/PLAN-plan-retirement.md
                 - "Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation": components/development/plans/PLAN-scope-coverage.md

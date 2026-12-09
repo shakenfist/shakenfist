@@ -24,6 +24,43 @@ calling the action at a ref other than `@main` is told about the ref,
 because the fleet consumes `shakenfist/actions` at `@main` and a lane
 pinned elsewhere looks green forever while taking no fixes.
 
+### The action's own repository
+
+One repository is judged differently, and it is the one the action
+lives in. `shakenfist/actions` calls `./mermaid-lint` -- a relative
+`uses:`, which resolves the action and the script it wraps at the pull
+request's own version. A `@main` step there would run the shipped
+checker against the pull request that changes the checker, so the one
+lane in the fleet that exercises its container half before everybody
+else receives it would be testing the version it had already shipped.
+That lane is the whole reason the half downstream of `docker run` has
+any pre-merge test at all: the unit tests stub docker, so the
+entrypoint override, the puppeteer config, chromium under a uid with
+no passwd entry, `--network none`, the per-file timeout and the stack
+trace trim were first exercised by a deploy to the entire fleet.
+
+So the criterion accepts `./mermaid-lint` in that repository and
+nowhere else, and for the same reason it stops reporting
+`tools/mermaid-lint.sh` run from a workflow there as a stale copy:
+that file is not a copy of the checker, it is the checker, and the
+repository's lane runs it twice deliberately -- once through the
+action, and once by name on a fixture broken on purpose, because a
+green render proves the renderer rendered rather than that it would
+have reported a failure had there been one.
+
+The exemption keys on the repository's org and name rather than on
+anything readable in the step, because the step cannot distinguish
+the two cases: in an adopter a relative call is a vendored copy of the
+action, which is one checker per repository and the state this
+criterion exists to end. A fork, or anybody else's repository that
+happens to be called `actions`, is therefore judged as an adopter.
+That is the safe direction -- it is told to call the action at `@main`,
+which is right for everyone not shipping the checker.
+
+Until this was modelled the criterion could not be satisfied by
+`shakenfist/actions` at all, and the remedy it named would have broken
+the lane it was complaining about.
+
 The file at `tools/mermaid-lint.sh` is deliberately *not* required.
 Every adopter keeps one, as a wrapper that finds a
 `shakenfist/actions` clone and runs the checker out of it, which is

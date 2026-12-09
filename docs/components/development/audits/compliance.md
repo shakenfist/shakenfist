@@ -26,7 +26,7 @@ many manual runs came before it. See
 does.
 
 <!-- consistency-audit:begin -->
-*Generated 2026-12-06T23:46:54.614366+00:00 from `scripts/audit-check.py`; do not edit.*
+*Generated 2026-12-08T18:05:42.792894+00:00 from `scripts/audit-check.py`; do not edit.*
 
 ## bypass-actor-identity
 
@@ -1130,7 +1130,7 @@ Criterion: [plan-retirement.md](/components/development/audits/plan-retirement/)
 | client-python-ova | compliant | - |
 | clingwrap | N/A | - |
 | cloudgood | N/A | - |
-| development | compliant | - |
+| development | non-compliant | shakenfist/development#533 |
 | divergulent | non-compliant | shakenfist/divergulent#160 |
 | hunkydory | N/A | - |
 | images | N/A | - |
@@ -1150,13 +1150,14 @@ Criterion: [plan-retirement.md](/components/development/audits/plan-retirement/)
 
 Details for non-compliant projects:
 
-- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 95 days), PLAN-vdi-console-tokens.md (Complete, at least 95 days); 1 terminal plan(s) not yet eligible
-- **divergulent** (Status): 4 plan(s) terminal for more than 90 days: PLAN-initial.md (Complete, at least 93 days), PLAN-patch-classification.md (Complete, at least 93 days), PLAN-prompt-injection-screening.md (Complete, at least 93 days), PLAN-published-cache.md (Complete, at least 93 days); 3 row(s) already retired: PLAN-faster-full-run.md, PLAN-full-machine-run.md, PLAN-generated-marking.md
-- **instar** (Status): 1 plan(s) terminal for more than 90 days: PLAN-fuzz-autofix.md (Complete, at least 91 days); 5 terminal plan(s) not yet eligible; 25 row(s) already retired: PLAN-375-guest-idt.md, PLAN-amend.md, PLAN-audit.md, PLAN-bench-refcount-growth.md, PLAN-bench.md (+20 more)
-- **kerbside** (Status): 1 plan(s) terminal for more than 90 days: PLAN-proxy-dev-releases.md (Complete, at least 95 days); 5 terminal plan(s) not yet eligible; 7 row(s) already retired: PLAN-demo-install.md, PLAN-host-subject.md, PLAN-kerbside-vdi-tokens.md, PLAN-rust-proxy.md, PLAN-sfui-conversion.md (+2 more); 1 row(s) naming a plan in another repository: line 35
-- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 94 days)
-- **ryll** (Status): 1 plan(s) terminal for more than 90 days: PLAN-idle-cpu-and-latency.md (Complete, at least 98 days); 2 terminal plan(s) not yet eligible; 26 row(s) already retired: PLAN-bug-reports.md, PLAN-bugreport-trigger-snapshot.md, PLAN-capture.md, PLAN-crate-extraction.md, PLAN-cursor-rendering.md (+21 more); 13 plan(s) in 1 table(s) with no Status column, which can never become eligible: OPEN-QUESTIONS.md, PLAN-crate-release.md, PLAN-display-iteration-followups.md, PLAN-macbook-bugreport-fixes.md, PLAN-main-event-drops.md (+8 more)
-- **shakenfist** (Status): 1 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines.md (Complete, at least 90 days); 13 terminal plan(s) not yet eligible; 17 row(s) already retired: PLAN-artifact-fetch-retry-with-backoff.md, PLAN-attribute-field-masks.md, PLAN-auth-federation.md, PLAN-byo-mariadb.md, PLAN-ci-node-exec-assertions.md (+12 more)
+- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 96 days), PLAN-vdi-console-tokens.md (Complete, at least 96 days); 1 terminal plan(s) not yet eligible
+- **development** (Status): 1 plan(s) terminal for more than 90 days: PLAN-scope-coverage.md (Complete, at least 91 days); 14 terminal plan(s) not yet eligible; 3 row(s) already retired: PLAN-audit-scripts-restructure.md, PLAN-consistency.md, PLAN-llm-doc-structure.md
+- **divergulent** (Status): 4 plan(s) terminal for more than 90 days: PLAN-initial.md (Complete, at least 95 days), PLAN-patch-classification.md (Complete, at least 95 days), PLAN-prompt-injection-screening.md (Complete, at least 95 days), PLAN-published-cache.md (Complete, at least 95 days); 3 row(s) already retired: PLAN-faster-full-run.md, PLAN-full-machine-run.md, PLAN-generated-marking.md
+- **instar** (Status): 1 plan(s) terminal for more than 90 days: PLAN-fuzz-autofix.md (Complete, at least 93 days); 5 terminal plan(s) not yet eligible; 25 row(s) already retired: PLAN-375-guest-idt.md, PLAN-amend.md, PLAN-audit.md, PLAN-bench-refcount-growth.md, PLAN-bench.md (+20 more)
+- **kerbside** (Status): 1 plan(s) terminal for more than 90 days: PLAN-proxy-dev-releases.md (Complete, at least 96 days); 5 terminal plan(s) not yet eligible; 7 row(s) already retired: PLAN-demo-install.md, PLAN-host-subject.md, PLAN-kerbside-vdi-tokens.md, PLAN-rust-proxy.md, PLAN-sfui-conversion.md (+2 more); 1 row(s) naming a plan in another repository: line 35
+- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 96 days)
+- **ryll** (Status): 1 plan(s) terminal for more than 90 days: PLAN-idle-cpu-and-latency.md (Complete, at least 100 days); 2 terminal plan(s) not yet eligible; 26 row(s) already retired: PLAN-bug-reports.md, PLAN-bugreport-trigger-snapshot.md, PLAN-capture.md, PLAN-crate-extraction.md, PLAN-cursor-rendering.md (+21 more); 13 plan(s) in 1 table(s) with no Status column, which can never become eligible: OPEN-QUESTIONS.md, PLAN-crate-release.md, PLAN-display-iteration-followups.md, PLAN-macbook-bugreport-fixes.md, PLAN-main-event-drops.md (+8 more)
+- **shakenfist** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines.md (Complete, at least 90 days), PLAN-kerbside-vdi-tokens.md (Complete, at least 90 days); 12 terminal plan(s) not yet eligible; 17 row(s) already retired: PLAN-artifact-fetch-retry-with-backoff.md, PLAN-attribute-field-masks.md, PLAN-auth-federation.md, PLAN-byo-mariadb.md, PLAN-ci-node-exec-assertions.md (+12 more)
 
 ## plan-shared-blocks
 
@@ -1185,7 +1186,7 @@ Criterion: [plan-shared-blocks.md](/components/development/audits/plan-shared-bl
 | private-ci | N/A | - |
 | ryll | non-compliant | shakenfist/ryll#883 |
 | sfui | N/A | - |
-| shakenfist | non-compliant | shakenfist/shakenfist#5221 |
+| shakenfist | compliant | - |
 | teneral | compliant | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
@@ -1196,7 +1197,6 @@ Details for non-compliant projects:
 - **instar** (Status): PLAN-multi-extent-vmdk.md carries plan-file-conventions v2 (v3 current); PLAN-multi-extent-vmdk.md carries plan-push-audit-phase v4 (v5 current); PLAN-http-input.md carries plan-file-conventions v2 (v3 current); PLAN-http-input.md carries plan-push-audit-phase v4 (v5 current); PLAN-http-input.md carries plan-phase-landing v1 (v2 current). Copy each verbatim from templates/shared-blocks/ in the development repository.
 - **kerbside** (Status): PLAN-spice-performance.md carries plan-push-audit-phase v4 (v5 current). Copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository.
 - **ryll** (Status): PLAN-kasm-registry.md carries plan-file-conventions v2 (v3 current); PLAN-untrusted-value-sweep.md carries plan-file-conventions v2 (v3 current); PLAN-untrusted-value-sweep.md carries plan-push-audit-phase v4 (v5 current); PLAN-untrusted-value-sweep.md carries plan-phase-landing v1 (v2 current); PLAN-crate-boundaries.md carries plan-file-conventions v2 (v3 current) (+5 more). Copy each verbatim from templates/shared-blocks/ in the development repository.
-- **shakenfist** (Status): PLAN-grpc-bounded-replies.md carries plan-file-conventions v1 (v3 current); PLAN-idle-load-measurement.md carries plan-file-conventions v2 (v3 current); PLAN-idle-load-measurement.md carries plan-push-audit-phase v4 (v5 current); PLAN-idle-load-measurement.md carries plan-phase-landing v1 (v2 current); PLAN-placeable-capacity.md carries plan-file-conventions v2 (v3 current). Copy each verbatim from templates/shared-blocks/ in the development repository.
 
 ## plan-source-references
 
@@ -1752,9 +1752,9 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 
 Details for non-compliant projects:
 
-- **actions** (Status): 179 of 190 in-scope files reviewed at HEAD (2 imported from shakenfist/development); 11 need review (threshold 5)
+- **actions** (Status): 142 of 190 in-scope files reviewed at HEAD (3 imported from shakenfist/development); 48 need review (threshold 5)
 - **andris** (Status): 9 of 145 in-scope files reviewed at HEAD (9 imported from shakenfist/development); 136 need review (threshold 5)
-- **development** (Status): 252 of 272 in-scope files reviewed at HEAD; 20 need review (threshold 5)
+- **development** (Status): 256 of 277 in-scope files reviewed at HEAD; 21 need review (threshold 5)
 - **kerbside** (Status): 124 of 389 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 265 need review (threshold 5)
 - **kerbside-client** (Status): 8 of 37 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 29 need review (threshold 5)
 - **ryll** (Status): 195 of 330 in-scope files reviewed at HEAD (3 imported from shakenfist/development); 135 need review (threshold 5)
@@ -1989,6 +1989,62 @@ Criterion: [secret-handling.md](/components/development/audits/secret-handling/)
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
+## security-policy
+
+Criterion: [security-policy.md](/components/development/audits/security-policy/)
+
+| Project | Status | Issue |
+|---------|--------|--------|
+| actions | non-compliant | shakenfist/actions#310 |
+| agent-python | non-compliant | shakenfist/agent-python#173 |
+| andris | non-compliant | shakenfist/andris#148 |
+| client-python | non-compliant | shakenfist/client-python#481 |
+| client-python-k3s | non-compliant | shakenfist/client-python-k3s#188 |
+| client-python-ova | non-compliant | shakenfist/client-python-ova#75 |
+| clingwrap | non-compliant | shakenfist/clingwrap#171 |
+| cloudgood | non-compliant | shakenfist/cloudgood#44 |
+| development | non-compliant | shakenfist/development#534 |
+| divergulent | non-compliant | shakenfist/divergulent#167 |
+| hunkydory | non-compliant | shakenfist/hunkydory#189 |
+| images | N/A | - |
+| instar | compliant | - |
+| kerbside | non-compliant | shakenfist/kerbside#814 |
+| kerbside-client | non-compliant | shakenfist/kerbside-client#51 |
+| kerbside-patches | non-compliant | shakenfist/kerbside-patches#2188 |
+| library-utilities | non-compliant | shakenfist/library-utilities#113 |
+| occystrap | non-compliant | shakenfist/occystrap#239 |
+| private-ci | N/A | - |
+| ryll | non-compliant | shakenfist/ryll#891 |
+| sfui | non-compliant | shakenfist/sfui#93 |
+| shakenfist | compliant | - |
+| teneral | non-compliant | shakenfist/teneral#32 |
+| uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#54 |
+| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#94 |
+
+Details for non-compliant projects:
+
+- **actions** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **agent-python** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **andris** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **client-python** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **client-python-k3s** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **client-python-ova** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **clingwrap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **cloudgood** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **development** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **divergulent** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **hunkydory** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **kerbside** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **kerbside-client** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **kerbside-patches** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **library-utilities** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **occystrap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **ryll** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **sfui** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **teneral** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **uncalibrated-sextant** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **visual-digest-rust** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+
 ## security-sanitization
 
 Criterion: [security-sanitization.md](/components/development/audits/security-sanitization/)
@@ -2093,7 +2149,7 @@ Criterion: [source-size-ratchet.md](/components/development/audits/source-size-r
 | shakenfist | non-compliant | shakenfist/shakenfist#5222 |
 | teneral | non-compliant | shakenfist/teneral#30 |
 | uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#53 |
-| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#91 |
+| visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
@@ -2117,7 +2173,6 @@ Details for non-compliant projects:
 - **shakenfist** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **teneral** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **uncalibrated-sextant** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **visual-digest-rust** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 
 ## undeclared-direct-dependency
 
