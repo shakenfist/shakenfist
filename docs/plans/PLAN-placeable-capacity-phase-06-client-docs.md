@@ -800,3 +800,45 @@ is cheap to revisit while no caller depends on it.
   (`docs/user_guide/affinity.md:116-126`). Corrected, and the
   sweep for the same mistake found it in the step's own test
   fixture, which was corrected with it.
+
+### The client pull request is open, not merged, when the server steps begin
+
+`D2` said the client pull request merges before the server steps
+start. Michael asked instead for both branches to be pushed and
+both pull requests opened in the same session, so the server steps
+run against an open client pull request
+(shakenfist/client-python#483, five commits, 919 unit tests). This
+costs nothing the decision was protecting: the modules probe the
+client at runtime, so a new collection with an old client fails
+diagnosably rather than with a traceback, and the risk table
+already records that neither repository's landing is a
+prerequisite for the other working. The two pull requests may
+therefore land in either order.
+
+### What `6f` read out of the server, where the plan left it open
+
+The plan required an order-insensitive multiset comparison but did
+not say that the two sides are spelled differently. A booking asks
+for `cpus`, `memory` and an optional `disk`; a hold reads back as
+`cpus`, `memory_mb` and `disk_gb`; and `count` books that many
+separate holds rather than one hold that size. All three had to be
+canonicalised, and any one of them left alone would have produced
+exactly the every-run churn `D11` exists to prevent.
+
+Two semantics the step was asked to determine rather than assume:
+
+- **A consumed hold still fills its slot.**
+  `_direct_get_namespace_claim_holds()` filters on no
+  `instance_uuid`, and consumption only sets that column: a
+  release sets it back to null and credits the residue
+  (`mariadb.py:31444-31460`). The booking outlives the instance.
+- **A displaced hold does not.** `_reconcile_replace_holds()`
+  (`mariadb.py:28539`) says a displaced booking is booked on no
+  node, is "never dropped and never re-tried by the server", and
+  that "the holder re-books", while still counting against the
+  claim's aggregate limits. So it is released and re-booked, and
+  release necessarily precedes booking.
+
+The release order for a surplus — unconsumed first, then newest —
+matches the order the holds query's own docstring says a claim
+shrink releases in.
