@@ -93,7 +93,7 @@ The following projects are subject to consistency audits:
 - uncalibrated-sextant
 - visual-digest-rust
 
-Two projects are in scope for part of the audit only:
+Seven projects are in scope for part of the audit only:
 
 - private-ci is audited for the `plan-phase-references`,
   `plan-source-references`, `plan-index`, `plan-template`,
@@ -122,14 +122,32 @@ Two projects are in scope for part of the audit only:
   grow a `pyproject.toml`, a renovate config, release workflows, or a
   `develop` branch.
 
-- images is audited for the `eol-distro` check, and nothing else. It
-  is built fresh every night and the fleet's CI boots on its output,
-  but it is excluded from the conventions because auditing it fully
-  would file findings for conventions its own plan has not adopted, as
-  a deliberate decision rather than a side effect of this one.
-  `eol-distro` alone turns the compliance already confirmed by hand
-  into a verdict the audit reports on a schedule, without
-  manufacturing the rest.
+- images is audited for the `eol-distro` and `security-policy`
+  checks, and nothing else. It is built fresh every night and the
+  fleet's CI boots on its output, but it is excluded from the
+  conventions because auditing it fully would file findings for
+  conventions its own plan has not adopted, as a deliberate decision
+  rather than a side effect of this one. `eol-distro` turns the
+  compliance already confirmed by hand into a verdict the audit
+  reports on a schedule, without manufacturing the rest, and
+  `security-policy` applies because it is public.
+
+- divergulent-reviews is audited for the `security-policy` check, and
+  nothing else.
+- homebrew-tap is audited for the `security-policy` check, and nothing
+  else.
+- reproducables is audited for the `security-policy` check, and
+  nothing else.
+- sonobouy is audited for the `security-policy` check, and nothing
+  else.
+- uefi-latency-guest is audited for the `security-policy` check, and
+  nothing else.
+
+  These five are excluded from the conventions for the reasons given
+  under Excluded projects below, but each is public, private
+  vulnerability reporting is enabled on every public repository, and
+  the fleet's `SECURITY.md` is what tells a reporter how a report is
+  handled.
 
 ### Excluded projects
 
@@ -162,7 +180,8 @@ on 2026-10-05 to have no `.github/workflows/` directory, no container
 build file and no top-level `templates/`, so `eol-distro` would
 report `not applicable` for every one of them; that is why they stay
 excluded, which is narrower and truer than the reasons the list
-gives above.
+gives above. All but `performance` are public, so each is audited for
+`security-policy` alone, as the partial-scope paragraph says.
 
 The `actions` repository is audited despite being tooling: the whole
 fleet depends on it for its composite actions and reusable workflows,

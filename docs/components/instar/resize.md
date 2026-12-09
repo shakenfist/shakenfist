@@ -349,7 +349,7 @@ to be either carried or refused. The table below is the enumeration:
 | `refcount_order` (96) | Carried; writing the default 16 over a sub-byte image corrupted it ([issue #365](https://github.com/shakenfist/instar/issues/365)) |
 | `compatible_features` lazy-refcounts bit | Carried |
 | Bitmaps extension and autoclear word (88) | **Refused** when the autoclear bitmaps bit is set: see the divergence list below. A bitmaps extension *without* the bit -- which includes every one in a v2 header, since v2 has no autoclear word -- is one qemu itself treats as inconsistent, so the rebuild drops it as qemu does. Measured against qemu-img 10.0.13 on a v2 image carrying a bitmaps record: `qemu-img check` already reports the bitmap directory and table clusters as leaked before any resize, because it does not count an inconsistent bitmap's clusters; `qemu-img resize`, grow or shrink, drops the record and leaves those clusters leaked, and instar's result reports the same leaks. `qemu-img check -r leaks` reclaims them |
-| `crypt_method` (32) and the LUKS header-pointer extension | **Refused**, grow and shrink alike, with `refusing to resize an encrypted qcow2` (`ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED`). `build_header` writes `crypt_method` only when it is handed a LUKS header, and no resize call site hands it one, so a resize used to exit 0 having written `crypt_method` back as 0 and dropped the pointer record: the image was no longer encrypted as far as any reader was concerned, its LUKS header clusters were leaked, and its payload was unreadable. qcow2 encryption is signalled by `crypt_method` rather than an incompatible-features bit, so it has a gate of its own. [Issue #1043](https://github.com/shakenfist/instar/issues/1043) tracks carrying both instead |
+| `crypt_method` (32) and the LUKS header-pointer extension | **Carried** for LUKS (`crypt_method = 2`), grow and shrink alike, with no passphrase: a resize rewrites only qcow2 metadata and never reads or writes an encrypted payload cluster. v2 images included, which qemu-img also creates and opens. The guest reads the `EXT_ENCRYPT_HEADER` record from cluster 0 and hands its `(offset, length)` pointer to `build_header`, which is what makes it write `crypt_method = 2` back. Without the pointer the rebuilt header would say `crypt_method = 0`, leaking the LUKS header clusters and leaving a payload nothing could decrypt ([issue #1043](https://github.com/shakenfist/instar/issues/1043)), so a LUKS image whose record is missing or zero, or whose `header_length` puts the extension chain outside the header cluster, is refused as unparseable. Legacy AES (`crypt_method = 1`) is **refused**, as is any undefined value: see the divergence list below. qcow2 encryption is signalled by `crypt_method` rather than an incompatible-features bit, so it has a gate of its own |
 | Unknown header extensions | Dropped, which is why a bitmap-bearing image is refused rather than rebuilt |
 
 `instar create` still writes v3 whatever `-o compat=0.10` asks for,
@@ -358,13 +358,14 @@ compat=0.10` is the way to get a v2 image out of instar today.
 
 ## Known divergences from `qemu-img resize`
 
-- **An encrypted qcow2 is refused**. `qemu-img resize` resizes a
- LUKS-encrypted qcow2 and keeps it encrypted; instar refuses it
- with `refusing to resize an encrypted qcow2`, because the header rebuild
- cannot yet carry `crypt_method` and the LUKS header-pointer
- extension, and dropping them leaves a payload nothing can decrypt.
- [Issue #1043](https://github.com/shakenfist/instar/issues/1043)
- tracks carrying them.
+- **A qcow2 encrypted other than with LUKS is refused**, grow and
+ shrink alike, with `refusing to resize a qcow2 encrypted other than
+ with LUKS` (`ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED`). Legacy
+ AES (`crypt_method = 1`) is the case qemu-img writes; any undefined
+ `crypt_method` is refused the same way. `build_header` can only
+ write `crypt_method` 0 or 2, so such an image would come out
+ unencrypted with a payload nothing can decrypt. LUKS-encrypted
+ qcow2 is carried; see the table above.
 - **`--shrink` of a qcow2 with internal snapshots is refused when
  it would free a cluster or change an L2 table**. Taking a snapshot shares every L2 table
  and data cluster with the active image. The shrink planner frees
@@ -473,9 +474,6 @@ The create-side carry-forwards are listed in
 
 ## Future work
 
-- Carry a LUKS-encrypted qcow2's `crypt_method` and header-pointer
- extension through the header rebuild, lifting the refusal
- ([#1043](https://github.com/shakenfist/instar/issues/1043)).
 - Copy-on-write the metadata a `--shrink` shares with an internal
  snapshot, lifting the refusal
  ([#1044](https://github.com/shakenfist/instar/issues/1044)).
@@ -530,8 +528,11 @@ The create-side carry-forwards are listed in
  dynamic VHDX (`instar convert -O vhdx`) and resize that. A grow that
  keeps the image fixed, by appending allocated blocks, is not
  implemented. qemu-img cannot resize any VHDX.
-- `--object OBJDEF` and `--image-opts`: rejected at the host CLI. LUKS-encrypted resize would land alongside the
- matching `--object` plumbing on the convert side.
+- `--object OBJDEF` and `--image-opts`: rejected at the host CLI.
+ LUKS-encrypted qcow2 (`crypt_method = 2`) resizes in place without
+ them because resize only mutates qcow2 metadata; `--object` /
+ `--image-opts` support would only be needed for CLI syntax
+ compatibility with `qemu-img resize`.
 - Tightening `QCOW2_MAX_RESIZE_SCRATCH` (32 MiB) for non-default
  cluster sizes. The differential fuzzer surfaced this — 2 MiB
  cluster_size with even modest virtual sizes overflows the
