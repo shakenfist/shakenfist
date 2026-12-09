@@ -3181,7 +3181,9 @@ so survey item 14's `schedule` is named in all 21.
 the count survey item 16 predicted, so nothing stops the merge.
 
 **Steps 3f and 3g: the sweep landed across all 24 managed
-repositories** (2026-11-25 to 2026-11-29). Read against the API on
+repositories** (2026-11-25 to 2026-11-30, measured by merge time;
+the last landing is images #62 in the table below, and its commit
+date of 2026-11-28 is two days earlier). Read against the API on
 2026-12-04 rather than taken from the merge list: every managed
 repository's `renovate.json` extends the preset and overrides none
 of its top-level keys, and none of the 24 carries
