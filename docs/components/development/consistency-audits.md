@@ -690,9 +690,12 @@ so a step added to it reaches both.
    does not name.
 
 6. **`scripts/tests/test_metadata.py`** -- the criterion's lines in
-   `FROZEN_METADATA` and `FROZEN_ISSUE_TITLES`, and in
-   `FROZEN_COLUMN_NAMES` when it declares a `column`. Why these are
-   frozen is below.
+   `FROZEN_METADATA` and `FROZEN_ISSUE_TITLES`, its id in
+   `FROZEN_CHECK_ORDER`, and a line in `FROZEN_COLUMN_NAMES` when
+   it declares a `column`. `test_check_order_matches_the_frozen_list`
+   fails on a check `FROZEN_CHECK_ORDER` does not name, the same way
+   the other frozen tables fail on an unlisted criterion. Why these
+   are frozen is below.
 
 A criterion that reaches the network needs one more line: its id in
 `NETWORK_CHECKS` in `scripts/audit_snapshot.py`. `NetworkCheckListTest`
