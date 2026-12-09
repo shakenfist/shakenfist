@@ -382,16 +382,23 @@ Refinements:
   stale statements that no release carries the claim verbs.
   **Answered by phase 0 (`D11`).** The premise this question was
   written on has since changed twice over: the claim verbs *are*
-  released — client-python `v0.8.4` was tagged on 2026-10-28 — and
-  `docs/operator_guide/scheduler.md:445-449` has already been
+  released — client-python `v0.8.4` was tagged on 2026-10-28, and
+  `v0.8.5` on 2026-11-21 is now the latest — and
+  `docs/operator_guide/scheduler.md:650-653` has already been
   corrected to say the verbs need `shakenfist-client` 0.8.4 or
   later, so the statement named here is no longer stale. The
   statements that *are* still stale, and are therefore what phase 6
-  fixes, are `docs/user_guide/ansible.md:24-30`,
-  `shakenfist/deploy/collection/requirements.txt:16-20` and
+  fixes, are `docs/user_guide/ansible.md:24-36`,
+  `shakenfist/deploy/collection/requirements.txt:13-25`,
+  `shakenfist/deploy/collection/README.md:116-127` and
   `shakenfist/deploy/collection/plugins/modules/sf_claim.py:27-32`
-  and `:275-302`, all of which still tell the operator to install
-  the client from git.
+  and `:273-302`, all of which still tell the operator to install
+  the client from git — plus
+  `docs/operator_guide/capacity_refusals.md:526-534`, which makes
+  the same false claim about `retry_transient_capacity` and names
+  `v0.8.3` as the latest release. Phase 6's survey found the two
+  extra sites and re-checked every line number here; the earlier
+  ones had all shifted.
 - **Q8. Whether `C` is retired once `A` ships** or kept as the
   stateless query it also serves other callers as. The expectation
   is kept: `C` is a general query, not scaffolding for `A`.
@@ -441,7 +448,7 @@ landed reads `—`. Phases that land in client-python record
 | 3. Shape holds: schema and the node guard (`A`) | [PLAN-placeable-capacity-phase-03-holds-schema.md](PLAN-placeable-capacity-phase-03-holds-schema.md) | Complete | `1e323b61fc` (#5026) |
 | 4. Shape holds: consumption, release and displacement | [PLAN-placeable-capacity-phase-04-holds-lifecycle.md](PLAN-placeable-capacity-phase-04-holds-lifecycle.md) | Complete | `c9615ab0ad` (#5154) |
 | 5. The refusal contract | [PLAN-placeable-capacity-phase-05-refusal-contract.md](PLAN-placeable-capacity-phase-05-refusal-contract.md) | Complete | `86ff4df1c7` (#5175) |
-| 6. Client, modules and documentation | PLAN-placeable-capacity-phase-06-client-docs.md (to be written) | Not started | — |
+| 6. Client, modules and documentation | [PLAN-placeable-capacity-phase-06-client-docs.md](PLAN-placeable-capacity-phase-06-client-docs.md) | In progress | — |
 | 7. Push audit | Phase 7 section below | Not started | — |
 
 The order follows placeable-claims phase 0's `D1` and `D9`: `C`
@@ -548,9 +555,12 @@ before either admission change.
   create's own refusal fields. `G6`'s node-guard switch stays
   apart from `CLAIM_ENFORCEMENT_HARD` throughout, which is now a
   statement about two switches that are both on.
-- **Phase 6** adds the `sf_claim`/`sf-client` shape verbs and the
-  affinity expression (`G4`), writes the operator and user guides,
-  and fixes the stale claim-verbs documentation (`Q7`).
+- **Phase 6** gives the server work a client: the hold verbs the
+  client lacks entirely, the `sf_claim`/`sf-client` shape verbs,
+  held room in the client's capacity view (`G8`), the dry run's
+  CLI verb that phase 2 deferred, the operator and user guides,
+  and the stale claim-verbs documentation (`Q7`). It spans two
+  repositories, so it lands as two pull requests, client first.
 - **Phase 7** runs `PUSH-AUDIT.md` over the whole plan's diff.
 
 Phases 3, 4 and 5 change what the ledger and the admission guards
@@ -715,21 +725,66 @@ a statement about two switches that are both on.
 
 ### Phase 6: client, modules and documentation
 
-Add shape expression to `sf_claim`/`sf-client` (`Q7`, phase 0's
-`D11`) and the affinity model (`G4`, `prefer_*`/`require_*`).
-Document both capabilities in the operator and user guides,
-including `GET /admin/resources`' new fields and the affinity
-semantics. Correct the stale claim-verb statements, which are **not**
-in `docs/operator_guide/scheduler.md` — that page was fixed before
-phase 0 read it — but in `docs/user_guide/ansible.md:24-30`,
-`shakenfist/deploy/collection/requirements.txt:16-20` and
+Give the earlier phases' server work a client. **This section
+used to describe only shape expression, and that understated the
+phase by most of it**: phase 6's survey found that the client has
+no hold surface at all — `shakenfist_client/apiclient.py` contains
+no `/holds` URL, no hold verb, and no `hold` argument on
+`create_instance()` — because phase 4 shipped the whole REST
+surface and deferred every client of it to here. So the largest
+item is the one the sentence omitted, and it is named first:
+
+- **The client-python hold surface**: `apiclient` verbs to book,
+  list and release holds, `hold=` on `create_instance` (`G3`), and
+  capability probes for the two tokens that already exist,
+  `claim-shape-holds` and `placement-query` (`G5`, so no new
+  token).
+- **Shape expression** on `sf_claim`/`sf-client` (`Q7`, phase 0's
+  `D11`): a repeatable comma-separated `key=value` list, in the
+  idiom `--networkspec` and `--diskspec` already use. The
+  published key names come from `check_placement()`, which phase
+  2 shipped.
+- **The affinity model** (`G4`, `prefer_*`/`require_*`) is already
+  done server-side and documented in
+  `docs/user_guide/affinity.md`. What is left for the client is
+  one correction and one sentence: the client's only affinity
+  example teaches the *deprecated* weighted form, and a shape
+  carries no affinity key at all, because a booking refuses an
+  affinity document while a placement query accepts one.
+- **The dry run's CLI verb**, which phase 2 deferred here (its
+  `D8`); its user-guide page exists but was shipped unreachable
+  from the site navigation.
+- **Held room in the client's capacity view** (`G8`).
+  `summarize_resources()` nets holds out and publishes the held
+  trio, but `sf-client node capacity` renders none of it, so the
+  client-side ledger model still counts booked room as free —
+  which is the sentence `G8` exists to prevent.
+
+`GET /admin/resources`' new fields are **already** documented in
+the operator guide and the developer guide; the gap is the admin
+API reference, which still names only `per_node`, `excluded` and
+`cluster_capacity`. `docs/operator_guide/database.md` covers the
+schema change, except that its `scheduler_node_capacity` row does
+not name the `held_*` columns.
+
+Correct the stale claim-verb statements, which are **not** in
+`docs/operator_guide/scheduler.md` — that page was fixed before
+phase 0 read it, and now reads "0.8.4 or later" at `:650-653` —
+but in `docs/user_guide/ansible.md:24-36`,
+`shakenfist/deploy/collection/requirements.txt:13-25`,
+`shakenfist/deploy/collection/README.md:116-127` and
 `shakenfist/deploy/collection/plugins/modules/sf_claim.py:27-32`
-and `:275-302`: each still says no release carries the verbs and
-tells the operator to install client-python from git, where `v0.8.4`
-(2026-10-28) carries them. `_require_claim_verbs()` itself stays — it
-is a probe against the client that was actually built — and only its
-prose changes. `docs/operator_guide/database.md` covers the schema
-change.
+and `:273-302`: each still says no release carries the verbs and
+tells the operator to install client-python from git, where
+`v0.8.4` (2026-10-28) carries them and `v0.8.5` (2026-11-21) is
+the latest release. A sixth site,
+`docs/operator_guide/capacity_refusals.md:526-534`, has the same
+fault about a different feature. One unit test is pinned to the
+wording and changes with it. `_require_claim_verbs()` itself
+stays — it is a probe against the client that was actually
+built — and only its prose changes; the phase plan's `D3`
+consolidates the version statement into one place, because five
+copies are why it rotted five times.
 
 ### Phase 7: push audit
 
