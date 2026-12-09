@@ -992,6 +992,27 @@ A claim's holds always sum to at most its own limits. Shrinking a claim below
 the sum of its holds releases holds, newest first, until it fits, and records
 each in the claim's events; deleting or expiring a claim releases all of them.
 
+#### Booking through the client and the module
+
+A holder books through whichever of these suits it, and all of them need a
+client which has the hold verbs (see
+[Shaken Fist client versions](../user_guide/ansible.md#shaken-fist-client-versions))
+and a cluster advertising `claim-shape-holds`:
+
+- `sf-client namespace claim hold book <namespace> <claim-uuid> --shape
+  'cpus=4,memory=8192,disk=100,count=2'` books one hold per instance the shapes
+  describe, `hold list` shows them with the node each is on (blank when
+  displaced) and the instance which consumed it (blank when unconsumed), and
+  `hold release <namespace> <claim-uuid> <hold-uuid>` gives one back. A shape
+  takes no `affinity`.
+- `sf-client instance create --hold <hold-uuid>` consumes one. It is not
+  `--placement`, which names a node to force: a hold is a booking the cluster
+  made and placed.
+- The `sf_claim` module's `shapes:` parameter reconciles a claim's holds
+  against a list, and `sf_instance`'s `hold:` consumes one. Both are described
+  in the [Ansible module guide](../user_guide/ansible.md#holds), including when
+  a run reports a change.
+
 #### What a hold promises, and what it does not
 
 **A hold is a reservation in the capacity ledger.** It promises the ledger

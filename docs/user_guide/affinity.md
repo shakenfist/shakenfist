@@ -109,6 +109,16 @@ The scheduling events tell you which happened. See
 `schedule have highest affinity` and `schedule final candidates` to tell
 "scored wrong" apart from "had no choice".
 
+## Affinity and capacity holds
+
+A [placement query](placement.md) takes an affinity document on each shape,
+because it asks where a create would land and a create is filtered against its
+affinity. A capacity hold shape does not, and booking one with an `affinity` is
+refused. A hold is room booked on a node, recorded as a node and three figures,
+rather than against a rule, so there is nowhere for a document to live. The
+affinity a create is filtered against is the create's own, and it is evaluated
+when that create consumes the hold.
+
 ## Constraints, not just preferences
 
 Weights answer "would you rather", and there are times you need to answer

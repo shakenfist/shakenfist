@@ -317,6 +317,24 @@ With `state: present`, an instance task returns `capacity_waited`, whether or no
 | capacity_waited.refusals<br/>*list* | One entry per refusal, each with `at` (UTC, ISO 8601), `kind` (`api` for a 507 from the create, `preflight` for a preflight abort), `stage` (the 507 body's stage, or null) and `message`. |
 | capacity_waited.namespace_instances<br/>*integer* | How many other active instances the namespace held at the first refusal, or null when nothing was refused or the listing failed. |
 
+### Consuming a hold
+
+`hold:` names a hold booked by [`sf_claim`](#capacity-claims) with `shapes:`.
+The create is placed on the node the hold is booked on and takes the room
+booked there, rather than competing with every other placement for it. The
+scheduler's live checks still run, so a hold is not a promise that the create
+cannot be refused.
+
+The parameter applies only when the module creates an instance. It takes no
+part in deciding whether an existing instance is dirty: an instance which
+matches the rest of the specification is left alone however it was created, so
+adding or changing `hold:` never replaces a running instance. When the instance
+is replaced for some other reason, the replacement create names the hold again.
+That works because deleting an instance returns its hold unconsumed, so the same
+UUID is free to be consumed once more. A hold that does not exist, belongs to
+another namespace, was released, or is displaced is refused by the server and
+fails the task.
+
 ### Waiting for capacity
 
 When the budget runs out, the task fails with the server's last refusal followed by how long it waited, how many attempts it made and why it stopped. `capacity_wait` bounds one task. To bound a whole play, give each create what is left of a run-wide budget and add up what each one reports in `capacity_waited.seconds`:
@@ -375,6 +393,21 @@ Create an instance attached to a network:
     - "{{ ci_network['meta']['uuid'] }}"
     await: true
   register: ci_worker
+```
+
+Create an instance in room a claim has already booked, where `hold_uuid` is the
+UUID of one of the claim's holds:
+
+```yaml
+- name: Create an instance in booked room
+  shakenfist.shakenfist.sf_instance:
+    name: "ci-worker"
+    cpu: 4
+    ram: 8192
+    disks:
+    - "100@debian:12"
+    hold: "{{ hold_uuid }}"
+    await: true
 ```
 
 Delete an instance:
@@ -469,6 +502,49 @@ spans two clocks and is deliberately a coarse one: skew moves the moment the
 renewal happens by the amount of the skew and decides nothing else, and never
 decides what is reported as changed. Choose a window comfortably larger than
 both the play's cadence and any plausible skew.
+
+### Holds
+
+A claim says how much a namespace may hold, not that any one node can host an
+instance of a given size. `shapes:` books that second promise: each shape asks
+the cluster to place it as a create would be placed and to book the room it
+landed on, so a later create of that shape, naming the hold with `hold:` on
+[`sf_instance`](#instances), has somewhere to go which no other placement can
+take first. A shape takes no affinity key: a hold is booked on a node rather
+than against a rule, and the affinity a create is filtered against is its own.
+The verbs involved need the client described under
+[Shaken Fist client versions](#shaken-fist-client-versions), and a cluster
+which advertises the `claim-shape-holds` capability.
+
+The holds are reconciled the way the limits are, and four facts decide whether
+a run reports `changed`:
+
+* **Shapes are a multiset, with `count` expanded.** The server books one hold
+  per instance, not one per shape, so a shape with a `count` of 3 is three
+  holds and two of one shape is not one of it. The order the shapes are listed
+  in does not matter, and neither does the order the server lists the holds in,
+  which it is under no obligation to keep. A run which asks for the shapes
+  already booked writes nothing.
+* **Omitting `shapes:` and giving an empty list are different.** Left out, the
+  module does not manage holds at all and leaves whatever the claim has booked
+  alone, so a play written before holds existed does not release them. An
+  explicit `shapes: []` is a request for none, and releases every hold the
+  claim has. The cost is not symmetric, which is why the default is to leave
+  them be.
+* **A consumed hold still fills its slot.** The server keeps listing a hold an
+  instance has taken, and returns it to unconsumed when that instance is
+  deleted, so the room stays booked across a replacement. Counting a consumed
+  hold as absent would book a second one on every run.
+* **A displaced hold does not fill its slot.** A hold whose node left the
+  cluster is booked on no node and defends nothing, and the server does not
+  re-book it. The module releases it and books a replacement, which is a
+  change.
+
+When holds have to be given back, unconsumed ones go first and, within that,
+the newest. Releasing a consumed hold would take away the booking which holds
+that room again once its instance is gone. Booking is all or nothing: if the
+claim's limits are too small for the shapes, or no node has the room, nothing
+is booked and the task fails with a `refusal` as described below.
 
 ### A lapsed claim
 
@@ -574,6 +650,28 @@ more often than that converges instead of re-dating every time:
     limit_disk_gb: 1200
     expires_in_seconds: 2592000
     renew_within_seconds: 604800
+    state: present
+```
+
+Book room for a set of instances on particular nodes, inside the claim. Two of
+the first shape means two holds:
+
+```yaml
+- name: Hold room for four runners and a builder
+  shakenfist.shakenfist.sf_claim:
+    namespace: static-runners
+    limit_cpus: 32
+    limit_memory_mb: 65536
+    limit_disk_gb: 1200
+    expires_in_seconds: 2592000
+    shapes:
+    - cpus: 4
+      memory: 8192
+      disk: 100
+      count: 4
+    - cpus: 8
+      memory: 16384
+      disk: 200
     state: present
 ```
 

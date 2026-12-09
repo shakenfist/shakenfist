@@ -47,6 +47,25 @@ It does raise `IncapableException` when the cluster does not advertise the
 capability, rather than sending a request that an older server would answer
 with a 404. No request is sent in that case.
 
+## From the command line
+
+```
+sf-client placement check \
+    --shape 'cpus=4,memory=8192,disk=40,count=2' \
+    --shape 'cpus=2,memory=4096'
+```
+
+Each `--shape` takes the same keys as above, as a comma separated `key=value`
+list, and may be given more than once. A shape which needs an affinity document
+takes `--affinity` with a JSON object, one per `--shape` in the same position
+(or `null` for a shape which has none).
+
+A set which does not fit is a successful query with `fits` false, so the
+command **exits zero** for it. A script must read `fits` from the answer
+(`sf-client --json placement check ...` gives it as JSON) rather than test the exit status, which is nonzero
+only when the query itself could not be made, such as against a cluster which
+does not advertise the capability.
+
 ## Reading the answer
 
 If the whole set would fit, the answer is `{"fits": true}`.
@@ -74,7 +93,8 @@ it, which is what "advisory" means below.
 
 Cluster administrators additionally receive a `shapes` list, in the order
 asked, naming the hypervisor each shape would land on and its fallbacks.
-Other users are not told which hypervisors exist, only the verdict.
+Other users are not told which hypervisors exist, only the verdict, so a caller
+must not require the `shapes` key to be present.
 
 ## What the answer does and does not mean
 
