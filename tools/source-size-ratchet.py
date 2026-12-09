@@ -1,13 +1,15 @@
 #!/usr/bin/env -S python3 -I
 
-"""Stop source files that are already too long from growing silently.
+"""Stop long source files, and long comment blocks, from growing silently.
 
 A ratchet on source size, copied verbatim from shakenfist/development's
 templates/source-size-ratchet/ into tools/source-size-ratchet.py. It
 never forces a file to be split. A file over the threshold may stay
 exactly as long as it is for ever; what it may not do is grow, or a new
 file cross the threshold, without a pull request saying so in a place a
-reviewer cannot scroll past -- a one-line edit to the baseline.
+reviewer cannot scroll past -- a one-line edit to the baseline. The
+same walk ratchets comment blocks the same way, against a baseline of
+their own; see Comment blocks below.
 
 What is counted. Every file `git ls-files` reports whose name ends in
 one of SOURCE_EXTENSIONS, so untracked trees (target/, .cargo-cache/,
@@ -37,10 +39,43 @@ writes. `#` lines and blank lines are ignored when it is read, and are
 not preserved when it is rewritten: the reason for an entry belongs in
 the pull request that changed it. A missing baseline is an empty one.
 
-Hostile checkouts. The tree is pull request content, so the baseline,
-the exclude file and tools/ itself must each be absent or a real file
+Comment blocks. Every tracked file whose extension is in
+COMMENT_MARKERS -- the source extensions but .css, which has no line
+comment, plus shell, YAML, TOML and .cfg -- is also searched for
+comment blocks, in the same read that counts its lines. A line is a
+comment line when, after its indent, it begins with its file's marker:
+`#`, or `//` but not `///` or `//!`; a first line beginning `#!` is a
+shebang, not a comment. A block is a run of comment lines with no code
+line between them. Blank lines neither end a block nor count towards
+it, so a file of nothing but comments is one block. A block longer than
+BLOCK_THRESHOLD lines is oversize, and a file's entry is two numbers:
+the total length of its oversize blocks and the length of its longest.
+Either rising past its entry fails, so one block cannot grow by
+another paying for it.
+
+The detector matches bytes at the start of a line and parses nothing
+else. A marker after code, in a string or in a URL never makes a
+comment line. A line that begins with the marker inside a heredoc, a
+YAML block scalar or a multi-line string is counted though it is not a
+comment. Block comments, docstrings, doc comments and `;` comments in
+.cfg are not counted. Files with no extension are not read, as for
+the length count. A false positive is stable: the baseline is written
+by the same detector, so its entry already holds it.
+
+The comment baseline. tools/comment-block-baseline holds one
+`<total> <longest> <path>` per file with an oversize block, read and
+written as the length baseline is, under a header of its own. Its
+exclusions are tools/comment-block-exclude, in the format above but
+applied to the comment pass alone, so a generated tree wants a pattern
+in each file. An absent comment baseline means the repository has not
+adopted the comment ratchet: the check notes how many oversize blocks
+there are and passes. Once the file exists, even holding only its
+header, it is enforced.
+
+Hostile checkouts. The tree is pull request content, so the baselines,
+the exclude files and tools/ itself must each be absent or a real file
 or directory: a symlink, FIFO or device in their place is a tool
-failure, never followed. The baseline is written through a temporary
+failure, never followed. A baseline is written through a temporary
 file renamed into place. Paths and patterns are printed escaped when
 they hold anything unprintable or begin with `::`, after any leading
 whitespace, so a file name cannot write control sequences or workflow
@@ -50,31 +85,40 @@ module planted beside it in tools/ cannot shadow the standard library.
 
 Modes:
 
-  (default)  Exit 1 if a file over the threshold is not in the
-             baseline or is longer than its entry. An entry higher
-             than its file, or for a file that is gone or now under the
-             threshold, is not a failure; it is noted, and --update
-             tightens it.
-  --update   Rewrite the baseline downwards only: lower entries that
-             shrank, drop files now at or under the threshold, gone, or
-             excluded. It never raises an entry or adds a file, because
-             that hand edit is the decision a reviewer is meant to see,
-             and leaves the file untouched when there is nothing to
-             tighten. It still exits 1 if anything grew.
-  --init     Write the baseline from scratch from the current tree. For
-             adopting the tool, not for making a failure go away.
+  (default)  Exit 1 if a file over a threshold is not in that
+             baseline, or either of its numbers is above its entry.
+             An entry higher than its file, or for a file that is
+             gone or now under the threshold, is not a failure; it is
+             noted, and --update tightens it.
+  --update   Rewrite each baseline that exists downwards only: lower
+             each number that shrank, drop files now at or under the
+             threshold, gone, or excluded. It never raises a number or
+             adds a file, because that hand edit is the decision a
+             reviewer is meant to see, and leaves a baseline untouched
+             when there is nothing in it to tighten. It never creates
+             the comment baseline. It still exits 1 if anything grew.
+  --init [both|comments|length]
+             Write the named baseline from scratch from the current
+             tree, or both when none is named, leaving the other as it
+             is. For adopting the tool, or its comment half, not for
+             making a failure go away.
+  --report   List every oversize comment block as `<path>:<line>
+             <length>`, longest first, reading neither baseline. It
+             exits 0 whenever it produced the listing, oversize blocks
+             or none, and 2 only when the tool failed.
 
-Exit status: 0 clean, 1 a file grew past the baseline, 2 the tool could
+Exit status: 0 clean, 1 a file grew past a baseline, 2 the tool could
 not do its job (not a git repository, git failed, a malformed baseline,
 a baseline or exclude file that is not a regular file).
 A tool failure is never reported as a size violation.
 
-THRESHOLD is a constant rather than a flag on purpose: every copy of
-this file is meant to be byte-identical to the template, so that one
-review of it covers the fleet.
+THRESHOLD and BLOCK_THRESHOLD are constants rather than flags on
+purpose: every copy of this file is meant to be byte-identical to the
+template, so that one review of it covers the fleet.
 """
 
 import argparse
+import collections
 import fnmatch
 import os
 import re
@@ -89,6 +133,11 @@ import tempfile
 #: files that owe one.
 THRESHOLD = 1500
 
+#: A comment block longer than this many comment lines is oversize: the
+#: figure the comment-proportion shared block gives for a block that
+#: wants a reason.
+BLOCK_THRESHOLD = 15
+
 #: Hand-written source in the languages the fleet uses. Anything else
 #: -- markdown, data, lock files, configuration -- is not counted, and
 #: neither is a file with no extension, such as a script known only by
@@ -97,6 +146,29 @@ THRESHOLD = 1500
 #: every copy is the template, so the whole fleet gets it at once.
 SOURCE_EXTENSIONS = ('.c', '.cc', '.cjs', '.cpp', '.css', '.cts', '.cxx', '.go', '.h', '.hh', '.hpp', '.js',
                      '.jsx', '.mjs', '.mts', '.py', '.rs', '.sh', '.ts', '.tsx')
+
+#: (marker, prefixes of it that are not comments) for line comments.
+#: Rust's `///` and `//!` are doc comments, API documentation with
+#: norms of its own.
+HASH = (b'#', ())
+SLASHES = (b'//', (b'///', b'//!'))
+
+#: The comment pass's own scope, kept apart from SOURCE_EXTENSIONS
+#: because the source-size-ratchet audit reads that tuple to decide
+#: whether a repository has source to measure at all; widening it would
+#: put repositories of configuration under the length ratchet.
+COMMENT_MARKERS = {
+    '.bash': HASH, '.cfg': HASH, '.py': HASH, '.sh': HASH, '.toml': HASH, '.yaml': HASH, '.yml': HASH,
+    '.c': SLASHES, '.cc': SLASHES, '.cjs': SLASHES, '.cpp': SLASHES, '.cts': SLASHES, '.cxx': SLASHES,
+    '.go': SLASHES, '.h': SLASHES, '.hh': SLASHES, '.hpp': SLASHES, '.js': SLASHES, '.jsx': SLASHES,
+    '.mjs': SLASHES, '.mts': SLASHES, '.rs': SLASHES, '.ts': SLASHES, '.tsx': SLASHES,
+}
+
+#: How many bytes after its indent decide what a line is.
+PREFIX = max(len(p) for marker, excluded in COMMENT_MARKERS.values() for p in (marker, *excluded))
+
+#: How much of a file one read takes.
+READ_SIZE = 1 << 20
 
 #: Generated shapes that are never a review unit in any repository.
 #: Lock files need no entry: no lock file has a source extension.
@@ -115,6 +187,8 @@ BUILTIN_EXCLUDES = (
 
 BASELINE = os.path.join('tools', 'source-size-baseline')
 EXCLUDE = os.path.join('tools', 'source-size-exclude')
+COMMENT_BASELINE = os.path.join('tools', 'comment-block-baseline')
+COMMENT_EXCLUDE = os.path.join('tools', 'comment-block-exclude')
 SELF = os.path.join('tools', 'source-size-ratchet.py')
 
 HEADER = f"""\
@@ -129,10 +203,38 @@ HEADER = f"""\
 # make it in the pull request that grows the file, and say in the
 # pull request description why the file should grow rather than split.
 # Comments here are not preserved when the tool rewrites this file.
-
 """
 
-ENTRY_RE = re.compile(r'^([0-9]+) (.+)$')
+COMMENT_HEADER = f"""\
+# Source files with a comment block over {BLOCK_THRESHOLD} lines, one
+# "<total> <longest> <path>" per line, sorted by path: the total length of
+# the file's oversize blocks and the length of its longest. Written by
+# {SELF}, which fails when such a file is missing from
+# this list or either of its numbers is above its entry here.
+#
+# Shrinking needs no edit by hand: `{SELF} --update`
+# lowers numbers and drops files with no oversize block left, and never
+# raises one. Raising a number or adding a file is a deliberate hand edit:
+# make it in the pull request that grows the block, and say in the pull
+# request description why it should stay that long.
+# Comments here are not preserved when the tool rewrites this file.
+"""
+
+#: A baseline file: its --init name, its path, its header, its pass's
+#: exclude file, an entry's pattern and that pattern as an error names
+#: it, and what a file dropped from it has become.
+Baseline = collections.namedtuple('Baseline', 'name path header exclude entry form left')
+
+LENGTH = Baseline('length', BASELINE, HEADER, EXCLUDE, re.compile(r'^([0-9]+) (.+)$'), '<lines> <path>',
+                  f'{THRESHOLD:,} lines or fewer')
+COMMENTS = Baseline('comments', COMMENT_BASELINE, COMMENT_HEADER, COMMENT_EXCLUDE,
+                    re.compile(r'^([0-9]+) ([0-9]+) (.+)$'), '<total> <longest> <path>',
+                    f'with no comment block over {BLOCK_THRESHOLD} lines')
+
+#: What the walk found: {path: lines} from the length pass, {path:
+#: [(first line, length)]} of oversize comment blocks from the comment
+#: pass, and each pass's exclude patterns that matched nothing in scope.
+Measurement = collections.namedtuple('Measurement', 'counts unused blocks comment_unused')
 
 #: How much of a malformed baseline line an error message quotes.
 EXCERPT = 80
@@ -169,20 +271,66 @@ def git(*args):
     return result.stdout
 
 
-def count_lines(path):
-    """Lines as wc -l counts them, plus one for an unterminated last line.
-
-    Read in chunks, so a huge tracked file costs time but not memory.
-    """
+def count_lines(f):
+    """Lines of an open binary file as wc -l counts them, plus one for an unterminated last line."""
     lines = 0
     last = b'\n'
-    with open(path, 'rb') as f:
-        while chunk := f.read(1 << 20):
-            lines += chunk.count(b'\n')
-            last = chunk[-1:]
+    while chunk := f.read(READ_SIZE):
+        lines += chunk.count(b'\n')
+        last = chunk[-1:]
     if last != b'\n':
         lines += 1
     return lines
+
+
+def line_starts(f):
+    """The first PREFIX bytes after the indent of each line of an open binary file.
+
+    Read in chunks, and of a line that spans chunks only those bytes are
+    carried, so one enormous line costs no more memory than a read. An
+    unterminated last line is yielded like any other; a blank line is b''.
+    """
+    head = b''
+    pending = False
+    while chunk := f.read(READ_SIZE):
+        pieces = chunk.split(b'\n')
+        for piece in pieces[:-1]:
+            yield (head + piece[:PREFIX])[:PREFIX] if head else piece.lstrip()[:PREFIX]
+            head = b''
+        tail = pieces[-1]
+        head = (head + tail[:PREFIX])[:PREFIX] if head else tail.lstrip()[:PREFIX]
+        pending = bool(tail)
+    if pending:
+        yield head
+
+
+def scan(path, marker):
+    """(lines, [(first line, length)] of each oversize comment block) for one file, from one read.
+
+    lines is what count_lines() returns. marker is a COMMENT_MARKERS value,
+    or None to count lines alone. Bytes are matched, never decoded, so an
+    undecodable byte cannot fail the read.
+    """
+    with open(path, 'rb') as f:
+        if marker is None:
+            return count_lines(f), []
+        opener, excluded = marker
+        shebang = f.read(2) == b'#!'
+        f.seek(0)
+        blocks = []
+        number = start = length = 0
+        for number, text in enumerate(line_starts(f), start=1):
+            if text.startswith(opener) and not text.startswith(excluded) and not (number == 1 and shebang):
+                if not length:
+                    start = number
+                length += 1
+            elif text:
+                if length > BLOCK_THRESHOLD:
+                    blocks.append((start, length))
+                length = 0
+        if length > BLOCK_THRESHOLD:
+            blocks.append((start, length))
+        return number, blocks
 
 
 def is_regular(path):
@@ -220,9 +368,9 @@ def read_text(path):
         raise ToolError(f'could not read {path}: {e}')
 
 
-def read_excludes():
-    """The repository's own exclusion patterns, in file order."""
-    text = read_text(EXCLUDE)
+def read_excludes(path):
+    """The exclusion patterns in tools/<name>, in file order."""
+    text = read_text(path)
     if text is None:
         return []
     patterns = []
@@ -256,25 +404,39 @@ def pattern_matches(pattern, path):
     return any(fnmatch.fnmatchcase(c, pattern) for c in candidates)
 
 
-def measure():
-    """Count every tracked source file, and note unused exclusions.
+def refuse_line_breaks(path, exclude):
+    """ToolError for an oversize path that holds a line break, which no baseline can hold."""
+    if '\n' in path or '\r' in path:
+        raise ToolError(f'tracked path {shown(path)} is over the threshold and contains a line break, '
+                        f'which the baseline cannot hold; rename it or exclude it in {exclude}')
 
-    Returns ({path: lines} for every counted file, [patterns from the
-    exclude file that matched no tracked source file]).
-    """
-    excludes = read_excludes()
+
+def measure():
+    """Measure every tracked file in either pass's scope, reading each once, into a Measurement."""
+    excludes = read_excludes(EXCLUDE)
+    comment_excludes = read_excludes(COMMENT_EXCLUDE)
     used = set()
+    comment_used = set()
     counts = {}
+    blocks = {}
     listed = git('ls-files', '-z').split(b'\0')
     for path in sorted({os.fsdecode(p) for p in listed if p}):
-        if not path.endswith(SOURCE_EXTENSIONS):
-            continue
-        # The repository's patterns are tried first so that one covering
-        # only generated files still counts as used, rather than being
-        # reported as matching nothing.
-        hits = [p for p in excludes if pattern_matches(p, path)]
-        if hits:
+        sized = path.endswith(SOURCE_EXTENSIONS)
+        marker = COMMENT_MARKERS.get(os.path.splitext(path)[1])
+        # Each pass tries its own patterns, on its own scope, before the
+        # built-in ones, so that a pattern covering only generated files
+        # still counts as used rather than being reported as matching
+        # nothing.
+        if sized:
+            hits = [p for p in excludes if pattern_matches(p, path)]
             used.update(hits)
+            sized = not hits
+        if marker:
+            hits = [p for p in comment_excludes if pattern_matches(p, path)]
+            comment_used.update(hits)
+            if hits:
+                marker = None
+        if not sized and not marker:
             continue
         if any(fnmatch.fnmatchcase(path, p) for p in BUILTIN_EXCLUDES):
             continue
@@ -285,63 +447,72 @@ def measure():
         if not stat.S_ISREG(mode):
             continue
         try:
-            counts[path] = count_lines(path)
+            lines, found = scan(path, marker)
         except OSError as e:
             raise ToolError(f'could not read {shown(path)}: {e}')
-        # Only an oversize file ever reaches the baseline, so only one
-        # of those with a line break in its name is a problem.
-        if counts[path] > THRESHOLD and ('\n' in path or '\r' in path):
-            raise ToolError(f'tracked path {shown(path)} is over the threshold and contains a line break, '
-                            f'which the baseline cannot hold; rename it or exclude it in {EXCLUDE}')
-    return counts, [p for p in excludes if p not in used]
+        if sized:
+            counts[path] = lines
+            if lines > THRESHOLD:
+                refuse_line_breaks(path, EXCLUDE)
+        if found:
+            refuse_line_breaks(path, COMMENT_EXCLUDE)
+            blocks[path] = found
+    return Measurement(counts, [p for p in excludes if p not in used],
+                       blocks, [p for p in comment_excludes if p not in comment_used])
 
 
-def read_baseline():
-    """The baseline as {path: lines}; an absent file is an empty baseline."""
-    text = read_text(BASELINE)
+def read_baseline(baseline):
+    """A Baseline's file as {path: (numbers)}, or None if it is absent."""
+    text = read_text(baseline.path)
     if text is None:
-        return {}
-    baseline = {}
+        return None
+    entries = {}
     for number, line in enumerate(text.split('\n'), start=1):
         if line.endswith('\r'):
             line = line[:-1]
         if not line.strip() or line.startswith('#'):
             continue
-        match = ENTRY_RE.match(line)
+        match = baseline.entry.match(line)
         if not match:
             excerpt = shown(line[:EXCERPT]) + ('...' if len(line) > EXCERPT else '')
-            raise ToolError(f'{BASELINE}:{number}: expected "<lines> <path>", got: {excerpt}')
-        path = match.group(2)
-        if path in baseline:
-            raise ToolError(f'{BASELINE}:{number}: {shown(path)} is listed twice')
-        baseline[path] = int(match.group(1))
-    return baseline
+            raise ToolError(f'{baseline.path}:{number}: expected "{baseline.form}", got: {excerpt}')
+        *numbers, path = match.groups()
+        if path in entries:
+            raise ToolError(f'{baseline.path}:{number}: {shown(path)} is listed twice')
+        entries[path] = tuple(int(n) for n in numbers)
+    return entries
 
 
-def write_baseline(entries):
-    """Write {path: lines} under the fixed header, sorted by path.
+def write_baseline(baseline, entries):
+    """Write {path: (numbers)} under the Baseline's header, sorted by path.
 
     A symlink or special file at the destination, or in place of tools/,
     is refused by is_regular. The write then goes to a temporary file
     beside the baseline, renamed over it, so that even a destination
     swapped for a symlink in between is replaced rather than followed.
     """
-    body = ''.join(f'{lines} {path}\n' for path, lines in sorted(entries.items()))
+    # The blank line is a separator between the header and the entries, so
+    # an empty baseline must not carry one: a file ending in a blank line is
+    # what end-of-file-fixer and every other hygiene hook strips, and the
+    # next --init or --update would write it straight back.
+    body = ''.join(f'{" ".join(str(n) for n in numbers)} {path}\n' for path, numbers in sorted(entries.items()))
+    if body:
+        body = '\n' + body
     # Called for its ToolError alone: absent or regular are both fine to
     # write, but a symlink or special file must stop the write here.
-    is_regular(BASELINE)
-    directory = os.path.dirname(BASELINE)
+    is_regular(baseline.path)
+    directory = os.path.dirname(baseline.path)
     try:
         os.makedirs(directory, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(dir=directory, prefix='.source-size-baseline.')
+        fd, temporary = tempfile.mkstemp(dir=directory, prefix=f'.{os.path.basename(baseline.path)}.')
         try:
             # mkstemp creates the file 0600; give it what open() would.
             umask = os.umask(0)
             os.umask(umask)
             os.chmod(temporary, 0o666 & ~umask)
             with open(fd, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
-                f.write(HEADER + body)
-            os.replace(temporary, BASELINE)
+                f.write(baseline.header + body)
+            os.replace(temporary, baseline.path)
         except BaseException:
             try:
                 os.unlink(temporary)
@@ -349,107 +520,173 @@ def write_baseline(entries):
                 pass
             raise
     except OSError as e:
-        raise ToolError(f'could not write {BASELINE}: {e}')
+        raise ToolError(f'could not write {baseline.path}: {e}')
 
 
-def oversize(counts):
-    return {path: lines for path, lines in counts.items() if lines > THRESHOLD}
-
-
-def growth(current, baseline):
-    """[(path, lines, baseline entry or None)] for every file that grew past the baseline."""
+def growth(current, entries):
+    """[(path, numbers, entry or None)] for every file with a number above its entry."""
     grown = []
-    for path, lines in sorted(current.items()):
-        allowed = baseline.get(path)
-        if allowed is None or lines > allowed:
-            grown.append((path, lines, allowed))
+    for path, numbers in sorted(current.items()):
+        allowed = entries.get(path)
+        if allowed is None or any(n > a for n, a in zip(numbers, allowed)):
+            grown.append((path, numbers, allowed))
     return grown
 
 
-def slack(current, baseline):
-    """[(path, entry, lines or None)] for every entry --update would lower or drop."""
+def slack(current, entries):
+    """[(path, entry, numbers or None)] for every entry --update would lower or drop."""
     loose = []
-    for path, allowed in sorted(baseline.items()):
-        lines = current.get(path)
-        if lines is None or lines < allowed:
-            loose.append((path, allowed, lines))
+    for path, allowed in sorted(entries.items()):
+        numbers = current.get(path)
+        if numbers is None or any(n < a for n, a in zip(numbers, allowed)):
+            loose.append((path, allowed, numbers))
     return loose
 
 
-def report_growth(grown):
+def described(numbers):
+    """A baseline entry's numbers in words: a length alone, or a comment pair."""
+    if len(numbers) == 1:
+        return f'{numbers[0]:,}'
+    return f'(total {numbers[0]:,}, longest {numbers[1]:,})'
+
+
+def entries_of(count):
+    return f'{count} entr{"y" if count == 1 else "ies"}'
+
+
+def report_length_growth(grown):
     print(f'source-size-ratchet: {len(grown)} file(s) over the {THRESHOLD:,}-line threshold '
           f'grew past {BASELINE}:')
-    for path, lines, allowed in grown:
+    for path, (lines,), allowed in grown:
         if allowed is None:
             print(f'  {shown(path)}: {lines:,} lines, not in the baseline')
         else:
-            print(f'  {shown(path)}: {lines:,} lines, baseline {allowed:,}')
+            print(f'  {shown(path)}: {lines:,} lines, baseline {allowed[0]:,}')
     print('Each needs one of:')
     print(f'  * shrink it back to its baseline entry, or to {THRESHOLD:,} lines or fewer; or')
     print(f'  * raise or add its entry in {BASELINE} in this pull request, and say in the')
     print('    pull request description why the file should grow rather than split.')
-    print('Shrinking by deleting comments is not a fix: rationale is worth more than the line count.')
+    print('Deleting a reason to get under the number is not a fix: rationale is worth more than the')
+    print('line count. Rewriting a comment to the comment-proportion rule, with its measurements moved')
+    print('to docs/ behind a pointer, is not deleting one.')
     if not os.path.lexists(BASELINE):
         print(f'There is no {BASELINE}. When adopting this tool, write one with {SELF} --init.')
 
 
-def report_slack(loose):
-    print(f'source-size-ratchet: note: {len(loose)} baseline entr{"y is" if len(loose) == 1 else "ies are"} '
-          f'looser than the tree (not a failure):')
-    for path, allowed, lines in loose:
-        if lines is None:
-            print(f'  {shown(path)}: baseline {allowed:,}, now excluded, gone, or {THRESHOLD:,} lines or fewer')
+def report_comment_growth(grown, blocks):
+    print(f'source-size-ratchet: {len(grown)} file(s) with a comment block over {BLOCK_THRESHOLD} lines '
+          f'grew past {COMMENT_BASELINE}:')
+    for path, numbers, allowed in grown:
+        if allowed is None:
+            print(f'  {shown(path)}: {described(numbers)}, not in the baseline')
         else:
-            print(f'  {shown(path)}: baseline {allowed:,}, now {lines:,}')
+            print(f'  {shown(path)}: {described(numbers)}, baseline {described(allowed)}')
+        for line, length in blocks[path]:
+            print(f'    line {line:,}: a block of {length:,} comment lines')
+    print('Each needs one of:')
+    print('  * rewrite the block to the comment-proportion rule: keep what the code cannot say, move')
+    print('    measurements to docs/ behind a pointer and leave history to the commit message --')
+    print('    never delete a reason to make a number; or')
+    print(f'  * raise or add its entry in {COMMENT_BASELINE} in this pull request, and say in the')
+    print('    pull request description why the block should stay that long.')
+    print('A commit adding no comment line can fail here too: deleting or moving the code between two')
+    print('blocks merges them, and the merged block is measured as one.')
+
+
+def report_slack(baseline, loose):
+    print(f'source-size-ratchet: note: {entries_of(len(loose))} in {baseline.path} '
+          f'{"is" if len(loose) == 1 else "are"} looser than the tree (not a failure):')
+    for path, allowed, numbers in loose:
+        if numbers is None:
+            print(f'  {shown(path)}: baseline {described(allowed)}, now excluded, gone, or {baseline.left}')
+        else:
+            print(f'  {shown(path)}: baseline {described(allowed)}, now {described(numbers)}')
     print(f'Run {SELF} --update to tighten them.')
 
 
-def report_unused(unused):
-    print(f'source-size-ratchet: note: {len(unused)} pattern(s) in {EXCLUDE} match no tracked source file:')
+def report_unused(unused, exclude):
+    print(f'source-size-ratchet: note: {len(unused)} pattern(s) in {exclude} match no tracked source file:')
     for pattern in unused:
         print(f'  {shown(pattern)}')
 
 
-def run(mode):
-    counts, unused = measure()
-    current = oversize(counts)
+def report_not_adopted(blocks):
+    count = sum(len(found) for found in blocks.values())
+    print(f'source-size-ratchet: note: there is no {COMMENT_BASELINE}, so comment blocks are not enforced '
+          f'here; {count} block(s) over {BLOCK_THRESHOLD} lines in {len(blocks)} file(s).')
+    print(f'{SELF} --report lists them, and {SELF} --init comments writes the baseline and '
+          f'turns enforcement on.')
 
-    if mode == 'init':
-        write_baseline(current)
-        print(f'source-size-ratchet: wrote {len(current)} entr{"y" if len(current) == 1 else "ies"} to {BASELINE}')
-        if unused:
-            report_unused(unused)
+
+def ratchet(baseline, entries, current, mode):
+    """Compare one existing baseline with the tree, tightening it on --update; return the growth."""
+    loose = slack(current, entries)
+    if mode == 'update':
+        tightened = {path: tuple(map(min, allowed, current[path]))
+                     for path, allowed in entries.items() if path in current}
+        if tightened != entries:
+            write_baseline(baseline, tightened)
+        if loose:
+            print(f'source-size-ratchet: tightened {entries_of(len(loose))} in {baseline.path}')
+        else:
+            print(f'source-size-ratchet: nothing to tighten in {baseline.path}')
+    elif loose:
+        report_slack(baseline, loose)
+    return growth(current, entries)
+
+
+def run(mode, init):
+    measured = measure()
+    lengths = {path: (lines,) for path, lines in measured.counts.items() if lines > THRESHOLD}
+    comments = {path: (sum(n for _, n in found), max(n for _, n in found))
+                for path, found in measured.blocks.items()}
+
+    if mode == 'report':
+        listing = sorted((-length, path, line) for path, found in measured.blocks.items()
+                         for line, length in found)
+        for length, path, line in listing:
+            print(f'{shown(path)}:{line} {-length}')
         return 0
 
-    baseline = read_baseline()
-    grown = growth(current, baseline)
+    if mode == 'init':
+        chosen = [(b, current) for b, current in ((LENGTH, lengths), (COMMENTS, comments))
+                  if init in ('both', b.name)]
+        # Every destination is checked before any is written, so a
+        # refusal leaves no half done.
+        for baseline, _ in chosen:
+            is_regular(baseline.path)
+        for baseline, current in chosen:
+            write_baseline(baseline, current)
+            print(f'source-size-ratchet: wrote {entries_of(len(current))} to {baseline.path}')
+        if measured.unused:
+            report_unused(measured.unused, EXCLUDE)
+        if measured.comment_unused:
+            report_unused(measured.comment_unused, COMMENT_EXCLUDE)
+        return 0
 
-    if mode == 'update':
-        tightened = {}
-        for path, allowed in baseline.items():
-            if path in current:
-                tightened[path] = min(allowed, current[path])
-        if tightened != baseline:
-            write_baseline(tightened)
-        loose = slack(current, baseline)
-        if loose:
-            print(f'source-size-ratchet: tightened {len(loose)} entr{"y" if len(loose) == 1 else "ies"} '
-                  f'in {BASELINE}')
-        else:
-            print(f'source-size-ratchet: nothing to tighten in {BASELINE}')
-    else:
-        loose = slack(current, baseline)
-        if loose:
-            report_slack(loose)
-
-    if unused:
-        report_unused(unused)
+    status = 0
+    grown = ratchet(LENGTH, read_baseline(LENGTH) or {}, lengths, mode)
+    if measured.unused:
+        report_unused(measured.unused, EXCLUDE)
     if grown:
-        report_growth(grown)
-        if mode == 'update':
-            print('--update never raises an entry or adds a file; that edit is made by hand.')
-        return 1
-    return 0
+        report_length_growth(grown)
+        status = 1
+
+    entries = read_baseline(COMMENTS)
+    if entries is None:
+        report_not_adopted(measured.blocks)
+        grown = []
+    else:
+        grown = ratchet(COMMENTS, entries, comments, mode)
+    if measured.comment_unused:
+        report_unused(measured.comment_unused, COMMENT_EXCLUDE)
+    if grown:
+        report_comment_growth(grown, measured.blocks)
+        status = 1
+
+    if status and mode == 'update':
+        print('--update never raises an entry or adds a file; that edit is made by hand.')
+    return status
 
 
 def main(argv=None):
@@ -460,22 +697,35 @@ def main(argv=None):
             f'Fail when a tracked source file over {THRESHOLD:,} lines is missing from {BASELINE}\n'
             'or longer than its entry there. Files already over the threshold may stay as long as\n'
             'they are; growing one is a hand edit to its baseline entry, explained in the pull\n'
-            f'request. Generated trees are excluded by glob in {EXCLUDE}.'),
-        epilog='Exit status: 0 clean, 1 a file grew past the baseline, 2 the tool itself failed.')
+            f'request. Generated trees are excluded by glob in {EXCLUDE}.\n'
+            '\n'
+            f'Comment blocks over {BLOCK_THRESHOLD} lines are ratcheted the same way, as a total and a\n'
+            f'longest per file, in {COMMENT_BASELINE} with exclusions in {COMMENT_EXCLUDE};\n'
+            'until that baseline exists they are noted rather than enforced.'),
+        epilog=('Exit status: 0 clean, 1 a file grew past a baseline, 2 the tool itself failed.\n'
+                '--report exits 0 whenever it produced its listing, oversize blocks or none.'))
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
         '--update', dest='mode', action='store_const', const='update',
-        help='rewrite the baseline downwards only: lower entries that shrank and drop files at or under '
-             'the threshold, gone or excluded; never raise or add one (exits 1 if anything grew)')
+        help='rewrite each existing baseline downwards only: lower numbers that shrank and drop files at '
+             'or under the threshold, gone or excluded; never raise or add one (exits 1 if anything grew)')
+    # argparse checks a bare --init's const against choices, so const has
+    # to be one of them.
     modes.add_argument(
-        '--init', dest='mode', action='store_const', const='init',
-        help='write the baseline from scratch from the current tree, when adopting the tool')
+        '--init', nargs='?', const='both', choices=('both', 'comments', 'length'), default=None,
+        help='write the named baseline, or both, from scratch from the current tree, when adopting the '
+             'tool or its comment half; the other baseline is left as it is')
+    modes.add_argument(
+        '--report', dest='mode', action='store_const', const='report',
+        help='list every comment block over the threshold as "<path>:<line> <length>", longest first, '
+             'reading no baseline')
     args = parser.parse_args(argv)
+    mode = 'init' if args.init is not None else args.mode or 'check'
 
     try:
         top = os.fsdecode(git('rev-parse', '--show-toplevel')).rstrip('\n')
         os.chdir(top)
-        return run(args.mode or 'check')
+        return run(mode, args.init)
     except (ToolError, OSError) as e:
         print(f'source-size-ratchet: error: {e}', file=sys.stderr)
         return 2
