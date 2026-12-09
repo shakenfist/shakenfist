@@ -15,7 +15,7 @@
 1552 shakenfist/daemons/cluster/main.py
 2700 shakenfist/daemons/cluster/scheduled_tasks.py
 7731 shakenfist/daemons/database/main.py
-3104 shakenfist/daemons/sidechannel/main.py
+3203 shakenfist/daemons/sidechannel/main.py
 1668 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
 4123 shakenfist/external_api/auth.py
@@ -37,7 +37,7 @@
 4537 shakenfist/tests/test_daemon_cluster_scheduled_tasks.py
 2432 shakenfist/tests/test_daemon_network_maintain.py
 1570 shakenfist/tests/test_daemon_sidechannel_dependencies.py
-2564 shakenfist/tests/test_daemon_sidechannel_executor.py
+2763 shakenfist/tests/test_daemon_sidechannel_executor.py
 1678 shakenfist/tests/test_database_unavailable.py
 2101 shakenfist/tests/test_events_storage.py
 3020 shakenfist/tests/test_external_api.py

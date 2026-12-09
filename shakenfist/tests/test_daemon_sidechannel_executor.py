@@ -1818,17 +1818,21 @@ class _QueuedInstance:
 
 
 class _ReaperMonitor:
-    """Stands in for self inside Monitor.reap_instance_executors().
+    """Stands in for self inside the reaping paths.
 
-    The method only touches these two dictionaries, and constructing a
-    real Monitor would start a daemon, so the unbound method is called
-    with this instead -- the same approach _DispatchMonitor takes above.
+    Those methods only touch these dictionaries, and constructing a
+    real Monitor would start a daemon, so the unbound methods are
+    called with this instead -- the same approach _DispatchMonitor
+    takes above.
     """
 
-    # The reaper calls exactly one method on itself, so the fake borrows
-    # the real one rather than standing in for it: the per-instance
+    # Every method the reaping paths call on themselves is borrowed from
+    # the real class rather than stood in for: the per-instance
     # decisions are the behaviour under test.
     _resolve_stuck_queue_head = sidechannel.Monitor._resolve_stuck_queue_head
+    _monitor_departed = sidechannel.Monitor._monitor_departed
+    _request_thread_exit = sidechannel.Monitor._request_thread_exit
+    stop_extra_monitors = sidechannel.Monitor.stop_extra_monitors
 
     def __init__(self):
         self.monitors = {}
@@ -1885,20 +1889,25 @@ class ExecutorReaperTestCase(base.ShakenFistTestCase):
     # the real derivation.
     EXECUTOR_ABORT = '/run/sf/sidechannel-executor-fake-instance.abort'
 
-    def _monitor(self, queue=(), executor_alive=None):
+    def _monitor(self, queue=(), executor_alive=None, monitored=True):
         """A reaper self with one monitored instance, and maybe an executor.
 
         executor_alive is None for no executor entry at all (the daemon
         restart case), True for a live one, and False for a thread which
         the sweep at the top of the reaper will remove first.
+
+        monitored is False for an instance with no monitor entry, which
+        is what an instance whose domain has stopped running looks like
+        once its monitor thread has been reaped (issue #5243).
         """
         mon = _ReaperMonitor()
         inst = _QueuedInstance(queue)
-        mon.monitors[self.INSTANCE] = {
-            'object': mock.Mock(instance=inst),
-            'thread': mock.Mock(),
-            'instance_uuid': self.INSTANCE
-        }
+        if monitored:
+            mon.monitors[self.INSTANCE] = {
+                'object': mock.Mock(instance=inst),
+                'thread': mock.Mock(),
+                'instance_uuid': self.INSTANCE
+            }
 
         if executor_alive is not None:
             # ident is set because the reaper skips a thread which has
@@ -1907,7 +1916,11 @@ class ExecutorReaperTestCase(base.ShakenFistTestCase):
             thread = mock.Mock(ident=12345)
             thread.is_alive.return_value = executor_alive
             mon.executors[self.INSTANCE] = {
-                'object': mock.Mock(abort_path=self.EXECUTOR_ABORT),
+                # The real executor job carries the instance too, which
+                # is what lets the sweep examine an instance whose
+                # monitor has already gone without reading one.
+                'object': mock.Mock(abort_path=self.EXECUTOR_ABORT,
+                                    instance=inst),
                 'thread': thread,
                 'instance_uuid': self.INSTANCE
             }
@@ -2239,10 +2252,11 @@ class ExecutorReaperTestCase(base.ShakenFistTestCase):
         self.assertEqual(2, inst.peeks)
 
     def test_reaping_a_monitor_drops_its_rate_limiter_entry(self):
-        # The reaper only ever examines instances which have a monitor,
-        # so its rate limiter has nothing to say about one which does
-        # not. Without this the dictionary grows for the daemon's
-        # lifetime on a node with instance churn.
+        # The reaper examines an instance with a monitor, one with an
+        # executor, and one whose monitor has just gone, so its rate
+        # limiter has nothing to say about one with none of those.
+        # Without this the dictionary grows for the daemon's lifetime on
+        # a node with instance churn.
         mon, _ = self._monitor(queue=[])
         mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
         mon.reaper_attempts[self.INSTANCE] = time.time()
@@ -2261,6 +2275,191 @@ class ExecutorReaperTestCase(base.ShakenFistTestCase):
         _, abort = self._reap(mon, None)
 
         abort.assert_not_called()
+
+
+class ReaperWithoutAMonitorTestCase(base.ShakenFistTestCase):
+    """An instance which stops running must still have its queue freed.
+
+    A monitor exists only while the instance's libvirt domain is
+    running, and the dispatcher's sweep iterated the monitors, so the
+    moment an instance was powered off, paused, crashed or deleted its
+    queue stopped being examined -- and an operation left executing was
+    reported as executing for as long as the instance existed, with the
+    deadline backstop never reached because the resolver was never
+    entered (issue #5243).
+
+    The evidence rule does not change: a departing monitor is resolved
+    because there is demonstrably no executor for that instance in this
+    process, not because an operation has been executing for a while.
+    """
+
+    INSTANCE = ExecutorReaperTestCase.INSTANCE
+    EXECUTOR_ABORT = ExecutorReaperTestCase.EXECUTOR_ABORT
+
+    _monitor = ExecutorReaperTestCase._monitor
+    _reap = ExecutorReaperTestCase._reap
+
+    def _reap_monitors(self, mon, agentop=None, extra=None):
+        """Run whichever monitor departure path the test is about.
+
+        extra is None for a monitor thread which ended by itself, and
+        the instance list for one libvirt no longer reports as running
+        -- the power off and pause path, where the monitor is asked to
+        exit rather than found dead.
+        """
+        with mock.patch.object(sidechannel.AgentOperation, 'from_db',
+                               return_value=agentop) as from_db, \
+                mock.patch.object(sidechannel, 'add_event'), \
+                mock.patch.object(sidechannel, 'add_event_multi'), \
+                mock.patch.object(sidechannel.daemon, 'clear_abort_path'), \
+                mock.patch.object(sidechannel.daemon,
+                                  'set_abort_path') as abort:
+            if extra is None:
+                sidechannel.Monitor.reap_instance_monitors(mon)
+            else:
+                sidechannel.Monitor.stop_extra_monitors(mon, extra)
+        return from_db, abort
+
+    def test_a_departing_monitor_resolves_an_executing_head(self):
+        # The headline case: the instance stopped running, so its
+        # monitor thread ended, and nothing was working on the
+        # operation. One examination as the monitor goes is all the
+        # queue needs to drain.
+        agentop = _FakeAgentOp(AgentOperation.STATE_EXECUTING)
+        mon, _ = self._monitor(queue=['an-operation'])
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
+
+        self._reap_monitors(mon, agentop)
+
+        self.assertEqual({}, mon.monitors)
+        self.assertEqual(AgentOperation.STATE_ERROR, agentop.state.value)
+        self.assertEqual(
+            'no sidechannel executor was running for this operation, and '
+            'the operation cannot be safely retried',
+            agentop.failure_reason)
+        self.assertEqual({}, mon.reaper_attempts)
+
+    def test_a_departing_monitors_look_is_not_rate_limited(self):
+        # A departure is one examination, not something which runs on
+        # every pass, so EXECUTOR_REAP_INTERVAL has nothing to say
+        # about it. Without this a sweep seconds earlier would eat the
+        # only look the instance is ever going to get.
+        agentop = _FakeAgentOp(AgentOperation.STATE_EXECUTING)
+        mon, _ = self._monitor(queue=['an-operation'])
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
+        mon.reaper_attempts[self.INSTANCE] = time.time()
+
+        self._reap_monitors(mon, agentop)
+
+        self.assertEqual(AgentOperation.STATE_ERROR, agentop.state.value)
+
+    def test_a_departing_monitor_leaves_a_live_executor_alone(self):
+        # Evidence, not suspicion: the monitor going away says nothing
+        # about an executor thread which is still registered and still
+        # inside its wall-clock budget. The sweep keeps looking at it
+        # for as long as the entry is there.
+        agentop = _FakeAgentOp(
+            AgentOperation.STATE_EXECUTING, commands=[{'command': 'get-file'}],
+            attempts=1)
+        mon, _ = self._monitor(queue=['an-operation'], executor_alive=True)
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
+
+        _, abort = self._reap_monitors(mon, agentop)
+
+        self.assertEqual(
+            AgentOperation.STATE_EXECUTING, agentop.state.value)
+        abort.assert_not_called()
+
+    def test_a_departing_monitor_reads_nothing_for_an_idle_instance(self):
+        # The departure costs the same single attributes peek the sweep
+        # costs, and no operation read at all. Instance churn is what
+        # the sidechannel load budget's base term absorbs, so a
+        # departure must not become several reads.
+        mon, inst = self._monitor(queue=[])
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
+
+        from_db, abort = self._reap_monitors(mon)
+
+        self.assertEqual(1, inst.peeks)
+        from_db.assert_not_called()
+        abort.assert_not_called()
+
+    def test_stopping_an_extra_monitor_resolves_its_head(self):
+        # The other departure path, and the one a power off or a pause
+        # usually takes: libvirt stops reporting the domain as running,
+        # so the monitor is asked to exit rather than found dead.
+        agentop = _FakeAgentOp(AgentOperation.STATE_EXECUTING)
+        mon, _ = self._monitor(queue=['an-operation'])
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = False
+
+        self._reap_monitors(mon, agentop, extra=[self.INSTANCE])
+
+        self.assertEqual({}, mon.monitors)
+        self.assertEqual(AgentOperation.STATE_ERROR, agentop.state.value)
+
+    def test_a_monitor_which_has_not_stopped_yet_is_left_alone(self):
+        # The exit request joins for half a second and only removes the
+        # entry if the thread actually stopped. A monitor which is still
+        # running has not departed, so its queue head is still the
+        # sweep's business and this pass must not touch it.
+        agentop = _FakeAgentOp(AgentOperation.STATE_EXECUTING)
+        mon, inst = self._monitor(queue=['an-operation'])
+        mon.monitors[self.INSTANCE]['thread'].is_alive.return_value = True
+
+        self._reap_monitors(mon, agentop, extra=[self.INSTANCE])
+
+        self.assertIn(self.INSTANCE, mon.monitors)
+        self.assertEqual(
+            AgentOperation.STATE_EXECUTING, agentop.state.value)
+        self.assertEqual(0, inst.peeks)
+
+    def test_a_wedged_executor_with_no_monitor_is_still_swept(self):
+        # The shape the departure look cannot catch: at the moment the
+        # monitor went the executor was registered and inside its
+        # budget, so nothing could be said about it then. The sweep
+        # iterates the executors as well as the monitors, so the
+        # deadline passing is still acted on.
+        agentop = _FakeAgentOp(
+            AgentOperation.STATE_EXECUTING, commands=[{'command': 'get-file'}],
+            attempts=1, deadline_passed=True)
+        mon, _ = self._monitor(queue=['an-operation'], executor_alive=True,
+                               monitored=False)
+
+        _, abort = self._reap(mon, agentop)
+
+        self.assertEqual(AgentOperation.STATE_EXPIRED, agentop.state.value)
+        abort.assert_called_once_with(
+            self.EXECUTOR_ABORT, 'from the side channel executor reaper')
+
+    def test_a_dead_executor_with_no_monitor_is_resolved(self):
+        # The same pass which sweeps the dead thread out must resolve
+        # the operation it left behind, monitor or no monitor: with the
+        # entry gone there is nothing left to bring the instance back
+        # to the reaper's attention.
+        agentop = _FakeAgentOp(AgentOperation.STATE_EXECUTING)
+        mon, _ = self._monitor(queue=['an-operation'], executor_alive=False,
+                               monitored=False)
+
+        self._reap(mon, agentop)
+
+        self.assertEqual({}, mon.executors)
+        self.assertEqual(AgentOperation.STATE_ERROR, agentop.state.value)
+
+    def test_an_instance_with_neither_thread_is_never_read(self):
+        # The sweep is affordable because it reuses an instance object
+        # something else already holds. An instance with no monitor, no
+        # executor and no caller-supplied object is therefore skipped
+        # rather than read: reading one here would put a database read
+        # on every instance the daemon has ever heard of.
+        mon, inst = self._monitor(queue=['an-operation'], monitored=False)
+
+        with mock.patch.object(sidechannel.AgentOperation,
+                               'from_db') as from_db:
+            sidechannel.Monitor._resolve_stuck_queue_head(mon, self.INSTANCE)
+
+        self.assertEqual(0, inst.peeks)
+        from_db.assert_not_called()
+        self.assertEqual({}, mon.reaper_attempts)
 
 
 class ExecutorGetFileCompletenessTestCase(base.ShakenFistTestCase):

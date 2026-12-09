@@ -478,3 +478,52 @@ class TestAgentOperationDeadlines(base.BaseNamespacedTestCase):
             {}, aop['results'],
             f'No attempt ever transferred anything, yet the operation has '
             f'results: {aop}')
+
+    def test_an_executing_operation_does_not_survive_a_power_off(self):
+        # An instance which is not running has no sidechannel monitor,
+        # and the node-local reaper examined only instances which had
+        # one, so an operation which was executing when its instance
+        # stopped could be reported as executing for as long as the
+        # instance existed (issue #5243). This is the end to end
+        # version of that contract, and it deliberately does not say
+        # which mechanism honours it: the executor's own exit path
+        # resolves the ordinary case, and the reaper covers the case
+        # where that path never ran. Either way the operation must not
+        # still claim to be running on a machine which is not.
+        #
+        # Its own instance rather than a share of another test's,
+        # because powering an instance off is what this test does, and
+        # every other test in this file needs its instance running
+        # afterwards.
+        inst = self._create_ready_instance('test-aop-deadline-poweroff')
+
+        # Long enough that it cannot finish on its own inside the
+        # window below, and an execute rather than a transfer because
+        # an execute is never retryable -- so there is exactly one
+        # terminal outcome to wait for rather than a requeue to reason
+        # about.
+        aop = self.nonblocking_client.instance_execute(
+            inst['uuid'], f'sleep {BLOCKER_SECONDS * 10}')
+        aop = self._await_agentop_state(
+            inst['uuid'], aop, ('executing',), AGENTOP_STATE_TIMEOUT,
+            'the operation which is to be running when the instance stops')
+
+        # A hard power off: Instance.power_off() calls libvirt destroy(),
+        # so the guest gets no chance to reply and the command in flight
+        # can never report an exit code.
+        self.test_client.power_off_instance(inst['uuid'])
+        self._assert_power_state(inst['uuid'], 'off', 'after power off')
+
+        # error rather than expired, because the attempt was abandoned
+        # by whatever was running it going away rather than by a budget
+        # running out, and the two are deliberately distinct states.
+        # expired is accepted alongside it only so that a cluster slow
+        # enough for the operation's wall-clock deadline to pass first
+        # reports a pass rather than a flake.
+        aop = self._await_agentop_state(
+            inst['uuid'], aop, ('error', 'expired'), AGENTOP_STATE_TIMEOUT,
+            'the operation which was executing when its instance was '
+            'powered off')
+        self.assertEqual(
+            {}, aop['results'],
+            f'Operation abandoned by a power off produced results: {aop}')

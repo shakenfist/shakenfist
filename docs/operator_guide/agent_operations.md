@@ -224,7 +224,7 @@ pass and resolves operations that the queue itself cannot tell are
 stuck. Nothing in the queue can distinguish a live executor from a
 dead one, but the node the instance is placed on can, because the
 executor is a thread in that node's own process. The reaper recovers
-four situations:
+five situations:
 
 - **An executor thread that died without resolving its operation** --
   the sidechannel daemon restarted while an operation was executing
@@ -257,16 +257,32 @@ four situations:
   `deadline_seconds=0` has no deadline to measure from, so here it is
   bounded by `AGENT_OPERATION_MAX_DEADLINE` from when it entered its
   current state instead.
+- **An instance which stops running with an operation still
+  `executing`.** A sidechannel monitor exists only while the
+  instance's libvirt domain is running, so powering off, pausing,
+  crashing or deleting an instance takes its monitor away -- and the
+  dispatcher's sweep used to iterate exactly those monitors, so such
+  an instance's queue was never examined again and the operation was
+  reported as `executing` for as long as the instance existed. The
+  instance now gets one last examination as its monitor departs, with
+  the same outcomes as above. An operation which is retryable and
+  still inside its deadline goes back to `queued`, where it waits for
+  the instance to run again rather than claiming to be running now.
 
-The reaper is rate-limited to once every 30 seconds per instance, and
-cannot help in two situations by design: an instance with no live
-monitor (it waits for the monitor to restart instead, normally within
-30 seconds), and an operation created with `deadline_seconds=0`
-alongside a live progress timeout whose executor wedges before
-connecting -- with no wall-clock budget, there is no evidence
-available to declare it stuck. (An operation with *both* budgets
-disabled is not in this hole: the `AGENT_OPERATION_MAX_DEADLINE`
-backstop gives it a wall-clock deadline the reaper can act on.)
+The reaper is rate-limited to once every 30 seconds per instance,
+examining those which have a monitor or an executor thread, plus one
+examination for an instance whose monitor has just gone. It cannot
+help in two situations by design. The first is a sidechannel daemon
+which restarts while the instance is *already* not running: there is
+no executor thread to find, no monitor is started for a domain which
+is not running, and no monitor departs either, so such an operation is
+resolved only once the instance runs again. The second is an operation
+created with `deadline_seconds=0` alongside a live progress timeout
+whose executor wedges before connecting -- with no wall-clock budget,
+there is no evidence available to declare it stuck. (An operation with
+*both* budgets disabled is not in this hole: the
+`AGENT_OPERATION_MAX_DEADLINE` backstop gives it a wall-clock deadline
+the reaper can act on.)
 
 ## What to tune, and when
 
