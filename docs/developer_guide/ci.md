@@ -382,34 +382,45 @@ is not there (issue #5210).
 
 The suite was not slow; the VM was. Across the 32 `merge_group` runs of
 2026-12-03 to 2026-12-08, the duration of the preceding `Install MariaDB`
-step -- an `apt-get` with no shakenfist code in it -- predicts the suite's
-almost exactly:
+step -- an `apt-get` with no shakenfist code in it -- predicts how long the
+suite's own step takes, almost exactly:
 
-| `Install MariaDB` | runs | suite median | suite max |
+| `Install MariaDB` | runs | step median | step max |
 |---|---|---|---|
 | 10-14s | 10 | 497s | 706s |
 | 15-19s | 19 | 790s | 895s |
 | 20-24s | 1 | 838s | 838s |
-| 25-29s | 2 | *912s and 913s, both killed* | |
+| 25-29s | 2 | 912s | 913s |
 
-So the quiet cost is about 480s, an ordinarily busy under-cloud costs 1.6x
-of it, and both kills sat in the slowest install bucket at 28s against the
-quiet 12s. Projecting the quiet cost by that 2.3x gives about 1120s, and a
-merge group stands several nested clusters up at once -- which is exactly
-the contention merge CI adds over pull request CI. The budget is now 1500s,
-which covers that projection by 1.3x, and the job's own `timeout-minutes`
-clears the sum of its steps' budgets so that a job-level kill cannot pre-empt
-the step that would have named itself.
+The two runs in the slowest bucket are the kills: both sat at 28s of install
+against the quiet 12s, and 912s and 913s are what GitHub recorded for a step
+it stopped at 900s. Every figure in that table is a whole step, which is the
+span `timeout-minutes` kills on, and so includes the `apt-get`, the venv and
+the `pip` installs the script does before stestr starts.
+
+So the quiet cost is about 480s and an ordinarily busy under-cloud costs
+1.6x of it. Projecting the quiet cost by the kills' own 2.3x gives about
+1120s, and a merge group stands several nested clusters up at once -- which
+is exactly the contention merge CI adds over pull request CI. The budget is
+now 1500s, which covers that projection by 1.3x, and the job's own
+`timeout-minutes` clears the sum of its steps' budgets so that a job-level
+kill cannot pre-empt the step that would have named itself.
 
 A bigger number alone would only move the cliff, so
-`tools/ci-enum-widening-test.sh` reports what the suite cost against that
+`tools/ci-enum-widening-test.sh` reports what the step cost against that
 budget, and says so when the remaining headroom no longer covers an ordinary
 1.6x -- the point at which the next merge group on a loaded VM loses the
-step. It is wall clock, so it is not a regression signal on its own and
-nothing fails on it: the step's verdict stays about the tests, which is what
-#5210 was filed about. Splitting the live modules across jobs is the other
-honest option and is deliberately not taken, because each new job pays for
-another MariaDB install.
+step. The headroom is measured over the step, not over stestr's `Ran: N
+tests in X sec.`, because the budget is a step timeout and the setup before
+stestr is inside it; the suite's own figure is printed beside it, which is
+what says how much of the step was setup rather than tests. It is wall
+clock, so it is not a regression signal on its own and nothing fails on it:
+the step's verdict stays about the tests, which is what #5210 was filed
+about. The commonest way to land under 1.6x is a slow under-cloud rather
+than a grown suite, so the warning names that first and the `Install
+MariaDB` step above it is the thing to read. Splitting the live modules
+across jobs is the other honest option and is deliberately not taken,
+because each new job pays for another MariaDB install.
 
 The budget is written once. The step passes its own `timeout-minutes` to the
 script rather than the script restating it, and
@@ -629,8 +640,9 @@ The baseline has to come from a run on the pool the step actually uses,
 because cpu-seconds are a figure for particular hardware: a developer's
 machine and a runner pod do not agree, and seeding from the wrong one
 would report a regression on the first run that was nothing of the kind.
-So `--check` prints the cost and says there is nothing to compare until
-someone runs `--init` against a real run's record and commits it.
+That is why, with no baseline present, `--check` prints the cost and says
+there is nothing to compare until someone runs `--init` against a real
+run's record and commits it.
 
 `tools/unit-suite-cost-baseline.json` holds **1820.4 cpu-seconds in
 mode `coverage`**, seeded from the `Sanity checks` job of merge-group

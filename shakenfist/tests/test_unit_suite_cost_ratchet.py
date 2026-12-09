@@ -59,6 +59,7 @@ WRAPPER = os.path.join(REPO_ROOT, 'tools', 'bounded-test-run.sh')
 TOX_INI = os.path.join(REPO_ROOT, 'tox.ini')
 WORKFLOW = os.path.join(REPO_ROOT, '.github', 'workflows',
                         'functional-tests.yml')
+CI_DOC = os.path.join(REPO_ROOT, 'docs', 'developer_guide', 'ci.md')
 # Burns about a second of cpu, so the wrapper has something to record.
 CPU_BURN = ('import time\n'
             'start = time.process_time()\n'
@@ -568,6 +569,34 @@ class CostToolingWiringTestCase(base.ShakenFistTestCase):
             'the tool did not compare against %s at all, so the committed '
             'baseline is not doing the job issue #5203 seeded it for: %s'
             % (ratchet.BASELINE, output))
+
+    def test_the_documented_figure_is_the_committed_one(self):
+        # docs/developer_guide/ci.md names the baseline figure in prose,
+        # because the paragraph below it reads the pool's spread against
+        # that number (the worst run in the sample at +6.8%) and a reader
+        # cannot do that against a file they have not opened. The next
+        # legitimate --update rewrites the file, and the prose figure and
+        # the arithmetic resting on it would both be left behind -- which
+        # is how the "nobody has seeded this yet" sentence survived in
+        # this same section until issue #5203 was fixed.
+        with open(os.path.join(REPO_ROOT, ratchet.BASELINE)) as f:
+            committed = float(json.load(f)['cpu_seconds'])
+        with open(CI_DOC) as f:
+            doc = ' '.join(f.read().split())
+        documented = re.search(
+            r'\*\*([0-9]+(?:\.[0-9]+)?) cpu-seconds in mode `coverage`\*\*',
+            doc)
+        self.assertIsNotNone(
+            documented,
+            '%s no longer names the baseline figure in the form the '
+            'baseline can be checked against ("**N cpu-seconds in mode '
+            '`coverage`**"), so nothing holds the two together.' % CI_DOC)
+        self.assertEqual(
+            committed, float(documented.group(1)),
+            '%s says the baseline is %s cpu-seconds and %s holds %s. '
+            'Update the prose with the file -- and the spread arithmetic '
+            'in the paragraph below it, which is read against this figure.'
+            % (CI_DOC, documented.group(1), ratchet.BASELINE, committed))
 
     def test_the_job_names_one_cost_record_for_both_steps(self):
         # The writer is the suite's wrapper and the reader is the step

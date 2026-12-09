@@ -26,27 +26,32 @@ import ast
 import glob
 import os
 import re
+import subprocess
 
+import fixtures
 import yaml
 
 from shakenfist.tests import base
 
 
+REPO_ROOT = os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))))
 WORKFLOW = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    '.github', 'workflows', 'functional-tests.yml')
+    REPO_ROOT, '.github', 'workflows', 'functional-tests.yml')
 
 JOB = 'schema_enum_widening'
 FILTER_STEP = 'live_filter'
 FILTER_NAME = 'live_mariadb'
 OUTPUT = 'live_mariadb_changed'
 
+SCRIPT = 'tools/ci-enum-widening-test.sh'
+
 # The repository-relative paths of everything the job runs which is not a
 # live test module: the two scripts and the bootstrap SQL its steps name.
 # Kept explicit rather than scraped from the step text, so that moving one
 # fails here with the path in the message.
 JOB_SUPPORT_FILES = (
-    'tools/ci-enum-widening-test.sh',
+    SCRIPT,
     'tools/ci-install-mariadb.sh',
     'tools/bootstrap-mariadb.sql',
 )
@@ -110,9 +115,7 @@ class SchemaEnumWideningSeamsTestCase(base.ShakenFistTestCase):
         with open(WORKFLOW) as f:
             self.workflow = yaml.safe_load(f)
         self.jobs = self.workflow['jobs']
-        # .github/workflows/functional-tests.yml, three levels up.
-        self.repo_root = os.path.dirname(
-            os.path.dirname(os.path.dirname(WORKFLOW)))
+        self.repo_root = REPO_ROOT
 
     def _filter_patterns(self):
         steps = self.jobs['check_paths']['steps']
@@ -317,15 +320,29 @@ class SchemaEnumWideningSeamsTestCase(base.ShakenFistTestCase):
         # The trap issue #5210 names: raising the suite step's budget
         # without raising the job's leaves the job killing the step first,
         # and a job-level kill says nothing about which step ran long.
+        #
+        # Summed over every step carrying a budget rather than over the two
+        # the job has today, because the invariant is about the job's steps:
+        # a third budgeted step added later -- a database dump, a log
+        # upload -- would otherwise be outside the sum while this test went
+        # on passing.
         job_budget = self.jobs[JOB]['timeout-minutes']
-        steps = sum(self._step(n)['timeout-minutes']
-                    for n in (INSTALL_STEP, SUITE_STEP))
+        budgeted = [(s.get('name'), s['timeout-minutes'])
+                    for s in self.jobs[JOB]['steps']
+                    if 'timeout-minutes' in s]
+        for name in (INSTALL_STEP, SUITE_STEP):
+            self.assertIn(
+                'timeout-minutes', self._step(name),
+                '%r has lost its timeout-minutes, so the job timeout is all '
+                'that would kill it and the kill would name no step' % name)
+        steps = sum(budget for _, budget in budgeted)
         self.assertGreater(
             job_budget, steps,
-            'The %s job allows %s minutes but its %s and %s steps may take '
-            '%s between them, so the job timeout fires first and reports '
-            'neither step. Raise the job above the sum.'
-            % (JOB, job_budget, INSTALL_STEP, SUITE_STEP, steps))
+            'The %s job allows %s minutes but its budgeted steps may take '
+            '%s between them (%s), so the job timeout fires first and '
+            'reports none of them. Raise the job above the sum.'
+            % (JOB, job_budget, steps,
+               ', '.join('%s: %s' % b for b in budgeted)))
 
     def test_the_script_warns_below_the_headroom_the_budget_leaves(self):
         # The budget and the script's warning threshold are two halves of
@@ -334,14 +351,20 @@ class SchemaEnumWideningSeamsTestCase(base.ShakenFistTestCase):
         # longer covers an ordinary packing. A threshold above the factor
         # the budget was derived for would warn on every run; one far below
         # it would never warn at all.
-        path = os.path.join(self.repo_root, 'tools/ci-enum-widening-test.sh')
+        path = os.path.join(self.repo_root, SCRIPT)
         with open(path) as f:
             script = f.read()
-        threshold = re.search(r'\[ "\$\{headroom\}" -lt ([0-9]+) \]', script)
+        threshold = re.search(
+            r'^HEADROOM_THRESHOLD_TENTHS=([0-9]+)$', script, re.MULTILINE)
         self.assertIsNotNone(
             threshold,
-            '%s no longer compares the headroom against a threshold, so a '
-            'suite which has outgrown its budget passes quietly' % path)
+            '%s no longer sets HEADROOM_THRESHOLD_TENTHS, so a suite which '
+            'has outgrown its budget may pass quietly' % path)
+        self.assertIn(
+            '[ "${headroom}" -lt "${HEADROOM_THRESHOLD_TENTHS}" ]', script,
+            '%s sets HEADROOM_THRESHOLD_TENTHS but no longer compares the '
+            'headroom against it, so a suite which has outgrown its budget '
+            'passes quietly' % path)
         self.assertEqual(
             int(round(ORDINARY_PACKING_FACTOR * 10)), int(threshold.group(1)),
             'The script warns below %s/10 headroom but the budget is '
@@ -362,3 +385,117 @@ class SchemaEnumWideningSeamsTestCase(base.ShakenFistTestCase):
             'shakenfist/schema/operations/create.py'))
         self.assertFalse(_as_regex('tools/ci-install-mariadb.sh').match(
             'tools/ci-install-mariadb-x.sh'))
+
+
+class LiveSuiteCostReportTestCase(base.ShakenFistTestCase):
+    """The cost report tools/ci-enum-widening-test.sh prints.
+
+    Everything else in the script needs a real MariaDB server, so the report
+    is run through its ``--report-only`` entry point with the figures given
+    on the command line. The report exists because a bigger timeout alone
+    only moves the cliff (issue #5210), and it has two properties worth
+    holding: it is measured over the span GitHub's timeout kills on, and it
+    can never be the reason a step whose tests passed goes red.
+    """
+
+    def _report(self, budget_minutes, step_seconds, totals):
+        path = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'live-mariadb-output')
+        with open(path, 'w') as f:
+            f.write(totals)
+        done = subprocess.run(
+            ['bash', os.path.join(REPO_ROOT, SCRIPT), '--report-only',
+             str(budget_minutes), str(step_seconds), path],
+            capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_sub_second_step_does_not_fail_a_passing_run(self):
+        # The headroom is a division by the span the step spent, and a step
+        # which spent less than a second of it -- a trimmed module list, a
+        # run where only a couple of fast tests matched -- used to abort the
+        # script on a division by zero after the tests had already passed.
+        # A red step for a reporting accident is the exact failure #5210 was
+        # filed about.
+        status, output = self._report(25, 0, 'Ran: 2 tests in 0.512 sec.\n')
+        self.assertEqual(
+            0, status,
+            'the cost report failed the step on a sub-second run: %s'
+            % output)
+        self.assertIn('0.512s', output)
+
+    def test_the_headroom_is_measured_over_the_step_not_the_suite(self):
+        # The budget is a step timeout and was derived from step durations,
+        # so the headroom has to be the step's. stestr's own figure is
+        # printed beside it, which is what says how much of the step went on
+        # the apt-get, the venv and the pip installs rather than on tests.
+        status, output = self._report(
+            25, 500, 'Ran: 340 tests in 400.123 sec.\n')
+        self.assertEqual(0, status, output)
+        self.assertIn(
+            '500s of a 1500s budget (3.0x headroom)', output,
+            'the headroom is not 1500/500 over the step: %s' % output)
+        self.assertIn(
+            '400.123s', output,
+            "the suite's own cost is no longer reported, so nothing says "
+            'how much of the step was setup: %s' % output)
+        self.assertNotIn('WARNING', output)
+
+    def test_thin_headroom_warns_and_names_the_vm_as_a_cause(self):
+        # By this job's own measurements the commonest way to land here is a
+        # slow under-cloud rather than a grown suite, so a warning which
+        # only offered "re-derive the budget" would send a reader looking
+        # for growth that is not there.
+        status, output = self._report(
+            25, 1000, 'Ran: 340 tests in 900.0 sec.\n')
+        self.assertEqual(
+            0, status,
+            'the cost report failed a step whose tests passed: %s' % output)
+        self.assertIn('1.5x headroom', output)
+        # The factor the message quotes is rendered from the threshold, so
+        # it is read from the same constant here rather than restated.
+        self.assertIn(
+            'WARNING: less than %sx headroom' % ORDINARY_PACKING_FACTOR,
+            output)
+        self.assertIn(
+            'Install MariaDB', output,
+            'the warning does not offer a slow VM as the cause, so it reads '
+            'as a report of suite growth: %s' % output)
+
+    def test_an_unreadable_totals_line_still_reports_the_budget(self):
+        # stestr's totals line moving shape is a reporting change and not a
+        # test failure, and the step's own cost does not depend on it.
+        status, output = self._report(25, 500, 'Ran 340 tests in 400 sec\n')
+        self.assertEqual(0, status, output)
+        self.assertIn("could not read the suite's duration", output)
+        self.assertIn('500s of a 1500s budget', output)
+
+    def test_no_budget_reports_the_cost_anyway(self):
+        # The budget argument is optional, and a cost with nothing to
+        # compare it against is still worth printing.
+        status, output = self._report(
+            0, 500, 'Ran: 340 tests in 400.1 sec.\n')
+        self.assertEqual(0, status, output)
+        self.assertIn('(no budget given)', output)
+
+    def test_a_third_argument_is_refused_before_anything_runs(self):
+        # The usage check is ahead of the apt-get, so a caller which has
+        # grown an argument the script does not take is told so instead of
+        # installing a database server and ignoring it.
+        done = subprocess.run(
+            ['bash', os.path.join(REPO_ROOT, SCRIPT), 'password', '25',
+             'surplus'],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn('Usage:', done.stdout + done.stderr)
+
+    def test_a_budget_which_is_not_a_number_is_refused(self):
+        # Before it reaches arithmetic: bash evaluates the operand of $((
+        # )), so an unchecked value there is a code execution sink.
+        status, output = self._report(
+            '25; echo pwned', 500, 'Ran: 340 tests in 400.1 sec.\n')
+        self.assertEqual(1, status, output)
+        self.assertIn('must be a whole number', output)
+        # The refusal quotes the value back, so what says it was not
+        # evaluated is that no line of the output is the echo's own.
+        self.assertNotIn(
+            'pwned', [line.strip() for line in output.splitlines()], output)

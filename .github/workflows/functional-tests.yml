@@ -839,12 +839,14 @@ jobs:
       #
       # The suite is not slow, the VM is. Over the 32 merge_group runs of
       # 2026-12-03 to 2026-12-08, the duration of the preceding apt-get --
-      # no shakenfist code in it -- predicts the suite's almost exactly:
+      # no shakenfist code in it -- predicts this step's almost exactly
+      # (every figure below the duration of this whole step, which is
+      # what this timeout kills on, its setup included):
       #
-      #   install 10-14s (n=10): suite median 497s, max 706s
-      #   install 15-19s (n=19): suite median 790s, max 895s
-      #   install 20-24s (n= 1): suite        838s
-      #   install 25-29s (n= 2): suite 912s and 913s, both killed
+      #   install 10-14s (n=10): median 497s, max 706s
+      #   install 15-19s (n=19): median 790s, max 895s
+      #   install 20-24s (n= 1):        838s
+      #   install 25-29s (n= 2): 912s, 913s -- both killed at 900s
       #
       # So the quiet cost is about 480s and an ordinarily busy under-cloud
       # costs 1.6x of it. Both kills sat in the slowest install bucket,
@@ -854,7 +856,7 @@ jobs:
       # request CI. 1500s covers that projection by 1.3x.
       #
       # A bigger number alone only moves the cliff, so the script reports
-      # what the suite cost against this budget and says so when the
+      # what the step cost against this budget and says so when the
       # headroom no longer covers an ordinary 1.6x. The budget is passed
       # to it rather than restated, and the job's own timeout above has to
       # clear the sum; both are held by
