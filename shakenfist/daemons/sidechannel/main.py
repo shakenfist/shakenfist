@@ -1912,16 +1912,72 @@ class Monitor(daemon.Daemon):
             if not t['thread'].is_alive():
                 t['thread'].join(1)
                 del self.monitors[instance_uuid]
+                self._monitor_departed(instance_uuid, t)
 
-                # The reaper only ever examines instances which have a
-                # monitor, so its rate limiter has nothing to say about
-                # one which does not. Dropping the entry here keeps the
-                # dictionary the same size as self.monitors instead of
-                # growing for the daemon's lifetime on a node with
-                # instance churn, and costs nothing when the monitor
-                # comes back: an absent entry reads as zero, which is
-                # what makes the first pass after a restart immediate.
-                self.reaper_attempts.pop(instance_uuid, None)
+    def _monitor_departed(self, instance_uuid, monitor):
+        """This instance no longer has a monitor in this process.
+
+        A monitor exists only while the instance's libvirt domain is
+        running, so its departure is evidence of the kind this reaper
+        is built on rather than an inference: whatever an executor for
+        this instance was doing, it is not doing it against a running
+        domain any more, and once the instance has no thread of either
+        kind here the dispatcher's sweep has nothing left to find it
+        by. So the queue head gets one last look here, with the rate
+        limiter bypassed because this is a single examination per
+        departure rather than something which runs on every pass.
+
+        An instance which still has an executor is left to the
+        executor, exactly as it would be if it still had a monitor:
+        reap_instance_executors() keeps examining an instance for as
+        long as there is an executor entry for it, monitor or no
+        monitor. What neither covers is in _resolve_stuck_queue_head().
+
+        monitor is the record just removed from self.monitors, whose
+        job object carries the instance this would otherwise read.
+        """
+        self._resolve_stuck_queue_head(
+            instance_uuid, inst=monitor['object'].instance,
+            rate_limited=False)
+
+        # The reaper only examines an instance which has a monitor, an
+        # executor, or a monitor which has just gone, so its rate
+        # limiter has nothing to say about one with none of those.
+        # Dropping the entry here keeps the dictionary the size of
+        # those dictionaries instead of growing for the daemon's
+        # lifetime on a node with instance churn, and costs nothing
+        # when the monitor comes back: an absent entry reads as zero,
+        # which is what makes the first pass after a restart immediate.
+        self.reaper_attempts.pop(instance_uuid, None)
+
+    def stop_extra_monitors(self, extra_instances):
+        """Stop monitors for instances libvirt no longer reports running.
+
+        The other way a monitor departs, and the common one: the
+        instance was powered off, paused, crashed or deleted, so the
+        monitor is not coming back while the domain is not running.
+        That earns the same last look at the instance's queue head
+        that reap_instance_monitors() gives a monitor whose thread
+        ended by itself.
+
+        The record is fetched before the exit request because that
+        request is what removes it, and the departure is only
+        announced if it did: a monitor which has not stopped yet is
+        still being swept by the dispatcher's reaper, and comes
+        through here again on the next pass.
+
+        Deliberately not inside _request_thread_exit(), which is also
+        the shutdown path -- resolving operations there is pointless,
+        because every executor is being stopped alongside its monitor,
+        and the exception a resolve can raise would land outside the
+        try/except this loop runs under.
+        """
+        for instance_uuid in extra_instances:
+            monitor = self.monitors.get(instance_uuid)
+            self._request_thread_exit(
+                instance_uuid, self.monitors, 'monitor')
+            if monitor and instance_uuid not in self.monitors:
+                self._monitor_departed(instance_uuid, monitor)
 
     def start_instance_executor(self, instance_uuid, agentop):
         self.executor_attempts[instance_uuid] = time.time()
@@ -1993,6 +2049,14 @@ class Monitor(daemon.Daemon):
         queue which drains is this reaper's whole purpose.
         """
         all_executors = list(self.executors.keys())
+
+        # The instances whose executor entry this pass removed, with the
+        # instance object that entry carried. An instance with neither
+        # thread left has nothing to take one from, and the sweep below
+        # must not read one: that is a database read for an instance
+        # which may have nothing queued at all.
+        swept = {}
+
         for executor_id in all_executors:
             t = self.executors[executor_id]
 
@@ -2036,15 +2100,29 @@ class Monitor(daemon.Daemon):
                         'thread_ident': t['thread'].ident
                     })
                 del self.executors[executor_id]
+                swept[executor_id] = t['object'].instance
 
         # Deliberately after the sweep above, so an executor whose thread
         # ended without resolving its operation (the process was killed
         # between the agent's last reply and the finally block, say) is
         # handled in the same pass rather than the next one.
-        for instance_uuid in list(self.monitors.keys()):
-            self._resolve_stuck_queue_head(instance_uuid)
+        #
+        # The executor snapshot is swept as well as the monitors,
+        # because an instance can lose its monitor -- which only lives
+        # while its libvirt domain runs -- while its executor thread is
+        # still registered here. Iterating the monitors alone stopped
+        # looking at such an instance altogether, so a wedged executor
+        # whose deadline had not passed when its monitor went was never
+        # examined again (issue #5243). The snapshot is the one taken
+        # before the sweep, so an executor reaped above is still
+        # considered, from the instance object its entry carried.
+        for instance_uuid in dict.fromkeys(
+                list(self.monitors.keys()) + all_executors):
+            self._resolve_stuck_queue_head(
+                instance_uuid, inst=swept.get(instance_uuid))
 
-    def _resolve_stuck_queue_head(self, instance_uuid):
+    def _resolve_stuck_queue_head(self, instance_uuid, inst=None,
+                                  rate_limited=True):
         """Resolve an operation this instance's agent queue is stuck behind.
 
         Four cases, and only four. Two of them are the absence of a
@@ -2058,14 +2136,28 @@ class Monitor(daemon.Daemon):
         promoting it is the preflight task's job; see
         expire_unpromoted_head() for the one which never runs.
 
+        inst is the instance object to peek at when neither a monitor
+        nor an executor can supply one, which is how an instance whose
+        monitor has just gone is examined one last time -- see
+        _monitor_departed(). rate_limited is False for that call and
+        True for the sweep, because a single examination per departure
+        is not what EXECUTOR_REAP_INTERVAL exists to bound.
+
         That leaves two shapes this cannot see, both of which need
-        evidence a node-local reaper does not have. An instance with no
-        monitor entry is never examined at all, so an operation which
-        was executing when its monitor died waits for the monitor to be
-        restarted (which happens within 30 seconds while the instance
-        still has an agent channel, and never once it does not). And an
+        evidence this reaper does not have. The first is a daemon which
+        restarts while the instance is not running: there is no executor
+        entry to find, no monitor is ever started for a domain which is
+        not running, and no monitor departs either, so an operation left
+        executing by the process dying is examined only once the
+        instance runs again. Closing that needs the list of instances
+        placed on this node rather than the ones this daemon has
+        threads for -- libvirt's inactive domains are that list -- and
+        it would put an instance read and an attributes peek on every
+        stopped instance, which is load the (GetInstanceAttributes,
+        sidechannel) budget entry has no regressor for, because
+        instances_active counts running domains only. The second is an
         operation created with deadline_seconds=0 alongside a live
-        progress timeout asked for no wall-clock budget, so a live
+        progress timeout: it asked for no wall-clock budget, so a live
         executor wedged before it connects holds that instance's
         executor slot with nothing able to prove it is stuck. That
         second hole used to include operations with no budget at all,
@@ -2075,28 +2167,35 @@ class Monitor(daemon.Daemon):
         eventually resolves them.
         """
         # The monitor management loop can remove entries while the
-        # dispatcher iterates its snapshot, so fetch defensively.
-        monitor = self.monitors.get(instance_uuid)
-        if not monitor:
+        # dispatcher iterates its snapshot, so fetch defensively. An
+        # instance with neither thread is examined only when the caller
+        # hands over the instance object it already had, because
+        # reading one here would be a database read for an instance
+        # which may have nothing queued at all.
+        thread = (self.monitors.get(instance_uuid)
+                  or self.executors.get(instance_uuid))
+        if thread:
+            inst = thread['object'].instance
+        if not inst:
             return
 
         # Rate limited for the reason EXECUTOR_REAP_INTERVAL records.
         # Note that a restarted daemon starts with an empty dictionary,
         # so the first pass after a restart -- the case which most needs
         # this reaper -- is never delayed.
-        last_attempt = self.reaper_attempts.get(instance_uuid, 0)
-        if time.time() - last_attempt < EXECUTOR_REAP_INTERVAL:
-            return
-        self.reaper_attempts[instance_uuid] = time.time()
+        if rate_limited:
+            last_attempt = self.reaper_attempts.get(instance_uuid, 0)
+            if time.time() - last_attempt < EXECUTOR_REAP_INTERVAL:
+                return
+            self.reaper_attempts[instance_uuid] = time.time()
 
         # The same cheap unlocked peek Instance.agent_operation_next()
         # opens with, and for the same reason: this runs for every
         # instance on the node at the top of every dispatcher pass, so an
         # instance with nothing queued must not cost an operation read at
-        # all. The monitor's own instance object is reused rather than
-        # re-read, so the idle path is one attributes read and nothing
-        # else.
-        inst = monitor['object'].instance
+        # all. A monitor's or executor's own instance object is reused
+        # rather than re-read, so the idle path is one attributes read
+        # and nothing else.
         queue = inst.agent_operations.get('queue', [])
         if not queue:
             return
@@ -2134,7 +2233,9 @@ class Monitor(daemon.Daemon):
             # daemon restarted while it was executing, so the executor
             # died with the process and no finally block ever ran, or the
             # thread was swept out by the loop above without resolving
-            # it. The evidence either way is the absence of the thread.
+            # it, or the instance stopped running and this is the look
+            # its departing monitor earned it. The evidence in every
+            # case is the absence of the thread.
             #
             # The terminal outcome is fail(), not expire(), because the
             # two are split on what went wrong rather than on who
@@ -3063,9 +3164,7 @@ class Monitor(daemon.Daemon):
                         self.start_instance_monitor(instance_uuid)
 
                     # Cleanup extra monitors
-                    for instance_uuid in extra_instances:
-                        self._request_thread_exit(
-                            instance_uuid, self.monitors, 'monitor')
+                    self.stop_extra_monitors(extra_instances)
 
                     self.idle(1)
 
