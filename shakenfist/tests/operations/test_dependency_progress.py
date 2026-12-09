@@ -18,6 +18,7 @@ from shakenfist.operations.baseoperation import \
     DEPENDENCY_DEFER_BUDGET_SECONDS
 from shakenfist.operations.baseoperation import DEPENDENCY_WAIT_CEILING
 from shakenfist.operations.baseoperation import dependency_wait_exhausted
+from shakenfist.operations.artifact_fetch_op import ArtifactFetchOp
 from shakenfist.operations.net_op import NetOp
 from shakenfist.schema.object_state import State
 from shakenfist.schema.operations import net_op as net_op_schema
@@ -123,32 +124,67 @@ class DependencyWaitExhaustedTestCase(base.ShakenFistTestCase):
         self.assertEqual(DEPENDENCY_DEFER_BUDGET,
                          op.dependency_progress_seen_at)
 
+    def test_nothing_is_asked_of_a_dependency_below_the_budget(self):
+        """The whole of a normal wait costs what the bare comparison it
+        replaced cost. progress_token() is two database reads for the
+        operations which can answer it, and asking every defer would put
+        a new read on the tier every fifteen seconds for every operation
+        waiting on anything."""
+        op = _make_net_op()
+        dep = _dependency(token='10%')
+
+        for n in range(DEPENDENCY_DEFER_BUDGET):
+            op.current_defer_count = n
+            self.assertFalse(dependency_wait_exhausted(op, dep))
+
+        dep.progress_token.assert_not_called()
+
     def test_a_dependency_which_stops_moving_still_gives_up(self):
-        """The silence budget is spent from the last sign of life, not
-        waived by there having once been one."""
+        """Progress buys one further budget, not an exemption."""
         op = _make_net_op()
 
-        op.current_defer_count = 5
+        # At the point the old rule abandoned, the transfer is at 10% and
+        # that is news, so the wait continues.
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        self.assertFalse(
+            dependency_wait_exhausted(op, _dependency(token='10%')))
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         op.dependency_progress_seen_at)
+
+        # A whole budget later it is still at 10%: wedged, not slow.
+        op.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET - 1
         self.assertFalse(
             dependency_wait_exhausted(op, _dependency(token='10%')))
 
-        # Still 10% a whole budget later: wedged, not slow.
-        op.current_defer_count = 5 + DEPENDENCY_DEFER_BUDGET - 1
-        self.assertFalse(
-            dependency_wait_exhausted(op, _dependency(token='10%')))
-
-        op.current_defer_count = 5 + DEPENDENCY_DEFER_BUDGET
+        op.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET
         self.assertTrue(
             dependency_wait_exhausted(op, _dependency(token='10%')))
+
+    def test_an_unchanged_token_does_not_move_the_baseline(self):
+        op = _make_net_op()
+
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        dependency_wait_exhausted(op, _dependency(token='10%'))
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         op.dependency_progress_seen_at)
+
+        # Asked again at the next boundary with the same token, the
+        # baseline must stay where it was or the wait never ends.
+        op.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET
+        dependency_wait_exhausted(op, _dependency(token='10%'))
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         op.dependency_progress_seen_at)
 
     def test_the_ceiling_bounds_a_dependency_which_progresses_forever(self):
         """Otherwise the fix reintroduces issue 3992 by another road."""
         op = _make_net_op()
 
-        for n in range(0, DEPENDENCY_WAIT_CEILING, 7):
+        n = DEPENDENCY_DEFER_BUDGET
+        while n < DEPENDENCY_WAIT_CEILING:
             op.current_defer_count = n
             self.assertFalse(
                 dependency_wait_exhausted(op, _dependency(token=f'{n}%')))
+            n += DEPENDENCY_DEFER_BUDGET
 
         op.current_defer_count = DEPENDENCY_WAIT_CEILING
         self.assertTrue(dependency_wait_exhausted(
@@ -162,28 +198,19 @@ class DependencyWaitExhaustedTestCase(base.ShakenFistTestCase):
         standing still."""
         op = _make_net_op()
 
-        op.current_defer_count = 1
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
         self.assertFalse(
             dependency_wait_exhausted(op, _dependency(DEP_UUID, '50%')))
         first = op.dependency_progress_token
 
-        op.current_defer_count = DEPENDENCY_DEFER_BUDGET + 1
+        # The first dependency finished and the wait moved to the second,
+        # which happens to be at the same percentage. That is progress.
+        op.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET
         self.assertFalse(dependency_wait_exhausted(
             op, _dependency(OTHER_DEP_UUID, '50%')))
         self.assertNotEqual(first, op.dependency_progress_token)
-        self.assertEqual(DEPENDENCY_DEFER_BUDGET + 1,
+        self.assertEqual(2 * DEPENDENCY_DEFER_BUDGET,
                          op.dependency_progress_seen_at)
-
-    def test_an_unchanged_token_does_not_move_the_baseline(self):
-        op = _make_net_op()
-
-        op.current_defer_count = 3
-        dependency_wait_exhausted(op, _dependency(token='10%'))
-        self.assertEqual(3, op.dependency_progress_seen_at)
-
-        op.current_defer_count = 4
-        dependency_wait_exhausted(op, _dependency(token='10%'))
-        self.assertEqual(3, op.dependency_progress_seen_at)
 
 
 class ProgressRecordSurvivesADeferTestCase(base.ShakenFistTestCase):
@@ -221,23 +248,149 @@ class ProgressRecordSurvivesADeferTestCase(base.ShakenFistTestCase):
 
     def test_the_record_is_carried_into_the_next_work_item(self):
         op = _make_net_op()
-        op.current_defer_count = 4
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
         dependency_wait_exhausted(op, _dependency(token='30%'))
 
         work_item = self._defer_and_read_work_item(op)
 
         self.assertEqual(f'{DEP_UUID}:30%',
                          work_item['dep_progress_token'])
-        self.assertEqual(4, work_item['dep_progress_seen_at'])
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         work_item['dep_progress_seen_at'])
 
     def test_a_work_item_with_nothing_to_carry_is_unchanged(self):
         """Every operation whose dependency cannot show progress still
         enqueues the work item it always did."""
         op = _make_net_op()
-        op.current_defer_count = 4
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
         dependency_wait_exhausted(op, _dependency(token=None))
 
         work_item = self._defer_and_read_work_item(op)
 
         self.assertNotIn('dep_progress_token', work_item)
         self.assertNotIn('dep_progress_seen_at', work_item)
+
+
+class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
+    """What a fetch can show for progress, and when it can show nothing.
+
+    Issue 4748: a 443 MB blob crossing sfcbr at 0.46 MB/s took 675
+    seconds against its dependant's 355.5 second budget, so the
+    dependants of a fetch have to be able to tell a slow transfer from
+    a dead one. The transfers daemon already writes the answer into
+    ``blob_transfers.percentage``.
+    """
+
+    ARTIFACT_UUID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    BLOB_UUID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+
+    def _op(self, url, artifact_uuid=None):
+        return ArtifactFetchOp({
+            'uuid': OP_UUID,
+            'namespace': 'system',
+            'url': url,
+            'artifact_uuid': artifact_uuid,
+            'instance_uuid': None,
+            'priority': 'user_facing',
+            'request_id': None,
+            'tasks': ['image_fetch'],
+            'depends_on': None,
+            'runs_after': None,
+            'version': 1,
+        })
+
+    def _transfer(self, node, percentage):
+        t = mock.MagicMock()
+        t.requesting_node = node
+        t.percentage = percentage
+        return t
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    def test_a_blob_url_names_the_blob_without_reading_an_artifact(
+            self, mock_transfers):
+        """A disk which named a blob outright carries it in the URL, so
+        the artifact read is skipped entirely."""
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 40.0)]
+
+        op = self._op(f'sf://blob/{self.BLOB_UUID}')
+        self.assertEqual('10.0.0.5:40.0', op.progress_token())
+        mock_transfers.assert_called_once_with(self.BLOB_UUID)
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    def test_a_url_resolves_through_the_artifacts_latest_version(
+            self, mock_transfers, mock_from_db):
+        """The intra-cluster replication case issue 4748 measured: the
+        blob exists on another node and is the artifact's most recent
+        version."""
+        artifact = mock.MagicMock()
+        artifact.most_recent_index = {'index': 3, 'blob_uuid': self.BLOB_UUID}
+        mock_from_db.return_value = artifact
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 20.0)]
+
+        op = self._op('debian:13', artifact_uuid=self.ARTIFACT_UUID)
+        self.assertEqual('10.0.0.5:20.0', op.progress_token())
+        mock_transfers.assert_called_once_with(self.BLOB_UUID)
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    def test_the_token_changes_as_the_transfer_advances(self, mock_transfers):
+        """The one property dependency_wait_exhausted() relies on."""
+        op = self._op(f'sf://blob/{self.BLOB_UUID}')
+
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 20.0)]
+        at_twenty = op.progress_token()
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 30.0)]
+        at_thirty = op.progress_token()
+
+        self.assertNotEqual(at_twenty, at_thirty)
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    def test_several_transfers_of_one_blob_read_in_a_stable_order(
+            self, mock_transfers):
+        """Otherwise the order the rows came back in reads as progress
+        on its own, and a wedged transfer keeps its dependants waiting
+        by being listed differently."""
+        mock_transfers.return_value = [self._transfer('10.0.0.9', 10.0),
+                                       self._transfer('10.0.0.5', 70.0)]
+        first = self._op(f'sf://blob/{self.BLOB_UUID}').progress_token()
+
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 70.0),
+                                       self._transfer('10.0.0.9', 10.0)]
+        second = self._op(f'sf://blob/{self.BLOB_UUID}').progress_token()
+
+        self.assertEqual(first, second)
+        self.assertEqual('10.0.0.5:70.0;10.0.0.9:10.0', first)
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    def test_no_transfer_shows_no_progress(self, mock_transfers):
+        """A fetch from outside the cluster writes no blob_transfers
+        row, so there is nothing to show and the dependant's budget
+        behaves as it did before any of this existed."""
+        mock_transfers.return_value = []
+        self.assertIsNone(
+            self._op(f'sf://blob/{self.BLOB_UUID}').progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_an_artifact_with_no_version_shows_no_progress(self, mock_from_db):
+        artifact = mock.MagicMock()
+        artifact.most_recent_index = {'index': 0}
+        mock_from_db.return_value = artifact
+
+        self.assertIsNone(
+            self._op('debian:13',
+                     artifact_uuid=self.ARTIFACT_UUID).progress_token())
+
+    def test_a_url_with_no_artifact_shows_no_progress(self):
+        self.assertIsNone(self._op('debian:13').progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db',
+                return_value=None)
+    def test_a_missing_artifact_shows_no_progress(self, _mock_from_db):
+        self.assertIsNone(
+            self._op('debian:13',
+                     artifact_uuid=self.ARTIFACT_UUID).progress_token())

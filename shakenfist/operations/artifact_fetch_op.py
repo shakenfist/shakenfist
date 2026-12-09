@@ -2,7 +2,10 @@ import requests
 
 from shakenfist_utilities import logs  # noreorder
 
+from typing import Optional
+
 from shakenfist.artifact import Artifact
+from shakenfist.artifact import BLOB_URL
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.schema.operations import artifact_fetch_op as schema
 from shakenfist.eventlog import add_event_multi
@@ -12,6 +15,7 @@ from shakenfist.exceptions import BlobTransferSetupFailed
 from shakenfist.exceptions import HTTPError
 from shakenfist.exceptions import TooManyMatches
 from shakenfist import images
+from shakenfist import mariadb
 from shakenfist.instance import Instance
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import BaseOperationException
@@ -48,6 +52,10 @@ class ArtifactFetchOp(BaseClusterOperation):
         self.__namespace = static_values['namespace']
         self.__url = static_values['url']
         self.__instance_uuid = static_values['instance_uuid']
+        # Carried by the schema model since this operation was added and
+        # read by nothing until progress_token() needed it. Optional in
+        # the model, so optional here.
+        self.__artifact_uuid = static_values.get('artifact_uuid')
 
         self.log = LOG.with_fields({
             'operation_type': self.object_type,
@@ -70,6 +78,73 @@ class ArtifactFetchOp(BaseClusterOperation):
     @property
     def namespace(self):
         return self.__namespace
+
+    @property
+    def artifact_uuid(self):
+        return self.__artifact_uuid
+
+    def progress_token(self) -> Optional[str]:
+        """This fetch's live transfer progress, or None.
+
+        Issue 4748. A fetch which is replicating a blob from another
+        node in the cluster can take as long as the blob is large and
+        the source is slow -- a 443 MB blob crossing sfcbr at 0.46 MB/s
+        took 675 seconds, where its dependant's whole budget was 355.5
+        -- so the dependants of a fetch need to be able to tell a slow
+        transfer from a dead one. The transfers daemon on the source
+        node already writes the answer: ``blob_transfers.percentage``,
+        updated every ten percent.
+
+        The reply is the set of in-flight transfers of the blob this
+        fetch is bringing in, as ``node:percentage`` pairs in a stable
+        order. It changes when any of them advances, which is all
+        ``dependency_wait_exhausted()`` compares.
+
+        None, meaning "no progress to show", is returned whenever there
+        is no transfer to read: a fetch from outside the cluster has no
+        ``blob_transfers`` row (it is an HTTP GET, and its slowness is
+        a different problem), and an artifact with no version yet has
+        no blob to transfer. In both cases the dependant's budget
+        behaves exactly as it did before this existed.
+
+        Two reads at most, and ``dependency_wait_exhausted()`` only
+        asks once a dependant's budget has run out -- about once per
+        six minutes per waiting operation -- so this adds no fixed-rate
+        polling to the database tier.
+        """
+        blob_uuid = self._transferring_blob_uuid()
+        if not blob_uuid:
+            return None
+
+        transfers = mariadb.get_blob_transfers_for_blob(str(blob_uuid))
+        if not transfers:
+            return None
+
+        # Sorted so that the order two transfers of the same blob come
+        # back in cannot read as progress on its own.
+        return ';'.join(
+            sorted(f'{t.requesting_node}:{t.percentage}' for t in transfers))
+
+    def _transferring_blob_uuid(self):
+        """Which blob this fetch is bringing in, if that is knowable.
+
+        A disk which named a blob outright carries it in the URL, and
+        costs nothing to read. Otherwise the fetch is resolving a URL
+        or a label, and the blob is the artifact's most recent version
+        -- which is the one an intra-cluster replication copies, and
+        the case issue 4748 measured. A URL with no version in the
+        cluster yet has no blob and no transfer, and says so.
+        """
+        if self.url and self.url.startswith(BLOB_URL):
+            return self.url[len(BLOB_URL):]
+
+        if not self.artifact_uuid:
+            return None
+
+        a = Artifact.from_db(self.artifact_uuid)
+        if not a:
+            return None
+        return a.most_recent_index.get('blob_uuid')
 
     # API
     def external_view(self):

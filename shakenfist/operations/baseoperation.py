@@ -129,7 +129,10 @@ def dependency_wait_exhausted(
     It also sits with the two state tuples above, which is where the
     rest of "how a dispatcher classifies a dependency" already lives.
 
-    Two budgets have to be spent before the answer is True:
+    The dependency is only asked anything once the silence budget has
+    run out, so for the whole of a normal wait this is the comparison it
+    replaced and costs what that cost. Two budgets have to be spent
+    before the answer is True:
 
     * ``DEPENDENCY_DEFER_BUDGET`` defers **since the dependency last
       showed progress**. A dependency which cannot show progress has
@@ -147,6 +150,19 @@ def dependency_wait_exhausted(
     item, so the baseline moves forward exactly once per observed
     change and survives a dispatcher restart.
     """
+    silent_defers = op.current_defer_count - op.dependency_progress_seen_at
+    if silent_defers < DEPENDENCY_DEFER_BUDGET:
+        # Nothing to decide yet, and nothing read: the dependency is not
+        # asked how it is doing until the budget it is spending has run
+        # out. That ordering is what makes the question affordable.
+        # ``progress_token()`` costs database reads for the operations
+        # which can answer it at all -- ArtifactFetchOp's is two --
+        # and asking on every defer would put a new fixed-rate read on
+        # the tier once per fifteen seconds for every operation waiting
+        # on anything. Asked here, it is asked at most once per budget,
+        # so about once per six minutes per waiting operation.
+        return False
+
     token = dep_op.progress_token()
     if token is not None:
         # Scoped to the dependency, because an operation may wait on
@@ -159,10 +175,12 @@ def dependency_wait_exhausted(
         if observed != op.dependency_progress_token:
             op.dependency_progress_token = observed
             op.dependency_progress_seen_at = op.current_defer_count
+            # It moved, so this operation gets another budget -- unless
+            # the total has run out, which is the one thing progress
+            # cannot buy its way past.
+            return op.current_defer_count >= DEPENDENCY_WAIT_CEILING
 
-    silent_defers = op.current_defer_count - op.dependency_progress_seen_at
-    return (silent_defers >= DEPENDENCY_DEFER_BUDGET
-            or op.current_defer_count >= DEPENDENCY_WAIT_CEILING)
+    return True
 
 
 def get_all_node_queues(node_uuid: str) -> list[str]:
