@@ -16,7 +16,7 @@ rewrote most of phase 3's plays when the role moved to Kerbside. Phase 1
 taught `internal_ca` to issue a certificate to any host, and phase 3 was
 its first caller outside `allsf`. Every one of those seams is a place
 where each side's review could be right and the pair wrong, and the
-[tokens plan's audit](PLAN-kerbside-vdi-tokens-phase-10-push-audit.md)
+[tokens plan's audit](https://github.com/shakenfist/shakenfist/blob/e04186fee3447712162db594742fb2a1de9857c7/docs/plans/PLAN-kerbside-vdi-tokens-phase-10-push-audit.md)
 found exactly that shape of defect -- a blocking, destructive one -- in
 the configuration no phase had tested. It recommended that the seam
 lens become a standing heading for cross-repository plans, so this plan

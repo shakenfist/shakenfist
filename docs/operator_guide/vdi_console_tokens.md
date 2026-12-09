@@ -44,6 +44,55 @@ key material, and a compromised proxy cannot mint valid console tokens.
     such as `KERBSIDE_SF_CONSOLE_TOKEN_AUDIENCE`. When you see a
     `KERBSIDE_*` name, check which side owns it.
 
+### Why a signed token rather than a callback
+
+This is not how the other clouds Kerbside proxies do it, and the
+difference is worth knowing because it is what makes the integration
+resilient. OpenStack hands Kerbside an opaque token and Kerbside calls
+Nova back to validate it, which means no new console can be opened
+while Nova's API is unavailable, and Nova must persist every token it
+issues. Shaken Fist signs instead, which it can do and Nova cannot,
+because the same project owns both sides: asymmetric signing lets
+Kerbside hold only a public key, and the validation is arithmetic
+rather than a request. The practical consequences for you are that
+`sf-api` can be down, restarting or rolling while consoles continue to
+open, and that Shaken Fist stores nothing per token -- it mints and
+forgets, keeping only an audit event.
+
+Three other arrangements were considered and rejected, and each
+rejection is a property you can rely on:
+
+* **Shaken Fist pushing each issued token to Kerbside**, so Kerbside
+  could still validate locally. That inverts the dependency: Shaken
+  Fist would need Kerbside credentials and reachability, and a console
+  would fail whenever Kerbside's control plane was briefly
+  unreachable even though its data plane was fine. Signing gets local
+  validation without any channel between the two at mint time.
+* **Shaken Fist writing the proxy `.vv` itself**, skipping the
+  exchange. The SPICE password field is too small to carry a JWT --
+  Kerbside's 48-character session tokens exist precisely because of
+  that -- and Shaken Fist would have to know Kerbside's CA, ports and
+  proxy host subject to author the file, which smears Kerbside's TLS
+  identity into Shaken Fist's configuration. Kerbside stays the author
+  of its own `.vv`, as it is for Nova, so a Kerbside you re-key or move
+  needs no Shaken Fist change.
+* **Per-console access control inside Kerbside**, mapping Kerbside's
+  own users to consoles. That duplicates Shaken Fist's identity model
+  in a second database which must be kept in sync, against an identity
+  layer which is one coarse group with no relationship to Shaken Fist
+  namespaces. Authorisation belongs to the cloud that owns the
+  instance, which is why the only check that matters is the same
+  instance-ownership check the direct console path applies.
+
+A corollary of the last point is worth stating plainly, because it is a
+surface and not an oversight: the token path is per-instance
+authorisation, but Kerbside's own operator interface is not. Anyone in
+Kerbside's access group can still mint a session for any console
+Kerbside has scraped, and the cluster-wide scrape means that is every
+instance in the cluster. That path is the operator break-glass and it is
+audited on the Kerbside side. If you need it narrower, the control is in
+Kerbside rather than here.
+
 ## Enabling the integration
 
 The integration is **disabled by default**: `KERBSIDE_URL` is empty, and

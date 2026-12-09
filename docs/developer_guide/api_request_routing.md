@@ -49,6 +49,41 @@ grep -rn '@api_base.redirect' shakenfist/external_api/
 
 `redirect_to_eventlog_node` is gone; no definition remains.
 
+### An endpoint without the decorator may be deliberate
+
+Absence is a decision as much as presence, and the two VDI console
+endpoints in `external_api/instance.py` are the clearest example:
+`vdiconsolehelper` carries `redirect_instance_request` and
+`vdiconsoleproxy`, sixty lines below it, deliberately does not. The
+direct helper writes a `.vv` out of node-local state -- the SPICE CA
+file on disk and the node's own ports -- so it has to run where the
+instance is. The proxy endpoint only mints a signed token, which needs
+the cluster signing key and nothing else, so it answers correctly from
+any API node. Adding the decorator to it would proxy every mint to the
+instance's hypervisor and make console access depend on the health of
+the node hosting the instance, which is the coupling the proxy exists
+to remove. Authorisation is unaffected either way: ownership is
+enforced by `requires_instance_ownership`, not by where the request
+lands.
+
+Two smaller things about that endpoint's shape are worth recording in
+the same breath, because both look like candidates for tidying.
+
+It answers with a JSON body, never a 3xx to the exchange URL, even
+though a redirect would be the more obvious REST shape. `shakenfist_client`
+follows redirects silently, so a redirect would make the client fetch
+the `.vv` transparently and the URL would never be surfaceable to the
+caller -- and the URL is the product, because the viewer is what
+redeems it.
+
+`verify_token` is not written on the method, unlike the other
+decorators. `api_base.Resource.method_decorators` applies
+authentication to every method of every resource, outside every
+per-method decorator, which is strictly stronger than a hand-written
+one: a decorator can be forgotten on a new method, and this cannot.
+Reading a handler and finding no `verify_token` is therefore not
+evidence of an unauthenticated endpoint.
+
 ### Why it is not a mechanical sweep
 
 The sites fall into four groups, and only one of them can move today.

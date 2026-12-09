@@ -181,6 +181,29 @@ input to the judgment agents below.
 Then spawn the judgment agents. They are independent and
 can run in parallel.
 
+**For a plan which spans repositories, add a fifth agent for the
+seams.** The four headings below each read one body of code and ask
+whether it is correct, which is the wrong question for a defect that is
+correct on both sides of a repository boundary and wrong across it.
+That shape keeps recurring for a structural reason: each repository's
+tests mock the other, and a mock is written from the same understanding
+that wrote the code, so it agrees with the code rather than with the
+peer. Two such defects shipped in one feature a month apart, each
+hidden by a fixture.
+
+The brief is mechanical. Enumerate every value that crosses a
+repository boundary -- each claim of a token, each field of a scraped
+or polled record, each document shape, each capability string, each
+file format, each URL parameter -- and for each name which repository
+writes it, which reads it, which side's tests fix its shape, and what a
+change on the writing side would do to the reading side's tests. A
+value whose shape is asserted only by fixtures on both sides, with
+nothing that reads a real message from the peer, is a finding whether
+or not it is currently wrong; so is a value the writer sends and no
+reader validates. Expect the answer to be that one end-to-end lane
+carries almost all the real coverage, which makes that lane the thing
+to protect.
+
 ### 2a. Code quality
 
 | Setting | Value |
@@ -426,6 +449,17 @@ coverage:
   refactors)?
 - Are there any new modules or functions with zero test
   coverage that should have at least basic tests?
+- If the change adds a feature with an off switch -- an empty
+  config default, a capability token, an optional integration --
+  is the **disabled** configuration tested? It is the state most
+  deployments are in and the one most easily left untested,
+  because the people building the feature are running it turned
+  on. The Kerbside VDI console token work shipped three defects
+  from that one configuration, found by hand over five weeks:
+  a capability advertised while its endpoint 404'd, a malformed
+  fallback file nobody parsed, and a key-fetch failure which
+  deleted a console inventory. Each was cheap to test and none
+  was tested.
 
 Also verify:
 - All existing tests still pass (wave 1 already confirmed
