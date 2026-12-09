@@ -460,10 +460,13 @@ class ToolFailureTestCase(_ToolRunner, base.ShakenFistTestCase):
         self.assertIn('not a regular file', output)
 
     def test_an_unseeded_baseline_is_not_reported_as_growth(self):
-        # The state the tool ships in (issue #5203). On the pull
-        # request path it prints the cost and says there is nothing to
-        # compare; under --strict it is exit 2, because a scheduled job
-        # has to tell "nobody has seeded this" from "the suite grew".
+        # The tree carries a baseline now (issue #5203, seeded from
+        # merge-group run 48164091251), so this is the path a checkout
+        # which has deleted it or a developer pointing --baseline
+        # somewhere new takes. On the pull request path it prints the
+        # cost and says there is nothing to compare; under --strict it
+        # is exit 2, because a scheduled job has to tell "nobody has
+        # seeded this" from "the suite grew".
         status, output = self._main(
             '--check', '--record', self._record(),
             '--baseline', self._missing_baseline())
@@ -504,6 +507,67 @@ class CostToolingWiringTestCase(base.ShakenFistTestCase):
             'the step allows %s minutes and the tool reports headroom '
             'against %s seconds.'
             % (steps[0]['timeout-minutes'], ratchet.BUDGET_SECONDS))
+
+    def test_the_committed_baseline_is_one_ci_can_compare(self):
+        # Seeding the baseline is the whole of issue #5203, and a
+        # baseline the tool cannot read is indistinguishable in a
+        # passing CI log from no baseline at all: both print "nothing
+        # to compare" and exit 0 on the pull request path. So the
+        # committed file is held to being readable, in the mode CI
+        # measures, and actually compared rather than skipped.
+        path = os.path.join(REPO_ROOT, ratchet.BASELINE)
+        self.assertTrue(
+            os.path.isfile(path),
+            '%s is missing, so the ratchet half of the cost report cannot '
+            'fire and every run says there is nothing to compare '
+            '(issue #5203).' % ratchet.BASELINE)
+        with open(path) as f:
+            baseline = json.load(f)
+        self.assertEqual(
+            ratchet.CI_MODE, baseline.get('mode'),
+            '%s is in mode %r, but CI measures %r (tox -ecover). A figure is '
+            'only comparable with another of its own mode, so this baseline '
+            'would never be compared with a CI run.'
+            % (ratchet.BASELINE, baseline.get('mode'), ratchet.CI_MODE))
+        self.assertIsInstance(baseline.get('cpu_seconds'), (int, float))
+        self.assertGreater(baseline['cpu_seconds'], 0)
+
+        # And the tool agrees: a record of the baseline's own figure
+        # reports a comparison, not a tool failure.
+        record = os.path.join(
+            self.useFixture(fixtures.TempDir()).path, 'record.json')
+        cost = float(baseline['cpu_seconds'])
+        with open(record, 'w') as f:
+            json.dump({
+                'cpu_seconds': cost,
+                # A quarter of the cost across four workers, so the run
+                # owned its cores and is not refused as starved.
+                'wall_seconds': cost / 4,
+                'workers': 4,
+                'exit_status': 0,
+                'mode': ratchet.CI_MODE,
+                'recorded_at': time.time(),
+                'run_id': None,
+                'commit': None,
+            }, f)
+        out = io.StringIO()
+        err = io.StringIO()
+        with fixtures.EnvironmentVariable('GITHUB_RUN_ID'):
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err):
+                status = ratchet.main(
+                    ['--check', '--strict', '--record', record,
+                     '--baseline', path])
+        output = out.getvalue() + err.getvalue()
+        self.assertEqual(
+            0, status,
+            'the tool could not compare a run against the committed '
+            'baseline: %s' % output)
+        self.assertIn(
+            'Baseline:', output,
+            'the tool did not compare against %s at all, so the committed '
+            'baseline is not doing the job issue #5203 seeded it for: %s'
+            % (ratchet.BASELINE, output))
 
     def test_the_job_names_one_cost_record_for_both_steps(self):
         # The writer is the suite's wrapper and the reader is the step

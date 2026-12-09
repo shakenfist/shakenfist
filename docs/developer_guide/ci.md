@@ -632,15 +632,26 @@ would report a regression on the first run that was nothing of the kind.
 So `--check` prints the cost and says there is nothing to compare until
 someone runs `--init` against a real run's record and commits it.
 
-**`tools/unit-suite-cost-baseline.json` is not seeded yet**, and until
-it is the ratchet half of this cannot fire: every run prints its cost
-and its headroom and says there is nothing to compare. Issue
-[#5203](https://github.com/shakenfist/shakenfist/issues/5203) carries
-the seeding, which needs the output of a real `Sanity checks` run on
-the k3s-static pool. The measurement is useful on its own in the
-meantime -- the cost and the projected worst-case headroom are in the
-log of the job that spent them -- but a reviewer does not yet see a
-baseline move in a diff.
+`tools/unit-suite-cost-baseline.json` holds **1820.4 cpu-seconds in
+mode `coverage`**, seeded from the `Sanity checks` job of merge-group
+run
+[48164091251](https://github.com/shakenfist/shakenfist/actions/runs/48164091251)
+on 2026-12-08: 10,064 tests, 503s of wall-clock across four workers on
+the k3s-static pool, starvation 1.11x against the 1.3 limit, and the
+run passed (issue
+[#5203](https://github.com/shakenfist/shakenfist/issues/5203)).
+
+**The pool's own spread is wider than the tolerance, so read a report
+of a few percent as noise.** Across the fourteen merge-group runs of
+2026-12-06 to 2026-12-08 -- every one in mode `coverage`, on four
+workers, and none of them starved (1.06x to 1.22x) -- the figure ran
+from 1584.2 to 1944.3 cpu-seconds, a spread of 20% of the median. Most
+of that is not growth: two runs seven tests apart on the same day cost
+1673.2 and 1944.3. The seeded figure leaves every run in that sample
+inside the 10% tolerance, the worst at +6.8%, so the ratchet does not
+fire on what the pool already does -- but a single run a few percent
+over the baseline is not yet evidence of anything, and the thing to
+look at is a figure that stays up across several runs.
 
 `--update` and `--init` refuse a starved run rather than banking a
 figure that is up to a quarter high, because a baseline nobody measured

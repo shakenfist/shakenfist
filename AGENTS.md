@@ -258,11 +258,11 @@ metrics. The headlines:
   `tools/unit-suite-cost-ratchet.py` reports it against
   `tools/unit-suite-cost-baseline.json`; a change that spends more than
   the tolerance wants `--update` and the baseline committed with it.
-  The baseline is **not seeded yet** (issue #5203), so today the report
-  prints the cost and says there is nothing to compare. A figure is
-  only comparable with one measured the same way, so a baseline has to
-  come from a coverage-instrumented run (`tox -ecover`) on the runner
-  pool, and never from a starved one.
+  A figure is only comparable with one measured the same way, so the
+  baseline comes from a coverage-instrumented run (`tox -ecover`) on
+  the runner pool, and never from a starved one: re-seed it with
+  `--init`, or move it with `--update`, from a run of the pool and
+  never from a developer machine.
   There is one answer to how many workers a run has:
   `bounded-test-run.sh` works it out from `SF_TEST_CONCURRENCY` (or
   `nproc`) and substitutes it for the `@WORKERS@` that `tox.ini` passes
