@@ -6,16 +6,27 @@
 # making this a required status check -- a path-filtered workflow that
 # a merge queue requires never reports, and blocks the queue.
 #
-# The two '!docs/components/**' lines below are this repository's only
-# divergence from the template, and are the half of
-# tools/mermaid-lint-exclude that GitHub Actions cannot read for
-# itself. tools/mermaid-lint.sh is byte-identical to the template;
-# sync it rather than editing it.
+# It delegates to the shared composite action in shakenfist/actions --
+# https://github.com/shakenfist/actions/blob/main/mermaid-lint/action.yml
+# -- which is where the pinned container, the fence rules, the
+# exclusion handling and the exit-status handling all live. A composite
+# action rather than a reusable workflow because the checker reads the
+# caller's checkout: tools/mermaid-lint-exclude and the markdown it
+# lints are this repository's files, and a called workflow would need a
+# second checkout to reach them.
 #
-# The runner label is not a typo. This needs a docker daemon, and
-# static runners do not have one: `debian-13-docker` is the fleet's
-# docker-capable image. Add it to .github/actionlint.yaml's runner
-# labels or actionlint fails.
+# What stays here is everything a composite action cannot express --
+# the triggers, the path filter, the fork guard, the runner, the
+# timeout, the concurrency group and the permissions -- plus the
+# checkout the action runs over.
+#
+# The runner label is not a typo. This needs a docker daemon, and a
+# `static` job cannot rely on having one: that pool is mixed, holding
+# both persistent VMs, which do have Docker, and container-based
+# runner pods, which do not. `debian-13-docker` is the fleet's
+# unambiguously docker-capable image, and using it also keeps this job
+# out of the scarce static pool. Add it to .github/actionlint.yaml's
+# runner labels or actionlint fails.
 #
 # Living in its own file has one consequence worth stating. This job
 # can fail a pull request, but a `needs:` list in another workflow
@@ -48,15 +59,25 @@ on:
     paths:
       - '**.md'
       - '.github/workflows/mermaid-lint.yml'
-      - 'tools/mermaid-lint.sh'
       - 'tools/mermaid-lint-exclude'
       - '!REVIEWS.md'
       - '!docs/components/**'
   pull_request:
-    # Markdown can break a diagram, and so can the checker itself: a
-    # pull request that edits the script or this workflow and no
-    # markdown would otherwise ship a change to the lane that was never
-    # run.
+    # Markdown can break a diagram, and so can this workflow and the
+    # exclusion list, so both are named alongside '**.md': a pull
+    # request that edits the lane and no markdown would otherwise ship
+    # a change to it that was never run.
+    #
+    # What this filter cannot name is the checker itself. It lives in
+    # shakenfist/actions and is called at @main, so a change to it
+    # reaches this lane on the next run that some other change
+    # triggers, and never triggers one of its own. That is inherent to
+    # sharing at a moving ref and is accepted rather than worked
+    # around: the checker's own repository runs it against the fleet's
+    # fixtures on every pull request there, which is a better test than
+    # this lane is, and a bad one surfaces here on the next markdown
+    # change. The earlier copied-script arrangement had the path
+    # filter and lost four versions of the script instead.
     #
     # REVIEWS.md is excluded because a review session or a bot prune
     # rewrites it and changes no diagram, while this lane costs a
@@ -65,10 +86,10 @@ on:
     # commit of one rather than from whenever somebody remembered it.
     # The negation is last because a later pattern wins.
     #
-    # mermaid-lint.sh drops the same file from its own candidate set,
-    # and the two must stay in step: the script lints the whole tree
-    # every run, so a file excluded here but linted there fails
-    # somebody else's pull request over a diagram they did not write.
+    # The checker drops the same file from its own candidate set, and
+    # the two must stay in step: it lints the whole tree every run, so
+    # a file excluded here but linted there fails somebody else's pull
+    # request over a diagram they did not write.
     #
     # A repository that excludes a tree of its own names it in
     # tools/mermaid-lint-exclude and adds the matching '!path/**'
@@ -79,7 +100,6 @@ on:
     paths:
       - '**.md'
       - '.github/workflows/mermaid-lint.yml'
-      - 'tools/mermaid-lint.sh'
       - 'tools/mermaid-lint-exclude'
       - '!REVIEWS.md'
       - '!docs/components/**'
@@ -91,20 +111,25 @@ permissions:
 jobs:
   mermaid-lint:
     name: Mermaid lint
-    # No pull requests from forks. The job runs the checkout's own
-    # tools/mermaid-lint.sh, a fork can edit it, and editing it runs
-    # this lane. The script's bash runs on the runner host: --network
-    # none and the read-only mount only constrain the container it
-    # starts. This is defence in depth rather than the boundary. The
-    # virtual machine is discarded after the job, and the guard lives
-    # in a file the pull request can edit, so it stops a fork that
-    # changes the script, not one that also deletes the guard. GitHub's
-    # fork workflow approval covers that, if the repository requires it
-    # for all external contributors rather than only first-time ones.
+    # No pull requests from forks. The checker's bash runs on the
+    # runner host: --network none and the read-only mount only
+    # constrain the container it starts. A fork cannot edit the checker
+    # any more -- it comes from shakenfist/actions at @main rather than
+    # from this checkout -- but it can still edit this workflow, and
+    # editing it runs this lane, so the guard stays. It is defence in
+    # depth rather than the boundary: the virtual machine is discarded
+    # after the job, and the guard lives in a file the pull request can
+    # edit, so it stops a fork that changes the lane, not one that also
+    # deletes the guard. GitHub's fork workflow approval covers that,
+    # if the repository requires it for all external contributors
+    # rather than only first-time ones.
     if: |
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, vm, debian-13-docker, s]
+    # A composite-action step cannot carry timeout-minutes, so the
+    # timeout is the caller's, as docs/audits/workflow-standards.md
+    # requires of every job.
     timeout-minutes: 15
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
@@ -112,14 +137,17 @@ jobs:
     steps:
       # Nothing here pushes or calls the API, and the checkout is
       # mounted into a third-party container, so it keeps no token.
+      # The action runs over this checkout rather than over
+      # shakenfist/actions' own, so the checkout is not optional.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      # The script does the work; see the CI script rule in AGENTS.md.
-      # It lints every tracked markdown file rather than only the
-      # changed ones: the whole run is a few seconds per file, and a
-      # diagram can also be broken by a mermaid upgrade that no diff
-      # touches.
+      # The shared action does the work. It lints every tracked
+      # markdown file rather than only the changed ones: the whole run
+      # is a few seconds per file, and a diagram can also be broken by
+      # a mermaid upgrade that no diff touches. It takes no inputs --
+      # what varies between repositories is this file and
+      # tools/mermaid-lint-exclude.
       - name: Lint mermaid diagrams
-        run: ./tools/mermaid-lint.sh
+        uses: shakenfist/actions/mermaid-lint@main
