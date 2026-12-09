@@ -23,11 +23,17 @@
 #
 # Usage:
 #
-#   bash tools/ci-enum-widening-test.sh <mariadb-password>
+#   bash tools/ci-enum-widening-test.sh <mariadb-password> [budget-minutes]
 #
 # Arguments:
 #
 #   $1   the MariaDB password for the shakenfist user (required)
+#   $2   the calling step's timeout-minutes, so the cost report can say
+#        how much of it the suite spent (optional; omitted, the cost is
+#        reported with no budget to compare it against). The caller passes
+#        the same number it sets as the step's timeout-minutes rather than
+#        this script restating it, so the budget the report reasons about
+#        and the budget GitHub enforces cannot drift apart. Issue #5210.
 #
 # The tests are DESTRUCTIVE to the shakenfist database (tables are
 # dropped during cleanup), which is fine on the ephemeral CI VM this
@@ -35,12 +41,19 @@
 
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-    echo "Usage: $0 <mariadb-password>" >&2
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+    echo "Usage: $0 <mariadb-password> [budget-minutes]" >&2
     exit 1
 fi
 
 DB_PASSWORD="$1"
+BUDGET_MINUTES="${2:-0}"
+
+if ! echo "${BUDGET_MINUTES}" | grep -qE '^[0-9]+$'; then
+    echo "ERROR: budget-minutes must be a whole number of minutes," >&2
+    echo "got '${BUDGET_MINUTES}'." >&2
+    exit 1
+fi
 
 # The mariadb+mysqldb SQLAlchemy dialect (the one production uses, and
 # the only one that supports MariaDB-specific types like INET4) needs
@@ -99,6 +112,54 @@ if ! grep -qE '^ - Passed: [1-9]' /tmp/live-mariadb-output; then
     echo "ERROR: no live MariaDB tests actually ran." >&2
     echo "Is SF_MARIADB_TEST_DSN reaching the test process?" >&2
     exit 1
+fi
+
+# What the suite cost, against the budget the caller is enforcing.
+#
+# A bigger timeout alone only moves the cliff, so the growth this suite
+# has to be watched for is reported in the log of the job which spends
+# it (issue #5210; the same framing issue #5203 settled on for the unit
+# suite's cost). The run is --serial, so stestr's wall time for the
+# suite *is* its serial cost -- "Ran: N tests in X sec" and "Sum of
+# execute time for each test" agree to a fraction of a second -- and no
+# arithmetic of our own is needed to get it.
+#
+# This is wall clock, and a starved VM inflates it without the suite
+# having grown at all: the kills in #5210 were a 2.3x-slower VM running
+# the same 340 tests. So the figure is not a regression signal on its
+# own, and nothing here fails on it. The step's verdict stays about the
+# tests, which is the whole complaint #5210 was filed about.
+cost=$(sed -nE 's/^Ran: [0-9]+ tests in ([0-9]+)\.[0-9]+ sec\.$/\1/p' \
+    /tmp/live-mariadb-output | tail -1)
+
+if [ -z "${cost}" ]; then
+    # Not fatal: the suite passed, and its totals line moving is a
+    # reporting change rather than a test failure. Said out loud so the
+    # silence is not mistaken for a suite that costs nothing.
+    echo "WARNING: could not read the suite's duration from stestr's" >&2
+    echo "totals, so this run's cost is not reported. Has the 'Ran: N" >&2
+    echo "tests in X sec.' line changed shape?" >&2
+elif [ "${BUDGET_MINUTES}" -eq 0 ]; then
+    echo "Live MariaDB suite cost: ${cost}s (no budget given)."
+else
+    budget=$((BUDGET_MINUTES * 60))
+    # Tenths of a factor, in integer arithmetic: 17 means 1.7x.
+    headroom=$((budget * 10 / cost))
+    echo "Live MariaDB suite cost: ${cost}s of a ${budget}s budget" \
+         "($((headroom / 10)).$((headroom % 10))x headroom)."
+    # 1.6x is the measured median cost of an ordinarily busy under-cloud
+    # for this job (790s against 497s over the runs tabulated beside the
+    # step's timeout-minutes). Below that much headroom, a run on a busy
+    # VM no longer fits the budget, which is the state #5210 reported.
+    if [ "${headroom}" -lt 16 ]; then
+        echo "WARNING: less than 1.6x headroom against the step's" >&2
+        echo "${BUDGET_MINUTES} minute budget. 1.6x is what an ordinarily" >&2
+        echo "busy under-cloud costs this job, so the next merge group on" >&2
+        echo "a loaded VM would lose this step. Re-derive the budget, or" >&2
+        echo "split the live modules across jobs -- see the" >&2
+        echo "schema_enum_widening comments in functional-tests.yml and" >&2
+        echo "issue #5210." >&2
+    fi
 fi
 
 echo "Live MariaDB tests passed."

@@ -365,6 +365,59 @@ constants and exceptions), holds `can_enqueue` to consuming the job, and
 holds those two arms apart, because a live module the filter does not match
 is one whose pull request CI has quietly stopped running it.
 
+### The suite's budget, and the VM it runs on
+
+The suite is `--serial`: the live modules share one database and drop its
+tables on cleanup, so there is no worker pool to widen and the suite's cost
+is the sum of its tests. Today that is 340 tests, and stestr's two figures
+for it agree to a fraction of a second -- a serial run's wall time *is* its
+serial cost.
+
+Fifteen minutes was a budget this job could not meet. It was killed at 912s
+and 913s on 2026-12-05 and 2026-12-06 with zero failing tests, and the pass
+before the second kill spent 895 of its 900 seconds. A kill mid-suite then
+fails `Can merge` with `ALL_SUCCESS: false`, which is indistinguishable from
+a test failure and sends a pull request back looking for a regression that
+is not there (issue #5210).
+
+The suite was not slow; the VM was. Across the 32 `merge_group` runs of
+2026-12-03 to 2026-12-08, the duration of the preceding `Install MariaDB`
+step -- an `apt-get` with no shakenfist code in it -- predicts the suite's
+almost exactly:
+
+| `Install MariaDB` | runs | suite median | suite max |
+|---|---|---|---|
+| 10-14s | 10 | 497s | 706s |
+| 15-19s | 19 | 790s | 895s |
+| 20-24s | 1 | 838s | 838s |
+| 25-29s | 2 | *912s and 913s, both killed* | |
+
+So the quiet cost is about 480s, an ordinarily busy under-cloud costs 1.6x
+of it, and both kills sat in the slowest install bucket at 28s against the
+quiet 12s. Projecting the quiet cost by that 2.3x gives about 1120s, and a
+merge group stands several nested clusters up at once -- which is exactly
+the contention merge CI adds over pull request CI. The budget is now 1500s,
+which covers that projection by 1.3x, and the job's own `timeout-minutes`
+clears the sum of its steps' budgets so that a job-level kill cannot pre-empt
+the step that would have named itself.
+
+A bigger number alone would only move the cliff, so
+`tools/ci-enum-widening-test.sh` reports what the suite cost against that
+budget, and says so when the remaining headroom no longer covers an ordinary
+1.6x -- the point at which the next merge group on a loaded VM loses the
+step. It is wall clock, so it is not a regression signal on its own and
+nothing fails on it: the step's verdict stays about the tests, which is what
+#5210 was filed about. Splitting the live modules across jobs is the other
+honest option and is deliberately not taken, because each new job pays for
+another MariaDB install.
+
+The budget is written once. The step passes its own `timeout-minutes` to the
+script rather than the script restating it, and
+`shakenfist/tests/test_schema_enum_widening_seams.py` holds the three
+numbers together: the budget the step enforces against the budget the script
+reports, the job's timeout against the sum of its steps', and the script's
+warning threshold against the 1.6x the budget was derived to leave.
+
 ## Where the functional jobs get their code
 
 The functional jobs do not install released packages. `shakenfist/actions`'s

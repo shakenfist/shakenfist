@@ -70,6 +70,16 @@ DELIBERATELY_UNFILTERED = {
 # as in tools/ci-enum-widening-test.sh. Change them together.
 LIVE_MODULE_GLOB = 'shakenfist/tests/test_mariadb_*_live.py'
 
+# The two steps whose budgets the job's own timeout has to cover.
+SUITE_STEP = 'Run live ENUM widening tests'
+INSTALL_STEP = 'Install MariaDB'
+
+# The headroom factor the suite step's budget is derived to leave, and which
+# the script warns below. Stated here so a change to one is a change to a
+# number this file names, rather than a silent drift between a comment in the
+# workflow, a threshold in the script and the budget itself.
+ORDINARY_PACKING_FACTOR = 1.6
+
 
 def _as_regex(pattern):
     """A dorny/paths-filter glob as a regex over a repository-relative path.
@@ -269,6 +279,75 @@ class SchemaEnumWideningSeamsTestCase(base.ShakenFistTestCase):
             OUTPUT, merge_arm,
             'The merge_group arm of the %s gate consults %s. The merge gate '
             'must not be narrower than the whole code change' % (JOB, OUTPUT))
+
+    def _step(self, name):
+        steps = self.jobs[JOB]['steps']
+        found = [s for s in steps if s.get('name') == name]
+        self.assertEqual(
+            1, len(found),
+            'The %s job has no step named %r, so nothing here holds its '
+            'budget' % (JOB, name))
+        return found[0]
+
+    def test_the_suite_step_tells_the_script_its_own_budget(self):
+        # The script reports how much of the step's budget the suite spent,
+        # and warns when the headroom no longer covers an ordinarily busy
+        # VM. It can only do that against the budget GitHub is actually
+        # enforcing, so the number is passed to it rather than restated --
+        # a restated one drifts, and the report then reassures about a
+        # budget nothing holds (issue #5210).
+        step = self._step(SUITE_STEP)
+        budget = step['timeout-minutes']
+        self.assertIsInstance(
+            budget, int,
+            '%r has a non-integer timeout-minutes (%r), which the budget '
+            'arithmetic below cannot read' % (SUITE_STEP, budget))
+        command = step['run'].split()
+        self.assertIn(
+            'tools/ci-enum-widening-test.sh', command,
+            '%r no longer runs the live test script' % SUITE_STEP)
+        self.assertEqual(
+            str(budget), command[-1],
+            '%r sets timeout-minutes: %s but hands the script %r as its '
+            'budget. The script would report headroom against a budget '
+            'nobody enforces; pass the same number.'
+            % (SUITE_STEP, budget, command[-1]))
+
+    def test_the_job_timeout_clears_the_sum_of_its_steps(self):
+        # The trap issue #5210 names: raising the suite step's budget
+        # without raising the job's leaves the job killing the step first,
+        # and a job-level kill says nothing about which step ran long.
+        job_budget = self.jobs[JOB]['timeout-minutes']
+        steps = sum(self._step(n)['timeout-minutes']
+                    for n in (INSTALL_STEP, SUITE_STEP))
+        self.assertGreater(
+            job_budget, steps,
+            'The %s job allows %s minutes but its %s and %s steps may take '
+            '%s between them, so the job timeout fires first and reports '
+            'neither step. Raise the job above the sum.'
+            % (JOB, job_budget, INSTALL_STEP, SUITE_STEP, steps))
+
+    def test_the_script_warns_below_the_headroom_the_budget_leaves(self):
+        # The budget and the script's warning threshold are two halves of
+        # one decision: the budget is the quiet cost times the worst
+        # packing measured, and the warning fires when what is left no
+        # longer covers an ordinary packing. A threshold above the factor
+        # the budget was derived for would warn on every run; one far below
+        # it would never warn at all.
+        path = os.path.join(self.repo_root, 'tools/ci-enum-widening-test.sh')
+        with open(path) as f:
+            script = f.read()
+        threshold = re.search(r'\[ "\$\{headroom\}" -lt ([0-9]+) \]', script)
+        self.assertIsNotNone(
+            threshold,
+            '%s no longer compares the headroom against a threshold, so a '
+            'suite which has outgrown its budget passes quietly' % path)
+        self.assertEqual(
+            int(round(ORDINARY_PACKING_FACTOR * 10)), int(threshold.group(1)),
+            'The script warns below %s/10 headroom but the budget is '
+            'derived to leave %sx. Change both, and the arithmetic beside '
+            'the step in %s, together.'
+            % (threshold.group(1), ORDINARY_PACKING_FACTOR, WORKFLOW))
 
     def test_the_glob_translation_distinguishes_a_star_from_two(self):
         # _as_regex is the only thing standing between these tests and a
