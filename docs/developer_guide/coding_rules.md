@@ -1215,6 +1215,34 @@ arm is a prerequisite for replacing it with written prose -- which is what
 the work on not returning SQL text to a caller (issue 5027) does to every
 one of these handlers.
 
+## Changing which exception a client raises narrows every `except` downstream
+
+`client-python` added `AgentAwaitTimeout` and raised it where
+`await_agent_command()`'s timeout path used to raise `AgentCommandError`. No
+caller broke, no test failed, and nothing in either repository reported
+anything -- and the CI suite's cloud-init retry loop silently stopped
+retrying a timed-out health check, on every test in the suite that boots an
+instance, because its `except` tuple named only the old exception. The
+regression lasted from the client change merging until somebody read the
+tuple for an unrelated reason.
+
+An `except` clause is a contract written at the catch site about what the
+call site raises, and renaming or adding to what a function raises edits that
+contract remotely. So a change to a client exception comes with a grep for
+every `except` which names the old one, in this repository and the other
+consumers, and that grep is part of the change rather than follow-up work.
+
+The companion rule is about what a tuple of them is *for*. A catch site and
+an assertion site want opposite things from the same list.
+`AGENT_OPERATION_FAILURES` in `shakenfist/deploy/shakenfist_ci/base.py` names
+all three exceptions an agent await can raise, because its consumers mean
+"this attempt gave us no usable answer, retry", and narrowing it to the most
+likely one would let the commonest failure shape escape the retry. The two
+`test_get_missing_file` assertions name one exception directly, because a
+three-member tuple there would also pass if the operation timed out or
+succeeded and returned garbage. A list which is right for catching is
+usually wrong for asserting; say which job it has where it is defined.
+
 ## An environment variable is not a test fixture
 
 Whether a unit test logs to stdout or to the host's syslog was decided by

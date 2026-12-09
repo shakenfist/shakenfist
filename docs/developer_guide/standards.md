@@ -170,6 +170,38 @@ removing it is tracked as
 `last_used` is advisory, so a full-row blob write reverting a concurrent
 `update_blob_last_used()` costs nothing worth guarding.
 
+## Adding a nullable column does not bump the object version
+
+The habit is to bump an object's `current_version` whenever its static
+values change, and for a nullable column added with no backfill that is
+usually the wrong call. Ask two questions first.
+
+**Is there anything to migrate?** An upgrade step exists to fill a gap.
+Where NULL is a meaningful value in its own right -- "no client intent
+was recorded, so the server default applies", say -- there is no gap,
+and the step would be an empty no-op. The question a deployment
+actually needs answered is "does this database have the column", and
+that is carried by the *table* schema version, which `sf-database`
+refuses to start against if it is behind.
+
+**Which daemons write this object, and which read it?** A bump is not
+free during a rollout. `baseobject.upgrade()` cannot read a row written
+at a higher version than the reader understands; it raises
+`ObjectFromNewerNodeException`, deliberately, because there is no
+downgrade step and never will be. A rolled node creates objects at the
+new version immediately, so for the length of the rollout every
+not-yet-rolled reader fails on every such object. That is survivable
+where one daemon both writes and reads a type, and it is not where the
+two are reliably different machines. An agent operation is the worst
+case in the tree: `sf-api` creates it and `sf-sidechannel` on the
+instance's hypervisor reads it, so a bump breaks agent operations on
+every unrolled hypervisor until the rollout finishes. Its version has
+stayed at 3 across six added columns for that reason, and the
+unremarkable-looking "tidy-up" of bumping it is the change most likely
+to be proposed by someone reading the class for the first time. See
+[the upgrade story](../operator_guide/upgrades.md) for what an operator
+sees when a bump does happen.
+
 ## A guarded UPDATE must be the transaction's first statement
 
 `innodb_snapshot_isolation` defaults ON from MariaDB 11.6.2, which is
@@ -364,6 +396,29 @@ from the source and is shared by the fixer
 and `test_parameter_declarations.py`; `test_openapi_spec.py` validates
 the generated specification itself in CI. Full reference in
 `docs/developer_guide/writing_an_endpoint.md`.
+
+**A published numeric bound is backed by a refusal, not a clamp.** The
+compiled-schema validation layer is warn-only, so the handler guard is
+the only thing that makes a declared `minimum` or `maximum` true of the
+server. Two precedents exist and only one of them is the pattern to
+copy: the events `limit` parameter publishes a range and is clamped
+inside the accessor, where a value outside the range still has a
+defensible target, while `_timing_seconds()` in
+`shakenfist/external_api/base.py` answers 400. Prefer the refusal
+wherever quietly substituting a different value changes what the caller
+asked for -- a duration is the clear case, because the nearest legal
+value to a negative deadline is either "no deadline" or "the default",
+and both mean the opposite of the request.
+
+Three values get past a guard written as `if value < 0`, and all three
+arrive easily enough to be worth testing for by name. `isinstance(True,
+int)` is true, so a JSON `true` reaches `float()` and arrives as one
+second. `json.loads()` accepts the bare `Infinity` and `NaN` literals
+by default and flask hands them straight through, and a long numeric
+string converts to infinity as well; `NaN` in particular fails every
+comparison including `< 0`, so it passes a range check by failing it.
+Test `math.isfinite()` before the range, and reject `bool` before
+converting at all. `_timing_seconds()` is the worked example.
 
 ## Events vs logs
 

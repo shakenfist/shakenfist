@@ -1939,9 +1939,17 @@ dequeue, during preflight and in the sidechannel executor. A NULL
 `deadline` has no request receipt time to anchor its default against,
 so it is anchored on the current state's transition time instead, which
 means a legacy row's budget restarts at each transition. `attempts`
-counts dispatches against `AGENT_OPERATION_MAX_ATTEMPTS` and
-`last_progress` backs the progress timeout; both are read by the retry
-decision and by the node-local executor reaper. See
+counts dispatches against `AGENT_OPERATION_MAX_ATTEMPTS`, and is what
+the retry decision reads. `last_progress` is diagnostic rather than
+load bearing: the progress timeout is enforced against a value the
+executor holds in memory and moves on every observed reply, and the
+column is a throttled copy of it -- written at most once every ten
+seconds so a fast chunk stream does not become one attributes write per
+chunk -- which the external view publishes so a wedged transfer can be
+told from a slow one through the API. Nothing enforces against the
+column, the executor reaper does not read it at all, and anything which
+started to would inherit the throttle's slack as a source of false
+stalls. See
 [Agent Operations](agent_operations.md) for what an operator sees as a
 result of any of this.
 
@@ -2356,6 +2364,21 @@ next restart with no separate migration.
 Where the index cannot be expressed as an annotation at all — a compound UNIQUE, which the per-field
 `SQLUniqueIndex` marker and the `sql_indexes` config path both decline to emit — it is built by hand in the
 same place; see `NAMESPACE_KEYS_UNIQUE_INDEX_SQL`.
+
+#### Adding a column is not the same, and must not catch its ALTER
+
+A column addition uses the same version-step shape, but the `try` / `except` the index step needs is
+actively harmful there, and the two sit close enough together in the same function to be copied from one
+to the other. `CREATE INDEX` has no `IF NOT EXISTS` form, so catching `IntegrityError` /
+`OperationalError` is how its step is made re-runnable. `ADD COLUMN IF NOT EXISTS` is already a no-op when
+the column is present, so the only thing a handler there could ever catch is a genuine failure — a
+metadata lock timeout against a busy table, a privilege problem, a full disk. Swallowing one of those and
+bumping the version anyway produces a schema which reports itself healthy to `verify_schema_versions()`,
+which compares versions rather than columns, while every insert fails on an unknown column — and which
+`ensure-mariadb-schema` can never repair, because the `current_ver < VERSION` guard is false from then on.
+Let the `ALTER` propagate; failing loudly is what keeps the migration re-runnable.
+`_ensure_agent_operations_schema()` carries this reasoning at the site, and
+`test_failed_migration_does_not_advance_the_version` in the live MariaDB suite pins it.
 
 ### Table Lifecycle
 

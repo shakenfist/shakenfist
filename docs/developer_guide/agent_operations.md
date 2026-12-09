@@ -41,6 +41,26 @@ Each instance has its own queue and its own executor, so two operations
 on two instances may run in either order, or at the same time, unless
 you say otherwise.
 
+The rule is not a transport limitation, and it is worth saying so
+because the obvious next question is whether it could simply be
+relaxed. The in-guest agent already runs a worker thread per
+connection, so it would accept a second executor happily. What makes
+one executor per instance load bearing is everything built on top of
+it. The strict FIFO queue is a published semantic that callers chain
+on, so parallelism would have to arrive together with the explicit
+ordering vocabulary rather than instead of it. The queue's
+crash-safety argument is literally that the head cannot be double
+dispatched because there is one executor; concurrency would replace
+that head pointer with per-operation claims or leases. And the retry
+and reaper designs are race free *because* dispatch and reaping for an
+instance serialise in one process on one node. Relaxing the rule is
+therefore a re-engineering of dispatch, durability and ordering
+together, not a dispatcher change; the nearer thing -- explicit
+ordering and fate sharing without concurrency -- is what the
+dependency vocabulary below is. The invariants that make the current
+design safe are in
+[the sidechannel executor and its reaper](subsystem_internals.md#the-sidechannel-executor-and-its-reaper).
+
 ## The timing budgets
 
 Three budgets bound an agent operation, and a caller needs to know
@@ -81,6 +101,16 @@ neither, so the list runs on -- see the paragraph below on what counts
 as a failure. Nor is it composable from the API: you cannot put half of
 a chain in one operation's command list and reach it from another
 operation.
+
+A queue-wide cascade -- cancelling the operations behind one which
+failed, on the theory that they were probably depending on it -- was
+considered and rejected for the same reason. One instance's queue is
+shared by every caller authorised for that instance, system-generated
+operations included, so a cascade keyed on queue adjacency would
+cancel work belonging to callers who have no relationship with the
+operation that failed and no way to know it existed. The promise of
+the queue is ordering, and ordering is a property adjacency can carry;
+dependency is not.
 
 What bridges the gap is a dependency edge, which is a statement about
 two operations rather than about queue adjacency -- and that is what

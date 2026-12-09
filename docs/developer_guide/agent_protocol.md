@@ -113,8 +113,72 @@ should be in flight at any one time.
 Changes of file mode which are not embedded in a file upload are implemented
 using the `ChmodRequest` message, which receives a `ChmodReply` message.
 
+### Adding a command
+
+The hypervisor side of each command is a handler class on the executor, and
+each one declares whether the command can report progress and whether it may
+be retried. Two things about that shape surprise people.
+
+The handler owns dispatch and those capabilities, and deliberately does not
+own reply handling. Replies are dispatched on the protobuf field they carry
+rather than on a command name, and the two do not map one to one:
+`file_chunk_reply` acknowledges a put-blob chunk while `file_chunk` carries a
+get-file payload, and the same reply handler serves whichever command is in
+flight. So a new command declares its capabilities on its handler and
+observes progress inside whichever reply handler its replies arrive in.
+
+`last_data` is not a progress signal, however much its name reads like one.
+It is refreshed by any traffic on the socket, and the hypervisor sends a ping
+whenever the channel has been idle for two seconds, so it never ages past
+about two seconds whatever the guest is doing. A progress window measured
+against it is dead code. Progress has to be observed where a reply that
+represents forward movement is handled, which is why the progress hooks sit
+in the reply handlers rather than in the socket loop. The hooks also sit
+*below* each handler's in-flight guard, so a reply for a transfer which is
+not in flight does not count as progress for the one which is.
+
+A third point is about when the window starts rather than what moves it. It
+is armed immediately after the commands are sent, not before the handler's
+dispatch method runs, because dispatch can do arbitrarily slow hypervisor
+side work first -- a put-blob whose blob is not local calls
+`Blob.ensure_local()`, which may fetch gigabytes from another node. A window
+started before that reports "no progress from the agent" for a delay the
+agent never saw.
+
 ## Handling agent errors
 
 For either type of connection between Shaken Fist and the in-guest agent, if
 the agent experiences an error while processing a command message it will
 return a `CommandError` message.
+## Abandoning a connection, and what the agent does
+
+The hypervisor abandons an executor's connection whenever the executor
+exits: a deadline fires, a transfer stalls, an exception escapes, or the
+reaper aborts a wedged thread. The connection is scoped to the executor job,
+so the exit closes the hypervisor side on its own. Nothing in the protocol
+tells the agent that this happened, and no cancellation message exists.
+Recovery is by reconnection instead, and that works at the transport level
+today, which is what makes abandon-and-retry safe without any protocol
+change:
+
+* The agent accepts **concurrent connections**, spawning a worker thread per
+  `accept()`. A retried dispatch therefore connects and is welcomed even
+  while a previous worker is still wedged; a stuck worker does not block the
+  listener.
+* A worker blocked in `recv()` sees EOF on the close and exits cleanly. A
+  worker mid-transfer hits `BrokenPipeError` on its next send, catches it,
+  abandons the command, and then exits on EOF.
+* The one worker which does not recover is one wedged in something that
+  neither sends nor receives: an `execute` child, since the agent waits on
+  it with no timeout and no cancellation on connection close, or a file read
+  hung in the guest kernel. That thread stays wedged and any in-guest side
+  effects continue. Because workers are per-connection daemon threads this
+  costs the guest a thread rather than blocking the operation path.
+
+Two consequences follow for anyone changing the hypervisor side. A retried
+attempt may run concurrently with a zombie prior attempt inside the guest,
+which is harmless for concurrent reads of one file and is why an `execute`
+is never retried -- re-running it could land the side effects of both
+attempts. And a guest which stops making progress cannot be distinguished
+from one which has died, from the hypervisor's side of a connection the
+agent is still holding open and answering pings on.

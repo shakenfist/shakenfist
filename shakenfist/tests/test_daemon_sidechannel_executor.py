@@ -271,8 +271,8 @@ class SideChannelAbortPathTestCase(base.ShakenFistTestCase):
 class RequestAllThreadsExitTestCase(base.ShakenFistTestCase):
     """Every thread must be told to stop, whatever happens to the joins.
 
-    Until this phase a monitor and its instance's executor shared one
-    abort file, so the monitors loop stopped every executor as a side
+    A monitor and its instance's executor used to share one abort
+    file, so the monitors loop stopped every executor as a side
     effect. Separating the files (which the reaper needs, or its abort
     for a wedged executor also stops the monitor) removed that
     accident, and exposed #3931: _request_thread_exit() used to join
@@ -1230,9 +1230,9 @@ class ExecutorPartialBlobTeardownTestCase(base.ShakenFistTestCase):
         self.assertIsNone(job._blob_partial_file)
 
     def test_an_executor_exit_removes_it_too(self):
-        # execute()'s finally is the third way out, and until the review
-        # of this phase it was the one which did not clean up. It
-        # matters more now than it did: a retried operation runs
+        # execute()'s finally is the third way out, and was for a while
+        # the one which did not clean up. It matters more now than it
+        # did when retries did not exist: a retried operation runs
         # GetFileCommand.dispatch() again and mints a fresh blob uuid,
         # so a dropped connection mid-transfer would otherwise leave one
         # orphaned .partial file per attempt.

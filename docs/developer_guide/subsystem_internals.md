@@ -1304,6 +1304,87 @@ The `last_active` column is updated whenever a reference is observed to still
 be valid (e.g., when a node's cleaner daemon calls `observe()` on local blobs).
 This enables detection of stale references for cleanup.
 
+## The sidechannel executor and its reaper
+
+The sidechannel daemon on an instance's placement node runs at most one
+executor thread for that instance, and it is the only process which
+dispatches one. What a caller sees of that is in
+[agent operations](agent_operations.md); what follows is the set of
+invariants a change to the dispatcher, the retry path or the reaper has to
+keep, because each is load bearing and none is obvious from a single site.
+
+**The queue entry lives at the head until the operation reaches a terminal
+state.** `Instance.agent_operation_next()` pops only a terminal head; an
+`executing` head is left where it is and nothing is dispatched behind it.
+That is what makes dispatch crash safe -- a daemon which dies mid-operation
+leaves the entry to be retried or retired -- and it is what makes retry
+nothing more than the state transition `executing -> queued` applied to an
+entry which never moved. There is no re-enqueue, so there is no reordering:
+appending a retried operation to the tail of its queue would run it behind
+operations submitted after it, which breaks the one promise the queue makes.
+Having the executor re-execute in place instead would bypass dispatch,
+losing both the throttle that is the retry's natural backoff and the
+per-dispatch audit event.
+
+**That rule and the reaper are one change, not two.** Before terminal-only
+pop, a sidechannel killed mid-operation leaked the operation but the queue
+drained, because the pop retired an `executing` head. After it, the same
+event wedges that instance's queue permanently unless something outside the
+queue can tell a live executor from a dead one. The node the instance is
+placed on can, because the executor is a thread in its own process, and the
+reaper is that observation. Shipping either half alone leaves the tree
+strictly worse than it was.
+
+**The reaper acts on evidence, never on suspicion.** For a live executor its
+only evidence is `deadline_passed()`, an absolute timestamp which cannot be
+wrong about a thread that is still working; for a missing or dead executor
+it is the absence of the thread, which it observes directly. It never
+second-guesses a live executor's progress timeout, because that is the
+executor's own job and the executor holds state the reaper does not. The two
+shapes it therefore cannot see are recorded in
+`Monitor._resolve_stuck_queue_head()`'s docstring and in
+[the operator guide](../operator_guide/agent_operations.md#retry-and-the-executor-reaper);
+both would need a grace period measured from a state transition, which is
+exactly the suspicion this rule rules out.
+
+**It resolves the operation before it aborts the thread.** The executor's
+`finally` block only rewrites an operation still in `executing`, so
+resolving first means the exiting thread cannot overwrite the reaper's
+verdict. Reversing the order would let a wedged executor's own teardown
+replace an expiry with an error.
+
+Three interleavings between the reaper, which runs in the dispatcher thread,
+and an executor, which runs in its own, are closed by construction, and
+naming them is what makes the remaining one safe to accept. The reaper never
+returns an operation to `queued` while an executor thread lives: its
+dead-executor case requires that there be no thread, and its
+wedged-executor case always arrives with the deadline already passed, which
+the retry decision turns into a terminal outcome rather than a requeue. A
+requeued operation cannot be double dispatched, because the dispatch loop
+skips any instance present in the executor dictionary and that entry is
+removed only once the thread is no longer alive. And the abort-path writes
+cannot stray onto a later executor, because the sweep's clear, the reaper's
+set and the clear a new executor's constructor performs all run in the
+dispatcher thread.
+
+What remains is accepted deliberately. The executor's `finally` can requeue
+an operation in the window between the reaper reading its state and testing
+its deadline, so a deadline which lapses inside that window expires an
+operation which has just been requeued. The transition is legal and the
+outcome is right -- the deadline really did pass -- so the cost is one
+wasted attempt and an audit trail which reads oddly, with results cleared
+for a retry that never ran. Closing it would mean taking a lock on a path
+deliberately designed not to need one, so it is left alone; if the event
+sequence ever confuses a real triage, the fix is to order the `finally`
+against the reaper rather than to change either one's outcome.
+
+**Deadlines are scoped to agent operations on purpose.** `STATE_EXPIRED`,
+the two timing columns and the budget helpers live on `AgentOperation`
+rather than on `BaseOperation`, so the scoping is visible where the only
+user is. Cluster operations carry their own bounds, and lifting the pattern
+up is a thing to do if a second operation type turns out to want it, not
+before.
+
 ## REST API surface
 
 **Request body size is capped before anything reads it.** The
