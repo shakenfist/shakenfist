@@ -3612,6 +3612,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -15546,7 +15574,7 @@ to be either carried or refused. The table below is the enumeration:</p>
 </tr>
 <tr>
 <td><code>crypt_method</code> (32) and the LUKS header-pointer extension</td>
-<td><strong>Refused</strong>, grow and shrink alike, with <code>refusing to resize an encrypted qcow2</code> (<code>ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED</code>). <code>build_header</code> writes <code>crypt_method</code> only when it is handed a LUKS header, and no resize call site hands it one, so a resize used to exit 0 having written <code>crypt_method</code> back as 0 and dropped the pointer record: the image was no longer encrypted as far as any reader was concerned, its LUKS header clusters were leaked, and its payload was unreadable. qcow2 encryption is signalled by <code>crypt_method</code> rather than an incompatible-features bit, so it has a gate of its own. <a href="https://github.com/shakenfist/instar/issues/1043">Issue #1043</a> tracks carrying both instead</td>
+<td><strong>Carried</strong> for LUKS (<code>crypt_method = 2</code>), grow and shrink alike, with no passphrase: a resize rewrites only qcow2 metadata and never reads or writes an encrypted payload cluster. v2 images included, which qemu-img also creates and opens. The guest reads the <code>EXT_ENCRYPT_HEADER</code> record from cluster 0 and hands its <code>(offset, length)</code> pointer to <code>build_header</code>, which is what makes it write <code>crypt_method = 2</code> back. Without the pointer the rebuilt header would say <code>crypt_method = 0</code>, leaking the LUKS header clusters and leaving a payload nothing could decrypt (<a href="https://github.com/shakenfist/instar/issues/1043">issue #1043</a>), so a LUKS image whose record is missing or zero, or whose <code>header_length</code> puts the extension chain outside the header cluster, is refused as unparseable. Legacy AES (<code>crypt_method = 1</code>) is <strong>refused</strong>, as is any undefined value: see the divergence list below. qcow2 encryption is signalled by <code>crypt_method</code> rather than an incompatible-features bit, so it has a gate of its own</td>
 </tr>
 <tr>
 <td>Unknown header extensions</td>
@@ -15559,13 +15587,14 @@ which is a create-side divergence of its own; <code>instar amend -o
 compat=0.10</code> is the way to get a v2 image out of instar today.</p>
 <h2 id="known-divergences-from-qemu-img-resize">Known divergences from <code>qemu-img resize</code><a class="headerlink" href="#known-divergences-from-qemu-img-resize" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>An encrypted qcow2 is refused</strong>. <code>qemu-img resize</code> resizes a
- LUKS-encrypted qcow2 and keeps it encrypted; instar refuses it
- with <code>refusing to resize an encrypted qcow2</code>, because the header rebuild
- cannot yet carry <code>crypt_method</code> and the LUKS header-pointer
- extension, and dropping them leaves a payload nothing can decrypt.
- <a href="https://github.com/shakenfist/instar/issues/1043">Issue #1043</a>
- tracks carrying them.</li>
+<li><strong>A qcow2 encrypted other than with LUKS is refused</strong>, grow and
+ shrink alike, with <code>refusing to resize a qcow2 encrypted other than
+ with LUKS</code> (<code>ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED</code>). Legacy
+ AES (<code>crypt_method = 1</code>) is the case qemu-img writes; any undefined
+ <code>crypt_method</code> is refused the same way. <code>build_header</code> can only
+ write <code>crypt_method</code> 0 or 2, so such an image would come out
+ unencrypted with a payload nothing can decrypt. LUKS-encrypted
+ qcow2 is carried; see the table above.</li>
 <li><strong><code>--shrink</code> of a qcow2 with internal snapshots is refused when
  it would free a cluster or change an L2 table</strong>. Taking a snapshot shares every L2 table
  and data cluster with the active image. The shrink planner frees
@@ -15668,9 +15697,6 @@ The create-side carry-forwards are listed in
 <code>tests/test_create.py:KNOWN_WRITER_DIVERGENCES</code>.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Carry a LUKS-encrypted qcow2's <code>crypt_method</code> and header-pointer
- extension through the header rebuild, lifting the refusal
- (<a href="https://github.com/shakenfist/instar/issues/1043">#1043</a>).</li>
 <li>Copy-on-write the metadata a <code>--shrink</code> shares with an internal
  snapshot, lifting the refusal
  (<a href="https://github.com/shakenfist/instar/issues/1044">#1044</a>).</li>
@@ -15725,8 +15751,11 @@ The create-side carry-forwards are listed in
  dynamic VHDX (<code>instar convert -O vhdx</code>) and resize that. A grow that
  keeps the image fixed, by appending allocated blocks, is not
  implemented. qemu-img cannot resize any VHDX.</li>
-<li><code>--object OBJDEF</code> and <code>--image-opts</code>: rejected at the host CLI. LUKS-encrypted resize would land alongside the
- matching <code>--object</code> plumbing on the convert side.</li>
+<li><code>--object OBJDEF</code> and <code>--image-opts</code>: rejected at the host CLI.
+ LUKS-encrypted qcow2 (<code>crypt_method = 2</code>) resizes in place without
+ them because resize only mutates qcow2 metadata; <code>--object</code> /
+ <code>--image-opts</code> support would only be needed for CLI syntax
+ compatibility with <code>qemu-img resize</code>.</li>
 <li>Tightening <code>QCOW2_MAX_RESIZE_SCRATCH</code> (32 MiB) for non-default
  cluster sizes. The differential fuzzer surfaced this — 2 MiB
  cluster_size with even modest virtual sizes overflows the

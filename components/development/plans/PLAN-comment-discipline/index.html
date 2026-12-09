@@ -3779,6 +3779,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../PLAN-external-audit-targets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    External audit targets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../PLAN-plan-references-in-code/" class="md-nav__link">
         
   
@@ -15739,8 +15767,8 @@ semicolons.</p>
 </tr>
 <tr>
 <td>4. <code>trim-comments</code> and the <code>actions</code> pilot</td>
-<td>In progress</td>
-<td>3646924 (#522); a735032 (#524); llm-setup 61f6bb7; llm-setup 2afa5b6; actions 3c7079b (#294); actions b4032e0 (#295); actions e1935f3 (#299); actions 87e6f0d (#300); actions a17d2e1 (#301); actions c84dce3 (#302); actions 4350243 (#303); actions 7927fa7 (#304); actions ca0462d (#305)</td>
+<td>Complete</td>
+<td>3646924 (#522); a735032 (#524); 50d0aed (#526); llm-setup 61f6bb7; llm-setup 2afa5b6; actions 3c7079b (#294); actions b4032e0 (#295); actions e1935f3 (#299); actions 87e6f0d (#300); actions a17d2e1 (#301); actions c84dce3 (#302); actions 4350243 (#303); actions 7927fa7 (#304); actions ca0462d (#305); actions 70ea866 (#308)</td>
 </tr>
 <tr>
 <td>5. Fleet rollout through the audit</td>
@@ -15749,7 +15777,7 @@ semicolons.</p>
 </tr>
 <tr>
 <td>6. Push audit</td>
-<td>Not started</td>
+<td>In progress</td>
 <td></td>
 </tr>
 </tbody>
@@ -17204,17 +17232,258 @@ finding landed with its tests and <code>applies()</code> verified unchanged; the
 the first scheduled audit run after merge read, and its filed issues
 counted against the prediction.</p>
 <h3 id="phase-6-push-audit">Phase 6: push audit<a class="headerlink" href="#phase-6-push-audit" title="Permanent link">&para;</a></h3>
-<p>Run <code>PUSH-AUDIT.md</code> over the union of every phase's recorded
-landings, here and in <code>actions</code>; the <code>llm-setup</code> landings are
-audited against the shared block's floor checklist, since that
-repository has no runbook. Specific questions: did any trimmed
-comment drop a constraint something still depends on; did any trim
-touch a file a criterion compares byte for byte; and did this plan's
-own comments obey v2. Comment detection on YAML block scalars,
-shebang lines and shell heredocs is <em>not</em> a question for this phase --
-phase 3's test list covers it before the script ships, which is where
-it belongs; this phase checks only that those tests exist and still
-pass.</p>
+<p>Effort: medium to plan; high where it judges whether a trimmed comment
+lost a constraint. Planned 2026-12-09 on branch
+<code>comment-discipline-phase-06-push-audit</code>, to run before
+<a href="/components/development/plans/PLAN-size-audit/">PLAN-size-audit.md</a> phase 1 rather than after it.</p>
+<p><strong>What the survey found</strong> (2026-12-09, against development main at
+7a94db0, <code>actions</code> main at 6cf3eca and <code>llm-setup</code> main at 2afa5b6).
+This section's premises hold, with these refinements:</p>
+<ul>
+<li><strong>No earlier phase ran a push audit.</strong> Phase 4's management session
+  read every sweep diff, and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/308" title="GitHub Issue: shakenfist/actions #308">actions#308</a> fixed the wrong
+  text that reading found. That was a review of each trim as it was
+  made, not a pass over what the phases did together.</li>
+<li><strong>Phase 4's <code>Merged</code> cell lacked two landings</strong>, <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/development/issues/526" title="GitHub Issue: shakenfist/development #526">development#526</a>
+  (50d0aed, a merge on main) and <a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/actions/issues/308" title="GitHub Issue: shakenfist/actions #308">actions#308</a> (70ea866).
+  #526 wrote phase 4's sweep record but could not name its own merge,
+  so this branch's first commit, phase 4's close-out, adds both, and
+  the table below is the whole record.</li>
+<li><strong><code>llm-setup</code> has no <code>PUSH-AUDIT.md</code>.</strong> The floor checklist is the
+  five numbered items of <code>plan-push-audit-phase</code> v5, embedded under
+  <em>Execution</em> above. Two of its four landings are direct commits, so
+  they are read as <code>&lt;sha&gt;^..&lt;sha&gt;</code>.</li>
+<li><strong>Phase 3's tests pin the false positives rather than exclude
+  them.</strong> <code>scripts/tests/test_comment_block_ratchet.py</code> has two shebang
+  tests (lines 76 and 81) and one test,
+  <code>test_marker_lines_inside_scalars_heredocs_and_strings_are_counted</code>
+  (line 101), that measures a YAML block scalar, a shell heredoc and a
+  Python string together as the documented false positives. That is
+  what phase 3 decided. The 54 tests in the file pass on main.</li>
+<li><strong>What a criterion compares against a template in <code>actions</code>:</strong>
+  <code>tools/source-size-ratchet.py</code> (<code>scripts/audit/checks/source_size.py</code>),
+  the three <code>review-tracking</code> files
+  (<code>scripts/audit/checks/review.py:105-110</code>), and the wording of the
+  shared blocks in <code>PUSH-AUDIT.md</code> (<code>push-audit</code>, through
+  <code>validate_shared_blocks</code> at <code>scripts/audit/text/shared_blocks.py:161</code>).
+  <code>AGENTS.md</code> is only required to name <code>PUSH-AUDIT.md</code>
+  (<code>scripts/audit/checks/plans.py:1880-1889</code>), and <code>actions</code> has no
+  <code>PLAN-TEMPLATE.md</code>, so <code>plan-template</code> is N/A there. No landing
+  touched the <code>review-tracking</code> files. <code>mermaid-lint.sh</code>,
+  <code>mermaid-lint.yml</code> and <code>codeql-analysis.yml</code> were trimmed and differ
+  from their templates, but nothing compares them: the workflow is a
+  caller stub (<code>scripts/tests/test_templates.py:39-40</code>), the wrapper is
+  deliberately not required (<code>scripts/audit/checks/mermaid_lint.py:196</code>),
+  and <code>scripts/audit/checks/github_config.py:247</code> asks only that
+  <code>codeql-analysis.yml</code> exists.</li>
+<li><strong><code>PLAN-size-audit.md</code> removes much of what phase 3 shipped.</strong> Its
+  1b deletes this repository's ratchet copy, both baselines and the
+  hook; 2a moves the template script to <code>scripts/source-size.py</code>; 5b
+  deletes <code>templates/source-size-ratchet/</code> and rewrites the
+  <code>PUSH-AUDIT.md</code> passage that runs the ratchet; 6a removes the copy,
+  hook and baselines from every adopter, <code>actions</code> included. Its 1d
+  sets phase 5 here to <code>Superseded</code>.</li>
+</ul>
+<p>The landings this phase audits, each a merge read against its first
+parent unless marked direct. File counts come from the first-parent
+diff.</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>Landing</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>development</td>
+<td>d9dc7fc (#517), fc305a8 (#519), f6f108d (#520), 64b6a7c (#521), 3646924 (#522), a735032 (#524), 50d0aed (#526)</td>
+<td>5, 2, 2, 13, 1, 1, 1; 18 distinct</td>
+</tr>
+<tr>
+<td><code>actions</code></td>
+<td>914ce70 (#291), fb012e9 (#293), 3c7079b (#294), b4032e0 (#295), e1935f3 (#299), 87e6f0d (#300), a17d2e1 (#301), c84dce3 (#302), 4350243 (#303), 7927fa7 (#304), ca0462d (#305), 70ea866 (#308)</td>
+<td>3, 2, 7, 6, 12, 15, 13, 13, 14, 14, 7, 5; 86 distinct</td>
+</tr>
+<tr>
+<td><code>llm-setup</code></td>
+<td>4ea1cf2 (direct), b906421 (direct), 61f6bb7 (merge request 29), 2afa5b6 (merge request 30)</td>
+<td>1, 1, 9, 4; 11 distinct</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decisions.</strong></p>
+<ol>
+<li><strong>Audit the tree as it is, before <code>PLAN-size-audit.md</code> phase 1
+   lands.</strong> The operator chose this on 2026-12-09. The code that plan
+   removes is live until it does: the <code>actions</code> copy runs on every
+   <code>actions</code> pull request, and the fleet's other adopters carry older
+   copies. An audit after the removal would read a smaller tree, but
+   one that no longer contains what the phases did.</li>
+<li><strong>Findings about code <code>PLAN-size-audit.md</code> deletes are declined in
+   writing, naming the step that deletes it.</strong> That covers
+   the ratchet's copies, both baselines, the hook prose and the
+   template README. The template script itself is moved, not deleted,
+   by size-audit's 2a, so its comments travel with it: findings about
+   them, 6e's included, are fixed. The exception is a finding that
+   makes the live hook give a wrong verdict, or a security finding.
+   Those are fixed in the template and the two copies here and in
+   <code>actions</code>, because the copies keep running until size-audit's 6a.
+   Findings about trimmed prose, the v2 block, the skills, the
+   reviewer's prompt and the documentation survive, and are fixed.</li>
+<li><strong>Each repository is audited by its own runbook:</strong> development's
+   <code>PUSH-AUDIT.md</code> over its seven landings, <code>actions</code>'
+   <code>PUSH-AUDIT.md</code> over its twelve, and <code>llm-setup</code> against the floor
+   checklist plus the two questions its own changes raise, which 6c
+   names. The plan's three questions are not repeated there: decisions
+   4, 5 and 6 answer them where the trims, the compared copies and the
+   new comments are. No runbook is borrowed for a repository it was
+   not written for.</li>
+<li><strong>The question of lost constraints gets three readers who did not
+   review the sweep.</strong> Each reads the diffs cold, not phase 4's
+   conclusions, which would anchor them. Every removed sentence is
+   asked whether code, a test, <code>AGENTS.md</code>, a <code>docs/</code> page or a
+   consuming repository still depends on it. Where the sentence moved
+   to <code>docs/</code>, the reader checks that the page actually says it. All
+   twelve <code>actions</code> landings are read, in three groups: A is #291,
+   #293, #295, #299 and #300 (31 distinct files); B is #294, #301,
+   #302 and #308 (34); C is #303, #304 and #305 (32). Some files are
+   in more than one group, so the groups add up to more than the
+   table's 86. #291 and #293 changed the reviewer's prompt rather than
+   trimming, but each removes a comment, so each has a reader.</li>
+<li><strong>The two mechanical questions are the management session's.</strong>
+   Whether a trim touched a file a criterion compares with its
+   template is answered with <code>cmp</code> and <code>audit-check.py</code>. Whether phase 3's tests exist and pass is
+   answered by running them. Both go in the record with their
+   commands.</li>
+<li><strong>The v2 question covers the comments the plan itself added:</strong> in
+   this repository's ratchet script, its tests and its audit check,
+   and in <code>llm-setup</code>'s <code>trim-comments</code> and <code>template-resync</code>. The
+   sweep's own comments are question 4's.</li>
+<li><strong>This branch carries the record; findings land as their own pull
+   requests,</strong> one per repository, and a merge request for
+   <code>llm-setup</code>. The phase closes itself out as <code>plan-phase-landing</code>
+   describes. The plan reaches <code>Complete</code> only once phase 5 is
+   <code>Superseded</code>. If size-audit's 1d has landed by then, this phase
+   sets the plan <code>Complete</code>. If it has not, 1d does; its brief is
+   edited in this planning commit to say so.</li>
+</ol>
+<p>The decision most open to argument is 2. Declining findings because
+the code is going away trusts <code>PLAN-size-audit.md</code> to finish, which
+it has not started. The alternative is fixing code that the next plan
+deletes within weeks. The carve-out for wrong verdicts and security
+findings is what makes the trade safe while the copies still run.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Effort</th>
+<th>Model</th>
+<th>Isolation</th>
+<th>Brief for sub-agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6a</td>
+<td>medium, then high</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Five agents in two waves, all read-only, in a detached worktree of <code>~/src/shakenfist/development</code> at <code>origin/main</code> after <code>git fetch origin</code> (under the scratch directory, removed afterwards). The management session launches one wave 1 agent: run <code>PUSH-AUDIT.md</code>'s wave 1 once per development landing in this section's table, with <code>AUDIT_RANGE=&lt;sha&gt;^1..&lt;sha&gt;</code> for each merge, and give a verdict per wave 1 item with <code>file:line</code> evidence. If wave 1 passes, the session launches four wave 2 agents together, one per runbook brief 2a-2d, each handed its brief with the seven concrete ranges written in rather than the <code>AUDIT_RANGE</code> expansion, as the runbook requires. Every agent states, per range, the insertions, deletions and files <code>git diff --shortstat</code> measured; lists findings separately, each with the range it came from; fixes nothing; never writes a bot trigger phrase; and stays under 600 words.</td>
+</tr>
+<tr>
+<td>6b</td>
+<td>medium, then high</td>
+<td>sonnet</td>
+<td>none</td>
+<td>The same five agents, in their own detached worktree of <code>~/src/shakenfist/actions</code> at <code>origin/main</code>, with that repository's <code>PUSH-AUDIT.md</code>, over the twelve <code>actions</code> landings in this section's table. Read <code>AGENTS.md</code> first: a merge to main deploys to the whole fleet. <code>tools/gitleaks-scan.sh</code> needs <code>gitleaks</code> and full history, which a worktree of that clone shares; if <code>gitleaks</code> is not installed, say so rather than skip silently.</td>
+</tr>
+<tr>
+<td>6c</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td>Read-only. In <code>~/src/private/llm-setup</code>, apply the five floor-checklist items of <code>plan-push-audit-phase</code> (in development's <code>templates/shared-blocks/plan-push-audit-phase.md</code>) to its four landings in this section's table. Read 4ea1cf2 and b906421 as <code>&lt;sha&gt;^..&lt;sha&gt;</code> and the two merges against their first parent. Add the plan's questions: does <code>bin/trim-comments</code> refuse what decision 4 of phase 4 says it refuses, and do <code>python3 -m unittest discover tests</code> and <code>install.sh</code>'s link of the helper still hold. State, per range, the insertions, deletions and files <code>git diff --shortstat</code> measured. Item 4's greps cover <code>~/src/shakenfist/*</code> and <code>~/src/private/*</code>; state them. This repository is private: report verdicts, paths and counts only, and quote none of its content. Under 500 words.</td>
+</tr>
+<tr>
+<td>6d</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td>Three agents, one per group of decision 4 (A, B, C), launched together. Read-only, each in its own detached worktree of <code>~/src/shakenfist/actions</code> at <code>origin/main</code> (under the scratch directory, removed afterwards). For each landing in your group, read <code>git diff &lt;sha&gt;^1 &lt;sha&gt;</code> and state the insertions, deletions and files <code>git diff --shortstat</code> measured for it. For every comment sentence it removed, decide whether code, a test, <code>AGENTS.md</code>, a <code>docs/</code> page or a consuming repository depends on it. Grep <code>~/src/shakenfist/*</code> for consumers of anything under <code>tools/</code>, since consumers run those scripts from their own checkouts. Classify each sentence as kept, moved, safely dropped or lost. For a sentence that moved, open the <code>docs/</code> page the commit names and confirm it says what the comment said. Report only the lost ones and the moves that did not arrive, each with the sentence's old <code>file:line</code> and what depends on it. Report "none" if there are none, with the number of removed sentences you classified. Do not edit. Never write a bot trigger phrase. Under 500 words each.</td>
+</tr>
+<tr>
+<td>6e</td>
+<td>medium</td>
+<td>opus</td>
+<td>none</td>
+<td>Read-only. Read <code>templates/shared-blocks/comment-proportion.md</code> (v2). Apply it to every comment the plan's landings added or rewrote in development (the ratchet script and its copy, <code>scripts/tests/test_comment_block_ratchet.py</code>, <code>scripts/tests/test_source_size_ratchet.py</code>, <code>scripts/audit/checks/source_size.py</code>) and in <code>~/src/private/llm-setup</code> (<code>bin/trim-comments</code>, <code>bin/template-resync</code>, their tests). The changes come from the ranges in this section's table. Report each violation with <code>file:line</code> and which v2 rule it breaks, or "none" with the number of comment blocks read. <code>llm-setup</code> is private: quote none of its content, only paths and line numbers. Under 400 words.</td>
+</tr>
+<tr>
+<td>6f</td>
+<td>high</td>
+<td>management session</td>
+<td>none</td>
+<td>The management session. Answer decision 5's two questions with the commands in <em>Definition of done</em>. Re-run any report from 6a-6d whose per-range totals do not match <code>git diff --shortstat</code> over the same range, rather than triaging it. Verify every finding from 6a-6e against the tree before accepting it, since a report is evidence, not a verdict. Sort each into fixed, declined (with the reason and, under decision 2, the size-audit step) or not a finding. Write the record into this section with a verdict per landing per runbook item, and one sentence where the audit found nothing. Run the private-data probe set over the added text. Commit subject: "Record the comment-discipline push audit."</td>
+</tr>
+</tbody>
+</table>
+<p>Landing: 6a-6e write nothing and run in parallel, each agent in its
+own worktree or clone; only 6a's and 6b's wave 2 waits, on its own
+wave 1. 6f's record
+is this branch's second commit. Each finding is fixed in its own pull
+request, or merge request for <code>llm-setup</code>, cut from that repository's
+default branch, one commit per finding. The record names each pull
+request.</p>
+<p><strong>Risks.</strong></p>
+<ul>
+<li><em>An audit that reads nothing reads as clean.</em> Mitigation: every
+  agent in 6a-6d states, per range, the insertions, deletions and
+  files it measured, and 6f re-runs any report whose totals do not
+  match <code>git diff --shortstat</code> over the same range before accepting a
+  "none". Decision 4's groups cover all twelve <code>actions</code> landings, so
+  no range is left without a reader to report it.</li>
+<li><em>A reader anchors on the earlier review.</em> Mitigation: 6d's briefs
+  give the diffs and no conclusions; phase 4's notes are not in them.</li>
+<li><em>Private content enters a public record.</em> <code>llm-setup</code> is private,
+  and development is public. Mitigation: 6c and 6e report paths and
+  counts only, and 6f runs the probe set over the added text before
+  committing.</li>
+<li><em>Effort is spent on code about to be deleted.</em> Mitigation:
+  decision 2.</li>
+<li><em>A trigger phrase in a record or a fix comment books a runner.</em>
+  Mitigation: every brief says so, and 6f greps the added text
+  against the phrase list.</li>
+</ul>
+<p><strong>Definition of done.</strong></p>
+<ul>
+<li>The record names every landing in the table, with a verdict per
+  <code>PUSH-AUDIT.md</code> item, or per floor-checklist item for <code>llm-setup</code>,
+  for each.</li>
+<li><code>python3 -m unittest discover -s scripts/tests -t scripts -p
+  test_comment_block_ratchet.py</code> passes on development main at the
+  audit's sha, and the record gives the count.</li>
+<li><code>cmp</code> of <code>actions</code>' <code>tools/source-size-ratchet.py</code> and its three
+  <code>review-tracking</code> files against their templates is silent.
+  <code>scripts/audit-check.py --repo-path &lt;actions&gt; --repo-name actions</code>
+  reports <code>source-size-ratchet</code>, <code>review-tracking-templates</code> and
+  <code>push-audit</code> compliant, and <code>plan-template</code> N/A. Both results are
+  recorded with the shas read. They assume decision 1's order: if
+  size-audit's 1a or 1b lands first, the record says so, and reads
+  <code>source-size-ratchet</code> failing on the <code>actions</code> copy as that plan's
+  intended verdict rather than a finding.</li>
+<li>Every finding is fixed by a merged pull request named in the
+  record, or declined in a sentence that gives the reason.</li>
+<li>Phase 6 is <code>Complete</code> in the Execution table. The plan's
+  <code>docs/plans/index.md</code> row is <code>Complete</code> if and only if phase 5
+  reads <code>Superseded</code>.</li>
+<li>The text this phase adds contains no <code>llm-setup</code> content beyond
+  paths, line numbers and counts, and no bot trigger phrase.</li>
+</ul>
+<p><strong>Back brief.</strong> One gate: whether this session may open the findings'
+pull requests, and the <code>llm-setup</code> merge request, as each finding is
+verified. Merging stays with the operator.</p>
 <h2 id="agent-guidance">Agent guidance<a class="headerlink" href="#agent-guidance" title="Permanent link">&para;</a></h2>
 <h3 id="execution-model">Execution model<a class="headerlink" href="#execution-model" title="Permanent link">&para;</a></h3>
 <!-- shared-block: subagent-execution-model v1 -->
