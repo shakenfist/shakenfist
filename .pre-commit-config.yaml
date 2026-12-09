@@ -227,14 +227,15 @@ repos:
         entry: python3 -I tools/source-size-ratchet.py
         # The script is stdlib only, so it needs no managed environment.
         language: system
-        # It measures the whole tree against the baseline, not the
+        # It measures the whole tree against the baselines, not the
         # files in the commit: a file's verdict depends on its entry in
-        # tools/source-size-baseline, and that file is not source.
+        # tools/source-size-baseline or tools/comment-block-baseline,
+        # and neither is source.
         pass_filenames: false
-        # Any source file, the baseline or the exclude file can change
-        # the verdict, including on a commit that touches only one of
-        # the latter two, so there is no `files:` pattern that is not
-        # narrower than what the check reads.
+        # Any tracked file the tool measures, either baseline or either
+        # exclude file can change the verdict, including on a commit
+        # that touches only one of the latter, so there is no `files:`
+        # pattern that is not narrower than what the check reads.
         always_run: true
 
       - id: check-plan-status
