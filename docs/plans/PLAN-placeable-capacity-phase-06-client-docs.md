@@ -426,24 +426,52 @@ key, which is a thing a reader will trip over, so the
 documentation says it in a sentence rather than leaving it to be
 discovered from a 400.
 
-### `D6`. The shape spelling is phase 0's `D11`, re-checked and unchanged
+### `D6`. The shape spelling is phase 0's `D11`; its *placement* is not
 
-`--shape 'cpus=4,memory=8192,disk=200,count=3'`, repeatable once
-per shape, with `memory` in MB and `disk` in GB — the units the
-claim's own `limit_memory_mb` and `limit_disk_gb` already use, so
-a shape and a limit are denominated the same way in one command.
-`sf_claim` takes `shapes:` as a list of mappings with those keys.
-`--hold <uuid>` on `instance create`, `hold:` on `sf_instance`.
+The spelling stands: `--shape 'cpus=4,memory=8192,disk=200,count=3'`,
+repeatable once per shape, with `memory` in MB and `disk` in GB —
+the units the claim's own `limit_memory_mb` and `limit_disk_gb`
+already use, so a shape and a limit are denominated the same way
+in one command. `sf_claim` takes `shapes:` as a list of mappings
+with those keys. `--hold <uuid>` on `instance create`, `hold:` on
+`sf_instance`. The idiom holds: `--networkspec` and `--diskspec`
+are repeatable comma-separated `key=value` options
+(`cp:commandline/instance.py:356-364`, parsed by
+`_parse_detailed_netspec()` at `:331-361`), and `F2` confirms the
+key names from `check_placement`'s own vocabulary, which is the
+server's contract rather than this plan's choice. Phase 0
+rejected a positional triple (`--shape 4:8192:200`) as unreadable
+and nothing has changed that.
 
-The survey re-checked the idiom this was derived from and it
-holds: `--networkspec` and `--diskspec` are repeatable
-comma-separated `key=value` options
-(`cp:commandline/instance.py:358-364`, parsed by
-`_parse_detailed_netspec()` at `:317-331`). `F2` confirms the
-published key names from `check_placement`'s own vocabulary,
-which is the server's contract rather than this plan's choice.
-Phase 0 rejected a positional triple (`--shape 4:8192:200`) as
-unreadable, and nothing has changed that.
+**What does not stand is `D11`'s placement of the option.** `D11`
+put `--shape` on `sf-client namespace claim create` and `claim
+update`. That was written before phase 4 designed holds as a
+sub-resource, and phase 4 then **rejected exactly that shape of
+thing** under the heading *Rejected: a `shapes` key on claim
+create and update*
+(`PLAN-placeable-capacity-phase-04-holds-lifecycle.md:338-349`):
+it "reads like one round trip and is not one", because booking is
+its own transaction, so a claim create carrying shapes either
+leaves a claim with no holds when the second transaction fails or
+needs a schema-order change phase 3 declined. The server bears
+that out — its claim create and update endpoints
+(`external_api/auth.py:2530` and `:2621`) accept the three limits
+and the expiry, and the string `shapes` appears in neither.
+
+The reasoning carries to the CLI unchanged, and that is the part
+worth stating: a CLI command making two API calls has **no
+reconcile loop**, so a half-done create-then-book leaves an
+operator to clean up by hand. So `--shape` goes on `claim hold
+book` and nowhere else in the CLI. Phase 4 deferred the
+one-round-trip convenience to `sf_claim` specifically, "which is
+declarative and composes create-then-book into one task" — the
+module can repair a partial failure on its next run, which is the
+whole difference. Step `6f` is where that composition belongs.
+
+Phase 0's `D11` is left as it was written: it recorded a sound
+decision on the information of its day, and rewriting a completed
+phase's decision would hide that the design moved. This is where
+the correction lives.
 
 ### `D7`. The held keys are appended to `CAPACITY_SIMPLE_KEYS`, and the comment's promise of server order is withdrawn
 
@@ -535,7 +563,7 @@ must precede `6h`, because `6h` rewrites the failure message
 | Step | Effort | Model | Isolation | Brief for sub-agent |
 |------|--------|-------|-----------|---------------------|
 | 6a | high | opus | none | **client-python: the `apiclient` hold surface.** Read `D1`, `D5`, `D6` and `D9`. In `shakenfist_client/apiclient.py`, add verbs for the holds sub-resource phase 4 shipped: book (`POST .../namespaces/<ns>/claims/<claim_ref>/holds`, body `{'shapes': [...]}` with keys `cpus`, `memory`, `disk` or `disk_spec`, and `count`), list (`GET` the same URL) and release (`DELETE .../holds/<hold_ref>`). Mirror `check_placement()` at `:2945-2995` exactly for structure: it is the closest sibling and it already shows the capability-probe pattern — probe `claim-shape-holds` and raise `IncapableException` against a server without it, as `check_placement` does for `placement-query`. Add `hold=` to `create_instance()` (`:1327-1330`), passed through to the `POST /instances` body as the `hold` field; the server's refusals are at shakenfist `external_api/instance.py:795-822` and the 404/409 cases belong in the docstring. **Do not accept an `affinity` key on a hold shape** — the server refuses it (shakenfist `external_api/auth.py:2910-2935`) and `D5` says why; `check_placement`'s shapes keep theirs. Tests go beside the `check_placement` tests in the client's test file. Do not touch the CLI — that is `6b`. |
-| 6b | high | opus | none | **client-python: the CLI verbs.** Read `D6`. In `shakenfist_client/commandline/namespace.py`, add `--shape` to the claim `create` and `update` commands in the claim group (from about `:481`): a repeatable `click` option whose value is a comma-separated `key=value` list with keys `cpus`, `memory` (MB), `disk` (GB) and `count`. Follow the existing idiom rather than inventing one — `--networkspec` and `--diskspec` in `commandline/instance.py:358-364`, parsed by `_parse_detailed_netspec()` at `:317-331`; reuse or mirror that parser, and reject an unknown key with a clear message rather than silently dropping it. Add hold `book`, `list` and `release` commands calling `6a`'s verbs. In `commandline/instance.py`, add `--hold <uuid>` to `instance create`, passed to `create_instance(hold=)`. Keep `--placement` (`:404`) distinct and untouched: it is force-placement onto a node, not a hold and not the dry run, and conflating the two in help text is the likely mistake here. Units in every help string: memory MB, disk GB. |
+| 6b | high | opus | none | **client-python: the CLI verbs.** Read `D6`, including its correction: `--shape` goes on the hold `book` command, **not** on claim `create` or `update`, which the server does not accept shapes on and which phase 4 rejected for a reason that carries to the CLI. In `shakenfist_client/commandline/namespace.py`, add the hold `book`, `list` and `release` commands under the claim group (`:436`), with a repeatable `click` option `--shape` on `book` whose value is a comma-separated `key=value` list with keys `cpus`, `memory` (MB), `disk` (GB) and `count`. Follow the existing idiom rather than inventing one — `--networkspec` and `--diskspec` in `commandline/instance.py:356-364`, parsed by `_parse_detailed_netspec()` at `:331-361`. Mirror that parser's `click.BadParameter` branch rather than its print-and-return-None one, and **coerce each value to `int`**: the server types `cpus`, `memory`, `disk` and `count` as integer, so a CLI string `'4'` is a 400. Because the parser must know which keys are integers to coerce them, it knows the key set, so reject an unknown key with a message naming the valid ones. Put the parser where `6c` can reuse it rather than duplicating it. In `commandline/instance.py`, add `--hold <uuid>` to `instance create`, passed to `create_instance(hold=)`. Keep `--placement` (`:404`) distinct and untouched: it is force-placement onto a node, not a hold and not the dry run, and conflating the two in help text is the likely mistake here. Units in every help string: memory MB, disk GB. |
 | 6c | medium | sonnet | none | **client-python: a CLI command for the placement dry run.** Phase 2 deferred this (its `D8`). Wrap `check_placement()` (`apiclient.py:2945-2995`) in a CLI command taking repeatable `--shape` — the same parser `6b` adds, so factor it where both can call it rather than writing it twice — plus `affinity` as a JSON option, which this command *does* accept and a hold does not (`D5`). Print the per-node answer when the caller is admin and the aggregate answer otherwise; the server decides which it returns, so render what came back rather than predicting it. The user-facing page `docs/user_guide/placement.md` in the shakenfist repository documents the Python call already and gets the CLI example in `6i`; this step writes only the client's own docs. |
 | 6d | medium | sonnet | none | **client-python: held room in `node capacity`.** Read `D7` and `F8`. In `shakenfist_client/commandline/node.py`, append `cpu_held`, `ram_held_mb` and `disk_held_gb` to `CAPACITY_SIMPLE_KEYS` (`:207-215`) — **append, do not insert**, even though the server publishes `cpu_held` between `cpu_committed` and `cpu_available`. Rewrite the comment at `:204-206`: it currently promises both server order and append-only, which `D7` explains cannot both hold; keep append-only, withdraw the ordering claim, and say why so nobody re-sorts it. Render `displaced_holds` and `overbooked_nodes` (both cluster-level, beside `cluster_capacity`, not in the per-node tuple) — the server's shapes are `{count, holds, degraded}` and a list of `{node_uuid, dimensions}`, published from shakenfist `scheduler.py:1007-1020`. Add a test asserting the **first 24 entries of `CAPACITY_SIMPLE_KEYS` are unchanged**, which is the positional contract `D7` chose to keep. |
 | 6e | medium | sonnet | none | **client-python: documentation and the deprecated affinity example.** Read `D8`. Replace the `-m/--metadata` help example at `commandline/instance.py:425` — today `affinity='{"fastdisk":10}'`, the deprecated weighted form — with a `require_*`/`prefer_*` document; do not show both (`D8`). Update `docs/namespace-claims.md` for shapes and holds, and check its `:12-16` claim that "exceeding a claim is recorded as an audit event rather than refused", which is probably stale now that `CLAIM_ENFORCEMENT_HARD` is `True` (shakenfist, landed `31f3350c1c`) — verify against the server before rewriting, and say which you found. Update `ARCHITECTURE.md` as phase 2's client pull request did. Write no minimum client version for the new verbs: they are unreleased, and `D4` governs how that is stated. |
@@ -592,11 +620,22 @@ grep -rn "in no release yet\|No release carries them yet\|not in any release yet
 - Each new verb probes `claim-shape-holds` and raises
   `IncapableException` against a server without it, asserted by a
   test.
-- `sf-client namespace claim create --shape 'cpus=4,memory=8192,disk=200,count=3'`
-  parses, and an unknown key in a `--shape` is an error rather
-  than silently dropped, asserted by a test.
-- A hold shape rejects an `affinity` key; `check_placement`'s
-  shapes still accept one (`D5`).
+- `sf-client namespace claim hold book --shape 'cpus=4,memory=8192,disk=200,count=3'`
+  parses; each value arrives at the API as an **integer**, not the
+  string the shell gave; an unknown key is an error naming the
+  valid keys rather than silently dropped; and a malformed element
+  is an error rather than a silently empty request. All asserted
+  by tests. `claim create` and `claim update` take no `--shape`
+  (`D6`), and `sf-client namespace claim list` still lists claims,
+  which is asserted because registering a bare `list` on the claim
+  group would have replaced it.
+- A hold shape carries no `affinity` option, and `sf-client
+  placement check` does, pairing `--affinity` with `--shape` by
+  position and refusing a count mismatch (`D5`). Any affinity
+  example in the client is the flat constraint-key form, never the
+  deprecated weighted form, checked by
+  `grep -rn 'require_with_tag\|prefer_with_tag' shakenfist_client/`
+  returning no nested document.
 
 **The capacity view (`D7`).**
 
@@ -670,3 +709,94 @@ Two gates, both before code is written:
 One thing deliberately not gated: whether to tag a client-python
 release. `D4` is written so that the phase lands either way, and
 the question is Michael's to answer whenever it suits.
+
+## Execution notes
+
+Implementation began 2026-12-09 (AEDT). The back brief settled four
+questions: the phase is built on `D1`'s broad reading, `D3`
+consolidates the version statement onto one page, this session may
+push both branches and open both pull requests, and `6k` files its
+tracking issue. The client-python work runs in its own worktree,
+`../client-python-wt-pc-p06` on branch
+`placeable-capacity-phase-06-client`, because another session was
+already working in that repository and `pre-commit`'s stash is
+repository-wide.
+
+### `--shape` is not an option on claim create or update (`6b`)
+
+The step table told `6b` to put `--shape` on `sf-client namespace
+claim create` and `claim update`, carrying phase 0's `D11` forward.
+That was wrong, and the plan's `D6` has been corrected at source
+rather than left for a reader to trip over.
+
+Two findings, in increasing order of weight. The server's claim
+create and update endpoints (`external_api/auth.py:2530` and
+`:2621`) accept `limit_cpus`, `limit_memory_mb`, `limit_disk_gb`
+and `expires_in_seconds`; the string `shapes` appears in neither.
+And phase 4 did not merely leave this unbuilt, it **rejected** it:
+*Rejected: a `shapes` key on claim create and update*
+(`PLAN-placeable-capacity-phase-04-holds-lifecycle.md:338-349`),
+because it "reads like one round trip and is not one" and a failed
+second transaction leaves a claim with no holds.
+
+That reasoning carries to a CLI command making two API calls, with
+nothing to repair a partial failure, so `--shape` lives on `claim
+hold book`. Phase 4 deferred the one-round-trip convenience to
+`sf_claim`, which is declarative and can repair itself on the next
+run; `6f` owns it. Phase 0's `D11` is deliberately left as written,
+since it recorded a sound decision on the information of its day.
+
+### Two corrections to `6a`'s brief, found by the step itself (`6a`)
+
+The brief cited `external_api/instance.py:795-822` as the hold
+refusal contract. That range is the refusal *token table*; the
+published contract is `:1020-1110` and the handler `:1604-1612`.
+
+More substantially, the brief described the dropped-node case as a
+409 throughout. It is a split, which phase 5 shipped: a hold whose
+booked node was dropped at a **transient** stage is a 507 naming
+that stage and carrying `Retry-After`
+(`instance.py:1766-1783`), and only a durable conflict is the 409
+with `reason: node_not_a_candidate`. Both carry `hold` and
+`hold_retained`. The client's docstrings document the split, which
+is the contract as it actually stands.
+
+### The hold commands are a sub-group, and `placement` is top level (`6b`, `6c`)
+
+Two command-tree decisions the step table did not make.
+
+`6b`'s brief said to register `book`, `list` and `release` on the
+claim group. That would have **silently destroyed `sf-client
+namespace claim list`**: click keeps a group's commands in a dict
+keyed by name, so a second registration of `list` replaces the
+first and nothing warns. Confirmed directly before accepting the
+change. The commands live under a `hold` sub-group instead, which
+is also how `D6`'s corrected wording reads, and a test asserts the
+claim listing still lists claims.
+
+`6c`'s command is a new top-level `placement` group with one
+`check` command, rather than a subcommand of `instance`. It
+mirrors `POST /placement`; a placement query is not an object
+lifecycle verb; and `instance create --placement` already means
+force-placement onto a named node, so a placement verb in that
+group would read as a relative of an option it has nothing to do
+with. The capability token lives in the server's `instances`
+family, but that is a feature-detection grouping rather than a CLI
+taxonomy.
+
+`placement check` **exits zero when the set does not fit.** The
+server answers a refusal with a 200 carrying `fits: false`, the
+stage and the shape index, specifically so a caller can tell a
+full cluster from a failed query; a non-zero exit would collapse
+that distinction again. A script reads `fits`, not `$?`. An
+incapability still exits one, because that is a failed query. This
+is cheap to revisit while no caller depends on it.
+
+### Review corrections made in the management session
+
+- `6c`'s help text showed an affinity document nested under a tag
+  name (`{"cpu": {"require_with_tag": [...]}}`). An affinity
+  document is flat, its keys being the four constraint names
+  (`docs/user_guide/affinity.md:116-126`). Corrected, and the
+  sweep for the same mistake found it in the step's own test
+  fixture, which was corrected with it.
