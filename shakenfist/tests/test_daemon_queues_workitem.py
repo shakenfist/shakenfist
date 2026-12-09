@@ -68,6 +68,10 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        # The base default. A MagicMock answers every method with
+        # another mock, which dependency_wait_exhausted() would read
+        # as a dependency making progress on every single defer.
+        mock_dep_op.progress_token.return_value = None
 
         op_class = mock.MagicMock()
         op_class.from_db.return_value = mock_op
@@ -368,6 +372,7 @@ class StateReadsPerDispatchTest(base.ShakenFistTestCase):
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        mock_dep_op.progress_token.return_value = None
 
         op_class = mock.MagicMock()
         op_class.from_db.return_value = mock_op

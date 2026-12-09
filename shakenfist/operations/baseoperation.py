@@ -43,6 +43,28 @@ class CannotDeferUnqueued(Exception):
 # rather than its own deadline.
 DEPENDENCY_DEFER_BUDGET = 30
 
+# The same budget, restated in seconds, because the figure above is in
+# defers and nothing made the conversion visible. The ladder is 0.1s
+# doubling to a 15s cap, so the first eight defers spend 25.5s and the
+# remaining twenty two spend 15s each: 355.5s, not the "roughly six
+# minutes" the comment above claimed for years. Asserted by a test
+# rather than left as a comment, because it is the number every
+# triage of this family had to re-derive by hand (issue 4748).
+DEPENDENCY_DEFER_BUDGET_SECONDS = 355.5
+
+# The ceiling on a dependency wait which *is* making progress.
+#
+# DEPENDENCY_DEFER_BUDGET is a silence budget: it is spent by defers
+# which saw no forward progress, and a dependency which shows progress
+# resets it (see ``dependency_wait_exhausted``). Something still has to
+# bound the total, or a dependency which reports progress forever parks
+# its dependants forever -- which is issue 3992 again, reached by a
+# different road. At the 15s cap this is a little under an hour, which
+# is longer than any create should ever sit and far longer than the
+# longest blob transfer sfcbr has been measured moving (issue 4748: a
+# 443 MB transfer at 0.46 MB/s took 675s).
+DEPENDENCY_WAIT_CEILING = 240
+
 
 class BaseOperation(dbo):
     # docs/developer_guide/state_machine.md has a description of these states.
@@ -85,6 +107,62 @@ DEPENDENCY_PENDING_STATES = (
     BaseOperation.STATE_PREFLIGHT,
     BaseOperation.STATE_EXECUTING,
 )
+
+
+def dependency_wait_exhausted(
+        op: 'BaseClusterOperation', dep_op: 'BaseClusterOperation') -> bool:
+    """Has op waited long enough for dep_op that it should give up?
+
+    Called from both dispatchers' dependency walks in place of the bare
+    ``current_defer_count >= DEPENDENCY_DEFER_BUDGET`` each of them used
+    to spell out at four sites apiece. One decision and one test, for
+    the reason ``DEPENDENCY_FAILED_STATES`` gives.
+
+    A module function rather than a method on the operation, which is
+    where it was first written, for a reason worth recording: a good
+    deal of this suite drives the walks with a ``MagicMock`` standing in
+    for the operation, and a mock answers every method truthily. As a
+    method this decision was intercepted by four separate harnesses,
+    each of which had to be taught to delegate back to the real
+    implementation before it tested anything at all. As a function the
+    walks call it directly and those harnesses need to know nothing.
+    It also sits with the two state tuples above, which is where the
+    rest of "how a dispatcher classifies a dependency" already lives.
+
+    Two budgets have to be spent before the answer is True:
+
+    * ``DEPENDENCY_DEFER_BUDGET`` defers **since the dependency last
+      showed progress**. A dependency which cannot show progress has
+      never shown any, so for it this is the whole wait and the
+      behaviour is exactly what it was before (issue 3992's bound is
+      intact for everything which does not implement
+      ``progress_token``).
+    * ``DEPENDENCY_WAIT_CEILING`` defers in total, whatever the
+      dependency claims. A dependency reporting progress forever is
+      still bounded.
+
+    This updates op's progress record as a side effect of being asked,
+    which is why it takes the dependency rather than being a property.
+    ``defer()`` writes whatever this left behind into the next work
+    item, so the baseline moves forward exactly once per observed
+    change and survives a dispatcher restart.
+    """
+    token = dep_op.progress_token()
+    if token is not None:
+        # Scoped to the dependency, because an operation may wait on
+        # several and the walk stops at the first unmet one. Without
+        # the uuid, two dependencies reporting the same token would
+        # read as one dependency standing still, and -- worse -- one
+        # dependency completing and handing the wait to the next
+        # would not read as the progress it plainly is.
+        observed = f'{dep_op.uuid}:{token}'
+        if observed != op.dependency_progress_token:
+            op.dependency_progress_token = observed
+            op.dependency_progress_seen_at = op.current_defer_count
+
+    silent_defers = op.current_defer_count - op.dependency_progress_seen_at
+    return (silent_defers >= DEPENDENCY_DEFER_BUDGET
+            or op.current_defer_count >= DEPENDENCY_WAIT_CEILING)
 
 
 def get_all_node_queues(node_uuid: str) -> list[str]:
@@ -188,6 +266,24 @@ class BaseClusterOperation(BaseOperation):
     # the object the fold's audit event is recorded against.
     coalescible_tasks: 'frozenset[Enum]' = frozenset()
     coalescible_key_columns: tuple[str, ...] = ()
+
+    # The dependency-wait progress record, set by both dispatchers from
+    # the work_item payload and carried into the next one by defer().
+    # ``dependency_progress_token`` is the last progress token observed
+    # on the dependency this operation is waiting for, and
+    # ``dependency_progress_seen_at`` the defer count at which it was
+    # observed. Together they let the silence budget be spent from the
+    # last sign of life rather than from the start of the wait, and both
+    # survive a daemon restart for the same reason current_defer_count
+    # does: they live in the work item, not in a worker's memory.
+    #
+    # Class attributes rather than ``__init__`` assignments, which is
+    # where ``current_defer_count`` sits, because ``defer()`` reads them
+    # on every path and a good deal of the codebase builds an operation
+    # with ``__new__`` to avoid needing database rows. An instance
+    # assignment shadows these on the first write, so nothing is shared.
+    dependency_progress_token: Optional[str] = None
+    dependency_progress_seen_at: int = 0
 
     # Whether this operation may be re-run from its first task after
     # being interrupted at a point it did not choose.
@@ -929,6 +1025,13 @@ class BaseClusterOperation(BaseOperation):
             'operation_uuid': str(self.uuid),
             'defer_count': next_defer_count
         }
+        # Carried only when there is something to carry, so a work item
+        # for an operation whose dependency cannot show progress is
+        # byte-for-byte what it was before this existed.
+        if self.dependency_progress_token is not None:
+            work_item['dep_progress_token'] = self.dependency_progress_token
+            work_item['dep_progress_seen_at'] = (
+                self.dependency_progress_seen_at)
         mariadb.enqueue_work_item(
             self.queue_name, work_item, delay=delay)
 
@@ -974,6 +1077,34 @@ class BaseClusterOperation(BaseOperation):
             })
         self.defer(delay=delay)
         return True
+
+    def progress_token(self) -> Optional[str]:
+        """What this operation can show for forward progress, or None.
+
+        An operation which does measurable work over a long time
+        overrides this to return a value which changes as that work
+        advances, and nothing else. It is read by the *dependants* of
+        this operation, through ``dependency_wait_exhausted()``, to tell
+        "still working" from "wedged" -- a distinction the dispatchers
+        could not previously draw at all, so a slow dependency and a
+        dead one were given up on at exactly the same point (issue
+        4748, and the five scheduled image rebuilds it explains).
+
+        The default is None, which means "cannot show progress". That is
+        not a claim of being stuck: it is the honest answer for the many
+        operations which either finish quickly or do one indivisible
+        thing. A None token leaves the silence budget running from the
+        start of the wait, which is what every operation did before this
+        existed, so adding the seam changed no behaviour until an
+        operation implemented it.
+
+        The token is compared, never interpreted, so any stable value
+        which changes on progress will do -- a byte count, a percentage,
+        a sequence number. It must not change when nothing has happened,
+        or the dependency can keep its dependants waiting by standing
+        still, which is the failure this guard exists to prevent.
+        """
+        return None
 
     def abandon_dependency_wait(self, dep_op: 'BaseClusterOperation') -> None:
         """Abort this operation because a dependency never went terminal.

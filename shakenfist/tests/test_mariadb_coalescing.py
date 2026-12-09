@@ -1062,6 +1062,9 @@ class FoldHarness(CoalescingTables, base.ShakenFistTestCase):
             {'op_type': 'net_op', 'op_uuid': SIBLING_UUID}]
         dependent.runs_after = []
         dependent.current_defer_count = 0
+        # dependency_wait_exhausted() does arithmetic on these.
+        dependent.dependency_progress_token = None
+        dependent.dependency_progress_seen_at = 0
         return dependent
 
 

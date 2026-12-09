@@ -459,11 +459,18 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
         mock_op.depends_on = []
         mock_op.runs_after = []
         mock_op.current_defer_count = defer_count
+        # dependency_wait_exhausted() does arithmetic on these.
+        mock_op.dependency_progress_token = None
+        mock_op.dependency_progress_seen_at = 0
         dep = {'op_type': 'net_op', 'op_uuid': 'dep-uuid'}
         setattr(mock_op, dep_kind, [dep])
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        # The base default. A MagicMock answers every method with
+        # another mock, which dependency_wait_exhausted() would read
+        # as a dependency making progress on every single defer.
+        mock_dep_op.progress_token.return_value = None
 
         dep_class = mock.MagicMock()
         if dep_error is not None:

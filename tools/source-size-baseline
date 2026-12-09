@@ -48,7 +48,7 @@
 3285 shakenfist/tests/test_mariadb_capacity_holds.py
 3052 shakenfist/tests/test_mariadb_capacity_holds_live.py
 2419 shakenfist/tests/test_mariadb_capacity_reconcile.py
-1805 shakenfist/tests/test_mariadb_coalescing.py
+1808 shakenfist/tests/test_mariadb_coalescing.py
 2250 shakenfist/tests/test_mariadb_find.py
 1835 shakenfist/tests/test_net.py
 1643 shakenfist/tests/test_node.py
