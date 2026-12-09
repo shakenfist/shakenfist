@@ -15800,9 +15800,12 @@ so a step added to it reaches both.</p>
 </li>
 <li>
 <p><strong><code>scripts/tests/test_metadata.py</code></strong> -- the criterion's lines in
-   <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>, and in
-   <code>FROZEN_COLUMN_NAMES</code> when it declares a <code>column</code>. Why these are
-   frozen is below.</p>
+   <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code>, its id in
+   <code>FROZEN_CHECK_ORDER</code>, and a line in <code>FROZEN_COLUMN_NAMES</code> when
+   it declares a <code>column</code>. <code>test_check_order_matches_the_frozen_list</code>
+   fails on a check <code>FROZEN_CHECK_ORDER</code> does not name, the same way
+   the other frozen tables fail on an unlisted criterion. Why these
+   are frozen is below.</p>
 </li>
 </ol>
 <p>A criterion that reaches the network needs one more line: its id in
