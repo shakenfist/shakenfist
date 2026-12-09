@@ -95,6 +95,26 @@ class DependencyWaitExhaustedTestCase(base.ShakenFistTestCase):
         self.get_state_patcher.start()
         self.addCleanup(self.get_state_patcher.stop)
 
+    def test_the_first_question_starts_the_waits_clock(self):
+        """Nothing else starts it. The duration in the abandon message
+        is only true if the clock is running from the first defer, and
+        every test which sets it by hand would pass without this."""
+        op = _make_net_op()
+        self.assertIsNone(op.dependency_wait_started)
+
+        op.current_defer_count = 0
+        with mock.patch('shakenfist.operations.baseoperation.time.time',
+                        return_value=1000.0):
+            dependency_wait_exhausted(op, _dependency())
+        self.assertEqual(1000.0, op.dependency_wait_started)
+
+        # And it is the *first* defer's time, not the latest one's.
+        op.current_defer_count = 1
+        with mock.patch('shakenfist.operations.baseoperation.time.time',
+                        return_value=1015.0):
+            dependency_wait_exhausted(op, _dependency())
+        self.assertEqual(1000.0, op.dependency_wait_started)
+
     def test_a_dependency_which_cannot_show_progress_gives_up_as_before(self):
         """The behaviour every operation had before this existed, which
         is issue 3992's bound and must stay exactly where it was."""
@@ -258,9 +278,20 @@ class ProgressRecordSurvivesADeferTestCase(base.ShakenFistTestCase):
         self.assertEqual(DEPENDENCY_DEFER_BUDGET,
                          work_item['dep_progress_seen_at'])
 
-    def test_a_work_item_with_nothing_to_carry_is_unchanged(self):
-        """Every operation whose dependency cannot show progress still
-        enqueues the work item it always did."""
+    def test_a_defer_which_never_waited_carries_no_wait_fields(self):
+        """An operation deferring for its own reasons -- a transient
+        failure, a backoff -- has no dependency wait, and its work item
+        is what it always was."""
+        work_item = self._defer_and_read_work_item(_make_net_op())
+
+        self.assertEqual(
+            {'operation_type', 'operation_uuid', 'defer_count'},
+            set(work_item))
+
+    def test_a_dependency_with_no_progress_carries_no_progress(self):
+        """The wait's clock is carried -- the question which asks about
+        progress is what starts it -- but an operation whose dependency
+        cannot show any carries no progress record to go with it."""
         op = _make_net_op()
         op.current_defer_count = DEPENDENCY_DEFER_BUDGET
         dependency_wait_exhausted(op, _dependency(token=None))
@@ -394,3 +425,93 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
         self.assertIsNone(
             self._op('debian:13',
                      artifact_uuid=self.ARTIFACT_UUID).progress_token())
+
+
+class AbandonMessageTestCase(base.ShakenFistTestCase):
+    """What the abandon says, which is all a client is given.
+
+    Issue 4748's five scheduled image rebuilds each reported "gave up
+    waiting for dependency artifact_fetch_op X, which was still
+    executing" and nothing else, so no triage of them could tell how
+    long the wait had been or whether the fetch had moved during it.
+    Both are known at the point the message is written.
+    """
+
+    def setUp(self):
+        super().setUp()
+        for target, attr in (('_state_update', None), ('add_event', None)):
+            patcher = mock.patch.object(BaseClusterOperation, target)
+            setattr(self, f'mock_{target}', patcher.start())
+            self.addCleanup(patcher.stop)
+
+        self.event_multi_patcher = mock.patch(
+            'shakenfist.operations.baseoperation.eventlog.add_event_multi')
+        self.mock_event_multi = self.event_multi_patcher.start()
+        self.addCleanup(self.event_multi_patcher.stop)
+
+        self.get_state_patcher = mock.patch(
+            'shakenfist.mariadb.get_state',
+            return_value=State(value=BaseClusterOperation.STATE_QUEUED,
+                               update_time=0))
+        self.get_state_patcher.start()
+        self.addCleanup(self.get_state_patcher.stop)
+
+    def _abandon(self, op, dep):
+        with mock.patch('shakenfist.operations.baseoperation.time.time',
+                        return_value=1355.5):
+            with mock.patch.object(NetOp, '_dependency_failed') as failed:
+                op.abandon_dependency_wait(dep)
+        return failed.call_args.args[0], self.mock_event_multi.call_args
+
+    def test_the_wait_is_reported_in_seconds_it_actually_spent(self):
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        op.dependency_wait_started = 1000.0
+
+        reason, event = self._abandon(op, _dependency())
+
+        self.assertIn('after 355.5s', reason)
+        self.assertEqual(355.5, event.kwargs['extra']['waited_seconds'])
+
+    def test_a_dependency_which_never_moved_is_named_as_such(self):
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        op.dependency_wait_started = 1000.0
+
+        reason, event = self._abandon(op, _dependency())
+
+        self.assertIn('having never reported progress', reason)
+        self.assertIsNone(event.kwargs['extra']['dep_last_progress'])
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         event.kwargs['extra']['silent_defers'])
+
+    def test_a_dependency_which_moved_and_then_stopped_says_when(self):
+        """The case the fix creates, and the one a reader most needs: it
+        was moving, and then it was not."""
+        op = _make_net_op()
+        op.dependency_wait_started = 1000.0
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        dependency_wait_exhausted(op, _dependency(token='40%'))
+        op.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET
+
+        reason, event = self._abandon(op, _dependency(token='40%'))
+
+        self.assertIn(
+            f'having last reported progress {DEPENDENCY_DEFER_BUDGET} '
+            'defers ago', reason)
+        self.assertEqual(f'{DEP_UUID}:40%',
+                         event.kwargs['extra']['dep_last_progress'])
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         event.kwargs['extra']['dep_progress_seen_at'])
+
+    def test_a_wait_with_no_clock_still_reports_the_rest(self):
+        """A work item enqueued before the clock existed carries none,
+        so the message must not claim a duration it does not have."""
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+
+        reason, event = self._abandon(op, _dependency())
+
+        self.assertNotIn('after', reason)
+        self.assertIn('having never reported progress', reason)
+        self.assertIsNone(event.kwargs['extra']['waited_seconds'])

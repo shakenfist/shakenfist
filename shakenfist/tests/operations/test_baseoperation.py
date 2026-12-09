@@ -525,7 +525,8 @@ class AbandonDependencyWaitTestCase(base.ShakenFistTestCase):
                 'defer_count': DEPENDENCY_DEFER_BUDGET,
                 'reason': (
                     f'gave up waiting for dependency net_op {DEP_UUID}, '
-                    f'which was still {BaseClusterOperation.STATE_QUEUED}'),
+                    f'which was still {BaseClusterOperation.STATE_QUEUED} '
+                    'having never reported progress'),
                 'wait_seconds': 60.0,
                 'queue_name': 'a-queue',
             })
@@ -592,7 +593,8 @@ class AbandonDependencyWaitTestCase(base.ShakenFistTestCase):
 
         mock_failed.assert_called_once_with(
             f'gave up waiting for dependency net_op {DEP_UUID}, which was '
-            f'still {BaseClusterOperation.STATE_QUEUED}')
+            f'still {BaseClusterOperation.STATE_QUEUED} having never '
+            'reported progress')
 
     def test_targets_are_told_even_when_the_abort_fails(self):
         self.mock_state_update.side_effect = exceptions.InvalidStateException(

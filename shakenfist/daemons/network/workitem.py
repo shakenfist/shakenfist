@@ -437,6 +437,7 @@ class Job(util_concurrency.Job):
         op.dependency_progress_token = workitem.get('dep_progress_token')
         op.dependency_progress_seen_at = workitem.get(
             'dep_progress_seen_at', 0)
+        op.dependency_wait_started = workitem.get('dep_wait_started')
         index = zlib.crc32(self._routing_key(op).encode()) % worker_count
         return index, (queue_name, jobname, op, batch_size,
                        dequeued_at, deliveries)

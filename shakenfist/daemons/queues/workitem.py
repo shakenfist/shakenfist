@@ -189,6 +189,7 @@ class Job(util_concurrency.Job):
         op.dependency_progress_token = self.workitem.get('dep_progress_token')
         op.dependency_progress_seen_at = self.workitem.get(
             'dep_progress_seen_at', 0)
+        op.dependency_wait_started = self.workitem.get('dep_wait_started')
         op.dispatcher_batch_size = self.batch_size
 
         # Ensure our dependencies are met.

@@ -150,6 +150,9 @@ def dependency_wait_exhausted(
     item, so the baseline moves forward exactly once per observed
     change and survives a dispatcher restart.
     """
+    if op.dependency_wait_started is None:
+        op.dependency_wait_started = time.time()
+
     silent_defers = op.current_defer_count - op.dependency_progress_seen_at
     if silent_defers < DEPENDENCY_DEFER_BUDGET:
         # Nothing to decide yet, and nothing read: the dependency is not
@@ -302,6 +305,18 @@ class BaseClusterOperation(BaseOperation):
     # assignment shadows these on the first write, so nothing is shared.
     dependency_progress_token: Optional[str] = None
     dependency_progress_seen_at: int = 0
+
+    # When this operation first deferred for the dependency it is now
+    # waiting on, as a wall clock. Carried in the work item beside the
+    # rest, and reported when the wait is abandoned.
+    #
+    # Real elapsed seconds rather than a figure derived from the defer
+    # ladder, because the two are not the same number: the ladder says
+    # what the delays add up to, and a busy dispatcher takes longer than
+    # that. The abandon message is read by whoever is holding five
+    # identical issues wondering how long the thing actually waited, so
+    # it should say, not estimate.
+    dependency_wait_started: Optional[float] = None
 
     # Whether this operation may be re-run from its first task after
     # being interrupted at a point it did not choose.
@@ -1050,6 +1065,8 @@ class BaseClusterOperation(BaseOperation):
             work_item['dep_progress_token'] = self.dependency_progress_token
             work_item['dep_progress_seen_at'] = (
                 self.dependency_progress_seen_at)
+        if self.dependency_wait_started is not None:
+            work_item['dep_wait_started'] = self.dependency_wait_started
         mariadb.enqueue_work_item(
             self.queue_name, work_item, delay=delay)
 
@@ -1145,6 +1162,12 @@ class BaseClusterOperation(BaseOperation):
         """
         references = self.event_references()
 
+        waited = None
+        if self.dependency_wait_started is not None:
+            waited = round(time.time() - self.dependency_wait_started, 1)
+        silent_defers = (
+            self.current_defer_count - self.dependency_progress_seen_at)
+
         if not self.in_memory_only:
             eventlog.add_event_multi(
                 EVENT_TYPE_AUDIT, references,
@@ -1154,14 +1177,46 @@ class BaseClusterOperation(BaseOperation):
                     'dep_object_type': dep_op.object_type,
                     'dep_object_uuid': str(dep_op.uuid),
                     'dep_object_state': dep_op.state.value,
-                    'defer_count': self.current_defer_count
+                    'defer_count': self.current_defer_count,
+                    # What the wait actually cost, and what the
+                    # dependency had to show for it. Five scheduled
+                    # image rebuilds died here and quoted this event's
+                    # message verbatim, and not one of them could say
+                    # whether the fetch had been moving (issue 4748).
+                    'waited_seconds': waited,
+                    'silent_defers': silent_defers,
+                    'dep_last_progress': self.dependency_progress_token,
+                    'dep_progress_seen_at': self.dependency_progress_seen_at,
                 })
 
         self._end_for_dependency(
             BaseClusterOperation.STATE_ABORT, 'failed to abort operation',
             f'gave up waiting for dependency {dep_op.object_type} '
-            f'{dep_op.uuid}, which was still {dep_op.state.value}',
+            f'{dep_op.uuid}, which was still {dep_op.state.value}'
+            f'{self._dependency_wait_summary(waited, silent_defers)}',
             outcome='abandoned')
+
+    def _dependency_wait_summary(
+            self, waited: Optional[float], silent_defers: int) -> str:
+        """The tail of the abandon message, which a client reads.
+
+        This ends up in an instance's ``error_message``, and it is the
+        whole of what an operator or a CI triage has to go on: the five
+        scheduled image rebuilds in issue 4748's family each quoted
+        "gave up waiting for dependency artifact_fetch_op X, which was
+        still executing" and stopped there, which says nothing about
+        how long the wait was or whether the dependency had moved
+        during it. Both are known here.
+        """
+        parts = []
+        if waited is not None:
+            parts.append(f'after {waited}s')
+        if self.dependency_progress_token is None:
+            parts.append('having never reported progress')
+        else:
+            parts.append(
+                f'having last reported progress {silent_defers} defers ago')
+        return ' ' + ' and '.join(parts) if parts else ''
 
     def abort_for_unsuitable_dependency(
             self, dep_op: 'BaseClusterOperation') -> None:
