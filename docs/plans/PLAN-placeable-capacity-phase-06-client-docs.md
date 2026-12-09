@@ -918,3 +918,43 @@ here.** It lives in client-python, not this repository. It was
 proved in the client pull request instead: inserting `cpu_held`
 into the server's publication order there failed four tests,
 including the positional one.
+
+### The release-tracking issue
+
+[#5251](https://github.com/shakenfist/shakenfist/issues/5251),
+"Update the client version table when a release carries the hold
+verbs". It names the file, the section and the table row whose
+"Carried by" cell reads "No release yet", and it says plainly that
+correcting that one cell is the whole change. It also records what
+must *not* change with the release: the runtime probe, which starts
+passing on its own, and its failure message, which makes no version
+claim; and that the placement page's statement about `check_placement`
+needing 0.8.5 is correct and about a different verb.
+
+### Definition of done
+
+Run in full after `6k`. Every item passed. Two are worth recording
+because the result needs a sentence rather than a tick.
+
+The grep for a false "unreleased" claim returns matches only inside
+`docs/plans/`: this plan's own survey table, which quotes the old
+wording as evidence of what it found, and the definition of done's
+own grep string. Neither is a claim about the software, so the item
+passes, but it passes by reading the hits rather than by the grep
+being empty.
+
+The `client-python@develop` grep returns the one centralised
+statement, the one failure message, the test which asserts it — the
+test's expected string is a substring of the live message, and its
+four probe tests pass — and `docs/developer_guide/ci.md`, where it
+is correct because the CI conductor really does install from the
+branch. Plan files match as well, which is expected of a record.
+
+Every statement of which client version carries which verb was read,
+not just counted: the claim verbs read "0.8.4 or later" in the
+version table, the scheduler guide, the capacity-refusals note and
+the release notes, and nothing contradicts anything.
+
+The master plan's `Merged` cell for this phase stays `—`. Both pull
+requests are open, and the cell is filled at close-out, which is the
+first commit of the phase after this one.
