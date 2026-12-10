@@ -469,7 +469,7 @@ does.
 | limit_cpus<br/>*integer* | The number of vCPUs the namespace may hold at once. Required when `state` is `present`. |
 | limit_memory_mb<br/>*integer* | The instance memory, in megabytes, the namespace may hold at once. Required when `state` is `present`. |
 | limit_disk_gb<br/>*integer* | The instance disk, in gigabytes, the namespace may hold at once. Required when `state` is `present`. |
-| shapes<br/>*list* | The instance shapes the claim should hold room for, as a list of mappings with the keys `cpus`, `memory` (megabytes), `disk` (gigabytes, zero when omitted) and `count` (defaults to one). Each shape books one hold per instance it describes — room on the node the scheduler would have placed a create of that shape on, which no other placement can then take. Optional, and omitting it leaves the claim's holds alone; an explicit empty list releases every one of them. |
+| shapes<br/>*list* | The instance shapes the claim should hold room for, as a list of mappings with the keys `cpus`, `memory` (megabytes), `disk` (gigabytes, zero when omitted) and `count` (defaults to one). Each shape books one hold per instance it describes — room on the node the scheduler would have placed a create of that shape on, which no other placement can then take. Optional, and omitting it leaves the claim's holds alone; an explicit empty list releases every one of them, including those running instances have consumed. A run books what it is short of in one request, which the cluster refuses outright above 64 holds, so keep the expanded total at 64 or fewer. |
 | expires_in_seconds<br/>*integer* | How long the claim should cover placements for, in seconds from now. Required when `state` is `present`, and must be positive. A duration rather than a timestamp: the expiry is computed from the cluster's clock, which is the only clock the expiry sweep ever compares against. Every run re-dates the claim to exactly this far in the future, which can shorten a claim as well as extend one. |
 | renew_within_seconds<br/>*integer* | Re-date the claim only when it has less than this long left to run. Optional, must be positive when set, and ignored when `state` is `absent`. See [Idempotence](#idempotence). |
 | state<br/>*string* | The state of the resource. Valid states are `present` or `absent`, defaults to `present`. |
@@ -529,8 +529,10 @@ a run reports `changed`:
   module does not manage holds at all and leaves whatever the claim has booked
   alone, so a play written before holds existed does not release them. An
   explicit `shapes: []` is a request for none, and releases every hold the
-  claim has. The cost is not symmetric, which is why the default is to leave
-  them be.
+  claim has, consumed ones included: the room under a running instance is
+  then no longer booked for it, and its next rebuild competes for room like
+  any other create. The cost is not symmetric, which is why the default is to
+  leave them be.
 * **A consumed hold still fills its slot.** The server keeps listing a hold an
   instance has taken, and returns it to unconsumed when that instance is
   deleted, so the room stays booked across a replacement. Counting a consumed
@@ -544,7 +546,17 @@ When holds have to be given back, unconsumed ones go first and, within that,
 the newest. Releasing a consumed hold would take away the booking which holds
 that room again once its instance is gone. Booking is all or nothing: if the
 claim's limits are too small for the shapes, or no node has the room, nothing
-is booked and the task fails with a `refusal` as described below.
+is booked and the task fails with a `refusal` as described below. A run books
+everything it is short of in one request, and the cluster refuses a request
+for more than 64 holds outright rather than booking part of it, so keep a
+task's shapes, with `count` expanded, at 64 or fewer.
+
+A run which lowers a limit while managing `shapes:` reads the holds again
+after the claim is written, because the server releases holds, newest first,
+when a claim shrinks below what they add up to, and those need not be the
+holds `shapes:` dropped. The run then releases and books against what is
+actually left, and if the smaller claim has no room for the shapes the
+booking is refused like any other.
 
 ### A lapsed claim
 

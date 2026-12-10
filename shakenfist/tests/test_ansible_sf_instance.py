@@ -978,9 +978,22 @@ class SfInstanceCreateBudgetTestCase(base.ShakenFistTestCase):
                 'Server lacks claim-shape-holds'))
 
         msg = module.fail_json.call_args.kwargs['msg']
-        self.assertIn('claim-shape-holds', msg)
+        self.assertIn('creating an instance from a hold', msg)
         self.assertIn('Server lacks claim-shape-holds', msg)
         self.assertEqual(1, client.create_instance.call_count)
+
+    def test_an_incapable_create_without_a_hold_does_not_blame_holds(self):
+        # A create which named no hold cannot have been refused for
+        # claim-shape-holds, so the message names what the exception does.
+        module, _client = self._run_module_and_client(
+            await_instance=False, expect_failure=True,
+            create_raises=sf_instance.apiclient.IncapableException(
+                'Server lacks some-other-capability'))
+
+        msg = module.fail_json.call_args.kwargs['msg']
+        self.assertNotIn('claim-shape-holds', msg)
+        self.assertNotIn('hold', msg)
+        self.assertIn('Server lacks some-other-capability', msg)
 
     def test_not_awaiting_leaves_the_create_blocking(self):
         # Without an await the create is the only thing that can wait, so

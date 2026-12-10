@@ -62,9 +62,9 @@ takes `--affinity` with a JSON object, one per `--shape` in the same position
 
 A set which does not fit is a successful query with `fits` false, so the
 command **exits zero** for it. A script must read `fits` from the answer
-(`sf-client --json placement check ...` gives it as JSON) rather than test the exit status, which is nonzero
-only when the query itself could not be made, such as against a cluster which
-does not advertise the capability.
+(`sf-client --json placement check ...` gives it as JSON) rather than test
+the exit status, which is nonzero only when the query itself could not be
+made, such as against a cluster which does not advertise the capability.
 
 ## Reading the answer
 

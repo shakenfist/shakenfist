@@ -144,10 +144,12 @@ options:
         Omitted, the claim's holds are not managed at all and this module
         neither books nor releases one, nor even reads them. An explicit
         empty list is a managed set with nothing in it, and releases every
-        hold the claim has. The two are deliberately different because the
-        cost is not symmetric: a play which never mentioned shapes must not
-        destroy booked capacity, while somebody who wrote an empty list has
-        said what they want.
+        hold the claim has, consumed ones included: the room under a
+        running instance is then no longer booked for it, and a rebuild of
+        that instance competes for room like any other create. The two are
+        deliberately different because the cost is not symmetric: a play
+        which never mentioned shapes must not destroy booked capacity,
+        while somebody who wrote an empty list has said what they want.
       - >-
         Idempotence. The comparison is made over a multiset of
         (vCPUs, memory, disk) rather than a list, so the order the server
@@ -212,7 +214,10 @@ options:
           - How many instances of this shape to hold room for. Each is
             placed in its own right and sees the ones before it already
             sitting on their nodes, so a count of three asks for room for
-            three.
+            three. A run books everything it is short of in one request,
+            and the cluster refuses a request for more than 64 holds
+            outright rather than booking part of it, so keep the expanded
+            total of a task's shapes at 64 or fewer.
         required: false
         default: 1
         type: int
@@ -390,34 +395,47 @@ COVERAGE_ACTIVE = 'active'
 
 LIMIT_FIELDS = ('limit_cpus', 'limit_memory_mb', 'limit_disk_gb')
 
-# The client SDK verbs this module calls. They are newer than any released
-# shakenfist-client, so a control node which installed the client from PyPI
-# has an apiclient.Client without them and every call here would be an
-# AttributeError traceback. See _require_claim_verbs().
+# The client SDK verbs this module calls. The control node's client may be
+# older than the module, and a verb it lacks is an AttributeError traceback
+# rather than an answer, so _require_claim_verbs() probes the client which
+# was actually built. The hold verbs are newer than the claim verbs and are
+# needed only by a play which manages shapes, so they are a separate set: a
+# client which carries only the claim verbs must still run every play which
+# does not.
 CLAIM_VERBS = ('get_namespace_claims', 'create_namespace_claim',
-               'update_namespace_claim', 'delete_namespace_claim',
-               'get_namespace_claim_holds', 'book_namespace_claim_holds',
-               'release_namespace_claim_hold')
+               'update_namespace_claim', 'delete_namespace_claim')
+HOLD_VERBS = ('get_namespace_claim_holds', 'book_namespace_claim_holds',
+              'release_namespace_claim_hold')
+
+
+def _manages_holds(module):
+    """Whether this run reads, books or releases any shape hold.
+
+    An omitted shapes leaves the holds alone, and state=absent ignores
+    shapes because deleting the claim hands its holds back with it.
+    """
+    return (module.params['state'] == 'present' and
+            module.params.get('shapes') is not None)
 
 
 def _require_claim_verbs(client, module, log):
-    """Fail clearly when the installed client SDK lacks a verb this module needs.
+    """Fail clearly when the installed client SDK lacks a verb this run needs.
 
-    The control node's client may be older than the module, and an
-    AttributeError traceback names the attribute and nothing an operator can
-    act on, so name the missing verb and the fix instead. The check is
+    An AttributeError traceback names the attribute and nothing an operator
+    can act on, so name the missing verb and the fix instead. The check is
     against the client which was actually built, so it starts passing on its
     own once the client does carry the verbs, with no version comparison to
     keep right.
     """
-    missing = [verb for verb in CLAIM_VERBS
+    needed = CLAIM_VERBS + (HOLD_VERBS if _manages_holds(module) else ())
+    missing = [verb for verb in needed
                if not callable(getattr(client, verb, None))]
     if not missing:
         return
 
     module.fail_json(
         msg='The installed shakenfist-client does not have the namespace '
-            'claim verbs this module needs (missing: %s). Install a client '
+            'claim verbs this task needs (missing: %s). Install a client '
             'which carries them on the ansible control node, for example: '
             'pip install '
             'git+https://github.com/shakenfist/client-python@develop'
@@ -861,13 +879,15 @@ def _ensure_present(client, module, log):
         module.exit_json(changed=False, meta=active, log=log)
 
     if module.check_mode:
-        # Check mode reports the re-date it cannot perform as a change,
-        # because performing it would be one. There is no way to know
-        # whether the server's clock has moved without asking it to move
-        # the expiry, and guessing from the control node's clock is exactly
-        # the comparison this module avoids making. A play which wants
-        # check mode to converge sets renew_within_seconds, which is
-        # answered above without writing anything.
+        # Something differs: a limit, the holds, or a due re-date. Check
+        # mode reports a hold difference without booking it, and reports
+        # the re-date it cannot perform as a change, because performing it
+        # would be one. There is no way to know whether the server's clock
+        # has moved without asking it to move the expiry, and guessing from
+        # the control node's clock is exactly the comparison this module
+        # avoids making. A play which wants check mode to converge sets
+        # renew_within_seconds, which is answered above without writing
+        # anything.
         module.exit_json(changed=True, meta=active, log=log)
 
     updated = active
@@ -881,6 +901,15 @@ def _ensure_present(client, module, log):
         if redated:
             log.append('Claim %s expiry moved to %s'
                        % (active.get('uuid'), updated.get('expires_at')))
+
+        # A shrink below the sum of the claim's holds makes the server
+        # release holds, newest first, until the claim fits. The plan was
+        # read before that, so it would release holds already gone and
+        # book a deficit measured against them, finishing short of shapes.
+        # A limit the server did not report cannot be ruled out as a shrink.
+        if any(active.get(field) is None or wanted < active[field]
+               for field, wanted in differences.items()):
+            plan = _hold_plan(client, module, log, updated)
 
     # After the claim itself, because a booking draws on the limits a grow
     # may have just raised, and inside a claim this run has confirmed is

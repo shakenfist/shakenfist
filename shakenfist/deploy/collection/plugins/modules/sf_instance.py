@@ -1507,9 +1507,9 @@ def run_module():
             # running a client without it. Passing it blindly there is a
             # TypeError and every instance creation in the fleet stops
             # working, so ask before passing it. The elapsed-time
-            # deduction below covers the older client: it cannot get the task down to
-            # await_timeout, but it does stop the two budgets from being
-            # added together.
+            # deduction below covers the older client: it cannot get the
+            # task down to await_timeout, but it does stop the two budgets
+            # from being added together.
             #
             # sf_snapshot solves its version of this at client
             # construction, by selecting ASYNC_CONTINUE, and that would
@@ -1547,14 +1547,16 @@ def run_module():
                     i = client.create_instance(
                         *instance_args, **instance_kwargs)
                 except apiclient.IncapableException as e:
-                    # The client checked the server's capabilities and
-                    # the server cannot consume a hold. Not replayable.
+                    # The server lacks a capability this create needs, so
+                    # it is not replayable. Only a hold implies which one.
                     log.append('Instance creation refused: %s' % e)
-                    module.fail_json(
-                        msg='This cloud does not support creating an '
-                            'instance from a hold (the claim-shape-holds '
-                            'capability is missing): %s' % e,
-                        meta=None, log=log, **capacity.failure())
+                    msg = 'This cloud refused the create as unsupported'
+                    if instance_kwargs.get('hold'):
+                        msg = ('This cloud does not support creating an '
+                               'instance from a hold (the claim-shape-holds '
+                               'capability is missing)')
+                    module.fail_json(msg='%s: %s' % (msg, e), meta=None,
+                                     log=log, **capacity.failure())
                 except apiclient.APIException as e:
                     # Only the create's own refusal is replayed. The
                     # lookups and the await are outside this clause, so a

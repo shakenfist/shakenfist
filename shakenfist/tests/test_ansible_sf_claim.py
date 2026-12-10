@@ -894,6 +894,42 @@ class SfClaimHoldsTestCase(base.ShakenFistTestCase):
         self.assertTrue(result['changed'])
         self.assertEqual(['update', 'book'], calls)
 
+    def test_a_shrink_replans_against_the_holds_it_left(self):
+        # The server answers a shrink below the claim's holds by releasing
+        # the newest of them, here 'c' and 'b'. A plan read before the
+        # write would release 'b' (already gone) and book nothing, finishing
+        # without the two vCPU hold shapes asks for.
+        client = self._converging_client(None)
+        client.get_namespace_claim_holds.side_effect = [
+            [_hold(uuid='a', created_at=1000.0),
+             _hold(uuid='b', created_at=1001.0),
+             _hold(uuid='c', cpus=2, memory_mb=4096, created_at=1002.0)],
+            [_hold(uuid='a', created_at=1000.0)],
+        ]
+        client.update_namespace_claim.return_value = _claim(
+            limit_cpus=6, expires_at=2000.0)
+        client.book_namespace_claim_holds.return_value = [
+            _hold(cpus=2, memory_mb=4096)]
+
+        result = self._present(client, FakeModule(
+            limit_cpus=6, shapes=[_shape(), _shape(cpus=2, memory=4096)]))
+        self.assertTrue(result['changed'])
+        self.assertEqual(2, client.get_namespace_claim_holds.call_count)
+        client.release_namespace_claim_hold.assert_not_called()
+        client.book_namespace_claim_holds.assert_called_once_with(
+            'static-runners', '11111111-1111-1111-1111-111111111111',
+            [{'cpus': 2, 'memory': 4096, 'disk': 200, 'count': 1}])
+
+    def test_a_grow_does_not_read_the_holds_twice(self):
+        client = self._converging_client([_hold(uuid='a')])
+        client.update_namespace_claim.return_value = _claim(
+            limit_cpus=40, expires_at=2000.0)
+
+        result = self._present(client, FakeModule(
+            limit_cpus=40, shapes=[_shape()]))
+        self.assertTrue(result['changed'])
+        self.assertEqual(1, client.get_namespace_claim_holds.call_count)
+
     def test_a_created_claim_has_its_shapes_booked(self):
         client = mock.MagicMock()
         client.get_namespace_claims.return_value = []
@@ -1003,7 +1039,7 @@ class SfClaimClientVerbsTestCase(base.ShakenFistTestCase):
         # AttributeError traceback naming an attribute they cannot act on.
         try:
             sf_claim._require_claim_verbs(
-                self.ClaimOnlyClient(), FakeModule(), [])
+                self.ClaimOnlyClient(), FakeModule(shapes=[]), [])
         except ModuleFailed as e:
             self.assertIn('get_namespace_claim_holds', e.result['msg'])
             self.assertIn('book_namespace_claim_holds', e.result['msg'])
@@ -1011,6 +1047,16 @@ class SfClaimClientVerbsTestCase(base.ShakenFistTestCase):
             self.assertNotIn('create_namespace_claim', e.result['msg'])
         else:
             self.fail('the module did not fail')
+
+    def test_a_claim_only_client_runs_a_play_which_manages_no_holds(self):
+        # The released client carries the claim verbs and not the hold
+        # verbs, and a play which never mentions shapes must still run on
+        # it, as must a delete, which ignores shapes.
+        self.assertIsNone(sf_claim._require_claim_verbs(
+            self.ClaimOnlyClient(), FakeModule(), []))
+        self.assertIsNone(sf_claim._require_claim_verbs(
+            self.ClaimOnlyClient(),
+            FakeModule(state='absent', shapes=[_shape()]), []))
 
     def test_a_client_with_the_verbs_is_accepted(self):
         # Returns rather than failing, so this starts passing on its own
