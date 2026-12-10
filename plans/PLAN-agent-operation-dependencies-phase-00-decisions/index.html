@@ -15025,7 +15025,7 @@ implementation phases build on settled semantics. It produces no
 production code.</p>
 <p>Ground every answer in the tree rather than in the master plan's
 prose, which was written in 2026-08 before
-<code>PLAN-agent-operation-deadlines</code> executed: the cluster operation
+<a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> executed: the cluster operation
 dependency machinery (<code>BaseClusterOperation.depends_on</code> /
 <code>runs_after</code> and the three <code>_end_for_dependency()</code> helpers in
 <code>shakenfist/operations/baseoperation.py</code>, the <code>dependency</code> model in
@@ -15086,7 +15086,7 @@ phase's job and not the planner's.</p>
    dependency that never goes terminal, which is the hazard #3992
    found in the cluster-operation machinery and fixed with a budget
    rather than with a deadline. The gate on
-   <code>PLAN-agent-operation-deadlines</code> still holds — queue-time expiry,
+   <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> still holds — queue-time expiry,
    the terminal-only lazy pop, the reaper and the capability-token
    precedent are all load-bearing below — but "deadlines are the
    cycle-breaker" is not the reason. Left for step 0c, since it is
@@ -15117,7 +15117,7 @@ phase's job and not the planner's.</p>
    assumes.</strong> <code>docs/operator_guide/agent_operations.md</code> already
    exists (252 lines: one executor per instance, the two budgets,
    where they are enforced, <code>expired</code> versus <code>error</code>, retry and the
-   reaper, what to tune) because <code>PLAN-agent-operation-deadlines</code>
+   reaper, what to tune) because <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a>
    phase 7 wrote it, and
    <code>docs/developer_guide/api_reference/agentoperations.md</code> and
    <code>instances.md</code> carry the API surface. There is no developer-guide
@@ -15233,7 +15233,7 @@ after the back brief.</p>
    that there is one executor per instance; scanning past a blocked
    head replaces the head pointer with per-operation claims, which
    the deadlines plan named as the reason concurrency is its own
-   master plan (<code>PLAN-agent-operation-deadlines.md</code>, "Why concurrency
+   master plan (<a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines.md</a>, "Why concurrency
    stays out of scope"). Two semantics for queue order, depending on
    whether an operation declared an edge, is also the kind of subtlety
    decision 5 of the master plan says the documentation exists to
@@ -15359,7 +15359,7 @@ operator should hear that before 0c records it.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Audit every consumer of agent operation state and of agent operation <em>queue order</em> for compatibility with (i) a new terminal state <code>abort</code> and (ii) an operation that sits dispatchable-but-blocked at the head of a queue. Enumerate with file:line and give each site a verdict of breaks / ignores / needs-update-in-phase-N. Cover, in this repository: <code>AgentOperation.state_targets</code> and <code>TERMINAL_STATES</code> (<code>shakenfist/operations/agentoperation.py:25-123</code>), <code>BaseOperation.ACTIVE_STATES</code> (<code>operations/baseoperation.py:56</code>), <code>constants.FINAL_OBJECT_STATES</code> (<code>constants.py:204</code>) and the hard-delete sweep in <code>daemons/cluster/scheduled_tasks.py</code>, <code>Instance.agent_operation_next</code> and its unknown-state branch (<code>instance.py:3164-3306</code>), the instance delete sweep of agent operations (<code>instance.py</code> around line 1084), every <code>== STATE_</code> or <code>in TERMINAL_STATES</code> guard in <code>daemons/sidechannel/main.py</code>, <code>operations/node_aop_op.py</code>, the agent operation API endpoints (<code>external_api/agentoperation.py</code>, <code>external_api/instance.py:2249-2500</code>), <code>docs/developer_guide/state_machine.md</code>, and the CI suite's await loops (<code>shakenfist/deploy/shakenfist_ci/</code>). Then in the sibling repositories: <code>client-python</code>'s <code>TERMINAL_AGENT_OPERATION_STATES</code> (<code>shakenfist_client/apiclient.py:230-234</code>), <code>_await_agentop</code>, <code>await_agent_command</code>, <code>await_agent_fetch</code> and the CLI renderers; and <code>client-python-k3s</code>'s <code>await_execute</code> / <code>reap_execute</code> / <code>execute_and_await</code> (<code>shakenfist_client_k3s/cluster.py:2462-2610</code>). The equivalent audit for the deadlines plan is in <code>PLAN-agent-operation-deadlines-phase-00-decisions.md</code> under "State audit" — follow its format and its grep discipline (state the patterns used). Output: a table appended to this phase plan under "State audit".</td>
+<td>Audit every consumer of agent operation state and of agent operation <em>queue order</em> for compatibility with (i) a new terminal state <code>abort</code> and (ii) an operation that sits dispatchable-but-blocked at the head of a queue. Enumerate with file:line and give each site a verdict of breaks / ignores / needs-update-in-phase-N. Cover, in this repository: <code>AgentOperation.state_targets</code> and <code>TERMINAL_STATES</code> (<code>shakenfist/operations/agentoperation.py:25-123</code>), <code>BaseOperation.ACTIVE_STATES</code> (<code>operations/baseoperation.py:56</code>), <code>constants.FINAL_OBJECT_STATES</code> (<code>constants.py:204</code>) and the hard-delete sweep in <code>daemons/cluster/scheduled_tasks.py</code>, <code>Instance.agent_operation_next</code> and its unknown-state branch (<code>instance.py:3164-3306</code>), the instance delete sweep of agent operations (<code>instance.py</code> around line 1084), every <code>== STATE_</code> or <code>in TERMINAL_STATES</code> guard in <code>daemons/sidechannel/main.py</code>, <code>operations/node_aop_op.py</code>, the agent operation API endpoints (<code>external_api/agentoperation.py</code>, <code>external_api/instance.py:2249-2500</code>), <code>docs/developer_guide/state_machine.md</code>, and the CI suite's await loops (<code>shakenfist/deploy/shakenfist_ci/</code>). Then in the sibling repositories: <code>client-python</code>'s <code>TERMINAL_AGENT_OPERATION_STATES</code> (<code>shakenfist_client/apiclient.py:230-234</code>), <code>_await_agentop</code>, <code>await_agent_command</code>, <code>await_agent_fetch</code> and the CLI renderers; and <code>client-python-k3s</code>'s <code>await_execute</code> / <code>reap_execute</code> / <code>execute_and_await</code> (<code>shakenfist_client_k3s/cluster.py:2462-2610</code>). The equivalent audit for the deadlines plan is in <a href="https://github.com/shakenfist/shakenfist/blob/887780d380165b458b5a743b572da6b06ad3a396/docs/plans/PLAN-agent-operation-deadlines-phase-00-decisions.md">PLAN-agent-operation-deadlines-phase-00-decisions.md</a> under "State audit" — follow its format and its grep discipline (state the patterns used). Output: a table appended to this phase plan under "State audit".</td>
 </tr>
 <tr>
 <td>0c</td>
@@ -15418,7 +15418,7 @@ out small.</p>
   docs/plans/PLAN-agent-operation-dependencies.md</code> returns nothing.</li>
 <li>That plan's decision about cycles no longer asserts that deadlines
   break user-created cycles, and states instead why the gate on
-  <code>PLAN-agent-operation-deadlines</code> holds.</li>
+  <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> holds.</li>
 <li>Its phase table has a <code>Plan</code>, a <code>Status</code> and a <code>Merged</code> column,
   every <code>Merged</code> cell reads <code>—</code>, and no row describes cross-instance
   edges as a phase of their own (decision 6).</li>
@@ -15524,7 +15524,7 @@ on 2026-11-07:</p>
 phase 0)" section is replaced by eleven numbered decisions with their
 reasoning, decision 4 of "Decisions already made" is amended in place
 to record that there are no cycles to break and to say what the plan
-actually needs from <code>PLAN-agent-operation-deadlines</code> instead, the
+actually needs from <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> instead, the
 placeholder paragraph in the prompt now says which half of the
 document is the record of its conception and which half is what will
 be built, and the phase table is re-cut -- the cross-instance phase

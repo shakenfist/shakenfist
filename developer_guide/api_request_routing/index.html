@@ -14820,6 +14820,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#an-endpoint-without-the-decorator-may-be-deliberate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An endpoint without the decorator may be deliberate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#why-it-is-not-a-mechanical-sweep" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14924,6 +14935,36 @@ and it is 12 now -- so re-derive them with:</p>
 </tbody>
 </table>
 <p><code>redirect_to_eventlog_node</code> is gone; no definition remains.</p>
+<h3 id="an-endpoint-without-the-decorator-may-be-deliberate">An endpoint without the decorator may be deliberate<a class="headerlink" href="#an-endpoint-without-the-decorator-may-be-deliberate" title="Permanent link">&para;</a></h3>
+<p>Absence is a decision as much as presence, and the two VDI console
+endpoints in <code>external_api/instance.py</code> are the clearest example:
+<code>vdiconsolehelper</code> carries <code>redirect_instance_request</code> and
+<code>vdiconsoleproxy</code>, sixty lines below it, deliberately does not. The
+direct helper writes a <code>.vv</code> out of node-local state -- the SPICE CA
+file on disk and the node's own ports -- so it has to run where the
+instance is. The proxy endpoint only mints a signed token, which needs
+the cluster signing key and nothing else, so it answers correctly from
+any API node. Adding the decorator to it would proxy every mint to the
+instance's hypervisor and make console access depend on the health of
+the node hosting the instance, which is the coupling the proxy exists
+to remove. Authorisation is unaffected either way: ownership is
+enforced by <code>requires_instance_ownership</code>, not by where the request
+lands.</p>
+<p>Two smaller things about that endpoint's shape are worth recording in
+the same breath, because both look like candidates for tidying.</p>
+<p>It answers with a JSON body, never a 3xx to the exchange URL, even
+though a redirect would be the more obvious REST shape. <code>shakenfist_client</code>
+follows redirects silently, so a redirect would make the client fetch
+the <code>.vv</code> transparently and the URL would never be surfaceable to the
+caller -- and the URL is the product, because the viewer is what
+redeems it.</p>
+<p><code>verify_token</code> is not written on the method, unlike the other
+decorators. <code>api_base.Resource.method_decorators</code> applies
+authentication to every method of every resource, outside every
+per-method decorator, which is strictly stronger than a hand-written
+one: a decorator can be forgotten on a new method, and this cannot.
+Reading a handler and finding no <code>verify_token</code> is therefore not
+evidence of an unauthenticated endpoint.</p>
 <h3 id="why-it-is-not-a-mechanical-sweep">Why it is not a mechanical sweep<a class="headerlink" href="#why-it-is-not-a-mechanical-sweep" title="Permanent link">&para;</a></h3>
 <p>The sites fall into four groups, and only one of them can move today.</p>
 <p><strong>Power operations</strong> -- <code>InstanceRebootSoftEndpoint</code>,

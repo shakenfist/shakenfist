@@ -14928,7 +14928,7 @@ the agent operation object and its queue
 sidechannel dispatch loop
 (<code>shakenfist/daemons/sidechannel/main.py</code>), and the deadlines plan
 this plan is gated on
-(<code>docs/plans/PLAN-agent-operation-deadlines.md</code>), whose design this
+(<a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines.md</a>), whose design this
 plan assumes has landed. The client-side surface lives in the sibling
 <code>client-python</code> repository, and the first example application in the
 sibling <code>client-python-k3s</code> repository. Ground your answers in what
@@ -14943,7 +14943,7 @@ questions, and the re-cut table at the end -- so the sections above
 it are the record of how the plan was conceived and the sections
 below it are what will be built. Where the two disagree, phase 0's
 decisions win and say so. It could not begin until
-<code>PLAN-agent-operation-deadlines</code> had landed, because it builds
+<a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> had landed, because it builds
 directly on that plan's expiry semantics, terminal-only queue pop,
 and per-command capability registry. That plan is now complete (its
 nine phases all merged, the last of them <code>9bca46412</code>), so the gate
@@ -14956,7 +14956,7 @@ phase. Do not batch unrelated changes into a single commit.</p>
 <h2 id="situation">Situation<a class="headerlink" href="#situation" title="Permanent link">&para;</a></h2>
 <p>Agent operations execute linearly per instance with independent
 outcomes — ordering, not dependency; shell <code>;</code>, not <code>&amp;&amp;</code> (see the
-failure semantics section of <code>PLAN-agent-operation-deadlines.md</code>).
+failure semantics section of <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines.md</a>).
 Callers who need dependency semantics today either submit-and-await
 each operation serially, or rely on the intra-operation command list
 (which aborts remaining commands on error but is not composable from
@@ -15016,7 +15016,7 @@ deadlines plan) and not open questions:</p>
 <li><strong>Deadlines are the cycle-breaker.</strong> <em>Amended by phase 0: there
    are no cycles to break.</em> As written, this said that a
    dependency-blocked operation accrues queue time against its
-   deadline (from <code>PLAN-agent-operation-deadlines</code>) so that
+   deadline (from <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a>) so that
    user-created dependency cycles resolve by expiry rather than
    deadlocking. The premise is false. A <code>depends_on</code> edge can only
    name an operation which already exists: the API assigns every
@@ -15031,7 +15031,7 @@ deadlines plan) and not open questions:</p>
    immortal — but it is not what makes this plan safe, and it is not
    a sufficient bound either, because a caller may ask for a deadline
    of a day (see decision 2 below). What the plan actually needs from
-   <code>PLAN-agent-operation-deadlines</code>, and why that plan remains a hard
+   <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a>, and why that plan remains a hard
    prerequisite, is its queue-time expiry at dequeue, its
    terminal-only lazy queue pop, its node-local reaper, and the
    capability-token precedent which lets a new terminal state be
@@ -15042,7 +15042,7 @@ deadlines plan) and not open questions:</p>
    deadlines, dependencies, retry) plus a curated example-application
    suite starting with <code>client-python-k3s</code>, updated as features land.
    Note that this is no longer greenfield:
-   <code>PLAN-agent-operation-deadlines</code> phase 7 wrote
+   <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines</a> phase 7 wrote
    <code>docs/operator_guide/agent_operations.md</code> (one executor per
    instance, the two budgets and where they are enforced, <code>expired</code>
    versus <code>error</code>, retry and the reaper, what to tune), and the API
@@ -15092,7 +15092,7 @@ are in
    queue being the unit of recovery, and its crash-safety argument is
    that an instance has one executor; returning a dispatchable
    non-head candidate replaces that head pointer with per-operation
-   claims, which <code>PLAN-agent-operation-deadlines.md</code> named as the
+   claims, which <a href="https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-agent-operation-deadlines.md">PLAN-agent-operation-deadlines.md</a> named as the
    reason concurrency is its own master plan. The alternative is also
    not merely "better utilisation": it gives the instance queue two
    contracts, so "put a file, then execute it" would hold only for

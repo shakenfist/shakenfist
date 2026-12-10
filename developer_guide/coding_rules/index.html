@@ -15890,6 +15890,30 @@ arm is a label, not a diagnosis. The width and the message compound: a
 arm is a prerequisite for replacing it with written prose -- which is what
 the work on not returning SQL text to a caller (issue 5027) does to every
 one of these handlers.</p>
+<h2 id="changing-which-exception-a-client-raises-narrows-every-except-downstream">Changing which exception a client raises narrows every <code>except</code> downstream<a class="headerlink" href="#changing-which-exception-a-client-raises-narrows-every-except-downstream" title="Permanent link">&para;</a></h2>
+<p><code>client-python</code> added <code>AgentAwaitTimeout</code> and raised it where
+<code>await_agent_command()</code>'s timeout path used to raise <code>AgentCommandError</code>. No
+caller broke, no test failed, and nothing in either repository reported
+anything -- and the CI suite's cloud-init retry loop silently stopped
+retrying a timed-out health check, on every test in the suite that boots an
+instance, because its <code>except</code> tuple named only the old exception. The
+regression lasted from the client change merging until somebody read the
+tuple for an unrelated reason.</p>
+<p>An <code>except</code> clause is a contract written at the catch site about what the
+call site raises, and renaming or adding to what a function raises edits that
+contract remotely. So a change to a client exception comes with a grep for
+every <code>except</code> which names the old one, in this repository and the other
+consumers, and that grep is part of the change rather than follow-up work.</p>
+<p>The companion rule is about what a tuple of them is <em>for</em>. A catch site and
+an assertion site want opposite things from the same list.
+<code>AGENT_OPERATION_FAILURES</code> in <code>shakenfist/deploy/shakenfist_ci/base.py</code> names
+all three exceptions an agent await can raise, because its consumers mean
+"this attempt gave us no usable answer, retry", and narrowing it to the most
+likely one would let the commonest failure shape escape the retry. The two
+<code>test_get_missing_file</code> assertions name one exception directly, because a
+three-member tuple there would also pass if the operation timed out or
+succeeded and returned garbage. A list which is right for catching is
+usually wrong for asserting; say which job it has where it is defined.</p>
 <h2 id="an-environment-variable-is-not-a-test-fixture">An environment variable is not a test fixture<a class="headerlink" href="#an-environment-variable-is-not-a-test-fixture" title="Permanent link">&para;</a></h2>
 <p>Whether a unit test logs to stdout or to the host's syslog was decided by
 <code>SHAKENFIST_LOG_TO_STDOUT</code>, which <code>tox.ini</code> sets in <code>[testenv]</code>.

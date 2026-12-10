@@ -15049,6 +15049,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#adding-a-column-is-not-the-same-and-must-not-catch-its-alter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a column is not the same, and must not catch its ALTER
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -16321,6 +16332,17 @@
     <span class="md-ellipsis">
       
         Adding an index to a table that already exists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adding-a-column-is-not-the-same-and-must-not-catch-its-alter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a column is not the same, and must not catch its ALTER
       
     </span>
   </a>
@@ -18453,9 +18475,17 @@ dequeue, during preflight and in the sidechannel executor. A NULL
 <code>deadline</code> has no request receipt time to anchor its default against,
 so it is anchored on the current state's transition time instead, which
 means a legacy row's budget restarts at each transition. <code>attempts</code>
-counts dispatches against <code>AGENT_OPERATION_MAX_ATTEMPTS</code> and
-<code>last_progress</code> backs the progress timeout; both are read by the retry
-decision and by the node-local executor reaper. See
+counts dispatches against <code>AGENT_OPERATION_MAX_ATTEMPTS</code>, and is what
+the retry decision reads. <code>last_progress</code> is diagnostic rather than
+load bearing: the progress timeout is enforced against a value the
+executor holds in memory and moves on every observed reply, and the
+column is a throttled copy of it -- written at most once every ten
+seconds so a fast chunk stream does not become one attributes write per
+chunk -- which the external view publishes so a wedged transfer can be
+told from a slow one through the API. Nothing enforces against the
+column, the executor reaper does not read it at all, and anything which
+started to would inherit the throttle's slack as a source of false
+stalls. See
 <a href="../agent_operations/">Agent Operations</a> for what an operator sees as a
 result of any of this.</p>
 <p>Namespace keys used to be anonymous entries inside that row's <code>keys</code>
@@ -18862,6 +18892,19 @@ next restart with no separate migration.</p>
 <p>Where the index cannot be expressed as an annotation at all — a compound UNIQUE, which the per-field
 <code>SQLUniqueIndex</code> marker and the <code>sql_indexes</code> config path both decline to emit — it is built by hand in the
 same place; see <code>NAMESPACE_KEYS_UNIQUE_INDEX_SQL</code>.</p>
+<h4 id="adding-a-column-is-not-the-same-and-must-not-catch-its-alter">Adding a column is not the same, and must not catch its ALTER<a class="headerlink" href="#adding-a-column-is-not-the-same-and-must-not-catch-its-alter" title="Permanent link">&para;</a></h4>
+<p>A column addition uses the same version-step shape, but the <code>try</code> / <code>except</code> the index step needs is
+actively harmful there, and the two sit close enough together in the same function to be copied from one
+to the other. <code>CREATE INDEX</code> has no <code>IF NOT EXISTS</code> form, so catching <code>IntegrityError</code> /
+<code>OperationalError</code> is how its step is made re-runnable. <code>ADD COLUMN IF NOT EXISTS</code> is already a no-op when
+the column is present, so the only thing a handler there could ever catch is a genuine failure — a
+metadata lock timeout against a busy table, a privilege problem, a full disk. Swallowing one of those and
+bumping the version anyway produces a schema which reports itself healthy to <code>verify_schema_versions()</code>,
+which compares versions rather than columns, while every insert fails on an unknown column — and which
+<code>ensure-mariadb-schema</code> can never repair, because the <code>current_ver &lt; VERSION</code> guard is false from then on.
+Let the <code>ALTER</code> propagate; failing loudly is what keeps the migration re-runnable.
+<code>_ensure_agent_operations_schema()</code> carries this reasoning at the site, and
+<code>test_failed_migration_does_not_advance_the_version</code> in the live MariaDB suite pins it.</p>
 <h3 id="table-lifecycle">Table Lifecycle<a class="headerlink" href="#table-lifecycle" title="Permanent link">&para;</a></h3>
 <p>The <code>ensure_table_exists()</code> function handles idempotent table creation:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakenfist.schema.sqlalchemy</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>

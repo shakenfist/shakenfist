@@ -2153,42 +2153,6 @@
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-00-decisions/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-01-groundwork/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-02-schema/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-03-api/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-04-enforcement/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-05-retry/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-07-docs-and-ci/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines-phase-08-push-audit/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-agent-operation-deadlines/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/plans/PLAN-agent-operation-dependencies-phase-00-decisions/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
@@ -2398,22 +2362,6 @@
     </url>
     <url>
          <loc>https://shakenfist.com/plans/PLAN-kerbside-deployer/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-kerbside-vdi-tokens-phase-01-signing-key/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-kerbside-vdi-tokens-phase-02-proxy-endpoint/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-kerbside-vdi-tokens-phase-10-push-audit/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/plans/PLAN-kerbside-vdi-tokens/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>

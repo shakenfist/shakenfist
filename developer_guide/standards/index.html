@@ -14970,6 +14970,34 @@ removing it is tracked as
 <a href="https://github.com/shakenfist/shakenfist/issues/5060">#5060</a>. A blob's
 <code>last_used</code> is advisory, so a full-row blob write reverting a concurrent
 <code>update_blob_last_used()</code> costs nothing worth guarding.</p>
+<h2 id="adding-a-nullable-column-does-not-bump-the-object-version">Adding a nullable column does not bump the object version<a class="headerlink" href="#adding-a-nullable-column-does-not-bump-the-object-version" title="Permanent link">&para;</a></h2>
+<p>The habit is to bump an object's <code>current_version</code> whenever its static
+values change, and for a nullable column added with no backfill that is
+usually the wrong call. Ask two questions first.</p>
+<p><strong>Is there anything to migrate?</strong> An upgrade step exists to fill a gap.
+Where NULL is a meaningful value in its own right -- "no client intent
+was recorded, so the server default applies", say -- there is no gap,
+and the step would be an empty no-op. The question a deployment
+actually needs answered is "does this database have the column", and
+that is carried by the <em>table</em> schema version, which <code>sf-database</code>
+refuses to start against if it is behind.</p>
+<p><strong>Which daemons write this object, and which read it?</strong> A bump is not
+free during a rollout. <code>baseobject.upgrade()</code> cannot read a row written
+at a higher version than the reader understands; it raises
+<code>ObjectFromNewerNodeException</code>, deliberately, because there is no
+downgrade step and never will be. A rolled node creates objects at the
+new version immediately, so for the length of the rollout every
+not-yet-rolled reader fails on every such object. That is survivable
+where one daemon both writes and reads a type, and it is not where the
+two are reliably different machines. An agent operation is the worst
+case in the tree: <code>sf-api</code> creates it and <code>sf-sidechannel</code> on the
+instance's hypervisor reads it, so a bump breaks agent operations on
+every unrolled hypervisor until the rollout finishes. Its version has
+stayed at 3 across six added columns for that reason, and the
+unremarkable-looking "tidy-up" of bumping it is the change most likely
+to be proposed by someone reading the class for the first time. See
+<a href="../../operator_guide/upgrades/">the upgrade story</a> for what an operator
+sees when a bump does happen.</p>
 <h2 id="a-guarded-update-must-be-the-transactions-first-statement">A guarded UPDATE must be the transaction's first statement<a class="headerlink" href="#a-guarded-update-must-be-the-transactions-first-statement" title="Permanent link">&para;</a></h2>
 <p><code>innodb_snapshot_isolation</code> defaults ON from MariaDB 11.6.2, which is
 what Debian 13 and every recent container tag ship (Ubuntu 24.04 is
@@ -15143,6 +15171,27 @@ from the source and is shared by the fixer
 and <code>test_parameter_declarations.py</code>; <code>test_openapi_spec.py</code> validates
 the generated specification itself in CI. Full reference in
 <code>docs/developer_guide/writing_an_endpoint.md</code>.</p>
+<p><strong>A published numeric bound is backed by a refusal, not a clamp.</strong> The
+compiled-schema validation layer is warn-only, so the handler guard is
+the only thing that makes a declared <code>minimum</code> or <code>maximum</code> true of the
+server. Two precedents exist and only one of them is the pattern to
+copy: the events <code>limit</code> parameter publishes a range and is clamped
+inside the accessor, where a value outside the range still has a
+defensible target, while <code>_timing_seconds()</code> in
+<code>shakenfist/external_api/base.py</code> answers 400. Prefer the refusal
+wherever quietly substituting a different value changes what the caller
+asked for -- a duration is the clear case, because the nearest legal
+value to a negative deadline is either "no deadline" or "the default",
+and both mean the opposite of the request.</p>
+<p>Three values get past a guard written as <code>if value &lt; 0</code>, and all three
+arrive easily enough to be worth testing for by name. <code>isinstance(True,
+int)</code> is true, so a JSON <code>true</code> reaches <code>float()</code> and arrives as one
+second. <code>json.loads()</code> accepts the bare <code>Infinity</code> and <code>NaN</code> literals
+by default and flask hands them straight through, and a long numeric
+string converts to infinity as well; <code>NaN</code> in particular fails every
+comparison including <code>&lt; 0</code>, so it passes a range check by failing it.
+Test <code>math.isfinite()</code> before the range, and reject <code>bool</code> before
+converting at all. <code>_timing_seconds()</code> is the worked example.</p>
 <h2 id="events-vs-logs">Events vs logs<a class="headerlink" href="#events-vs-logs" title="Permanent link">&para;</a></h2>
 <p>Shaken Fist has two structured-record streams; choose the right
 one when emitting a message:</p>

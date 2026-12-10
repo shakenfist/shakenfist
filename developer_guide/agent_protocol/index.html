@@ -13809,6 +13809,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#adding-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a command
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -13819,6 +13830,17 @@
     <span class="md-ellipsis">
       
         Handling agent errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#abandoning-a-connection-and-what-the-agent-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Abandoning a connection, and what the agent does
       
     </span>
   </a>
@@ -15000,6 +15022,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#adding-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding a command
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15010,6 +15043,17 @@
     <span class="md-ellipsis">
       
         Handling agent errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#abandoning-a-connection-and-what-the-agent-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Abandoning a connection, and what the agent does
       
     </span>
   </a>
@@ -15131,10 +15175,68 @@ should be in flight at any one time.</p>
 <h3 id="chmod">chmod<a class="headerlink" href="#chmod" title="Permanent link">&para;</a></h3>
 <p>Changes of file mode which are not embedded in a file upload are implemented
 using the <code>ChmodRequest</code> message, which receives a <code>ChmodReply</code> message.</p>
+<h3 id="adding-a-command">Adding a command<a class="headerlink" href="#adding-a-command" title="Permanent link">&para;</a></h3>
+<p>The hypervisor side of each command is a handler class on the executor, and
+each one declares whether the command can report progress and whether it may
+be retried. Two things about that shape surprise people.</p>
+<p>The handler owns dispatch and those capabilities, and deliberately does not
+own reply handling. Replies are dispatched on the protobuf field they carry
+rather than on a command name, and the two do not map one to one:
+<code>file_chunk_reply</code> acknowledges a put-blob chunk while <code>file_chunk</code> carries a
+get-file payload, and the same reply handler serves whichever command is in
+flight. So a new command declares its capabilities on its handler and
+observes progress inside whichever reply handler its replies arrive in.</p>
+<p><code>last_data</code> is not a progress signal, however much its name reads like one.
+It is refreshed by any traffic on the socket, and the hypervisor sends a ping
+whenever the channel has been idle for two seconds, so it never ages past
+about two seconds whatever the guest is doing. A progress window measured
+against it is dead code. Progress has to be observed where a reply that
+represents forward movement is handled, which is why the progress hooks sit
+in the reply handlers rather than in the socket loop. The hooks also sit
+<em>below</em> each handler's in-flight guard, so a reply for a transfer which is
+not in flight does not count as progress for the one which is.</p>
+<p>A third point is about when the window starts rather than what moves it. It
+is armed immediately after the commands are sent, not before the handler's
+dispatch method runs, because dispatch can do arbitrarily slow hypervisor
+side work first -- a put-blob whose blob is not local calls
+<code>Blob.ensure_local()</code>, which may fetch gigabytes from another node. A window
+started before that reports "no progress from the agent" for a delay the
+agent never saw.</p>
 <h2 id="handling-agent-errors">Handling agent errors<a class="headerlink" href="#handling-agent-errors" title="Permanent link">&para;</a></h2>
 <p>For either type of connection between Shaken Fist and the in-guest agent, if
 the agent experiences an error while processing a command message it will
 return a <code>CommandError</code> message.</p>
+<h2 id="abandoning-a-connection-and-what-the-agent-does">Abandoning a connection, and what the agent does<a class="headerlink" href="#abandoning-a-connection-and-what-the-agent-does" title="Permanent link">&para;</a></h2>
+<p>The hypervisor abandons an executor's connection whenever the executor
+exits: a deadline fires, a transfer stalls, an exception escapes, or the
+reaper aborts a wedged thread. The connection is scoped to the executor job,
+so the exit closes the hypervisor side on its own. Nothing in the protocol
+tells the agent that this happened, and no cancellation message exists.
+Recovery is by reconnection instead, and that works at the transport level
+today, which is what makes abandon-and-retry safe without any protocol
+change:</p>
+<ul>
+<li>The agent accepts <strong>concurrent connections</strong>, spawning a worker thread per
+  <code>accept()</code>. A retried dispatch therefore connects and is welcomed even
+  while a previous worker is still wedged; a stuck worker does not block the
+  listener.</li>
+<li>A worker blocked in <code>recv()</code> sees EOF on the close and exits cleanly. A
+  worker mid-transfer hits <code>BrokenPipeError</code> on its next send, catches it,
+  abandons the command, and then exits on EOF.</li>
+<li>The one worker which does not recover is one wedged in something that
+  neither sends nor receives: an <code>execute</code> child, since the agent waits on
+  it with no timeout and no cancellation on connection close, or a file read
+  hung in the guest kernel. That thread stays wedged and any in-guest side
+  effects continue. Because workers are per-connection daemon threads this
+  costs the guest a thread rather than blocking the operation path.</li>
+</ul>
+<p>Two consequences follow for anyone changing the hypervisor side. A retried
+attempt may run concurrently with a zombie prior attempt inside the guest,
+which is harmless for concurrent reads of one file and is why an <code>execute</code>
+is never retried -- re-running it could land the side effects of both
+attempts. And a guest which stops making progress cannot be distinguished
+from one which has died, from the hypervisor's side of a connection the
+agent is still holding open and answering pings on.</p>
 
 
 
