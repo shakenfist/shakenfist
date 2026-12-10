@@ -2512,7 +2512,7 @@ class SfInstanceDependencyWaitTestCase(base.ShakenFistTestCase):
     """dependency_wait keeps waiting for an image which is still arriving.
 
     A create whose image is not cached anywhere can legitimately outlast
-    a ten minute await -- issue 4748's own transfer took 675 seconds --
+    a ten minute await -- issue 4748's slower transfer took 961 seconds --
     and the cluster's patience for it is now progress aware, so the
     client giving up at await_timeout is the same bug one layer up. With
     dependency_wait at its default of 0 the module behaves exactly as it
@@ -2677,6 +2677,19 @@ class SfInstanceDependencyWaitTestCase(base.ShakenFistTestCase):
             module.fail_json.call_args[1]['msg'])
         self.assertIn('so not extending the await',
                       '\n'.join(module.fail_json.call_args[1]['log']))
+
+    def test_a_listing_entry_which_is_not_a_dict_names_no_fetch(self):
+        """A surprising payload cannot answer the question either, so it
+        is read as no fetch rather than failing the task on the shape."""
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[self._timeout()],
+            dependency_wait=1800, clusterops=[['artifact_fetch_op', None]],
+            expect_failure=True)
+
+        self.assertEqual([('await', 'created', 600)], self._calls('await'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
 
     def test_an_instance_which_will_never_be_ready_is_not_extended(self):
         """A fetch can be outstanding while the instance is already in an

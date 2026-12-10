@@ -264,6 +264,9 @@ options:
         instance whose image is still being fetched. The default of 0
         turns the wait off, and the module then fails on the await timeout
         exactly as it always has.
+      - Only a full O(await) is extended. O(await_placement) on its own
+        never draws on this, because placement does not wait for the
+        image.
       - One thing extends the wait and nothing else does. When the await
         times out, the module asks the cluster whether an
         C(artifact_fetch_op) still targets this instance; the cluster only
@@ -280,10 +283,11 @@ options:
         replaced.
       - This exists because the cluster's own patience for a dependency is
         progress aware, and a transfer which is still arriving can
-        legitimately outlast a ten minute await. A cold 2GB image on a
-        slow link has taken 675 seconds to arrive. Set this on tasks which build
-        from a large or rarely used image, such as a scheduled image
-        rebuild, and leave it off where a slow create should fail fast.
+        legitimately outlast a ten minute await. A 443 MB image copied
+        between two nodes at 0.46 MB/s has taken 961 seconds to arrive.
+        Set this on tasks which build from a large or rarely used image,
+        such as a scheduled image rebuild, and leave it off where a slow
+        create should fail fast.
       - A server or client library too old to list an instance's
         outstanding operations, or a listing which fails, cannot answer
         the question, which is read as no fetch, so the task fails on
@@ -1020,6 +1024,9 @@ class _DependencyWait:
     spent, so a task's worst case is capacity_wait plus await_timeout
     plus dependency_wait.
 
+    Only a full await is extended: placement does not wait for the
+    image, so await_placement on its own never draws on this.
+
     What it waits for is narrow on purpose. An await which times out is
     asked one question -- does an artifact_fetch_op still target this
     instance? -- and the server only lists an operation there while it
@@ -1029,8 +1036,8 @@ class _DependencyWait:
 
     This exists because the server's own patience is now progress-aware
     (see shakenfist/operations/baseoperation.py) and can legitimately
-    outlast a 600 second await: a cold 2GB image on a slow link took
-    675 seconds to arrive in issue 4748. Without a clock of its own the
+    outlast a 600 second await: a 443 MB image copied between nodes at
+    0.46 MB/s took 961 seconds in issue 4748. Without a clock of its own the
     client gives up on a fetch the cluster is still making progress on,
     which is the same bug one layer up.
     """
@@ -1057,7 +1064,8 @@ class _DependencyWait:
         no, so the task fails on await_timeout as it would have without
         this feature rather than failing on a question it only asked to
         be generous. The log line carries the exception, which says
-        which.
+        which. An entry which is not a dict cannot name a fetch, so it
+        is skipped.
         """
         try:
             ops = self.client.get_instance_clusteroperations(uuid)
@@ -1068,7 +1076,8 @@ class _DependencyWait:
             return False
 
         for op in ops or []:
-            if op.get('operation_type') == 'artifact_fetch_op':
+            if (isinstance(op, dict)
+                    and op.get('operation_type') == 'artifact_fetch_op'):
                 return True
         return False
 

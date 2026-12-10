@@ -56,7 +56,7 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
 
     def _run_defer(self, defer_count, dep_kind,
                    dep_state=BaseClusterOperation.STATE_QUEUED,
-                   dep_missing=False, dep_error=None,
+                   dep_missing=False, dep_error=None, dep_token_error=None,
                    op_state=BaseClusterOperation.STATE_QUEUED,
                    workitem_extra=None):
         mock_op = mock.MagicMock()
@@ -73,6 +73,8 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
         # another mock, which dependency_wait_exhausted() would read
         # as a dependency making progress on every single defer.
         mock_dep_op.progress_token.return_value = None
+        if dep_token_error is not None:
+            mock_dep_op.progress_token.side_effect = dep_token_error
 
         op_class = mock.MagicMock()
         op_class.from_db.return_value = mock_op
@@ -218,6 +220,16 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
             exceptions.DatabaseUnavailable,
             self._run_defer, 0, 'depends_on',
             dep_error=exceptions.DatabaseUnavailable('tier is down'))
+
+    def test_a_failed_progress_read_does_not_abandon(self):
+        """The same hold for the progress read at the budget boundary: a
+        database blip there must not abandon a dependency which may be
+        moving, so the error goes out to execute(), which leaves the
+        work item claimed for the stuck-row reaper."""
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            self._run_defer, DEPENDENCY_DEFER_BUDGET, 'depends_on',
+            dep_token_error=exceptions.DatabaseUnavailable('tier is down'))
 
     def test_a_failed_runs_after_read_does_not_warn_past(self):
         self.assertRaises(

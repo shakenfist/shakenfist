@@ -49,9 +49,12 @@ DEPENDENCY_DEFER_BUDGET_SECONDS = 355.5
 # the dependency reports. Progress resets the silence budget, so without
 # a ceiling a dependency which reports progress forever parks its
 # dependants forever, which is issue 3992 by a different road. 240 defers
-# is 3505.5 seconds of the ladder: far longer than the longest blob
-# transfer sfcbr has been measured moving (issue 4748: 443 MB at
-# 0.46 MB/s took 675s).
+# is 3505.5 seconds of the ladder, over three times the slower of issue
+# 4748's two measured transfers (443 MB at 0.46 MB/s, 961 seconds). The
+# same issue records fetches of 50 to 74 minutes, two of them past this
+# ceiling, in an episode whose transfers all finished together, which is
+# the signature of a stalled server. A stalled transfer reports no
+# progress, so the silence budget, not this ceiling, ends such a wait.
 DEPENDENCY_WAIT_CEILING = 240
 
 # The work item keys which carry an operation's dependency-wait record
@@ -142,7 +145,7 @@ def dependency_wait_exhausted(
     if op.dependency_wait_started is None:
         op.dependency_wait_started = time.time()
 
-    if op.current_defer_count >= DEPENDENCY_WAIT_CEILING:
+    if _at_wait_ceiling(op):
         return True
 
     silent_defers = op.current_defer_count - op.dependency_progress_seen_at
@@ -158,6 +161,12 @@ def dependency_wait_exhausted(
             return False
 
     return True
+
+
+def _at_wait_ceiling(op: 'BaseClusterOperation') -> bool:
+    """Whether op has spent ``DEPENDENCY_WAIT_CEILING``, which both
+    the decision to give up and the report of why ask."""
+    return op.current_defer_count >= DEPENDENCY_WAIT_CEILING
 
 
 def dependency_wait_record(
@@ -309,7 +318,9 @@ class BaseClusterOperation(BaseOperation):
 
     # When this operation first deferred for the dependency it is now
     # waiting on, as a wall clock. Carried in the work item beside the
-    # rest, and reported when the wait is abandoned.
+    # rest, and reported when the wait is abandoned. The work item can
+    # move between nodes, so clock skew shows up in the reported wait,
+    # as it does in ``queue_seconds``.
     #
     # Real elapsed seconds rather than a figure derived from the defer
     # ladder, because the two are not the same number: the ladder says
@@ -1154,6 +1165,7 @@ class BaseClusterOperation(BaseOperation):
             waited = round(time.time() - self.dependency_wait_started, 1)
         silent_defers = (
             self.current_defer_count - self.dependency_progress_seen_at)
+        bound = 'ceiling' if _at_wait_ceiling(self) else 'silence'
 
         if not self.in_memory_only:
             eventlog.add_event_multi(
@@ -1170,6 +1182,7 @@ class BaseClusterOperation(BaseOperation):
                     # image rebuilds died here and quoted this event's
                     # message verbatim, and not one of them could say
                     # whether the fetch had been moving (issue 4748).
+                    'bound': bound,
                     'waited_seconds': waited,
                     'silent_defers': silent_defers,
                     'dep_last_progress': self.dependency_progress_token,
@@ -1180,16 +1193,19 @@ class BaseClusterOperation(BaseOperation):
             BaseClusterOperation.STATE_ABORT, 'failed to abort operation',
             f'gave up waiting for dependency {dep_op.object_type} '
             f'{dep_op.uuid}, which was still {dep_op.state.value}'
-            f'{self._dependency_wait_summary(waited, silent_defers)}',
+            f'{self._dependency_wait_summary(bound, waited, silent_defers)}',
             outcome='abandoned')
 
     def _dependency_wait_summary(
-            self, waited: Optional[float], silent_defers: int) -> str:
+            self, bound: str, waited: Optional[float],
+            silent_defers: int) -> str:
         """The tail of the abandon message, which a client reads.
 
         It ends up in an instance's ``error_message``, which is often all
-        an operator has to go on, so it says how long the wait was and
-        whether the dependency moved during it (issue 4748).
+        an operator has to go on, so it says which bound ended the wait,
+        how long the wait was and whether the dependency moved during it
+        (issue 4748). Without the bound, a dependency stopped by the
+        ceiling just after reporting progress reads as a contradiction.
         """
         parts = []
         if waited is not None:
@@ -1199,7 +1215,8 @@ class BaseClusterOperation(BaseOperation):
         else:
             parts.append(
                 f'having last reported progress {silent_defers} defers ago')
-        return ' ' + ' and '.join(parts)
+        prefix = ' at the dependency wait ceiling,' if bound == 'ceiling' else ''
+        return prefix + ' ' + ' and '.join(parts)
 
     def abort_for_unsuitable_dependency(
             self, dep_op: 'BaseClusterOperation') -> None:

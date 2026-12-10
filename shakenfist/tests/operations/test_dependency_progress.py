@@ -12,6 +12,7 @@ being indistinguishable from the second.
 from unittest import mock
 
 from shakenfist.daemons.queues.workitem import dependency_defer_delay
+from shakenfist import exceptions
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import DEPENDENCY_DEFER_BUDGET
 from shakenfist.operations.baseoperation import \
@@ -71,12 +72,12 @@ class DeferBudgetSecondsTestCase(base.ShakenFistTestCase):
                                places=4)
 
     def test_the_ceiling_is_longer_than_the_measured_worst_transfer(self):
-        """Issue 4748 measured 675s from fetch executing to transfer
-        complete. A ceiling under that would make the progress term
-        decorative."""
+        """Issue 4748's slower measured transfer took 961 seconds from
+        set up to complete. A ceiling under that would make the progress
+        term decorative."""
         spent = sum(dependency_defer_delay(n)
                     for n in range(DEPENDENCY_WAIT_CEILING))
-        self.assertGreater(spent, 675)
+        self.assertGreater(spent, 961)
         # The figure the constant's comment and the dispatcher guide give.
         self.assertAlmostEqual(3505.5, spent, places=4)
 
@@ -230,6 +231,23 @@ class DependencyWaitExhaustedTestCase(base.ShakenFistTestCase):
         self.assertTrue(dependency_wait_exhausted(
             op, _dependency(token='100%')))
 
+    def test_a_failed_progress_read_is_not_read_as_no_progress(self):
+        """A read which did not happen raises, and the dispatchers hand
+        DatabaseUnavailable to the stuck-row reaper, so a database blip
+        retries the wait. Answering False or True here instead would
+        either keep a dead dependency waiting or end a live one's wait.
+        The progress record is left as it was, for the retry."""
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        dep = _dependency()
+        dep.progress_token.side_effect = exceptions.DatabaseCallFailed(
+            'servicer raised')
+
+        self.assertRaises(exceptions.DatabaseUnavailable,
+                          dependency_wait_exhausted, op, dep)
+        self.assertIsNone(op.dependency_progress_token)
+        self.assertEqual(0, op.dependency_progress_seen_at)
+
     def test_the_token_is_scoped_to_the_dependency_it_came_from(self):
         """An operation may wait on several dependencies, and the
         depends_on walk stops at the first unmet one. One dependency completing and
@@ -354,7 +372,7 @@ class ProgressRecordSurvivesADeferTestCase(base.ShakenFistTestCase):
 class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
     """What a fetch can show for progress, and when it can show nothing.
 
-    Issue 4748: a 443 MB blob crossing sfcbr at 0.46 MB/s took 675
+    Issue 4748: a 443 MB blob crossing sfcbr at 0.46 MB/s took 961
     seconds against its dependant's 355.5 second budget, so the
     dependants of a fetch have to be able to tell a slow transfer from
     a dead one. The transfers daemon already writes the answer into
@@ -465,6 +483,23 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
             self._op('debian:13',
                      artifact_uuid=self.ARTIFACT_UUID).progress_token())
 
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob',
+                side_effect=exceptions.DatabaseUnavailable('tier is down'))
+    def test_a_failed_transfer_read_raises(self, _mock_transfers):
+        """Not None: None would end the wait on a database blip."""
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            self._op(f'sf://blob/{self.BLOB_UUID}').progress_token)
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db',
+                side_effect=exceptions.DatabaseUnavailable('tier is down'))
+    def test_a_failed_artifact_read_raises(self, _mock_from_db):
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            self._op('debian:13',
+                     artifact_uuid=self.ARTIFACT_UUID).progress_token)
+
     def test_a_url_with_no_artifact_shows_no_progress(self):
         self.assertIsNone(self._op('debian:13').progress_token())
 
@@ -552,6 +587,35 @@ class AbandonMessageTestCase(base.ShakenFistTestCase):
                          event.kwargs['extra']['dep_last_progress'])
         self.assertEqual(DEPENDENCY_DEFER_BUDGET,
                          event.kwargs['extra']['dep_progress_seen_at'])
+
+    def test_the_silence_budget_is_named_as_the_bound(self):
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+
+        reason, event = self._abandon(op, _dependency())
+
+        self.assertNotIn('ceiling', reason)
+        self.assertEqual('silence', event.kwargs['extra']['bound'])
+
+    def test_the_ceiling_is_named_as_the_bound(self):
+        """A dependency stopped by the ceiling one defer after it last
+        moved would otherwise read as having given up on something which
+        had just reported progress."""
+        op = _make_net_op()
+        op.dependency_wait_started = 1000.0
+        op.dependency_progress_seen_at = DEPENDENCY_WAIT_CEILING - 1
+        op.dependency_progress_token = f'{DEP_UUID}:90%'
+        op.current_defer_count = DEPENDENCY_WAIT_CEILING
+        dep = _dependency()
+        dep.state.value = 'executing'
+        self.assertTrue(dependency_wait_exhausted(op, dep))
+
+        reason, event = self._abandon(op, dep)
+
+        self.assertIn(
+            'which was still executing at the dependency wait ceiling, after '
+            '355.5s and having last reported progress 1 defers ago', reason)
+        self.assertEqual('ceiling', event.kwargs['extra']['bound'])
 
     def test_a_wait_with_no_clock_still_reports_the_rest(self):
         """A work item enqueued before the clock existed carries none,

@@ -452,7 +452,7 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
 
     def _run(self, defer_count, dep_kind,
              dep_state=BaseClusterOperation.STATE_QUEUED, dep_missing=False,
-             dep_error=None):
+             dep_error=None, dep_token_error=None):
         mock_op = mock.MagicMock()
         mock_op.uuid = OP_UUID
         mock_op.state.value = BaseClusterOperation.STATE_QUEUED
@@ -471,6 +471,8 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
         # another mock, which dependency_wait_exhausted() would read
         # as a dependency making progress on every single defer.
         mock_dep_op.progress_token.return_value = None
+        if dep_token_error is not None:
+            mock_dep_op.progress_token.side_effect = dep_token_error
 
         dep_class = mock.MagicMock()
         if dep_error is not None:
@@ -562,6 +564,13 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
         self.assertRaises(
             exceptions.DatabaseUnavailable, self._run, 0, 'depends_on',
             dep_error=exceptions.DatabaseUnavailable('tier is down'))
+
+    def test_a_failed_progress_read_does_not_abandon(self):
+        """The same hold for the progress read at the budget boundary."""
+        self.assertRaises(
+            exceptions.DatabaseUnavailable, self._run,
+            DEPENDENCY_DEFER_BUDGET, 'depends_on',
+            dep_token_error=exceptions.DatabaseUnavailable('tier is down'))
 
     def test_an_unknown_depends_on_state_defers(self):
         """Issue 4910: a state in neither tuple used to fall off the end

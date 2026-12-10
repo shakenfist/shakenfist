@@ -95,11 +95,15 @@ class ArtifactFetchOp(BaseClusterOperation):
 
         None when there is no transfer to read: a fetch from outside the
         cluster is an HTTP GET with no ``blob_transfers`` row, and an
-        artifact with no version yet has no blob. A failed read is also
-        None, because ``get_blob_transfers_for_blob()`` answers a
-        database error with no rows; that ends a wait whose silence
-        budget is spent, which is no worse than before progress was read
-        at all.
+        artifact with no version yet has no blob.
+
+        A failed read raises ``DatabaseUnavailable`` rather than
+        answering None, as the dependency walk's own ``from_db()`` does
+        (issue 4910): the dispatcher leaves the work item claimed for
+        the stuck-row reaper, so a database blip retries the wait rather
+        than ending it. Only a direct MariaDB connection, which no
+        dispatcher uses once a database tier is configured, answers an
+        error with no rows and so with None.
         """
         blob_uuid = self._transferring_blob_uuid()
         if not blob_uuid:

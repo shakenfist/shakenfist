@@ -64,25 +64,29 @@ seconds. The defer cycle is:
      since the last one resets the budget, so a dependency which is
      visibly working keeps its dependent alive. `ArtifactFetchOp` answers
      from its blob's `blob_transfers.percentage`, which the source node
-     writes every 10%; the base implementation returns `None`, meaning
-     "no progress to show", which ends the wait at the budget just as an
-     unchanged token does.
+     writes each time a transfer crosses a 10% boundary, so a transfer
+     counts as progressing only if it crosses one within
+     `DEPENDENCY_DEFER_BUDGET_SECONDS`. The base implementation returns
+     `None`, meaning "no progress to show", which ends the wait at the
+     budget just as an unchanged token does. A failed read raises
+     `DatabaseUnavailable`, which leaves the work item to the stuck-row
+     reaper and so retries the wait rather than ending it.
    - `DEPENDENCY_WAIT_CEILING` (240 defers, about 3505 seconds) bounds
      the whole wait whatever progress is reported. It is checked before
      the silence budget, so it is the exact bound.
 
    A dependency which cannot show progress, or which stops showing it,
-   therefore gives up at the same 355.5 seconds it always did. Only one
-   which is demonstrably moving waits longer. The question is asked at
-   budget boundaries rather than on every defer, so the common case costs
-   exactly what the old comparison cost; the progress record travels in
-   the work item (`dep_progress_token`, `dep_progress_seen_at`,
-   `dep_wait_started`) rather than in the database.
+   is given up on after 355.5 seconds of silence. Asking only at budget
+   boundaries keeps the common case to two integer comparisons, with no
+   database read. The progress record travels in the work item
+   (`dep_progress_token`, `dep_progress_seen_at`, `dep_wait_started`)
+   rather than in the database.
 
    When the wait does end it is abandoned (`abandon_dependency_wait()`)
-   and the op aborted. The abandon reports how long it waited and whether
-   the dependency had ever reported progress, in both the audit event and
-   the message the client reads (issue 4748).
+   and the op aborted. The abandon says which bound ended the wait, how
+   long it waited and whether the dependency had ever reported progress,
+   in both the audit event (`bound`, `waited_seconds`, `silent_defers`,
+   `dep_last_progress`) and the message the client reads.
 
    Two known limits, both bounded by `DEPENDENCY_WAIT_CEILING`. Progress
    is read for the blob, not for the particular transfer this fetch asked
