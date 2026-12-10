@@ -28,6 +28,7 @@ tables do not need to be kept in step with each other.
 | Authentication and federated identity | [docs/developer_guide/authentication.md](docs/developer_guide/authentication.md) |
 | Logging and log shipping | [docs/operator_guide/logging.md](docs/operator_guide/logging.md) |
 | Node health recovery and operator runbook | [docs/operator_guide/node_health.md](docs/operator_guide/node_health.md) |
+| Supported host operating systems and the python floor | [docs/operator_guide/installation.md](docs/operator_guide/installation.md), declared as data in [shakenfist/data/supported_platforms.yaml](shakenfist/data/supported_platforms.yaml) |
 
 Anything not in that table is still in `docs/`. The complete list of
 pages, in reading order, is the `nav:` section of

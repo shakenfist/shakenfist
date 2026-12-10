@@ -89,6 +89,17 @@ metrics. The headlines:
   will silently compute a different ceiling from the same file. See
   [docs/operator_guide/database.md](docs/operator_guide/database.md#understanding-database-load).
 
+- **The supported host operating systems are declared once.**
+  `shakenfist/data/supported_platforms.yaml` is the matrix, and every page
+  which restates it -- the installation guide, `python_versions.md` and the
+  v0.8 release notes -- brackets its claim with `[//]: # (<kind>: begin)`
+  markers that `shakenfist/tests/test_supported_platforms.py` checks against
+  the matrix, along with `requires-python` and the under-cloud images the
+  functional lanes boot. Four pages used to give four different lists,
+  because all that held them together was a comment asking the next editor
+  to remember. Adding a platform means a functional CI lane for it too. See
+  [docs/operator_guide/installation.md](docs/operator_guide/installation.md).
+
 - **Attribute updates use field masks.** Read
   [docs/developer_guide/standards.md](docs/developer_guide/standards.md)
   before writing an attribute update; a whole-object write races.
