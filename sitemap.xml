@@ -905,6 +905,10 @@
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-06-prefetch/</loc>
+         <lastmod>2026-12-10</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
@@ -934,6 +938,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/</loc>
+         <lastmod>2026-12-10</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>
@@ -1753,34 +1761,6 @@
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-01-profile/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-02-repaint/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-03-logging/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-04-latency/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-05-metrics/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-06-push-audit/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/ryll/plans/PLAN-idle-cpu-and-latency/</loc>
-         <lastmod>2026-12-10</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-kasm-registry/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
@@ -1918,6 +1898,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/</loc>
+         <lastmod>2026-12-10</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-04-gateway-validation/</loc>
          <lastmod>2026-12-10</lastmod>
     </url>
     <url>

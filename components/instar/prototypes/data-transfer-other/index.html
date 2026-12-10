@@ -6479,15 +6479,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ioeventfd-irqfd" class="md-nav__link">
+  <a href="#ioeventfd-and-irqfd" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ioeventfd / irqfd
+        ioeventfd and irqfd
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ioeventfd / irqfd">
+    <nav class="md-nav" aria-label="ioeventfd and irqfd">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -12112,7 +12112,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12916,34 +12916,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15691,15 +15663,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ioeventfd-irqfd" class="md-nav__link">
+  <a href="#ioeventfd-and-irqfd" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ioeventfd / irqfd
+        ioeventfd and irqfd
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ioeventfd / irqfd">
+    <nav class="md-nav" aria-label="ioeventfd and irqfd">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -16363,7 +16335,7 @@ VM exits, similar to how hardware registers work.</p>
 - Slower than port I/O on x86
 - VM exit per access
 - Limited to 8 bytes per operation</p>
-<h2 id="ioeventfd-irqfd">ioeventfd / irqfd<a class="headerlink" href="#ioeventfd-irqfd" title="Permanent link">&para;</a></h2>
+<h2 id="ioeventfd-and-irqfd">ioeventfd and irqfd<a class="headerlink" href="#ioeventfd-and-irqfd" title="Permanent link">&para;</a></h2>
 <h3 id="ioeventfd">ioeventfd<a class="headerlink" href="#ioeventfd" title="Permanent link">&para;</a></h3>
 <p>Avoids VM exits by signaling an eventfd on specific I/O or MMIO access.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">kvm_ioeventfd</span><span class="w"> </span><span class="p">{</span>

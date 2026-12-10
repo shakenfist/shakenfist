@@ -11357,7 +11357,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12161,34 +12161,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -14980,18 +14952,25 @@ protocol docs and a reference client),
 definitions), <code>/srv/src-reference/spice/spice-gtk/</code>
 (reference C client), and <code>/srv/src-reference/qemu/qemu/</code>
 (server-side SPICE in <code>ui/spice-*</code>).</p>
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 <p>Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-file-conventions.md</code>):</p>
 <ul>
 <li>All planning documents live in <code>docs/plans/</code>.</li>
-<li>Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append <code>-phase-NN-descriptive</code> before the <code>.md</code> extension.</li>
-<li>The master plan tracks its phases in a table under its Execution
-  section. <code>Merged</code> is last, and the push audit is the last row,
-  for the reasons given in <code>plan-push-audit-phase</code>:</li>
+<li>A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in <code>docs/plans/index.md</code>, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends <code>-phase-NN-descriptive</code> before the
+  <code>.md</code> extension.</li>
+<li>Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. <code>Merged</code> is last, and the push
+  audit is the last row, for the reasons given in
+  <code>plan-push-audit-phase</code>. The <code>Plan</code> column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:</li>
 </ul>
 <table>
 <thead>
@@ -15023,6 +15002,38 @@ copy lives in shakenfist/development at
 </tr>
 </tbody>
 </table>
+<p>Or, where the phases are sections and there is no file to name:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Status</th>
+<th>Merged</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Schema migration</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>2. Public API</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>3. Push audit</td>
+<td>Not started</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>A plan that tracks its phases in prose alone, with no table,
+  records each landing as the <code>Merged:</code> line in that phase's own
+  section, which is the form <code>plan-push-audit-phase</code> describes.
+  Where <code>plan-phase-landing</code> says <code>Merged</code> cell, that line is the
+  cell.</p>
 <ul>
 <li>One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.

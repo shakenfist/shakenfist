@@ -11706,7 +11706,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12510,34 +12510,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15650,53 +15622,80 @@ Docker, ensuring consistent tooling regardless of local Rust installation.</p>
   It covers <code>docs/</code> (excluding <code>docs/plans/</code>, which records what was
   true when each phase was planned), <code>README.md</code>, <code>AGENTS.md</code>,
   <code>ARCHITECTURE.md</code> and the skills under <code>.claude/</code>.</li>
-<li><code>binary-sizes</code>, which checks the built binaries against the guest
+<li><code>doc-links</code>, which runs <code>tools/ci/check-doc-links.py</code> and fails on
+  any relative link or <code>#anchor</code> that does not resolve. It reads every
+  markdown file under <code>docs/</code> and <code>.claude/</code>, plus <code>README.md</code>,
+  <code>AGENTS.md</code>, <code>ARCHITECTURE.md</code>, <code>SECURITY.md</code>, <code>PUSH-AUDIT.md</code> and
+  <code>PLAN-TEMPLATE.md</code>. Unlike <code>docs-line-references</code>, <code>docs/plans/</code> is
+  included: a plan records what was true when it was planned, but a
+  link in it either resolves or does not. A
+  <code>https://github.com/shakenfist/instar/blob/develop/...</code> (or <code>tree</code>)
+  URL is checked against the working tree too; other URLs, and anything
+  in a code fence or inline code, are left alone. <code>Check paths</code> runs it
+  on every pull request, docs-only ones included; its tests are
+  <code>tools/ci/test_check_doc_links.py</code>.</li>
+</ul>
+<p>These pages have two renderers and the two name a heading's anchor
+  differently, so the checker accepts an anchor either of them
+  produces. GitHub, where <code>README.md</code>'s links send the reader, drops
+  punctuation and then replaces each whitespace character with a
+  hyphen, so <code>## a / b</code> is <code>#a--b</code>. shakenfist.com imports these pages
+  and builds them with mkdocs, whose <code>toc</code> extension folds non-ASCII to
+  ASCII and collapses each run of hyphens and spaces into one, making
+  the same heading <code>#a-b</code>. Write the GitHub form, which is what the
+  tree does; issue 1077 tracks giving the mkdocs build GitHub's rule,
+  after which there is one rule and the checker can demand it. Where
+  the two can be made to agree -- a heading separated by <code>/</code> or an em
+  dash, rather than one holding a flag name like <code>--image-opts</code> --
+  reword it so they do. An explicit <code>{#id}</code> resolves on shakenfist.com
+  only, because GitHub has no <code>attr_list</code> and prints the braces, so do
+  not link to one from a page read through a GitHub blob link.
+- <code>binary-sizes</code>, which checks the built binaries against the guest
   memory layout, and <code>devcontainer-pins</code>, which fails if the two
   devcontainer Dockerfiles disagree about the Rust nightly or about the
   version of any cargo tool they both install, if a <code>cargo install</code> line
   has lost its <code>--locked</code>, or if a version pin has stopped being visible
-  to Renovate. See "Cargo tool pinning" below.</li>
-<li><code>no-runtime-luks-create</code>, which fails when a Python or shell file
+  to Renovate. See "Cargo tool pinning" below.
+- <code>no-runtime-luks-create</code>, which fails when a Python or shell file
   under <code>tests/</code> mentions <code>encrypt.format=luks</code> or <code>luksFormat</code>, the
   marks of a test making a LUKS image at runtime. Use the prebuilt
   <code>qcow2-luks</code> fixture instead; the flake this prevents, and the one
   exempt file, are explained in <a href="/components/instar/testing/">testing.md</a>. The
-  <code>ci-tooling</code> job runs the same script.</li>
-<li><code>no-changelog</code>, which fails if the tree carries a <code>CHANGELOG.md</code>,
+  <code>ci-tooling</code> job runs the same script.
+- <code>no-changelog</code>, which fails if the tree carries a <code>CHANGELOG.md</code>,
   <code>CHANGELOG</code> or a case variant of either, at the root or anywhere
   below it. Release notes go on the GitHub release; see "Releases"
   below. The script is <code>tools/ci/check-no-changelog.sh</code>, and
   <code>functional-tests.yml</code>'s <code>Check paths</code> job runs it on every pull
-  request, docs-only ones included.</li>
-<li><code>no-named-temporary-file</code>, which fails when a Python file under
+  request, docs-only ones included.
+- <code>no-named-temporary-file</code>, which fails when a Python file under
   <code>tests/</code> names <code>NamedTemporaryFile</code>. Use <code>ScratchFile</code> from
   <code>tests/helpers/scratch.py</code>, which tolerates instar removing a failed
   run's empty output on every Python; the reason is in
-  <a href="/components/instar/testing/">testing.md</a>. The <code>ci-tooling</code> job runs the same script.</li>
-<li><code>mutation-patterns</code>, which runs
+  <a href="/components/instar/testing/">testing.md</a>. The <code>ci-tooling</code> job runs the same script.
+- <code>mutation-patterns</code>, which runs
   <code>tools/mutate-differencing.sh --check-patterns</code>: every mutation case
   pins its target to a byte-for-byte literal from <code>src/</code>, so a refactor
   of the code a case mutates can leave that case with nowhere to land.
   It runs on any <code>.rs</code> change and takes a couple of seconds, because it
   counts occurrences without mutating, building or running anything.
   The <code>ci-tooling</code> job runs the same check, but a refactor should not
-  have to learn this from CI; see <a href="/components/instar/testing/">testing.md</a>.</li>
-<li><code>output-integrity-mutation-patterns</code>, which runs
+  have to learn this from CI; see <a href="/components/instar/testing/">testing.md</a>.
+- <code>output-integrity-mutation-patterns</code>, which runs
   <code>tools/mutate/output-integrity.sh --check-patterns</code> over the second
   mutation harness for exactly the same reason, on any <code>.rs</code> change and
   on the harness itself. It is a separate hook because it is a separate
   set of cases, kept for one change rather than for the differencing
-  writers; see <a href="/components/instar/testing/">testing.md</a>.</li>
-<li><code>ci-guard-steps</code>, which runs <code>tools/ci/check-ci-guard-steps.py</code>:
+  writers; see <a href="/components/instar/testing/">testing.md</a>.
+- <code>ci-guard-steps</code>, which runs <code>tools/ci/check-ci-guard-steps.py</code>:
   every step in the <code>ci-tooling</code> job after <code>id: setup</code> must carry the
   condition that makes it run even when an earlier guard failed, so one
   failing guard cannot report the other forty as skipped. It runs on a
   change to <code>functional-tests.yml</code> or to the check; see "CI tooling
-  guards" below.</li>
-<li><code>source-size-ratchet</code>, which fails when a source file over 1,500
+  guards" below.
+- <code>source-size-ratchet</code>, which fails when a source file over 1,500
   lines has grown past its entry in <code>tools/source-size-baseline</code>, or
-  has crossed 1,500 without one. See "Source file size" below.</li>
-</ul>
+  has crossed 1,500 without one. See "Source file size" below.</p>
 <p>To auto-fix formatting issues:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>./scripts/check-rust.sh<span class="w"> </span>fix
 </code></pre></div>

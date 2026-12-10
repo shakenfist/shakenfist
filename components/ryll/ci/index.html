@@ -11700,7 +11700,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12504,34 +12504,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -16169,29 +16141,46 @@ in shakenfist/development.</p>
 <h2 id="the-mermaid-lint-lane">The mermaid lint lane<a class="headerlink" href="#the-mermaid-lint-lane" title="Permanent link">&para;</a></h2>
 <p><code>mermaid-lint.yml</code> renders every tracked markdown file that
 contains a mermaid diagram and fails on any that does not parse.
-It is a copy of <code>templates/mermaid-lint/</code> from
-<code>shakenfist/development</code> — both the workflow and
-<code>tools/mermaid-lint.sh</code> are byte-identical to the template, so
-drift shows up as a diff rather than as a surprise. Sync from
-there rather than editing either file here.</p>
+The checker is not here: the workflow is a caller stub whose one
+step is <code>uses: shakenfist/actions/mermaid-lint@main</code>, and the
+composite action behind it holds the pinned container, the fence
+rules, the exclusion handling and the exit-status handling.
+<code>tools/mermaid-lint.sh</code> is a wrapper for running the same checker
+by hand, which finds a <code>shakenfist/actions</code> clone and execs its
+copy, so a local run and the lane are the same code.</p>
+<p>Both files are copies of <code>templates/mermaid-lint/</code> from
+<code>shakenfist/development</code> and are byte-identical to the template,
+so drift shows up as a diff rather than as a surprise. Sync from
+there rather than editing either file here. What ryll legitimately
+chooses stays in this repository: when the lane runs, on what
+runner, and which of its own trees to leave alone, in
+<code>tools/mermaid-lint-exclude</code>.</p>
 <p>A mermaid syntax error is invisible to everything else in CI. It
 commits cleanly, passes rustfmt, clippy, shellcheck and
 skillsaw, and then shows an error box on GitHub and nothing at
 all on the mkdocs site. Nothing else reads a diagram, which is
 the gap this lane closes.</p>
 <p>It runs on <code>pull_request</code> and on pushes to <code>develop</code>, filtered
-to markdown plus the two files that make up the lane itself, so
-a change to the checker that touches no markdown still runs it.
+to markdown plus this workflow and <code>tools/mermaid-lint-exclude</code>,
+so a change to the lane that touches no markdown still runs it.
+What the filter cannot name is the checker, which lives in
+<code>shakenfist/actions</code> and is read at <code>@main</code>: a change to it
+reaches this lane on the next run something else triggers, and
+never triggers one of its own. That is the cost of sharing at a
+moving ref, and the trade is that the checker's own repository
+runs it against the fleet's fixtures on every pull request there.
 <code>REVIEWS.md</code> is excluded on both sides — the workflow's filter
-and the script's own candidate set — because a review session
+and the checker's own candidate set — because a review session
 rewrites it without changing a diagram, and the two exclusions
 have to move together.</p>
 <p>The job needs a docker daemon, because <code>mmdc</code> renders through a
 headless browser and the fleet keeps chromium off the runners.
-That is why it asks for <code>debian-12-docker</code> rather than a static
-runner. The container runs with <code>--network none</code>: rendering is a
-local operation, and this is third-party code driving a browser
-over repository content.</p>
+That is why it asks for <code>debian-13-docker</code> rather than a static
+runner: that pool is mixed, holding both persistent virtual
+machines, which have docker, and runner pods, which do not. The
+container runs with <code>--network none</code>: rendering is a local
+operation, and this is third-party code driving a browser over
+repository content.</p>
 <p>To run it locally, which the pre-push audit's documentation
 review should:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tools/mermaid-lint.sh<span class="w">            </span><span class="c1"># every tracked markdown file</span>

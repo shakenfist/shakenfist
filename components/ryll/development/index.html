@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -11526,6 +11526,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Measuring idle CPU">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-numbers-this-script-was-written-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The numbers this script was written for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -12504,34 +12521,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15238,6 +15227,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Measuring idle CPU">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-numbers-this-script-was-written-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The numbers this script was written for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -15743,6 +15749,67 @@ tells them apart.</p>
 <p>This is a manual diagnostic, not a test. The idle-wedge test below
 runs headless, where there is no renderer and so no CPU cost of this
 kind to see.</p>
+<h4 id="the-numbers-this-script-was-written-for">The numbers this script was written for<a class="headerlink" href="#the-numbers-this-script-was-written-for" title="Permanent link">&para;</a></h4>
+<p>All four readings came from the same measuring host, so the before and
+after are comparable rather than merely favourable: a 16-core Kasm
+container on Debian with no GPU, Mesa llvmpipe as the only renderer, and
+an unoptimised <code>make build</code> binary. One difference not to gloss — the
+baseline was taken against a production SPICE server over TLS and the
+rest against a local <code>make test-qemu</code> guest on loopback. The contended
+resource is CPU rasterisation rather than the network, so the comparison
+holds, but that is why it holds.</p>
+<table>
+<thead>
+<tr>
+<th>Reading</th>
+<th>When</th>
+<th>Figure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Idle, before the repaint fix</td>
+<td>2026-04</td>
+<td><strong>6.24 cores</strong></td>
+</tr>
+<tr>
+<td>Idle, after it</td>
+<td>2026-08-27</td>
+<td><strong>2.80% of one core</strong></td>
+</tr>
+<tr>
+<td>Under a synthetic pointer sweep, after it</td>
+<td>2026-08-27</td>
+<td>269.5% of one core</td>
+</tr>
+<tr>
+<td>Cadence mode, after it</td>
+<td>2026-08-27</td>
+<td>10.43% of one core</td>
+</tr>
+</tbody>
+</table>
+<p>The cause was a single unconditional <code>request_repaint_after(16 ms)</code> in
+<code>update()</code>; <a href="/components/ryll/design-decisions/">decision 17</a> has why the fix is shaped
+as it is and what was rejected. In the baseline reading, 16 llvmpipe
+threads carried 4 640 of the 4 993 jiffies the process consumed and the
+egui main thread the rest. After the fix the llvmpipe residue is the
+1 Hz fallback repaint doing its once-a-second rasterisation, which is
+the design rather than a leftover.</p>
+<p>The third and fourth rows are the control readings, and the reason the
+section above asks for two of them: 2.80% would be worthless if egui had
+simply stopped waking, and cadence mode's 10.43% is the cost of real
+display activity — a full-surface colour change every 2 s — rather than
+an idle figure to compare against.</p>
+<p>Two suspects were measured and cleared, so an idle-CPU problem should
+not be attributed to either without a measurement of its own. Protocol
+logging cost nothing in steady state (the baseline server sent a burst
+of two pings at connect and then went quiet; even with <code>-v</code> the whole
+client logged about 2 lines a second). The per-channel <code>select!</code> read
+loops cost under 1% of one core, and headless ryll — the same protocol
+stack with no renderer — sits at about 0.6% of one core, with 15 of its
+16 tokio workers never scheduled at all. Whatever idle CPU ryll spends
+in GUI mode, it spends on drawing.</p>
 <h3 id="idle-wedge-regression-test">Idle-wedge regression test<a class="headerlink" href="#idle-wedge-regression-test" title="Permanent link">&para;</a></h3>
 <p><code>make test-k1-idle</code> (driver: <code>tools/test-k1-idle.sh</code>) guards
 against the K1 deadlock regressing. It launches ryll headless
@@ -15924,6 +15991,16 @@ cannot tell rationale from scaffolding, so a reviewer has to.</p>
 the threshold. <code>--update</code> only ever moves the baseline downwards.
 <code>--init</code> rewrites the baseline from the current tree and is for
 adoption only.</p>
+<p>The same walk also measures comment blocks -- runs of full-line
+comments with no code between them -- against
+<code>tools/comment-block-baseline</code>, as the enforcement half of the
+<code>comment-proportion</code> rule the pre-push audit applies. ryll has not
+adopted that pass. The baseline file does not exist, so the
+script prints a note saying how many blocks over 15 lines it found and
+passes; nothing fails on a long comment here. Adopting it would make
+lengthening any of those blocks a hand edit to a baseline, which is a
+decision for a pull request of its own rather than a side effect of
+re-copying the script.</p>
 <p>The script is vendored byte-for-byte from shakenfist/development's
 <code>templates/source-size-ratchet/</code>, so one review of the template covers
 every copy in the fleet. Change it there and re-copy it; never edit it

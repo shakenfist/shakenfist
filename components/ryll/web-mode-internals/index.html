@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12676,34 +12676,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -16881,8 +16853,9 @@ audio to the sink and opens no device, in every build. <code>--web</code> uses
 <code>Sink</code>, so a server with no sound hardware, or a binary built without
 <code>audio</code>, still delivers guest audio to the browser. The sink receives
 <code>on_start</code> (with a <code>PlaybackFormat</code>) and <code>on_stop</code>, each raw Opus
-packet before decode (<code>on_opus_packet</code>), the PCM decoded from it
-(<code>on_decoded_pcm</code>), and raw PCM for servers that negotiated PCM
+packet that ryll's own decoder accepted (<code>on_opus_packet</code>, called
+only after a successful decode, so an undecodable packet reaches no
+sink), the PCM decoded from it (<code>on_decoded_pcm</code>), and raw PCM for servers that negotiated PCM
 (<code>on_pcm_samples</code>). The channel still decodes Opus in sink mode, so
 the control socket's playback counters mean the same in every mode.</p>
 <h3 id="control-message-module">Control-message module<a class="headerlink" href="#control-message-module" title="Permanent link">&para;</a></h3>
@@ -16984,7 +16957,12 @@ broadcast <code>ChannelEvent</code> stream and watches for <code>CursorImage</co
 and <code>CursorPos</code> events (the same events the egui frontend
 consumes). Cursor shapes are encoded as PNG (with <code>base64</code>
 for the data-URL wrapper) and sent as JSON over the control
-datachannel. The browser shell decodes the data-URL, updates
+datachannel. A shape longer than 96 pixels (<code>MAX_CURSOR_SIDE</code>) on its
+longest side is first scaled down to fit, with its hot spot scaled and
+clamped inside the result, so the guest's geometry does not decide
+how many bytes one shape puts on the channel; the scaling is logged
+once and not counted. A shape with a zero side, or fewer pixels than
+its geometry claims, is refused. The browser shell decodes the data-URL, updates
 an <code>&lt;img&gt;</code> overlay element, and repositions it to follow cursor
 motion events — keeping cursor latency on the datachannel path
 rather than the video encoder path.</p>

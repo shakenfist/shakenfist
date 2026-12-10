@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12251,34 +12251,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15087,10 +15059,10 @@ from archiving a completed phase plan.</p>
 </tr>
 <tr>
 <td>2026-04-19</td>
-<td><a href="/components/ryll/plans/PLAN-idle-cpu-and-latency/">Idle CPU and latency</a></td>
+<td><a href="https://github.com/shakenfist/ryll/blob/b831125f01ddd875da5e1e530f8ba4cea0fcf45a/docs/plans/PLAN-idle-cpu-and-latency.md">Idle CPU and latency</a> (retired)</td>
 <td>Investigate 6-core idle CPU usage; replace broken keystroke latency with PING/PONG-based measurement; demote noisy protocol logging; capture runtime metrics in bug reports</td>
 <td>Complete</td>
-<td><a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-01-profile/">1. Profile</a>, <a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-02-repaint/">2. Repaint</a>, <a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-03-logging/">3. Logging</a>, <a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-04-latency/">4. Latency</a>, <a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-05-metrics/">5. Metrics</a>, <a href="/components/ryll/plans/PLAN-idle-cpu-and-latency-phase-06-push-audit/">6. Push audit</a></td>
+<td><a href="https://github.com/shakenfist/ryll/blob/8d79ed3c720384ea4818cb90f1e1143da94105d5/docs/plans/PLAN-idle-cpu-and-latency-phase-01-profile.md">1. Profile</a>, <a href="https://github.com/shakenfist/ryll/blob/39896ae088006beaa8678b31d5d4b61978f9e8c5/docs/plans/PLAN-idle-cpu-and-latency-phase-02-repaint.md">2. Repaint</a>, <a href="https://github.com/shakenfist/ryll/blob/71ef2db6446f69fd18d43d73bf09434aaf5964ed/docs/plans/PLAN-idle-cpu-and-latency-phase-03-logging.md">3. Logging</a>, <a href="https://github.com/shakenfist/ryll/blob/71ef2db6446f69fd18d43d73bf09434aaf5964ed/docs/plans/PLAN-idle-cpu-and-latency-phase-04-latency.md">4. Latency</a>, <a href="https://github.com/shakenfist/ryll/blob/71ef2db6446f69fd18d43d73bf09434aaf5964ed/docs/plans/PLAN-idle-cpu-and-latency-phase-05-metrics.md">5. Metrics</a>, <a href="https://github.com/shakenfist/ryll/blob/744f6bd29e7e41497a9c6ecd0f670c52bae13733/docs/plans/PLAN-idle-cpu-and-latency-phase-06-push-audit.md">6. Push audit</a></td>
 </tr>
 <tr>
 <td>2026-04-21</td>
@@ -15256,9 +15228,9 @@ from archiving a completed phase plan.</p>
 <tr>
 <td>2026-11-05</td>
 <td><a href="/components/ryll/plans/PLAN-untrusted-value-sweep/">Untrusted value and text sweep</a></td>
-<td>Validate every server-chosen wire value where it is stored and sanitise every server-supplied string in its accessor, so the class of bug the parser fuzzers cannot see (a field whose every bit pattern is in range) is closed across all channels rather than one message at a time; plus the gateway rule the RDP frontend needs (issue #692). The inventory came in at 223 rows -- 77 bounded, 134 narrow, 12 open -- so phase 3 closes the seven open rows that are actionable now and five stay held for phase 4 and for the clipboard question</td>
+<td>Validate every server-chosen wire value where it is stored and sanitise every server-supplied string in its accessor, so the class of bug the parser fuzzers cannot see (a field whose every bit pattern is in range) is closed across all channels rather than one message at a time; plus the gateway rule the RDP frontend needs (issue #692). The inventory came in at 223 rows -- 77 bounded, 134 narrow, 12 open -- so phase 3 closed the seven open rows that were actionable then, and phase 4 takes the four gateway rows it held: the Opus packet and its frame count forwarded to an RDP client or a browser before ryll's own decoder has judged them, the guest-to-client clipboard direction that has no size bound where the other direction does, and the cursor geometry the RDP path clamps and the web path does not</td>
 <td>In progress</td>
-<td>1. Audio and notify (inline), <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-02-inventory/">2. Inventory</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/">3. Close the gaps</a>, 4. Gateway validation, 5. Regression guards, 6. Push audit</td>
+<td>1. Audio and notify (inline), <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-02-inventory/">2. Inventory</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/">3. Close the gaps</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-04-gateway-validation/">4. Gateway validation</a>, 5. Regression guards, 6. Push audit</td>
 </tr>
 <tr>
 <td>2026-11-21</td>

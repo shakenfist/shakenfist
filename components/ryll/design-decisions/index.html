@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12179,34 +12179,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -14874,8 +14846,19 @@ produced.</p>
    feature, say so in the docs rather than leaving the gap unstated.</p>
 </li>
 <li>
-<p><strong>Cadence mode</strong> - Sends automatic keystrokes every 2 seconds to generate
-   predictable input→display latency measurements.</p>
+<p><strong>Cadence mode</strong> - Sends automatic keystrokes every 2 seconds, so an
+   unattended session generates input the guest reacts to. It was built to
+   measure input→display latency, and that measurement was removed as
+   unsound: nothing in SPICE correlates an input message with the drawing
+   it causes, so a draw arriving just after a keystroke may equally be a
+   clock tick, a video-stream frame or a cursor blink. Ryll therefore
+   reports no input-to-display figure at all, and the two latency-shaped
+   numbers it does report — <code>RTT</code> and <code>PING interval</code>, defined in
+   <a href="/components/ryll/diagnostics/#statistics-and-instrumentation">Diagnostics</a> — neither
+   claims nor approximates one. Measuring the real thing would need an
+   instrumented guest or on-screen glyph detection. <code>--latency-file</code> was
+   to have written the removed measurement to CSV and is still declared
+   but never read; see <a href="/components/ryll/multi-mode-parity/">Multi-mode parity</a>.</p>
 </li>
 <li>
 <p><strong>Graceful Ctrl+C shutdown</strong> - A SIGINT handler in <code>main.rs</code> sets a global
@@ -15040,19 +15023,39 @@ produced.</p>
     <code>ryll/src/app/ui/surface.rs</code>.</p>
 </li>
 <li>
-<p><strong>Event-driven egui repaints via <code>repaint_notify</code></strong> - egui only repaints
-    when something asks it to. Channel handlers run on the tokio runtime
-    and have no direct access to <code>egui::Context</code>. Every channel handler
-    therefore holds an <code>Arc&lt;tokio::sync::Notify&gt;</code> (<code>repaint_notify</code>)
-    alongside its <code>event_tx: mpsc::Sender&lt;ChannelEvent&gt;</code>, and a small
-    "repaint bridge" tokio task (spawned from <code>RyllApp::new</code>) waits on
-    <code>notify.notified().await</code> and calls <code>ctx.request_repaint()</code> whenever
-    a notification arrives. <strong>Convention: every <code>event_tx.send(...)</code> call
-    in a channel handler must be immediately followed by
-    <code>repaint_notify.notify_one()</code>.</strong> A 1 Hz fallback in <code>update()</code> covers
-    time-based UI like the bandwidth and latency sparklines. New channel
-    handlers must accept <code>Arc&lt;tokio::sync::Notify&gt;</code> in their constructor
-    and follow this pairing convention or idle CPU will silently regress.</p>
+<p><strong>Event-driven egui repaints rather than a polling cadence</strong> - egui
+    only repaints when something asks it to, so <code>update()</code> once ended with
+    an unconditional <code>request_repaint_after(16 ms)</code>. That one line cost
+    6.24 cores at idle on a machine with no GPU: egui marks every frame
+    dirty, the whole scene is re-rasterised, and Mesa's llvmpipe spreads
+    the work across one rasteriser thread per core. Channel handlers now
+    wake egui only when an event actually arrives, through the <code>EventSink</code>
+    whose shape is in
+    <a href="https://github.com/shakenfist/ryll/blob/develop/ARCHITECTURE.md">Architecture</a>,
+    with a 1 Hz <code>request_repaint_after</code> fallback in <code>update()</code> for
+    time-based UI like the bandwidth and PING-interval sparklines. A new
+    channel handler takes an <code>EventSink</code> and sends through <code>emit()</code>: the
+    wake-up used to be a <code>notify_one()</code> paired by hand after every
+    <code>event_tx.send(...)</code>, and one of those pairs turned out to be missing
+    in shipped code — found only when the pairing was replaced by
+    construction, not by the reviews that read it — which is the argument
+    for binding the two together. Measured at 2.80% of one core; the
+    figures, and how to reproduce them, are in
+    <a href="/components/ryll/development/#measuring-idle-cpu">Development</a>.</p>
+<p>Two alternatives were weighed and rejected. Passing an <code>egui::Context</code>
+into every channel handler is the directly event-driven shape, but it
+would put an egui dependency in the protocol and renderer crates,
+which have no business holding one; the <code>Notify</code> and its bridge task
+buy the same wake-up with a frontend-agnostic primitive, which is what
+lets headless, web and RDP reuse the same handlers. And merely slowing
+the cadence — 33 ms, 50 ms — cannot reach a low idle figure at all:
+llvmpipe has no skip-if-unchanged path, so 20-30 full frames a second
+of an unchanged scene still costs whole cores.</p>
+<p>Two things that are deliberately <em>not</em> on this list of causes, because
+they were measured rather than assumed: protocol logging, and the
+per-channel <code>select!</code> read loops. Both cost under 1% of one core, so a
+future idle-CPU problem should not be attributed to either without a
+measurement. See <a href="/components/ryll/development/#measuring-idle-cpu">Development</a>.</p>
 </li>
 <li>
 <p><strong>Draw-op coverage: one <code>decode_*</code> per opcode, warn-once everything

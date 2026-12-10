@@ -11766,7 +11766,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12570,34 +12570,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15889,7 +15861,7 @@ clients are served, certificates and running it as a service, is
 <tr>
 <td><code>--latency-file &lt;PATH&gt;</code></td>
 <td>none</td>
-<td>Write latency measurements to CSV file</td>
+<td>Declared but never read; see <a href="#latency-file-format">Latency File Format</a></td>
 </tr>
 <tr>
 <td><code>--experimental-h264</code></td>
@@ -15922,43 +15894,45 @@ clients are served, certificates and running it as a service, is
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="c1"># Headless mode for automated testing</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless
 <a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1"># Performance testing with latency tracking</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--cadence<span class="w"> </span>--latency-file<span class="w"> </span>latency.csv
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="c1"># Capture protocol traffic and display video</span>
-<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--capture<span class="w"> </span>/tmp/capture
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>
-<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="c1"># Verbose output for debugging</span>
-<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>-v
-<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>
-<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="c1"># Attach a RAW disk image as a USB flash drive</span>
-<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--usb-disk<span class="w"> </span>/path/to/image.raw
-<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a>
-<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a><span class="c1"># Attach a read-only USB disk</span>
-<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--usb-disk-ro<span class="w"> </span>/path/to/image.raw
-<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a>
-<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a><span class="c1"># Headless mode with USB disk</span>
-<a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless<span class="w"> </span>--usb-disk<span class="w"> </span>/tmp/test.raw
-<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a>
-<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a><span class="c1"># Share a local directory with the guest</span>
-<a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--share-dir<span class="w"> </span>/home/user/documents
-<a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a>
-<a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a><span class="c1"># Share a directory read-only</span>
-<a id="__codelineno-1-41" name="__codelineno-1-41" href="#__codelineno-1-41"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--share-dir<span class="w"> </span>/home/user/documents<span class="w"> </span>--share-dir-ro
-<a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a>
-<a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a><span class="c1"># Headless mode with folder sharing</span>
-<a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless<span class="w"> </span>--share-dir<span class="w"> </span>/tmp/test-share
-<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>
-<a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a><span class="c1"># Enable auto-snapshot mode: fire a bug report every 30 seconds, keep last 20</span>
-<a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a><span class="c1"># (or fewer, if 20 of them would exceed the 512 MiB directory budget)</span>
-<a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--auto-snapshot-interval<span class="w"> </span><span class="m">30</span>
-<a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a>
-<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a><span class="c1"># Custom output directory and rolling cap</span>
-<a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--auto-snapshot-interval<span class="w"> </span><span class="m">30</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a><span class="w">     </span>--auto-snapshot-cap<span class="w"> </span><span class="m">10</span><span class="w"> </span>--bug-report-dir<span class="w"> </span>/tmp/session-debug
-<a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a>
-<a id="__codelineno-1-54" name="__codelineno-1-54" href="#__codelineno-1-54"></a><span class="c1"># Pedantic mode: report on protocol gaps</span>
-<a id="__codelineno-1-55" name="__codelineno-1-55" href="#__codelineno-1-55"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--pedantic
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1"># Drive input into the guest on a known cadence, for latency work.</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="c1"># `--latency-file` is accepted but writes nothing; collect samples</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="c1"># from the control socket instead.</span>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--cadence
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="c1"># Capture protocol traffic and display video</span>
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--capture<span class="w"> </span>/tmp/capture
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a><span class="c1"># Verbose output for debugging</span>
+<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>-v
+<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>
+<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a><span class="c1"># Attach a RAW disk image as a USB flash drive</span>
+<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--usb-disk<span class="w"> </span>/path/to/image.raw
+<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>
+<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a><span class="c1"># Attach a read-only USB disk</span>
+<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--usb-disk-ro<span class="w"> </span>/path/to/image.raw
+<a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>
+<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a><span class="c1"># Headless mode with USB disk</span>
+<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless<span class="w"> </span>--usb-disk<span class="w"> </span>/tmp/test.raw
+<a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a>
+<a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a><span class="c1"># Share a local directory with the guest</span>
+<a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--share-dir<span class="w"> </span>/home/user/documents
+<a id="__codelineno-1-41" name="__codelineno-1-41" href="#__codelineno-1-41"></a>
+<a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a><span class="c1"># Share a directory read-only</span>
+<a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--share-dir<span class="w"> </span>/home/user/documents<span class="w"> </span>--share-dir-ro
+<a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>
+<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a><span class="c1"># Headless mode with folder sharing</span>
+<a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless<span class="w"> </span>--share-dir<span class="w"> </span>/tmp/test-share
+<a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a>
+<a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a><span class="c1"># Enable auto-snapshot mode: fire a bug report every 30 seconds, keep last 20</span>
+<a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a><span class="c1"># (or fewer, if 20 of them would exceed the 512 MiB directory budget)</span>
+<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--auto-snapshot-interval<span class="w"> </span><span class="m">30</span>
+<a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>
+<a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a><span class="c1"># Custom output directory and rolling cap</span>
+<a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--auto-snapshot-interval<span class="w"> </span><span class="m">30</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-54" name="__codelineno-1-54" href="#__codelineno-1-54"></a><span class="w">     </span>--auto-snapshot-cap<span class="w"> </span><span class="m">10</span><span class="w"> </span>--bug-report-dir<span class="w"> </span>/tmp/session-debug
+<a id="__codelineno-1-55" name="__codelineno-1-55" href="#__codelineno-1-55"></a>
+<a id="__codelineno-1-56" name="__codelineno-1-56" href="#__codelineno-1-56"></a><span class="c1"># Pedantic mode: report on protocol gaps</span>
+<a id="__codelineno-1-57" name="__codelineno-1-57" href="#__codelineno-1-57"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--pedantic
 </code></pre></div>
 <h2 id="vv-file-format">.vv File Format<a class="headerlink" href="#vv-file-format" title="Permanent link">&para;</a></h2>
 <p>The .vv (virt-viewer) file is an INI-format configuration file. Ryll supports
@@ -16250,46 +16224,45 @@ overrides <code>--verbose</code>, that line is a warning instead of a note.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>ryll<span class="w"> </span>--file<span class="w"> </span>test.vv<span class="w"> </span>--headless<span class="w"> </span><span class="m">2</span>&gt;debug.log
 </code></pre></div>
 <h2 id="latency-file-format">Latency File Format<a class="headerlink" href="#latency-file-format" title="Permanent link">&para;</a></h2>
-<p>When <code>--latency-file</code> is specified, ryll writes latency measurements in CSV
-format:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>timestamp,latency_ms
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>1706540400.123,45.2
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>1706540402.125,43.8
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>1706540404.127,44.1
-</code></pre></div>
-<ul>
-<li><strong>timestamp</strong>: Unix timestamp of the measurement</li>
-<li><strong>latency_ms</strong>: Time from keystroke to display update in milliseconds</li>
-</ul>
-<p>This is primarily useful in cadence mode, where keystrokes are generated at
-known intervals.</p>
+<p><code>--latency-file</code> writes nothing. The flag is declared in
+<code>ryll/src/config.rs</code> and never read, in any mode; see
+<a href="/components/ryll/multi-mode-parity/">Multi-mode parity</a>. It was to have exported the
+keystroke-to-display measurement, which was removed as unsound —
+nothing in SPICE correlates an input message with the drawing it causes,
+so the next draw after a keystroke may be a clock tick or a video frame
+(<a href="/components/ryll/design-decisions/">Key design decisions</a>, cadence mode).</p>
+<p>To collect latency samples instead, subscribe to the control socket's
+<a href="/components/ryll/control-socket-protocol/#latency"><code>input_rtt</code> and <code>latency</code> events</a>,
+which carry the inputs-channel round trip and the server PING interval
+respectively. Both are defined in
+<a href="/components/ryll/diagnostics/#statistics-and-instrumentation">Diagnostics</a>.</p>
 <h2 id="usb-device-redirection_1">USB Device Redirection<a class="headerlink" href="#usb-device-redirection_1" title="Permanent link">&para;</a></h2>
 <p>Ryll can present a RAW disk image as a USB mass storage device to the
 remote VM. The guest OS sees a standard USB flash drive and can partition,
 format, mount, read, and write it.</p>
 <h3 id="creating-a-test-image">Creating a Test Image<a class="headerlink" href="#creating-a-test-image" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># Create a 64MB empty image</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>dd<span class="w"> </span><span class="k">if</span><span class="o">=</span>/dev/zero<span class="w"> </span><span class="nv">of</span><span class="o">=</span>test.raw<span class="w"> </span><span class="nv">bs</span><span class="o">=</span>1M<span class="w"> </span><span class="nv">count</span><span class="o">=</span><span class="m">64</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="c1"># Optionally format it with a filesystem</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>mkfs.ext4<span class="w"> </span>test.raw
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># Create a 64MB empty image</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>dd<span class="w"> </span><span class="k">if</span><span class="o">=</span>/dev/zero<span class="w"> </span><span class="nv">of</span><span class="o">=</span>test.raw<span class="w"> </span><span class="nv">bs</span><span class="o">=</span>1M<span class="w"> </span><span class="nv">count</span><span class="o">=</span><span class="m">64</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="c1"># Optionally format it with a filesystem</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>mkfs.ext4<span class="w"> </span>test.raw
 </code></pre></div>
 <h3 id="qemu-requirements">QEMU Requirements<a class="headerlink" href="#qemu-requirements" title="Permanent link">&para;</a></h3>
 <p>The SPICE server (QEMU) must have USB redirection enabled:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>-device qemu-xhci,id=xhci
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>-chardev spicevmc,id=usbredir1,name=usbredir
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>-device usb-redir,chardev=usbredir1,id=redir1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>-device qemu-xhci,id=xhci
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>-chardev spicevmc,id=usbredir1,name=usbredir
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>-device usb-redir,chardev=usbredir1,id=redir1
 </code></pre></div>
 <p>Use <code>make test-qemu-usb</code> to start a pre-configured QEMU instance.</p>
 <h3 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="c1"># GUI mode</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--usb-disk<span class="w"> </span>test.raw
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="c1"># Headless mode</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--headless<span class="w"> </span>--usb-disk<span class="w"> </span>test.raw
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="c1"># Read-only (guest cannot write to the image)</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--usb-disk-ro<span class="w"> </span>test.raw
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1"># GUI mode</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--usb-disk<span class="w"> </span>test.raw
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="c1"># Headless mode</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--headless<span class="w"> </span>--usb-disk<span class="w"> </span>test.raw
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="c1"># Read-only (guest cannot write to the image)</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>ryll<span class="w"> </span>--direct<span class="w"> </span>localhost:5900<span class="w"> </span>--usb-disk-ro<span class="w"> </span>test.raw
 </code></pre></div>
 <h3 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h3>
 <ul>
@@ -16350,15 +16323,15 @@ Folders panel. It shows:</p>
 </ul>
 <h3 id="qemu-configuration">QEMU Configuration<a class="headerlink" href="#qemu-configuration" title="Permanent link">&para;</a></h3>
 <p>The QEMU VM must have a spiceport chardev for folder sharing:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>-device virtio-serial-pci,id=virtio-serial0
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>-chardev spiceport,name=org.spice-space.webdav.0,id=webdav0
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>-device virtserialport,chardev=webdav0,name=org.spice-space.webdav.0
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>-device virtio-serial-pci,id=virtio-serial0
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>-chardev spiceport,name=org.spice-space.webdav.0,id=webdav0
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>-device virtserialport,chardev=webdav0,name=org.spice-space.webdav.0
 </code></pre></div>
 <p>Or in libvirt domain XML:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nt">&lt;channel</span><span class="w"> </span><span class="na">type=</span><span class="s">'spiceport'</span><span class="nt">&gt;</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">&lt;source</span><span class="w"> </span><span class="na">channel=</span><span class="s">'org.spice-space.webdav.0'</span><span class="nt">/&gt;</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">&lt;target</span><span class="w"> </span><span class="na">type=</span><span class="s">'virtio'</span><span class="w"> </span><span class="na">name=</span><span class="s">'org.spice-space.webdav.0'</span><span class="nt">/&gt;</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="nt">&lt;/channel&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">&lt;channel</span><span class="w"> </span><span class="na">type=</span><span class="s">'spiceport'</span><span class="nt">&gt;</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">&lt;source</span><span class="w"> </span><span class="na">channel=</span><span class="s">'org.spice-space.webdav.0'</span><span class="nt">/&gt;</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">&lt;target</span><span class="w"> </span><span class="na">type=</span><span class="s">'virtio'</span><span class="w"> </span><span class="na">name=</span><span class="s">'org.spice-space.webdav.0'</span><span class="nt">/&gt;</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="nt">&lt;/channel&gt;</span>
 </code></pre></div>
 <p>Use <code>make test-qemu-webdav</code> to start a pre-configured QEMU instance.</p>
 <h3 id="guest-requirements">Guest Requirements<a class="headerlink" href="#guest-requirements" title="Permanent link">&para;</a></h3>

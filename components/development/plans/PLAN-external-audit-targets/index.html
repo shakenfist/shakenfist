@@ -11785,7 +11785,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12589,34 +12589,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -16895,8 +16867,9 @@ that plans are indexed", write "add a <code>PlanIndex</code> class to
 <code>docs/audits/plan-index.md</code> following the structure in
 <code>docs/audits/README.md</code> and linking to <code>compliance.md#plan-index</code>,
 add the file to <code>docs/audits/README.md</code>, add its lines to
-<code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> in
-<code>scripts/tests/test_metadata.py</code>, and add tests to
+<code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> and
+<code>FROZEN_CHECK_ORDER</code> in <code>scripts/tests/test_metadata.py</code>, and add
+tests to
 <code>scripts/tests/test_plans.py</code> covering pass, fail and
 not-applicable." A brief that names five of the criterion's six
 files is the characteristic defect here, and the frozen tables are
@@ -17001,8 +16974,8 @@ because the following statements will be true:</p>
   <code>scripts/tests/test_&lt;family&gt;.py</code>, the specification
   <code>docs/audits/&lt;check-id&gt;.md</code>, its row in
   <code>docs/audits/README.md</code>, and its frozen lines in
-  <code>FROZEN_METADATA</code> and <code>FROZEN_ISSUE_TITLES</code> in
-  <code>scripts/tests/test_metadata.py</code> -- plus a
+  <code>FROZEN_METADATA</code>, <code>FROZEN_ISSUE_TITLES</code> and
+  <code>FROZEN_CHECK_ORDER</code> in <code>scripts/tests/test_metadata.py</code> -- plus a
   <code>FROZEN_COLUMN_NAMES</code> line where a spec page carries more than
   one check. <code>AUDIT_METADATA</code>, <code>ISSUE_TITLES</code> and <code>COLUMN_NAMES</code>
   are derived from the registry rather than tables anybody edits;

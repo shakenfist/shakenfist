@@ -11650,7 +11650,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12454,34 +12454,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -18397,12 +18369,14 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>208 cases</strong>, in twenty groups. The prose below
+<p>There are <strong>232 cases</strong>, in twenty-one groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
-are checked against each other by <code>--check-patterns</code>; the group counts
-here are not, so they are the thing to re-derive if the two disagree.</p>
+are checked against each other by <code>--check-patterns</code>, as are the reader
+and survivor figures and every group figure that <code>check_case_count</code> has
+a spec line for. A group with no spec line is checked only through the
+total, so it is the figure to re-derive if two numbers disagree.</p>
 <table>
 <thead>
 <tr>
@@ -18492,8 +18466,12 @@ here are not, so they are the thing to re-derive if the two disagree.</p>
 <td style="text-align: right;">13</td>
 </tr>
 <tr>
+<td>multi-extent output, host side</td>
+<td style="text-align: right;">24</td>
+</tr>
+<tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>208</strong></td>
+<td style="text-align: right;"><strong>232</strong></td>
 </tr>
 </tbody>
 </table>
@@ -18957,6 +18935,42 @@ unsound table, the capacity bound exactly and the capacity refusal
 altogether) plus the sector-size multiplication that makes the
 comparison one in bytes. The thirteenth is the survivor
 <code>output-verify-reserved-total-overflow</code> described below.</p>
+<p>The last group is <strong>24 multi-extent output, host side cases</strong>,
+guarding the host's half of a multi-extent output. Three weaken the
+concatenated writer: the refusal of a write that leaves its member's
+run, the refusal of a write that begins past the last run, and the
+half-open boundary that decides which member a write belongs to. Four
+weaken the output config page writer: the whole-device-sector rule for
+runs and for the capacity, and the two comparisons of the reserved
+total against the capacity (widened by a whole device sector, and
+tightened to refuse equality). The over-capacity case is widened by a
+sector and not a byte because a total and a capacity are both whole
+sectors by then, so a one-byte widening cannot change an outcome.</p>
+<p>Three guard the open path that refuses before it creates anything: the
+reserved-length count, a derived extent that already exists, and the
+extent ceiling. Four more guard the store constructor's own rules: a
+reserved run of no bytes and one that is not whole sectors, both of
+which the guest's extent table refuses too; the mode a member is
+created with, which an extent shares with the descriptor that names
+it; and the <code>?</code> on the extension, which is the only thing refusing a
+member that is not a regular file.</p>
+<p>Eight guard the ordering that keeps a descriptor from naming
+unfinished extents: a failed write being recorded, the same for a
+write whose end overflows, the finalised state being entered, a second
+finalise, a finalise after a failure, a write after a failure, a final
+length past the member's run, and the wrong number of final lengths.
+The last two are the token's extent-count cross-check, and the
+decision that makes a pre-open refusal of the store constructor a
+refusal to the caller rather than a raw errno.</p>
+<p>One thing in this group is deliberately unguarded and worth naming:
+nothing mutates away the <code>self.sync()</code> call in <code>finish_extents</code>. The
+<code>fsync</code> is not observable from a test, here or in the store's own
+<code>sync</code> tests, and the project has no portable way to inject a failed
+one, so the case would be a documented survivor whose reason is "a
+missing fsync cannot be seen" -- which is this paragraph. What holds
+"every member is synced" is that the function reuses the store's own
+<code>sync</code> loop rather than keeping a second one; what nothing holds is
+that it calls it at all.</p>
 <p>Most of the reader cases name a test in the <code>qcow2</code> crate and run it
 with the full input-format feature list, because the
 arms are behind <code>vhd-input</code> and <code>vhdx-input</code> and a run without those

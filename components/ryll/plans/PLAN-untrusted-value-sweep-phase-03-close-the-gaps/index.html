@@ -11357,7 +11357,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12161,34 +12161,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -16311,6 +16283,16 @@ themselves log at <code>debug</code>.</p>
   written reasoning and which belongs in its own commit with its own
   test.</li>
 </ul>
+<p><strong>2026-12-09 (+1100), at phase 4's close-out.</strong> One criterion in
+this phase's <em>Definition of done</em> has a stale literal: it greps for
+<code>PROTOCOL_VERSION: &amp;str = "1.7"</code>, and the tree carries <code>"1.8"</code>.
+Commit <code>c105813</code> ("Let a driver screenshot every monitor",
+2026-12-03) bumped it, and that commit is an ancestor of this
+phase's branch point <code>b3888f5</code>, so it landed before this phase
+started. <code>git diff 320fd49^1 320fd49</code> leaves <code>control/protocol.rs</code>
+untouched: decision 2 held and this phase spent no version. The
+criterion's intent — that this phase bump nothing — was met; only
+its literal was wrong.</p>
 <h4 id="round-2s-mutation-check">Round 2's mutation check<a class="headerlink" href="#round-2s-mutation-check" title="Permanent link">&para;</a></h4>
 <p>Ten mutants, run as rounds 1 and 3h were (<code>~/bin/mutation-check</code>, one
 at a time, against <code>cargo test --frozen --no-fail-fast -p

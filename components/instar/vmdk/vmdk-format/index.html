@@ -7253,6 +7253,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multi-extent-output-the-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-extent output: the host side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-extent output: the host side">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#laying-out-the-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Laying out the table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#writing-through-the-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writing through the store
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#descriptor-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Descriptor last
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11624,7 +11674,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12428,34 +12478,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15280,6 +15302,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#multi-extent-output-the-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-extent output: the host side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-extent output: the host side">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#laying-out-the-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Laying out the table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#writing-through-the-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writing through the store
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#descriptor-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Descriptor last
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#references" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15571,10 +15643,12 @@ It supports multiple sub-formats with varying features.</p>
 <p>A multi-extent output (<code>twoGbMaxExtent*</code>) is one output device whose
 address space is the extent files laid end to end. The host publishes
 the layout to the guest as an <code>OutputConfig</code> table at
-<code>OUTPUT_CONFIG_ADDR</code>, one <code>OutputExtent</code> entry per extent. Nothing
-publishes that table yet and a multi-extent write is still refused, so
-this section describes what the guest code can already do with a table
-once one exists. Read-side extent handling is in
+<code>OUTPUT_CONFIG_ADDR</code>, one <code>OutputExtent</code> entry per extent. The host
+side of that, which lays out and writes the table and owns the extent
+files, is described in
+<a href="#multi-extent-output-the-host-side">the host-side section below</a>. No
+operation asks for a multi-extent output yet, so nothing exercises
+either side outside tests. Read-side extent handling is in
 <a href="/components/instar/vmdk/vmdk-extents/">vmdk-extents.md</a>.</p>
 <h3 id="span-versus-reserved-run">Span versus reserved run<a class="headerlink" href="#span-versus-reserved-run" title="Permanent link">&para;</a></h3>
 <p>Each entry states two lengths, and they are not the same quantity:</p>
@@ -15694,6 +15768,70 @@ reason through <code>debug_print</code>. It refuses, in this order:</p>
 </ol>
 <p>There is no per-operation error code for these refusals yet, because no
 operation consumes the table.</p>
+<h2 id="multi-extent-output-the-host-side">Multi-extent output: the host side<a class="headerlink" href="#multi-extent-output-the-host-side" title="Permanent link">&para;</a></h2>
+<p>The host computes the extent table, writes it to the guest's
+<code>OutputConfig</code> page, opens the extent files as one writable store, and
+decides when a descriptor may be written. Nothing in an operation calls
+any of this yet; it is covered by unit tests only.</p>
+<h3 id="laying-out-the-table">Laying out the table<a class="headerlink" href="#laying-out-the-table" title="Permanent link">&para;</a></h3>
+<p>Each requested extent states its virtual span and kind. The host reserves
+a run for it by rounding the span up to the <strong>output device's sector
+size</strong>, not to the ABI's 512 bytes, and lays the runs end to end from
+device offset zero. The device sector size is 65536 by default. Rounding
+to the device's sectors is what keeps every run boundary on a sector
+boundary: the guest writes in whole device sectors, so a boundary inside
+a sector would leave a sector no write could reach, because every write
+covering it would span two runs. The layout refuses a zero span, a span
+that is not whole 512-byte sectors, more extents than the table holds, and
+a sector size that is not a whole number of 512-byte sectors. The page
+writer refuses all of those again, plus a run or a device capacity that
+is not whole device sectors and a reserved total larger than the device.
+A total exactly equal to the capacity is accepted. The capacity is in
+bytes, which is what the device is built with, since virtio advertises a
+sector count rounded up and a capacity that is not whole sectors would
+advertise a last sector the device only partly has.</p>
+<p>The guest's <code>extents_are_sound</code> holds runs only to 512 bytes, so the
+host rule is deliberately the stricter one.</p>
+<p>A sparse extent reserves its span rounded up and <strong>nothing more</strong>. It
+gets no room for its own header, grain directory or grain tables,
+because how much a sparse extent needs is not decided anywhere yet.
+That is why the layout takes a request structure rather than a pair of
+numbers: the headroom will arrive as a field on <code>OutputExtentRequest</code>,
+and no caller's call has to change shape for it. Until it does, a
+sparse split output cannot be written, whatever the rest of this
+section can do.</p>
+<h3 id="writing-through-the-store">Writing through the store<a class="headerlink" href="#writing-through-the-store" title="Permanent link">&para;</a></h3>
+<p>A writable multi-extent store is opened with one file per extent, each
+extended to its reserved length at open, each created mode 0644 as
+every other output file is. The open refuses a reserved run of no bytes
+and one that is not whole 512-byte sectors -- the extent table's own
+rules, applied here because a store outside them has an address space
+no table the guest accepts could describe. A write is routed by device
+offset to the single member whose run contains it. A write that begins in
+no run, or that begins in one and ends in another, is refused rather than
+clamped or divided: the guest has computed offsets that its own table says
+are impossible, and dividing the write would hide that. A zero-length
+write is accepted.</p>
+<p>Once any write fails, the store refuses every later write and refuses to
+be finalised. Finalising trims each member to its final length, syncs
+every member, and returns a token, <code>FinalisedExtents</code>; after that the
+store refuses further writes and a second finalise.</p>
+<h3 id="descriptor-last">Descriptor last<a class="headerlink" href="#descriptor-last" title="Permanent link">&para;</a></h3>
+<p>The descriptor of a split image is the only file that says what the
+other files are, so it is written last, and only from the token above.
+A failed extent write or a failed finalise issues no token, so no
+descriptor exists, and what a failure leaves behind is a set of extent
+files that nothing names rather than an image that is half there. The
+descriptor builder additionally refuses a token that counts a different
+number of extents from the descriptor it is building.</p>
+<p>This is what lets <code>create</code>, which removes the files it made, and
+<code>convert</code>, which keeps a partial output, each keep their own cleanup
+policy safely. The type makes the token unforgeable but cannot make a
+future function ask for one, so a descriptor written without going
+through the token-taking builder is something review has to catch.</p>
+<p>Before any member is opened, every derived path is checked, including that
+none already exists, because opening a member extends it to its reserved
+length and so destroys a longer file that was already there.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li>qemu source: <code>block/vmdk.c</code></li>

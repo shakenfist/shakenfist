@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12477,34 +12477,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15495,6 +15467,18 @@ a directory.</p>
   enum variant has the same JSON shape as <code>Linux</code>, distinguished
   by the <code>platform</code> field. Implemented in
   <code>shakenfist-spice-renderer/src/metrics.rs</code>.</p>
+<p>Nothing in either sampler panics. Every <code>/proc</code> read and parse
+  returns <code>Option</code>, and a failure in the process or per-thread stat
+  read becomes <code>Unavailable</code> with the read or call that failed named
+  in <code>reason</code>, so a bug report always carries
+  <code>runtime-metrics.json</code> and one whose metrics are missing says why.
+  The two memory fields are the exception: <code>VmRSS</code> and <code>VmSize</code> fall
+  back to <code>0</code> rather than failing the sample, so a zero there means
+  either no memory or an unreadable <code>/proc/self/status</code>. That
+  degrade-rather-than-panic shape is why the parsers' malformed-input
+  paths are a coverage gap rather than a latent defect, and it is
+  tracked as one
+  (<a href="https://github.com/shakenfist/ryll/issues/897">#897</a>).</p>
 <p>Every figure above is per session: a reconnect clears the FPS window,
 the three sparklines (bandwidth, PING interval, RTT) and the recent
 render-lag rings, so what the status bar shows is the session in front
@@ -16138,7 +16122,17 @@ does not re-propose something already weighed.</p>
   the encode is off the UI thread.</li>
 <li><strong>A plain <code>std::thread</code>, not <code>tokio::task::spawn_blocking</code>.</strong> PNG
   encoding is CPU-bound with nothing async in it, and belongs outside
-  the tokio runtime that drives the SPICE channels.</li>
+  the tokio runtime that drives the SPICE channels. On the UI thread
+  it is not a preference but the only option: <code>main()</code> is not
+  <code>#[tokio::main]</code>, <code>eframe::run_native</code> runs on it directly, and
+  every runtime in the GUI build is created inside a
+  <code>std::thread::spawn</code> (<code>build_connection_runtime</code> in
+  <code>ryll/src/app/connection.rs</code>), so there is no runtime for
+  <code>spawn_blocking</code> to find and it would panic. The runtime-metrics
+  sampler the submit path spawns is a named <code>std::thread</code> for the same
+  reason. Do not copy the <code>spawn_blocking</code> at the non-interactive
+  report paths onto a UI-thread one: those run inside a connection
+  runtime and this does not.</li>
 <li><strong>The surface is cloned, with no temporary file.</strong> A 1024x768 RGBA
   surface is about 3 MB and a 2560x1600 one about 16 MB, held only
   from the trigger until the encode finishes (well under a second on a

@@ -11589,7 +11589,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12393,34 +12393,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15564,7 +15536,11 @@ snapshot surfaces:</p>
   most recent volume, mute, and latency-hint values set by the server</p>
 <p><strong>Data plumbing:</strong>
 - <code>data_packets_received</code> / <code>data_packets_decoded</code> /
-  <code>data_packets_decode_failed</code> — <code>PLAYBACK_DATA</code> packet counters
+  <code>data_packets_decode_failed</code> — <code>PLAYBACK_DATA</code> packet counters.
+  <code>data_packets_decode_failed</code> counts Opus packets ryll's decoder
+  rejected, which were therefore neither played nor forwarded: in
+  <code>--rdp</code> and <code>--web</code> modes the packet reaches the RDP client or the
+  browser only after ryll has decoded it.
 - <code>data_bytes_received</code> — total compressed bytes received
 - <code>pcm_bytes_produced</code> — total PCM bytes produced by the decoder
 - <code>recent_decode_durations_us</code> — a recent ring of per-packet decode

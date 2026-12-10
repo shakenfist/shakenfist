@@ -11365,7 +11365,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12171,34 +12171,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15591,18 +15563,25 @@ protocol docs and a reference client),
 definitions), <code>/srv/src-reference/spice/spice-gtk/</code>
 (reference C client), and <code>/srv/src-reference/qemu/qemu/</code>
 (server-side SPICE in <code>ui/spice-*</code>).</p>
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 <p>Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-file-conventions.md</code>):</p>
 <ul>
 <li>All planning documents live in <code>docs/plans/</code>.</li>
-<li>Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append <code>-phase-NN-descriptive</code> before the <code>.md</code> extension.</li>
-<li>The master plan tracks its phases in a table under its Execution
-  section. <code>Merged</code> is last, and the push audit is the last row,
-  for the reasons given in <code>plan-push-audit-phase</code>:</li>
+<li>A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in <code>docs/plans/index.md</code>, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends <code>-phase-NN-descriptive</code> before the
+  <code>.md</code> extension.</li>
+<li>Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. <code>Merged</code> is last, and the push
+  audit is the last row, for the reasons given in
+  <code>plan-push-audit-phase</code>. The <code>Plan</code> column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:</li>
 </ul>
 <table>
 <thead>
@@ -15634,6 +15613,38 @@ copy lives in shakenfist/development at
 </tr>
 </tbody>
 </table>
+<p>Or, where the phases are sections and there is no file to name:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Status</th>
+<th>Merged</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Schema migration</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>2. Public API</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>3. Push audit</td>
+<td>Not started</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>A plan that tracks its phases in prose alone, with no table,
+  records each landing as the <code>Merged:</code> line in that phase's own
+  section, which is the form <code>plan-push-audit-phase</code> describes.
+  Where <code>plan-phase-landing</code> says <code>Merged</code> cell, that line is the
+  cell.</p>
 <ul>
 <li>One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.
@@ -16270,7 +16281,7 @@ duplication" comment, and repoint <code>app/screenshots.rs</code>,
 phase whose value is naming rather than size, and because
 keeping it out of the move keeps phase 3's commits pure.</p>
 <h3 id="phase-6-push-audit">Phase 6: Push audit<a class="headerlink" href="#phase-6-push-audit" title="Permanent link">&para;</a></h3>
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 <p>Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-push-audit-phase.md</code>):</p>
@@ -16299,7 +16310,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its <code>first..last</code>
   range. A single commit is only ever enough when it is a merge
-  commit.</li>
+  commit. <code>first..last</code> is the label, not the range to diff: <code>A..B</code>
+  excludes <code>A</code>, so a direct landing is read as <code>&lt;first&gt;^..&lt;last&gt;</code>.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.</li>
 <li>Where the Execution phases are a table, that record is a <code>Merged</code>
   column, added last so that a row which omits it still reaches
   <code>Status</code>; where they are prose sections it is a <code>Merged:</code> line in
@@ -16345,9 +16360,9 @@ copy lives in shakenfist/development at
 <li>Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its <code>first..last</code>
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.</li>
+     range read as <code>&lt;first&gt;^..&lt;last&gt;</code>; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.</li>
 <li>Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.</li>
@@ -16381,7 +16396,7 @@ consumer left are the evidence this audit exists to produce, and
 they are stated rather than asserted. Nothing in the plan
 publishes anything, runs unattended, or touches a credential, so
 the runbook's other items are expected to be short.</p>
-<!-- shared-block: plan-phase-landing v1 -->
+<!-- shared-block: plan-phase-landing v2 -->
 <p>Phase landing (shared block; do not edit -- the canonical copy
 lives in shakenfist/development at
 <code>templates/shared-blocks/plan-phase-landing.md</code>):</p>
@@ -16409,20 +16424,30 @@ Three rules keep them out of the way.</p>
 <p><strong>The last phase closes itself out.</strong> The push-audit phase is
   the last row of every plan, so no next phase will carry its
   close-out. Where the audit raises findings, the plan is not
-  complete until they are resolved or declined, and those land as
-  their own pull request after the audit phase has merged -- so
-  that pull request is the carrier, and it can record the audit
-  phase's merge commit, which by then is known. Where the audit
-  finds nothing there is no carrier, and no follow-up pull
-  request is opened for the sake of one cell: the phase sets its
-  own <code>Status</code>, and the plan's index row, to <code>Complete</code> in its
-  own pull request, and records no <code>Merged</code> cell. It is the only
-  row permitted to omit one. The column exists so that the
+  complete until they are resolved or declined. The test for who
+  carries the cell is whether a pull request lands <em>after</em> the
+  audit phase's own: that one is the carrier, and it can record
+  the audit phase's merge commit, which by then is known.</p>
+</li>
+</ul>
+<p>Two orderings leave no carrier, and neither is worth a
+  follow-up pull request opened for the sake of one cell. Where
+  the audit finds nothing, nothing follows the audit phase. Where
+  the audit raised findings but their pull requests landed while
+  the audit phase was still in review, nothing follows it either
+  -- and that is the common ordering rather than the exception,
+  because an audit phase that runs more than one review round is
+  most of them, and a finding is usually fixed as soon as it is
+  found. In both the phase sets its own <code>Status</code>, and the plan's
+  index row, to <code>Complete</code> in its own pull request and records no
+  <code>Merged</code> cell; where the findings landed first it names their
+  pull requests in the row instead, so what the audit produced is
+  still reachable from the table. The push-audit row is the only
+  row permitted to omit the cell. The column exists so that the
   push-audit phase can reconstruct what to audit; the audit phase
   is last, so nothing ever reads its own row.</p>
-</li>
-<li>
-<p><strong><code>REVIEWS.md</code> is not pruned or regenerated in a pull request
+<ul>
+<li><strong><code>REVIEWS.md</code> is not pruned or regenerated in a pull request
   that changes code or documentation.</strong> Editing a reviewed file
   stales its mark, and adding or removing an in-scope file moves
   the header count, but neither is the landing pull request's
@@ -16438,8 +16463,7 @@ Three rules keep them out of the way.</p>
   <code>prune-reviews</code> has already removed. Accumulated staleness is
   reported by the <code>review-coverage</code> audit, which recomputes
   coverage against <code>HEAD</code> and raises an issue once the backlog is
-  worth a review session.</p>
-</li>
+  worth a review session.</li>
 </ul>
 <p><strong>A review session is the exception</strong>, and it is not optional
   tidiness: <code>stamp</code> regenerates <code>REVIEWS.md</code> as well as writing the

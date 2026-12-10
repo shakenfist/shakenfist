@@ -5865,6 +5865,89 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-block-cache-and-readahead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Block Cache and Readahead
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Block Cache and Readahead">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-readahead-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The readahead window
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-window-times-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a window times out
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-it-does-for-a-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it does for a reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ordering
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -11663,7 +11746,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12467,34 +12550,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15325,6 +15380,89 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-block-cache-and-readahead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Block Cache and Readahead
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Block Cache and Readahead">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-readahead-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The readahead window
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-a-window-times-out" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When a window times out
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-it-does-for-a-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it does for a reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pinning
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ordering
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15953,9 +16091,10 @@ noted on stderr. It exits 0 when the peer closes the socket and for <code>--help
 not a regular file, which is refused before the init reply rather than
 failing every request.</p>
 <p>The file backend answers each read with <code>pread</code>. The remote backend answers
-it with a ranged GET conditional on the validator the source was pinned to
-when it was opened; the HTTP and TLS client is in the fetcher's own crate and
-is not a dependency of <code>instar</code>.</p>
+it from a block cache, and on a miss with a ranged GET conditional on the
+validator the source was pinned to when it was opened; the HTTP and TLS client
+is in the fetcher's own crate and is not a dependency of <code>instar</code>. See "The
+Block Cache and Readahead" below.</p>
 <p>A datagram longer than the fetcher's request buffer is refused by its id like
 any other malformed request. <code>MSG_TRUNC</code> reports the length that was really
 sent while the kernel keeps only the head of it, and the head is where the id
@@ -16195,6 +16334,164 @@ It refuses a write, naming the input as read-only. A flush succeeds: a guest's
 flush request reaches the store whether or not the device is read-only, a
 read-only local file answers it successfully, and a remote store has nothing
 buffered that a success could be lying about.</p>
+<h2 id="the-block-cache-and-readahead">The Block Cache and Readahead<a class="headerlink" href="#the-block-cache-and-readahead" title="Permanent link">&para;</a></h2>
+<p>A remote source is wrapped, inside the fetcher and nowhere else, in a cache of
+the blocks it has read and a readahead that fetches several of them in one
+request. Neither changes the protocol: the privileged side still sends one
+read request per block and gets one reply, and does not know whether a reply
+was answered from memory. A file source is not wrapped, because the kernel's
+page cache already holds what a second read would want and a copy in this
+process would be the same bytes twice.</p>
+<p>The numbers below are constants in <code>src/fetch/src/cache.rs</code>. There is no flag,
+environment variable or configuration key for any of them.</p>
+<h3 id="what-is-cached">What is cached<a class="headerlink" href="#what-is-cached" title="Permanent link">&para;</a></h3>
+<p>The cache unit is the <strong>negotiated protocol block</strong>, 65536 bytes by default,
+and not a literal. Taking it from the negotiation means a cached block is
+exactly a block a read request can ask for, so a read is answered from a
+single block, and one that would span two is answered short at the block
+boundary for the serving loop to finish. This assumes reads are block aligned,
+which holds whenever the negotiated block is a power of two: the guest's
+sector size is validated as a power of two in [512, 65536], so whichever of
+the two is larger is a multiple of the other. The negotiation only rounds the
+block down to a multiple of 512, though, so a host whose socket buffer ceiling
+is 64 KiB or less settles a block that is not a power of two, and there the
+client's chunking of a long read from its own offset costs one block more than
+was asked for (#1075). Taking the unit from the negotiation also means it
+follows the negotiation down if a small datagram ceiling settles a smaller
+block (see "Init Negotiation").
+A read smaller than the unit, which an explicit <code>--sector-size</code> below the
+block size produces, is served from the block that holds it: the first such
+read fetches the block and the rest cost nothing.</p>
+<p>The cache holds up to 32 MiB and evicts the least recently used block beyond
+that. The bound also limits what a hostile server can make the fetcher hold.
+The block that has just been fetched for the outstanding read is never the one
+evicted. Measured resident memory peaks at the bound plus about 7.4 MiB.</p>
+<p>Every fetch is clamped to the source's capacity, so the last block of a source
+whose length is not a whole number of blocks holds only the bytes that exist
+and nothing is ever requested past the end of the object.</p>
+<h3 id="the-readahead-window">The readahead window<a class="headerlink" href="#the-readahead-window" title="Permanent link">&para;</a></h3>
+<p>A miss fetches a <strong>window</strong> of consecutive blocks as one ranged request. The
+window starts at one block and doubles on each miss that continues the block
+the last read came from, so it runs 1, 2, 4, 8, 16 blocks and is capped at 16
+blocks (1 MiB at the default block size). Any read that does not continue from
+the last one, forward or backward, puts the window back to one block.</p>
+<p>The reset is the part that keeps the readahead honest. Instar reads over HTTP
+to transfer only what the image's metadata asks for. A window that kept
+growing across jumps would fetch the blocks between the ones a reader asks
+for, trading bytes for round trips, and that is a regression against the
+reason a remote source is worth having. So the window grows only where the
+next block is the one about to be asked for anyway, and <strong>a reader that jumps
+around is not sped up</strong>: the same blocks are fetched, and nearly the same
+number of requests are made.</p>
+<p>The cap of 16 was settled by sweeping 4 to 128 blocks against the recorded
+traces. It is the smallest cap that cuts a sequential read's requests by more
+than eight times, and each doubling beyond it halves what is left on a long
+read while doubling the throughput a server has to sustain.</p>
+<h3 id="when-a-window-times-out">When a window times out<a class="headerlink" href="#when-a-window-times-out" title="Permanent link">&para;</a></h3>
+<p>One request is allowed fifteen seconds, so the throughput a server must
+sustain to be read at all rises with the window: 68 KiB/s at the cap, against
+4.3 KiB/s for a single block. A window that <strong>times out</strong> is retried once, as
+the single block the outstanding read asked for, and the window then stays at
+one block for the rest of that source. A slow server is therefore read slowly
+rather than failing, at what it cost before there was any readahead. The
+narrowing happens once, so it cannot become a retry loop.</p>
+<p>Only a timeout narrows, and only a fetch that asked for more than one block.
+Any other failure, such as a changed source or an unusable reply, is returned
+as it is. The retry is also declined when the failed fetch already used so
+much of the read's 45 seconds that a second request would run past it, and the
+read then reports the timeout it has. The retry is a fresh exchange with its
+own connection allowance, so one read that narrows can ask for up to eight
+replacement connections against the privileged side's limit of four, and its
+time is bounded by a full 45 seconds of its own, not by what is left of the
+first request's; #1072 tracks both. The cost is stated plainly: one slow
+patch disables the readahead for the remainder of the source, so a read that
+would have taken about 260 requests can take about 4,000.</p>
+<h3 id="what-it-does-for-a-reader">What it does for a reader<a class="headerlink" href="#what-it-does-for-a-reader" title="Permanent link">&para;</a></h3>
+<p>The effect depends on the image, and the cache and the readahead do different
+things. Measured by replaying recorded and synthetic read traces through a
+real HTTP source on loopback, excluding the one opening probe:</p>
+<table>
+<thead>
+<tr>
+<th>Trace</th>
+<th>Requests before</th>
+<th>Requests after</th>
+<th>Bytes before</th>
+<th>Bytes after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 KiB-cluster image, 512 MiB</td>
+<td>1279</td>
+<td>81</td>
+<td>83,623,936</td>
+<td>5,259,264</td>
+</tr>
+<tr>
+<td>4 KiB-cluster image, 400 KiB, 93 reads</td>
+<td>93</td>
+<td>7</td>
+<td>5,898,240</td>
+<td>409,600</td>
+</tr>
+<tr>
+<td>Sequential, 4096 reads over 256 MiB</td>
+<td>4096</td>
+<td>260</td>
+<td>268,435,456</td>
+<td>268,435,456</td>
+</tr>
+<tr>
+<td>Sequential, 131 reads</td>
+<td>131</td>
+<td>12</td>
+<td>8,585,216</td>
+<td>8,585,216</td>
+</tr>
+<tr>
+<td>Fragmented, 13 reads</td>
+<td>13</td>
+<td>12</td>
+<td>851,968</td>
+<td>851,968</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The cache alone does nothing at qemu's default cluster size.</strong> The guest
+  reads a sector at a time and its sector is 64 KiB by default, so it asks
+  for 64 KiB per cluster it wants and the privileged side relays each of
+  those as one read request. An image whose clusters are 64 KiB or larger
+  therefore reads each block once, and nothing is read twice. The cache earns its place on images whose clusters are smaller than
+  the read, where the same block is asked for about 64 KiB divided by the
+  cluster size times: it removed a 15.9-fold byte amplification on the 4 KiB
+  cluster image above. It also makes sub-block reads free.</li>
+<li><strong>The readahead is what helps the ordinary sequential case.</strong> Requests fall
+  by about sixteen times on a long read and by about ten on a short one, and
+  the bytes transferred are unchanged.</li>
+<li><strong>A fragmented read is deliberately not sped up much.</strong> Thirteen requests
+  became twelve, with the bytes exactly equal. Transferring more than was
+  asked for would undermine the reason to read over HTTP, so the readahead
+  declines to.</li>
+</ul>
+<p>This is a reduction in the number of requests, so it helps in proportion to
+how much of a read's time is round trips. It does not reduce bytes except where
+a small cluster size made the same block be fetched repeatedly.</p>
+<h3 id="pinning">Pinning<a class="headerlink" href="#pinning" title="Permanent link">&para;</a></h3>
+<p>The cache changes nothing about pinning. Every fetch is conditional on the
+validator pinned when the source was opened, so a cached block was fetched
+under the same pin as a fresh one. When a read finds the source changed, the
+cache drops everything it holds and fails every later read the same way, so no
+block from the old object is served after the new one has been seen.</p>
+<h3 id="ordering">Ordering<a class="headerlink" href="#ordering" title="Permanent link">&para;</a></h3>
+<p>The fetcher does no work while no read is outstanding. Every request it makes,
+including a window, a narrowed retry and a replacement connection, happens
+inside the call that answers a read, while the privileged side is blocked
+waiting for the reply. A fetch issued from a thread, or after a reply had been
+sent, would ask for a replacement connection from a peer that is not listening
+and could mistake that peer's next read request for the reply. Anything added
+to the cache has to keep every fetch inside an outstanding read.</p>
 <h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>libc</code>: the <code>socketpair</code>, <code>setsockopt</code>, <code>sendmsg</code> and <code>recvmsg</code> calls. This

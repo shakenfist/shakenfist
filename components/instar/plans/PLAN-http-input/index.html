@@ -11480,7 +11480,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12284,34 +12284,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../ryll/plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15145,9 +15117,11 @@ read, so a sparse source costs only its allocated clusters. And the
 order is whatever the image's own metadata dictates, including
 backward jumps, which the host cannot predict because the host does
 not parse the format -- that is the security model, not an
-oversight. Some paths still issue 512-byte requests (issue #860 for
-<code>create</code>), so a remote backing store has to coalesce rather than
-assume 64 KiB.</p>
+oversight. A path can still issue 512-byte requests -- an explicit
+<code>--sector-size 512</code> does, and so does issue #860's <code>create</code> output
+path -- but the second cannot reach a remote input, so a remote
+backing store serves sub-block reads out of a cache of 64 KiB blocks
+rather than being driven by them.</p>
 <p><strong>The guest does not block on I/O; it spins.</strong>
 <code>src/core/src/virtio.rs</code> <code>do_request</code> submits one request, polls the
 used ring for <code>MAX_WAIT_ITERATIONS = 100_000_000</code> iterations of
@@ -15207,8 +15181,9 @@ range requests is about a day's work. Three other things are not.</p>
 <li><em>Latency is serialised.</em> Queue depth is one and the guest blocks
    per request, so 10 GiB at 64 KiB is about 164,000 sequential
    round trips: thirteen minutes of pure waiting at 5 ms each. The
-   host has to fetch ahead of the guest, which means the fetch must
-   be asynchronous and the cache must usually hit.</li>
+   host has to fetch ahead of the guest, which means the cache must
+   usually hit and each HTTP fetch must bring back more than the one
+   block being asked for.</li>
 <li><em>Posture.</em> An HTTP client in the VMM puts a response parser, a
    redirect follower, a DNS resolver and a TLS stack inside the
    process that holds <code>/dev/kvm</code> -- and holds the invoking user's
@@ -15287,9 +15262,13 @@ give it -- and both say so in their own text.</p>
    init, offset-addressed reads, a typed status rather than a bare
    errno, an explicit flush -- and, from the used ring,
    <strong>out-of-order completion</strong>. A request id with several requests
-   outstanding is what lets the fetcher prefetch without shared
+   outstanding was meant to let the fetcher prefetch without shared
    memory, and it is the one piece of virtqueue thinking the stream
-   protocol genuinely needs.</p>
+   protocol genuinely needs on the wire. <em>Corrected by phase 6's
+   survey, 2026-12-09:</em> the fetcher cannot use it, because it has one
+   connection, no thread and no <code>poll</code>, and the VMM client sends one
+   request at a time in any case; readahead is done inside the
+   fetcher instead, so the ids are carried and not exercised.</p>
 <p><em>This shape is NBD, and we should still not speak NBD.</em> NBD is
    offset-addressed reads over a socket with request handles and
    out-of-order replies, and <code>nbdkit</code>'s curl plugin is an
@@ -15313,8 +15292,9 @@ give it -- and both say so in their own text.</p>
    ceiling negotiated at init.</em> SEQPACKET makes message boundaries
    the kernel's problem, which removes framing desynchronisation
    from the privileged parser entirely. 64 KiB matches the guest's
-   own request size, and readahead comes from many outstanding
-   requests rather than larger ones.</li>
+   own request size, and readahead happens inside the fetcher, below
+   the protocol, by fetching more over HTTP than the block being
+   answered.</li>
 </ol>
 <p><em>Corrected by phase 2's survey, 2026-11-19.</em> This question
    originally said that "the measured <code>wmem_max</code> of 212992 caps a
@@ -15333,31 +15313,45 @@ give it -- and both say so in their own text.</p>
    dominating, phase 6 revisits it -- <code>SOCK_STREAM</code> with fixed
    headers, or scatter-gather across several datagrams -- rather
    than phase 2 guessing now.</p>
+<p><em>Added by phase 6's survey, 2026-12-09.</em> The 256 KiB ceiling is
+   not always allocatable: phase 2 saw a 416 KiB datagram fail with
+   <code>ENOBUFS</code> once on a fragmented host, because it needs an order-7
+   allocation and <code>/proc/buddyinfo</code> showed no free order-7 block.
+   That is a further reason the negotiated block stays at the 64 KiB
+   default, which fits everywhere without asking for anything.</p>
 <ol>
-<li>
-<p><strong>Where do the cache and the readahead live?</strong>
+<li><strong>Where do the cache and the readahead live?</strong>
    <em>Resolved 2026-11-18: in the fetcher.</em> The VMM's <code>read_at</code> stays
    one round trip, and the fetcher owns the block cache, the
    coalescing of repeated and overlapping 64 KiB requests, and the
-   asynchronous readahead,
-   issuing overlapping HTTP requests without the VMM knowing. A
+   readahead, fetching more over HTTP than the block being answered
+   without the VMM knowing. A
    compromised fetcher serving stale or wrong cached bytes is still
    only serving wrong bytes. Putting the cache in the VMM would mean
    the privileged process holding and indexing attacker-influenced
    data and scheduling the prefetch, which is more privileged code
    for no gain. Consequence: the VMM's memory does not grow, and any
-   <code>--cache-size</code> control is a fetcher argument.</p>
-</li>
-<li>
-<p><strong>What implements HTTP inside the fetcher?</strong>
+   <code>--cache-size</code> control is a fetcher argument.</li>
+</ol>
+<p><em>Corrected by phase 6's survey, 2026-12-09.</em> This answer said the
+   readahead would be asynchronous and would overlap HTTP requests.
+   That cannot be built, for three independent reasons: the fetcher
+   cannot create a thread, it cannot multiplex without <code>poll</code>,
+   <code>epoll</code>, <code>select</code> or <code>fcntl</code>, and it cannot open a second
+   connection. Readahead is therefore synchronous and happens inside
+   one HTTP request: on sequential access the fetcher asks for a
+   window of consecutive blocks and answers the following reads from
+   the cache. The place the cache lives is unchanged.</p>
+<ol>
+<li><strong>What implements HTTP inside the fetcher?</strong>
    <em>Resolved 2026-11-18: <code>ureq</code> with <code>rustls</code>, in the fetcher's own
    crate, never a dependency of the VMM binary.</em> It is blocking,
-   which suits a thread-per-outstanding-request fetcher -- though see
-   the correction below and the one against phase 6, because phase
-   4's <code>RLIMIT_NPROC</code> 0 forbids threads outright; it does not pull
+   which would suit a fetcher with a thread per outstanding request
+   -- though no such fetcher can exist, because phase 4's
+   <code>RLIMIT_NPROC</code> 0 forbids threads outright and phase 6 therefore
+   keeps the fetcher single-threaded; it does not pull
    tokio; and rustls keeps the protocol state machine in memory-safe
-   Rust, so the residual risk is low even before confinement.</p>
-</li>
+   Rust, so the residual risk is low even before confinement.</li>
 </ol>
 <p><em>Corrected 2026-12-05 by phase 5's survey.</em> This answer said
    rustls is "pure Rust" and that "a C TLS stack would show up in
@@ -15615,13 +15609,13 @@ there is a confined process to put it in.</p>
 <tr>
 <td>5. HTTP backend</td>
 <td><a href="/components/instar/plans/PLAN-http-input-phase-05-http/">PLAN-http-input-phase-05-http.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>ebad6a89</td>
 </tr>
 <tr>
 <td>6. Cache and prefetch</td>
-<td>PLAN-http-input-phase-06-prefetch.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-http-input-phase-06-prefetch/">PLAN-http-input-phase-06-prefetch.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -15864,8 +15858,9 @@ file. The size comes from <code>Content-Range</code> on the <code>206</code>, an
 that answers <code>200</code> to a ranged probe is refused by name with
 <code>--spool</code> named as the phase-8 opt-in.</p>
 <p><em>Confinement, which is the part this section missed entirely.</em> Phase
-4 left the fetcher with a deny-all Landlock ruleset and an
-eleven-syscall allowlist holding no <code>socket</code>, no <code>connect</code> and no
+4 left the fetcher with a deny-all Landlock ruleset and a syscall
+allowlist -- eleven calls measured, twenty-one installed in
+twenty-seven instructions -- holding no <code>socket</code>, no <code>connect</code> and no
 <code>open</code>, and its Landlock layer deliberately handles no network mask
 because "what they would deny is denied outright by the syscall
 policy instead". So this phase is not adding a network to a sandbox
@@ -15954,9 +15949,48 @@ What later phases need from it:</p>
   phase 8's, and it is in Future work below.</li>
 </ul>
 <p><strong>6. Cache and prefetch.</strong> The block cache, coalescing of
-sub-block requests, asynchronous readahead, several requests
-outstanding, and the measurement that says whether phase 2's block
-size was right.</p>
+sub-block requests, readahead kept inside the fetcher, and the
+measurement that says what the HTTP fetch granularity should be and
+whether phase 2's block size was right.</p>
+<p>Planned 2026-12-09. The survey found this section was written before
+any phase ran, and that three of its claims did not survive them.</p>
+<p><em>Concurrency is not buildable, and the phase declines it rather than
+widening the sandbox.</em> Open question 3 asked for asynchronous
+readahead with HTTP requests overlapping one another. Three
+independent walls stand in the way. The fetcher has no thread:
+<code>RLIMIT_NPROC</code> is 0 and <code>clone</code> is on neither syscall policy. It
+cannot multiplex either: neither policy allows <code>poll</code>, <code>ppoll</code>,
+<code>epoll_*</code>, <code>select</code>, <code>pselect6</code> or <code>fcntl</code>, so even single-threaded
+non-blocking I/O is out. And it has no second connection to put a
+request on: the fetcher never dials, it adopts the one descriptor the
+privileged side connected and passed over, <code>MAX_PASSED_FDS</code> is 1 and
+<code>RLIMIT_NOFILE</code> is 8. Nor is moving the concurrency into the protocol
+a smaller change than it sounds. The VMM client marks itself failed
+before each send, sends one request and blocks, and rejects a reply
+whose id is not the one in flight, so a second request in flight is a
+client change, a failure-model change and a protocol change, not a
+count. The phase declines all of it: widening an allowlist whose value
+is that it was measured, for a performance feature, is a poor trade.
+The cost is that a miss stalls the guest for the whole fetch, that
+fetching never overlaps the guest's own work, and that a latency-bound
+transfer gets only as much better as one larger request per miss can
+make it. The guest's yield-free wait is not addressed here either and
+is tracked separately.</p>
+<p><em>Three sizes were conflated.</em> The plan spoke of the block size as one
+number. There are three: the guest's request, 64 KiB, which comes
+from <code>--sector-size</code>; the protocol block, 64 KiB, which
+<code>negotiate_block_size</code> caps at the default and not at the 256 KiB
+maximum; and an HTTP fetch granularity, which did not exist, because
+the fetcher made exactly one ranged request per protocol block. Only
+the third is this phase's, and it is the lever: the protocol block
+stays at 64 KiB, since a larger one only changes how a larger read is
+divided, and the fetch grows underneath it.</p>
+<p><em>Issue #860 is not a driver.</em> The plan said twice that this phase
+must account for #860, the 512-byte-per-request <code>create</code> path. #860
+is <code>create</code> writing its output one sector per virtio request.
+<code>create</code> accepts no URL and outputs are out of scope, so #860 cannot
+produce a sub-block read of a remote input. Coalescing is still worth
+having and the cache provides it, but it is not the reason for it.</p>
 <p><strong>7. Operation scope and chain policy.</strong> URLs accepted only by
 read-only operations and refused by name everywhere else, including
 outputs and image-supplied backing references. Chain discovery's
@@ -15974,8 +16008,8 @@ untrusted parse in the privileged process.</p>
 <p><strong>10. Documentation and threat model.</strong> <code>docs/remote-input.md</code>, the
 partition section of <code>docs/security.md</code> including what it does not
 cover, <code>ARCHITECTURE.md</code>'s component inventory -- a second process
-is a change in the shape of the system -- <code>CHANGELOG.md</code>, and the
-README's documentation links.</p>
+is a change in the shape of the system -- and the README's
+documentation links.</p>
 <div class="admonition note">
 <p class="admonition-title">In this project</p>
 <p>The Execution phases are <code>Phase | Plan | Status</code> table each
@@ -16356,8 +16390,8 @@ because the following statements will be true:</p>
 <li>Documentation in <code>docs/</code> describes the feature, and
   <code>docs/security.md</code> states what the partition does and does not
   cover.</li>
-<li><code>ARCHITECTURE.md</code>, <code>README.md</code>, <code>AGENTS.md</code>, and
-  <code>CHANGELOG.md</code> have been updated as needed.</li>
+<li><code>ARCHITECTURE.md</code>, <code>README.md</code> and <code>AGENTS.md</code> have been updated
+  as needed.</li>
 </ul>
 <h3 id="documentation-index-maintenance">Documentation index maintenance<a class="headerlink" href="#documentation-index-maintenance" title="Permanent link">&para;</a></h3>
 <p>When creating a new master plan from this template, update
@@ -16396,10 +16430,13 @@ chosen to defer to here, so that we do not forget them.</p>
   cache misses and roughly 164,000 serialised round trips would spin
   at 100% for the whole transfer. Making the wait yield -- an <code>hlt</code>
   woken by the completion interrupt, or a notification MMIO exit --
-  belongs with phase 3 or phase 6, where the latency arrives, and it
-  pairs with the queue-depth entry above because both are changes to
-  how the guest waits. Raised as a <code>consider</code> item on the phase 1
-  review.</li>
+  was addressed to phase 3 or phase 6, where the latency arrives.
+  Phase 3 did not take it, and phase 6 declines it: it changes how
+  every guest I/O waits, local operations included, and the failure
+  of a wrong version is a guest that sleeps and is never woken. It is
+  issue #1070. It pairs with the queue-depth entry above
+  because both are changes to how the guest waits. Raised as a
+  <code>consider</code> item on the phase 1 review.</li>
 <li><strong>Remote output</strong>, which needs a writer that does not seek
   backwards, or a staging file, and is a different feature.</li>
 <li><strong>Authentication</strong>, deliberately excluded by open question 7. If
@@ -16419,9 +16456,16 @@ chosen to defer to here, so that we do not forget them.</p>
 <li><strong><code>nbdkit</code> as an alternative front end</strong>, which would deliver most
   of this feature today at the cost of speaking a negotiated
   protocol in the privileged process.</li>
-<li><strong>Issue #860</strong>, the 512-byte-per-request <code>create</code> path, which
-  phase 6 must coalesce around and which would be better fixed at
-  source.</li>
+<li><strong>Issue #860</strong>, the 512-byte-per-request <code>create</code> path. It writes
+  an output, which no URL can reach, so it is not a driver for the
+  cache and readahead; it is worth fixing at source for local images
+  alone.</li>
+<li><strong>Redundant per-cluster reads, and a per-call fetcher budget.</strong> Instar
+  reads each 64 KiB block once per cluster it holds, over any input
+  (#1071, the read-side sibling of #860); phase 6's block cache fixes
+  only the remote symptom. And the fetcher's <code>Source</code> seam has no
+  per-read deadline, so a retry inside a decorator starts a fresh
+  budget (#1072).</li>
 <li><strong>Caching across invocations</strong>, so that chain discovery and a
   following convert do not refetch the same headers in separate
   runs.</li>
@@ -16489,8 +16533,8 @@ chosen to defer to here, so that we do not forget them.</p>
   derived from the protocol, or refused. What <code>disk size</code> means for a
   source with no allocated block count was <strong>measured</strong> against real
   <code>qemu-img</code> rather than guessed: see entry (viii) of phase 5's plan.</li>
-<li><strong>Phase 6's thread-per-outstanding-request design cannot work as
-  written.</strong> Open question 3 settles the cache and readahead in the
+<li><strong>Phase 6's thread-per-request design cannot work as written.</strong>
+  Open question 3 settles the cache and readahead in the
   fetcher with a thread per outstanding request. Phase 4 set
   <code>RLIMIT_NPROC</code> 0 in the child before <code>exec</code> and left <code>clone</code> off
   the syscall allowlist, so the fetcher cannot create a thread at
@@ -16509,7 +16553,8 @@ chosen to defer to here, so that we do not forget them.</p>
   is set; supplying a resolver, which this design requires anyway
   because the fetcher must not resolve, removes that path entirely.
   So the single-thread constraint is survivable for the client, and
-  phase 6's question is only about its own concurrency.</li>
+  phase 6's question is only about its own concurrency, which phase 6
+  declines: see the phase 6 section.</li>
 <li><strong>Two of phase 5's decisions bind phase 6's, and would be easy to
   undo by accident.</strong> The fetcher does not pool connections -- it has
   one at a time and takes every replacement from the privileged side
@@ -16520,8 +16565,11 @@ chosen to defer to here, so that we do not forget them.</p>
   <code>setsockopt</code>, which <em>is</em> allowed, and is what turns a stalled
   server into a <code>Timeout</code> status rather than a silence the privileged
   side has to time out. A readahead that wants several requests in
-  flight has to reach that through the protocol rather than through a
-  second connection, because the fetcher cannot make one.</li>
+  flight would have to reach that through the protocol rather than
+  through a second connection, because the fetcher cannot make one,
+  and phase 6's survey found that route closed too: the VMM client
+  sends one request at a time and rejects any reply that is not for
+  it.</li>
 <li><strong><code>--no-pin</code>, for a source that offers no validator.</strong> Phase 5's
   decision 5 refuses a source with neither a strong <code>ETag</code> nor a
   <code>Last-Modified</code>, at open, by name, because there is no way to notice
@@ -16575,7 +16623,11 @@ chosen to defer to here, so that we do not forget them.</p>
   negotiation settles on the 64 KiB default rather than either, and
   phase 6 raising that default is a change to one constant, because
   the headers and the requested buffers are already built for the
-  256 KiB maximum.</p>
+  256 KiB maximum -- but it would buy nothing, since the guest asks
+  in 64 KiB units and a larger block only changes how a larger read
+  is divided, so phase 6 leaves it alone and grows the HTTP fetch
+  instead. Phase 2 also saw the ceiling fail with <code>ENOBUFS</code> on a
+  fragmented host.</p>
 </li>
 <li>
 <p><strong>Whatever routes the fetcher's stderr into a log in phase 5 owns a
@@ -16645,12 +16697,33 @@ chosen to defer to here, so that we do not forget them.</p>
   put the wording in the VMM. Phase 8 owns failure semantics and
   should treat that sentence, including the claim that <code>SIGSYS</code> is
   instar's bug, as the starting point and not as settled wording.</li>
-<li><strong><code>run_check</code> and <code>compare_images</code> call <code>std::process::exit</code>, which
+<li>
+<p><strong><code>run_check</code> and <code>compare_images</code> call <code>std::process::exit</code>, which
   blocks phase 7.</strong> The fetcher is reaped by a <code>Drop</code>, and a <code>Drop</code>
   does not run on <code>exit</code>. <code>info</code> returns its errors through <code>main</code>, so
   phase 3 is unaffected, but a URL cannot be wired into <code>check</code> or
   <code>compare</code> until each returns its errors through <code>main</code> instead.
-  <code>panic = "abort"</code> is set nowhere, so a panic does unwind and reap.</li>
+  <code>panic = "abort"</code> is set nowhere, so a panic does unwind and reap.</p>
+</li>
+<li>
+<p><strong>An unreadable trust anchor renders as
+  <code>Error: Custom { kind: NotFound, ... }</code>.</strong> The right sentence is in
+  there, wrapped in an <code>io::Error</code>'s Debug scaffolding, because the
+  anchor is read on a path that returns <code>io::Result</code> while every
+  sibling refusal returns a <code>String</code>, and the runtime prints a fatal
+  error with <code>{:?}</code>. It is cosmetic -- a hostile anchor path with
+  control characters is still escaped -- and the fix is to report a
+  configuration refusal as the string type its siblings use, which
+  means touching how the open path reports configuration errors
+  generally. That is phase 8's subject.</p>
+</li>
+<li><strong><code>ureq = "=3.5.2"</code> pins ureq and nothing it depends on.</strong> No
+  <code>Cargo.lock</code> is tracked, so <code>rustls</code>, <code>ring</code> and the rest of the
+  TLS stack float within their own ranges from one build to the next.
+  The pin is load-bearing for ureq itself, because the connector seam
+  is in its <code>unversioned</code> module, but a reader could reasonably
+  assume it covers which TLS stack runs inside the sandbox, and it
+  does not.</li>
 </ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>This section should list any bugs we encounter during development
@@ -16684,8 +16757,9 @@ while planning it.</p>
   wait change are a pair for a bisect: between them, one host read
   error hangs <code>convert</code>.</li>
 <li>Issue #860 (<code>create</code> issues one 512-byte virtio request per
-  sector) is adjacent rather than in scope: it makes the remote case
-  pathological, and phase 6 has to coalesce regardless.</li>
+  sector) is adjacent rather than in scope: it writes <code>create</code>'s
+  output, which no URL reaches, so it cannot make the remote case
+  pathological and is not a driver for phase 6.</li>
 <li><strong>Three descriptors in the VMM were not close-on-exec</strong>, found in
   phase 5 and fixed there. <code>IoEvent::new</code> and
   <code>IoEventWithMatch::new</code> created their eventfds with <code>EFD_NONBLOCK</code>

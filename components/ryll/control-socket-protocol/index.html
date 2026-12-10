@@ -27,7 +27,7 @@
     
     
       
-        <title>Control Socket Protocol — Version 1.8 - Shaken Fist</title>
+        <title>Control Socket Protocol — Version 1.9 - Shaken Fist</title>
       
     
     
@@ -101,7 +101,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#control-socket-protocol-version-18" class="md-skip">
+        <a href="#control-socket-protocol-version-19" class="md-skip">
           Skip to content
         </a>
       
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Control Socket Protocol — Version 1.8
+              Control Socket Protocol — Version 1.9
             
           </span>
         </div>
@@ -11374,7 +11374,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -11392,7 +11392,7 @@
   <span class="md-ellipsis">
     
   
-    Control Socket Protocol — Version 1.8
+    Control Socket Protocol — Version 1.9
   
 
     
@@ -12730,34 +12730,6 @@
     
   
     Supply-chain follow-ups
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-idle-cpu-and-latency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Idle CPU and latency
   
 
     
@@ -15917,7 +15889,7 @@
   
 
 
-<h1 id="control-socket-protocol-version-18">Control Socket Protocol — Version 1.8<a class="headerlink" href="#control-socket-protocol-version-18" title="Permanent link">&para;</a></h1>
+<h1 id="control-socket-protocol-version-19">Control Socket Protocol — Version 1.9<a class="headerlink" href="#control-socket-protocol-version-19" title="Permanent link">&para;</a></h1>
 <p>This document specifies the wire protocol spoken between a Ryll session
 with no host window — <code>--headless</code> or <code>--web</code> — and any external driver
 that connects to its Unix-domain control socket. It is the load-bearing
@@ -15925,7 +15897,7 @@ contract for the automated SPICE-test-harness work: external drivers
 such as latency loadtests and Sextant scenario tests implement against
 this document. Read the whole document before writing a client or
 implementing a verb.</p>
-<p>Protocol version: <strong>1.8</strong></p>
+<p>Protocol version: <strong>1.9</strong></p>
 <p>Version history:</p>
 <ul>
 <li><strong>1.0</strong> — initial.  <code>hello</code>, <code>status</code>, <code>send_key</code>, <code>paste</code>,
@@ -15989,6 +15961,10 @@ implementing a verb.</p>
   field keeps v1.7's behaviour exactly.  The <code>no_such_surface</code> message
   also now names the pair that was asked for rather than the one the
   server resolved.</li>
+<li><strong>1.9</strong> — added a <code>clipboard</code> object to the <code>stats</code> result, whose
+  <code>guest_texts_refused</code> field counts guest copies that a client asked
+  for and was answered an error instead, because the text was longer
+  than one clipboard message carries.  Additive.</li>
 </ul>
 <hr />
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">&para;</a></h2>
@@ -16278,7 +16254,7 @@ order should be able to recover without reconnecting.</p>
 </tbody>
 </table>
 <h3 id="hello-response-success">Hello response — success<a class="headerlink" href="#hello-response-success" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"server_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ryll"</span><span class="p">,</span><span class="w"> </span><span class="nt">"protocol_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.8"</span><span class="p">,</span><span class="w"> </span><span class="nt">"supported_methods"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"hello"</span><span class="p">,</span><span class="w"> </span><span class="s2">"status"</span><span class="p">,</span><span class="w"> </span><span class="s2">"send_key"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste"</span><span class="p">,</span><span class="w"> </span><span class="s2">"screenshot"</span><span class="p">,</span><span class="w"> </span><span class="s2">"subscribe"</span><span class="p">,</span><span class="w"> </span><span class="s2">"unsubscribe"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_set"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_get"</span><span class="p">,</span><span class="w"> </span><span class="s2">"resize"</span><span class="p">,</span><span class="w"> </span><span class="s2">"stats"</span><span class="p">],</span><span class="w"> </span><span class="nt">"supported_events"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"latency"</span><span class="p">,</span><span class="w"> </span><span class="s2">"agent_connected"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste_completed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste_failed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"dropped"</span><span class="p">,</span><span class="w"> </span><span class="s2">"surface_drawn"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_changed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"input_rtt"</span><span class="p">]}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"server_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ryll"</span><span class="p">,</span><span class="w"> </span><span class="nt">"protocol_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.9"</span><span class="p">,</span><span class="w"> </span><span class="nt">"supported_methods"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"hello"</span><span class="p">,</span><span class="w"> </span><span class="s2">"status"</span><span class="p">,</span><span class="w"> </span><span class="s2">"send_key"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste"</span><span class="p">,</span><span class="w"> </span><span class="s2">"screenshot"</span><span class="p">,</span><span class="w"> </span><span class="s2">"subscribe"</span><span class="p">,</span><span class="w"> </span><span class="s2">"unsubscribe"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_set"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_get"</span><span class="p">,</span><span class="w"> </span><span class="s2">"resize"</span><span class="p">,</span><span class="w"> </span><span class="s2">"stats"</span><span class="p">],</span><span class="w"> </span><span class="nt">"supported_events"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"latency"</span><span class="p">,</span><span class="w"> </span><span class="s2">"agent_connected"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste_completed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"paste_failed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"dropped"</span><span class="p">,</span><span class="w"> </span><span class="s2">"surface_drawn"</span><span class="p">,</span><span class="w"> </span><span class="s2">"clipboard_changed"</span><span class="p">,</span><span class="w"> </span><span class="s2">"input_rtt"</span><span class="p">]}}</span>
 </code></pre></div>
 <p>Result fields:</p>
 <table>
@@ -16298,7 +16274,7 @@ order should be able to recover without reconnecting.</p>
 <tr>
 <td><code>protocol_version</code></td>
 <td>string</td>
-<td>The version the server will speak. In v1.x this is <code>"1.8"</code>; older servers reported <code>"1.0"</code>, <code>"1.1"</code>, <code>"1.2"</code>, <code>"1.3"</code>, <code>"1.4"</code>, <code>"1.5"</code>, <code>"1.6"</code> or <code>"1.7"</code>. Clients should not compare for exact equality — see the compat note below.</td>
+<td>The version the server will speak. In v1.x this is <code>"1.9"</code>; older servers reported <code>"1.0"</code>, <code>"1.1"</code>, <code>"1.2"</code>, <code>"1.3"</code>, <code>"1.4"</code>, <code>"1.5"</code>, <code>"1.6"</code>, <code>"1.7"</code> or <code>"1.8"</code>. Clients should not compare for exact equality — see the compat note below.</td>
 </tr>
 <tr>
 <td><code>supported_methods</code></td>
@@ -16320,7 +16296,7 @@ error and then <strong>closes the connection</strong>:</p>
 </code></pre></div>
 <p>The server writes the error line and then closes the socket. The client
 will see EOF immediately after reading that line.</p>
-<p><strong>Minor version mismatches are accepted in both directions.</strong> A v1.8
+<p><strong>Minor version mismatches are accepted in both directions.</strong> A v1.9
 client connecting to a v1.0 server, or vice versa, is fine: the server
 responds with whatever minor version <em>it</em> speaks (e.g. <code>"1.0"</code> or
 <code>"1.1"</code>), and both sides behave according to the features they each
@@ -16424,7 +16400,7 @@ completeness as a verb-reference entry.</p>
 </table>
 <p>Worked example:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>→ {"id": 1, "method": "hello", "params": {"client_name": "demo", "protocol_version": "1.1"}}
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.9", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 </code></pre></div>
 <hr />
 <h3 id="status"><code>status</code><a class="headerlink" href="#status" title="Permanent link">&para;</a></h3>
@@ -17017,8 +16993,9 @@ names. A client taking differences between polls should check that
 <code>channel_id</code> did not change, or the counters can appear to go
 backwards.</p>
 <p>Params: <code>{}</code> (none required)</p>
-<p>Result on success: an object with a <code>display</code> field and, from v1.6, an
-optional <code>playback</code> field. <code>display</code> holds:</p>
+<p>Result on success: an object with a <code>display</code> field, from v1.6 an
+optional <code>playback</code> field and, from v1.9, a <code>clipboard</code> field. <code>display</code>
+holds:</p>
 <table>
 <thead>
 <tr>
@@ -17244,6 +17221,26 @@ audio is played locally: a <code>--headless</code> ryll with <code>audio</code> 
 decodes into its ring and retries the device in the background, and a
 <code>--web</code> session decodes without opening a device at all, so these
 counters move on a test host with no sound hardware too.</p>
+<p><code>clipboard</code> (v1.9) is always present, because every session with a
+control socket has a clipboard, whether or not anything has been copied
+on it. A server older than v1.9 omits it, so a client deserialising the
+result should default it. It holds:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>guest_texts_refused</code></td>
+<td>u64</td>
+<td>From v1.9. Guest copies that a client asked for and was answered an error instead, because the text, once its line endings were converted for that client, was longer than one clipboard message carries (100 MiB). Counted when the refusal is made and never reset. Non-zero means a guest copy never reached the client that asked for it, and that the client was told so rather than given a short paste. Only an <code>--rdp</code> session has a client that asks, so it is zero in every other mode.</td>
+</tr>
+</tbody>
+</table>
 <p>Verb-specific error codes: none beyond the common set.</p>
 <p>Worked example, polled while an H.264 stream plays:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>→ {"id": 13, "method": "stats", "params": {}}
@@ -17252,6 +17249,9 @@ counters move on a test host with no sound hardware too.</p>
 <p>The same poll from a ryll with the <code>audio</code> feature, while Opus audio
 plays, also carries:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>"playback": {"starts": 1, "starts_refused": 0, "stops": 0, "packets_received": 3120, "packets_decoded": 3120, "decode_failures": 0, "bytes_received": 411840, "codec": "opus", "sample_rate": 48000, "channels": 2}
+</code></pre></div>
+<p>From v1.9 every <code>stats</code> result also carries the clipboard's counters:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>"clipboard": {"guest_texts_refused": 0}
 </code></pre></div>
 <hr />
 <h3 id="subscribe"><code>subscribe</code><a class="headerlink" href="#subscribe" title="Permanent link">&para;</a></h3>
@@ -17308,8 +17308,8 @@ and fall back gracefully if a name it needs is not present.</p>
 </table>
 <p>Verb-specific error codes: none beyond the common set.</p>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>→ {"id": 8, "method": "subscribe", "params": {"events": ["latency", "digest_updated"]}}
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>← {"id": 8, "ok": true, "result": {"subscribed": ["latency"]}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>→ {"id": 8, "method": "subscribe", "params": {"events": ["latency", "digest_updated"]}}
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>← {"id": 8, "ok": true, "result": {"subscribed": ["latency"]}}
 </code></pre></div>
 <p>In this example <code>digest_updated</code> was silently dropped — the server
 is either a v1.0 build or a v1.1 build without the <code>digest-decode</code>
@@ -17360,8 +17360,8 @@ active subscription set.</p>
 </table>
 <p>Verb-specific error codes: none beyond the common set.</p>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>→ {"id": 9, "method": "unsubscribe", "params": {"events": ["latency"]}}
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>← {"id": 9, "ok": true, "result": {"unsubscribed": ["latency"]}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>→ {"id": 9, "method": "unsubscribe", "params": {"events": ["latency"]}}
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>← {"id": 9, "ok": true, "result": {"unsubscribed": ["latency"]}}
 </code></pre></div>
 <hr />
 <h2 id="event-reference">Event reference<a class="headerlink" href="#event-reference" title="Permanent link">&para;</a></h2>
@@ -17411,7 +17411,7 @@ this event and accumulate samples client-side rather than polling with
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>← {"event": "latency", "data": {"sample_ms": 0.83, "wallclock_us": 1717000000456789}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>← {"event": "latency", "data": {"sample_ms": 0.83, "wallclock_us": 1717000000456789}}
 </code></pre></div>
 <hr />
 <h3 id="input_rtt"><code>input_rtt</code><a class="headerlink" href="#input_rtt" title="Permanent link">&para;</a></h3>
@@ -17447,7 +17447,7 @@ none.</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>← {"event": "input_rtt", "data": {"rtt_ms": 1.7, "wallclock_us": 1717000000456789}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>← {"event": "input_rtt", "data": {"rtt_ms": 1.7, "wallclock_us": 1717000000456789}}
 </code></pre></div>
 <hr />
 <h3 id="agent_connected"><code>agent_connected</code><a class="headerlink" href="#agent_connected" title="Permanent link">&para;</a></h3>
@@ -17483,10 +17483,10 @@ first paste request.</p>
 </tbody>
 </table>
 <p>Worked example (agent connects):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>← {"event": "agent_connected", "data": {"connected": true}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>← {"event": "agent_connected", "data": {"connected": true}}
 </code></pre></div>
 <p>Worked example (agent disconnects, e.g. guest shutdown):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>← {"event": "agent_connected", "data": {"connected": false}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>← {"event": "agent_connected", "data": {"connected": false}}
 </code></pre></div>
 <hr />
 <h3 id="paste_completed"><code>paste_completed</code><a class="headerlink" href="#paste_completed" title="Permanent link">&para;</a></h3>
@@ -17517,7 +17517,7 @@ original request.</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>← {"event": "paste_completed", "data": {"request_id": 6, "chars_sent": 7}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>← {"event": "paste_completed", "data": {"request_id": 6, "chars_sent": 7}}
 </code></pre></div>
 <hr />
 <h3 id="paste_failed"><code>paste_failed</code><a class="headerlink" href="#paste_failed" title="Permanent link">&para;</a></h3>
@@ -17548,7 +17548,7 @@ be cancelled.</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>← {"event": "paste_failed", "data": {"request_id": 6, "reason": "agent disconnected during paste"}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>← {"event": "paste_failed", "data": {"request_id": 6, "reason": "agent disconnected during paste"}}
 </code></pre></div>
 <hr />
 <h3 id="dropped"><code>dropped</code><a class="headerlink" href="#dropped" title="Permanent link">&para;</a></h3>
@@ -17575,7 +17575,7 @@ the first one).</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>← {"event": "dropped", "data": {"count": 14}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>← {"event": "dropped", "data": {"count": 14}}
 </code></pre></div>
 <hr />
 <h3 id="clipboard_changed"><code>clipboard_changed</code><a class="headerlink" href="#clipboard_changed" title="Permanent link">&para;</a></h3>
@@ -17618,9 +17618,9 @@ the client connected are not replayed; use <code>clipboard_get</code>.</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>← {"event": "clipboard_changed", "data": {"bytes": 20}}
-<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a>→ {"id": 13, "method": "clipboard_get", "params": {}}
-<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a>← {"id": 13, "ok": true, "result": {"text": "hello from the guest"}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>← {"event": "clipboard_changed", "data": {"bytes": 20}}
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>→ {"id": 13, "method": "clipboard_get", "params": {}}
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>← {"id": 13, "ok": true, "result": {"text": "hello from the guest"}}
 </code></pre></div>
 <hr />
 <h3 id="surface_drawn"><code>surface_drawn</code><a class="headerlink" href="#surface_drawn" title="Permanent link">&para;</a></h3>
@@ -17668,7 +17668,7 @@ the consumer, not by the server.</p>
 </tbody>
 </table>
 <p>Worked example:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>← {"event": "surface_drawn", "data": {"display_channel_id": 0, "surface_id": 0, "produced_at_secs": 1.234, "wallclock_us": 1717000000123456}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>← {"event": "surface_drawn", "data": {"display_channel_id": 0, "surface_id": 0, "produced_at_secs": 1.234, "wallclock_us": 1717000000123456}}
 </code></pre></div>
 <p>Backpressure note: <code>surface_drawn</code> shares the same 256-slot per-client
 event buffer as every other event (see <a href="#backpressure">Backpressure</a>).
@@ -17725,11 +17725,11 @@ envelope.  Variant names and field names are snake_case; nested
 enums such as <code>Phase</code> and <code>BootloaderChoice</code> serialise as
 snake_case strings; booleans and numbers are native JSON values.
 Observed on the wire:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>{"event": "digest_updated", "data": {"events": [
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>  {"keypress": {"scancode": 0, "timestamp_ms": 138550, "unicode": "\r"}},
-<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>  {"scene_transition": {"from": "awaiting", "timestamp_ms": 138550, "to": "booting"}},
-<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a>  {"line_rendered": {"row": 0, "timestamp_ms": 138550}}
-<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a>], "frame_counter": 281, "framebuffer_hash": 4022250974, "wallclock_us": 1765432100000000}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>{"event": "digest_updated", "data": {"events": [
+<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>  {"keypress": {"scancode": 0, "timestamp_ms": 138550, "unicode": "\r"}},
+<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>  {"scene_transition": {"from": "awaiting", "timestamp_ms": 138550, "to": "booting"}},
+<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a>  {"line_rendered": {"row": 0, "timestamp_ms": 138550}}
+<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>], "frame_counter": 281, "framebuffer_hash": 4022250974, "wallclock_us": 1765432100000000}}
 </code></pre></div>
 <p>Clients matching on these records should treat unknown variant
 keys as forward-compatible additions and skip them.</p>
@@ -17799,7 +17799,7 @@ rather than adding a second <code>dropped</code> entry.</p>
 <hr />
 <h2 id="error-model">Error model<a class="headerlink" href="#error-model" title="Permanent link">&para;</a></h2>
 <p>All error responses share the same structure:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="err">&lt;id&gt;</span><span class="p">,</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;stable_code&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;human_readable&gt;"</span><span class="p">}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="err">&lt;id&gt;</span><span class="p">,</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;stable_code&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;human_readable&gt;"</span><span class="p">}}</span>
 </code></pre></div>
 <p>The <code>code</code> field is a stable, machine-readable string. Do not parse
 <code>message</code> programmatically; it may change between minor versions.</p>
@@ -17872,12 +17872,12 @@ added in v1.7):</p>
 Clients should treat any unrecognised <code>code</code> value as a generic error
 (print the <code>message</code> and fail the operation) rather than treating it as
 <code>internal_error</code>. This ensures forward compatibility when a client
-compiled against v1.0 connects to a v1.8 server that has added new
+compiled against v1.0 connects to a v1.9 server that has added new
 domain-specific codes.</p>
 <hr />
 <h2 id="versioning">Versioning<a class="headerlink" href="#versioning" title="Permanent link">&para;</a></h2>
 <p>The protocol version is a dotted <code>major.minor</code> string. The current
-version is <strong>1.8</strong>.</p>
+version is <strong>1.9</strong>.</p>
 <p>Rules:</p>
 <ul>
 <li>A <strong>major</strong> version bump (e.g. 1.x → 2.0) indicates a breaking
@@ -17928,30 +17928,30 @@ encoding. Version 1.3 added the clipboard and <code>resize</code> verbs and the
 1.5 added the <code>input_rtt</code> event. Version 1.6 added the <code>stats</code>
 result's <code>playback</code> object. Version 1.7 added the <code>stats</code> result's
 <code>frames_dropped_empty_dest</code> stream counter and the
-<code>paste_not_enabled</code> error code. Version 1.8 (the current version)
-added <code>channel_id</code> to <code>screenshot</code>'s params, so a monitor other than
-the primary can be captured; see the version history at the top of
-this document.</p>
+<code>paste_not_enabled</code> error code. Version 1.8 added <code>channel_id</code> to <code>screenshot</code>'s params, so a monitor
+other than the primary can be captured. Version 1.9 (the current
+version) added the <code>stats</code> result's <code>clipboard</code> object; see the
+version history at the top of this document.</p>
 <hr />
 <h2 id="end-to-end-worked-example">End-to-end worked example<a class="headerlink" href="#end-to-end-worked-example" title="Permanent link">&para;</a></h2>
 <p>The following transcript shows a complete client session: connect,
 hello, status, subscribe, a latency event arriving, a key press, a
 paste with async completion, and then disconnect. Arrow direction
 indicates the sender: <code>→</code> is client-to-server, <code>←</code> is server-to-client.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>→ {"id": 1, "method": "hello", "params": {"client_name": "demo-client", "protocol_version": "1.0"}}
-<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
-<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a>→ {"id": 2, "method": "status", "params": {}}
-<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a>← {"id": 2, "ok": true, "result": {"spice_connected": true, "agent_connected": true, "surfaces": [{"channel_id": 1, "surface_id": 0, "width": 1024, "height": 768}]}}
-<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a>→ {"id": 3, "method": "subscribe", "params": {"events": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
-<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a>← {"id": 3, "ok": true, "result": {"subscribed": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
-<a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a>← {"event": "latency", "data": {"sample_ms": 1.2, "wallclock_us": 1717000000000100}}
-<a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a>→ {"id": 4, "method": "send_key", "params": {"scancode": 28, "state": "press"}}
-<a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a>← {"id": 4, "ok": true, "result": {}}
-<a id="__codelineno-37-10" name="__codelineno-37-10" href="#__codelineno-37-10"></a>← {"event": "latency", "data": {"sample_ms": 1.1, "wallclock_us": 1717000002000200}}
-<a id="__codelineno-37-11" name="__codelineno-37-11" href="#__codelineno-37-11"></a>→ {"id": 5, "method": "paste", "params": {"text": "hello", "char_delay_ms": 10}}
-<a id="__codelineno-37-12" name="__codelineno-37-12" href="#__codelineno-37-12"></a>← {"id": 5, "ok": true, "result": {}}
-<a id="__codelineno-37-13" name="__codelineno-37-13" href="#__codelineno-37-13"></a>← {"event": "latency", "data": {"sample_ms": 1.3, "wallclock_us": 1717000002100300}}
-<a id="__codelineno-37-14" name="__codelineno-37-14" href="#__codelineno-37-14"></a>← {"event": "paste_completed", "data": {"request_id": 5, "chars_sent": 5}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>→ {"id": 1, "method": "hello", "params": {"client_name": "demo-client", "protocol_version": "1.0"}}
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.9", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+<a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>→ {"id": 2, "method": "status", "params": {}}
+<a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a>← {"id": 2, "ok": true, "result": {"spice_connected": true, "agent_connected": true, "surfaces": [{"channel_id": 1, "surface_id": 0, "width": 1024, "height": 768}]}}
+<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a>→ {"id": 3, "method": "subscribe", "params": {"events": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
+<a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a>← {"id": 3, "ok": true, "result": {"subscribed": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
+<a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a>← {"event": "latency", "data": {"sample_ms": 1.2, "wallclock_us": 1717000000000100}}
+<a id="__codelineno-38-8" name="__codelineno-38-8" href="#__codelineno-38-8"></a>→ {"id": 4, "method": "send_key", "params": {"scancode": 28, "state": "press"}}
+<a id="__codelineno-38-9" name="__codelineno-38-9" href="#__codelineno-38-9"></a>← {"id": 4, "ok": true, "result": {}}
+<a id="__codelineno-38-10" name="__codelineno-38-10" href="#__codelineno-38-10"></a>← {"event": "latency", "data": {"sample_ms": 1.1, "wallclock_us": 1717000002000200}}
+<a id="__codelineno-38-11" name="__codelineno-38-11" href="#__codelineno-38-11"></a>→ {"id": 5, "method": "paste", "params": {"text": "hello", "char_delay_ms": 10}}
+<a id="__codelineno-38-12" name="__codelineno-38-12" href="#__codelineno-38-12"></a>← {"id": 5, "ok": true, "result": {}}
+<a id="__codelineno-38-13" name="__codelineno-38-13" href="#__codelineno-38-13"></a>← {"event": "latency", "data": {"sample_ms": 1.3, "wallclock_us": 1717000002100300}}
+<a id="__codelineno-38-14" name="__codelineno-38-14" href="#__codelineno-38-14"></a>← {"event": "paste_completed", "data": {"request_id": 5, "chars_sent": 5}}
 </code></pre></div>
 <p>After the <code>paste_completed</code> event the client closes the connection
 (TCP FIN). Ryll detects the EOF on the socket, cleans up the per-client
@@ -17961,7 +17961,7 @@ listening for the next client.</p>
 <ul>
 <li>The <code>hello</code> handshake always comes first and its response lists the
   full verb and event catalogue. Note the minor-version interop at
-  work: the client requested <code>"1.0"</code> and the v1.8 server accepted it,
+  work: the client requested <code>"1.0"</code> and the v1.9 server accepted it,
   responding with the version <em>it</em> speaks and advertising verbs and
   events this v1.0 client simply never uses.</li>
 <li><code>status</code> gives a snapshot of the session state at that instant. The
