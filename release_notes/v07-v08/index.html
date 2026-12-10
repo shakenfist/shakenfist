@@ -16044,7 +16044,12 @@ affinity</a>.</p>
 <li>Deleting an instance cancels most outstanding operations for it, so they do
   not block the delete. Snapshots complete first, and the delete now waits
   for any snapshot it did not cancel rather than only the newest operation —
-  previously a running snapshot could be overtaken and its disks deleted.</li>
+  previously a running snapshot could be overtaken and its disks deleted. An
+  image fetch is left running as well, since the blob it is moving is cluster
+  wide and cancelling it stopped the record of the transfer rather than the
+  transfer, but the delete does not wait for it. See <a href="/operator_guide/artifacts/#deleting-an-instance-does-not-cancel-its-image-fetch">deleting an instance
+  does not cancel its image
+  fetch</a>.</li>
 <li>Images fetched from a mirror publishing a digest file are checked against
   it, and a download that does not match is refused rather than registered.
   The check catches corruption and a wrong file, not substitution, since the
