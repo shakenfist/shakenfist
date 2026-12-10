@@ -13,6 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/user_guide/placement/">
       
       
+        <link rel="prev" href="../affinity/">
+      
+      
+        <link rel="next" href="../consoles/">
       
       
         
@@ -23,7 +27,7 @@
     
     
       
-        <title>Checking whether instances would fit - Shaken Fist</title>
+        <title>Checking placement - Shaken Fist</title>
       
     
     
@@ -133,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Checking whether instances would fit
+              Checking placement
             
           </span>
         </div>
@@ -12868,18 +12872,20 @@
       
   
   
+    
   
   
+  
     
     
     
     
     
-    <li class="md-nav__item md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
         
           
           <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
@@ -12900,7 +12906,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
           <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
@@ -13046,6 +13052,136 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#describing-what-you-want" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Describing what you want
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From Python
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-the-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the answer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-answer-does-and-does-not-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the answer does and does not mean
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
     </li>
   
 
@@ -14808,6 +14944,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reading-the-answer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14912,10 +15059,24 @@ successful call which returns <code>fits: False</code>; it does not raise.</p>
 <p>It does raise <code>IncapableException</code> when the cluster does not advertise the
 capability, rather than sending a request that an older server would answer
 with a 404. No request is sent in that case.</p>
+<h2 id="from-the-command-line">From the command line<a class="headerlink" href="#from-the-command-line" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sf-client placement check \
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    --shape 'cpus=4,memory=8192,disk=40,count=2' \
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    --shape 'cpus=2,memory=4096'
+</code></pre></div>
+<p>Each <code>--shape</code> takes the same keys as above, as a comma separated <code>key=value</code>
+list, and may be given more than once. A shape which needs an affinity document
+takes <code>--affinity</code> with a JSON object, one per <code>--shape</code> in the same position
+(or <code>null</code> for a shape which has none).</p>
+<p>A set which does not fit is a successful query with <code>fits</code> false, so the
+command <strong>exits zero</strong> for it. A script must read <code>fits</code> from the answer
+(<code>sf-client --json placement check ...</code> gives it as JSON) rather than test
+the exit status, which is nonzero only when the query itself could not be
+made, such as against a cluster which does not advertise the capability.</p>
 <h2 id="reading-the-answer">Reading the answer<a class="headerlink" href="#reading-the-answer" title="Permanent link">&para;</a></h2>
 <p>If the whole set would fit, the answer is <code>{"fits": true}</code>.</p>
 <p>If it would not, the answer is a normal successful response which says why:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>{"fits": false, "stage": "sufficient_idle_memory", "shape": 0}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>{"fits": false, "stage": "sufficient_idle_memory", "shape": 0}
 </code></pre></div>
 <p><code>stage</code> names the scheduler check which ruled out every remaining hypervisor,
 and <code>shape</code> is the index of the instance being placed at the time, counting
@@ -14932,7 +15093,8 @@ the set would fit — the room was there when you asked and somebody else took
 it, which is what "advisory" means below.</p>
 <p>Cluster administrators additionally receive a <code>shapes</code> list, in the order
 asked, naming the hypervisor each shape would land on and its fallbacks.
-Other users are not told which hypervisors exist, only the verdict.</p>
+Other users are not told which hypervisors exist, only the verdict, so a caller
+must not require the <code>shapes</code> key to be present.</p>
 <h2 id="what-the-answer-does-and-does-not-mean">What the answer does and does not mean<a class="headerlink" href="#what-the-answer-does-and-does-not-mean" title="Permanent link">&para;</a></h2>
 <p>The answer is <strong>advisory</strong>. Nothing is reserved by asking, and the cluster
 may change before you create anything: another user may take the room, so a

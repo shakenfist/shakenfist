@@ -13062,6 +13062,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../user_guide/placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../user_guide/consoles/" class="md-nav__link">
         
   
@@ -15002,6 +15030,12 @@ those locks (machine and process id).</p>
 <p>The scheduler's view of the cluster's capacity: per-node headroom for each
 hypervisor the scheduler would consider, the nodes it would not and why
 (<code>excluded</code>), and the cluster-wide capacity ledger (<code>cluster_capacity</code>).
+Each node also reports the room booked by capacity holds, as <code>cpu_held</code>,
+<code>ram_held_mb</code> and <code>disk_held_gb</code>. Two cluster level keys sit beside
+<code>cluster_capacity</code>: <code>displaced_holds</code>, the holds which are booked on no node
+(<code>count</code>, <code>holds</code> and <code>degraded</code>), and <code>overbooked_nodes</code>, a list of
+<code>node_uuid</code> and <code>dimensions</code> for nodes whose counters describe more than the
+node has.
 The meaning of every field is in the
 <a href="/operator_guide/scheduler/#diagnosing-a-placement-decision">scheduler operator guide</a>.
 The ledger and the exclusions are advertised by the <code>cluster-capacity</code> and
@@ -15029,8 +15063,20 @@ those keys.</p>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="k">if</span> <span class="n">ledger</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'row_present'</span><span class="p">):</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Unallocated vCPUs: </span><span class="si">%d</span><span class="s1">'</span> <span class="o">%</span> <span class="n">ledger</span><span class="p">[</span><span class="s1">'unallocated_cpus'</span><span class="p">])</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">resources</span><span class="p">[</span><span class="s1">'total'</span><span class="p">],</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="n">displaced</span> <span class="o">=</span> <span class="n">resources</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'displaced_holds'</span><span class="p">,</span> <span class="p">{})</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="k">if</span> <span class="n">displaced</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'degraded'</span><span class="p">):</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Displaced holds: unknown, the read failed'</span><span class="p">)</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="k">else</span><span class="p">:</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Displaced holds: </span><span class="si">%d</span><span class="s1">'</span> <span class="o">%</span> <span class="n">displaced</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'count'</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">resources</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'overbooked_nodes'</span><span class="p">,</span> <span class="p">[]):</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>    <span class="nb">print</span><span class="p">(</span><span class="s1">'Overbooked </span><span class="si">%s</span><span class="s1">: </span><span class="si">%s</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s1">'node_uuid'</span><span class="p">],</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a>                                 <span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s1">'dimensions'</span><span class="p">])))</span>
 </code></pre></div>
 </details>
+<p>When <code>displaced_holds.degraded</code> is true the read failed and <code>count</code> is zero.
+That zero means the answer is unknown, not that nothing is displaced, so a
+client must check <code>degraded</code> first and never render it as "none".</p>
 <h2 id="claims">Claims<a class="headerlink" href="#claims" title="Permanent link">&para;</a></h2>
 <p>Every namespace capacity claim in the cluster, in one request. The
 per-namespace listing is under <code>/auth/namespaces/</code>. The optional

@@ -13062,6 +13062,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user_guide/placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user_guide/consoles/" class="md-nav__link">
         
   
@@ -15828,13 +15856,11 @@ a node's <code>cpu_measured</code> drops 5.3-5.6 seconds after an instance is de
 your workload or network requires a different retry delay, it belongs in a client
 library or operator tooling that wraps the API, not in the server.</p>
 <h2 id="client-side-retry">Client-side retry<a class="headerlink" href="#client-side-retry" title="Permanent link">&para;</a></h2>
-<div class="admonition warning">
-<p class="admonition-title">Not in a released client yet</p>
-<p>The <code>retry_transient_capacity</code> flag described below is merged to the
-client-python repository's <code>develop</code>, but is <strong>not</strong> in any tagged
-release: the latest is v0.8.3, which predates it. Passing it to a
-<code>Client</code> you installed from PyPI raises <code>TypeError</code>. This section
-will name a minimum client version once that release is cut.</p>
+<div class="admonition note">
+<p class="admonition-title">Needs client 0.8.4 or later</p>
+<p>The <code>retry_transient_capacity</code> flag described below is carried by
+<code>shakenfist-client</code> 0.8.4 and later. Passing it to a <code>Client</code> from an
+older release raises <code>TypeError</code>.</p>
 <p>The server half of the contract described above is live regardless: the
 <code>Retry-After</code> header and the <code>stage</code> and <code>transient</code> body fields are
 readable by any HTTP client today, and implementing the retry yourself

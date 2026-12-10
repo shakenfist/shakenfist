@@ -13058,6 +13058,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user_guide/placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user_guide/consoles/" class="md-nav__link">
         
   
@@ -15635,16 +15663,23 @@ the conductor can use is the failure <code>G2</code> exists to catch.</p>
   stale statements that no release carries the claim verbs.
   <strong>Answered by phase 0 (<code>D11</code>).</strong> The premise this question was
   written on has since changed twice over: the claim verbs <em>are</em>
-  released — client-python <code>v0.8.4</code> was tagged on 2026-10-28 — and
-  <code>docs/operator_guide/scheduler.md:445-449</code> has already been
+  released — client-python <code>v0.8.4</code> was tagged on 2026-10-28, and
+  <code>v0.8.5</code> on 2026-11-21 is now the latest — and
+  <code>docs/operator_guide/scheduler.md:650-653</code> has already been
   corrected to say the verbs need <code>shakenfist-client</code> 0.8.4 or
   later, so the statement named here is no longer stale. The
   statements that <em>are</em> still stale, and are therefore what phase 6
-  fixes, are <code>docs/user_guide/ansible.md:24-30</code>,
-  <code>shakenfist/deploy/collection/requirements.txt:16-20</code> and
+  fixes, are <code>docs/user_guide/ansible.md:24-36</code>,
+  <code>shakenfist/deploy/collection/requirements.txt:13-25</code>,
+  <code>shakenfist/deploy/collection/README.md:116-127</code> and
   <code>shakenfist/deploy/collection/plugins/modules/sf_claim.py:27-32</code>
-  and <code>:275-302</code>, all of which still tell the operator to install
-  the client from git.</li>
+  and <code>:273-302</code>, all of which still tell the operator to install
+  the client from git — plus
+  <code>docs/operator_guide/capacity_refusals.md:526-534</code>, which makes
+  the same false claim about <code>retry_transient_capacity</code> and names
+  <code>v0.8.3</code> as the latest release. Phase 6's survey found the two
+  extra sites and re-checked every line number here; the earlier
+  ones had all shifted.</li>
 <li><strong>Q8. Whether <code>C</code> is retired once <code>A</code> ships</strong> or kept as the
   stateless query it also serves other callers as. The expectation
   is kept: <code>C</code> is a general query, not scaffolding for <code>A</code>.</li>
@@ -15725,13 +15760,13 @@ landed reads <code>—</code>. Phases that land in client-python record
 <tr>
 <td>5. The refusal contract</td>
 <td><a href="../PLAN-placeable-capacity-phase-05-refusal-contract/">PLAN-placeable-capacity-phase-05-refusal-contract.md</a></td>
-<td>In progress</td>
-<td>—</td>
+<td>Complete</td>
+<td><code>86ff4df1c7</code> (#5175)</td>
 </tr>
 <tr>
 <td>6. Client, modules and documentation</td>
-<td>PLAN-placeable-capacity-phase-06-client-docs.md (to be written)</td>
-<td>Not started</td>
+<td><a href="../PLAN-placeable-capacity-phase-06-client-docs/">PLAN-placeable-capacity-phase-06-client-docs.md</a></td>
+<td>In progress</td>
 <td>—</td>
 </tr>
 <tr>
@@ -15846,9 +15881,12 @@ before either admission change.</p>
   create's own refusal fields. <code>G6</code>'s node-guard switch stays
   apart from <code>CLAIM_ENFORCEMENT_HARD</code> throughout, which is now a
   statement about two switches that are both on.</li>
-<li><strong>Phase 6</strong> adds the <code>sf_claim</code>/<code>sf-client</code> shape verbs and the
-  affinity expression (<code>G4</code>), writes the operator and user guides,
-  and fixes the stale claim-verbs documentation (<code>Q7</code>).</li>
+<li><strong>Phase 6</strong> gives the server work a client: the hold verbs the
+  client lacks entirely, the <code>sf_claim</code>/<code>sf-client</code> shape verbs,
+  held room in the client's capacity view (<code>G8</code>), the dry run's
+  CLI verb that phase 2 deferred, the operator and user guides,
+  and the stale claim-verbs documentation (<code>Q7</code>). It spans two
+  repositories, so it lands as two pull requests, client first.</li>
 <li><strong>Phase 7</strong> runs <code>PUSH-AUDIT.md</code> over the whole plan's diff.</li>
 </ul>
 <p>Phases 3, 4 and 5 change what the ledger and the admission guards
@@ -15994,21 +16032,65 @@ followed that precedent for <code>capacity_held</code>. <code>G6</code>'s node-g
 switch still stays apart from <code>CLAIM_ENFORCEMENT_HARD</code>, which is now
 a statement about two switches that are both on.</p>
 <h3 id="phase-6-client-modules-and-documentation">Phase 6: client, modules and documentation<a class="headerlink" href="#phase-6-client-modules-and-documentation" title="Permanent link">&para;</a></h3>
-<p>Add shape expression to <code>sf_claim</code>/<code>sf-client</code> (<code>Q7</code>, phase 0's
-<code>D11</code>) and the affinity model (<code>G4</code>, <code>prefer_*</code>/<code>require_*</code>).
-Document both capabilities in the operator and user guides,
-including <code>GET /admin/resources</code>' new fields and the affinity
-semantics. Correct the stale claim-verb statements, which are <strong>not</strong>
-in <code>docs/operator_guide/scheduler.md</code> — that page was fixed before
-phase 0 read it — but in <code>docs/user_guide/ansible.md:24-30</code>,
-<code>shakenfist/deploy/collection/requirements.txt:16-20</code> and
+<p>Give the earlier phases' server work a client. <strong>This section
+used to describe only shape expression, and that understated the
+phase by most of it</strong>: phase 6's survey found that the client has
+no hold surface at all — <code>shakenfist_client/apiclient.py</code> contains
+no <code>/holds</code> URL, no hold verb, and no <code>hold</code> argument on
+<code>create_instance()</code> — because phase 4 shipped the whole REST
+surface and deferred every client of it to here. So the largest
+item is the one the sentence omitted, and it is named first:</p>
+<ul>
+<li><strong>The client-python hold surface</strong>: <code>apiclient</code> verbs to book,
+  list and release holds, <code>hold=</code> on <code>create_instance</code> (<code>G3</code>), and
+  capability probes for the two tokens that already exist,
+  <code>claim-shape-holds</code> and <code>placement-query</code> (<code>G5</code>, so no new
+  token).</li>
+<li><strong>Shape expression</strong> on <code>sf_claim</code>/<code>sf-client</code> (<code>Q7</code>, phase 0's
+  <code>D11</code>): a repeatable comma-separated <code>key=value</code> list, in the
+  idiom <code>--networkspec</code> and <code>--diskspec</code> already use. The
+  published key names come from <code>check_placement()</code>, which phase
+  2 shipped.</li>
+<li><strong>The affinity model</strong> (<code>G4</code>, <code>prefer_*</code>/<code>require_*</code>) is already
+  done server-side and documented in
+  <code>docs/user_guide/affinity.md</code>. What is left for the client is
+  one correction and one sentence: the client's only affinity
+  example teaches the <em>deprecated</em> weighted form, and a shape
+  carries no affinity key at all, because a booking refuses an
+  affinity document while a placement query accepts one.</li>
+<li><strong>The dry run's CLI verb</strong>, which phase 2 deferred here (its
+  <code>D8</code>); its user-guide page exists but was shipped unreachable
+  from the site navigation.</li>
+<li><strong>Held room in the client's capacity view</strong> (<code>G8</code>).
+  <code>summarize_resources()</code> nets holds out and publishes the held
+  trio, but <code>sf-client node capacity</code> renders none of it, so the
+  client-side ledger model still counts booked room as free —
+  which is the sentence <code>G8</code> exists to prevent.</li>
+</ul>
+<p><code>GET /admin/resources</code>' new fields are <strong>already</strong> documented in
+the operator guide and the developer guide; the gap is the admin
+API reference, which still names only <code>per_node</code>, <code>excluded</code> and
+<code>cluster_capacity</code>. <code>docs/operator_guide/database.md</code> covers the
+schema change, except that its <code>scheduler_node_capacity</code> row does
+not name the <code>held_*</code> columns.</p>
+<p>Correct the stale claim-verb statements, which are <strong>not</strong> in
+<code>docs/operator_guide/scheduler.md</code> — that page was fixed before
+phase 0 read it, and now reads "0.8.4 or later" at <code>:650-653</code> —
+but in <code>docs/user_guide/ansible.md:24-36</code>,
+<code>shakenfist/deploy/collection/requirements.txt:13-25</code>,
+<code>shakenfist/deploy/collection/README.md:116-127</code> and
 <code>shakenfist/deploy/collection/plugins/modules/sf_claim.py:27-32</code>
-and <code>:275-302</code>: each still says no release carries the verbs and
-tells the operator to install client-python from git, where <code>v0.8.4</code>
-(2026-10-28) carries them. <code>_require_claim_verbs()</code> itself stays — it
-is a probe against the client that was actually built — and only its
-prose changes. <code>docs/operator_guide/database.md</code> covers the schema
-change.</p>
+and <code>:273-302</code>: each still says no release carries the verbs and
+tells the operator to install client-python from git, where
+<code>v0.8.4</code> (2026-10-28) carries them and <code>v0.8.5</code> (2026-11-21) is
+the latest release. A sixth site,
+<code>docs/operator_guide/capacity_refusals.md:526-534</code>, has the same
+fault about a different feature. One unit test is pinned to the
+wording and changes with it. <code>_require_claim_verbs()</code> itself
+stays — it is a probe against the client that was actually
+built — and only its prose changes; the phase plan's <code>D3</code>
+consolidates the version statement into one place, because five
+copies are why it rotted five times.</p>
 <h3 id="phase-7-push-audit">Phase 7: push audit<a class="headerlink" href="#phase-7-push-audit" title="Permanent link">&para;</a></h3>
 <p>Run <code>PUSH-AUDIT.md</code> over the accumulated diff of every phase against
 <code>develop</code>, reading each phase's <code>Merged</code> cell for its range. Phases

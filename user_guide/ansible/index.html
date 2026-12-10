@@ -13051,6 +13051,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shaken-fist-client-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shaken Fist client versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#referencing-the-modules" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13207,6 +13218,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#consuming-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consuming a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#waiting-for-capacity" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13300,6 +13322,17 @@
     <span class="md-ellipsis">
       
         Idempotence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Holds
       
     </span>
   </a>
@@ -13407,6 +13440,34 @@
     
   
     Affinity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
   
 
     
@@ -15166,6 +15227,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#shaken-fist-client-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shaken Fist client versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#referencing-the-modules" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15322,6 +15394,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#consuming-a-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consuming a hold
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#waiting-for-capacity" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15422,6 +15505,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Holds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-lapsed-claim" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15507,16 +15601,12 @@ control node:</p>
 <p>The modules import the <code>shakenfist_client</code> python SDK and call the Shaken
 Fist REST API directly — they do not shell out to <code>sf-client</code>, and the
 control node never needs the Shaken Fist server package installed.</p>
-<p><code>sf_claim</code> is the exception to that <code>pip3 install</code>. It calls the namespace
-capacity claim verbs, which are on the client's <code>develop</code> branch and are not
-in any release yet, so there is no minimum released version to ask for. A
-control node which uses <code>sf_claim</code> installs the client from git instead:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip3<span class="w"> </span>install<span class="w"> </span>git+https://github.com/shakenfist/client-python@develop
-</code></pre></div>
-<p>which is how the Shaken Fist CI conductor installs it. The module checks the
-client for those verbs and fails with this advice, naming the verb it could
-not find, rather than raising an <code>AttributeError</code>. Every other module works
-with the released client.</p>
+<p><code>sf_claim</code> needs a newer client than the other modules do, and some of its
+features need one which is not released yet. See
+<a href="#shaken-fist-client-versions">Shaken Fist client versions</a> for which
+client carries which verbs. The module checks the client for the verbs it
+needs and fails naming the one it could not find, rather than raising an
+<code>AttributeError</code>. Every other module works with the released client.</p>
 <details class="note" open="open">
 <summary>Note</summary>
 <p>This example installs the Shaken Fist client in the system pip so that it
@@ -15551,6 +15641,41 @@ the risk of breaking your Python installation or OS, by passing
 hint: See PEP 668 for the detailed specification.</p>
 </details>
 <p>```</p>
+<h2 id="shaken-fist-client-versions">Shaken Fist client versions<a class="headerlink" href="#shaken-fist-client-versions" title="Permanent link">&para;</a></h2>
+<p>This is the one place which says which <code>shakenfist-client</code> release carries
+which verbs. Everywhere else in the collection's documentation points here.</p>
+<table>
+<thead>
+<tr>
+<th>Client verbs</th>
+<th>Carried by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_namespace_claims</code>, <code>create_namespace_claim</code>, <code>update_namespace_claim</code> and <code>delete_namespace_claim</code>, which <code>sf_claim</code> uses to hold a claim</td>
+<td>0.8.4 or later</td>
+</tr>
+<tr>
+<td><code>create_instance(timeout=)</code>, which <code>sf_instance</code> probes for</td>
+<td>0.8.4 or later</td>
+</tr>
+<tr>
+<td><code>retry_transient_capacity</code> on <code>Client</code></td>
+<td>0.8.4 or later</td>
+</tr>
+<tr>
+<td><code>get_namespace_claim_holds</code>, <code>book_namespace_claim_holds</code>, <code>release_namespace_claim_hold</code> and <code>create_instance(hold=)</code>, which <code>sf_claim</code> uses for <code>shapes:</code> and <code>sf_instance</code> for <code>hold:</code></td>
+<td><strong>No release yet.</strong> They are on client-python's <code>develop</code> branch, and 0.8.5, the latest release, does not have them.</td>
+</tr>
+</tbody>
+</table>
+<p>A control node which needs the verbs in the last row installs the client from
+git until a release carries them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip3<span class="w"> </span>install<span class="w"> </span>git+https://github.com/shakenfist/client-python@develop
+</code></pre></div>
+<p>which is how the Shaken Fist CI conductor installs it. A control node which
+does not use <code>shapes:</code> or <code>hold:</code> needs only the released client.</p>
 <h2 id="referencing-the-modules">Referencing the modules<a class="headerlink" href="#referencing-the-modules" title="Permanent link">&para;</a></h2>
 <p>Reference the modules from your playbooks by their fully-qualified
 collection name (FQCN), for example <code>shakenfist.shakenfist.sf_network</code>.</p>
@@ -15865,6 +15990,10 @@ returned in a dictionary element called <code>meta</code>. An example returned d
 <td>Metadata key-value pairs to set on the instance.</td>
 </tr>
 <tr>
+<td>hold<br/><em>string</em></td>
+<td>The UUID of a hold to consume: room already booked on a particular node inside a capacity claim. Used only when a create happens and never compared against an existing instance, so setting it does not cause an unchanged instance to be replaced. Needs a server with the <code>claim-shape-holds</code> capability and a client which accepts <code>hold</code>.</td>
+</tr>
+<tr>
 <td>state<br/><em>string</em></td>
 <td>The state of the resource. Valid states are <code>present</code> or <code>absent</code>, defaults to <code>present</code>. Instances are immutable, so <code>present</code> means an instance which can run the requested specification: one whose specification differs is deleted and recreated, and so is one which exists in a state it will never leave on its own. Only an instance in <code>initial</code>, <code>preflight</code>, <code>creating</code> or <code>created</code> is adopted unchanged. A record in an error state (where the server parks a refused create, and where it stays until somebody deletes it), in <code>delete-wait</code>, or already <code>deleted</code> holds the name but is not an instance the specification is satisfied by, so it is replaced however well its fields match: the module waits for it to settle in <code>error</code>, deletes it, waits for that delete to finish, and then creates.</td>
 </tr>
@@ -15934,6 +16063,21 @@ returned in a dictionary element called <code>meta</code>. An example returned d
 </tr>
 </tbody>
 </table>
+<h3 id="consuming-a-hold">Consuming a hold<a class="headerlink" href="#consuming-a-hold" title="Permanent link">&para;</a></h3>
+<p><code>hold:</code> names a hold booked by <a href="#capacity-claims"><code>sf_claim</code></a> with <code>shapes:</code>.
+The create is placed on the node the hold is booked on and takes the room
+booked there, rather than competing with every other placement for it. The
+scheduler's live checks still run, so a hold is not a promise that the create
+cannot be refused.</p>
+<p>The parameter applies only when the module creates an instance. It takes no
+part in deciding whether an existing instance is dirty: an instance which
+matches the rest of the specification is left alone however it was created, so
+adding or changing <code>hold:</code> never replaces a running instance. When the instance
+is replaced for some other reason, the replacement create names the hold again.
+That works because deleting an instance returns its hold unconsumed, so the same
+UUID is free to be consumed once more. A hold that does not exist, belongs to
+another namespace, was released, or is displaced is refused by the server and
+fails the task.</p>
 <h3 id="waiting-for-capacity">Waiting for capacity<a class="headerlink" href="#waiting-for-capacity" title="Permanent link">&para;</a></h3>
 <p>When the budget runs out, the task fails with the server's last refusal followed by how long it waited, how many attempts it made and why it stopped. <code>capacity_wait</code> bounds one task. To bound a whole play, give each create what is left of a run-wide budget and add up what each one reports in <code>capacity_waited.seconds</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Start with nothing spent of a one hour budget</span>
@@ -15985,11 +16129,23 @@ returned in a dictionary element called <code>meta</code>. An example returned d
 <a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="nt">await</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">  </span><span class="nt">register</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ci_worker</span>
 </code></pre></div>
-<p>Delete an instance:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Delete the instance</span>
+<p>Create an instance in room a claim has already booked, where <code>hold_uuid</code> is the
+UUID of one of the claim's holds:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Create an instance in booked room</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_instance</span><span class="p">:</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">ci_worker['meta']['uuid']</span><span class="nv"> </span><span class="s">}}"</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">absent</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"ci-worker"</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">cpu</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="nt">ram</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8192</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">    </span><span class="nt">disks</span><span class="p">:</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"100@debian:12"</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">    </span><span class="nt">hold</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">hold_uuid</span><span class="nv"> </span><span class="s">}}"</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">    </span><span class="nt">await</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p>Delete an instance:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Delete the instance</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_instance</span><span class="p">:</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">ci_worker['meta']['uuid']</span><span class="nv"> </span><span class="s">}}"</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">absent</span>
 </code></pre></div>
 <h2 id="snapshots">Snapshots<a class="headerlink" href="#snapshots" title="Permanent link">&para;</a></h2>
 <h3 id="parameters_3">Parameters<a class="headerlink" href="#parameters_3" title="Permanent link">&para;</a></h3>
@@ -16045,11 +16201,11 @@ returned in a dictionary element called <code>meta</code>. An example returned d
 </table>
 <h3 id="examples_3">Examples<a class="headerlink" href="#examples_3" title="Permanent link">&para;</a></h3>
 <p>Snapshot an instance and update a label:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Snapshot and update the "ciimage" label</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_snapshot</span><span class="p">:</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">instance_uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">ci_worker['meta']['uuid']</span><span class="nv"> </span><span class="s">}}"</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">    </span><span class="nt">label</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ciimage</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Snapshot and update the "ciimage" label</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_snapshot</span><span class="p">:</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="nt">instance_uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">ci_worker['meta']['uuid']</span><span class="nv"> </span><span class="s">}}"</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">label</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ciimage</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
 </code></pre></div>
 <h2 id="capacity-claims">Capacity claims<a class="headerlink" href="#capacity-claims" title="Permanent link">&para;</a></h2>
 <p>A capacity claim reserves aggregate cluster capacity for a namespace, so that
@@ -16085,6 +16241,10 @@ does.</p>
 <tr>
 <td>limit_disk_gb<br/><em>integer</em></td>
 <td>The instance disk, in gigabytes, the namespace may hold at once. Required when <code>state</code> is <code>present</code>.</td>
+</tr>
+<tr>
+<td>shapes<br/><em>list</em></td>
+<td>The instance shapes the claim should hold room for, as a list of mappings with the keys <code>cpus</code>, <code>memory</code> (megabytes), <code>disk</code> (gigabytes, zero when omitted) and <code>count</code> (defaults to one). Each shape books one hold per instance it describes — room on the node the scheduler would have placed a create of that shape on, which no other placement can then take. Optional, and omitting it leaves the claim's holds alone; an explicit empty list releases every one of them, including those running instances have consumed. A run books what it is short of in one request, which the cluster refuses outright above 64 holds, so keep the expanded total at 64 or fewer.</td>
 </tr>
 <tr>
 <td>expires_in_seconds<br/><em>integer</em></td>
@@ -16135,6 +16295,57 @@ spans two clocks and is deliberately a coarse one: skew moves the moment the
 renewal happens by the amount of the skew and decides nothing else, and never
 decides what is reported as changed. Choose a window comfortably larger than
 both the play's cadence and any plausible skew.</p>
+<h3 id="holds">Holds<a class="headerlink" href="#holds" title="Permanent link">&para;</a></h3>
+<p>A claim says how much a namespace may hold, not that any one node can host an
+instance of a given size. <code>shapes:</code> books that second promise: each shape asks
+the cluster to place it as a create would be placed and to book the room it
+landed on, so a later create of that shape, naming the hold with <code>hold:</code> on
+<a href="#instances"><code>sf_instance</code></a>, has somewhere to go which no other placement can
+take first. A shape takes no affinity key: a hold is booked on a node rather
+than against a rule, and the affinity a create is filtered against is its own.
+The verbs involved need the client described under
+<a href="#shaken-fist-client-versions">Shaken Fist client versions</a>, and a cluster
+which advertises the <code>claim-shape-holds</code> capability.</p>
+<p>The holds are reconciled the way the limits are, and four facts decide whether
+a run reports <code>changed</code>:</p>
+<ul>
+<li><strong>Shapes are a multiset, with <code>count</code> expanded.</strong> The server books one hold
+  per instance, not one per shape, so a shape with a <code>count</code> of 3 is three
+  holds and two of one shape is not one of it. The order the shapes are listed
+  in does not matter, and neither does the order the server lists the holds in,
+  which it is under no obligation to keep. A run which asks for the shapes
+  already booked writes nothing.</li>
+<li><strong>Omitting <code>shapes:</code> and giving an empty list are different.</strong> Left out, the
+  module does not manage holds at all and leaves whatever the claim has booked
+  alone, so a play written before holds existed does not release them. An
+  explicit <code>shapes: []</code> is a request for none, and releases every hold the
+  claim has, consumed ones included: the room under a running instance is
+  then no longer booked for it, and its next rebuild competes for room like
+  any other create. The cost is not symmetric, which is why the default is to
+  leave them be.</li>
+<li><strong>A consumed hold still fills its slot.</strong> The server keeps listing a hold an
+  instance has taken, and returns it to unconsumed when that instance is
+  deleted, so the room stays booked across a replacement. Counting a consumed
+  hold as absent would book a second one on every run.</li>
+<li><strong>A displaced hold does not fill its slot.</strong> A hold whose node left the
+  cluster is booked on no node and defends nothing, and the server does not
+  re-book it. The module releases it and books a replacement, which is a
+  change.</li>
+</ul>
+<p>When holds have to be given back, unconsumed ones go first and, within that,
+the newest. Releasing a consumed hold would take away the booking which holds
+that room again once its instance is gone. Booking is all or nothing: if the
+claim's limits are too small for the shapes, or no node has the room, nothing
+is booked and the task fails with a <code>refusal</code> as described below. A run books
+everything it is short of in one request, and the cluster refuses a request
+for more than 64 holds outright rather than booking part of it, so keep a
+task's shapes, with <code>count</code> expanded, at 64 or fewer.</p>
+<p>A run which lowers a limit while managing <code>shapes:</code> reads the holds again
+after the claim is written, because the server releases holds, newest first,
+when a claim shrinks below what they add up to, and those need not be the
+holds <code>shapes:</code> dropped. The run then releases and books against what is
+actually left, and if the smaller claim has no room for the shapes the
+booking is refused like any other.</p>
 <h3 id="a-lapsed-claim">A lapsed claim<a class="headerlink" href="#a-lapsed-claim" title="Permanent link">&para;</a></h3>
 <p>The server refuses to re-date a claim which is no longer active, and says to
 delete it and create a new one. The module does that, in that order — it
@@ -16179,43 +16390,32 @@ not be possible to undo.</p>
 <p>Unless an error is experienced the full REST API information for the claim is
 returned in a dictionary element called <code>meta</code>. An example returned dictionary
 is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>    <span class="s2">"changed"</span><span class="p">:</span> <span class="n">true</span><span class="p">,</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>    <span class="s2">"failed"</span><span class="p">:</span> <span class="n">false</span><span class="p">,</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>    <span class="s2">"log"</span><span class="p">:</span> <span class="p">[</span><span class="o">...</span><span class="p">],</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>    <span class="s2">"meta"</span><span class="p">:</span> <span class="p">{</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>        <span class="s2">"uuid"</span><span class="p">:</span> <span class="s2">"0b1c1bbf-2b04-4e67-9b35-9fc1b27c0d40"</span><span class="p">,</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>        <span class="s2">"namespace"</span><span class="p">:</span> <span class="s2">"static-runners"</span><span class="p">,</span>
-<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>        <span class="s2">"state"</span><span class="p">:</span> <span class="s2">"created"</span><span class="p">,</span>
-<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>        <span class="s2">"coverage_state"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">,</span>
-<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a>        <span class="s2">"limit_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
-<a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a>        <span class="s2">"limit_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
-<a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a>        <span class="s2">"limit_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
-<a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a>        <span class="s2">"used_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
-<a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a>        <span class="s2">"used_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
-<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a>        <span class="s2">"used_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
-<a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a>        <span class="s2">"peak_used_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
-<a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a>        <span class="s2">"peak_used_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
-<a id="__codelineno-12-18" name="__codelineno-12-18" href="#__codelineno-12-18"></a>        <span class="s2">"peak_used_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
-<a id="__codelineno-12-19" name="__codelineno-12-19" href="#__codelineno-12-19"></a>        <span class="s2">"expires_at"</span><span class="p">:</span> <span class="mf">1755300000.0</span><span class="p">,</span>
-<a id="__codelineno-12-20" name="__codelineno-12-20" href="#__codelineno-12-20"></a>        <span class="s2">"updated_at"</span><span class="p">:</span> <span class="mf">1755213600.0</span>
-<a id="__codelineno-12-21" name="__codelineno-12-21" href="#__codelineno-12-21"></a>    <span class="p">}</span>
-<a id="__codelineno-12-22" name="__codelineno-12-22" href="#__codelineno-12-22"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="s2">"changed"</span><span class="p">:</span> <span class="n">true</span><span class="p">,</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>    <span class="s2">"failed"</span><span class="p">:</span> <span class="n">false</span><span class="p">,</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="s2">"log"</span><span class="p">:</span> <span class="p">[</span><span class="o">...</span><span class="p">],</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="s2">"meta"</span><span class="p">:</span> <span class="p">{</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>        <span class="s2">"uuid"</span><span class="p">:</span> <span class="s2">"0b1c1bbf-2b04-4e67-9b35-9fc1b27c0d40"</span><span class="p">,</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>        <span class="s2">"namespace"</span><span class="p">:</span> <span class="s2">"static-runners"</span><span class="p">,</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>        <span class="s2">"state"</span><span class="p">:</span> <span class="s2">"created"</span><span class="p">,</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>        <span class="s2">"coverage_state"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">,</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>        <span class="s2">"limit_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a>        <span class="s2">"limit_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
+<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a>        <span class="s2">"limit_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
+<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a>        <span class="s2">"used_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
+<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a>        <span class="s2">"used_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
+<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a>        <span class="s2">"used_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
+<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a>        <span class="s2">"peak_used_cpus"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span>
+<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a>        <span class="s2">"peak_used_memory_mb"</span><span class="p">:</span> <span class="mi">65536</span><span class="p">,</span>
+<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a>        <span class="s2">"peak_used_disk_gb"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>
+<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a>        <span class="s2">"expires_at"</span><span class="p">:</span> <span class="mf">1755300000.0</span><span class="p">,</span>
+<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a>        <span class="s2">"updated_at"</span><span class="p">:</span> <span class="mf">1755213600.0</span>
+<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a>    <span class="p">}</span>
+<a id="__codelineno-13-22" name="__codelineno-13-22" href="#__codelineno-13-22"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="examples_4">Examples<a class="headerlink" href="#examples_4" title="Permanent link">&para;</a></h3>
 <p>Hold a standing claim for a fleet of static instances, renewing it on every
 reconcile run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Hold a standing claim for the static runner fleet</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_claim</span><span class="p">:</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static-runners</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">    </span><span class="nt">limit_cpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">32</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">    </span><span class="nt">limit_memory_mb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">65536</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="w">    </span><span class="nt">limit_disk_gb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1200</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="w">    </span><span class="nt">expires_in_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
-</code></pre></div>
-<p>Renew only once the claim is inside its last week, so that a play which runs
-more often than that converges instead of re-dating every time:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Hold a standing claim for the static runner fleet</span>
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_claim</span><span class="p">:</span>
 <a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static-runners</span>
@@ -16223,14 +16423,44 @@ more often than that converges instead of re-dating every time:</p>
 <a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="nt">limit_memory_mb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">65536</span>
 <a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">    </span><span class="nt">limit_disk_gb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1200</span>
 <a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">    </span><span class="nt">expires_in_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">    </span><span class="nt">renew_within_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">604800</span>
-<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
 </code></pre></div>
-<p>Give the reserved capacity back to the cluster:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Release the static runner claim</span>
+<p>Renew only once the claim is inside its last week, so that a play which runs
+more often than that converges instead of re-dating every time:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Hold a standing claim for the static runner fleet</span>
 <a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_claim</span><span class="p">:</span>
 <a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static-runners</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">absent</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="nt">limit_cpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">32</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">    </span><span class="nt">limit_memory_mb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">65536</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">    </span><span class="nt">limit_disk_gb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1200</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">    </span><span class="nt">expires_in_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="w">    </span><span class="nt">renew_within_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">604800</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
+</code></pre></div>
+<p>Book room for a set of instances on particular nodes, inside the claim. Two of
+the first shape means two holds:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Hold room for four runners and a builder</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_claim</span><span class="p">:</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static-runners</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">    </span><span class="nt">limit_cpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">32</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">    </span><span class="nt">limit_memory_mb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">65536</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">    </span><span class="nt">limit_disk_gb</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1200</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">    </span><span class="nt">expires_in_seconds</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">    </span><span class="nt">shapes</span><span class="p">:</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="w">      </span><span class="nt">memory</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8192</span>
+<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">      </span><span class="nt">disk</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
+<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">      </span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="w">      </span><span class="nt">memory</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16384</span>
+<a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a><span class="w">      </span><span class="nt">disk</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200</span>
+<a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">present</span>
+</code></pre></div>
+<p>Give the reserved capacity back to the cluster:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Release the static runner claim</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">shakenfist.shakenfist.sf_claim</span><span class="p">:</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">static-runners</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">absent</span>
 </code></pre></div>
 
 

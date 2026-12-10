@@ -16,7 +16,7 @@
         <link rel="prev" href="../artifacts/">
       
       
-        <link rel="next" href="../consoles/">
+        <link rel="next" href="../placement/">
       
       
         
@@ -13107,6 +13107,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#affinity-and-capacity-holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Affinity and capacity holds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#constraints-not-just-preferences" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13143,6 +13154,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -14894,6 +14933,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#affinity-and-capacity-holds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Affinity and capacity holds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#constraints-not-just-preferences" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15033,6 +15083,14 @@ first how many candidates the scheduler actually had.</p>
 <a href="/operator_guide/scheduler/">the scheduler operator guide</a> for how to read
 <code>schedule have highest affinity</code> and <code>schedule final candidates</code> to tell
 "scored wrong" apart from "had no choice".</p>
+<h2 id="affinity-and-capacity-holds">Affinity and capacity holds<a class="headerlink" href="#affinity-and-capacity-holds" title="Permanent link">&para;</a></h2>
+<p>A <a href="../placement/">placement query</a> takes an affinity document on each shape,
+because it asks where a create would land and a create is filtered against its
+affinity. A capacity hold shape does not, and booking one with an <code>affinity</code> is
+refused. A hold is room booked on a node, recorded as a node and three figures,
+rather than against a rule, so there is nowhere for a document to live. The
+affinity a create is filtered against is the create's own, and it is evaluated
+when that create consumes the hold.</p>
 <h2 id="constraints-not-just-preferences">Constraints, not just preferences<a class="headerlink" href="#constraints-not-just-preferences" title="Permanent link">&para;</a></h2>
 <p>Weights answer "would you rather", and there are times you need to answer
 "you must". Affinity therefore accepts a second value shape, using four

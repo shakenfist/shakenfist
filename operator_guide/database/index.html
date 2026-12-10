@@ -13062,6 +13062,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user_guide/placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user_guide/consoles/" class="md-nav__link">
         
   
@@ -17381,7 +17409,7 @@ constraints. These get dedicated tables optimized for their access patterns:</p>
 </tr>
 <tr>
 <td><code>scheduler_node_capacity</code></td>
-<td>One row per schedulable hypervisor: limits derived from the typed <code>node_metrics</code> columns, materialised usage counters, and a decaying expected-demand signal</td>
+<td>One row per schedulable hypervisor: limits derived from the typed <code>node_metrics</code> columns, materialised usage counters, a decaying expected-demand signal, and the room booked by shape holds in the <code>held_cpus</code>, <code>held_memory_mb</code> and <code>held_disk_gb</code> columns</td>
 </tr>
 <tr>
 <td><code>namespace_claims</code></td>

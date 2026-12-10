@@ -13062,6 +13062,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user_guide/placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checking placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user_guide/consoles/" class="md-nav__link">
         
   
@@ -14964,6 +14992,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#booking-through-the-client-and-the-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Booking through the client and the module
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-a-hold-promises-and-what-it-does-not" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15427,6 +15466,17 @@
     <span class="md-ellipsis">
       
         Booking, listing and releasing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#booking-through-the-client-and-the-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Booking through the client and the module
       
     </span>
   </a>
@@ -16461,6 +16511,26 @@ no node (see <a href="#when-a-node-with-holds-leaves">what happens when a node l
 <p>A claim's holds always sum to at most its own limits. Shrinking a claim below
 the sum of its holds releases holds, newest first, until it fits, and records
 each in the claim's events; deleting or expiring a claim releases all of them.</p>
+<h4 id="booking-through-the-client-and-the-module">Booking through the client and the module<a class="headerlink" href="#booking-through-the-client-and-the-module" title="Permanent link">&para;</a></h4>
+<p>A holder books through whichever of these suits it, and all of them need a
+client which has the hold verbs (see
+<a href="../../user_guide/ansible/#shaken-fist-client-versions">Shaken Fist client versions</a>)
+and a cluster advertising <code>claim-shape-holds</code>:</p>
+<ul>
+<li><code>sf-client namespace claim hold book &lt;namespace&gt; &lt;claim-uuid&gt; --shape
+  'cpus=4,memory=8192,disk=100,count=2'</code> books one hold per instance the shapes
+  describe, <code>hold list</code> shows them with the node each is on (blank when
+  displaced) and the instance which consumed it (blank when unconsumed), and
+  <code>hold release &lt;namespace&gt; &lt;claim-uuid&gt; &lt;hold-uuid&gt;</code> gives one back. A shape
+  takes no <code>affinity</code>.</li>
+<li><code>sf-client instance create --hold &lt;hold-uuid&gt;</code> consumes one. It is not
+  <code>--placement</code>, which names a node to force: a hold is a booking the cluster
+  made and placed.</li>
+<li>The <code>sf_claim</code> module's <code>shapes:</code> parameter reconciles a claim's holds
+  against a list, and <code>sf_instance</code>'s <code>hold:</code> consumes one. Both are described
+  in the <a href="../../user_guide/ansible/#holds">Ansible module guide</a>, including when
+  a run reports a change.</li>
+</ul>
 <h4 id="what-a-hold-promises-and-what-it-does-not">What a hold promises, and what it does not<a class="headerlink" href="#what-a-hold-promises-and-what-it-does-not" title="Permanent link">&para;</a></h4>
 <p><strong>A hold is a reservation in the capacity ledger.</strong> It promises the ledger
 charges: the room is counted against the node's vCPU, memory and disk
