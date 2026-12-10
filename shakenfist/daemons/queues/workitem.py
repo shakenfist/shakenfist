@@ -14,6 +14,7 @@ from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import dependency_wait_exhausted
 from shakenfist.operations.baseoperation import DEPENDENCY_FAILED_STATES
 from shakenfist.operations.baseoperation import DEPENDENCY_PENDING_STATES
+from shakenfist.operations.baseoperation import restore_dependency_wait
 from shakenfist.schema.operations.baseclusteroperation import TERMINAL_OPERATION_STATES
 from shakenfist.util import concurrency as util_concurrency
 
@@ -182,14 +183,7 @@ class Job(util_concurrency.Job):
 
         op.queue_name = self.queue_name
         op.current_defer_count = defer_count
-        # The dependency-wait progress record. Absent from a work item
-        # enqueued before this existed, or from one whose dependency
-        # cannot show progress, in which case the defaults leave the
-        # silence budget running from the start of the wait.
-        op.dependency_progress_token = self.workitem.get('dep_progress_token')
-        op.dependency_progress_seen_at = self.workitem.get(
-            'dep_progress_seen_at', 0)
-        op.dependency_wait_started = self.workitem.get('dep_wait_started')
+        restore_dependency_wait(op, self.workitem)
         op.dispatcher_batch_size = self.batch_size
 
         # Ensure our dependencies are met.

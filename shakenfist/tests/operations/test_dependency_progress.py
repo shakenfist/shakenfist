@@ -18,6 +18,8 @@ from shakenfist.operations.baseoperation import \
     DEPENDENCY_DEFER_BUDGET_SECONDS
 from shakenfist.operations.baseoperation import DEPENDENCY_WAIT_CEILING
 from shakenfist.operations.baseoperation import dependency_wait_exhausted
+from shakenfist.operations.baseoperation import dependency_wait_record
+from shakenfist.operations.baseoperation import restore_dependency_wait
 from shakenfist.operations.artifact_fetch_op import ArtifactFetchOp
 from shakenfist.operations.net_op import NetOp
 from shakenfist.schema.object_state import State
@@ -75,6 +77,8 @@ class DeferBudgetSecondsTestCase(base.ShakenFistTestCase):
         spent = sum(dependency_defer_delay(n)
                     for n in range(DEPENDENCY_WAIT_CEILING))
         self.assertGreater(spent, 675)
+        # The figure the constant's comment and the dispatcher guide give.
+        self.assertAlmostEqual(3505.5, spent, places=4)
 
 
 class ProgressTokenDefaultTestCase(base.ShakenFistTestCase):
@@ -210,9 +214,25 @@ class DependencyWaitExhaustedTestCase(base.ShakenFistTestCase):
         self.assertTrue(dependency_wait_exhausted(
             op, _dependency(token=f'{DEPENDENCY_WAIT_CEILING}%')))
 
+    def test_progress_just_below_the_ceiling_buys_nothing_past_it(self):
+        """The ceiling is checked before the silence budget, so progress
+        seen one defer short of it does not buy a further budget beyond
+        it."""
+        op = _make_net_op()
+
+        op.current_defer_count = DEPENDENCY_WAIT_CEILING - 1
+        self.assertFalse(dependency_wait_exhausted(
+            op, _dependency(token='99%')))
+        self.assertEqual(DEPENDENCY_WAIT_CEILING - 1,
+                         op.dependency_progress_seen_at)
+
+        op.current_defer_count = DEPENDENCY_WAIT_CEILING
+        self.assertTrue(dependency_wait_exhausted(
+            op, _dependency(token='100%')))
+
     def test_the_token_is_scoped_to_the_dependency_it_came_from(self):
-        """An operation may wait on several dependencies and the walk
-        stops at the first unmet one. One dependency completing and
+        """An operation may wait on several dependencies, and the
+        depends_on walk stops at the first unmet one. One dependency completing and
         handing the wait to the next is progress, and two dependencies
         which happen to report the same token are not one dependency
         standing still."""
@@ -287,6 +307,35 @@ class ProgressRecordSurvivesADeferTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             {'operation_type', 'operation_uuid', 'defer_count'},
             set(work_item))
+
+    def test_a_restored_record_is_the_record_which_was_deferred(self):
+        """The dispatchers' read is the other half of this, and a key
+        the two halves disagree on would hand every restarted wait a
+        fresh silence budget with nothing else failing."""
+        op = _make_net_op()
+        op.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        with mock.patch('shakenfist.operations.baseoperation.time.time',
+                        return_value=1000.0):
+            dependency_wait_exhausted(op, _dependency(token='30%'))
+
+        restored = _make_net_op()
+        restore_dependency_wait(
+            restored, self._defer_and_read_work_item(op))
+
+        self.assertEqual(f'{DEP_UUID}:30%',
+                         restored.dependency_progress_token)
+        self.assertEqual(DEPENDENCY_DEFER_BUDGET,
+                         restored.dependency_progress_seen_at)
+        self.assertEqual(1000.0, restored.dependency_wait_started)
+
+    def test_a_work_item_with_no_record_restores_a_fresh_wait(self):
+        op = _make_net_op()
+        restore_dependency_wait(op, {'defer_count': 3})
+
+        self.assertIsNone(op.dependency_progress_token)
+        self.assertEqual(0, op.dependency_progress_seen_at)
+        self.assertIsNone(op.dependency_wait_started)
+        self.assertEqual({}, dependency_wait_record(op))
 
     def test_a_dependency_with_no_progress_carries_no_progress(self):
         """The wait's clock is carried -- the question which asks about

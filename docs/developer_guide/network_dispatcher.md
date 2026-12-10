@@ -65,10 +65,11 @@ seconds. The defer cycle is:
      visibly working keeps its dependent alive. `ArtifactFetchOp` answers
      from its blob's `blob_transfers.percentage`, which the source node
      writes every 10%; the base implementation returns `None`, meaning
-     "cannot show progress", which is not read as being stuck.
-   - `DEPENDENCY_WAIT_CEILING` (240 defers) bounds the whole wait whatever
-     progress is reported, so a dependency which reports a new token
-     forever still ends.
+     "no progress to show", which ends the wait at the budget just as an
+     unchanged token does.
+   - `DEPENDENCY_WAIT_CEILING` (240 defers, about 3505 seconds) bounds
+     the whole wait whatever progress is reported. It is checked before
+     the silence budget, so it is the exact bound.
 
    A dependency which cannot show progress, or which stops showing it,
    therefore gives up at the same 355.5 seconds it always did. Only one
@@ -83,10 +84,14 @@ seconds. The defer cycle is:
    the dependency had ever reported progress, in both the audit event and
    the message the client reads (issue 4748).
 
-   A known limit: progress is read for the blob, not for the particular
-   transfer this fetch asked for, so a second transfer of the same blob to
-   another node reads as progress here. `DEPENDENCY_WAIT_CEILING` bounds
-   that, and there is no per-operation transfer handle to read instead.
+   Two known limits, both bounded by `DEPENDENCY_WAIT_CEILING`. Progress
+   is read for the blob, not for the particular transfer this fetch asked
+   for, so a second transfer of the same blob to another node reads as
+   progress here; there is no per-operation transfer handle to read
+   instead. And an operation keeps one progress record, not one per
+   dependency: the `runs_after` walk warns past a dependency whose budget
+   is spent and asks the next, so a progressing `runs_after` dependency
+   refreshes the silence budget of a wedged sibling.
 4. If a dependency no longer exists the op goes to `error`
    (`cancel_for_missing_dependency()`); if it is in `error`, `deleted`, or
    `abort` the op goes to `abort` (`abort_for_unsuitable_dependency()`).

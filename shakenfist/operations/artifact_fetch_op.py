@@ -86,31 +86,20 @@ class ArtifactFetchOp(BaseClusterOperation):
     def progress_token(self) -> Optional[str]:
         """This fetch's live transfer progress, or None.
 
-        Issue 4748. A fetch which is replicating a blob from another
-        node in the cluster can take as long as the blob is large and
-        the source is slow -- a 443 MB blob crossing sfcbr at 0.46 MB/s
-        took 675 seconds, where its dependant's whole budget was 355.5
-        -- so the dependants of a fetch need to be able to tell a slow
-        transfer from a dead one. The transfers daemon on the source
-        node already writes the answer: ``blob_transfers.percentage``,
-        updated every ten percent.
+        The in-flight transfers of the blob this fetch is bringing in,
+        as ``node:percentage`` pairs in a stable order, read from
+        ``blob_transfers.percentage``, which the source node's transfers
+        daemon updates every ten percent. It changes when any of them
+        advances, so a dependant can tell a slow intra-cluster
+        replication from a dead one (issue 4748).
 
-        The reply is the set of in-flight transfers of the blob this
-        fetch is bringing in, as ``node:percentage`` pairs in a stable
-        order. It changes when any of them advances, which is all
-        ``dependency_wait_exhausted()`` compares.
-
-        None, meaning "no progress to show", is returned whenever there
-        is no transfer to read: a fetch from outside the cluster has no
-        ``blob_transfers`` row (it is an HTTP GET, and its slowness is
-        a different problem), and an artifact with no version yet has
-        no blob to transfer. In both cases the dependant's budget
-        behaves exactly as it did before this existed.
-
-        Two reads at most, and ``dependency_wait_exhausted()`` only
-        asks once a dependant's budget has run out -- about once per
-        six minutes per waiting operation -- so this adds no fixed-rate
-        polling to the database tier.
+        None when there is no transfer to read: a fetch from outside the
+        cluster is an HTTP GET with no ``blob_transfers`` row, and an
+        artifact with no version yet has no blob. A failed read is also
+        None, because ``get_blob_transfers_for_blob()`` answers a
+        database error with no rows; that ends a wait whose silence
+        budget is spent, which is no worse than before progress was read
+        at all.
         """
         blob_uuid = self._transferring_blob_uuid()
         if not blob_uuid:

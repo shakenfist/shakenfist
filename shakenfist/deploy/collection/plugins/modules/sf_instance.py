@@ -284,10 +284,11 @@ options:
         slow link has taken 675 seconds to arrive. Set this on tasks which build
         from a large or rarely used image, such as a scheduled image
         rebuild, and leave it off where a slow create should fail fast.
-      - A server too old to publish an instance's outstanding operations
-        cannot answer the question, which is read as no fetch, so the
-        task fails on O(await_timeout) as it would without this option.
-        RV(dependency_waited) says what happened.
+      - A server or client library too old to list an instance's
+        outstanding operations, or a listing which fails, cannot answer
+        the question, which is read as no fetch, so the task fails on
+        O(await_timeout) as it would without this option. The task log
+        says which. RV(dependency_waited) says what happened.
     required: false
     default: 0
     type: int
@@ -411,9 +412,10 @@ capacity_waited:
       type: int
 dependency_waited:
   description:
-    - What O(dependency_wait) did. Returned on a successful create whether
-      or not it is enabled.
-  returned: on success when state is present and the instance was awaited
+    - What O(dependency_wait) did. Returned on every successful task with
+      state present, whether or not it is enabled, and on a task whose
+      await failed when it is enabled.
+  returned: when state is present
   type: dict
   contains:
     budget:
@@ -1038,8 +1040,7 @@ class _DependencyWait:
     # question is cheap: one listing per slice, not one per poll.
     SLICE = 60
 
-    def __init__(self, module, client, log, budget):
-        self.module = module
+    def __init__(self, client, log, budget):
         self.client = client
         self.log = log
         self.budget = max(0, budget or 0)
@@ -1051,10 +1052,12 @@ class _DependencyWait:
     def _fetch_outstanding(self, uuid):
         """Is an image fetch for this instance still outstanding?
 
-        A server which cannot answer -- too old to publish the listing,
-        or momentarily unavailable -- is taken to mean no, so the task
-        fails on await_timeout as it would have without this feature
-        rather than failing on a question it only asked to be generous.
+        A listing which cannot be had -- a server or client library too
+        old to provide it, or a request which failed -- is taken to mean
+        no, so the task fails on await_timeout as it would have without
+        this feature rather than failing on a question it only asked to
+        be generous. The log line carries the exception, which says
+        which.
         """
         try:
             ops = self.client.get_instance_clusteroperations(uuid)
@@ -1106,6 +1109,14 @@ class _DependencyWait:
             'seconds': self.seconds,
             'extensions': self.extensions,
         }
+
+    def failure(self):
+        """The return values a failed await adds: the report when the
+        wait is enabled, and nothing when it is not, so that a task which
+        did not ask for it fails exactly as it did before it existed."""
+        if self.budget <= 0:
+            return {}
+        return {'dependency_waited': self.report()}
 
 
 def _stored_video(video):
@@ -1594,12 +1605,13 @@ def run_module():
             module, client, log, module.params.get('capacity_wait'),
             module.params.get('name'), namespace)
         dependency = _DependencyWait(
-            module, client, log, module.params.get('dependency_wait'))
+            client, log, module.params.get('dependency_wait'))
 
         if module.check_mode:
             module.exit_json(
                 changed=needs_replacement, meta=(i or None), log=log,
-                capacity_waited=capacity.report())
+                capacity_waited=capacity.report(),
+                dependency_waited=dependency.report())
 
         # The budget starts here rather than at the create, because a
         # replacement deletes the old instance first and that time is
@@ -1865,7 +1877,7 @@ def run_module():
                     msg = 'Waiting for instance failed: %s' % e
                 log.append(msg)
                 module.fail_json(msg=msg, meta=None, log=log,
-                                 **capacity.failure())
+                                 **capacity.failure(), **dependency.failure())
             break
 
         try:

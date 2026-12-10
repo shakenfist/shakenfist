@@ -1600,7 +1600,8 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
     def _run(self, creates, lookups=None, capacity_wait=1800,
              await_instance=False, awaits=None, instances=None, jitter=0,
              create_seconds=0, expect_failure=False, await_placement=False,
-             client_takes_timeout=True, dependency_wait=0, clusterops=None):
+             client_takes_timeout=True, dependency_wait=0, clusterops=None,
+             timeouts_spend_clock=False, check_mode=False):
         """Run the module against a scripted client and a fake clock.
 
         creates and awaits are the outcomes of successive
@@ -1612,7 +1613,9 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
         client_takes_timeout False builds a create_instance() which
         predates the timeout argument. clusterops are the outcomes of
         successive get_instance_clusteroperations() calls, which is what
-        dependency_wait consults; the last repeats.
+        dependency_wait consults; the last repeats. timeouts_spend_clock
+        makes an await which raises TimeoutException advance the fake
+        clock by its timeout, as a real one would.
         """
         params = dict(self.PARAMS)
         params['await'] = await_instance
@@ -1623,7 +1626,7 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
 
         module = mock.MagicMock()
         module.params = params
-        module.check_mode = False
+        module.check_mode = check_mode
         module.exit_json.side_effect = _Succeeded
         module.fail_json.side_effect = _Failed
 
@@ -1664,7 +1667,11 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
 
         def await_instance_create(uuid, timeout=None):
             calls.append(('await', uuid, timeout))
-            return outcome(awaits.pop(0) if awaits else None)
+            result = awaits.pop(0) if awaits else None
+            if (timeouts_spend_clock and
+                    isinstance(result, sf_instance.apiclient.TimeoutException)):
+                clock.now += timeout
+            return outcome(result)
 
         clusterops = list(clusterops or [])
 
@@ -2548,6 +2555,14 @@ class SfInstanceDependencyWaitTestCase(base.ShakenFistTestCase):
         log = '\n'.join(module.fail_json.call_args[1]['log'])
         self.assertNotIn('dependency_wait', log)
         self.assertNotIn('image fetch', log)
+        self.assertNotIn('dependency_waited', module.fail_json.call_args[1])
+
+    def test_check_mode_reports_what_a_real_run_would(self):
+        module = self._run([], dependency_wait=1800, check_mode=True)
+
+        self.assertEqual([], self._calls('create'))
+        self.assertEqual({'budget': 1800, 'seconds': 0, 'extensions': 0},
+                         module.exit_json.call_args[1]['dependency_waited'])
 
     def test_an_outstanding_fetch_buys_another_slice(self):
         module = self._run(
@@ -2607,6 +2622,34 @@ class SfInstanceDependencyWaitTestCase(base.ShakenFistTestCase):
         self.assertEqual(
             'Waiting for instance failed: not created within',
             module.fail_json.call_args[1]['msg'])
+        # The failure an operator most wants structured data for.
+        self.assertEqual({'budget': 120, 'seconds': 120, 'extensions': 2},
+                         module.fail_json.call_args[1]['dependency_waited'])
+
+    def test_a_replay_after_a_dependency_extended_await_gets_a_full_await(
+            self):
+        """The extended await belongs to the attempt preflight then
+        aborted for capacity, so the capacity clock already holds its
+        seconds -- from that attempt's start to the replay's -- and
+        await_timeout must not be charged for them a second time, nor
+        credited with them."""
+        aborted = {'uuid': 'aborted', 'name': 'test', 'state': 'error',
+                   'error_message': 'Unable to find suitable node'}
+        module = self._run(
+            [{'uuid': 'aborted', 'state': 'initial'},
+             {'uuid': 'created', 'state': 'initial'}],
+            lookups={'aborted': [aborted, aborted,
+                                 dict(aborted, state='deleted')]},
+            await_instance=True,
+            awaits=[self._timeout(), self._timeout(), None],
+            dependency_wait=1800, clusterops=[self.FETCHING, []],
+            timeouts_spend_clock=True)
+
+        self.assertEqual(
+            [('await', 'aborted', 600), ('await', 'aborted', 60),
+             ('await', 'created', 600)], self._calls('await'))
+        self.assertEqual({'budget': 1800, 'seconds': 60, 'extensions': 1},
+                         module.exit_json.call_args[1]['dependency_waited'])
 
     def test_a_budget_shorter_than_a_slice_is_not_overrun(self):
         """The last slice is what is left, not a full 60 seconds."""

@@ -638,6 +638,37 @@ class FakeUntargetedOp:
         self.uuid = uuid
 
 
+class RouteRestoresDependencyWaitTest(base.ShakenFistTestCase):
+    """Routing a work item restores the operation's dependency-wait
+    record, which defer() wrote into it. Without that read a dispatcher
+    restart hands every progressing or wedged wait a fresh silence
+    budget, and nothing else in the suite would notice."""
+
+    def test_the_record_in_the_work_item_reaches_the_operation(self):
+        from shakenfist.daemons.network import workitem
+
+        op = mock.MagicMock()
+        op_class = mock.MagicMock()
+        op_class.from_db.return_value = op
+
+        job = workitem.Job.__new__(workitem.Job)
+        with mock.patch.object(workitem, 'get_object_class',
+                               return_value=op_class), \
+                mock.patch.object(job, '_routing_key', return_value='key'):
+            routed = job._route_item(
+                QUEUE_NAME, 'job-1',
+                {'operation_type': 'net_op', 'operation_uuid': 'op-1',
+                 'defer_count': 40, 'dep_progress_token': 'dep:30%',
+                 'dep_progress_seen_at': 35, 'dep_wait_started': 1000.0},
+                10, 2)
+
+        self.assertIs(op, routed[1][2])
+        self.assertEqual(40, op.current_defer_count)
+        self.assertEqual('dep:30%', op.dependency_progress_token)
+        self.assertEqual(35, op.dependency_progress_seen_at)
+        self.assertEqual(1000.0, op.dependency_wait_started)
+
+
 class RouteMissingOperationTest(base.ShakenFistTestCase):
     """A claimed work item which names an operation with no row any more.
 

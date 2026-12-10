@@ -23,6 +23,7 @@ from shakenfist.operations.baseoperation import DEPENDENCY_FAILED_STATES
 from shakenfist.operations.baseoperation import DEPENDENCY_PENDING_STATES
 from shakenfist.operations.baseoperation import get_all_network_queues
 from shakenfist.operations.baseoperation import get_node_network_queues
+from shakenfist.operations.baseoperation import restore_dependency_wait
 from shakenfist.schema.operations.baseclusteroperation import TERMINAL_OPERATION_STATES
 from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import exceptions as util_exceptions
@@ -431,13 +432,7 @@ class Job(util_concurrency.Job):
             return None
 
         op.current_defer_count = workitem.get('defer_count', 0)
-        # See the sibling read in sf-queues' dispatcher: absent keys mean
-        # a work item from before this existed, or a dependency with no
-        # progress to show.
-        op.dependency_progress_token = workitem.get('dep_progress_token')
-        op.dependency_progress_seen_at = workitem.get(
-            'dep_progress_seen_at', 0)
-        op.dependency_wait_started = workitem.get('dep_wait_started')
+        restore_dependency_wait(op, workitem)
         index = zlib.crc32(self._routing_key(op).encode()) % worker_count
         return index, (queue_name, jobname, op, batch_size,
                        dequeued_at, deliveries)
