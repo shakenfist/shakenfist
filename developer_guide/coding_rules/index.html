@@ -15483,6 +15483,19 @@ needing N&gt;=2 stays in the cluster suite where its skip is honest.</p>
 <code>localhost</code> topology. Sometimes that topology is also the <em>better</em> test: the
 API and sf-database share a machine there, so it is the most exposed to the
 direct-MariaDB routing regression #3708 was about.</p>
+<p>The smoke and guest suites are the same problem with the same answer, and
+<code>test_agentops.py</code> is where it has now been answered twice. Issue 4318 moved
+the interface hot plug tests both suites ran into
+<code>instance_hotplug.InstanceHotplugTestsMixin</code>; issue 5244 moved the six agent
+operation tests which were still duplicated behind it into
+<code>agent_operations.AgentOperationTestsMixin</code>. The cost of the second had
+already been paid by then: <code>a0cc243ad</code> fixed a shared poll clock in the smoke
+copy only, and the guest copy's failures were roughly 9% of merge-queue runs
+until somebody read the two files side by side. Both mixins are held in place
+by <code>shakenfist/tests/test_ci_agentops_shared.py</code>, which fails if either suite
+class stops inheriting one, shadows a shared test, or grows a test of its own
+which is not on its allowed list -- so a test which belongs to both suites
+cannot be written into one of them without the pull request saying so.</p>
 <h3 id="teardown-runs-before-addcleanup-and-the-base-class-already-deletes">tearDown runs before addCleanup, and the base class already deletes<a class="headerlink" href="#teardown-runs-before-addcleanup-and-the-base-class-already-deletes" title="Permanent link">&para;</a></h3>
 <p><code>BaseNamespacedTestCase.tearDown()</code> deletes every instance in the namespace and
 blocks until they are gone, swallowing <code>ResourceNotFoundException</code> as it goes.
