@@ -25,7 +25,7 @@ hundreds of gigabytes. This significantly constrains our options:
 | [Virtio-vsock](/components/instar/prototypes/data-transfer-virtio-vsock/) | Streaming, bidirectional | Unlimited (streaming) | High |
 | [Custom MMIO](/components/instar/prototypes/data-transfer-other/#custom-mmio-device) | Prototyping, simple I/O | Unlimited (64-bit offset) | Low-Medium |
 | [Direct Memory](/components/instar/prototypes/data-transfer-direct-memory/) | Small fixed-size data | ~1-2 GB | Low |
-| [ioeventfd/irqfd](/components/instar/prototypes/data-transfer-other/#ioeventfd--irqfd) | Notifications only | N/A | Low |
+| [ioeventfd/irqfd](/components/instar/prototypes/data-transfer-other/#ioeventfd-and-irqfd) | Notifications only | N/A | Low |
 | Port I/O | Control/status | Bytes | Very Low |
 
 ## Detailed Comparison

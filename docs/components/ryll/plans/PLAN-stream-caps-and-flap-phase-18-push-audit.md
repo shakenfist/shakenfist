@@ -22,7 +22,7 @@ phase plan is a wrapper".  That was written before anyone
 measured the diff.  It is 64 files and 16 159 insertions —
 8 829 of them Rust — which is roughly ten times the accumulated
 diff the only previous closing audit in this repository
-(`PLAN-idle-cpu-and-latency` phase 6) worked over.  A wrapper
+([`PLAN-idle-cpu-and-latency` phase 6](https://github.com/shakenfist/ryll/blob/744f6bd29e7e41497a9c6ecd0f670c52bae13733/docs/plans/PLAN-idle-cpu-and-latency-phase-06-push-audit.md)) worked over.  A wrapper
 that hands one agent a 19 000-line patch and asks for
 "findings" gets a skim.  Splitting the patch, deriving the
 range, and deciding what to do about the non-plan commits

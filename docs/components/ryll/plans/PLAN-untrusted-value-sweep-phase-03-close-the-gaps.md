@@ -988,6 +988,17 @@ themselves log at `debug`.
   written reasoning and which belongs in its own commit with its own
   test.
 
+**2026-12-09 (+1100), at phase 4's close-out.** One criterion in
+this phase's *Definition of done* has a stale literal: it greps for
+`PROTOCOL_VERSION: &str = "1.7"`, and the tree carries `"1.8"`.
+Commit `c105813` ("Let a driver screenshot every monitor",
+2026-12-03) bumped it, and that commit is an ancestor of this
+phase's branch point `b3888f5`, so it landed before this phase
+started. `git diff 320fd49^1 320fd49` leaves `control/protocol.rs`
+untouched: decision 2 held and this phase spent no version. The
+criterion's intent — that this phase bump nothing — was met; only
+its literal was wrong.
+
 #### Round 2's mutation check
 
 Ten mutants, run as rounds 1 and 3h were (`~/bin/mutation-check`, one

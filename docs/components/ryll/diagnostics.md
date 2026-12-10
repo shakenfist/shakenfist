@@ -87,6 +87,19 @@ Ryll tracks:
   by the `platform` field. Implemented in
   `shakenfist-spice-renderer/src/metrics.rs`.
 
+  Nothing in either sampler panics. Every `/proc` read and parse
+  returns `Option`, and a failure in the process or per-thread stat
+  read becomes `Unavailable` with the read or call that failed named
+  in `reason`, so a bug report always carries
+  `runtime-metrics.json` and one whose metrics are missing says why.
+  The two memory fields are the exception: `VmRSS` and `VmSize` fall
+  back to `0` rather than failing the sample, so a zero there means
+  either no memory or an unreadable `/proc/self/status`. That
+  degrade-rather-than-panic shape is why the parsers' malformed-input
+  paths are a coverage gap rather than a latent defect, and it is
+  tracked as one
+  ([#897](https://github.com/shakenfist/ryll/issues/897)).
+
 Every figure above is per session: a reconnect clears the FPS window,
 the three sparklines (bandwidth, PING interval, RTT) and the recent
 render-lag rings, so what the status bar shows is the session in front
@@ -674,7 +687,17 @@ The trigger-time snapshot has constraints of its own:
   the encode is off the UI thread.
 - **A plain `std::thread`, not `tokio::task::spawn_blocking`.** PNG
   encoding is CPU-bound with nothing async in it, and belongs outside
-  the tokio runtime that drives the SPICE channels.
+  the tokio runtime that drives the SPICE channels. On the UI thread
+  it is not a preference but the only option: `main()` is not
+  `#[tokio::main]`, `eframe::run_native` runs on it directly, and
+  every runtime in the GUI build is created inside a
+  `std::thread::spawn` (`build_connection_runtime` in
+  `ryll/src/app/connection.rs`), so there is no runtime for
+  `spawn_blocking` to find and it would panic. The runtime-metrics
+  sampler the submit path spawns is a named `std::thread` for the same
+  reason. Do not copy the `spawn_blocking` at the non-interactive
+  report paths onto a UI-thread one: those run inside a connection
+  runtime and this does not.
 - **The surface is cloned, with no temporary file.** A 1024x768 RGBA
   surface is about 3 MB and a 2560x1600 one about 16 MB, held only
   from the trigger until the encode finishes (well under a second on a

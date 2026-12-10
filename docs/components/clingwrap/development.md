@@ -103,6 +103,46 @@ of a long file, and why splitting at a line number rather than a seam
 is worse than not splitting -- is the `source-file-size` block in
 shakenfist/development's `templates/shared-blocks/`.
 
+### Comment blocks
+
+The same script, in the same read, ratchets comment blocks. A comment
+block is a run of full-line comments with no code line between them;
+blank lines neither end a block nor count towards it. A line is a
+comment line when, after its indent, it begins with its file's marker
+-- `#` for shell, Python, YAML, TOML and `.cfg`, `//` but not `///` or
+`//!` for the C family, Go, Rust and the JavaScript family -- and a
+first line beginning `#!` is a shebang rather than a comment. A block
+over 15 lines is oversize.
+
+So the comment pass reads configuration and workflows that the length
+pass does not, and in this repository that is nearly all of what it
+finds: the eight entries in `tools/comment-block-baseline` are six of
+the workflows under `.github/` and two of the shell scripts in
+`tools/`, whose comments carry the reasoning for CI decisions that a
+diff cannot explain. The other files have no block over the threshold,
+so they have no entry. Each entry is two numbers, the total length of the file's
+oversize blocks and the length of its longest, and either rising past
+its entry fails, so one block cannot grow by another paying for it.
+
+Growing a block is the same hand edit as growing a long file: raise
+the number in the baseline in the same pull request and say in the
+description why the block should stay that long. Shrinking needs no
+edit, and `--update` tightens this baseline alongside the other one.
+`python3 -I tools/source-size-ratchet.py --report` lists every
+oversize block as `<path>:<line> <length>`, longest first, reading
+neither baseline.
+
+The detector matches bytes at the start of a line and parses nothing
+else, so a `#` line inside a heredoc or a YAML block scalar counts
+though it may not be a comment. Inside a workflow's `run: |` those
+lines are shell comments and the count is right; a heredoc writing a
+configuration file is the case where it is not. A false positive is
+stable rather than surprising, because the baseline was written by the
+same detector and already holds the block. The policy half -- when a
+long comment block wants a reason, and when its measurements belong in
+`docs/` behind a pointer instead -- is the `comment-proportion` block
+in shakenfist/development's `templates/shared-blocks/`.
+
 ### Mermaid diagrams
 
 Mermaid fails at render time, not at commit time: a diagram with a

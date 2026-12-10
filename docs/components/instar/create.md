@@ -410,7 +410,7 @@ rendering instar does itself, described above.
 A backing file requires either `-F FMT` (explicit format hint) or `-u`
 (unsafe; skip the accessibility check). `-u` is **not** a shorthand for
 `-F raw` — it asserts nothing about the format at all. See
-[`-u` is not `-F raw`](#-u-is-not-f-raw) below, which is the difference
+[`-u` is not `-F raw`](#-u-is-not--f-raw) below, which is the difference
 that decides how a fixed VHD parent is sized. The hint is used as the
 initial format guess; if
 the backing file's first sector contradicts the hint via its magic

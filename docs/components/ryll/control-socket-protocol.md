@@ -1,4 +1,4 @@
-# Control Socket Protocol — Version 1.8
+# Control Socket Protocol — Version 1.9
 
 This document specifies the wire protocol spoken between a Ryll session
 with no host window — `--headless` or `--web` — and any external driver
@@ -8,7 +8,7 @@ such as latency loadtests and Sextant scenario tests implement against
 this document. Read the whole document before writing a client or
 implementing a verb.
 
-Protocol version: **1.8**
+Protocol version: **1.9**
 
 Version history:
 
@@ -73,6 +73,10 @@ Version history:
   field keeps v1.7's behaviour exactly.  The `no_such_surface` message
   also now names the pair that was asked for rather than the one the
   server resolved.
+- **1.9** — added a `clipboard` object to the `stats` result, whose
+  `guest_texts_refused` field counts guest copies that a client asked
+  for and was answered an error instead, because the text was longer
+  than one clipboard message carries.  Additive.
 
 ---
 
@@ -323,7 +327,7 @@ Parameters:
 ### Hello response — success
 
 ```json
-{"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+{"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.9", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 ```
 
 Result fields:
@@ -331,7 +335,7 @@ Result fields:
 | Field | Type | Description |
 |-------|------|-------------|
 | `server_name` | string | Always `"ryll"` in this implementation. |
-| `protocol_version` | string | The version the server will speak. In v1.x this is `"1.8"`; older servers reported `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"`, `"1.6"` or `"1.7"`. Clients should not compare for exact equality — see the compat note below. |
+| `protocol_version` | string | The version the server will speak. In v1.x this is `"1.9"`; older servers reported `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"`, `"1.6"`, `"1.7"` or `"1.8"`. Clients should not compare for exact equality — see the compat note below. |
 | `supported_methods` | array of string | The complete set of verb names the server recognises. Clients should use this list rather than hard-coding expectations, especially when connecting to a newer server. It is the server's verb catalogue, not a promise about this session: a listed verb can still be refused because of how the session was started -- `paste` answers `paste_not_enabled` in a session without paste-as-keystrokes. |
 | `supported_events` | array of string | The complete set of event names the server can emit. |
 
@@ -348,7 +352,7 @@ error and then **closes the connection**:
 The server writes the error line and then closes the socket. The client
 will see EOF immediately after reading that line.
 
-**Minor version mismatches are accepted in both directions.** A v1.8
+**Minor version mismatches are accepted in both directions.** A v1.9
 client connecting to a v1.0 server, or vice versa, is fine: the server
 responds with whatever minor version *it* speaks (e.g. `"1.0"` or
 `"1.1"`), and both sides behave according to the features they each
@@ -421,7 +425,7 @@ Worked example:
 
 ```
 → {"id": 1, "method": "hello", "params": {"client_name": "demo", "protocol_version": "1.1"}}
-← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.9", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 ```
 
 ---
@@ -864,8 +868,9 @@ backwards.
 
 Params: `{}` (none required)
 
-Result on success: an object with a `display` field and, from v1.6, an
-optional `playback` field. `display` holds:
+Result on success: an object with a `display` field, from v1.6 an
+optional `playback` field and, from v1.9, a `clipboard` field. `display`
+holds:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -936,6 +941,15 @@ decodes into its ring and retries the device in the background, and a
 `--web` session decodes without opening a device at all, so these
 counters move on a test host with no sound hardware too.
 
+`clipboard` (v1.9) is always present, because every session with a
+control socket has a clipboard, whether or not anything has been copied
+on it. A server older than v1.9 omits it, so a client deserialising the
+result should default it. It holds:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `guest_texts_refused` | u64 | From v1.9. Guest copies that a client asked for and was answered an error instead, because the text, once its line endings were converted for that client, was longer than one clipboard message carries (100 MiB). Counted when the refusal is made and never reset. Non-zero means a guest copy never reached the client that asked for it, and that the client was told so rather than given a short paste. Only an `--rdp` session has a client that asks, so it is zero in every other mode. |
+
 Verb-specific error codes: none beyond the common set.
 
 Worked example, polled while an H.264 stream plays:
@@ -950,6 +964,12 @@ plays, also carries:
 
 ```
 "playback": {"starts": 1, "starts_refused": 0, "stops": 0, "packets_received": 3120, "packets_decoded": 3120, "decode_failures": 0, "bytes_received": 411840, "codec": "opus", "sample_rate": 48000, "channels": 2}
+```
+
+From v1.9 every `stats` result also carries the clipboard's counters:
+
+```
+"clipboard": {"guest_texts_refused": 0}
 ```
 
 ---
@@ -1448,7 +1468,7 @@ Additional error codes may be added in future **minor** version bumps.
 Clients should treat any unrecognised `code` value as a generic error
 (print the `message` and fail the operation) rather than treating it as
 `internal_error`. This ensures forward compatibility when a client
-compiled against v1.0 connects to a v1.8 server that has added new
+compiled against v1.0 connects to a v1.9 server that has added new
 domain-specific codes.
 
 ---
@@ -1456,7 +1476,7 @@ domain-specific codes.
 ## Versioning
 
 The protocol version is a dotted `major.minor` string. The current
-version is **1.8**.
+version is **1.9**.
 
 Rules:
 
@@ -1508,10 +1528,10 @@ encoding. Version 1.3 added the clipboard and `resize` verbs and the
 1.5 added the `input_rtt` event. Version 1.6 added the `stats`
 result's `playback` object. Version 1.7 added the `stats` result's
 `frames_dropped_empty_dest` stream counter and the
-`paste_not_enabled` error code. Version 1.8 (the current version)
-added `channel_id` to `screenshot`'s params, so a monitor other than
-the primary can be captured; see the version history at the top of
-this document.
+`paste_not_enabled` error code. Version 1.8 added `channel_id` to `screenshot`'s params, so a monitor
+other than the primary can be captured. Version 1.9 (the current
+version) added the `stats` result's `clipboard` object; see the
+version history at the top of this document.
 
 ---
 
@@ -1524,7 +1544,7 @@ indicates the sender: `→` is client-to-server, `←` is server-to-client.
 
 ```
 → {"id": 1, "method": "hello", "params": {"client_name": "demo-client", "protocol_version": "1.0"}}
-← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.8", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
+← {"id": 1, "ok": true, "result": {"server_name": "ryll", "protocol_version": "1.9", "supported_methods": ["hello", "status", "send_key", "paste", "screenshot", "subscribe", "unsubscribe", "clipboard_set", "clipboard_get", "resize", "stats"], "supported_events": ["latency", "agent_connected", "paste_completed", "paste_failed", "dropped", "surface_drawn", "clipboard_changed", "input_rtt"]}}
 → {"id": 2, "method": "status", "params": {}}
 ← {"id": 2, "ok": true, "result": {"spice_connected": true, "agent_connected": true, "surfaces": [{"channel_id": 1, "surface_id": 0, "width": 1024, "height": 768}]}}
 → {"id": 3, "method": "subscribe", "params": {"events": ["latency", "agent_connected", "paste_completed", "paste_failed"]}}
@@ -1548,7 +1568,7 @@ Key observations from this transcript:
 
 - The `hello` handshake always comes first and its response lists the
   full verb and event catalogue. Note the minor-version interop at
-  work: the client requested `"1.0"` and the v1.8 server accepted it,
+  work: the client requested `"1.0"` and the v1.9 server accepted it,
   responding with the version *it* speaks and advertising verbs and
   events this v1.0 client simply never uses.
 - `status` gives a snapshot of the session state at that instant. The

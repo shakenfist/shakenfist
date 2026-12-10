@@ -26,24 +26,45 @@ definitions), `/srv/src-reference/spice/spice-gtk/`
 (reference C client), and `/srv/src-reference/qemu/qemu/`
 (server-side SPICE in `ui/spice-*`).
 
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-file-conventions.md`):
 
 - All planning documents live in `docs/plans/`.
-- Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append `-phase-NN-descriptive` before the `.md` extension.
-- The master plan tracks its phases in a table under its Execution
-  section. `Merged` is last, and the push audit is the last row,
-  for the reasons given in `plan-push-audit-phase`:
+- A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in `docs/plans/index.md`, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends `-phase-NN-descriptive` before the
+  `.md` extension.
+- Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. `Merged` is last, and the push
+  audit is the last row, for the reasons given in
+  `plan-push-audit-phase`. The `Plan` column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:
 
   | Phase | Plan | Status | Merged |
   |-------|------|--------|--------|
   | 1. Schema migration | PLAN-thing-phase-01-schema.md | Not started | |
   | 2. Public API | PLAN-thing-phase-02-api.md | Not started | |
   | 3. Push audit | - | Not started | |
+
+  Or, where the phases are sections and there is no file to name:
+
+  | Phase | Status | Merged |
+  |-------|--------|--------|
+  | 1. Schema migration | Not started | |
+  | 2. Public API | Not started | |
+  | 3. Push audit | Not started | |
+
+  A plan that tracks its phases in prose alone, with no table,
+  records each landing as the `Merged:` line in that phase's own
+  section, which is the form `plan-push-audit-phase` describes.
+  Where `plan-phase-landing` says `Merged` cell, that line is the
+  cell.
 
 - One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.
@@ -123,10 +144,12 @@ inspection, and both are the pattern the rest of this plan extends:
   size-capped, which phase 2's inventory found to be true of only
   one of its two directions. The row is held under that phase's
   decision 6 and reported to the operator rather than described
-  here, and phase 4 settles it -- which is where this plan already
-  put "the RDP clipboard bridge (confirm it is already narrow
-  enough)". Treat the bridge as an open question in that
-  direction, not as a worked example of it.
+  here, and phase 4 settles it. The Phase 4 section below used to
+  ask only that the bridge be confirmed "already narrow enough",
+  which is the reading this paragraph warns against; phase 4's
+  survey replaced that wording once it found the guest-to-client
+  direction unbounded. Treat the bridge as an open question in
+  that direction, not as a worked example of it.
 
 ### What is deliberately not in scope
 
@@ -186,12 +209,22 @@ rather than waiting for a reviewer.
    gigabytes" into a test failure. Is that portable enough across
    the CI platform matrix to be worth it, or does it only run on
    Linux?
-3. **How should #692 gate the Opus forward?** A full decode gate
-   costs ordering latency and risks dropping audio a client would
-   have played, because ryll's decoder may be stricter than the
-   client's. A structural check — the TOC byte and frame count
-   that `opus_packet_samples_48k` already parses — may be the
-   better trade. Settle this in the gateway phase, not here.
+3. **How should #692 gate the Opus forward?** **Answered by phase
+   4: gate on ryll's own decode.** This question was asked on two
+   premises that phase 4's survey found to be wrong. The first is
+   that a decode gate costs ordering latency: `decode_opus` already
+   runs on every Opus packet regardless of output mode and
+   regardless of whether a sink exists, because the counters and
+   the decoded-PCM tap need it, so the gate is a reorder within one
+   arm rather than an added decode. The second is that
+   `opus_packet_samples_48k` already parses a structural check into
+   existence: it does not — it is a duration estimate that rejects
+   nothing and returns a default for a packet it cannot read, so a
+   structural gate would mean writing a second Opus parser. The
+   residual risk, that ryll's decoder refuses a packet some client
+   would have played, is accepted and made visible through the
+   existing `data_packets_decode_failed` counter. Phase 4's
+   decision 1 carries the reasoning.
 4. **Clipboard paste injection: police it or not?** ryll puts
    guest-chosen bytes into the host clipboard
    (`main_channel.rs`, `GuestClipboard::Data`). A guest that
@@ -213,8 +246,8 @@ rather than waiting for a reviewer.
 |-------|------|--------|--------|
 | 1. Audio geometry and notify text | This file, steps below | Complete | f452676 |
 | 2. Inventory | PLAN-untrusted-value-sweep-phase-02-inventory.md | Complete | 74e1682 |
-| 3. Close the gaps | PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md | In progress | |
-| 4. Gateway validation | - | Not started | |
+| 3. Close the gaps | PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md | Complete | 320fd49 |
+| 4. Gateway validation | PLAN-untrusted-value-sweep-phase-04-gateway-validation.md | In progress | |
 | 5. Regression guards | - | Not started | |
 | 6. Push audit | - | Not started | |
 
@@ -400,10 +433,33 @@ Phase 5 if its guard needs one.
 ### Phase 4: Gateway validation
 
 Issue #692 and the general rule behind it, across every path where
-ryll re-emits guest-origin bytes to a third party: the RDP audio
-relay, the RDP clipboard bridge (confirm it is already narrow
-enough), the WebRTC media path, and the web frontend's signalling
-and media. Settle open question 3 first.
+ryll re-emits guest-origin bytes verbatim to a third party. Phase
+4's survey corrected this section, which was written before phases
+1 to 3 ran and made three claims that no longer held:
+
+* **The RDP audio relay**, where the Opus packet is handed to the
+  sink before ryll's own decoder has judged it. Issue #692 is the
+  filed half. The frame count the sink receives comes from the same
+  estimate and drives both frontends' timestamps, which is phase
+  2's fourth held row and has the same root.
+* **The RDP clipboard bridge.** This section used to say "confirm
+  it is already narrow enough", which phase 2's inventory had
+  already disproved — as this plan says at *Two places the boundary
+  is already handled correctly*. Format is narrow, and the
+  client-to-guest direction is size-bounded, but the guest-to-client
+  direction has no size check, no refusal and no counter. It is a
+  fix, not a confirmation.
+* **The WebRTC media path**, specifically the Opus data and its
+  frame count, and the cursor geometry, which the RDP path clamps
+  and the web path does not. Video is re-encoded on both paths
+  rather than forwarded, so it is not in this class.
+* **Not the web frontend's signalling.** This section used to pair
+  signalling with media. SDP and ICE are browser-origin rather than
+  guest-origin, so they belong to the `--web` offer hardening and
+  not to this plan.
+
+Open question 3 is settled above, by phase 4's planning rather than
+its execution.
 
 ### Phase 5: Regression guards
 
@@ -420,7 +476,7 @@ across the ecosystem's repositories.
 `PUSH-AUDIT.md` over the accumulated diff of every phase, per the
 shared block above.
 
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -449,7 +505,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its `first..last`
   range. A single commit is only ever enough when it is a merge
-  commit.
+  commit. `first..last` is the label, not the range to diff: `A..B`
+  excludes `A`, so a direct landing is read as `<first>^..<last>`.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.
 - Where the Execution phases are a table, that record is a `Merged`
   column, added last so that a row which omits it still reaches
   `Status`; where they are prose sections it is a `Merged:` line in
@@ -495,9 +555,9 @@ copy lives in shakenfist/development at
   1. Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its `first..last`
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.
+     range read as `<first>^..<last>`; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.
   2. Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.
@@ -522,7 +582,7 @@ for repositories where a phase lands directly. See *Two ways this
 runbook is invoked* in `PUSH-AUDIT.md` for what the push-audit
 phase then does with those commits.
 
-<!-- shared-block: plan-phase-landing v1 -->
+<!-- shared-block: plan-phase-landing v2 -->
 Phase landing (shared block; do not edit -- the canonical copy
 lives in shakenfist/development at
 `templates/shared-blocks/plan-phase-landing.md`):
@@ -549,15 +609,25 @@ Three rules keep them out of the way.
 - **The last phase closes itself out.** The push-audit phase is
   the last row of every plan, so no next phase will carry its
   close-out. Where the audit raises findings, the plan is not
-  complete until they are resolved or declined, and those land as
-  their own pull request after the audit phase has merged -- so
-  that pull request is the carrier, and it can record the audit
-  phase's merge commit, which by then is known. Where the audit
-  finds nothing there is no carrier, and no follow-up pull
-  request is opened for the sake of one cell: the phase sets its
-  own `Status`, and the plan's index row, to `Complete` in its
-  own pull request, and records no `Merged` cell. It is the only
-  row permitted to omit one. The column exists so that the
+  complete until they are resolved or declined. The test for who
+  carries the cell is whether a pull request lands *after* the
+  audit phase's own: that one is the carrier, and it can record
+  the audit phase's merge commit, which by then is known.
+
+  Two orderings leave no carrier, and neither is worth a
+  follow-up pull request opened for the sake of one cell. Where
+  the audit finds nothing, nothing follows the audit phase. Where
+  the audit raised findings but their pull requests landed while
+  the audit phase was still in review, nothing follows it either
+  -- and that is the common ordering rather than the exception,
+  because an audit phase that runs more than one review round is
+  most of them, and a finding is usually fixed as soon as it is
+  found. In both the phase sets its own `Status`, and the plan's
+  index row, to `Complete` in its own pull request and records no
+  `Merged` cell; where the findings landed first it names their
+  pull requests in the row instead, so what the audit produced is
+  still reachable from the table. The push-audit row is the only
+  row permitted to omit the cell. The column exists so that the
   push-audit phase can reconstruct what to audit; the audit phase
   is last, so nothing ever reads its own row.
 
@@ -899,13 +969,31 @@ status column in `index.md` to *Complete*.
   which is not S16 gets noise rendered rather than a refusal. Not
   a boundary bug; the honest fix is to refuse a `MODE`/`format`
   combination ryll cannot play.
+* Surfacing a refused `CHANNELS_LIST` as something other than a
+  connection timeout. Phase 3's review round 2 declined this as
+  item 9, with reasoning, because it changes how the main channel
+  reports an outcome to the session and wants its own commit and
+  test. The refusal itself is correct; this is the diagnostic half.
+* Issue #866's webdav idle-client slots. Phase 3 recorded that
+  phase 4 owned the choice; phase 4 declined it as a client-
+  lifecycle question with no third party on the far side, so it
+  stays on the issue.
+* A cursor hot spot that falls outside its own shape. Phase 4
+  clamps the hot spot of a shape it scales, because scaling would
+  otherwise leave it pointing at a pixel that no longer exists, but a
+  shape small enough to pass through unscaled still carries whatever
+  hot spot the guest chose. Nothing sizes, indexes or allocates on it
+  -- it reaches the browser as a number in a JSON envelope and the
+  RDP path clamps it regardless -- so it is a rendering oddity rather
+  than a boundary bug, and phase 4 left it alone. The honest fix is
+  to clamp it into the shape on both paths.
 * Incidental gaps the inventory found that are out of this plan's
   scope and are candidates for issues: `STREAM_CLIP` is parsed and
   discarded, so a stream's clip is never applied at all; several
   `STREAM_CREATE` and `STREAM_DATA_SIZED` fields are parsed and
-  never read; `CURSOR_INIT`'s trail fields likewise; and usbredir
-  does not count its LZ4 size refusal in a snapshot counter where
-  webdav does.
+  never read; `CURSOR_INIT`'s trail fields likewise. The usbredir
+  LZ4 counter gap this bullet also used to list was closed by
+  phase 3 (`9778a5e`).
 
 ### Bugs fixed during this work
 

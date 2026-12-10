@@ -696,11 +696,21 @@ in shakenfist/development.
 
 `mermaid-lint.yml` renders every tracked markdown file that
 contains a mermaid diagram and fails on any that does not parse.
-It is a copy of `templates/mermaid-lint/` from
-`shakenfist/development` — both the workflow and
-`tools/mermaid-lint.sh` are byte-identical to the template, so
-drift shows up as a diff rather than as a surprise. Sync from
-there rather than editing either file here.
+The checker is not here: the workflow is a caller stub whose one
+step is `uses: shakenfist/actions/mermaid-lint@main`, and the
+composite action behind it holds the pinned container, the fence
+rules, the exclusion handling and the exit-status handling.
+`tools/mermaid-lint.sh` is a wrapper for running the same checker
+by hand, which finds a `shakenfist/actions` clone and execs its
+copy, so a local run and the lane are the same code.
+
+Both files are copies of `templates/mermaid-lint/` from
+`shakenfist/development` and are byte-identical to the template,
+so drift shows up as a diff rather than as a surprise. Sync from
+there rather than editing either file here. What ryll legitimately
+chooses stays in this repository: when the lane runs, on what
+runner, and which of its own trees to leave alone, in
+`tools/mermaid-lint-exclude`.
 
 A mermaid syntax error is invisible to everything else in CI. It
 commits cleanly, passes rustfmt, clippy, shellcheck and
@@ -709,19 +719,27 @@ all on the mkdocs site. Nothing else reads a diagram, which is
 the gap this lane closes.
 
 It runs on `pull_request` and on pushes to `develop`, filtered
-to markdown plus the two files that make up the lane itself, so
-a change to the checker that touches no markdown still runs it.
+to markdown plus this workflow and `tools/mermaid-lint-exclude`,
+so a change to the lane that touches no markdown still runs it.
+What the filter cannot name is the checker, which lives in
+`shakenfist/actions` and is read at `@main`: a change to it
+reaches this lane on the next run something else triggers, and
+never triggers one of its own. That is the cost of sharing at a
+moving ref, and the trade is that the checker's own repository
+runs it against the fleet's fixtures on every pull request there.
 `REVIEWS.md` is excluded on both sides — the workflow's filter
-and the script's own candidate set — because a review session
+and the checker's own candidate set — because a review session
 rewrites it without changing a diagram, and the two exclusions
 have to move together.
 
 The job needs a docker daemon, because `mmdc` renders through a
 headless browser and the fleet keeps chromium off the runners.
-That is why it asks for `debian-12-docker` rather than a static
-runner. The container runs with `--network none`: rendering is a
-local operation, and this is third-party code driving a browser
-over repository content.
+That is why it asks for `debian-13-docker` rather than a static
+runner: that pool is mixed, holding both persistent virtual
+machines, which have docker, and runner pods, which do not. The
+container runs with `--network none`: rendering is a local
+operation, and this is third-party code driving a browser over
+repository content.
 
 To run it locally, which the pre-push audit's documentation
 review should:

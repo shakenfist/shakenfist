@@ -78,7 +78,7 @@ struct {
 - VM exit per access
 - Limited to 8 bytes per operation
 
-## ioeventfd / irqfd
+## ioeventfd and irqfd
 
 ### ioeventfd
 

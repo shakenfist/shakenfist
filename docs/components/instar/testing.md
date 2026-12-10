@@ -2949,12 +2949,14 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **208 cases**, in twenty groups. The prose below
+There are **232 cases**, in twenty-one groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
-are checked against each other by `--check-patterns`; the group counts
-here are not, so they are the thing to re-derive if the two disagree.
+are checked against each other by `--check-patterns`, as are the reader
+and survivor figures and every group figure that `check_case_count` has
+a spec line for. A group with no spec line is checked only through the
+total, so it is the figure to re-derive if two numbers disagree.
 
 | Group | Cases |
 |-------|------:|
@@ -2978,7 +2980,8 @@ here are not, so they are the thing to re-derive if the two disagree.
 | partial last block | 4 |
 | output extent table | 11 |
 | output locate and verify | 13 |
-| **total** | **208** |
+| multi-extent output, host side | 24 |
+| **total** | **232** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -3469,6 +3472,46 @@ unsound table, the capacity bound exactly and the capacity refusal
 altogether) plus the sector-size multiplication that makes the
 comparison one in bytes. The thirteenth is the survivor
 `output-verify-reserved-total-overflow` described below.
+
+The last group is **24 multi-extent output, host side cases**,
+guarding the host's half of a multi-extent output. Three weaken the
+concatenated writer: the refusal of a write that leaves its member's
+run, the refusal of a write that begins past the last run, and the
+half-open boundary that decides which member a write belongs to. Four
+weaken the output config page writer: the whole-device-sector rule for
+runs and for the capacity, and the two comparisons of the reserved
+total against the capacity (widened by a whole device sector, and
+tightened to refuse equality). The over-capacity case is widened by a
+sector and not a byte because a total and a capacity are both whole
+sectors by then, so a one-byte widening cannot change an outcome.
+
+Three guard the open path that refuses before it creates anything: the
+reserved-length count, a derived extent that already exists, and the
+extent ceiling. Four more guard the store constructor's own rules: a
+reserved run of no bytes and one that is not whole sectors, both of
+which the guest's extent table refuses too; the mode a member is
+created with, which an extent shares with the descriptor that names
+it; and the `?` on the extension, which is the only thing refusing a
+member that is not a regular file.
+
+Eight guard the ordering that keeps a descriptor from naming
+unfinished extents: a failed write being recorded, the same for a
+write whose end overflows, the finalised state being entered, a second
+finalise, a finalise after a failure, a write after a failure, a final
+length past the member's run, and the wrong number of final lengths.
+The last two are the token's extent-count cross-check, and the
+decision that makes a pre-open refusal of the store constructor a
+refusal to the caller rather than a raw errno.
+
+One thing in this group is deliberately unguarded and worth naming:
+nothing mutates away the `self.sync()` call in `finish_extents`. The
+`fsync` is not observable from a test, here or in the store's own
+`sync` tests, and the project has no portable way to inject a failed
+one, so the case would be a documented survivor whose reason is "a
+missing fsync cannot be seen" -- which is this paragraph. What holds
+"every member is synced" is that the function reuses the store's own
+`sync` loop rather than keeping a second one; what nothing holds is
+that it calls it at all.
 
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the
