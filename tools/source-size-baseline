@@ -16,7 +16,7 @@
 2700 shakenfist/daemons/cluster/scheduled_tasks.py
 7731 shakenfist/daemons/database/main.py
 3203 shakenfist/daemons/sidechannel/main.py
-1728 shakenfist/deploy/collection/plugins/modules/sf_instance.py
+1909 shakenfist/deploy/collection/plugins/modules/sf_instance.py
 2385 shakenfist/deploy/shakenfist_ci/base.py
 4123 shakenfist/external_api/auth.py
 3908 shakenfist/external_api/base.py
@@ -30,7 +30,7 @@
 1549 shakenfist/tests/external_api/test_validation_compiler.py
 5320 shakenfist/tests/mock_mariadb.py
 1655 shakenfist/tests/operations/test_baseoperation.py
-2685 shakenfist/tests/test_ansible_sf_instance.py
+2849 shakenfist/tests/test_ansible_sf_instance.py
 3245 shakenfist/tests/test_ci_headroom_report.py
 1592 shakenfist/tests/test_cluster_operation_targets.py
 2749 shakenfist/tests/test_daemon_cleaner.py

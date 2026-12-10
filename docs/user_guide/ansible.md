@@ -301,13 +301,14 @@ Delete a network:
 | await_placement<br/>*boolean* | Whether to wait only until the scheduler has placed the instance, rather than until it is created. Only works for when state is `present`. Default is `false`. After an accepted create, the module polls the instance until its state leaves `initial` and `preflight`, that is until it is `creating` or `created`, or until preflight has aborted it. An instance found in any other state, such as `deleted`, fails the task. The wait spends `await_timeout`, budgeted as for `await`, and an instance still unplaced when it runs out fails the task. `await` supersedes this option: with both set the full `await` runs, which already covers placement. With `capacity_wait` above 0 it lets an unawaited create replay a preflight capacity abort, which the client's blocking create cannot otherwise see because it returns while the instance is still in `preflight`. Any other preflight abort fails the task at once with the instance's error message. |
 | await_timeout<br/>*integer* | How many seconds an `await` or an `await_placement` may take, counted from the start of the operation rather than from the start of the wait. Where an instance is being replaced, the time spent deleting the old one and creating the new one is deducted from this number before the wait begins. It is a budget rather than a hard deadline: a deletion or creation already underway is not interrupted, and a `shakenfist-client` of v0.8.3 or earlier cannot be told not to wait while creating. Defaults to 600. |
 | capacity_wait<br/>*integer* | How many seconds to keep replaying a create which the cluster refused for lack of capacity. Defaults to 0, which turns the wait off: the task then fails on the first refusal. Only refusals which waiting can clear are replayed: a 507 from the create which is marked transient, and (with `await` or `await_placement`) an instance which preflight aborted and whose record carries `error_transient` true. Against a server which does not publish `error_transient` the second is instead an instance aborted with the error message `Unable to find suitable node` or `Too many start attempts`. Any other refusal fails at once, as does a preflight capacity abort when `capacity_wait` is 0. A refused create leaves an instance record in state `error` which holds the name, so before each replay the module deletes that record (by UUID) and waits for it to be deleted. Replays are at least 60 seconds apart, plus up to 15 seconds of jitter, so a value under 60 never replays. This budget is separate from `await_timeout`, not taken out of it, so a task's worst case is `capacity_wait` plus `await_timeout`. See [Waiting for capacity](#waiting-for-capacity). |
+| dependency_wait<br/>*integer* | How many seconds to keep waiting past `await_timeout` for an instance whose image is still being fetched. Defaults to 0, which turns the wait off: the task then fails on the await timeout as it always has. When the await times out, the module asks whether an `artifact_fetch_op` still targets the instance -- the cluster lists an operation there only while it is outstanding -- and if one does, waits a further 60 seconds and asks again. An instance which is merely slow, or stuck on anything other than an image fetch, is not extended. This budget is separate from `await_timeout` and never shares seconds with it, because it only starts once `await_timeout` is spent, so a task's worst case is `capacity_wait` plus `await_timeout` plus `dependency_wait`. A server too old to list an instance's outstanding operations cannot answer, which is read as no fetch, so the task fails on `await_timeout` as it would without this option. See [Waiting for a slow image](#waiting-for-a-slow-image). |
 | api_url<br/>*string* | The base URL of the Shaken Fist API, for example `http://sf-1:13000`. Optional: when it is not supplied the module discovers the API from the environment and `sfrc` exactly like the `sf-client` CLI. `api_url`, `namespace` and `key` must be supplied together or not at all -- see [Authentication](#authentication). |
 | namespace<br/>*string* | The namespace the instance belongs to, which is also the namespace to authenticate as. May be supplied on its own, which means "work in this namespace and discover the credentials the usual way" -- but supplying `api_url` or `key` requires all three. See [Authentication](#authentication). |
 | key<br/>*string* | The key to authenticate with. Optional, and carries the same all-or-nothing rule as `api_url` -- see [Authentication](#authentication). |
 
 ### Return value
 
-With `state: present`, an instance task returns `capacity_waited`, whether or not `capacity_wait` is set. A failed task returns it only once a create has been refused, whether the wait ran out or the task then failed for some other reason.
+With `state: present`, an instance task returns `capacity_waited`, whether or not `capacity_wait` is set. A failed task returns it only once a create has been refused, whether the wait ran out or the task then failed for some other reason. A successful awaited create also returns `dependency_waited`, whether or not `dependency_wait` is set.
 
 | **Field** | **Comments** |
 |---|---|
@@ -316,6 +317,9 @@ With `state: present`, an instance task returns `capacity_waited`, whether or no
 | capacity_waited.outcome<br/>*string* | `not_refused` when no create was refused, `placed` when a replay was accepted, `exhausted` when the budget ran out, or `failed` when a create was refused and the task then failed for some other reason. `failed` covers both a replay which was accepted and then failed, and a replay refused for a reason waiting cannot clear, so it is not evidence that capacity was still short: the failure message gives the cause. |
 | capacity_waited.refusals<br/>*list* | One entry per refusal, each with `at` (UTC, ISO 8601), `kind` (`api` for a 507 from the create, `preflight` for a preflight abort), `stage` (the 507 body's stage, or null) and `message`. |
 | capacity_waited.namespace_instances<br/>*integer* | How many other active instances the namespace held at the first refusal, or null when nothing was refused or the listing failed. |
+| dependency_waited.budget<br/>*integer* | The `dependency_wait` value the task ran with. |
+| dependency_waited.seconds<br/>*integer* | Seconds committed to waiting for an image fetch, 60 per extension, and 0 when the await did not time out. Seconds are charged when an extension is granted rather than when it is used, so this is what the wait was promised and never more than `budget`. |
+| dependency_waited.extensions<br/>*integer* | How many times the await was extended because a fetch was still outstanding. 0 means the option changed nothing about this task, either because it is off or because nothing timed out. |
 
 ### Consuming a hold
 
@@ -376,6 +380,30 @@ When the budget runs out, the task fails with the server's last refusal followed
 ```
 
 A `capacity_wait` of 0 turns the wait off, so once the budget is spent the remaining creates fail on their first refusal rather than waiting. Each task can still take up to its `capacity_wait` plus its `await_timeout`. A preflight abort is only seen by a task which waits for placement, so a create without `await` needs `await_placement` for its capacity aborts to be replayed.
+
+### Waiting for a slow image
+
+An instance cannot start until the image it boots from has been fetched to the node it was placed on, and a cold image on a slow link can take longer than the ten minute default `await_timeout`. A 2GB image has taken 675 seconds to arrive. When that happens without `dependency_wait`, the task fails on a transfer the cluster was still making progress on, and the instance is torn down with it.
+
+`dependency_wait` gives that one case a budget of its own:
+
+```yaml
+- name: Build from an image which may not be cached anywhere yet
+  shakenfist.shakenfist.sf_instance:
+    name: "image-build"
+    cpu: 4
+    ram: 8192
+    disks:
+    - "40@https://example.com/very-large-base-image.qcow2"
+    await: true
+    await_timeout: 600
+    dependency_wait: 1800
+  register: build
+```
+
+The budget is only drawn on when the await times out *and* an image fetch for the instance is still outstanding, so it costs a normal create nothing: `build.dependency_waited.extensions` is 0 on every task which did not need it. Set it where a slow first fetch is expected -- a scheduled rebuild, a new image, a node with no local copy -- and leave it off where a slow create should fail fast.
+
+What it does not do is wait for anything else. An instance stuck for any other reason fails on `await_timeout` exactly as before, and a fetch which stops making progress is abandoned by the cluster itself, which errors the instance and ends the wait regardless of the budget left.
 
 ### Examples
 

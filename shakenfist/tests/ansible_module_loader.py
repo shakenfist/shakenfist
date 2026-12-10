@@ -125,6 +125,12 @@ def _stub_modules(apiclient_attrs):
                      'InsufficientResourcesException',
                      'ResourceStateConflictException'):
         setattr(apiclient, specific, type(specific, (_APIException, ), {}))
+    # Not under APIException, because the real ones are not: both are
+    # raised by the client's own await helpers rather than by a server
+    # reply, and a module which catches APIException must not catch
+    # these by accident.
+    for waiting in ('TimeoutException', 'InstanceWillNeverBeReady'):
+        setattr(apiclient, waiting, type(waiting, (Exception, ), {}))
     # A class of its own rather than Exception itself: as an alias,
     # `except apiclient.UnconfiguredException` in make_client() caught
     # everything the client constructor could raise, including a stub's
