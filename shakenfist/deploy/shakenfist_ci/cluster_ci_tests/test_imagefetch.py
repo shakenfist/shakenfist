@@ -248,3 +248,97 @@ class TestHTTPFetch(base.BaseNamespacedTestCase):
         self.addDetail('inst2', content.text_content(json.dumps(
             inst, indent=4, sort_keys=True)))
         self._await_instance_ready(inst['uuid'])
+
+    def test_delete_does_not_abort_an_image_fetch(self):
+        # Issue 5253: an instance delete used to abort every outstanding
+        # operation targeting the instance, the image fetch included.
+        # That stopped no transfer -- the abort is only read between
+        # tasks -- but it did make the operation terminal, so the
+        # deleted-object sweep hard deleted it CLUSTER_OPERATION_RETENTION
+        # seconds later while the bytes were still moving, and the
+        # transfer's own completion write then had no state row to write
+        # to. The fetch is spared now, and finishes on its own.
+        source = '/var/www/html/debian-12-delete-mid-fetch'
+        p = subprocess.run(
+            ['sudo /srv/shakenfist/venv/bin/sf-client '
+             'artifact download debian %s' % source],
+            shell=True, capture_output=True, timeout=300)
+        self.assertEqual(
+            0, p.returncode,
+            f'Command failed:\n\tstdout = {p.stdout}\n\tstderr = {p.stderr}\n')
+
+        # A URL no other test has fetched, so the instance create below
+        # has to actually move the bytes rather than finding them cached.
+        url = 'http://10.0.0.10/debian-12-delete-mid-fetch'
+        inst = self.create_instance(
+            'deletemidfetch', 1, 1024, None,
+            [
+                {
+                    'size': 20,
+                    'base': url,
+                    'type': 'disk'
+                }
+            ], None, None)
+        self.addDetail('inst', content.text_content(json.dumps(
+            inst, indent=4, sort_keys=True)))
+
+        # Wait for the fetch to be in flight before deleting. Which state
+        # the delete caught it in is recorded rather than required: a
+        # fetch which had already finished is a legitimate outcome of
+        # this race, and the assertions below still hold for it.
+        caught = 'no non-terminal fetch was seen'
+        start_time = time.time()
+        while time.time() - start_time < 120:
+            fetches = self._fetch_ops(inst['uuid'])
+            live = [op for op in fetches
+                    if op['state'] in ['queued', 'executing']]
+            if live:
+                caught = live[0]['state']
+                break
+            if fetches:
+                caught = 'already %s' % fetches[0]['state']
+                break
+            time.sleep(1)
+        self.addDetail('fetch-state-at-delete', content.text_content(caught))
+
+        self.test_client.delete_instance(inst['uuid'])
+        self._await_instance_deleted(inst['uuid'])
+
+        # Read promptly: an operation is eligible for hard delete
+        # CLUSTER_OPERATION_RETENTION seconds after it goes terminal, and
+        # takes the evidence with it. The instance is read too, so this
+        # must also run before the instance is hard deleted.
+        fetches = self._fetch_ops(inst['uuid'])
+        self.addDetail('fetches', content.text_content(json.dumps(
+            fetches, indent=4, sort_keys=True)))
+        self.assertNotEqual(
+            [], fetches,
+            'No artifact_fetch_op targeting the instance was found')
+        self.assertEqual(
+            [], [op for op in fetches if op['state'] == 'abort'],
+            'An instance delete aborted an image fetch: %s' % fetches)
+
+        # And the spared fetch records its own completion, which is the
+        # record the hard delete used to destroy.
+        start_time = time.time()
+        while time.time() - start_time < 5 * 60:
+            fetches = self._fetch_ops(inst['uuid'])
+            if fetches and all(
+                    op['state'] in ['complete', 'abort', 'error']
+                    for op in fetches):
+                break
+            time.sleep(5)
+        self.addDetail('final_fetches', content.text_content(json.dumps(
+            fetches, indent=4, sort_keys=True)))
+        self.assertEqual(
+            ['complete'] * len(fetches), [op['state'] for op in fetches],
+            'An image fetch did not complete after the instance which '
+            'asked for it was deleted: %s' % fetches)
+
+    def _fetch_ops(self, instance_uuid):
+        """The artifact_fetch_ops targeting an instance, newest first."""
+        return [
+            op for op in self.system_client.list_cluster_operations_for_target(
+                'instance', instance_uuid)
+            if op['operation_type'] == 'artifact_fetch_op'
+        ]

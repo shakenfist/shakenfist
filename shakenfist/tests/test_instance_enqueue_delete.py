@@ -3,9 +3,10 @@
 # Instance.enqueue_delete() cancels the outstanding cluster operations which
 # target the instance before it enqueues the delete. Snapshots are spared,
 # and the delete waits for them as well as for the newest mutating
-# operation. The mocked tests pin each case; the last test case runs the
-# walk over sqlite copies of the cluster operation tables (see
-# test_observational_current_state for the fixture).
+# operation. An image fetch is spared too, but not waited for. The mocked
+# tests pin each case; the last test cases run the walk over sqlite copies
+# of the cluster operation tables (see test_observational_current_state for
+# the fixture).
 
 from unittest import mock
 from uuid import uuid4
@@ -16,6 +17,7 @@ from shakenfist import instance
 from shakenfist.operations.baseoperation import BaseClusterOperation as bco
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.schema.operations.baseclusteroperation import PRIORITY
+from shakenfist.schema.operations import artifact_fetch_op
 from shakenfist.schema.operations import node_aop_op
 from shakenfist.schema.operations import node_inst_net_iface_op
 from shakenfist.schema.operations import node_inst_op
@@ -38,6 +40,7 @@ SWEEP_TASKS = [
 ]
 SNAPSHOT_TASKS = [node_inst_snap_op.model_tasks.instance_snapshot]
 DELETE_TASKS = [node_inst_op.model_tasks.instance_delete]
+FETCH_TASKS = [artifact_fetch_op.model_tasks.image_fetch]
 
 
 def _instance():
@@ -99,7 +102,11 @@ class InstanceEnqueueDeleteTestCase(base.ShakenFistTestCase):
         return kwargs['runs_after']
 
     def _aborted_ops(self):
-        return [c.args[1][1] for c in self.events.call_args_list]
+        return [c.args[1][1] for c in self.events.call_args_list
+                if c.args[2] == 'task aborted due to enqueued delete request']
+
+    def _event_messages(self):
+        return [c.args[2] for c in self.events.call_args_list]
 
     def test_queued_hot_plug_and_sweep_are_aborted(self):
         hot_plug = _op(ObjectType.NODE_INST_NET_IFACE_OP, HOT_PLUG_TASKS)
@@ -167,6 +174,60 @@ class InstanceEnqueueDeleteTestCase(base.ShakenFistTestCase):
         self.assertEqual([bco.STATE_ABORT], hot_plug.states)
         self.assertEqual([], delete.states)
         self.assertEqual([_pointer(delete), _pointer(hot_plug)], runs_after)
+
+    def test_image_fetch_is_spared_and_not_waited_for(self):
+        # Aborting a fetch stops no transfer -- the abort is only read
+        # between tasks -- and the hard delete which follows the abort
+        # takes the state row the transfer's own completion write needs
+        # with it (issue 5253). It is not waited for either: it touches
+        # none of this instance's disks.
+        fetch = _op(ObjectType.ARTIFACT_FETCH_OP, FETCH_TASKS)
+
+        runs_after = self._delete(
+            [TargetedOperation(fetch, False)], pointer=_pointer(fetch))
+
+        self.assertEqual([], fetch.states)
+        self.assertEqual([], self._aborted_ops())
+        self.assertEqual(
+            ['image fetch left running by enqueued delete request'],
+            self._event_messages())
+        # The fetch is the newest mutating operation, so waiting for the
+        # pointer would be waiting for the fetch.
+        self.assertEqual([None], runs_after)
+
+    def test_image_fetch_is_spared_while_its_siblings_are_aborted(self):
+        fetch = _op(ObjectType.ARTIFACT_FETCH_OP, FETCH_TASKS)
+        hot_plug = _op(ObjectType.NODE_INST_NET_IFACE_OP, HOT_PLUG_TASKS)
+
+        runs_after = self._delete(
+            [TargetedOperation(hot_plug, False),
+             TargetedOperation(fetch, False)],
+            pointer=_pointer(hot_plug))
+
+        self.assertEqual([], fetch.states)
+        self.assertEqual([bco.STATE_ABORT], hot_plug.states)
+        self.assertEqual([hot_plug], self._aborted_ops())
+        # The pointer is not the spared fetch, so it is waited for as
+        # usual.
+        self.assertEqual([_pointer(hot_plug)], runs_after)
+
+    def test_snapshot_is_still_waited_for_beside_a_spared_fetch(self):
+        # Sparing a fetch must not spare the snapshot's wait with it: the
+        # delete which overtakes a snapshot deletes the disks it is
+        # reading.
+        fetch = _op(ObjectType.ARTIFACT_FETCH_OP, FETCH_TASKS)
+        snap = _op(ObjectType.NODE_INST_SNAP_OP, SNAPSHOT_TASKS)
+
+        runs_after = self._delete(
+            [TargetedOperation(fetch, False),
+             TargetedOperation(snap, False)],
+            pointer=_pointer(fetch))
+
+        self.assertEqual([], fetch.states)
+        self.assertEqual([], snap.states)
+        # The suppressed pointer lands as the None a null pointer does,
+        # which _convert_deps() drops.
+        self.assertEqual([_pointer(snap), None], runs_after)
 
     def test_op_which_cannot_be_aborted_is_not_waited_for(self):
         finished = _op(ObjectType.NODE_INST_OP, SWEEP_TASKS,
@@ -315,6 +376,37 @@ class InstanceEnqueueDeleteSqlTestCase(
         self.assertEqual(
             [(ObjectType.NODE_INST_OP, first)],
             [(d['op_type'], d['op_uuid']) for d in second.runs_after])
+
+    def test_delete_walk_spares_an_executing_image_fetch(self):
+        # A fetch whose transfer is still running used to be aborted,
+        # which stopped no transfer and made the operation eligible for
+        # hard delete while the bytes were still moving -- so the
+        # transfer's own completion write had no state row left to write
+        # to (issue 5253). It is spared, and the delete does not wait for
+        # it: the blob it is fetching is cluster wide and none of this
+        # instance's disks are involved.
+        _, fetch = artifact_fetch_op.create_and_enqueue(
+            'testspace', 'http://example.com/image', INSTANCE_UUID,
+            FETCH_TASKS, PRIORITY.user_facing_high_io,
+            artifact_uuid=str(uuid4()), target_node=NODE_UUID)
+        _, sweep = node_inst_op.create_and_enqueue(
+            NODE_UUID, INSTANCE_UUID, SWEEP_TASKS, PRIORITY.background)
+        self._set_op_state(fetch, 'executing')
+
+        inst = _instance()
+        with mock.patch.object(
+                instance.Instance, 'placement',
+                new_callable=mock.PropertyMock,
+                return_value={'node': NODE_UUID}), \
+                mock.patch('shakenfist.instance.add_event_multi'), \
+                mock.patch('shakenfist.eventlog.add_event'):
+            inst.enqueue_delete()
+            delete = inst.get_cluster_operations()[0].op
+
+        self.assertEqual('executing', self._op_state(fetch))
+        self.assertEqual('abort', self._op_state(sweep))
+        self.assertEqual(DELETE_TASKS, delete.tasks)
+        self.assertEqual([], delete.runs_after)
 
     def test_delete_walk_aborts_an_executing_operation(self):
         # The walk reads every outstanding target, and an operation which
