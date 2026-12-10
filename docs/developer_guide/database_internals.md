@@ -909,7 +909,12 @@ history:
   render it, and `Instance.enqueue_delete()` walks it to decide what to abort.
   It aborts everything it finds except a snapshot, whose artifact outlives the
   instance, and a delete already in flight, which is doing the work the request
-  asks for -- the delete it enqueues waits for both of those instead.
+  asks for -- the delete it enqueues waits for both of those instead. An image
+  fetch is spared as well, because the blob it is moving is cluster wide and
+  an abort destroyed the record of the transfer rather than the transfer, but
+  it is not waited for: it touches none of the instance's disks. See
+  [deleting an instance does not cancel its image
+  fetch](../operator_guide/artifacts.md#deleting-an-instance-does-not-cancel-its-image-fetch).
 - **`pending_cluster_operation_dependencies()` (method)**: the
   `runs_after` list which serialises a new operation behind everything
   already happening to the object. It is `get_cluster_operations()`

@@ -3641,13 +3641,34 @@ class Instance(dbowo):
         # enqueued after the walk. Operations which only target other
         # objects, such as the network reconcile work an instance's start or
         # hot-plug depends on, are left alone: other instances share them.
+        #
+        # An image fetch is left alone as well, for the reason a snapshot
+        # is: the blob it is moving is cluster wide, is most of the cost
+        # already paid, and outlives the instance which asked for it.
+        # Aborting it stopped nothing either -- the abort is only read
+        # between tasks -- but it did make the operation terminal, so the
+        # deleted-object sweep hard deleted it CLUSTER_OPERATION_RETENTION
+        # seconds later with the transfer still moving bytes, and the
+        # completion write at the end of that transfer had no state row
+        # left to write to (issue 5253). Unlike a snapshot it is not
+        # waited for, because it touches none of this instance's disks: a
+        # delete which overtakes it is correct, and waiting would hold the
+        # instance's placement for the length of a download.
         survivors = []
+        unwaited = set()
         for t in self.get_cluster_operations(outstanding_only=True,
                                              raise_on_error=True):
             op = t.op
             if (niso_tasks.instance_snapshot in op.tasks
                     or nio_tasks.instance_delete in op.tasks):
                 survivors.append(op)
+                continue
+
+            if afo_tasks.image_fetch in op.tasks:
+                add_event_multi(
+                    EVENT_TYPE_AUDIT, [self, op],
+                    'image fetch left running by enqueued delete request')
+                unwaited.add(str(op.uuid))
                 continue
 
             add_event_multi(
@@ -3668,6 +3689,11 @@ class Instance(dbowo):
         # Read strictly for the same reason as the walk: a None from a
         # failed read would wait for nothing.
         pointer = self.latest_cluster_operation(raise_on_error=True)
+        if pointer is not None and str(pointer['op_uuid']) in unwaited:
+            # An image fetch the walk above deliberately did not wait for.
+            # Waiting for it here, because it happens to be the newest
+            # mutating operation, would undo that decision.
+            pointer = None
         if pointer is None or str(pointer['op_uuid']) not in {
                 r['op_uuid'] for r in runs_after}:
             runs_after.append(pointer)

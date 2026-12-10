@@ -162,6 +162,31 @@ something artifacts have of their own; [the database
 internals](../developer_guide/database_internals.md#the-transient-failure-retry-budget-rides-on-the-work-item)
 describe where the counter lives and why.
 
+## Deleting an instance does not cancel its image fetch
+
+Deleting an instance cancels the outstanding cluster operations which
+target it, so that none of them runs on against an instance which is
+going away. The image fetch its create enqueued is an exception, for the
+reason a snapshot is: the blob being fetched is cluster wide, it is
+mostly paid for already, and the next instance which wants that image
+gets it for nothing. So the fetch runs to completion and registers its
+artifact version even though the instance which asked for it is gone,
+and the instance records an `image fetch left running by enqueued delete
+request` audit event saying so.
+
+Cancelling it would not have stopped the transfer in any case. An abort
+is read between an operation's tasks rather than during one, so a fetch
+which is already moving bytes keeps moving them. What the abort did stop
+was the operation recording its own result: an aborted operation is
+hard deleted `CLUSTER_OPERATION_RETENTION` seconds later, which used to
+happen while the transfer was still running, and the completion write
+then had no operation left to write to.
+
+The delete does not wait for the fetch, which is the one way this differs
+from a snapshot. A fetch touches none of the instance's disks, so there
+is nothing for a delete to overtake by running first, and waiting would
+hold the instance's CPU, memory and disk for the length of a download.
+
 ## What an image fetch cost, and whether it was cached
 
 An instance which needs an image either gets it from a copy the cluster
