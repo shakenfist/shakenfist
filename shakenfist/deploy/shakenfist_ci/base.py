@@ -2163,12 +2163,12 @@ class BaseTestCase(testtools.TestCase):
         # through APIException.headers, which does not exist on every
         # released client -- the suite installs shakenfist-client from
         # PyPI (deploy/collection/roles/node/defaults/main.yml), and the
-        # headers attribute was only just added by client-python commit
-        # 80019a0 ("Carry response headers on APIException."). That commit
-        # is unreleased as of 2026-09-17 -- the last released client is
-        # v0.8.3 and no version number has been assigned to the release
-        # that will carry it -- so this assertion stays conditional until
-        # a released client with that commit becomes the suite's floor.
+        # headers attribute was added by client-python commit 80019a0
+        # ("Carry response headers on APIException."), which is in v0.8.4
+        # and later. The suite pins no client version, so it installs
+        # whatever PyPI serves and cannot assume the attribute is there --
+        # so this assertion stays conditional until a released client
+        # carrying it becomes the suite's declared floor.
         # Once it does, drop the guard and assert Retry-After
         # unconditionally too (see Future work in
         # PLAN-transient-capacity-refusals-phase-04-retry-after.md).

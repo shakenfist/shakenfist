@@ -34,6 +34,12 @@ those locks (machine and process id).
 The scheduler's view of the cluster's capacity: per-node headroom for each
 hypervisor the scheduler would consider, the nodes it would not and why
 (`excluded`), and the cluster-wide capacity ledger (`cluster_capacity`).
+Each node also reports the room booked by capacity holds, as `cpu_held`,
+`ram_held_mb` and `disk_held_gb`. Two cluster level keys sit beside
+`cluster_capacity`: `displaced_holds`, the holds which are booked on no node
+(`count`, `holds` and `degraded`), and `overbooked_nodes`, a list of
+`node_uuid` and `dimensions` for nodes whose counters describe more than the
+node has.
 The meaning of every field is in the
 [scheduler operator guide](/operator_guide/scheduler/#diagnosing-a-placement-decision).
 The ledger and the exclusions are advertised by the `cluster-capacity` and
@@ -61,7 +67,20 @@ those keys.
     if ledger.get('row_present'):
         print('Unallocated vCPUs: %d' % ledger['unallocated_cpus'])
     print(json.dumps(resources['total'], indent=4, sort_keys=True))
+
+    displaced = resources.get('displaced_holds', {})
+    if displaced.get('degraded'):
+        print('Displaced holds: unknown, the read failed')
+    else:
+        print('Displaced holds: %d' % displaced.get('count', 0))
+    for node in resources.get('overbooked_nodes', []):
+        print('Overbooked %s: %s' % (node['node_uuid'],
+                                     ', '.join(node['dimensions'])))
     ```
+
+When `displaced_holds.degraded` is true the read failed and `count` is zero.
+That zero means the answer is unknown, not that nothing is displaced, so a
+client must check `degraded` first and never render it as "none".
 
 ## Claims
 

@@ -524,13 +524,11 @@ library or operator tooling that wraps the API, not in the server.
 
 ## Client-side retry
 
-!!! warning "Not in a released client yet"
+!!! note "Needs client 0.8.4 or later"
 
-    The `retry_transient_capacity` flag described below is merged to the
-    client-python repository's `develop`, but is **not** in any tagged
-    release: the latest is v0.8.3, which predates it. Passing it to a
-    `Client` you installed from PyPI raises `TypeError`. This section
-    will name a minimum client version once that release is cut.
+    The `retry_transient_capacity` flag described below is carried by
+    `shakenfist-client` 0.8.4 and later. Passing it to a `Client` from an
+    older release raises `TypeError`.
 
     The server half of the contract described above is live regardless: the
     `Retry-After` header and the `stage` and `transient` body fields are

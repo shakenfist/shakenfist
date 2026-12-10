@@ -154,6 +154,22 @@ options:
     description: A dictionary of metadata to set on the instance.
     required: false
     type: dict
+  hold:
+    description:
+      - The UUID of a hold to consume. A hold is room already booked on a
+        particular node inside a capacity claim; naming one makes the create
+        consume that booking instead of being placed afresh.
+      - It is meaningful only when a create happens, and takes no part in
+        deciding whether one should. The server does not report a hold on an
+        instance, so an existing instance which matches every other parameter
+        is left alone whatever this is set to. An instance which is replaced
+        for another reason consumes the hold again, because deleting an
+        instance returns its hold unconsumed.
+      - Needs a server which publishes the C(claim-shape-holds) capability
+        and a client whose C(create_instance) accepts C(hold); the task fails
+        naming the problem otherwise.
+    required: false
+    type: str
   await:
     description: Whether to block until the instance has finished creating.
     required: false
@@ -485,6 +501,21 @@ def _create_accepts_timeout(client):
         # which has no timeout parameter and so returns False below.
         return False
     return 'timeout' in signature.parameters
+
+
+def _create_accepts_hold(client):
+    """Does this client's create_instance() take a hold?
+
+    Detected for the same reason as the timeout: the control node's client
+    is whatever is installed there, and passing a keyword it does not know
+    is a TypeError that stops every instance creation, not just those
+    which named a hold.
+    """
+    try:
+        signature = inspect.signature(client.create_instance)
+    except (TypeError, ValueError):
+        return False
+    return 'hold' in signature.parameters
 
 
 def _fail_api_error(module, log, action, error, **extra):
@@ -1253,6 +1284,24 @@ def _check_instance(client, existing, params, log):
     if metadata:
         instance_kwargs['metadata'] = metadata
 
+    # A hold is room already booked for a create, so it matters only when
+    # one happens. It is deliberately not compared against the existing
+    # instance, and so never sets dirty: the server does not report a hold
+    # on an instance, so a comparison could never match and the instance
+    # would be deleted and recreated on every run, the same failure as
+    # secure_boot above. Because the create for a replacement is made from
+    # these same kwargs, a replaced instance consumes the hold again, which
+    # is right: deleting an instance returns its hold unconsumed.
+    if params.get('hold') and dirty:
+        # Only refused when a create is actually going to be made, so an
+        # old client does not stop a play which would not have used it.
+        if not _create_accepts_hold(client):
+            raise InstanceCreationException(
+                'The installed shakenfist-client does not support naming a '
+                'hold when creating an instance. Upgrade shakenfist-client '
+                'on the control node, or remove the hold parameter.')
+        instance_kwargs['hold'] = params['hold']
+
     if dirty:
         return True, instance_args, instance_kwargs
 
@@ -1324,6 +1373,7 @@ def run_module():
         'uefi': {'required': False, 'type': 'bool'},
         'secure_boot': {'required': False, 'type': 'bool'},
         'metadata': {'required': False, 'type': 'dict'},
+        'hold': {'required': False, 'type': 'str'},
         'await': {'required': False, 'type': 'bool', 'default': False},
         'await_placement': {
             'required': False, 'type': 'bool', 'default': False},
@@ -1452,15 +1502,14 @@ def run_module():
             # (shakenfist/client-python#369).
             #
             # requirements.txt declares a floor, but it is below the
-            # release that grew this argument (it is not in any release up
-            # to and including v0.8.3), and ansible-galaxy does not read
-            # that file anyway -- so the control node can be running a
-            # client without it. Passing it blindly there is a TypeError
-            # and every instance creation in the fleet stops working, so
-            # ask before passing it. The elapsed-time deduction below
-            # covers the older client: it cannot get the task down to
-            # await_timeout, but it does stop the two budgets from being
-            # added together.
+            # release that grew this argument (v0.8.4), and ansible-galaxy
+            # does not read that file anyway -- so the control node can be
+            # running a client without it. Passing it blindly there is a
+            # TypeError and every instance creation in the fleet stops
+            # working, so ask before passing it. The elapsed-time
+            # deduction below covers the older client: it cannot get the
+            # task down to await_timeout, but it does stop the two budgets
+            # from being added together.
             #
             # sf_snapshot solves its version of this at client
             # construction, by selecting ASYNC_CONTINUE, and that would
@@ -1497,6 +1546,17 @@ def run_module():
                 try:
                     i = client.create_instance(
                         *instance_args, **instance_kwargs)
+                except apiclient.IncapableException as e:
+                    # The server lacks a capability this create needs, so
+                    # it is not replayable. Only a hold implies which one.
+                    log.append('Instance creation refused: %s' % e)
+                    msg = 'This cloud refused the create as unsupported'
+                    if instance_kwargs.get('hold'):
+                        msg = ('This cloud does not support creating an '
+                               'instance from a hold (the claim-shape-holds '
+                               'capability is missing)')
+                    module.fail_json(msg='%s: %s' % (msg, e), meta=None,
+                                     log=log, **capacity.failure())
                 except apiclient.APIException as e:
                     # Only the create's own refusal is replayed. The
                     # lookups and the await are outside this clause, so a

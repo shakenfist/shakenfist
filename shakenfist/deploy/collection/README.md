@@ -111,20 +111,13 @@ install` does not read `requirements.txt`, so it only helps a control node
 installed with `pip`. Below it the symptom is a `TypeError` or an
 `AttributeError` from inside a module rather than a resolution failure.
 
-`sf_claim` needs more than that. It calls the namespace capacity claim verbs
-(`get_namespace_claims`, `create_namespace_claim`, `update_namespace_claim`
-and `delete_namespace_claim`), which are on the client's `develop` branch and
-are **not in any release yet**, so there is no minimum released version to
-ask for. A control node which uses `sf_claim` installs the client from git:
-
-```bash
-pip install git+https://github.com/shakenfist/client-python@develop
-```
-
-which is how the Shaken Fist CI conductor installs it. The module checks the
-client it built for those verbs and fails with this advice, naming the verb
-it could not find, rather than raising an `AttributeError`. Every other
-module in the collection works with the released client.
+`sf_claim` needs more than that, and some of its features need a client
+which is not released yet. The user guide's
+[Shaken Fist client versions](https://shakenfist.com/user_guide/ansible/#shaken-fist-client-versions)
+section says which client carries which verbs. The module checks the client
+it built for the verbs it needs and fails naming the one it could not find,
+rather than raising an `AttributeError`. Every other module in the
+collection works with the released client.
 
 The `internal_ca` role generates certificates on the control node with
 `certtool` from the `gnutls-bin` package (Debian/Ubuntu), and checks their

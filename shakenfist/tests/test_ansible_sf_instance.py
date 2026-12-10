@@ -556,6 +556,75 @@ class SfInstanceVideoSpecTestCase(base.ShakenFistTestCase):
                     '%s.%s' % (key, field))
 
 
+class SfInstanceHoldDirtinessTestCase(base.ShakenFistTestCase):
+    """A hold must never take part in deciding whether to create.
+
+    The server does not report a hold on an instance, so a comparison
+    could never match and the instance would be replaced on every run.
+    """
+
+    def _existing(self):
+        return {
+            'name': 'test', 'cpus': 1, 'memory': 1024, 'interfaces': [],
+            'disk_spec': [], 'state': 'created', 'uefi': True,
+            'secure_boot': False, 'ssh_key': 'ssh-rsa AAAA',
+            'side_channels': ['sf-agent'], 'metadata': {'a': 'b'},
+        }
+
+    def _params(self, **kwargs):
+        params = {
+            'name': 'test', 'cpu': 1, 'ram': 1024, 'uefi': True,
+            'secure_boot': False, 'ssh_key': 'ssh-rsa AAAA',
+            'side_channels': ['sf-agent'], 'metadata': {'a': 'b'}}
+        params.update(kwargs)
+        return params
+
+    def _check(self, existing, params, client=None):
+        log = []
+        dirty, args, kwargs = sf_instance._check_instance(
+            client or mock.MagicMock(), existing, params, log)
+        return dirty, args, kwargs, log
+
+    def test_the_baseline_is_clean(self):
+        dirty, _, _, log = self._check(self._existing(), self._params())
+        self.assertFalse(dirty, log)
+
+    def test_setting_a_hold_does_not_make_a_matching_instance_dirty(self):
+        dirty, args, kwargs, log = self._check(
+            self._existing(), self._params(hold='hold-uuid'))
+        self.assertFalse(dirty, log)
+        self.assertIsNone(kwargs)
+        self.assertEqual([], [x for x in log if 'hold' in x])
+
+    def test_a_hold_is_carried_when_the_instance_is_dirty(self):
+        existing = self._existing()
+        existing['cpus'] = 2
+        client = mock.MagicMock()
+        client.create_instance = mock.create_autospec(
+            lambda *args, hold=None, **kwargs: None)
+        dirty, _, kwargs, _ = self._check(
+            existing, self._params(hold='hold-uuid'), client)
+        self.assertTrue(dirty)
+        self.assertEqual('hold-uuid', kwargs['hold'])
+
+    def test_an_old_client_does_not_stop_a_play_which_makes_no_create(self):
+        client = mock.MagicMock()
+        client.create_instance = mock.create_autospec(
+            lambda *args, **kwargs: None)
+        dirty, _, _, log = self._check(
+            self._existing(), self._params(hold='hold-uuid'), client)
+        self.assertFalse(dirty, log)
+
+    def test_hold_detection(self):
+        client = mock.MagicMock()
+        client.create_instance = mock.create_autospec(
+            lambda *args, hold=None, **kwargs: None)
+        self.assertTrue(sf_instance._create_accepts_hold(client))
+        client.create_instance = mock.create_autospec(
+            lambda *args, **kwargs: None)
+        self.assertFalse(sf_instance._create_accepts_hold(client))
+
+
 class SfInstanceEmptyStringDirtinessTestCase(base.ShakenFistTestCase):
     """An explicit empty ssh_key or user_data means "none", like the server.
 
@@ -773,9 +842,12 @@ class SfInstanceCreateBudgetTestCase(base.ShakenFistTestCase):
     def _run_module_and_client(self, await_instance,
                                client_takes_timeout=True, create_seconds=0,
                                existing=None, await_raises=None,
-                               expect_failure=False):
+                               expect_failure=False, hold=None,
+                               client_takes_hold=True, create_raises=None):
         params = dict(self.PARAMS)
         params['await'] = await_instance
+        if hold:
+            params['hold'] = hold
         params['await_timeout'] = 600
 
         module = mock.MagicMock()
@@ -802,12 +874,23 @@ class SfInstanceCreateBudgetTestCase(base.ShakenFistTestCase):
         # The signature is the thing under test on the compatibility
         # path, so build create_instance from a real function rather than
         # a bare mock, whose signature is always (*args, **kwargs).
-        if client_takes_timeout:
+        def _create(*args, **kwargs):
+            if create_raises:
+                raise create_raises
+            return created
+
+        if client_takes_timeout and client_takes_hold:
+            def create_instance(*args, timeout=None, hold=None, **kwargs):
+                return _create(*args, **kwargs)
+        elif client_takes_timeout:
             def create_instance(*args, timeout=None, **kwargs):
-                return created
+                return _create(*args, **kwargs)
+        elif client_takes_hold:
+            def create_instance(*args, hold=None, **kwargs):
+                return _create(*args, **kwargs)
         else:
             def create_instance(*args, **kwargs):
-                return created
+                return _create(*args, **kwargs)
 
         client = mock.MagicMock()
         # create_autospec rather than a spec'd MagicMock: only the former
@@ -849,6 +932,68 @@ class SfInstanceCreateBudgetTestCase(base.ShakenFistTestCase):
         # await_timeout rather than at 3600 + await_timeout.
         _args, kwargs = client.await_instance_create.call_args
         self.assertEqual(600, kwargs['timeout'])
+
+    def test_a_hold_reaches_create_instance_as_a_keyword(self):
+        client = self._run(await_instance=False, hold='hold-uuid')
+
+        args, kwargs = client.create_instance.call_args
+        self.assertEqual('hold-uuid', kwargs.get('hold'))
+        self.assertNotIn('hold-uuid', args)
+
+    def test_no_hold_passes_no_keyword(self):
+        client = self._run(await_instance=False)
+
+        _args, kwargs = client.create_instance.call_args
+        self.assertNotIn('hold', kwargs)
+
+    def test_a_hold_is_passed_again_when_an_instance_is_replaced(self):
+        # The replacement create is made from the same kwargs as a first
+        # create, and deleting an instance returns its hold unconsumed.
+        existing = {
+            'uuid': 'old', 'name': 'test', 'cpus': 2, 'memory': 1024,
+            'state': 'created', 'interfaces': [], 'disk_spec': [],
+            'namespace': 'ns'}
+        with mock.patch.object(
+                sf_instance, '_delete_and_wait',
+                return_value={'state': 'deleted'}):
+            client = self._run(
+                await_instance=False, hold='hold-uuid', existing=existing)
+
+        _args, kwargs = client.create_instance.call_args
+        self.assertEqual('hold-uuid', kwargs.get('hold'))
+
+    def test_a_client_without_hold_fails_clearly(self):
+        module = self._run_module(
+            await_instance=False, hold='hold-uuid', client_takes_hold=False,
+            expect_failure=True)
+
+        msg = module.fail_json.call_args.kwargs['msg']
+        self.assertIn('does not support naming a hold', msg)
+        self.assertIn('Upgrade shakenfist-client', msg)
+
+    def test_a_server_without_the_capability_fails_clearly(self):
+        module, client = self._run_module_and_client(
+            await_instance=False, hold='hold-uuid', expect_failure=True,
+            create_raises=sf_instance.apiclient.IncapableException(
+                'Server lacks claim-shape-holds'))
+
+        msg = module.fail_json.call_args.kwargs['msg']
+        self.assertIn('creating an instance from a hold', msg)
+        self.assertIn('Server lacks claim-shape-holds', msg)
+        self.assertEqual(1, client.create_instance.call_count)
+
+    def test_an_incapable_create_without_a_hold_does_not_blame_holds(self):
+        # A create which named no hold cannot have been refused for
+        # claim-shape-holds, so the message names what the exception does.
+        module, _client = self._run_module_and_client(
+            await_instance=False, expect_failure=True,
+            create_raises=sf_instance.apiclient.IncapableException(
+                'Server lacks some-other-capability'))
+
+        msg = module.fail_json.call_args.kwargs['msg']
+        self.assertNotIn('claim-shape-holds', msg)
+        self.assertNotIn('hold', msg)
+        self.assertIn('Server lacks some-other-capability', msg)
 
     def test_not_awaiting_leaves_the_create_blocking(self):
         # Without an await the create is the only thing that can wait, so
