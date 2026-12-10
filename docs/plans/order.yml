@@ -22,9 +22,7 @@
 - PLAN-qemu-futures.md: Owning more of the QEMU stack — QMP, and one day maybe libvirt's job too
 - PLAN-netserv.md: Replace dnsmasq with a Rust per-network service plane (sf-netserv)
 - PLAN-artifact-ux-rework.md: Rework the artifact, blob, label, upload, and snapshot user interface
-- PLAN-kerbside-vdi-tokens.md: VDI console access via Kerbside signed tokens
 - PLAN-cluster-op-visibility.md: Truthful cluster operation visibility
-- PLAN-agent-operation-deadlines.md: Agent operation deadlines and progress detection
 - PLAN-agent-operation-dependencies.md: Dependency-aware agent operations
 - PLAN-grpc-bounded-replies.md: Bound the size of DatabaseService gRPC replies
 - PLAN-ci-cloud-sizing.md: Right-size the CI test clouds

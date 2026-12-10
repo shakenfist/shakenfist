@@ -35,7 +35,7 @@ this one:
   this plan is measured by.
 
 This plan is the deferred "Deployer support" item from
-[Kerbside VDI console tokens](PLAN-kerbside-vdi-tokens.md) (Future
+[Kerbside VDI console tokens](https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-kerbside-vdi-tokens.md) (Future
 work). It takes nothing that plan owns. Every code path it relies
 on (the mint, the `vdiconsoleproxy` endpoint, the capability gate,
 `sf-ctl ensure-kerbside-signing-key`, Kerbside's
@@ -1011,7 +1011,7 @@ nothing, that is recorded in one sentence.
 
 ## Dependencies on other plans
 
-- [Kerbside VDI console tokens](PLAN-kerbside-vdi-tokens.md)
+- [Kerbside VDI console tokens](https://github.com/shakenfist/shakenfist/blob/d3f1a9f1ff860759a46cc9d3623ac8992da5a8d6/docs/plans/PLAN-kerbside-vdi-tokens.md)
   (`Complete`) supplies every interface this plan deploys
   against. This plan is its deferred deployer phase.
 - [Embrace TLS](PLAN-embrace-tls.md) (`Not started`) intends to

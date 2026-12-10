@@ -1039,6 +1039,44 @@ The suite always runs against a server built from its own revision, so the
 helpers do not skip on an old server: if it does not advertise the
 `object-pending-operations` capability, the test fails.
 
+## An event-renewed window is not a deadline
+
+Several awaits in `shakenfist/deploy/shakenfist_ci/base.py` wait on an
+object by watching its event stream, renewing a progress window whenever
+something happens. Each of those carries an absolute ceiling as well, and
+renews only from event types which mean the object actually moved. Both
+halves exist because neither is sufficient, and the way they were wrong
+before is worth knowing before writing another one.
+
+A window renewed from the object's most recent event of *any* type is not a
+bound at all. `node_inst_op` writes a usage event against every instance on
+a timer, so an instance going nowhere renewed its own window forever. In one
+run that consumed the entire 60-minute Guests job budget, and because the
+step was killed rather than failed, stestr wrote no results and the job named
+no failing test -- which is the real cost: a wait with no ceiling converts a
+hang into an unattributable timeout rather than into a test failure.
+
+The renewal filter is applied client side, in `_renew_progress()`, against
+`PROGRESS_EVENT_TYPES`. Narrowing in SQL instead, by passing `event_type` to
+the events call, looks tidier and is the worse trade: that parameter takes
+one type rather than a set, all the way down to `get_object_events`, so a
+three-type filter would be three HTTP requests per poll per object. This
+suite's events polling is already a tracked load concern -- `load_budget.py`
+excludes the harness's own events traffic from the database load budget by
+hand and says at length what that exclusion costs -- so tripling it to avoid
+a list comprehension in the harness is not worth it. The existing call's
+`limit` is raised instead, which is enough to see past a burst of periodic
+events and costs nothing extra on the wire.
+
+The filter is a filter and not a proof, which is why the ceiling is the part
+that actually bounds the wait. Known writers still emit a progress-typed
+event on a timer while nothing progresses: a blob waiting on another node's
+download says so every ten seconds, and the network maintain daemon
+re-announces an unhealthy network every thirty. No event filter can tell a
+wait that is progressing from one that is only being talked about, so a new
+await gets both, and its timeout message quotes the constant it hit rather
+than a prose duration somebody will later change one of.
+
 ## Creating instances in the functional suite
 
 Every functional test creates instances through `self.create_instance()` on
