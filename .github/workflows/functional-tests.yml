@@ -804,7 +804,13 @@ jobs:
     # live capacity suite's ER_CHECKREAD cases teeth (issue #3759), so
     # moving this job to a distro with an older MariaDB drops that.
     runs-on: [self-hosted, vm, debian-13, s]
-    timeout-minutes: 30
+    # Must stay above the sum of its steps' own budgets, or this timeout
+    # kills a step before the step's timeout can report which one ran
+    # long. Install 10 + suite 25 = 35, plus the checkout and slack.
+    # test_schema_enum_widening_seams.py holds the arithmetic, because
+    # raising the suite's budget and forgetting this one is the mistake
+    # issue #5210 names.
+    timeout-minutes: 45
     # Keyed as automated_delinter's is, for the reasons given there.
     concurrency:
       group: >-
@@ -824,9 +830,45 @@ jobs:
           sudo bash tools/ci-install-mariadb.sh \
               tools/bootstrap-mariadb.sql '' ci-test-password
 
+      # Twenty-five minutes, derived from what the packing costs rather
+      # than guessed, as a5780a0b08 did for the unit suite. Fifteen was a
+      # figure this job could not meet: the step was killed at 912s and
+      # 913s on 2026-12-05 and 2026-12-06 with zero failing tests, and the
+      # pass before the second kill spent 895 of its 900 seconds (issue
+      # #5210).
+      #
+      # The suite is not slow, the VM is. Over the 32 merge_group runs of
+      # 2026-12-03 to 2026-12-08, the duration of the preceding apt-get --
+      # no shakenfist code in it -- predicts this step's almost exactly
+      # (every figure below the duration of this whole step, which is
+      # what this timeout kills on, its setup included):
+      #
+      #   install 10-14s (n=10): median 497s, max 706s
+      #   install 15-19s (n=19): median 790s, max 895s
+      #   install 20-24s (n= 1):        838s
+      #   install 25-29s (n= 2): 912s, 913s -- both killed at 900s
+      #
+      # So the quiet cost is about 480s and an ordinarily busy under-cloud
+      # costs 1.6x of it. Both kills sat in the slowest install bucket,
+      # 28s against the quiet 12s: projecting 480s by that 2.3x gives
+      # ~1120s, and a merge group stands several nested clusters up at
+      # once, which is exactly the contention merge CI adds over pull
+      # request CI. 1500s covers that projection by 1.3x.
+      #
+      # A bigger number alone only moves the cliff, so the script reports
+      # what the step cost against this budget and says so when the
+      # headroom no longer covers an ordinary 1.6x. The budget is passed
+      # to it rather than restated, and the job's own timeout above has to
+      # clear the sum; both are held by
+      # shakenfist/tests/test_schema_enum_widening_seams.py.
+      #
+      # Splitting the live modules across jobs is the other honest option
+      # and is deliberately not taken: each new job pays another MariaDB
+      # install, and the modules share one database and drop its tables on
+      # cleanup, which is why the run is --serial in the first place.
       - name: Run live ENUM widening tests
-        timeout-minutes: 15
-        run: bash tools/ci-enum-widening-test.sh ci-test-password
+        timeout-minutes: 25
+        run: bash tools/ci-enum-widening-test.sh ci-test-password 25
 
   # The scheduler capacity reconciler's live tests
   # (test_mariadb_capacity_reconcile_live.py) also run in the job

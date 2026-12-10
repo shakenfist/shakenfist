@@ -1,0 +1,5 @@
+{
+  "cpu_seconds": 1820.4,
+  "mode": "coverage",
+  "note": "Cpu-seconds (user+sys) of one run of the unit suite, as recorded by tools/bounded-test-run.sh. Wall-clock is deliberately not the measure here; see tools/unit-suite-cost-ratchet.py and issue #5123. The mode says whether the run was coverage-instrumented, because a figure is only comparable with another of the same mode."
+}

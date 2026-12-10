@@ -365,6 +365,70 @@ constants and exceptions), holds `can_enqueue` to consuming the job, and
 holds those two arms apart, because a live module the filter does not match
 is one whose pull request CI has quietly stopped running it.
 
+### The suite's budget, and the VM it runs on
+
+The suite is `--serial`: the live modules share one database and drop its
+tables on cleanup, so there is no worker pool to widen and the suite's cost
+is the sum of its tests. Today that is 340 tests, and stestr's two figures
+for it agree to a fraction of a second -- a serial run's wall time *is* its
+serial cost.
+
+Fifteen minutes was a budget this job could not meet. It was killed at 912s
+and 913s on 2026-12-05 and 2026-12-06 with zero failing tests, and the pass
+before the second kill spent 895 of its 900 seconds. A kill mid-suite then
+fails `Can merge` with `ALL_SUCCESS: false`, which is indistinguishable from
+a test failure and sends a pull request back looking for a regression that
+is not there (issue #5210).
+
+The suite was not slow; the VM was. Across the 32 `merge_group` runs of
+2026-12-03 to 2026-12-08, the duration of the preceding `Install MariaDB`
+step -- an `apt-get` with no shakenfist code in it -- predicts how long the
+suite's own step takes, almost exactly:
+
+| `Install MariaDB` | runs | step median | step max |
+|---|---|---|---|
+| 10-14s | 10 | 497s | 706s |
+| 15-19s | 19 | 790s | 895s |
+| 20-24s | 1 | 838s | 838s |
+| 25-29s | 2 | 912s | 913s |
+
+The two runs in the slowest bucket are the kills: both sat at 28s of install
+against the quiet 12s, and 912s and 913s are what GitHub recorded for a step
+it stopped at 900s. Every figure in that table is a whole step, which is the
+span `timeout-minutes` kills on, and so includes the `apt-get`, the venv and
+the `pip` installs the script does before stestr starts.
+
+So the quiet cost is about 480s and an ordinarily busy under-cloud costs
+1.6x of it. Projecting the quiet cost by the kills' own 2.3x gives about
+1120s, and a merge group stands several nested clusters up at once -- which
+is exactly the contention merge CI adds over pull request CI. The budget is
+now 1500s, which covers that projection by 1.3x, and the job's own
+`timeout-minutes` clears the sum of its steps' budgets so that a job-level
+kill cannot pre-empt the step that would have named itself.
+
+A bigger number alone would only move the cliff, so
+`tools/ci-enum-widening-test.sh` reports what the step cost against that
+budget, and says so when the remaining headroom no longer covers an ordinary
+1.6x -- the point at which the next merge group on a loaded VM loses the
+step. The headroom is measured over the step, not over stestr's `Ran: N
+tests in X sec.`, because the budget is a step timeout and the setup before
+stestr is inside it; the suite's own figure is printed beside it, which is
+what says how much of the step was setup rather than tests. It is wall
+clock, so it is not a regression signal on its own and nothing fails on it:
+the step's verdict stays about the tests, which is what #5210 was filed
+about. The commonest way to land under 1.6x is a slow under-cloud rather
+than a grown suite, so the warning names that first and the `Install
+MariaDB` step above it is the thing to read. Splitting the live modules
+across jobs is the other honest option and is deliberately not taken,
+because each new job pays for another MariaDB install.
+
+The budget is written once. The step passes its own `timeout-minutes` to the
+script rather than the script restating it, and
+`shakenfist/tests/test_schema_enum_widening_seams.py` holds the three
+numbers together: the budget the step enforces against the budget the script
+reports, the job's timeout against the sum of its steps', and the script's
+warning threshold against the 1.6x the budget was derived to leave.
+
 ## Where the functional jobs get their code
 
 The functional jobs do not install released packages. `shakenfist/actions`'s
@@ -576,18 +640,30 @@ The baseline has to come from a run on the pool the step actually uses,
 because cpu-seconds are a figure for particular hardware: a developer's
 machine and a runner pod do not agree, and seeding from the wrong one
 would report a regression on the first run that was nothing of the kind.
-So `--check` prints the cost and says there is nothing to compare until
-someone runs `--init` against a real run's record and commits it.
+That is why, with no baseline present, `--check` prints the cost and says
+there is nothing to compare until someone runs `--init` against a real
+run's record and commits it.
 
-**`tools/unit-suite-cost-baseline.json` is not seeded yet**, and until
-it is the ratchet half of this cannot fire: every run prints its cost
-and its headroom and says there is nothing to compare. Issue
-[#5203](https://github.com/shakenfist/shakenfist/issues/5203) carries
-the seeding, which needs the output of a real `Sanity checks` run on
-the k3s-static pool. The measurement is useful on its own in the
-meantime -- the cost and the projected worst-case headroom are in the
-log of the job that spent them -- but a reviewer does not yet see a
-baseline move in a diff.
+`tools/unit-suite-cost-baseline.json` holds **1820.4 cpu-seconds in
+mode `coverage`**, seeded from the `Sanity checks` job of merge-group
+run
+[48164091251](https://github.com/shakenfist/shakenfist/actions/runs/48164091251)
+on 2026-12-08: 10,064 tests, 503s of wall-clock across four workers on
+the k3s-static pool, starvation 1.11x against the 1.3 limit, and the
+run passed (issue
+[#5203](https://github.com/shakenfist/shakenfist/issues/5203)).
+
+**The pool's own spread is wider than the tolerance, so read a report
+of a few percent as noise.** Across the fourteen merge-group runs of
+2026-12-06 to 2026-12-08 -- every one in mode `coverage`, on four
+workers, and none of them starved (1.06x to 1.22x) -- the figure ran
+from 1584.2 to 1944.3 cpu-seconds, a spread of 20% of the median. Most
+of that is not growth: two runs seven tests apart on the same day cost
+1673.2 and 1944.3. The seeded figure leaves every run in that sample
+inside the 10% tolerance, the worst at +6.8%, so the ratchet does not
+fire on what the pool already does -- but a single run a few percent
+over the baseline is not yet evidence of anything, and the thing to
+look at is a figure that stays up across several runs.
 
 `--update` and `--init` refuse a starved run rather than banking a
 figure that is up to a quarter high, because a baseline nobody measured
