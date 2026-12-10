@@ -4,6 +4,11 @@ Shaken Fist is composed of a series of components. There is Shaken Fist itself, 
 
 * [The Derek Zoolander Centre for Kids Who Want To Cloud Good](/components/cloudgood/) is essentially a set of working notes on cloud and distributed compute topics that I think are of interest or are important to succeed as a cloud engineer while also explaining my thinking in building out Shaken Fist. They've been collected as a response to the questions I receive from time to time, and come from a place of trying to be helpful. It is completely fine to pick and choose which parts of all this you read as your interests guide you.
 
+* [Andris](/components/andris/) is a SPICE server, written in Rust, for a
+Linux desktop that is *already running*. It attaches to an existing X11
+display and serves it to a SPICE client, so that a machine reached over RDP
+can be reached over SPICE at the same time, showing the same desktop.
+
 * [Clingwrap](/components/clingwrap/) is a tool for collecting debug dumps
 from systems. This is useful for CI test environments, but also for customer
 support.
