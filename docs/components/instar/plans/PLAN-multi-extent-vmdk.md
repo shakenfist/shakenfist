@@ -366,7 +366,10 @@ asked -- each records how.
    ("finish the current output extent and bind the next") means the
    host opens, closes and `fsync`s files mid-operation, and a failure
    between extents leaves a partially written image the guest cannot
-   see. Phase 8 owns that lifecycle and its cleanup.
+   see. Phase 8 owns that lifecycle and its cleanup. *Superseded by
+   the 2026-12-02 amendment below: rotation is not built, so this
+   mid-operation lifecycle does not exist. What phase 8 does own is in
+   that amendment and in the phase 8 intent.*
 
    *Alternative, if the operator prefers the simpler change:* indexed
    output devices capped at the slot budget, with sizes above the cap
@@ -377,7 +380,9 @@ asked -- each records how.
    **Resolved 2026-11-16: rotation**, as recommended. The alternative
    stays recorded here so a later reader knows it was weighed and why
    it lost, not to leave the decision open. Phase 8 owns the lifecycle
-   cost this choice accepts.
+   cost this choice accepts. *This resolution was itself reversed for
+   the write path on 2026-12-02; the cost named here was avoided rather
+   than accepted.*
 
    **Amended 2026-11-19, for the read path only.** Phase 3's survey
    found that this architecture has no guest-to-host request channel:
@@ -406,17 +411,18 @@ asked -- each records how.
    guest-to-host request channel: a guest `out 0x3f8` is a synchronous
    `KVM_EXIT_IO` which the host already decodes inline and already acts
    on (convert reads a failed `Complete` at
-   `src/vmm/src/main.rs:18313`), and the guest already requests a host
+   `src/vmm/src/main.rs:18611`), and the guest already requests a host
    action in band over virtio, since `VIRTIO_BLK_T_FLUSH` runs
    `backing.sync()` at `src/vmm/src/virtio/block.rs:500`. Rotation was
    buildable. It lost on cost and on blast radius, not on possibility:
 
    * The read-side mirror ships and is tested.
      `BackingStore::open_concatenated` and `read_concatenated` are at
-     `src/vmm/src/backing.rs:138` and `:319`, and the write side is
-     refused *by design* rather than missing -- `write_at` returns
-     `InvalidInput` for `Storage::Concatenated` at `:363-370`, and
-     `sync()` already iterates members at `:411-420` against the day a
+     `src/vmm/src/backing.rs:183` and `:364`, and the write side is
+     refused *by design* rather than missing -- `open_concatenated`
+     refuses a writable request at `:183-190`, `write_at` returns
+     `InvalidInput` for `Storage::Concatenated` at `:410-416`, and
+     `sync()` already iterates members at `:454-466` against the day a
      write path arrives. So the write mechanism is one function and a
      layout rule.
    * A rebind channel would be new code in seventeen places. The VMM
@@ -427,7 +433,9 @@ asked -- each records how.
      than the partially written image this question's cost paragraph
      already accepted.
    * Neither design gets more device slots: the virtqueue region is
-     exactly full, asserted at `src/shared/src/lib.rs:676`.
+     exactly full, asserted at `src/shared/src/lib.rs:699-702`
+     (`VQ_BASE_START + MAX_CHAIN_DEVICES * 0x10000 <= DMA_POOL_BASE`,
+     which holds with equality).
 
    What host-side routing gives up is the per-extent durability point
    rotation would have had: the host no longer closes and `fsync`s each
@@ -694,8 +702,8 @@ this table whether it is merged.
 | 4. Multi-extent descriptor emitter | [PLAN-multi-extent-vmdk-phase-04-descriptor.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-04-descriptor/) | Complete | 3aa85cc5 |
 | 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Complete | 31e8391c |
 | 6. ABI: the output extent table | [PLAN-multi-extent-vmdk-phase-06-abi.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/) | Complete | 2709e7e7 |
-| 7. Guest-side output extent resolution | [PLAN-multi-extent-vmdk-phase-07-core.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/) | In progress | |
-| 8. VMM: extent lifecycle and safety | PLAN-multi-extent-vmdk-phase-08-vmm.md | Not started | |
+| 7. Guest-side output extent resolution | [PLAN-multi-extent-vmdk-phase-07-core.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/) | Complete | b675416a |
+| 8. VMM: extent lifecycle and safety | [PLAN-multi-extent-vmdk-phase-08-vmm.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/) | In progress | |
 | 9. Streaming grain tables | PLAN-multi-extent-vmdk-phase-09-grain-tables.md | Not started | |
 | 10. Sparse create | PLAN-multi-extent-vmdk-phase-10-sparse-create.md | Not started | |
 | 11. convert -O vmdk multi-extent | PLAN-multi-extent-vmdk-phase-11-convert.md | Not started | |
@@ -845,18 +853,33 @@ error code, never a fault -- which phase 7's survey found is a property
 held by review and checked arithmetic, since nothing lints against
 indexing or arithmetic and a guest panic is a halt rather than a code.
 
-**8. VMM: extent lifecycle and safety.** Rewritten with phase 6's. The
-host side: `write_concatenated`, the mirror of the `read_concatenated`
-phase 3 shipped, which `BackingStore` refuses today by explicit design
-rather than by omission; opening N extents read-write; computing each
-extent's reserved length and writing the `OutputConfig` page; refusing
-rather than clamping a write that would run past an extent's reserved
-run; the path rules; refusing pre-existing derived targets as phase 5
-does; flushing every extent; and cleanup when an operation fails
-part-way so a failure never leaves a descriptor pointing at a
-half-written set. Host-side routing shrinks this phase's blast radius
-relative to rotation -- there is no mid-operation rebind that can fail
-between extents -- but it does not remove it.
+**8. VMM: extent lifecycle and safety.** Rewritten with phase 6's, and
+again when phase 8 was planned. The host side: `write_concatenated`,
+the mirror of the `read_concatenated` phase 3 shipped, which
+`BackingStore` refuses today by explicit design rather than by
+omission; a read-write concatenated constructor, since
+`open_concatenated` refuses a writable request outright; computing
+each extent's reserved length and writing the `OutputConfig` page,
+which phase 6 specified and no host code writes yet; refusing rather
+than clamping a write that would run past an extent's reserved run;
+the path rules; refusing pre-existing derived targets as phase 5 does;
+and cleanup when an operation fails part-way so a failure never leaves
+a descriptor pointing at a half-written set.
+
+Phase 8's survey found none of the write side shipped, and three
+things this intent had wrong. Flushing every extent is already done --
+`sync()` iterates members against exactly this day -- so it is a test
+rather than work. Phase 5's derived-path refusal is a private function
+in a host-only module that no guest-driven path reaches, so phase 8
+makes it reusable rather than writing it. And the cleanup sentence
+above names a policy convert does not have: convert deliberately keeps
+a partially written output and removes only an empty one, where create
+removes what it created, so phase 8 decides the multi-extent policy
+per operation rather than assuming one. Host-side routing shrinks this
+phase's blast radius relative to rotation -- there is no mid-operation
+rebind that can fail between extents -- but it does not remove it.
+The phase lands with no consumer, because phases 10 and 11 are its
+first callers, so its verification is host-level and its own.
 
 **9. Streaming grain tables.** The per-extent grain directory and grain
 table emitter, in the shape `PLAN-bat-population.md` established for
@@ -949,8 +972,11 @@ work directly in the main tree.
 
 ### Planning effort
 
-The ABI and rotation phases (3, 6, 7, 8) turn on design decisions at
-the guest/host boundary and are planned at high effort. Phase 1 is
+The ABI and routing phases (3, 6, 7, 8) turn on design decisions at
+the guest/host boundary and are planned at high effort. They were the
+"rotation phases" until the 2026-12-02 amendment abandoned rotation.
+The effort level is unchanged, because what they decide at that
+boundary is. Phase 1 is
 high effort because everything downstream rests on its measurements.
 Phases 4, 5, 10, 11 and 12 follow patterns already established by
 `PLAN-bat-population.md` and [`PLAN-create.md`](https://github.com/shakenfist/instar/blob/b250894a9053e2296baf7de37c28b73e96b62502/docs/plans/PLAN-create.md) and can be planned at
@@ -1176,6 +1202,49 @@ Filled in as the plan runs. Already known:
   grounds that the fix is a typed subformat; neither recorded the
   follow-up anywhere outside that phase's prose, which is why it is
   written down here. Filed as #1026.
+
+* [#1066](https://github.com/shakenfist/instar/issues/1066), the guest's
+  `extents_are_sound` holding an output's extent runs to 512 bytes
+  while the output device's sector size defaults to 65536. The host
+  now rounds every run to the device's sector size and refuses a table
+  that is not, so no table the host writes reaches the gap, but the
+  guest-side predicate would still approve a run of whole 512-byte
+  sectors that is not whole device sectors, leaving a device sector no
+  write can reach. It was left because closing it host-side made the
+  gap unreachable, not because it is expensive: the predicate takes
+  `&self` and cannot see the device's sector size, which looks like it
+  would have to arrive through the page, but
+  `verify_output_config` -- the gate that calls the predicate -- already
+  takes the call table and already reads `get_output_sector_size` there
+  for its capacity check, so the stricter rule can go in the gate with
+  no ABI change and no version bump.
+
+* [#1067](https://github.com/shakenfist/instar/issues/1067), a failed
+  `convert` to a multi-extent output can leave orphaned extent files,
+  because convert deliberately keeps a partially written output for
+  qemu-img parity. The descriptor is written last and only once every
+  extent is finalised, so what is left is files rather than an image
+  and nothing reads them, but they remain. Whether convert should
+  remove them is a user-visible parity question that needs its own
+  measurement against qemu-img.
+
+* [#1069](https://github.com/shakenfist/instar/issues/1069), nothing
+  ties a multi-extent store's member runs to the extent table
+  published for the same output. The reserved lengths the store opens
+  with, the table `layout_output_extents` produced, and the capacity
+  and sector size the device is built with are three unrelated
+  arguments, so a caller that computes the lengths twice gets a store
+  whose boundaries differ from the table the guest resolves against.
+  Phase 8 pairs the two for one layout in
+  `test_concatenated_rw_boundaries_match_the_published_table`, which
+  catches a disagreement in the data it uses but not one a caller
+  introduces. The fix is to make the laid-out table the only way to
+  open the store, and belongs at the start of phase 10: phase 10 is the
+  first caller and the first code that computes both values, and the
+  signature is cheaper to change before phases 9 to 11 compile against
+  it. Raised in phase 8's review and deferred there because the phase
+  has no caller at all, so it is a signature decision rather than a
+  live defect.
 
 ### Bugs fixed during this work
 

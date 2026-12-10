@@ -974,6 +974,37 @@ The rules that follow from that are the same rule in several places:
   drives the terminal of whoever reads the log or watches `stderr`, and a
   bidi override reorders what a human sees without changing a byte. The
   raw bytes stay on `Notify::message` for a capture or a bug report.
+- **The clipboard text** is bounded in both directions by one number,
+  `MAX_CLIPBOARD_DATA_SIZE` (100 MiB), the most one clipboard message to
+  the guest's agent can carry. The direction toward the guest was
+  bounded first; the direction toward an RDP client was not, and handed
+  over whatever the guest had copied. The guest's text is now measured
+  *after* its line endings are converted to CRLF, because that is what
+  reaches the client and a text of LF lines grows by a byte a line on
+  the way. Over the limit the client's request is answered with the same
+  error response as a request for a format that was never offered, and
+  the refusal is counted in `guest_texts_refused` on the clipboard,
+  which the control socket's `stats` publishes. It is refused rather
+  than truncated: a short paste the client reports as a complete one is
+  worse than no paste, because nothing tells the user which it was.
+- **Cursor geometry** sent to a browser is bounded to 96 pixels on the
+  longest side (`MAX_CURSOR_SIDE`). The web frontend PNG-encodes each
+  shape, base64s it and puts it in a JSON message on the control data
+  channel, so the guest's width and height decided how many bytes one
+  shape put there; the cursor cache bounded the cache, not any single
+  shape. A larger shape is scaled down to fit by nearest neighbour,
+  keeping its aspect ratio, with the hot spot scaled in the same
+  proportion and clamped inside the result, since left alone it would
+  point at a pixel that no longer exists. This one is scaled rather
+  than refused, because a cursor is presentation: a refused shape
+  leaves a stale pointer on screen with nothing to explain it. A shape
+  with a zero side, or with fewer pixels than its geometry claims, is
+  refused, because the scaling reads those pixels. The scaling is
+  logged once and not counted: the web frontend has no published
+  diagnostic surface to count it on. The RDP frontend has a limit of
+  its own with the same value, but that one is what the RDP pointer
+  format can encode, a different question, and the two are separate
+  constants.
 
 What ryll deliberately does *not* police is the content a human asked
 for. A guest is entitled to play loud audio and to draw a bright screen,

@@ -124,8 +124,39 @@ What instar reads, it reads with ranged GETs. The first request is a one-byte
 and records the validator the source is pinned to. Every later read is a
 ranged GET carrying `If-Range` with that validator, so a source replaced
 under the read is noticed rather than silently stitched together out of two
-images. Nothing is written to disk and no part of the image is cached between
+images. Nothing is written to disk and no part of the image is kept between
 runs.
+
+### How fast it is
+
+Within one run the fetcher keeps up to 32 MiB of what it has read in memory,
+and when it sees a read continue where the last one ended it fetches ahead,
+up to 1 MiB in one request. What that buys depends on the image, and there is
+nothing to configure:
+
+- **A sequential read makes far fewer requests.** Reading a source straight
+  through took 4096 requests for 256 MiB before and takes 260 now, with the
+  same bytes transferred. This helps in proportion to how much of the time is
+  spent waiting on round trips.
+- **An image with small clusters stops being read repeatedly.** The image is
+  read in 64 KiB pieces, so an image whose clusters are smaller than that
+  asks for the same piece many times. The memory removes the repeats: one
+  image went from 15.9 times its size transferred to its size.
+- **An image at qemu's default 64 KiB cluster size gains nothing from the
+  memory alone,** because nothing is read twice there. Only the fetching ahead
+  helps it.
+- **A scattered read is not sped up much.** Fetching ahead only happens where
+  the next read is the next piece of the source, because transferring pieces
+  nobody asked for would defeat the point of reading over HTTP. A trace of
+  thirteen scattered reads went from 13 requests to 12, with exactly the same
+  bytes.
+
+A server too slow to deliver a 1 MiB read inside the fifteen seconds one
+request is given is read in single 64 KiB pieces from then on rather than
+failing, so fetching ahead cannot make a source unreadable that would
+otherwise have been read. The floor is unchanged by it: a server that cannot
+sustain about 4 KiB/s fails now as it did before. Only a remote input is held
+in memory this way; a local file is not, because the kernel already does it.
 
 ### Which addresses instar will not dial
 

@@ -101,7 +101,7 @@ clients are served, certificates and running it as a service, is
 |--------|---------|-------------|
 | `--capture <DIR>` | none | Write pcap + video capture to directory |
 | `-v, --verbose` | false | Enable debug-level logging |
-| `--latency-file <PATH>` | none | Write latency measurements to CSV file |
+| `--latency-file <PATH>` | none | Declared but never read; see [Latency File Format](#latency-file-format) |
 | `--experimental-h264` | false | Experimental: prefer H.264 video streams, asking for H.264 ahead of MJPEG in the display channel's `PREFERRED_VIDEO_CODEC_TYPE`. By default ryll asks for MJPEG first, which keeps spice-server on MJPEG, because H.264 from spice-server does not decode yet ([#398](https://github.com/shakenfist/ryll/issues/398)): with this flag its video regions are likely to go black or stale. For work on that bug; see [H.264 from spice-server](/components/ryll/libvirt-spice-recommendations/#h264-from-spice-server). Cannot be combined with `--no-h264` |
 | `--no-h264` | false | Do not offer H.264 video streams: leave out the display channel's `CODEC_H264` capability and ask only for MJPEG. A server that encodes only H.264, such as andris, then sends no video streams. An escape hatch for a server whose H.264 does not decode, such as a guest's spice-streaming-agent; see [H.264 from spice-server](/components/ryll/libvirt-spice-recommendations/#h264-from-spice-server). Cannot be combined with `--experimental-h264` |
 
@@ -126,8 +126,10 @@ ryll --direct 192.168.1.100:5900 --password-file ~/.config/andris/ticket
 # Headless mode for automated testing
 ryll --file test.vv --headless
 
-# Performance testing with latency tracking
-ryll --file test.vv --cadence --latency-file latency.csv
+# Drive input into the guest on a known cadence, for latency work.
+# `--latency-file` is accepted but writes nothing; collect samples
+# from the control socket instead.
+ryll --file test.vv --cadence
 
 # Capture protocol traffic and display video
 ryll --file test.vv --capture /tmp/capture
@@ -450,21 +452,19 @@ ryll --file test.vv --headless 2>debug.log
 
 ## Latency File Format
 
-When `--latency-file` is specified, ryll writes latency measurements in CSV
-format:
+`--latency-file` writes nothing. The flag is declared in
+`ryll/src/config.rs` and never read, in any mode; see
+[Multi-mode parity](/components/ryll/multi-mode-parity/). It was to have exported the
+keystroke-to-display measurement, which was removed as unsound —
+nothing in SPICE correlates an input message with the drawing it causes,
+so the next draw after a keystroke may be a clock tick or a video frame
+([Key design decisions](/components/ryll/design-decisions/), cadence mode).
 
-```csv
-timestamp,latency_ms
-1706540400.123,45.2
-1706540402.125,43.8
-1706540404.127,44.1
-```
-
-- **timestamp**: Unix timestamp of the measurement
-- **latency_ms**: Time from keystroke to display update in milliseconds
-
-This is primarily useful in cadence mode, where keystrokes are generated at
-known intervals.
+To collect latency samples instead, subscribe to the control socket's
+[`input_rtt` and `latency` events](/components/ryll/control-socket-protocol/#latency),
+which carry the inputs-channel round trip and the server PING interval
+respectively. Both are defined in
+[Diagnostics](/components/ryll/diagnostics/#statistics-and-instrumentation).
 
 ## USB Device Redirection
 

@@ -1135,8 +1135,9 @@ audio to the sink and opens no device, in every build. `--web` uses
 `Sink`, so a server with no sound hardware, or a binary built without
 `audio`, still delivers guest audio to the browser. The sink receives
 `on_start` (with a `PlaybackFormat`) and `on_stop`, each raw Opus
-packet before decode (`on_opus_packet`), the PCM decoded from it
-(`on_decoded_pcm`), and raw PCM for servers that negotiated PCM
+packet that ryll's own decoder accepted (`on_opus_packet`, called
+only after a successful decode, so an undecodable packet reaches no
+sink), the PCM decoded from it (`on_decoded_pcm`), and raw PCM for servers that negotiated PCM
 (`on_pcm_samples`). The channel still decodes Opus in sink mode, so
 the control socket's playback counters mean the same in every mode.
 
@@ -1252,7 +1253,12 @@ broadcast `ChannelEvent` stream and watches for `CursorImage`
 and `CursorPos` events (the same events the egui frontend
 consumes). Cursor shapes are encoded as PNG (with `base64`
 for the data-URL wrapper) and sent as JSON over the control
-datachannel. The browser shell decodes the data-URL, updates
+datachannel. A shape longer than 96 pixels (`MAX_CURSOR_SIDE`) on its
+longest side is first scaled down to fit, with its hot spot scaled and
+clamped inside the result, so the guest's geometry does not decide
+how many bytes one shape puts on the channel; the scaling is logged
+once and not counted. A shape with a zero side, or fewer pixels than
+its geometry claims, is refused. The browser shell decodes the data-URL, updates
 an `<img>` overlay element, and repositions it to follow cursor
 motion events — keeping cursor latency on the datachannel path
 rather than the video encoder path.

@@ -283,6 +283,48 @@ This is a manual diagnostic, not a test. The idle-wedge test below
 runs headless, where there is no renderer and so no CPU cost of this
 kind to see.
 
+#### The numbers this script was written for
+
+All four readings came from the same measuring host, so the before and
+after are comparable rather than merely favourable: a 16-core Kasm
+container on Debian with no GPU, Mesa llvmpipe as the only renderer, and
+an unoptimised `make build` binary. One difference not to gloss — the
+baseline was taken against a production SPICE server over TLS and the
+rest against a local `make test-qemu` guest on loopback. The contended
+resource is CPU rasterisation rather than the network, so the comparison
+holds, but that is why it holds.
+
+| Reading | When | Figure |
+|---|---|---|
+| Idle, before the repaint fix | 2026-04 | **6.24 cores** |
+| Idle, after it | 2026-08-27 | **2.80% of one core** |
+| Under a synthetic pointer sweep, after it | 2026-08-27 | 269.5% of one core |
+| Cadence mode, after it | 2026-08-27 | 10.43% of one core |
+
+The cause was a single unconditional `request_repaint_after(16 ms)` in
+`update()`; [decision 17](/components/ryll/design-decisions/) has why the fix is shaped
+as it is and what was rejected. In the baseline reading, 16 llvmpipe
+threads carried 4 640 of the 4 993 jiffies the process consumed and the
+egui main thread the rest. After the fix the llvmpipe residue is the
+1 Hz fallback repaint doing its once-a-second rasterisation, which is
+the design rather than a leftover.
+
+The third and fourth rows are the control readings, and the reason the
+section above asks for two of them: 2.80% would be worthless if egui had
+simply stopped waking, and cadence mode's 10.43% is the cost of real
+display activity — a full-surface colour change every 2 s — rather than
+an idle figure to compare against.
+
+Two suspects were measured and cleared, so an idle-CPU problem should
+not be attributed to either without a measurement of its own. Protocol
+logging cost nothing in steady state (the baseline server sent a burst
+of two pings at connect and then went quiet; even with `-v` the whole
+client logged about 2 lines a second). The per-channel `select!` read
+loops cost under 1% of one core, and headless ryll — the same protocol
+stack with no renderer — sits at about 0.6% of one core, with 15 of its
+16 tokio workers never scheduled at all. Whatever idle CPU ryll spends
+in GUI mode, it spends on drawing.
+
 ### Idle-wedge regression test
 
 `make test-k1-idle` (driver: `tools/test-k1-idle.sh`) guards
@@ -481,6 +523,17 @@ When a file shrinks, `python3 -I tools/source-size-ratchet.py
 the threshold. `--update` only ever moves the baseline downwards.
 `--init` rewrites the baseline from the current tree and is for
 adoption only.
+
+The same walk also measures comment blocks -- runs of full-line
+comments with no code between them -- against
+`tools/comment-block-baseline`, as the enforcement half of the
+`comment-proportion` rule the pre-push audit applies. ryll has not
+adopted that pass. The baseline file does not exist, so the
+script prints a note saying how many blocks over 15 lines it found and
+passes; nothing fails on a long comment here. Adopting it would make
+lengthening any of those blocks a hand edit to a baseline, which is a
+decision for a pull request of its own rather than a side effect of
+re-copying the script.
 
 The script is vendored byte-for-byte from shakenfist/development's
 `templates/source-size-ratchet/`, so one review of the template covers

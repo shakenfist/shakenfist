@@ -67,8 +67,8 @@ Supported versions and scope differ between repositories, so they live
 in the per-repository section. The template's own text there is the
 short form, which suits most repositories as it stands: fixes land on
 the default branch, and only the latest release series is supported. A
-repository with a security model worth stating -- shakenfist, instar --
-adds a scope there and links its own documentation.
+repository with a security model worth stating -- shakenfist, instar,
+development -- adds a scope there and links its own documentation.
 
 ## Template
 

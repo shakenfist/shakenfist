@@ -335,8 +335,13 @@ reads host text synchronously and cannot ask for it later. Text over the
 agent's one-message limit (100 MiB) is dropped. Guest copies made after
 the channel is Ready are offered as `CF_UNICODETEXT` by a task on the
 server's runtime and read only when the client asks; a guest copy of the
-text the client already holds is not offered again. Only byte counts are
-logged.
+text the client already holds is not offered again. When the client asks
+for a guest copy, the text is measured after its line endings are made
+CRLF, which is what reaches the client, against the same 100 MiB limit.
+Over it, the client gets the error response a request for an unoffered
+format gets rather than a truncated paste, and the refusal is counted
+in the clipboard's `guest_texts_refused`, which the control socket's
+`stats` reports. Only byte counts are logged.
 
 **Invariant.** Nothing is sent before the channel is Ready.
 
@@ -346,14 +351,21 @@ logged.
 playback output. It opens no device and publishes what it is given on a
 16-item broadcast channel, copying only the codec some connection plays
 (Opus packets, or decoded and raw PCM), and dropping everything while no
-client listens.
+client listens. The playback channel hands it an Opus packet only after
+ryll's own decoder has accepted that packet, so a packet ryll cannot
+decode reaches no client: the client's decoder runs on a machine that
+trusts ryll and knows nothing of the guest, and is not a substitute for
+ryll's. The packet is forwarded byte for byte and is not re-encoded, and
+the frame count that goes with it is measured from the decoded samples,
+not read from the packet. A packet that fails to decode is dropped and
+counted in `data_packets_decode_failed`.
 
 IronRDP builds a `SessionSound` per connection. It offers Opus and then
 PCM, both 48 kHz stereo, and takes the first the client accepts; nothing
 resamples, so a SPICE stream of another shape is not played. On
 `RdpsndServerHandler::start` it subscribes to the relay and spawns a
-forwarder that turns items into waves: each Opus packet unchanged, and
-PCM gathered into waves of at least 20 ms, because IronRDP keeps only the
+forwarder that turns items into waves: each Opus packet as the guest sent
+it, and PCM gathered into waves of at least 20 ms, because IronRDP keeps only the
 last four waves of a batch that queued while the connection was busy. As
 with the clipboard, the event sender is gated (`gate::Unstarted` until
 `start`), because IronRDP applies waves with `?` and refuses them before a

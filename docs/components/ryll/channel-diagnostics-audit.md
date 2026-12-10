@@ -248,7 +248,11 @@ snapshot surfaces:
 
 **Data plumbing:**
 - `data_packets_received` / `data_packets_decoded` /
-  `data_packets_decode_failed` — `PLAYBACK_DATA` packet counters
+  `data_packets_decode_failed` — `PLAYBACK_DATA` packet counters.
+  `data_packets_decode_failed` counts Opus packets ryll's decoder
+  rejected, which were therefore neither played nor forwarded: in
+  `--rdp` and `--web` modes the packet reaches the RDP client or the
+  browser only after ryll has decoded it.
 - `data_bytes_received` — total compressed bytes received
 - `pcm_bytes_produced` — total PCM bytes produced by the decoder
 - `recent_decode_durations_us` — a recent ring of per-packet decode

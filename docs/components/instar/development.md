@@ -193,6 +193,34 @@ Beyond the Rust hooks, `pre-commit run --all-files` also runs:
   It covers `docs/` (excluding `docs/plans/`, which records what was
   true when each phase was planned), `README.md`, `AGENTS.md`,
   `ARCHITECTURE.md` and the skills under `.claude/`.
+- `doc-links`, which runs `tools/ci/check-doc-links.py` and fails on
+  any relative link or `#anchor` that does not resolve. It reads every
+  markdown file under `docs/` and `.claude/`, plus `README.md`,
+  `AGENTS.md`, `ARCHITECTURE.md`, `SECURITY.md`, `PUSH-AUDIT.md` and
+  `PLAN-TEMPLATE.md`. Unlike `docs-line-references`, `docs/plans/` is
+  included: a plan records what was true when it was planned, but a
+  link in it either resolves or does not. A
+  `https://github.com/shakenfist/instar/blob/develop/...` (or `tree`)
+  URL is checked against the working tree too; other URLs, and anything
+  in a code fence or inline code, are left alone. `Check paths` runs it
+  on every pull request, docs-only ones included; its tests are
+  `tools/ci/test_check_doc_links.py`.
+
+  These pages have two renderers and the two name a heading's anchor
+  differently, so the checker accepts an anchor either of them
+  produces. GitHub, where `README.md`'s links send the reader, drops
+  punctuation and then replaces each whitespace character with a
+  hyphen, so `## a / b` is `#a--b`. shakenfist.com imports these pages
+  and builds them with mkdocs, whose `toc` extension folds non-ASCII to
+  ASCII and collapses each run of hyphens and spaces into one, making
+  the same heading `#a-b`. Write the GitHub form, which is what the
+  tree does; issue 1077 tracks giving the mkdocs build GitHub's rule,
+  after which there is one rule and the checker can demand it. Where
+  the two can be made to agree -- a heading separated by ` / ` or an em
+  dash, rather than one holding a flag name like `--image-opts` --
+  reword it so they do. An explicit `{#id}` resolves on shakenfist.com
+  only, because GitHub has no `attr_list` and prints the braces, so do
+  not link to one from a page read through a GitHub blob link.
 - `binary-sizes`, which checks the built binaries against the guest
   memory layout, and `devcontainer-pins`, which fails if the two
   devcontainer Dockerfiles disagree about the Rust nightly or about the

@@ -11,7 +11,7 @@ finding in writing. This is the plan's closing phase.
 ## Planning effort
 
 **Medium.** The runbook is written, two earlier closing audits in
-this repository (`PLAN-idle-cpu-and-latency` phase 6 and
+this repository ([`PLAN-idle-cpu-and-latency` phase 6](https://github.com/shakenfist/ryll/blob/744f6bd29e7e41497a9c6ecd0f670c52bae13733/docs/plans/PLAN-idle-cpu-and-latency-phase-06-push-audit.md) and
 `PLAN-stream-caps-and-flap` phase 18) set the shape, and the range
 here is a single merge commit. The judgment is in the triage step,
 because three weeks of unrelated work has rewritten half of the

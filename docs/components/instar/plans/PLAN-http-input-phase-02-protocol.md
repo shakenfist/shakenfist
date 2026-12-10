@@ -73,6 +73,9 @@ Out of scope, with reasons:
   ids and permits out-of-order replies from day one (decision 11), so
   that phase 6 needs no protocol change; the client issues one at a
   time and the fetcher is single-threaded.
+  *Note, added by phase 6: this holds only for readahead kept inside
+  the fetcher; the VMM client also forbids a second request in
+  flight.*
 * **A reason string on the wire.** Decision 8 refuses one, and says
   why.
 
@@ -321,6 +324,9 @@ records that phase 3 should, and the risk table says why it is phase
     have to change is cheap. A reply carries the id it answers and
     the client matches on it rather than assuming order, so phase 6
     changes only how many are in flight.
+    *Note, added by phase 6: this holds only for readahead kept inside
+    the fetcher; the VMM client also forbids a second request in
+    flight.*
 
 12. **A magic and a version in the init message, and a mismatch is a
     hard failure naming both versions.** The fetcher is found by

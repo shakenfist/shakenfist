@@ -342,22 +342,21 @@ instar recognises these VMDK input variants:
 
 ## Writing a multi-extent VMDK
 
-**Not implemented yet.** `instar` reads multi-extent VMDKs, as above,
-but writes an output as a single file: nothing writes the extent table
-described here, and a write to a device made of several files is
-refused outright. The work is tracked by
-[PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/); what
-exists today is the interface the host and the guest will agree on,
-recorded here because it is the part a reader of the finished images
-needs to understand.
+**No operation asks for one yet.** `instar` reads multi-extent VMDKs,
+as above, and the machinery to write one now exists on both sides: the
+host lays out the extent table, writes it, and routes a write to the
+extent whose run contains it, and the guest can resolve a position in
+that table. What is missing is a caller, so every output `instar`
+writes today is still a single file. The remaining work is tracked by
+[PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 
 The design is one virtio-block device whose address space is its
-extent files laid end to end. Each guest write is to go to the extent
-file whose reserved run contains it, and one that would span two of
-those runs is to be refused rather than divided between their files.
-The boundaries are to be published to the guest as an `OutputConfig`
-structure at a fixed guest-physical address, holding up to
-`MAX_OUTPUT_EXTENTS` entries.
+extent files laid end to end. Each guest write goes to the extent file
+whose reserved run contains it, and one that would span two of those
+runs is refused rather than divided between their files. The
+boundaries are published to the guest as an `OutputConfig` structure
+at a fixed guest-physical address, holding up to `MAX_OUTPUT_EXTENTS`
+entries.
 
 Each entry states a **reserved length**, a budget for a file that
 does not exist yet, rather than a measured length: an output extent's
@@ -366,12 +365,15 @@ sparse extent's final length is not known until the guest has
 finished writing it. A reserved length is a whole number of 512-byte
 sectors, as every extent boundary on the read side is, because the
 guest writes in sector units and a boundary inside a sector would
-leave a sector of the device that no write could reach. A write that
-would run past an extent's reserved run is to be **refused, never
-clamped and never allowed to spill**. Clamping would report success
-for bytes it did not write; spilling would put them in the next
-extent's file, producing a set of files that all exist with plausible
-lengths and the wrong contents.
+leave a sector of the device that no write could reach. That is the
+table's own floor; the sector the host actually rounds to is the
+output device's, which is larger, and
+[vmdk-format.md](/components/instar/vmdk/vmdk-format/) states that rule where the host side
+is described. A write that would run past an extent's reserved run is
+**refused, never clamped and never allowed to spill**. Clamping would
+report success for bytes it did not write; spilling would put them in
+the next extent's file, producing a set of files that all exist with
+plausible lengths and the wrong contents.
 
 The output cap is `MAX_OUTPUT_EXTENTS`, the same number as the input
 cap above and the same constant under another name. Both are the size

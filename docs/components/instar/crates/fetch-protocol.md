@@ -462,9 +462,10 @@ not a regular file, which is refused before the init reply rather than
 failing every request.
 
 The file backend answers each read with `pread`. The remote backend answers
-it with a ranged GET conditional on the validator the source was pinned to
-when it was opened; the HTTP and TLS client is in the fetcher's own crate and
-is not a dependency of `instar`.
+it from a block cache, and on a miss with a ranged GET conditional on the
+validator the source was pinned to when it was opened; the HTTP and TLS client
+is in the fetcher's own crate and is not a dependency of `instar`. See "The
+Block Cache and Readahead" below.
 
 A datagram longer than the fetcher's request buffer is refused by its id like
 any other malformed request. `MSG_TRUNC` reports the length that was really
@@ -691,6 +692,144 @@ It refuses a write, naming the input as read-only. A flush succeeds: a guest's
 flush request reaches the store whether or not the device is read-only, a
 read-only local file answers it successfully, and a remote store has nothing
 buffered that a success could be lying about.
+
+## The Block Cache and Readahead
+
+A remote source is wrapped, inside the fetcher and nowhere else, in a cache of
+the blocks it has read and a readahead that fetches several of them in one
+request. Neither changes the protocol: the privileged side still sends one
+read request per block and gets one reply, and does not know whether a reply
+was answered from memory. A file source is not wrapped, because the kernel's
+page cache already holds what a second read would want and a copy in this
+process would be the same bytes twice.
+
+The numbers below are constants in `src/fetch/src/cache.rs`. There is no flag,
+environment variable or configuration key for any of them.
+
+### What is cached
+
+The cache unit is the **negotiated protocol block**, 65536 bytes by default,
+and not a literal. Taking it from the negotiation means a cached block is
+exactly a block a read request can ask for, so a read is answered from a
+single block, and one that would span two is answered short at the block
+boundary for the serving loop to finish. This assumes reads are block aligned,
+which holds whenever the negotiated block is a power of two: the guest's
+sector size is validated as a power of two in [512, 65536], so whichever of
+the two is larger is a multiple of the other. The negotiation only rounds the
+block down to a multiple of 512, though, so a host whose socket buffer ceiling
+is 64 KiB or less settles a block that is not a power of two, and there the
+client's chunking of a long read from its own offset costs one block more than
+was asked for (#1075). Taking the unit from the negotiation also means it
+follows the negotiation down if a small datagram ceiling settles a smaller
+block (see "Init Negotiation").
+A read smaller than the unit, which an explicit `--sector-size` below the
+block size produces, is served from the block that holds it: the first such
+read fetches the block and the rest cost nothing.
+
+The cache holds up to 32 MiB and evicts the least recently used block beyond
+that. The bound also limits what a hostile server can make the fetcher hold.
+The block that has just been fetched for the outstanding read is never the one
+evicted. Measured resident memory peaks at the bound plus about 7.4 MiB.
+
+Every fetch is clamped to the source's capacity, so the last block of a source
+whose length is not a whole number of blocks holds only the bytes that exist
+and nothing is ever requested past the end of the object.
+
+### The readahead window
+
+A miss fetches a **window** of consecutive blocks as one ranged request. The
+window starts at one block and doubles on each miss that continues the block
+the last read came from, so it runs 1, 2, 4, 8, 16 blocks and is capped at 16
+blocks (1 MiB at the default block size). Any read that does not continue from
+the last one, forward or backward, puts the window back to one block.
+
+The reset is the part that keeps the readahead honest. Instar reads over HTTP
+to transfer only what the image's metadata asks for. A window that kept
+growing across jumps would fetch the blocks between the ones a reader asks
+for, trading bytes for round trips, and that is a regression against the
+reason a remote source is worth having. So the window grows only where the
+next block is the one about to be asked for anyway, and **a reader that jumps
+around is not sped up**: the same blocks are fetched, and nearly the same
+number of requests are made.
+
+The cap of 16 was settled by sweeping 4 to 128 blocks against the recorded
+traces. It is the smallest cap that cuts a sequential read's requests by more
+than eight times, and each doubling beyond it halves what is left on a long
+read while doubling the throughput a server has to sustain.
+
+### When a window times out
+
+One request is allowed fifteen seconds, so the throughput a server must
+sustain to be read at all rises with the window: 68 KiB/s at the cap, against
+4.3 KiB/s for a single block. A window that **times out** is retried once, as
+the single block the outstanding read asked for, and the window then stays at
+one block for the rest of that source. A slow server is therefore read slowly
+rather than failing, at what it cost before there was any readahead. The
+narrowing happens once, so it cannot become a retry loop.
+
+Only a timeout narrows, and only a fetch that asked for more than one block.
+Any other failure, such as a changed source or an unusable reply, is returned
+as it is. The retry is also declined when the failed fetch already used so
+much of the read's 45 seconds that a second request would run past it, and the
+read then reports the timeout it has. The retry is a fresh exchange with its
+own connection allowance, so one read that narrows can ask for up to eight
+replacement connections against the privileged side's limit of four, and its
+time is bounded by a full 45 seconds of its own, not by what is left of the
+first request's; #1072 tracks both. The cost is stated plainly: one slow
+patch disables the readahead for the remainder of the source, so a read that
+would have taken about 260 requests can take about 4,000.
+
+### What it does for a reader
+
+The effect depends on the image, and the cache and the readahead do different
+things. Measured by replaying recorded and synthetic read traces through a
+real HTTP source on loopback, excluding the one opening probe:
+
+| Trace | Requests before | Requests after | Bytes before | Bytes after |
+|---|---|---|---|---|
+| 4 KiB-cluster image, 512 MiB | 1279 | 81 | 83,623,936 | 5,259,264 |
+| 4 KiB-cluster image, 400 KiB, 93 reads | 93 | 7 | 5,898,240 | 409,600 |
+| Sequential, 4096 reads over 256 MiB | 4096 | 260 | 268,435,456 | 268,435,456 |
+| Sequential, 131 reads | 131 | 12 | 8,585,216 | 8,585,216 |
+| Fragmented, 13 reads | 13 | 12 | 851,968 | 851,968 |
+
+- **The cache alone does nothing at qemu's default cluster size.** The guest
+  reads a sector at a time and its sector is 64 KiB by default, so it asks
+  for 64 KiB per cluster it wants and the privileged side relays each of
+  those as one read request. An image whose clusters are 64 KiB or larger
+  therefore reads each block once, and nothing is read twice. The cache earns its place on images whose clusters are smaller than
+  the read, where the same block is asked for about 64 KiB divided by the
+  cluster size times: it removed a 15.9-fold byte amplification on the 4 KiB
+  cluster image above. It also makes sub-block reads free.
+- **The readahead is what helps the ordinary sequential case.** Requests fall
+  by about sixteen times on a long read and by about ten on a short one, and
+  the bytes transferred are unchanged.
+- **A fragmented read is deliberately not sped up much.** Thirteen requests
+  became twelve, with the bytes exactly equal. Transferring more than was
+  asked for would undermine the reason to read over HTTP, so the readahead
+  declines to.
+
+This is a reduction in the number of requests, so it helps in proportion to
+how much of a read's time is round trips. It does not reduce bytes except where
+a small cluster size made the same block be fetched repeatedly.
+
+### Pinning
+
+The cache changes nothing about pinning. Every fetch is conditional on the
+validator pinned when the source was opened, so a cached block was fetched
+under the same pin as a fresh one. When a read finds the source changed, the
+cache drops everything it holds and fails every later read the same way, so no
+block from the old object is served after the new one has been seen.
+
+### Ordering
+
+The fetcher does no work while no read is outstanding. Every request it makes,
+including a window, a narrowed retry and a replacement connection, happens
+inside the call that answers a read, while the privileged side is blocked
+waiting for the reply. A fetch issued from a thread, or after a reply had been
+sent, would ask for a replacement connection from a peer that is not listening
+and could mistake that peer's next read request for the reply. Anything added
+to the cache has to keep every fetch inside an outstanding read.
 
 ## Dependencies
 
