@@ -16,21 +16,38 @@ directory of the repository — `examples/single-node/` is the recommended
 quickstart for a single box, and `examples/cluster/` shows a multi-node
 cluster.
 
-[//]: # (Note that if you change the list of supported operating systems you must also update python_verison.md in this directory)
+[//]: # (The support matrix is shakenfist/data/supported_platforms.yaml. Edit it there:)
+[//]: # (shakenfist/tests/test_supported_platforms.py fails if this page disagrees with it.)
 
-Shaken Fist only supports Ubuntu 24.04, and Debian 12, so if you're running on
-localhost that implies that you must be running a recent Ubuntu or Debian on
-your development machine. Note as well that the deployer installs software and
-changes the configuration of your networking, so be careful when running it on
-machines you are fond of. Bug reports are welcome if you have any issues, and
-may be filed at https://github.com/shakenfist/shakenfist/issues
+[//]: # (supported-platforms: begin)
+
+Shaken Fist supports Debian 13 and Ubuntu 24.04 as host operating systems, so
+if you're running on localhost that implies that you must be running one of
+those on your development machine. Note as well that the deployer installs
+software and changes the configuration of your networking, so be careful when
+running it on machines you are fond of. Bug reports are welcome if you have any
+issues, and may be filed at https://github.com/shakenfist/shakenfist/issues
+
+[//]: # (supported-platforms: end)
+
+[//]: # (retired-platforms: begin)
 
 ???+ note
     Debian 10, Debian 11 and Ubuntu 22.04 support were dropped in v0.8, as supporting
-    older versions of ansible became burdensome. Debian 12 support was added
-    in v0.8.
+    older versions of ansible became burdensome. Debian 12 was added in v0.8 and
+    withdrawn again before the release, when bookworm reached end of life on
+    2026-06-10 and the functional CI lanes moved to Debian 13.
 
-    This means the minimum supported Python version for Shaken Fist is now 3.11.
+[//]: # (retired-platforms: end)
+
+[//]: # (python-floor: begin)
+
+Shaken Fist declares a minimum Python version of 3.11. That is older than the
+Python either supported host operating system ships, because raising the floor
+drops users and is a decision of its own; see [supported Python
+versions](python_versions.md).
+
+[//]: # (python-floor: end)
 
 ## Prerequisites
 

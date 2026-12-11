@@ -1,0 +1,62 @@
+# Which host operating systems Shaken Fist supports, declared once.
+#
+# Four places used to answer this question -- the installation guide, the
+# supported python versions page, the v0.8 release notes and the functional CI
+# lanes -- and at v0.8.0 no two of them agreed (issue #5242). Two of those
+# pages carried a comment asking whoever changed the list to update the other,
+# which is the mechanism that failed: a comment cannot fail a build.
+#
+# So this file is the list, and shakenfist/tests/test_supported_platforms.py
+# checks every restatement of it against this file. Change the support matrix
+# here first; the test will tell you which pages, and which workflow, now
+# disagree. Adding a platform means adding a functional CI lane for it too,
+# because a platform nothing deploys onto is a claim rather than a promise.
+#
+# This is declarative project metadata rather than runtime data, but it lives
+# with the load budget because [tool.setuptools.package-data] already ships
+# shakenfist/data/*.yaml, so an operator reading an installed package has the
+# matrix to hand.
+#
+# It is also the "supported platforms table" the fleet's python-version audit
+# expects a project to publish -- see
+# docs/components/development/audits/python-version.md.
+
+version: 1
+
+# The floor `requires-python` in pyproject.toml declares. The test pins the two
+# together, and separately requires that it is no newer than the oldest python
+# any supported platform ships, because the package has to install on every
+# platform in the matrix.
+#
+# It is deliberately *older* than that oldest python: 3.11 is Debian 12's
+# system python, and Debian 12 left the matrix when bookworm reached end of
+# life on 2026-06-10. Raising the floor drops users, which is a decision in its
+# own right -- PUSH-AUDIT.md's python-version-discipline block requires this
+# file, `requires-python` and renovate's `constraints.python` to move together
+# when it is made -- so the floor stays where it is until somebody makes it.
+python_floor: '3.11'
+
+# A supported host operating system. `python` is the version of python3 the
+# distribution packages, which is what the server side runs under.
+# `ci_image_label` is the under-cloud image the functional lanes boot, as it
+# appears after sf://label/ci-images/ in .github/workflows/functional-lanes.yml.
+platforms:
+  - name: Debian 13
+    python: '3.13'
+    ci_image_label: debian-13
+  - name: Ubuntu 24.04
+    python: '3.12'
+    ci_image_label: ubuntu-2404
+
+# Platforms we used to support, and the release which dropped them. These are
+# named by the installation guide's note and the v0.8 release notes, so the
+# test checks that no page quietly promotes one back into the matrix.
+retired:
+  - name: Debian 10
+    dropped_in: v0.8
+  - name: Debian 11
+    dropped_in: v0.8
+  - name: Debian 12
+    dropped_in: v0.8
+  - name: Ubuntu 22.04
+    dropped_in: v0.8
