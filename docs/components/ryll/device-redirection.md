@@ -151,6 +151,10 @@ HID device would implement them in its own backend.
   READ CAPACITY(10), READ(10) and WRITE(10); any other opcode gets CHECK
   CONDITION with ILLEGAL REQUEST. READ/WRITE(16) and SYNCHRONIZE CACHE are
   absent; add them only if a guest turns out to need them.
+- A zero-block READ(10) or WRITE(10) is answered immediately with GOOD
+  status and no data phase, as SBC requires. A zero-length transfer has no
+  data to wait for, so a zero-block WRITE that opened a data-out phase
+  could never close it.
 - There is no caching layer; the host page cache does that work.
 - Read-write is the default; `--usb-disk-ro` makes WRITE(10) fail with a
   WRITE PROTECTED sense and sets the write-protect bit in MODE SENSE.
@@ -494,9 +498,26 @@ the [plan that built it](https://github.com/shakenfist/ryll/blob/8634fe4e378c7b2
 - **The kerbside proxy** needed changes to pass the port and WebDAV
   channels through; those live in the kerbside repository (its issue 570,
   closed).
-- **Known gaps.** `send_compressed_data` in the WebDAV channel is dead
-  code and, if called, would build a payload the receiver could not read
-  ([#777](https://github.com/shakenfist/ryll/issues/777)). The channel's own
+- **A client that goes silent for five minutes is closed.** The SPICE
+  channel is to the SPICE server rather than to the guest's
+  `spice-webdavd`, so it outlives that daemon and a guest reboot. A
+  daemon that dies mid-request therefore leaves a client that none of
+  the ordinary teardown paths can reach -- no disconnect frame from the
+  guest, no response to finish, no channel close -- holding three tasks
+  and one of the 64 concurrent-client slots for the life of the
+  channel; after 64 such deaths the shared folder stops working until
+  the session reconnects. A sweep every fifteen seconds closes clients
+  that have carried no bytes in either direction for five minutes and
+  counts them in `mux_clients_reaped_idle`. The timeout is generous
+  because a stranded client is silent for ever, where a live keep-alive
+  connection may legitimately be quiet; a transfer that is still moving
+  bytes is never idle, and a connection closed in error costs the guest
+  one reconnect.
+- **Nothing ryll sends on this channel is compressed.** It decompresses
+  `SPICEVMC_COMPRESSED_DATA` from the server but never sends it; see
+  design decision 11 for why send-side LZ4 was dropped rather than
+  fixed.
+- **Known gaps.** The channel's own
   tests now drive mux frames through to a served file, cover the teardown
   paths and the 64 MiB decompression cap, which closed
   [#776](https://github.com/shakenfist/ryll/issues/776).

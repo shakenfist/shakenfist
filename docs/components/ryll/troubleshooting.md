@@ -939,6 +939,17 @@ level is `warn` except where a bullet below says otherwise.
   before the guest finished sending its request is closed too, with
   the same `webdav: dropping client` log line, but is not counted
   here: that is how a rejected PUT ends.
+- **`mux_clients_reaped_idle` > 0** (webdav): a shared-folder client
+  went five minutes without a byte in either direction and was closed.
+  Usually that client's `spice-webdavd` died mid-request: the SPICE
+  channel is to the SPICE server, so it survives the daemon and nothing
+  else can free the client, which holds one of the 64 concurrent-client
+  slots until it does. A count that climbs steadily towards 64 while the
+  share still works is that daemon dying repeatedly -- look at the
+  guest's journal for it. A single count alongside a shared folder that
+  paused for minutes and then re-opened a connection is the other case:
+  a live keep-alive connection that was merely quiet, which costs one
+  reconnect and nothing else.
 - **`mux_frames_discarded_after_close` > 0** (webdav): request bytes
   arrived for a shared-folder client ryll had closed, and were dropped
   rather than being read as a new connection starting mid-request. In

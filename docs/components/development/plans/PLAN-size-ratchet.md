@@ -315,11 +315,18 @@ every pull request that grows a listed file edits that file's line,
 and neighbouring lines conflict too. That plan removes the hook, the
 CI lane, the copies and the baselines from the fleet and moves the
 1,500-line standard to the weekly audit, which files an issue per
-oversize file that is not on an accepted list. Its phase 1 disposes
-of this plan's eight push-audit findings in writing -- finding 6
-carried into its measuring script, the other seven declined because
-what they are about is deleted -- and sets this plan to
-`Superseded`. Until then the status below is unchanged.
+oversize file that is not on an accepted list.
+
+That plan was written on 2026-12-08, before this plan's findings
+pull request landed, so it expected to dispose of all eight of the
+push-audit findings itself. Six of them were settled here instead --
+*How the findings were resolved* and *Findings deferred, with
+reasons* below say where each went -- which leaves it the two
+deferred to #436, and its step 1d and *Decisions* 9 were corrected
+to say so in the same pull request as this paragraph. Every phase
+below is `Complete`, including the push audit; what that plan
+replaces is the ratchet those phases built, so the `Superseded` it
+sets is this plan's own status and not a phase's.
 
 Phases are the sections below rather than separate files,
 following this repository's convention. Phases 1 and 2 shipped
@@ -336,7 +343,7 @@ plan, the close-out of phases 1 and 2, and the pilot's report.
 | 2. `source-file-size` v2 | Complete | dbcf540 (#405) |
 | 3. ryll pilot | Complete | ryll debf8b1 (#746), 252dd43 (#458) |
 | 4. Criteria and enforcement | Complete | 3743700 (#468) |
-| 5. Push audit | In progress | |
+| 5. Push audit | Complete | 0ce2079 (#478) |
 
 Phases 1 and 2 ship as one pull request here, and phase 4 as a
 second, because the pilot has to land in ryll between them: the
@@ -2225,11 +2232,14 @@ none material -- the one first recorded as material was re-read in
 review and is neither. Seven of the eight need an action; finding 1
 needs none, being already correct in the tree and covered by #477.
 Per `plan-push-audit-phase` they land as their own pull request after
-this phase merges, and that pull request is
-the carrier for this phase's `Merged` cell, for this phase's
-`Status` and for the plan's row in `docs/plans/index.md` -- all
-three of which stay `In progress` here. The plan is not complete
-until the findings are resolved or declined in writing.
+this phase merges, and that pull request is the carrier for this
+phase's `Merged` cell, for this phase's `Status` and for the plan's
+row in `docs/plans/index.md` -- all three of which stayed
+`In progress` in the commit that wrote this paragraph, the plan not
+being complete until the findings were resolved or declined in
+writing. That pull request landed them; *How the findings were
+resolved* below is where each one went, and it is the commit that set
+all three cells.
 
 Every reader measured all three ranges and stated all three totals,
 so no report had to be re-run. Each range was confirmed on its
@@ -2393,6 +2403,87 @@ Not findings against this plan, recorded so they are not lost:
   forbids. So it rides in the findings pull request with the rest,
   and the question put to Mikal in the round 1 report is withdrawn:
   it needed a carrier, not a decision.
+
+##### How the findings were resolved
+
+The findings pull request, on the branch
+`size-ratchet-push-audit-findings`, fixed the five findings that
+belong here in four commits and deferred two. Its last commit sets
+phase 5's `Status` and `Merged` cells and the plan's index row, which
+is what `plan-phase-landing` means by a carrier landing after the
+audit phase's own pull request: by then `0ce2079` is known, and a
+phase cannot record its own merge commit.
+
+Each commit is named by its subject rather than its hash. The branch
+was rebased twice before it landed, which rewrites every hash on it,
+so a hash written here is wrong by the time anybody follows it.
+
+| Finding | Commit | Proof |
+|---------|--------|-------|
+| 4 | Name the audit that checks ratchet adoption. | `push-audit` and `docs-line-references` both still pass against this repository |
+| 3 | Record the ratchet lane's isolation residual. | documentation only; the pattern is deliberately unchanged, for the reason the new paragraph gives |
+| 7 | Quote the ratchet's third failure line. | read against `report_length_growth`, which prints the line when the baseline is absent; the audit report above calls it `report_growth`, its name until 407e754 renamed it on 2026-12-06 |
+| 2, 8 | Test the ratchet's CI stanza and failure shapes. | 9 mutants, every one killed by the expected test; the suite went from 83 cases to 88 |
+
+The mutant worth naming is the one that comments the CI stanza's
+`run:` line out rather than deleting it. The stanza's own comments
+name the script, so a test that grepped the file would have gone on
+passing with the lane gone -- which is the failure finding 2 is about,
+one level up. Reading the stanza through this repository's own
+workflow scanners is what kills it. The directory shape added for
+finding 8 has no mutant of its own, because a directory fails
+`os.path.isfile()` and would also fail `open()`: its case pins the
+verdict rather than a unique guard, and saying so is better than
+claiming a ninth kill it did not earn.
+
+##### Findings deferred, with reasons
+
+**Findings 5 and 6 go to #436 rather than into the findings pull
+request.** Both are correct, and neither is fixed here. They are
+check-then-use windows in `source-size-ratchet.py`: a `chmod` by name
+on a path `mkstemp` had just returned as an open descriptor, and an
+`is_regular()`-then-`open()` window on the baseline and the exclude
+file, where the `lstat` that refuses a symlink is followed by an open
+of the same name.
+
+The reason is the criterion that judges the fix. `source-size-ratchet`
+compares an adopter's copy of the script with the template byte for
+byte, and this repository, instar and ryll all carry the same blob
+(`f07378a`). A fix to the template alone makes two repositories fail
+on the next weekly run, so the fix and the re-sync of both adopters
+have to be one change. #436 is already that change: the same class of
+defect in the same file, and its own text already says it is fixed
+here "so the copies stay byte-identical". Both windows were recorded
+there on 2026-12-05, with the foothold each needs and the correct
+spellings.
+
+The alternative was to fix the template here and let the weekly run
+file consistency issues against instar and ryll. That is honest, but
+it files issues in two repositories for a defect this pull request
+would itself have created, and it is the shape of mistake the plan's
+own Situation section warns about: the blast radius is other people's
+repositories. This is the decision in the findings pull request most
+open to argument, because it leaves two real races unfixed for as long
+as #436 waits, and it was Mikal's.
+
+**The `PUSH-AUDIT.md:154` pathspec bug was fixed before the findings
+pull request reached it.** Review round 3 assigned it here as needing
+a carrier rather than a decision. It did not need this one: `4492456`
+reordered it on 2026-11-30 inside #488, for unrelated reasons, and
+added `PushAuditRunbookPathspecTest`. Both that line and `:174` now
+put `--name-only` before the `--`. Nothing was done here, and the item
+is recorded as resolved rather than silently dropped.
+
+**Definition of done item 8 asserts a version that has since moved.**
+It requires the shared-block check to print `plan-push-audit-phase is
+current at v4`. #477 bumped the canonical block to v5 on 2026-12-02
+and re-synced every copy in this repository, this plan's included, so
+the item is met in substance -- the embedded copy matches the
+canonical wording -- while the literal it names is stale. The literal
+is left as written. It is a record of what the item asked on
+2026-11-29, and a version it never saw is not what it checked;
+rewriting it would make the checklist agree with a tree it was not run
+against. A reader running item 8 today should expect `v5`.
 
 ##### Wave 1
 
@@ -3634,6 +3725,12 @@ We should list obvious extensions, known issues, unrelated bugs we
 encountered, and anything else we should one day do but have
 chosen to defer to here, so that we do not forget them.
 
+* **Two check-then-use windows in the script, recorded on #436.**
+  Findings 5 and 6 of the push audit, deferred there rather than
+  fixed in the findings pull request because the criterion compares
+  the script byte for byte and three repositories carry the same
+  blob, so the fix and the re-sync of instar and ryll have to be one
+  change. See *Findings deferred, with reasons* for the argument.
 * **A comment-blind line count.** Counting only code would make
   deleting code the only way under the line, but needs a lexer per
   language; the baseline escape hatch removes the pressure to delete
@@ -3671,6 +3768,11 @@ chosen to defer to here, so that we do not forget them.
   5 audit nearly recorded "no shared block touched" for the one range
   that bumped a block. Carried by the findings pull request rather
   than filed as an issue: it needed a carrier, not a decision.
+
+  **Done, by someone else.** `4492456` reordered both arguments on
+  2026-11-30 inside #488, for unrelated reasons, and added
+  `PushAuditRunbookPathspecTest`. The findings pull request found
+  nothing left to carry.
 * **Re-sync ryll's ratchet CI job.** ryll's job predates the
   hardening phase 4 put in the shipped template: it has no
   `persist-credentials: false` and no job-level `permissions:`, so it
@@ -3684,19 +3786,17 @@ chosen to defer to here, so that we do not forget them.
   neither the merge tier nor a fork pull request; the shipped
   template carries no such exclusion.
 
-  **Status: not filed in ryll, and awaiting approval to be. Owner:
-  `template-resync`.** Filing into another repository is an outward
-  action, decision 6 keeps every step of this phase from taking one,
-  and the management session put it to Mikal in the round 1 report.
-  This is the one item where waiting on an answer is right rather
-  than a limbo, because the action itself needs his approval -- but
-  the owner is named either way, so it is a commitment rather than a
-  note. `template-resync` is the mechanism that re-syncs a drifted
-  adopter, and it is the only thing that will ever raise this: the
-  criterion compares the script alone, and ryll's is byte-identical,
-  so no scheduled run can surface it. It is also the audit's one
-  concrete token-exposure finding, which is why it is not left to be
-  noticed.
+  **Status: filed as shakenfist/ryll#876 on 2026-12-05, with Mikal's
+  approval. Owner: `template-resync`.** Filing into another
+  repository is an outward action and decision 6 keeps every step of
+  this phase from taking one, so the management session put it to
+  Mikal in the round 1 report and he approved it there.
+  `template-resync` is the mechanism that re-syncs a drifted adopter,
+  and it is the only thing that will ever raise this: the criterion
+  compares the script alone, and ryll's is byte-identical, so no
+  scheduled run can surface it. That is why the audit's one concrete
+  token-exposure finding is carried by a filed issue rather than left
+  to be noticed.
 
 ### Bugs fixed during this work
 

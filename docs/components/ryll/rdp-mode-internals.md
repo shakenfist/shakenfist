@@ -98,7 +98,8 @@ reads it on every use. An emptied slot stops every handler at once.
 
 **Invariants.** Every field of `SessionHandles` is `Send` and works across
 runtimes. The library never installs a rustls crypto provider; the
-embedder does (`ryll/src/main.rs` installs `ring`'s), and
+embedder does (`ryll/src/main.rs` installs aws-lc-rs's; see
+[design decision 29](/components/ryll/design-decisions/)), and
 `TlsIdentity::acceptor` fails with a message saying so if none is
 installed.
 

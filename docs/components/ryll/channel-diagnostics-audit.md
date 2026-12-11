@@ -348,6 +348,14 @@ apply on top of anything the guest sends.
   does not do. A client whose writer task had already gone is closed
   the same way but not counted: that is a response that closed before
   the guest finished sending, not a client falling behind
+- `mux_clients_reaped_idle` — mux clients closed because they carried
+  no bytes in either direction for five minutes. The SPICE channel is to
+  the SPICE server rather than to the guest's spice-webdavd, so a daemon
+  that dies mid-request leaves a client none of the ordinary teardown
+  paths can reach, holding three tasks and one of the 64 concurrent-client
+  slots for the life of the channel. Non-zero means the sweep found such a
+  client -- or closed a live keep-alive connection that had been quiet for
+  five minutes, which costs the guest one reconnect
 - `mux_frames_discarded_after_close` — mux frames dropped because they
   named a client ryll had already closed. A close and the frames the
   guest had already sent cross in flight, and those bytes are the
@@ -361,7 +369,7 @@ apply on top of anything the guest sends.
 The counters for bounded server-chosen values (`channel_lists_refused`,
 `activate_reports_clamped`, `glz_dictionary_cross_refs_abandoned`,
 `bulk_writes_refused`, the usbredir `decompressed_size_limit_exceeded_count`,
-`mux_clients_dropped_backpressure` and
+`mux_clients_dropped_backpressure`, `mux_clients_reaped_idle` and
 `mux_frames_discarded_after_close`) are not in the control socket's
 `stats` result, and the control-socket protocol version is unchanged by
 them. They are read from the channel's `channel-state.json` in a bug

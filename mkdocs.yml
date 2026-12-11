@@ -89,6 +89,19 @@ nav:
             - "Introduction": components/agent-python/index.md
             - "Developer Guide": components/agent-python/developer-guide.md
             - "Protocol Reference": components/agent-python/protocol.md
+        - Andris:
+            - "Introduction": components/andris/index.md
+            - "Development": components/andris/development.md
+            - "Reading andris": components/andris/reading-guide.md
+            - "Releasing andris": components/andris/releasing.md
+            - "Running andris": components/andris/running.md
+            - "Running andris alongside xrdp": components/andris/xrdp.md
+            - "Running andris on a desktop of its own": components/andris/own-session.md
+            - Plans:
+                - "Plans index": components/andris/plans/index.md
+                - "X11 desktop over SPICE": components/andris/plans/PLAN-x11-desktop.md
+                - "Several clients at once": components/andris/plans/PLAN-multi-client.md
+                - "Serve desktops that are not X11": components/andris/plans/PLAN-cross-platform.md
         - Clingwrap:
             - "Introduction": components/clingwrap/index.md
             - "Command Types": components/clingwrap/command-types.md
@@ -102,6 +115,7 @@ nav:
             - "CI Review Automation": components/development/ci-review-automation.md
             - "Code review tracking": components/development/code-review-tracking.md
             - "Consistency audits": components/development/consistency-audits.md
+            - "Measuring what Renovate costs": components/development/renovate-measurement.md
             - "Release Automation": components/development/release-automation.md
             - "Retiring finished plans": components/development/plan-retirement.md
             - "The template caller convention": components/development/templates.md
