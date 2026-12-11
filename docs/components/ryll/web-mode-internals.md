@@ -1137,8 +1137,9 @@ audio to the sink and opens no device, in every build. `--web` uses
 `on_start` (with a `PlaybackFormat`) and `on_stop`, each raw Opus
 packet that ryll's own decoder accepted (`on_opus_packet`, called
 only after a successful decode, so an undecodable packet reaches no
-sink), the PCM decoded from it (`on_decoded_pcm`), and raw PCM for servers that negotiated PCM
-(`on_pcm_samples`). The channel still decodes Opus in sink mode, so
+sink), the PCM decoded from it (`on_decoded_pcm`), and raw PCM for servers
+that negotiated PCM (`on_pcm_samples`, which the web sink encodes to
+Opus itself). The channel still decodes Opus in sink mode, so
 the control socket's playback counters mean the same in every mode.
 
 ### Control-message module
@@ -1272,9 +1273,19 @@ peer connection reaches `Connected`, the bridge activates the audio
 pump; `WebPlaybackSink::on_opus_packet` routes each incoming Opus
 packet to the bridge's audio track via the WebRTC audio pump, and
 drops it when no viewer is attached. It ignores the decoded PCM.
-PCM-only SPICE servers deliver `on_pcm_samples` instead, which the
-sink discards after a one-time warning, so the audio track emits
-silence.
+PCM-only SPICE servers deliver `on_pcm_samples` instead. The sink
+encodes those samples with `shakenfist-spice-webrtc`'s
+`PcmOpusEncoder` -- linear-interpolation resampling to 48 kHz, then
+one Opus packet per 20 ms frame -- and sends them through the same
+pump, so the audio track carries Opus whichever mode the server
+negotiated. The encoder is rebuilt on every `on_start` and
+`on_stop`, and whenever the geometry of the samples changes, because
+its resampling step and channel count are fixed at construction; a
+part-filled frame is discarded with it rather than glued to the next
+stream. Mono and stereo are encodable, and a wider layout -- or the
+0 Hz a sink is handed when `PLAYBACK_DATA` precedes a playable
+`PLAYBACK_START` -- is dropped after a one-time warning naming the
+geometry.
 
 ### End-to-end data flow
 

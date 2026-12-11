@@ -91,6 +91,9 @@ an `http://` input has none, and reports no disk size at all.
 
 `instar info` reads an image straight from a web server, fetching only the
 bytes the image's own metadata asks for rather than downloading the file.
+`info` is one of ten operations that accept a URL, and which operations and
+arguments those are is in [remote-input.md](/components/instar/remote-input/); this section
+describes the transport they all share, and what is particular to `info`.
 
 ```bash
 instar info https://images.example.com/cloud/disk.qcow2
@@ -313,40 +316,9 @@ misreading of this variable that would otherwise fail silently.
 
 ### Two environment variables
 
-| Variable | What it does |
-|----------|--------------|
-| `INSTAR_FETCH_ALLOW_LOOPBACK` | Forgives a **loopback** denial, and nothing else |
-| `INSTAR_FETCH_TRUST_ANCHOR` | Names one DER certificate to trust instead of the compiled-in anchors |
-
-Both are environment variables rather than flags because `info`'s flags are
-held to `qemu-img`'s, and `SSL_CERT_FILE` is the precedent for the second.
-`INSTAR_FETCH_ALLOW_LOOPBACK` is honoured only when it is set to `1`, `true`,
-`yes` or `on`, in any case. It is read that strictly because it only ever
-widens what instar will dial: a reading that took any non-empty value as a yes
-would turn `INSTAR_FETCH_ALLOW_LOOPBACK=false` into permission. `0`, `false`,
-`no`, `off` and an empty value are each the same as not setting it, and any
-other value allows nothing and says so:
-
-```
-instar: INSTAR_FETCH_ALLOW_LOOPBACK is set to something that is not one of 1, true, yes or on, so it allows nothing and a loopback address is still refused
-```
-
-`INSTAR_FETCH_TRUST_ANCHOR` is a path, and a path that cannot be read -- or
-that names an empty or oversized file -- ends the run naming the variable and
-the file. A path that is read prints the line above.
-
-`INSTAR_FETCH_ALLOW_LOOPBACK` exists because every address a server can be
-bound to on a developer machine or a build runner is on the deny list, so
-without it there is no address a local server could listen on that instar
-would dial. It forgives a loopback denial and only that: the metadata
-address, the private ranges and every other class stay refused whatever the
-environment says. A run that honours it says so on stderr at any verbosity,
-because a run that reached the machine it is running on because of an
-environment variable is one whose output should admit it:
-
-```
-instar: INSTAR_FETCH_ALLOW_LOOPBACK is set, so a remote input may name a loopback address on this machine. Nothing else the address policy refuses is allowed by it
-```
+`INSTAR_FETCH_ALLOW_LOOPBACK` and `INSTAR_FETCH_TRUST_ANCHOR` apply to every
+operation that reads a URL, not to `info` alone, and are described in
+[remote-input.md](/components/instar/remote-input/#two-environment-variables).
 
 ### The `disk size` column
 
@@ -370,15 +342,6 @@ Refused over a URL, as it is over `file://`, with
 Chain discovery opens the image and each of its parents itself, so it would
 need a second remote object and a policy for which remote objects may be
 read.
-
-### A VMDK descriptor
-
-A monolithicFlat VMDK descriptor names its extents as paths relative to
-itself, and nothing resolves a sibling of a URL, so a remote input that turns
-out to be a descriptor is refused by name and told to pass a local path. The
-refusal is on what the first bytes are, not on what the URL looks like: a
-request target ending in `.vmdk` is a guess about somebody else's naming, so
-every other remote image passes regardless of what it is called.
 
 ### Known limitation: a failure part-way through a read says less than it should
 

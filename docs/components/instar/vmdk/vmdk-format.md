@@ -145,6 +145,75 @@ typedef struct VMDK3Header {
 [EOF - 512]       End-of-Stream Marker
 ```
 
+## Sparse extent geometry
+
+Where the metadata of a sparse extent sits, as `qemu-img create` writes it.
+Both of qemu's sparse subformats (`monolithicSparse` and
+`twoGbMaxExtentSparse`) use this layout and set the `RGD` flag. instar's own
+single-extent sparse writer does not yet produce it: it writes neither the
+redundant directory nor any grain tables, which is a divergence a user can
+hit today ([quirks.md](/components/instar/quirks/#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables),
+#1082). The layout is identical
+across all 80 pinned qemu-img versions, 6.0.0 through 10.2.0, and the grain
+is 128 sectors (64 KiB) in every one; the descriptor text differs between
+the two pin groups, the geometry does not.
+
+```
+[sector 0]        Header
+[1 .. 20]         Descriptor
+[rgd]             Redundant grain directory
+[rgd_gt]          Redundant grain tables
+[gd]              Primary grain directory
+[gd_gt]           Primary grain tables
+[overhead]        Grains (first grain, on a grain boundary)
+```
+
+With `C` the extent's capacity in sectors, `G` the grain size in sectors
+and `E` the entries per grain table (512):
+
+```
+grains      = ceil(C / G)
+ngt         = ceil(grains / E)          grain tables
+dir_sectors = ceil(ngt * 4 / 512)
+gt_sectors  = E * 4 / 512               4 at E = 512
+rgd         = 21                        header field, every case measured
+rgd_gt      = rgd + dir_sectors
+gd          = rgd_gt + ngt * gt_sectors
+gd_gt       = gd + dir_sectors
+overhead    = round_up(gd_gt + ngt * gt_sectors, G)
+```
+
+| Capacity | `ngt` | `dir_sectors` | `rgd` | `rgd_gt` | `gd` | `gd_gt` | `overhead` |
+|---|---|---|---|---|---|---|---|
+| 1 MiB | 1 | 1 | 21 | 22 | 26 | 27 | 128 |
+| 1 GiB | 32 | 1 | 21 | 22 | 150 | 151 | 384 |
+| 2 GiB | 64 | 1 | 21 | 22 | 278 | 279 | 640 |
+
+### Directory entries
+
+Entries are 4-byte little-endian sector offsets. Each directory addresses
+the grain tables that immediately follow *itself*, not the far copy:
+
+```
+entry[k] = D + dir_sectors + k * gt_sectors      D = the directory's own offset
+```
+
+So the two copies of one extent share no entry value (a 2 GiB extent has
+redundant entries `22, 26, ..., 274` and primary entries `279, 283, ...,
+531`). A directory occupies whole sectors, so it has more slots than the
+extent has grain tables; the surplus slots are zero.
+
+### Fresh extents
+
+Nothing is allocated at create time, so every entry of every grain table of
+a freshly created extent is zero. Only the directories are non-zero.
+
+### Grain size
+
+`qemu-img` exposes no grain or cluster size option for this format, so only
+the 64 KiB grain has an oracle, although instar's planner accepts grains
+from 4 KiB to 64 KiB.
+
 ## Multi-extent output: resolving a position in the guest
 
 A multi-extent output (`twoGbMaxExtent*`) is one output device whose

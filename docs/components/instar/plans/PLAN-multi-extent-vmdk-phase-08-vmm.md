@@ -1,6 +1,6 @@
 # Multi-extent VMDK phase 8: the host side of a multi-extent output
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 

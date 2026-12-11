@@ -28,7 +28,8 @@ container runs as your uid and gid.
 ```bash
 make build      # debug build of the whole workspace
 make release    # release build
-make test       # cargo test (FEATURES=qemu adds the qemu platform)
+make test       # cargo test (FEATURES=qemu adds the qemu platform;
+                # TESTARGS=NAME runs only the tests matching NAME)
 make lint       # cargo fmt --check, then clippy -D warnings, both builds
 make ryll-headless  # build ryll's headless client at the pinned revision
 make e2e        # run andris against Xvfb, driven by ryll
@@ -398,6 +399,57 @@ Override `CARGO_CACHE` to move it, for example to a directory a CI
 runner keeps between jobs. `make clean` only deletes the cache when
 it is inside the checkout. Set `CARGO_BUILD_JOBS` in your
 environment to bound build parallelism on a small machine.
+
+## Mutation testing
+
+A test written alongside a fix only proves the fix if it fails
+without it. Mutation testing checks that: break one part of the
+change, run the test that is meant to catch it, and confirm the test
+fails. A mutant the suite still passes under has survived, which
+means nothing in the suite would notice that part of the change going
+missing -- a guard with no test behind it, however carefully the test
+was written.
+
+`TESTARGS` runs one test on its own, which is what makes a run of any
+size practical:
+
+```bash
+make test TESTARGS=latin1_round_trips_and_refuses_what_it_lacks
+```
+
+`FEATURES` combines with it, so `make test FEATURES=qemu
+TESTARGS=<name>` reaches a test in the qemu platform. The shell
+splits the value on whitespace, so `TESTARGS='--test x11 clipboard'`
+narrows to the matching tests in one integration test binary as well;
+a filter containing a space cannot be given. Everything else about
+the run is unchanged, so a mutated tree still compiles under
+[the offline sandbox](#why-compiling-targets-are-offline) -- the
+mutation is applied on the host, to a checkout the container mounts
+read-only.
+
+Four things are worth knowing before running one by hand. The
+`mutation-check` skill does all of them, and takes a list of mutants
+rather than a script per change.
+
+- **Restore each file byte for byte, from a copy taken before the
+  run** -- never with `git checkout`, which also reverts whatever else
+  is uncommitted in the worktree. Restore on the interrupting signals
+  too: a run killed between mutating and restoring leaves the mutation
+  in the tree, where the next `make test` silently tests it.
+- **Bound each run, and check for a container afterwards.** A mutant
+  can turn a test that finishes into one that never does, and `make
+  test` has no timeout of its own. Killing make does not stop the
+  container it started, so a hung run leaves an `andris-dev` container
+  running until `docker ps` finds it and it is stopped by hand.
+- **Check which test failed, not just that one did.** A mutant killed
+  by a test other than the one written for it usually broke something
+  else on the way, and says nothing about the test under examination.
+- **Expect a few mutants to be state-equivalent**, where removing a
+  check changes no state that any test could observe -- an early exit
+  in front of a check made again further down, say. No test can kill
+  one, and writing a test that appears to is worse than leaving it:
+  say in the code comment that the check is an early exit, rather than
+  claiming a property the code does not enforce.
 
 ## Lints and style
 

@@ -1102,7 +1102,7 @@ landings and ryll #406.
   client's link message. The shared block's accumulated-diff
   rule exists to catch exactly that, so #701 is in range.
 
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -1131,7 +1131,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its `first..last`
   range. A single commit is only ever enough when it is a merge
-  commit.
+  commit. `first..last` is the label, not the range to diff: `A..B`
+  excludes `A`, so a direct landing is read as `<first>^..<last>`.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.
 - Where the Execution phases are a table, that record is a `Merged`
   column, added last so that a row which omits it still reaches
   `Status`; where they are prose sections it is a `Merged:` line in
@@ -1177,9 +1181,9 @@ copy lives in shakenfist/development at
   1. Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its `first..last`
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.
+     range read as `<first>^..<last>`; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.
   2. Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.

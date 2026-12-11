@@ -64,6 +64,20 @@ does not offer `PLAYBACK_CELT_0_5_1`; a server with no Opus falls back to
 raw PCM, which needs no cap. It does not advertise `PLAYBACK_VOLUME`
 either, so a server sends it no `VOLUME` or `MUTE`.
 
+The inputs channel's only capability, `INPUTS_KEY_SCANCODE` (bit 0),
+belongs to the server role: spice-server sets it in the word it sends
+and handles the raw-scancode key message, and a client tests the
+*server's* word before sending one. It never reads a client's copy of
+the bit, so ryll -- which sends `KEY_DOWN` and `KEY_UP` only -- means
+nothing by the bit its inputs word happens to set, and a server that
+leaves the capability out tells every client to use `KEY_DOWN` and
+`KEY_UP` instead. The protocol crate names the bit in its
+`capabilities` module, so a server-role consumer need not write it
+down itself. The cursor channel has no capabilities at all:
+spice-protocol defines an enum for every other channel's and none for
+it, so there is no bit to name, and a comment in the same module says
+so.
+
 A proxy that must forward a real client's capabilities to the
 server instead uses `perform_link_with_caps`, or
 `SpiceClient::connect_channel_with_caps`, which take the common
@@ -87,6 +101,15 @@ fails `SpiceLinkReply::check_client_requirements`, which
 `connect_channel_with_caps` (and so `connect_channel`) runs before
 authenticating. Both refusals are a typed
 `LinkError::MissingRequiredCaps` naming what is missing.
+
+A server that refuses the link outright answers with a non-`Ok` error
+code in its reply instead, and that reaches the caller as a typed
+`LinkRefusal`: `NeedSecured` -- the server will only link over TLS --
+has its own variant, and every other code is `LinkRefusal::Other`
+carrying the code. The distinction is there for a caller that acts on
+it: kerbside's proxy retries the backend leg over TLS for
+`NeedSecured` and must not retry any other refusal, and before the
+type existed it had only the message text to tell them apart.
 
 ### Message Format
 

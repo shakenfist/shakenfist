@@ -349,9 +349,25 @@ by ryll and not forwarded to the guest VM.
 | Shortcut | Action |
 |----------|--------|
 | F8 | Save the current display as PNG(s) via a native file dialog |
+| F9 | Hand the pointer back when server mouse mode has grabbed it |
+| F10 | Open the ☰ menu and give it the keyboard |
 | F11 | Toggle the live traffic viewer side panel |
 | F12 | Open / close the bug report dialog |
-| Escape | Close the bug report dialog, or skip region selection |
+| Ctrl+Alt | As F9, for spice-gtk muscle memory; acts on release (see below) |
+| Escape | Close the ☰ menu or the bug report dialog, or skip region selection |
+
+Because ryll keeps them, F8 to F12 never reach the guest from the
+GUI: a guest application that binds F9 or F10 — Midnight Commander,
+nano, a GTK or Qt menu bar — cannot be sent them from here. The web
+and RDP frontends forward both.
+
+F10 is the only keyboard route to the menu entries that have no
+shortcut of their own — **Obey guest size hints**, **USB**,
+**Folders** and **Protocol gaps**. While the menu is open the arrow
+keys walk its entries and Enter or Space activates one, and none of
+those keys reaches the guest: ryll stops forwarding input for as long
+as the menu has the keyboard, exactly as it does for the bug report
+dialog. Escape closes the menu and hands the keyboard back.
 
 On macOS, Cmd chords belong to the host: a key pressed while Cmd is
 held (Cmd+Q, Cmd+W, Cmd+C and so on) is not forwarded to the guest,
@@ -359,6 +375,65 @@ and neither is its release. ryll does not map Cmd to the guest's
 Super / Windows key, so there is currently no way to send a Super
 chord to the guest from the macOS GUI. A key that was already held
 when Cmd went down is still released in the guest normally.
+
+### The pointer in server mouse mode
+
+A guest with no vdagent leaves the session in server (relative) mouse
+mode, where ryll can only send pointer *movements* and the guest
+applies its own pointer acceleration to them. The two cursors
+therefore drift apart, and a host cursor that reaches the window edge
+stops producing movement in that direction while the guest cursor is
+still short of its target — so parts of the guest display become
+unreachable.
+
+While the pointer is over the guest display in that mode, ryll
+therefore grabs it, hides the host cursor (the guest draws its own)
+and warps it back to the middle of the display before it can reach an
+edge. A drag then keeps working however far the two cursors have
+diverged.
+
+Press **F9** to hand the pointer back to the rest of the desktop, and
+click on the guest display to take it again. **Ctrl+Alt** does the
+same, because that is what spice-gtk users reach for, with one
+difference worth knowing: it acts when you *let the modifiers go*, and
+only if you pressed nothing else while they were down. So Ctrl+Alt+V
+pastes without handing the pointer back, and a guest application's own
+Ctrl+Alt chords are unaffected. Holding Shift makes it somebody else's
+chord too. F9 has no such subtlety, which is why it is the documented
+route.
+
+Client mouse mode, which a guest with a vdagent negotiates, is
+unaffected throughout: there ryll sends absolute positions, which
+cannot drift, and the pointer is never grabbed.
+
+A native Wayland session is not grabbed either. Wayland lets an
+application move the pointer only while it is locked in place, not
+while it is confined to a window, so the warp back to the middle
+cannot happen there, and a grab without it would hide and trap the
+pointer while leaving the drift as it was. ryll under XWayland is an
+X11 client and grabs as described above.
+
+### Lock keys
+
+At connect, and whenever the ryll window takes keyboard focus, ryll
+tells the guest which of Caps Lock, Num Lock and Scroll Lock are lit
+on your own keyboard, so the guest's locks follow the physical
+keyboard rather than being overwritten with a guess. Caps Lock
+pressed while another application had the keyboard therefore carries
+over when you come back to ryll.
+
+The state is read per platform, with the libraries the GUI already
+links: `XkbGetIndicatorState` on X11 and XWayland, `GetKeyState` on
+Windows, and the `NSEvent` modifier flags on macOS, where only Caps
+Lock exists. A native Wayland session cannot be asked — the locked
+mask in `wl_keyboard.modifiers` is not exposed by the windowing
+library ryll uses — so there ryll keeps its old behaviour and asserts
+Num Lock on, Caps and Scroll Lock off. The same fallback applies to
+`--headless`, which has no keyboard of its own.
+
+In `--web` mode the browser reports its lock state on each keystroke,
+which is the only moment a browser can be asked; until you press a
+key, the session keeps the assertion above.
 
 On Linux and Windows, Ctrl+C, Ctrl+X and Ctrl+V go to the guest like
 any other Ctrl chord, so Ctrl+C interrupts a program in a guest

@@ -208,6 +208,16 @@ missing clone fails that check rather than passing it quietly, because
 the fixture is the only committed witness past sixteen extents and past
 65535 cylinders.
 
+`tools/ci/check-vmdk-sparse-geometry.py` is there for the same reason. It
+compares the sparse extent geometry literals in the vmdk crate's
+`geometry/tests.rs` with every sparse extent of every version group of
+the same pin, and first checks that each pinned extent's recorded header
+fields still match the layout derived from its own capacity and grain, so
+a qemu that changed the layout fails rather than quietly re-deriving one.
+It needs only the checkout. Both guards have a test script beside them
+that points them at a deliberately wrong copy, because a guard that
+cannot fail is worth less than none.
+
 `tools/ci/check-tests-relocatable.sh` enforces the rule, as a
 pre-commit hook and in the `ci-tooling` job. It matches the pathlib
 join form against the repository's own top-level directories, read from
@@ -256,7 +266,7 @@ it forgives a loopback denial and nothing else.
 process and passed to the fetcher over the protocol because the fetcher can
 open no path. Both print a line saying they were honoured, so that line is
 part of what a test reads on stderr rather than noise to filter out. See
-`docs/info.md` for what they mean to a user.
+`docs/remote-input.md` for what they mean to a user.
 
 **A remote report differs from a local one in exactly two ways**, and a
 comparison that allows more than that is not asserting much: the name, which

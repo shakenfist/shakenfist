@@ -565,12 +565,20 @@ there is a confined process to put it in.
 | 3. Remote backing store | [PLAN-http-input-phase-03-backing.md](/components/instar/plans/PLAN-http-input-phase-03-backing/) | Complete | c43b08f1 |
 | 4. Confinement | [PLAN-http-input-phase-04-confinement.md](/components/instar/plans/PLAN-http-input-phase-04-confinement/) | Complete | ea619ceb |
 | 5. HTTP backend | [PLAN-http-input-phase-05-http.md](/components/instar/plans/PLAN-http-input-phase-05-http/) | Complete | ebad6a89 |
-| 6. Cache and prefetch | [PLAN-http-input-phase-06-prefetch.md](/components/instar/plans/PLAN-http-input-phase-06-prefetch/) | In progress | |
-| 7. Operation scope and chain policy | PLAN-http-input-phase-07-scope.md | Not started | |
+| 6. Cache and prefetch | [PLAN-http-input-phase-06-prefetch.md](/components/instar/plans/PLAN-http-input-phase-06-prefetch/) | Complete | 4e579ebd, df33a60a |
+| 7. Operation scope and the refusal policy | [PLAN-http-input-phase-07-scope.md](/components/instar/plans/PLAN-http-input-phase-07-scope/) | In progress | |
 | 8. Failure semantics and UX | PLAN-http-input-phase-08-failures.md | Not started | |
 | 9. Tests and fuzzing | PLAN-http-input-phase-09-tests.md | Not started | |
 | 10. Documentation and threat model | PLAN-http-input-phase-10-docs.md | Not started | |
-| 11. Push audit | - | Not started | |
+| 11. Chain fetcher reuse | PLAN-http-input-phase-11-reuse.md | Not started | |
+| 12. Push audit | - | Not started | |
+
+A `Merged` cell naming more than one commit means the phase landed in
+more than one pull request, and the push audit reads every commit it
+names. Phase 6 has two: `4e579ebd` is the phase itself (#1073), and
+`df33a60a` is #1076, a follow-up that corrected documentation claims
+the phase's own review had questioned. The follow-up is listed because
+an audit that read only the first commit would never see that diff.
 
 **1. Guest I/O wait.** Replace the iteration-counted spin in
 `src/core/src/virtio.rs` `do_request` with a wait that does not
@@ -667,10 +675,13 @@ the issue is closed.
 
 Planned 2026-11-25. The phase plan narrowed the scope to `info`
 alone rather than every read-only operation, because the end state
-named above is `info`, because `Kvm::new()` is called at eighteen
+named above is `info`, because `Kvm::new()` is called at seventeen
 separate sites with their own input-opening preambles, and because
 phase 7 already owns the refusal-by-name policy that would edit all
-eighteen again. Its survey also found that the host reads the input
+seventeen again. (This said "eighteen" until phase 7's survey counted
+them: the eighteenth match of a tree-wide grep is a comment at
+`src/vmm/src/kvm_stats.rs:120`, and the figure has been seventeen at
+every one of this plan's merge commits.) Its survey also found that the host reads the input
 *path* for things that are not the device's bytes -- the apparent
 size and the allocated block count behind the disk-size column, the
 VMDK flat-descriptor preflight, and what it took for a LUKS probe but
@@ -877,7 +888,7 @@ What later phases need from it:
   remembering to extend it. Landlock is still deny-all with no rules
   for both backends. The authoritative measured list is entry (vii)
   of the phase plan, not the probe lists above it.
-* **`info`'s path is on; the other seventeen `Kvm::new()` sites are
+* **`info`'s path is on; the other sixteen `Kvm::new()` sites are
   phase 7's**, and the refusals this phase wrote are the precedent
   for them: `--chain` and a VMDK descriptor are each refused by name
   for a URL, and the descriptor refusal is on the input's first bytes
@@ -936,11 +947,93 @@ is `create` writing its output one sector per virtio request.
 produce a sub-block read of a remote input. Coalescing is still worth
 having and the cache provides it, but it is not the reason for it.
 
-**7. Operation scope and chain policy.** URLs accepted only by
-read-only operations and refused by name everywhere else, including
-outputs and image-supplied backing references. Chain discovery's
-per-level VM launches reuse one fetcher rather than refetching
-headers per launch.
+**7. Operation scope and the refusal policy.** URLs accepted by the
+operations that do not write to the bytes behind the argument, and
+refused by name everywhere else, including every output and every
+image-supplied backing reference.
+
+Planned 2026-12-10, and **split at the operator's gate**. This section
+read, until then, as though the policy existed and needed only
+extending, and added "chain discovery's per-level VM launches reuse one
+fetcher rather than refetching headers per launch". The phase 7 survey
+found both halves misdescribed.
+
+*There is no refusal to extend.* `classify_input`
+(`src/vmm/src/fetch/mod.rs:223`) has exactly one non-test caller,
+`main.rs:14624` in `run_info`. Every other operation passes an
+`https://` string through to `File::open` and reports a bare `ENOENT`,
+and `RemoteTarget::unsupported_here` (`fetch/url.rs:143`), which renders
+the sentence a refusal would use, has no non-test caller at all. The
+mechanism was built and never connected. Phase 3's plan says at
+`PLAN-http-input-phase-03-backing.md:222-226` that its decision 9 "makes
+every unwired operation say what is actually wrong"; it does not, it
+covers `info` alone, and that claim is left in place there as phase 3's
+own record rather than rewritten. Nor is the classification a lookup
+that already exists: nothing in the tree distinguishes a reading
+operation from a writing one, and the distinction has to be per argument
+(`compare` takes two inputs) and per mode (`check --repair` writes what
+plain `check` reads; `snapshot list` reads where `snapshot`'s other
+modes write). An output URL is also worse than a bad error:
+`BackingStore::open` (`src/vmm/src/backing.rs:114-128`) does
+`create(true).truncate(true)` on the raw string, and `https://h/out.img`
+is the relative path `https:/h/out.img`, so instar writes there if
+`./https:/h/` happens to exist.
+
+*The chain half is nearly free, and the reuse half is not this phase.*
+Backing levels stay local by policy, and `chain.rs` is path-only with no
+scheme handling anywhere in it, so no image-supplied reference can reach
+the fetcher and the refusal is a test plus an explicit check rather than
+new machinery. Because only level 0 can ever be remote, the per-level
+refetch this section worried about cannot happen; what can is a *double*
+open of level 0 for `convert`, `check` and `compare`, once by chain
+discovery's probe and once by the operation's own VM. Fixing that means
+the VMM keeping one `BackingStore` alive across guest VMs, where today
+it is moved by value into the VM (`main.rs:14709`) and reaped by `Drop`
+(`fetch/mod.rs:394`) -- a lifetime change in the privileged process, not
+a fetcher change, since the fetcher cannot serve a second source at all
+(`MAX_PASSED_FDS` is 1, and `serve` has no reopen path). That work is
+**phase 11**.
+
+This phase also clears the obstacle recorded in Future work below:
+`run_check`, `run_compare` and `compare_images` call
+`std::process::exit`, which runs no `Drop`, so until the exit codes
+travel to `main` the fetcher on those paths would never be reaped.
+
+*What it did.* The policy is one exhaustive `match` over `Commands` in
+`src/vmm/src/fetch/scope.rs`, consulted once after the command line parses.
+Ten operations now read a URL -- `info`, `copy`, `convert`, `dd`, `compare`,
+`measure`, `map`, `bench`, `check` and `snapshot --list` -- and every write is
+refused by a sentence that names the operation and ends `pass a local path`.
+No refusal says "yet": instar never writes to a URL, and a backing reference
+stays local whatever its origin, so a command-line `create --backing`,
+`rebase` and `commit --base` refuse a URL as well. User-facing scope is in
+`docs/remote-input.md`, which phase 10 extends rather than creates.
+
+Four things changed the plan's own premises, and are recorded where they
+bite:
+
+* **`bench -w` writes in place**, and the table agreed at the gate accepted
+  `bench` unconditionally. The verdict is flag-dependent, as `check
+  --repair`'s is, and `bench -w` is refused at the gate. Three of the
+  seventeen subcommands now have a flag-dependent verdict.
+* **`dd` discovered its input's backing chain twice**, once for the window's
+  virtual size and once inside `execute_convert`. It now resolves once.
+  `bench`, `convert` and `dd` share one input-resolution path, so the
+  double open of a remote level 0 is also `bench`'s and `dd`'s, not only
+  `convert`'s, `check`'s and `compare`'s; that is phase 11's to collapse.
+* **`check --chain` over a URL is refused**, following `info --chain` and for
+  the same reason: a URL has no directory to resolve a backing reference
+  against, and a chain check that read only the top image would look
+  supported when it was not. `bench`, `convert` and `dd` read a remote image
+  standalone and refuse one whose header names a backing or external data
+  file, or that is a VMDK descriptor, rather than report numbers for the
+  wrong image.
+* **`copy --verify` is accepted and does nothing**; see Future work. Phase 7
+  found it and did not change it.
+
+The `std::process::exit` obstacle is cleared: the fetcher is reaped on every
+`check` and `compare` path, measured by sampling `/proc` rather than
+asserted.
 
 **8. Failure semantics and UX.** Progress reporting, deadlines and
 caps, the `--spool` fallback, resumption, and error messages that
@@ -953,11 +1046,35 @@ change mid-transfer, 429 and a stall; a confinement test that reads
 a `cargo-fuzz` target for the framing parser, which is the only new
 untrusted parse in the privileged process.
 
-**10. Documentation and threat model.** `docs/remote-input.md`, the
-partition section of `docs/security.md` including what it does not
-cover, `ARCHITECTURE.md`'s component inventory -- a second process
+**10. Documentation and threat model.** `docs/remote-input.md`, which
+phase 7 created once nine more operations accepted a URL and there was
+a cross-cutting fact with nowhere to live, so phase 10 extends it
+rather than writing it; the partition section of `docs/security.md`
+including what it does not cover, `ARCHITECTURE.md`'s component inventory -- a second process
 is a change in the shape of the system -- and the README's
 documentation links.
+
+**11. Chain fetcher reuse.** Split out of phase 7 on 2026-12-10, and
+placed here rather than inserted at 8 for two reasons. Phases 8, 9 and
+10 are referred to by number in this plan and in four landed phase
+plans, while the push audit is referred to by number nowhere, so
+appending costs no rewriting of history. And reuse is an optimisation
+with no observable behaviour change -- the same bytes, fewer processes
+-- so phase 10's documentation is not falsified by it, and it wants
+phase 9's fault-injection rig and phase 6's replay harness
+(`src/fetch/src/remote/replay.rs`) in place to show whether it saves
+anything measurable, rather than asserting that it does.
+
+The work: `convert`, `check` and `compare` open a remote level 0 twice,
+once for chain discovery's probe and once for the operation's own VM.
+Collapsing that means the VMM holding one `BackingStore` across several
+guest VMs, where it is moved by value into the VM today. The fetcher
+needs no change and must not get one -- it cannot serve a second source,
+and widening it to do so would undo phase 4's confinement for a
+performance feature, which phase 6 already declined once for the same
+reason. What a second open actually costs is a TLS handshake, the pin
+and a cold cache, not the single ranged GET that `HttpSource::open`
+issues, so the phase should measure before it builds.
 
 !!! note "In this project"
 
@@ -1420,6 +1537,19 @@ chosen to defer to here, so that we do not forget them.
   only the remote symptom. And the fetcher's `Source` seam has no
   per-read deadline, so a retry inside a decorator starts a fresh
   budget (#1072).
+* **The fetcher has no `RLIMIT_AS`, so the block cache's bound is the
+  only thing holding its memory down.** Phase 6 enforced the bound in
+  `CachingSource` and measured peak `VmRSS` at 35-40 MB across replays
+  that evict many times, and declined `RLIMIT_AS` because it would have
+  to be measured against `ureq` and `rustls` allocation first. That
+  decision was recorded in phase 6's risk table as "Recorded in Future
+  work" and was never actually written down here; it is now.
+* **The negotiated fetch block is 512-aligned but not necessarily a
+  power of two** (#1075). Reached when the socket datagram ceiling is
+  64 KiB or less, it costs one unasked-for block per straddling read, so
+  the over-fetch criterion phase 6 set holds by a property of the
+  shipping default rather than of the protocol. The fix that removes the
+  class is to round the negotiated block down to a power of two.
 * **Caching across invocations**, so that chain discovery and a
   following convert do not refetch the same headers in separate
   runs.
@@ -1648,8 +1778,8 @@ chosen to defer to here, so that we do not forget them.
   put the wording in the VMM. Phase 8 owns failure semantics and
   should treat that sentence, including the claim that `SIGSYS` is
   instar's bug, as the starting point and not as settled wording.
-* **`run_check` and `compare_images` call `std::process::exit`, which
-  blocks phase 7.** The fetcher is reaped by a `Drop`, and a `Drop`
+* **`run_check` and `compare_images` called `std::process::exit`, which
+  blocked phase 7; phase 7 removed it.** The fetcher is reaped by a `Drop`, and a `Drop`
   does not run on `exit`. `info` returns its errors through `main`, so
   phase 3 is unaffected, but a URL cannot be wired into `check` or
   `compare` until each returns its errors through `main` instead.
@@ -1672,6 +1802,31 @@ chosen to defer to here, so that we do not forget them.
   is in its `unversioned` module, but a reader could reasonably
   assume it covers which TLS stack runs inside the sandbox, and it
   does not.
+
+* **`copy --verify` is accepted and silently does nothing.** The host
+  sets `COPY_CONFIG_FLAG_VERIFY` in the guest config
+  (`src/vmm/src/main.rs:15892`), and the copy operation reads
+  `should_skip_zeros()` and never `should_verify()`
+  (`src/operations/copy/src/main.rs:44-49`); the helper at
+  `src/shared/src/lib.rs:1866` has no caller anywhere in the tree. The
+  flag is written and never read, so a user who asks for the read-back
+  that `--help` promises gets none and no warning. Found while wiring
+  `copy`'s remote input in phase 7, unrelated to this plan and not
+  fixed in it, because a read-back is the operation's own behaviour
+  rather than anything to do with where its input comes from. Worth an
+  issue of its own; the fix is guest-side, in the copy operation's read
+  loop.
+
+* **`copy` has no page in `docs/`.** Every other subcommand has one --
+  `info`, `convert`, `dd`, `check`, `compare`, `measure`, `map`,
+  `bench`, `snapshot`, `create`, `resize`, `rebase`, `commit`, `amend`
+  and `bitmap` -- and `copy` has neither a page nor a row in
+  `docs/index.md`. Found in phase 7 while adding a line and a link to
+  each page for an operation that now accepts a URL: `copy` was the one
+  operation with nowhere to put it, so it appears in
+  `docs/remote-input.md`'s table without a link. Writing a command's
+  first user guide is not this plan's work, which is why it is here
+  rather than done.
 
 ### Bugs fixed during this work
 

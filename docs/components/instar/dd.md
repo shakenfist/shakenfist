@@ -8,6 +8,8 @@ output. The copy is **dense** — every byte in the window is read and
 written regardless of whether it is zero, unlike `instar convert` which
 skips zero blocks by default.
 
+`if=` accepts an `http://` or `https://` URL and `of=` refuses one; see [remote-input.md](/components/instar/remote-input/).
+
 Because the operation runs in a KVM guest it requires `/dev/kvm`
 (accessible to root or members of the `kvm` group). All input formats
 supported by `instar convert` (raw, qcow2, vmdk, vpc/VHD, vhdx, and

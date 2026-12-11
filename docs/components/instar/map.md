@@ -8,6 +8,8 @@ output parity across the cross-version qemu-img baseline matrix
 modulo a small number of documented divergences. Single-image v1;
 backing-chain `depth` composition is deferred to a follow-up.
 
+The image may be an `http://` or `https://` URL; see [remote-input.md](/components/instar/remote-input/).
+
 The host renderer streams each extent to stdout as the in-guest
 parser walks the source's allocation metadata — host memory stays
 O(1) regardless of how fragmented the source is.

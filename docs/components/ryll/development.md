@@ -822,8 +822,11 @@ Worth checking in ryll's own log when verifying `--web`:
 - `main: mouse mode=N (...)` — `2` is client mode, which is what a
   guest running vdagent should negotiate. `1` means server mode, and
   everything about the pointer will behave differently.
-- `playback: MODE: 3` — Opus. Mode `1` is raw PCM, which web mode
-  does not yet transcode, so audio is silent by design.
+- `playback: MODE: 3` — Opus, forwarded to the browser verbatim.
+  Mode `1` is raw PCM, which web mode encodes to Opus itself; a
+  `web audio: the SPICE server sends raw PCM that cannot be encoded`
+  warning means the stream's geometry defeated that, and only then
+  is the audio silent.
 - `web: encoder restarted at WxH@30fps` — the encode resolution. If
   it does not match the guest's surface, the browser is watching a
   scaled image.

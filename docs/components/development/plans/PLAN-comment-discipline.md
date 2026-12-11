@@ -576,7 +576,7 @@ semicolons.
 | 3. The comment ratchet | Complete | 64b6a7c (#521) |
 | 4. `trim-comments` and the `actions` pilot | Complete | 3646924 (#522); a735032 (#524); 50d0aed (#526); llm-setup 61f6bb7; llm-setup 2afa5b6; actions 3c7079b (#294); actions b4032e0 (#295); actions e1935f3 (#299); actions 87e6f0d (#300); actions a17d2e1 (#301); actions c84dce3 (#302); actions 4350243 (#303); actions 7927fa7 (#304); actions ca0462d (#305); actions 70ea866 (#308) |
 | 5. Fleet rollout through the audit | Not started | |
-| 6. Push audit | In progress | |
+| 6. Push audit | Complete | |
 
 Ordering: 1 before everything, because 2, 3 and 4 all cite the
 block. 3 before 4, because the skill uses the ratchet's report mode
@@ -2004,7 +2004,115 @@ request.
 
 **Back brief.** One gate: whether this session may open the findings'
 pull requests, and the `llm-setup` merge request, as each finding is
-verified. Merging stays with the operator.
+verified. Merging stays with the operator. The operator answered yes on
+2026-12-09.
+
+**Record** (run 2026-12-10 AEDT, against development e95c1cc, `actions`
+8753cc7 and `llm-setup` 2afa5b6). No phase of `PLAN-size-audit.md` had
+started, so decision 1's order held. Every reader's per-range
+`git diff --shortstat` matched the others' and the landings table, so
+no report was re-run.
+
+*Decision 5.* `python3 -m unittest discover -s scripts/tests -t scripts
+-p test_comment_block_ratchet.py` ran 54 tests, OK. `cmp` of the
+`actions` `tools/source-size-ratchet.py` and its three
+`review-tracking` files against their templates was silent.
+`scripts/audit-check.py --repo-path <actions> --repo-name actions`
+reported `source-size-ratchet`, `review-tracking-templates` and
+`push-audit` pass and `plan-template` not applicable. Its other
+non-passing results, `review-coverage` and `llm-context-lint`
+(`skillsaw` not on the path), are not about these landings.
+
+*development*, by `PUSH-AUDIT.md`. Wave 1's whole-tree run,
+`pre-commit run --all-files`, passed. A cell names a finding when
+there is one; the findings are sorted below.
+
+| Landing | Wave 1 greps | 2a | 2b | 2c | 2d |
+|---|---|---|---|---|---|
+| d9dc7fc (#517) | pass | n/a, prose | D6 | pass | pass |
+| fc305a8 (#519) | pass | n/a, prose | n/a | pass | pass |
+| f6f108d (#520) | pass | n/a, prose | n/a | pass | pass |
+| 64b6a7c (#521) | pass | D1, D3, D4 | D2, D5 | pass | D7 |
+| 3646924 (#522) | pass | n/a, prose | n/a | D8 | pass |
+| a735032 (#524) | pass | n/a, prose | n/a | pass | pass |
+| 50d0aed (#526) | pass | n/a, prose | n/a | D8 | pass |
+
+*`actions`*, by its `PUSH-AUDIT.md`, with decision 4's readers in the
+last column. Wave 1's whole-tree items: `pre-commit run --all-files`
+passed, and the unit tests ran 1,081, OK. `gitleaks` is not installed
+here, so the secret-scan item rests on `ci.yml`'s `gitleaks` job,
+which passed on all twelve pull requests. The ansible syntax check
+could not run without the `shakenfist.shakenfist` collection. The two
+landings that touched `ansible/`, #303 and #304, are covered by the
+canary at c84dce3 instead: it contains both, its `ansible/` tree is
+identical to 7927fa7's, and the canary succeeded. Wave 2 compared
+every file of the ten trim landings with comments stripped, by
+`ast.dump` for Python and by parsed values for YAML and TOML, and
+found no change outside comments except a docstring and the ratchet
+re-sync.
+
+| Landing | Wave 1 greps | 2a | 2b | 2c | 2d | Readers |
+|---|---|---|---|---|---|---|
+| 914ce70 (#291) | pass | pass | pass | pass | pass | A, none lost |
+| fb012e9 (#293) | pass | n/a | pass | pass | pass | A, none lost |
+| 3c7079b (#294) | pass | pass | pass | A3 | pass | B, none lost |
+| b4032e0 (#295) | pass | n/a | n/a | pass | pass | A, A1 |
+| e1935f3 (#299) | pass | n/a | n/a | pass | pass | A, none lost |
+| 87e6f0d (#300) | pass | n/a | n/a | pass | pass | A, none lost |
+| a17d2e1 (#301) | pass | n/a | n/a | pass | pass | B, A2 |
+| c84dce3 (#302) | pass | n/a | n/a | pass | pass | B, none lost |
+| 4350243 (#303) | pass | n/a | n/a | pass | pass | C, none lost |
+| 7927fa7 (#304) | pass | n/a | n/a | pass | pass | C, none lost |
+| ca0462d (#305) | pass | n/a | n/a | pass | pass | C, none lost |
+| 70ea866 (#308) | pass | n/a | pass | pass | pass | B, none lost |
+
+"n/a" means the landing changed no code once comments are stripped.
+The three readers classified about 1,300 removed sentences: 594 for
+A, 277 for B and about 440 for C. None reported a sentence lost or a
+move that did not arrive. The session re-read the readers' borderline
+drops and counted two of them as lost, A1 and A2.
+
+*`llm-setup`*, by the floor checklist. Item 1, the range form, passes
+for all four. Item 2, unattended work, is not applicable to any:
+nothing added runs unattended. Item 3, secrets and hosts, passes for
+all four. Item 4, anything removed or renamed, is not applicable to
+4ea1cf2. It passes for the other three: `parse_files` and one helper
+in `bin/trim-comments` changed shape, and a grep of
+`~/src/shakenfist/*` and `~/src/private/*` found no consumer outside
+the files changed with them. Item 5, anything published, is not applicable to any. On 6c's
+own questions, `bin/trim-comments` refused a template copy, an old
+copy and an unclassified file at a template path, and `--own`
+admitted the last. `python3 -m unittest discover tests` ran 928
+tests, OK, and `install.sh` links every `bin/*`. No findings.
+
+*The plan's own comments* (6e) read 24 added or rewritten blocks in
+the ratchet script, 16 in its comment tests, 2 in its length tests and
+23 in `llm-setup`: one finding, D9. The 116-line module docstring was
+also raised, as repeating the template README. It is not a finding:
+the README is not copied to adopters, so there the docstring is the
+only documentation.
+
+*Findings.*
+
+| | Where | Finding | Outcome |
+|---|---|---|---|
+| D1 | `templates/source-size-ratchet/source-size-ratchet.py`, `SLASHES` | `////` matched the `///` doc-comment prefix, so a ruler split a comment block in any `//` language and hid an oversize block | fixed, development#542 and actions#314 |
+| D2 | `scripts/tests/test_comment_block_ratchet.py` | the marker test passed whichever marker an extension had; nine swap mutants survived | fixed, development#542 |
+| D9 | the ratchet's module docstring | the comment pass was described by a sentence appended to the length ratchet's paragraph | fixed, development#542 and actions#314 |
+| D3 | `templates/source-size-ratchet/ci-job.yaml:55` | still names one baseline and one exclude file | declined: size-audit 5b deletes the file |
+| D4 | `docs/audits/source-size-ratchet.md` | silent on the comment pass | declined: size-audit 4a writes the new criteria's specs and 6b retires this one |
+| D5 | the ratchet's `--init` notes and its "looser than the tree" message | untested | declined: they report on baselines, which size-audit 1b and 6a delete and 2a's script does without |
+| D6 | `comment-proportion` v2 | no test that the canonical block still states each rule | declined: size-audit 5a rewrites the block as v3, and its brief now asks for that test |
+| D7 | the ratchet's oversize-block listing | uncapped, so a crafted file can fill its own pull request's log | not a finding: only the author's own log fills, a `::` path is escaped, and a lstat-then-open race and the by-name built-in excludes need a writer in the checkout or are by design |
+| D8 | this plan, *Bugs fixed during this work* | still read "None yet." | fixed in this commit |
+| A1 | `actions` `tools/mermaid-lint.sh`, dropped by #295 | the security reason for `--network none`: a third-party image driving a browser over repository content | fixed, actions#314 |
+| A2 | `actions` `tools/ci_headroom_launch.sh`, dropped by #301 | why the probe lives in shakenfist: its JSONL format is unit-tested there on an ordinary pull request | fixed, actions#314 |
+| A3 | `actions` `docs/ci.md:1010` | says about half the comment baseline is workflows, `action.yml` files and playbooks; it now holds six entries and no `action.yml` | declined: size-audit 6a removes the ratchet from `actions`, and its brief now names this section and `AGENTS.md`'s paragraph |
+
+Problems that predate the plan are not findings. One was filed:
+shakenfist/actions#315, nothing tests the five alternatives of the
+headroom census filter. The others are already known: the shellcheck
+backlog `AGENTS.md` names, and `review-coverage`.
 
 ## Agent guidance
 
@@ -2351,7 +2459,16 @@ where one exists, for directly related issues that we should
 either resolve as part of this master plan or at least be aware of
 while planning it.
 
-None yet.
+- `template-resync` took the first code span of each *Destination*
+  cell as a copy target, so it would have overwritten an adopter's
+  `.pre-commit-config.yaml` with the ratchet's bare hook. Fixed in
+  `llm-setup` merge request 29 (phase 4, step 4a).
+- The comment sweep of `shakenfist/actions` corrected the comments it
+  found wrong as it trimmed them, and shakenfist/actions#308 fixed the
+  wrong text its reading turned up in docs and tests.
+- The ratchet's comment pass let a `////` ruler split a block, and two
+  reasons were lost from `actions` comments in the sweep. The push
+  audit's record, under phase 6, lists them with their fixes.
 
 ### Back brief
 

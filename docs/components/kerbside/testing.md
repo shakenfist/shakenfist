@@ -119,7 +119,7 @@ nothing worth saving.
 | `sf-e2e-functional.yml` | pull_request, merge_group, workflow_dispatch (the conductor's nightly dispatch of `develop`, or one by hand) | smoke |
 | `rust.yml` | push and pull_request, path-filtered to `rust/**` and the proto | neither (advisory) |
 | `demo-compose.yml` | push and pull_request, path-filtered to `demo/**`, `tools/demo/**`, the migrations, the proto, `pyproject.toml` and `docs/installation.md`, against the checkout; plus a nightly cron and `workflow_dispatch` against the *released* package, see "The compose demo lane's two modes" below | neither (advisory) |
-| `mermaid-lint.yml` | pull_request, path-filtered to `**.md` excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
+| `mermaid-lint.yml` | pull_request and push to `develop`, path-filtered to `**.md` excluding `REVIEWS.md`; workflow_dispatch | neither (advisory) |
 | `dev-proxy-wheel.yml` | push to develop, path-filtered to the proxy binary's inputs; workflow_dispatch (dry-run by default) | neither |
 | `codeql-analysis.yml` | push, pull_request, weekly | neither |
 | `prune-reviews.yml` | push to develop | neither |
@@ -141,14 +141,18 @@ at commit time: a syntax error commits cleanly, passes every other
 linter here, and then shows an error box on GitHub and nothing at
 all on the mkdocs sites. It lints the whole corpus rather than the
 changed files, because a mermaid version bump can break a diagram
-no diff touches. The script and the workflow are byte-identical
-copies of `templates/mermaid-lint/` in `shakenfist/development`,
-pinned mermaid-cli tag included; sync from there rather than
-editing either in place, so drift shows up as a diff. Rendering
-runs through puppeteer and needs a browser, hence a container,
-hence the only job here on `debian-13-docker` — a label that must
-also appear in `.github/actionlint.yaml` or actionlint fails on
-the workflow.
+no diff touches. The checker itself is the shared
+`shakenfist/actions/mermaid-lint` composite action, called at
+`@main`, which holds the pinned mermaid-cli container and the
+fence rules. The workflow is a byte-identical copy of the caller
+stub in `templates/mermaid-lint/` in `shakenfist/development`, and
+`tools/mermaid-lint.sh` is that template's wrapper, which runs the
+same checker from a local `shakenfist/actions` clone for linting a
+diagram by hand; sync both from there rather than editing either
+in place. Rendering runs through puppeteer and needs a browser,
+hence a container, hence a job on `debian-13-docker` — a label
+that must also appear in `.github/actionlint.yaml` or actionlint
+fails on the workflow.
 
 It is advisory, and **must not be made a required status check**.
 It is path-filtered to markdown, and a path-filtered workflow that
@@ -160,8 +164,8 @@ the `check_paths` filter jobs exist to avoid, and the one
 supported on that event, so every merge would spin a virtual
 machine to re-lint diagrams the pull request already linted. If
 the lane ever needs to gate, the way to do it is to give a job
-the gate already covers a docker-capable runner and add
-`tools/mermaid-lint.sh` there as a step.
+the gate already covers a docker-capable runner and add the
+`shakenfist/actions/mermaid-lint@main` step there.
 
 `demo-compose.yml` and `mermaid-lint.yml` are the two lanes that
 need a container runtime, and they get one in different ways.
