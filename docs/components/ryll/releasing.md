@@ -119,9 +119,10 @@ leak publishing rights, but it is only read at publish time:
 `release` environment's manual approval, so the failure surfaces
 after the tag is signed and the binaries are public.
 `tools/publish-crates.sh` runs `cargo publish` per crate under `set
--e` with no already-published guard, so a token that expires mid-run
-leaves the earlier crates published and the rest to be done by hand
--- a re-run would fail on the ones that already landed.
+-e`, so a token that expires mid-run leaves the earlier crates
+published and the rest not. Re-running the job finishes it: the
+script asks crates.io whether each crate already has this version
+and skips the ones that do.
 
 ### PyPI Trusted Publishers and the `release` environment
 
@@ -469,9 +470,25 @@ git tag -d v0.2.0
 A `publish-crates` job failure does not roll back the earlier
 publishes. If the workflow publishes protocol and compression
 then fails on usbredir, the first two are live on crates.io and
-cannot be replaced — only yanked. Fix the underlying issue and
-cut the next patch version through the normal flow (`make
-propose-release 0.2.1`); do not try to re-publish `0.2.0`.
+cannot be replaced — only yanked.
+
+Whether to finish the release or abandon it depends on why it
+failed. The script skips any crate whose version crates.io already
+has, so a failure that a re-run can get past — an expired token, a
+network fault, a crates.io outage — is finished by re-running the
+job once the cause is dealt with, and it publishes only the crates
+that are missing. A failure in the crate itself, such as a manifest
+crates.io rejects, cannot be fixed without changing the source that
+the published crates were built alongside: fix the underlying issue
+and cut the next patch version through the normal flow (`make
+propose-release 0.2.1`) rather than publishing a `0.2.0` that no
+longer matches its siblings.
+
+The already-published check is positive-only. A crates.io lookup
+that does not answer, after three tries, stops the run instead of
+guessing: reading "not published" from a failed lookup would publish
+nothing new, but reading "published" would skip a crate the release
+needs and leave the gap silent.
 
 v0.1.6 failed this way: protocol, compression and usbredir
 published, then the renderer was rejected for a git dependency
@@ -482,7 +499,8 @@ pull request CI (the `Lint` job) and again in the release's Linux
 x86_64 build job, before `sign-tag`, so this class of failure
 stops the release before the first upload. Run it locally to
 reproduce one. What it cannot catch is anything about crates.io
-itself: the token, the network, or a version that already exists.
+itself: the token, the network, or a version that already exists
+(which the publish script now skips rather than fails on).
 
 Common causes:
 

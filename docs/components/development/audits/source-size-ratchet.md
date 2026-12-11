@@ -112,6 +112,29 @@ it has no business parsing. A repository that takes contributions from
 forks should know that the ratchet is enforced on the merge rather
 than on the fork's pull request.
 
+The lane pattern accepts an invocation without `-I`, so a repository
+can satisfy this criterion while running the check with `tools/` first
+on its import path -- the condition the template README's first
+adoption step exists to prevent, under which a planted
+`tools/fnmatch.py` would run in place of the standard library's inside
+the check itself. A lane that executes the file directly is isolated
+whichever spelling it uses, because the script's own shebang carries
+the flag; what is unguarded is a lane that names an interpreter and
+omits it.
+
+Demanding `-I` would be wrong rather than stricter, which is why the
+pattern is not tightened. One accepted lane is `pre-commit run <id>`,
+where the flag lives in the hook's `entry:` and never appears in the
+workflow line at all, so a pattern requiring it would fail a
+repository whose lane is correct. Nor is that `entry:` checked for the
+flag: a hook counts as running the ratchet when its `entry:` merely
+contains the script's path, so an entry that has dropped `-I`
+satisfies this criterion with every lane shape -- including
+`pre-commit run --all-files` and `pre-commit run <id>`. The isolation
+is a property of the stanza an adopter copies, not something this
+criterion measures. The residual is stated here instead, as the fork
+guard's is above.
+
 ## How to fix it
 
 Follow "Adopting it" in the template's README: copy the script

@@ -135,17 +135,19 @@ but a file over 1,500 lines may no longer grow, and no file may
 cross 1,500, without a reviewed edit to the repository's baseline
 of oversize files. `templates/source-size-ratchet/` checks that on
 every commit where a repository has adopted it, and the push
-auditor applies it by hand where one has not; adopting the ratchet
-is not something this audit checks. v2 also has the auditor read
-the files a diff touches rather than only the diff, raise growth
-of any file already over 800 lines however small the branch's own
-addition, review a raised baseline entry as a decision whose
-reason belongs in the pull request description, and treat a diff
-that shrinks a baselined file by deleting rationale comments as a
-finding. v1 was advisory for argued reasons, and the plan's
-mission section says why a ratchet does not fall foul of them.
-Every repository carrying v1 is non-compliant from the next run,
-and the fix is a verbatim copy of the v2 block.
+auditor applies it by hand where one has not. Adopting the ratchet
+is not something the `push-audit` criterion checks; the
+[`source-size-ratchet`](/components/development/audits/source-size-ratchet/) criterion, added
+later under the same plan, is what measures adoption.
+v2 also has the auditor read the files a diff touches rather than only
+the diff, raise growth of any file already over 800 lines however
+small the branch's own addition, review a raised baseline entry as a
+decision whose reason belongs in the pull request description, and
+treat a diff that shrinks a baselined file by deleting rationale
+comments as a finding. v1 was advisory for argued reasons, and the
+plan's mission section says why a ratchet does not fall foul of them.
+Every repository carrying v1 is non-compliant from the next run, and
+the fix is a verbatim copy of the v2 block.
 
 **`plan-references-in-code` became a required block on 2026-09-24.**
 It extends to code the rule `plan-phase-references` already applies

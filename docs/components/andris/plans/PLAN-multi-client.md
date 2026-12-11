@@ -1,0 +1,577 @@
+# Serve one desktop to several clients at once
+
+## Prompt
+
+Before responding to questions or discussion points in this
+document, explore the andris repository and the ryll crates it
+builds on. Read the relevant source and ground your answers in
+what the code actually does today. Do not speculate about either
+codebase when you could read it instead. Flag any uncertainty
+explicitly rather than guessing.
+
+Andris is a SPICE *server*. Ryll (`shakenfist/ryll`) is the SPICE
+client whose shared crates andris depends on, and kerbside
+(`shakenfist/kerbside`) is the SPICE proxy that sits between them.
+Key references:
+
+- `andris/src/server/session.rs`: the session registry this plan
+  changes, and the farewell that `42ef302` added.
+- `ryll/src/app/reconnect.rs`: the client half of that farewell.
+  `ModalVariant::ServerEnded` is what stops ryll reconnecting, and
+  `ReconnectState::server_ended` is what keeps it stopped.
+- `kerbside/rust/kerbside-proxy/src/caps.rs` and `allowlist.rs`:
+  the per-channel message-type allowlist every message andris adds
+  must already satisfy.
+- `/srv/src-reference/spice/spice/` (spice-server, LGPL): a
+  reference for *behaviour only*, and the source of the current
+  one-client-at-a-time commitment. No code is translated from it.
+- `/srv/src-reference/spice/spice-protocol/`: canonical wire
+  definitions.
+
+`ARCHITECTURE.md` carries the shape of the repository, `AGENTS.md`
+the conventions, and `docs/plans/PLAN-x11-desktop.md` the design
+commitments this plan deliberately reverses one of. Andris is
+built with `make`, which runs cargo inside a Docker devcontainer;
+cargo is never run on the host.
+
+## Situation
+
+Andris serves one client at a time. A main-channel link that
+authenticates begins a session and replaces the one before it:
+`RegistryState` holds `current: Option<Arc<Session>>`, and
+`SessionRegistry::begin` swaps it (`andris/src/server/session.rs`).
+A secondary channel must name the current session or be refused
+with `BadConnectionId` (`server/link.rs:267`). That was the right
+call for phase 4 of the X11 desktop plan, and it is written down
+as a commitment in seven places:
+
+| Where | What it says |
+|-------|--------------|
+| `docs/plans/PLAN-x11-desktop.md:122` | "**One client at a time.** A new connection replaces the old one, as spice-server does." |
+| `docs/plans/PLAN-x11-desktop.md:125` | "Not covered: Wayland, multiple simultaneous viewers, …" |
+| `ARCHITECTURE.md` | Design commitments, and the session-registry row of the component table |
+| `README.md:34` | "It exports an X display to one client at a time" |
+| `AGENTS.md:12` | "…to one client at a time" |
+| `docs/index.md:13` | "channels to one client at a time" |
+| `docs/running.md:402-403` | "Andris serves one client at a time. A client that authenticates replaces the one before it." |
+| `docs/reading-guide.md:82` | "…serves one client at a time" |
+
+### What went wrong in practice
+
+The operator reaches one desktop from two machines: ryll on a
+laptop, and a session through kasm. Dogfooding on 2026-11-17
+produced this, from `andris@20`'s journal (local time; the service
+was then running the released `v0.1.0`, built 2026-10-19):
+
+| Time | Event |
+|------|-------|
+| 08:17:54 | A session of 51497 s (2.5 GB sent) is replaced |
+| 08:17:55 | Its replacement is replaced **1.1 s** later, having acked nothing (`ack lag -`) after one full-screen frame |
+| 08:18:09 | Replaced again, after 14.5 s |
+| 08:18:10 | And again **1.0 s** later, same one-frame-no-ack shape |
+| 08:21:16 | The operator restarts the unit; a client reconnects within 1 s |
+| 08:25:39–40 | The same pair again: 262 s, then 1.0 s |
+| 08:30:23 | Restarted again, this time with a rotated ticket |
+| 08:30:24, 08:30:46 | `192.168.1.28` refused: wrong ticket |
+| 08:30:43 | A session begins and survives 11 hours |
+
+Two clients each treated a silent drop as a network fault and took
+the desktop straight back. The operator stopped it by rotating the
+ticket, which locks one client out altogether — the workaround
+costs him the client he was trying to use.
+
+`42ef302` ("Tell a replaced client why before dropping it.",
+2026-10-25) fixes the fight: the replaced client is sent a
+`NOTIFY` naming the address that took over, then `DISCONNECTING`
+with reason `SPICE_LINK_ERR_OK`, and ryll's `ServerEnded` state
+suppresses every automatic retry that follows. It was never
+released — `v0.1.0` is the only release and predates it by six
+days — so the dogfood host ran without it until it was upgraded
+from a locally built wheel on 2026-11-17.
+
+**The farewell is not enough.** It stops a *displaced* client from
+reconnecting. It does nothing about the aggressor: ryll waking from
+sleep, recovering from a network blip, or spending its
+`MAX_RECONNECT_ATTEMPTS` budget still takes the desktop from
+whoever holds it. One-sided, silent theft instead of a war is an
+improvement, not a fix. The fix is to let both clients hold the
+desktop at once.
+
+### What is already ready for this
+
+The platform seams were built multi-consumer, and this is the
+reason the plan is tractable at all:
+
+| Seam | Why N consumers already work |
+|------|------------------------------|
+| Damage | `ScreenSource::subscribe_damage` gives each subscriber its own pending region, starting as the whole desktop; `DamageHub` holds `Vec<Weak<Shared>>` (`platform/damage.rs`) |
+| Capture | `capture` and `capture_all` are stateless reads |
+| Cursor | `CursorSource::subscribe` returns a `watch::Receiver` |
+| Clipboard | `Clipboard::changes` likewise; `set` is a queue |
+| Audio | "Each open is a fresh capture, with a queue of its own" (`platform/mod.rs:712`) |
+| Per-session state | The shadow, heat map, H.264 stream, ack window, mouse mode, metrics and session id are already owned per channel or per session |
+
+Nothing in the server is process-global except the registry itself
+and the platform handles every task shares.
+
+### What is not ready
+
+- **The registry holds one session.** `begin` replaces; `lookup`,
+  `current_id` and `end` are written around a single `current`.
+- **Nothing evicts a client that has gone.** `PING` goes out every
+  30 s (`main_channel.rs:65`) and the `PONG` is recorded for
+  round-trip statistics only (`server/channel.rs:466`). No
+  deadline, no eviction. Today replacement is the only garbage
+  collector, which is why the journal shows sessions of 11, 14 and
+  15 hours ending only when someone else connected. With a bounded
+  number of slots, a laptop that sleeps becomes a slot leak.
+- **Three resources cannot be shared as they stand.** The desktop
+  size (`server/agent.rs:648` turns a monitors config into
+  `DisplayControl::set_size`, at `:717`), the keyboard lock state
+  (`server/inputs.rs:456`, which merges what the channel holds with
+  what the desktop has), and the clipboard.
+- **Capture and encode are per session.** Two clients means two
+  captures and two encodes of the same pixels; the shadows diverge
+  by join time and ack window, so there is no free sharing.
+- **The tests assume one session.** `ServerHandle::session()` and
+  `session_id()` go through `current_id()` (`server/mod.rs:381`),
+  and the replacement tests in `tests/{link,main_channel,inputs,
+  display,agent,stream,x11}.rs` assert the one-at-a-time
+  behaviour.
+
+### What the two-viewer semantics already are
+
+`docs/xrdp.md:270-295` worked these questions out once already,
+for the case of RDP and SPICE showing the same desktop at the same
+time, and its answers carry over unchanged: one keyboard layout for
+both, because the desktop owns it; lock keys follow whoever
+synchronised last; a resize reaches the other viewer as a new
+surface. This plan should reuse that reasoning and that page rather
+than invent a second set of rules.
+
+## Mission and problem statement
+
+Let a bounded number of SPICE clients hold one X11 desktop at the
+same time, so that the operator's laptop and his kasm session can
+both be connected, and a client waking from sleep joins the desktop
+instead of stealing it.
+
+Specifically:
+
+1. The session registry holds up to `--max-clients` sessions.
+2. At capacity, the longest-quiet session is evicted with the
+   existing farewell, so `--max-clients 1` is exactly today's
+   behaviour.
+3. A session whose client has stopped answering pings is evicted
+   on a deadline, so a sleeping laptop does not hold a slot.
+4. The desktop size, the lock keys and the clipboard have stated
+   arbitration rules, consistent with `docs/xrdp.md`.
+5. The cost of the second and third client is measured, and the
+   duplication of capture and encode is either shared or
+   explicitly deferred with numbers behind the decision.
+6. The documentation reversal is complete: no page says andris
+   serves one client at a time while another says it does not.
+
+Not covered: multi-monitor, migration, per-client views of
+different regions or sizes, read-only or view-only clients, any
+form of per-client authorisation beyond the single ticket, and
+Wayland. A second client authenticates with the same ticket as the
+first and has the same powers; anyone who holds the ticket already
+has the desktop's keyboard.
+
+## Open questions
+
+These need the operator's answer before the phase they belong to
+is planned. Each carries a recommendation.
+
+1. **What should `--max-clients` default to?** *Recommendation: 1.*
+   It keeps the released behaviour for everyone who is not asking
+   for this, makes the feature opt-in, and means phase 1 can land
+   without changing what any existing deployment does. The
+   operator sets 2 or 3 in `~/.config/andris/andris.env`.
+
+   **Answered 2026-11-26: 3**, against the recommendation. The
+   feature is therefore on by default, which has two consequences
+   the phase plans carry. The documentation cannot lag behind the
+   code until phase 5, because every page that promises one client
+   is wrong the moment phase 1 lands, so phase 1 makes those
+   sentences true. And the test rig pins the cap at 1 so that the
+   suite which proves today's behaviour keeps proving it, with a
+   test asserting that the shipped default is 3.
+2. **At capacity, evict or refuse?** *Recommendation: evict the
+   longest-quiet session*, with the `42ef302` farewell. It
+   composes: at `--max-clients 1` the only session is always the
+   longest-quiet one, so the current replace-on-connect behaviour
+   falls out of the general rule rather than being a special case.
+   Refusing instead would let one half-open session lock a
+   legitimate client out until the liveness deadline fires.
+   **Answered 2026-11-26: evict the longest-quiet session.**
+3. **How is a resize arbitrated between clients of different
+   sizes?** The candidates are last-asker-wins (today's behaviour,
+   extended), first-client-owns-the-size, the largest bounding box,
+   and refusing resizes whenever more than one client is connected.
+   *Recommendation: refuse while more than one client is
+   connected*, and tell the client why. Two clients of different
+   window sizes otherwise fight over the RandR mode frame by frame,
+   and a thrashing desktop is worse for both than a fixed one. This
+   is the decision most likely to be argued with, and it is
+   reversible in either direction.
+
+   **Answered 2026-11-30: refuse while more than one client is
+   connected**, as recommended, and the refusal reaches the client
+   as a main-channel `NOTIFY`. This question first said to say so
+   "in the `NOTIFY` andris already sends when a resize is refused";
+   phase 3's survey found there is no such `NOTIFY` and that the
+   eight-byte `VD_AGENT_REPLY` which is sent cannot carry a reason,
+   so the phase sends one. Giving the too-frequent-resize refusal
+   the same `NOTIFY` was offered at the same time and declined as
+   wider than phase 3; it is in Future work.
+4. **Is a shared capture in scope, or deferred on measurement?**
+   *Recommendation: deferred until phase 4 has numbers.* One
+   session on the dogfood display (2128x1264) costs about 3% of a
+   core: the service instance that ran 08:30–20:02 on 2026-11-17
+   consumed 21 min 59 s of CPU over 11 h 32 m, and the one before
+   it 1 h 25 m over 46 h. If two clients cost 6% there is nothing
+   to optimise; sharing the capture while keeping per-client
+   shadows is a real piece of work and should not be bought
+   speculatively.
+5. **Does kerbside need to know?** Each kerbside connection to
+   andris would be one more session, and kerbside's own limits on
+   concurrent clients per console source are not yet read.
+
+   **Answered 2026-11-26 while planning phase 1: no, and it needs
+   no change.** Kerbside imposes no per-console client cap. Its
+   only cap is `MAX_CONCURRENT_SESSIONS = 1000`, a coarse global
+   semaphore on concurrently-handled secure connections
+   (`rust/kerbside-proxy/src/main.rs:74-79`). Every "one client at
+   a time" in its documentation describes the *backend* SPICE
+   server's behaviour rather than a rule kerbside enforces --
+   `docs/console-sources.md:256-258` and
+   `docs/proxy-architecture.md:501-504` -- which is exactly the
+   property this plan removes from andris. What that leaves is a
+   cross-repository documentation debt for phase 5:
+   `docs/console-sources.md:256` and `:367`,
+   `docs/proxy-architecture.md:502` and `docs/testing.md:1148`
+   state the limit as general to SPICE backends, and will be wrong
+   for an andris backend.
+
+## Execution
+
+Phases land in andris. Phase plans are written with `/next-phase`
+as each phase comes up.
+
+| Phase | Plan | Status | Merged |
+|-------|------|--------|--------|
+| 1. A registry of N sessions | PLAN-multi-client-phase-01-registry.md | Complete | dc460de |
+| 2. Liveness and eviction | PLAN-multi-client-phase-02-liveness.md | Complete | f2b9f34 |
+| 3. Arbitrating the unshareable | PLAN-multi-client-phase-03-arbitration.md | Not started | |
+| 4. The cost of a second client | PLAN-multi-client-phase-04-cost.md | Not started | |
+| 5. The documentation reversal | PLAN-multi-client-phase-05-docs.md | Not started | |
+| 6. Push audit | This file, below | Not started | |
+
+Phases 1, 2 and 3 turn on concurrency and protocol semantics and
+should be planned at high effort. Phase 4 is measurement, and
+phase 5 follows an established pattern; both can be planned at
+medium effort.
+
+### Phase 1: A registry of N sessions
+
+Turn `RegistryState.current` into a map of live sessions, add
+`--max-clients` (default per open question 1), and make the
+at-capacity policy the eviction of the longest-quiet session
+through the existing farewell path. `lookup` searches every live
+session, so a secondary channel finds its own; `end` and `close`
+iterate.
+
+The session-replacement machinery is kept, not deleted: `replaced`,
+`replaced_by`, `secondary_channels_closed` and `FAREWELL_TIMEOUT`
+become the at-capacity path rather than the every-connection path.
+
+`ServerHandle` grows a `sessions()` accessor; `session()` and
+`session_id()` stay as "the only session, or panic if there are
+several". The phase plan settled this once the count was checked:
+there are 32 such call sites, not the ~65 first written here, and
+**every one is in `andris/tests/`** -- `andris/src/` has none, so
+there is no production helper to leave wrong by construction. The
+22 further `conn.session()` calls are
+`ChannelContext::session()`, a different method that this plan
+does not touch.
+
+Tests cover two sessions coexisting, each with its own channel of
+a given type, each seeing damage; a secondary channel naming the
+wrong session; and the at-capacity eviction choosing the right
+victim. Open question 5's reading of kerbside was done while
+planning the phase rather than in it, and is answered above.
+
+Two things this section did not know, found by the phase's survey.
+**Nothing records when a session last heard from its client**, so
+the longest-quiet rule has no quantity to compare: the `PONG`
+handler records a round-trip duration, not an instant
+(`server/channel.rs:483-499` into `server/stats.rs:117-131`). The
+phase adds that stamp, which is the one piece of phase 2's
+mechanism it needs. And **session ids are unique only against the
+session being replaced** (`server/session.rs:392-400`), which with
+N live sessions would let `lookup` hand a secondary channel the
+wrong session.
+
+Definition of done includes: at `--max-clients 1`, the existing
+test suite passes unchanged.
+
+### Phase 2: Liveness and eviction
+
+Add a deadline (`--client-timeout`, a small multiple of the 30 s
+`PING_INTERVAL`) and end a session that misses it. This is the one
+genuinely new mechanism in the plan.
+
+The risk runs one way: evicting a live client on a slow link is
+worse than holding a dead slot a little longer, because the dead
+slot is merely waste while the eviction is a visible fault. So the
+default must be generous.
+
+Three things this section asked for turned out to be already done
+or wrongly aimed, found by phase 2's survey and corrected here.
+
+**The stamp already exists, and measures more than this section
+asked for.** It said to "record when each session's main channel
+last heard a `PONG`". Phase 1 shipped `Session::heard()` and
+`quiet_for()` (`server/session.rs:261-280`), stamped at
+`server/channel.rs:456`, which is the one point every message on
+every channel of the session passes through. Phase 2 adds a
+deadline to an existing quantity rather than recording a new one.
+
+**What counts as alive is settled, not open.** This section asked
+the phase plan to be explicit about whether a `PONG`, any message
+or an ack counts. Phase 1 answered it in `Session::heard`'s own
+doc comment: any message counts, down to the `PONG`, which is the
+most generous reading and the one this section wanted.
+`docs/running.md:405-407` states it.
+
+**The eviction belongs in the session-summary line, not the
+metrics line.** This section asked for it to be "counted in the
+metrics line that `main_channel.rs` already emits". That line is
+`Reporter::interval_line`, which emits nothing unless a frame was
+sent in the interval (`server/stats.rs:479-481`), so an abandoned
+client on a static desktop could be evicted without a line at
+all; and it reports rates over an interval, where an eviction
+happens once. `SessionSummary`'s drop line
+(`main_channel.rs:119-132`) already logs once per session, with
+`replaced_by` and `closed_first`, and is the right home. The
+eviction is logged there with the session, the peer and how long
+it had been quiet, as this section asked.
+
+### Phase 3: Arbitrating the unshareable
+
+Decide and implement the three arbitration rules, per open
+question 3 and `docs/xrdp.md:270-295`:
+
+- **Desktop size.** Per the recommendation, refused while more than
+  one client is connected, and the client is told why.
+- **Lock keys.** Already "whoever synchronised last"; the phase
+  confirms that N clients do not fight.
+- **Clipboard.** The desktop's text is offered to every session;
+  a client's text goes to the desktop last-setter-wins. There are
+  N agents once there are N main channels, so the phase must check
+  that N agents cannot loop text between each other.
+
+Input from several clients interleaves in the platform's queue by
+arrival, which is the same thing that already happens between RDP
+and SPICE, and is documented rather than changed. That is true by
+construction: there is one `input: Arc<dyn InputSink>` on the
+platform (`platform/mod.rs:758`) and every session injects into it.
+
+Three things this section assumed were found untrue by phase 3's
+survey, and are corrected here.
+
+**There is no refusal `NOTIFY` to put a reason in.** This section
+said to refuse "with the reason in the existing refusal `NOTIFY`".
+Andris sends one `NOTIFY` and it is the replaced-client farewell
+(`server/main_channel.rs:280`). A refused resize sends
+`VD_AGENT_REPLY` with `VD_AGENT_ERROR`, which is eight bytes of
+reply type and error code and cannot carry a reason, and logs the
+reason server-side only. So the phase sends a `NOTIFY` of its own.
+That is new behaviour but not a new message type: kerbside's
+allowlist already passes `NOTIFY` on every channel
+(`rust/kerbside-proxy/src/allowlist.rs:46-51`), and ryll already
+turns one into a user-visible notification.
+
+**ryll#517 is fixed, and a page of ours still describes it.** This
+section asked the phase to confirm the lock keys "given ryll repeats
+its lock state on an idle inputs channel". It no longer does: the
+issue closed on 2026-10-13, before this plan was written, and the
+fix is in the revision andris pins. So two ryll clients cannot fight
+over the locks, because neither repeats anything -- and
+`docs/xrdp.md` states the withdrawn behaviour as current, which the
+phase corrects.
+
+**The clipboard cannot loop, and one line is why.** `offer` records
+the text in `last_crossed` as it offers it
+(`server/agent.rs:1021`), not only when a client sends text in, so
+an agent suppresses an echo of text it offered as well as of text it
+was given. What the phase owes is therefore a test that fails when
+that line goes, rather than a mechanism.
+
+### Phase 4: The cost of a second client
+
+Measure one, two and three clients against the dogfood display,
+and compare with the ~3% of a core per client recorded in open
+question 4. Add a two-client lane to `scripts/e2e.sh`, which is
+also what phase 3's arbitration rules need in order to be tested
+end to end.
+
+Then decide whether a shared capture — one capture per frame
+feeding N encoders, each keeping its own shadow — is worth
+building, and either build it or record the numbers and defer it to
+Future work. A deferral with measurements behind it is a result.
+
+### Phase 5: The documentation reversal
+
+Phase 1 already made the seven places in the table above say
+something true, because a default of 3 left them wrong the moment
+it landed: the design commitment is now a bounded number of
+clients, three by default, rather than one client. What this phase
+owes is the rest -- check that none of them contradicts another
+after phases 2 to 4 have changed behaviour again, and add a
+`docs/` page on sharing a desktop between clients that states the
+arbitration rules in one place. The cross-reference at
+`PLAN-x11-desktop.md:125` was added when this plan was created;
+what phase 5 still owes is the commitment at
+`PLAN-x11-desktop.md:122`, which this plan reverses and which
+should say so once the code has landed.
+
+`ARCHITECTURE.md` changes because the shape of the system changed —
+the session registry row and the design commitments. `AGENTS.md`
+changes only if a convention did.
+
+### Phase 6: Push audit
+
+Run `PUSH-AUDIT.md` over the merge commits recorded in the `Merged`
+column for every phase above.
+
+## Agent guidance
+
+### Execution model
+
+All implementation is done by sub-agents briefed from the phase
+plans, never in the management session. The management session
+plans, reviews the actual diffs and commits.
+
+### Planning effort
+
+This master plan was written at high effort. Phases 1, 2 and 3
+turn on concurrency and protocol semantics and should be planned at
+high effort; phases 4 and 5 can be planned at medium effort.
+
+### Management session review checklist
+
+- [ ] `pre-commit run --all-files` passes.
+- [ ] `make lint` and `make test` pass (cargo runs in Docker,
+      never on the host).
+- [ ] Andris emits no message type absent from ryll's
+      `logging::message_names` tables.
+- [ ] No code was translated from x11spice or spice-server.
+- [ ] At `--max-clients 1`, behaviour is indistinguishable from
+      the behaviour before the phase.
+
+## Administration and logistics
+
+### Success criteria
+
+We will know when this plan has been successfully implemented
+because the following statements will be true:
+
+* The code passes `pre-commit run --all-files`.
+* `make lint` and `make test` pass. Cargo runs inside Docker,
+  never on the host.
+* Two ryll clients hold the dogfood desktop at once, each with its
+  own cursor, clipboard and sound, and neither displaces the
+  other.
+* A client that is suspended and never returns is evicted on the
+  deadline, and its slot is free.
+* At `--max-clients 1`, andris behaves as it did before this plan,
+  and the test suite that proved that still passes.
+* The cost of each additional client is written down as a measured
+  number, not an estimate.
+* Every SPICE message type andris sends is named in ryll's
+  `logging::message_names`, so kerbside will accept it.
+* No code was translated from x11spice or spice-server.
+* No page of documentation says andris serves one client at a time
+  while another says it does not.
+
+### Documentation index maintenance
+
+This plan has a row in the *Master plans* table of
+`docs/plans/index.md`, added when it was created. Each phase plan
+is linked from that row as it is written, and the status column
+reaches `Complete` when every phase has, including the push audit
+and every finding it raises.
+
+### Future work
+
+- **A shared capture path**, if phase 4's measurements say the
+  duplication is worth removing and the phase defers it.
+- **Per-client views.** Different clients seeing different sizes
+  of the desktop would remove the resize arbitration problem
+  rather than managing it, and is a much larger piece of work:
+  scaling, or a per-client surface.
+- **View-only clients.** A second ticket that grants the display
+  and cursor channels but not inputs. This is the natural next
+  question once several people, rather than one operator's two
+  machines, can connect.
+- **Volume and mute**, which the audio phase of the X11 desktop
+  plan left unforwarded, and which several clients make more
+  visible.
+- **Telling the client why a throttled resize was refused.** Phase
+  3 gives the more-than-one-client refusal a `NOTIFY` and leaves
+  the too-frequent-resize refusal silent, which was a deliberate
+  narrowing on 2026-11-30. Once the mechanism exists, giving it to
+  the other caller is small, and leaving one of two refusal paths
+  mute is the kind of inconsistency a reader will trip over.
+- **Restoring the remaining client's size when another leaves.**
+  Phase 3 leaves the desktop at whatever size it had, because
+  nothing remembers a client's requested geometry and the registry
+  cannot signal that a session went. A client fixes it on its next
+  window event, and until then the desktop is a size nobody asked
+  for.
+- **Clipboard text crossing from one client to another**,
+  [shakenfist/andris#128](https://github.com/shakenfist/andris/issues/128),
+  found while phase 3 confirmed the clipboard rules. Text copied in
+  one client reached the desktop but not the other client, because
+  andris is not told about text it set itself -- the platform
+  clipboard's documented contract, which both backends implement
+  deliberately. Fixing it meant an agent offering inbound text to
+  the other sessions directly, keeping the echo suppression that
+  stops N agents looping, so it was a mechanism rather than a
+  repair and was out of phase 3's scope. Since fixed outside this
+  plan, in a themed batch of clipboard fixes: each session now has a
+  mailbox of text the other clients copied. A client that connects
+  after a copy is still not offered that text, which is the limit
+  that remains.
+
+### Bugs fixed during this work
+
+Both were found while diagnosing the 2026-11-17 incident, and both
+were filed on 2026-11-26 while phase 1 was planned, as this section
+asked:
+
+- **ryll connects twice per reconnect attempt.** Each attempt in
+  the journal arrives as two connections about 1.0–1.1 s apart; the
+  first gets one full-screen frame, acks nothing, and is displaced
+  by the second. Under one-client-at-a-time this is invisible
+  noise. With a cap it is not: a client that takes two slots per
+  attempt would fill `--max-clients 2` by itself and lock the
+  other machine out. Filed as ryll#810, with the 1 s first
+  backoff step in `ryll/src/reconnect_policy.rs:22` offered as a
+  lead. A prerequisite for trusting a raised cap rather than for
+  phase 1's code -- and live from phase 1, since the default is 3.
+- **`v0.1.0` predates the farewell.** The only release was built
+  2026-10-19 and `42ef302` landed 2026-10-25, so every
+  `pipx install andris` has the behaviour that caused the incident.
+  Filed as #116: a release, or a note in `docs/running.md`, so
+  that the next person to install it does not debug what is
+  already fixed.
+
+### Back brief
+
+Before executing any step of this plan, please back brief the
+operator as to your understanding of the plan and how the work you
+intend to do aligns with that plan.

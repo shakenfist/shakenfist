@@ -39,7 +39,7 @@ enqueue` status check:
 | `cargo audit` | self-hosted `s` | RustSec advisory check with the `cargo audit` CLI: fails on a vulnerability, prints unmaintained and unsound warnings without failing. It does not use `rustsec/audit-check`, whose check-run update fails intermittently ([rustsec/audit-check#56](https://github.com/rustsec/audit-check/issues/56)) |
 | `cargo deny` | self-hosted `s` | Licence, ban, and advisory policy (`deny.toml`); `make deny` runs the same policy locally |
 | `gitleaks` | self-hosted `s` | Secret scanning over full history |
-| `shellcheck` | self-hosted `s` | `tools/run-shellcheck.sh`, `pre-commit run actionlint`, `tools/check-fork-guards.py` and `tools/check-ci-gates.py` (see ["The three gates"](#the-three-gates)), then `tools/audit/test-audit-range.sh`, `tools/test-report-fuzz-failure.sh`, `tools/test-report-fuzz-run.sh`, `tools/test-fuzz-targets.sh`, `tools/test-check-fork-guards.sh` and `tools/test-check-ci-gates.py` |
+| `shellcheck` | self-hosted `s` | `tools/run-shellcheck.sh`, `pre-commit run actionlint`, `tools/check-fork-guards.py` and `tools/check-ci-gates.py` (see ["The three gates"](#the-three-gates)), then `tools/audit/test-audit-range.sh`, `tools/test-report-fuzz-failure.sh`, `tools/test-report-fuzz-run.sh`, `tools/test-fuzz-targets.sh`, `tools/test-check-fork-guards.sh`, `tools/test-check-ci-gates.py` and `tools/test-docker-pull-retry.sh` |
 | `bidi and zero-width` | self-hosted `s` | `tools/check-bidi.sh` |
 | `source size ratchet` | self-hosted `s` | `tools/source-size-ratchet.py`, which fails when a source file over 1,500 lines grows past its entry in `tools/source-size-baseline`, or when a new file crosses that line with no entry |
 | `offline mount contract` | self-hosted `s`, docker | `tools/check-offline-mount.sh`, which starts a container with `DOCKER_RUN_OFFLINE`'s own mount flags and fails unless `.git/`, the in-checkout cargo cache, the cache cargo reads and a source file are all refused, `target/` is writable, and `make target-dir` still refuses a symlinked `target` (see ["Build network isolation"](#build-network-isolation)) |
@@ -285,6 +285,20 @@ The **merge tier** runs on `merge_group` and gates `Can merge`:
 | `Build (macOS aarch64)` | `macos-latest` | Build, test, tarball |
 | `Build (Windows x86_64)` | `windows-latest` | Build, test, zip (no `capture`) |
 | `Build (Windows aarch64)` | `windows-11-arm` | Build, test, zip (no `capture`) |
+
+Every lint in the smoke-tier table runs only there, which has one
+consequence worth stating: the tree the queue is about to land is
+measured by the merge tier's builds and by nothing else. A verdict that
+depends on the *combination* of two pull requests is therefore not
+taken on the commit that merges. `source size ratchet` is the clearest
+case — two changes to one file can carry it past its baseline entry
+when neither does alone, and the queue's merge commit is the first tree
+where that is true. The trade is deliberate, because a job in the merge
+tier is a job every merge waits for, and the hole needs two pull
+requests touching one file in the same batch to open. This workflow has
+no `push` trigger, so what reports an overshoot that opened that way is
+the next pull request's own copy of the job, measuring a tree that
+already carries it.
 
 In practice the smoke tier finishes in about ten minutes, paced
 by the Linux build, and the merge tier in about fifteen, paced
@@ -568,7 +582,10 @@ Six details in the arrangement are load-bearing:
   either checkout itself failed — it is the one step ahead of the
   marker, and the `--no-artifact` body names it first — or the
   logs never arrived at all; both leave the fuzz job's own
-  failure unread, so both are `--no-artifact`. The
+  failure unread, so both are `--no-artifact` — unless the run
+  is old enough to have waited out the queue limit, when it is
+  `--queue-limit` (see ["The 24-hour queue
+  limit"](#the-24-hour-queue-limit)). The
   modes are separate because they are different bugs with
   different first moves, and because they carry separate titles
   none of them can dedup on top of another and bury it.
@@ -613,9 +630,9 @@ mode is silence — and silence is invisible until a fuzz target
 happens to break. `tools/test-report-fuzz-failure.sh` pins its
 behaviour against that: the excerpt bounds, the UTF-8 and NUL
 scrubbing, the markdown fence, the `--run-failure`,
-`--no-artifact` and `--fmt-failure` bodies, and the argument
-contract, all through `--dry-run` so it needs no network and no
-`GH_TOKEN`.
+`--no-artifact`, `--queue-limit` and `--fmt-failure` bodies, and
+the argument contract, all through `--dry-run` so it needs no
+network and no `GH_TOKEN`.
 
 Dedup is covered too, and that part cannot go through `--dry-run`
 — a dry run returns before the reporter talks to GitHub at all,
@@ -1295,6 +1312,43 @@ use GitHub-hosted runners and carry `audit-ok:
 github-hosted-runner` markers for the workflow-standards
 consistency audit.
 
+### The base image pull is retried
+
+Every `vm` runner is ephemeral, so it starts with an empty Docker
+image store and pulls the devcontainer's base,
+`mcr.microsoft.com/devcontainers/base:debian`, from an external
+registry on every job that touches a `make` target. That is most of
+the smoke tier. There is no registry mirror in front of it, so a
+layer blob that arrives truncated is a failure of the external
+registry that reads as a failure of the change under test: `failed to
+register layer: Error processing tar file: archive/tar: invalid tar
+header`, in the build's first step, twenty-five seconds into the job,
+with every later step skipped. One such pull ejected a lockfile-only
+pull request from the merge queue
+([#364](https://github.com/shakenfist/ryll/issues/364)).
+
+`make devcontainer` and `make rdp-smoke-image` therefore pull their
+base images through `tools/docker-pull-retry.sh` before building,
+which retries a failed pull three times with a widening gap. Three
+things it deliberately does not do:
+
+- it does not pull an image the local store already has, so a warm
+  machine builds exactly as it did before and still needs no network
+  — `docker build` does not refresh a tag it already holds either,
+  without `--pull`;
+- it does not retry the build, only the pull. A `docker build` that
+  fails for a reason in the tree should fail once and say so;
+- it does not expand build arguments, so `.devcontainer/wheel/Dockerfile`
+  and `tools/kasm/Dockerfile`, whose bases are templated, still pull
+  in a single attempt.
+
+It is covered by `tools/test-docker-pull-retry.sh`, which drives it
+against a stub `docker`, and that test runs in the `shellcheck` job.
+A digest pin and a pull-through mirror are the other two answers to
+this, and neither is here: a digest pin makes the pull reproducible
+without making it succeed, and a mirror is fleet infrastructure
+rather than a change to this repository.
+
 ## Workflow inventory
 
 Renovate is not in this table. Dependency updates reach ryll from
@@ -1414,15 +1468,16 @@ waits on the same starved `l` pool the lane exists to get out of
 the way of, so a nightly can still be sitting unstarted when the
 next one is created, and `cancel-in-progress` cancels *pending*
 members of a group as well as running ones. Night N would be
-cancelled by night N+1; the report job skips `cancelled`; and
-the lane goes silent every night the pool stays starved — in
-precisely the condition it was written for. Left to queue, night
-N is ended by GitHub's job-queue limit after 24 hours instead,
-which is at worst no worse: see ["The 24-hour queue
-limit"](#the-24-hour-queue-limit) for why that lane's
-`--no-artifact` filing cannot be relied on either. The only
-cancellation left is a dispatch superseding a nightly, which is
-the one the report job is right to ignore.
+cancelled by night N+1 within a day of being created, which
+`tools/report-fuzz-run.sh` reads as a superseded run and stays
+quiet about — so the lane would go silent every night the pool
+stays starved, in precisely the condition it was written for.
+Left to queue, night N is ended by GitHub's job-queue limit after
+24 hours instead, and the walk reads that by the run's age and
+files it: see ["The 24-hour queue limit"](#the-24-hour-queue-limit).
+The only young cancellation the lane makes itself is a dispatch
+superseding a nightly, and the walk is right to file nothing about
+that run beyond the markers it uploaded.
 
 `rdp-smoke.yml` has the same problem with a third event: it also
 runs on `pull_request`, where the general rule wants superseded runs
@@ -1446,8 +1501,8 @@ no longer cancel each other's running jobs.
 
 A job no runner picks up does not queue forever: GitHub ends it
 after about 24 hours. Two lanes here care what that ending looks
-like — the nightly fuzz lane, whose report job skips a
-`cancelled` result, and [the Proxmox lane](#the-proxmox-lane),
+like — the nightly fuzz lane, which has to speak for a night it
+never got to run, and [the Proxmox lane](#the-proxmox-lane),
 whose binding can go unsatisfied — so it is worth saying plainly
 that **GitHub's own documentation gives both answers, and this
 repository has never observed which one arrives.**
@@ -1458,9 +1513,8 @@ is automatically cancelled", and that page's preamble says the
 expected behaviour at any limit is a cancellation. The
 self-hosted runners reference page puts the same bound as a
 failure: "If the job remains queued for more than 24 hours, the
-job will fail". The distinction is not pedantry — a `failure`
-reaches a `needs:`-gated reporting job that skips `cancelled`,
-and a `cancellation` does not.
+job will fail". The distinction is not pedantry: a reporting job
+gated on `failure` alone would see the one and not the other.
 
 So do not write a lane that depends on the difference, and do
 not read either sentence as settled. Concretely:
@@ -1469,17 +1523,63 @@ not read either sentence as settled. Concretely:
   right choice, because being cancelled by the *next nightly* is
   strictly worse than reaching the queue limit — it happens
   within a day instead of after one, every night the pool stays
-  starved. But its `--no-artifact` filing on a starved night is
-  contingent on the limit arriving as `failure`, not guaranteed;
-  that is tracked as
-  [#867](https://github.com/shakenfist/ryll/issues/867).
+  starved.
 - The Proxmox lane's triage guidance deliberately keys off the
   *pending* check with no runner, which is visible for the whole
   24 hours and means the same thing either way.
 
-Settling it needs an observation, not another reading of the
+Settling it would need an observation, not another reading of the
 docs: register a job against a token no runner advertises, leave
-it, and record the `conclusion` it ends with.
+it, and record the `conclusion` it ends with. The fuzz lane does
+not depend on the answer. Its report job runs for a `cancelled` fuzz
+job as well as a failed one, and `tools/report-fuzz-run.sh` asks
+something this repository *can* observe instead: how old the run is.
+
+| Fuzz job ended | How old the run was | What the lane does |
+|---|---|---|
+| `failure`, artifact arrived | not read | reports from the markers |
+| `failure`, no artifact | 20 hours or more | reports `--queue-limit` ("Nightly fuzz run never got a runner"): it waited out the queue limit |
+| `failure`, no artifact | under 20 hours, or could not be read | reports `--no-artifact` |
+| `cancelled` | 20 hours or more | reports `--queue-limit` when no artifact arrived |
+| `cancelled` | under 20 hours | reports from any markers it uploaded, and files nothing about the run itself: a manual dispatch superseded it, or someone stopped it |
+| `cancelled` | could not be read | reports `--no-artifact`, with the query's error in the warning |
+
+`--queue-limit` has its own title and a body that sends the reader
+to the `l` runner pool rather than to the artifact steps, so a
+starved night and a lost artifact do not dedup onto one thread. It
+applies only when no artifact arrived; a run that did upload its
+markers is reported from them as usual.
+
+A young cancellation explains why the run ended, not a target that
+had already failed before it: the upload is `if: always()`, so a
+nightly superseded part way through its loop still brings its
+markers, and they are filed. What it suppresses is the run-level
+issue for the loop it cut short. A job killed by `timeout-minutes`
+is young as well, and if GitHub reports that as `cancelled` the
+truncation itself goes unfiled; telling it from a supersession
+needs evidence the run's age does not carry
+([#906](https://github.com/shakenfist/ryll/issues/906)).
+
+Reading the age needs `actions: read`, which the report job grants
+itself: job-level permissions replace the workflow's, which grant
+only `contents: read`. `tools/test-report-fuzz-run.sh` checks the
+grant is there, since its stub `gh` answers regardless of scope.
+
+The threshold is `FUZZ_STARVED_HOURS`, 20 by default: comfortably
+under the limit it stands in for, and far above the minutes a
+superseding dispatch takes to arrive. A value that is not a
+positive whole number falls back to 20 with a warning, rather than
+to a failed comparison that would read every cancellation as young,
+or to a zero that would read every one as starved. A dispatch that happens to
+supersede a nightly in the twentieth hour files an issue about a
+night that was genuinely starved, which is the right answer for the
+wrong reason rather than a wrong one.
+
+One thing this cannot reach. `always()` schedules the report job
+after a cancellation but does not exempt it from one, so a
+run-level cancellation may take the job with it before it files.
+The queue-limit report for a cancelled run is therefore
+best-effort.
 
 ## Build network isolation
 

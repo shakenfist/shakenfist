@@ -142,6 +142,16 @@ produced.
     the same pattern used by usbredir's interrupt polling tasks. The Folders
     UI panel mirrors the USB panel structure.
 
+    Responses go out uncompressed. Both SPICEVMC channels decompress
+    `COMPRESSED_DATA` from the server, but neither sends it: the WebDAV
+    plan asked for send-side LZ4 "from the start" and what was written
+    was never called, and was wrong anyway (it wrote the uncompressed
+    length twice, so ryll's own receiver could not read it). It was
+    removed in preference to fixing it, because the only payloads big
+    enough to pay for compression are large GET responses, spice-server
+    is not known to accept `COMPRESSED_DATA` from a client, and neither
+    has been measured. Measure both before writing it again.
+
 12. **QUIC decoder is a bespoke pure-Rust port** - SPICE QUIC is a
     proprietary image codec (not the IETF QUIC network protocol). No
     pre-existing Rust crate provides SPICE QUIC decoding, so the
@@ -476,3 +486,55 @@ produced.
 
     The text the decision came out of is in the
     [retired packaging plan](https://github.com/shakenfist/ryll/blob/8634fe4e378c7b2b33aca59b3ae907f8a97d2798/docs/plans/PLAN-packaging.md).
+
+29. **A superseded connection attempt is abandoned before it links** -
+    A GUI reconnect, or a retry firing, signals the previous attempt
+    with a per-connection cancel flag rather than aborting its task:
+    the task owns a tokio runtime, and the host raising the flag runs
+    on the egui UI thread, which must not block on a channel task
+    mid-write. Once a session's channel tasks exist they poll that flag
+    every 100 ms, but setup -- the main channel's dial and link
+    handshake, the wait for `MAIN_INIT` and `CHANNELS_LIST`, and each
+    secondary channel's link -- has no such poll, so a superseded
+    attempt used to complete the whole setup and register a session
+    with the server before noticing. The server saw two sessions per
+    reconnect, the first acking nothing before the second displaced it,
+    which is enough for a client to fill a bounded client cap by itself
+    ([ryll#810](https://github.com/shakenfist/ryll/issues/810)).
+    `run_connection` now checks the flag at each setup checkpoint and
+    returns `Ok(())` -- a cancelled attempt is not a failed one, and
+    nobody is waiting to hear about it -- which drops the channel-task
+    set and so closes whatever had been linked. A cancel that lands
+    inside a single dial or handshake still costs that one link, which
+    is as tight as checkpoints can get without a cancellation point
+    inside the protocol crate.
+
+30. **The embedder chooses the rustls crypto provider; ryll chooses
+    aws-lc-rs** - `shakenfist-spice-protocol` and `shakenfist-spice-rdp`
+    enable no rustls provider feature and never construct a provider
+    outside their tests: TLS reads the process-wide default
+    (`CryptoProvider::get_default`) and fails with a message naming
+    the remedy if there is none, which each crate's
+    `tests/no_crypto_provider.rs` checks in a process where nothing
+    installed one. A provider feature in a library
+    decides which crypto library every consumer builds, and these
+    crates sit under every consumer of the renderer, including
+    server-role ones that want display decode and nothing else. The
+    aws-lc-rs provider brings aws-lc-sys, a C library built with
+    cmake, so `tools/check-slim-renderer.sh` bans it from the slim
+    renderer's dependency tree (#593). The libraries' tests take
+    aws-lc-rs through a dev-dependency, which never reaches a
+    consumer.
+
+    ryll itself installs `rustls::crypto::aws_lc_rs::default_provider()`
+    in `main()`. It used to install ring's, matching what the libraries
+    then enabled, until rustls 0.23.48 deprecated
+    `ring::default_provider()` because ring has no post-quantum key
+    exchange; aws-lc-rs offers `X25519MLKEM768` first, through
+    rustls's default `prefer-post-quantum` feature, so ryll keeps
+    rustls's default features on. That costs ryll
+    nothing in build terms, because reqwest and the webrtc stack
+    already link aws-lc-sys into it. An embedder of the library crates
+    must now enable a rustls provider feature itself rather than
+    relying on these crates' `ring` feature; kerbside's proxy already
+    declares its own.

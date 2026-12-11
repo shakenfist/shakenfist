@@ -88,17 +88,18 @@ Ryll tracks:
   `shakenfist-spice-renderer/src/metrics.rs`.
 
   Nothing in either sampler panics. Every `/proc` read and parse
-  returns `Option`, and a failure in the process or per-thread stat
-  read becomes `Unavailable` with the read or call that failed named
-  in `reason`, so a bug report always carries
-  `runtime-metrics.json` and one whose metrics are missing says why.
-  The two memory fields are the exception: `VmRSS` and `VmSize` fall
-  back to `0` rather than failing the sample, so a zero there means
-  either no memory or an unreadable `/proc/self/status`. That
-  degrade-rather-than-panic shape is why the parsers' malformed-input
-  paths are a coverage gap rather than a latent defect, and it is
-  tracked as one
-  ([#897](https://github.com/shakenfist/ryll/issues/897)).
+  returns `Option`. A Linux sample fails as a whole when the
+  process stat, the task listing, or a `/proc/self/status` holding
+  a readable `VmRSS` and `VmSize` cannot be read: it becomes
+  `Unavailable` with the read that failed named in `reason`, so a
+  bug report always carries `runtime-metrics.json`, and one whose
+  metrics are missing says why. Memory is never reported as a
+  fallback `0`, which would be indistinguishable from a process
+  holding none. Two reads degrade instead of failing: a single
+  thread whose `stat` cannot be read (it may have exited between
+  the listing and the read) is dropped from `threads`, and without
+  `/proc/uptime` `uptime_secs` is reported as 0, a fallback the
+  diff tests assert deliberately.
 
 Every figure above is per session: a reconnect clears the FPS window,
 the three sparklines (bandwidth, PING interval, RTT) and the recent

@@ -102,6 +102,11 @@ stops, and with it dependency updates and security pull requests for
 the whole fleet. There is no fallback schedule, deliberately, since one
 would hide an outage behind a cadence that merely looked poor.
 
+How much load the runner and the preset put on the fleet is measured by
+`scripts/renovate-measure.py`;
+[docs/renovate-measurement.md](/components/development/renovate-measurement/) gives the
+method and the invocations.
+
 No repository runs its own Renovate workflow. Each used to carry a
 copy of one, running Renovate over that repository alone; the copies
 were disabled before the runner was dispatched on a recurring basis,
