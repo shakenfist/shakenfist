@@ -258,6 +258,44 @@ options:
     required: false
     default: 0
     type: int
+  dependency_wait:
+    description:
+      - How long, in seconds, to keep waiting past O(await_timeout) for an
+        instance whose image is still being fetched. The default of 0
+        turns the wait off, and the module then fails on the await timeout
+        exactly as it always has.
+      - Only a full O(await) is extended. O(await_placement) on its own
+        never draws on this, because placement does not wait for the
+        image.
+      - One thing extends the wait and nothing else does. When the await
+        times out, the module asks the cluster whether an
+        C(artifact_fetch_op) still targets this instance; the cluster only
+        lists an operation there while it is outstanding. If one is, the
+        module waits a further 60 seconds and asks again. An instance
+        which is merely slow, or which is stuck on anything other than an
+        image fetch, is not extended and fails on O(await_timeout) as
+        before.
+      - This is separate from O(await_timeout) rather than taken out of
+        it, and the two never share seconds, because the dependency clock
+        only starts once O(await_timeout) is spent. A task's worst case is
+        therefore O(capacity_wait) plus O(await_timeout) plus
+        O(dependency_wait), plus the deletion of any instance being
+        replaced.
+      - This exists because the cluster's own patience for a dependency is
+        progress aware, and a transfer which is still arriving can
+        legitimately outlast a ten minute await. A 443 MB image copied
+        between two nodes at 0.46 MB/s has taken 961 seconds to arrive.
+        Set this on tasks which build from a large or rarely used image,
+        such as a scheduled image rebuild, and leave it off where a slow
+        create should fail fast.
+      - A server or client library too old to list an instance's
+        outstanding operations, or a listing which fails, cannot answer
+        the question, which is read as no fetch, so the task fails on
+        O(await_timeout) as it would without this option. The task log
+        says which. RV(dependency_waited) says what happened.
+    required: false
+    default: 0
+    type: int
   state:
     description:
       - Whether the instance should be present or absent.
@@ -375,6 +413,31 @@ capacity_waited:
       description:
         - How many other active instances the namespace held at the first
           refusal, or null when nothing was refused or the listing failed.
+      type: int
+dependency_waited:
+  description:
+    - What O(dependency_wait) did. Returned on every successful task with
+      state present, whether or not it is enabled, and on a task whose
+      await failed when it is enabled.
+  returned: when state is present
+  type: dict
+  contains:
+    budget:
+      description: The O(dependency_wait) value this task ran with.
+      type: int
+    seconds:
+      description:
+        - Seconds committed to waiting for an image fetch, which is 60 per
+          extension and 0 when the await did not time out. Seconds are
+          charged when an extension is granted rather than when it is
+          used, so this is what the wait was promised and never more than
+          C(budget).
+      type: int
+    extensions:
+      description:
+        - How many times the await was extended because a fetch was still
+          outstanding. 0 means the feature changed nothing about this
+          task, either because it is off or because nothing timed out.
       type: int
 '''
 
@@ -948,6 +1011,123 @@ class _CapacityWait:
         }
 
 
+class _DependencyWait:
+    """The bounded wait for an image fetch which dependency_wait asks for.
+
+    One of these exists for every state=present run. With a budget of 0
+    it reads no clock, makes no API call and changes nothing: the await
+    is the single call it always was, and its timeout fails the task
+    with the message it always did.
+
+    The dependency clock is separate from await_timeout, and the two
+    never share seconds. It only ever runs after await_timeout is
+    spent, so a task's worst case is capacity_wait plus await_timeout
+    plus dependency_wait.
+
+    Only a full await is extended: placement does not wait for the
+    image, so await_placement on its own never draws on this.
+
+    What it waits for is narrow on purpose. An await which times out is
+    asked one question -- does an artifact_fetch_op still target this
+    instance? -- and the server only lists an operation there while it
+    is outstanding. An image which is still arriving therefore buys
+    more time; an instance which is simply slow, or wedged on anything
+    else, does not, and fails on await_timeout exactly as before.
+
+    This exists because the server's own patience is now progress-aware
+    (see shakenfist/operations/baseoperation.py) and can legitimately
+    outlast a 600 second await: a 443 MB image copied between nodes at
+    0.46 MB/s took 961 seconds in issue 4748. Without a clock of its own the
+    client gives up on a fetch the cluster is still making progress on,
+    which is the same bug one layer up.
+    """
+
+    # How long each extension waits before asking again. Short enough
+    # that the budget is not overshot by much, long enough that the
+    # question is cheap: one listing per slice, not one per poll.
+    SLICE = 60
+
+    def __init__(self, client, log, budget):
+        self.client = client
+        self.log = log
+        self.budget = max(0, budget or 0)
+
+        # Dependency seconds granted so far.
+        self.seconds = 0
+        self.extensions = 0
+
+    def _fetch_outstanding(self, uuid):
+        """Is an image fetch for this instance still outstanding?
+
+        A listing which cannot be had -- a server or client library too
+        old to provide it, or a request which failed -- is taken to mean
+        no, so the task fails on await_timeout as it would have without
+        this feature rather than failing on a question it only asked to
+        be generous. The log line carries the exception, which says
+        which. An entry which is not a dict cannot name a fetch, so it
+        is skipped.
+        """
+        try:
+            ops = self.client.get_instance_clusteroperations(uuid)
+        except Exception as e:
+            self.log.append('Could not read the outstanding operations of '
+                            'instance %s, so not extending the await: %s'
+                            % (uuid, e))
+            return False
+
+        for op in ops or []:
+            if (isinstance(op, dict)
+                    and op.get('operation_type') == 'artifact_fetch_op'):
+                return True
+        return False
+
+    def next_slice(self, uuid):
+        """Seconds to wait again for, or 0 to give up.
+
+        Charges the slice before granting it, so the budget bounds what
+        was promised and not merely what was used.
+        """
+        if self.budget <= 0:
+            return 0
+
+        remaining = self.budget - self.seconds
+        if remaining <= 0:
+            self.log.append(
+                'The dependency_wait budget of %d seconds is spent, so no '
+                'longer waiting for the image fetch of instance %s'
+                % (self.budget, uuid))
+            return 0
+
+        if not self._fetch_outstanding(uuid):
+            return 0
+
+        granted = min(self.SLICE, remaining)
+        self.seconds += granted
+        self.extensions += 1
+        self.log.append(
+            'An image fetch for instance %s is still outstanding, so '
+            'waiting a further %d seconds (%d of the %d second '
+            'dependency_wait budget now committed)'
+            % (uuid, granted, self.seconds, self.budget))
+        return granted
+
+    def report(self):
+        """What to hand back in the module result."""
+        return {
+            'budget': self.budget,
+            'seconds': self.seconds,
+            'extensions': self.extensions,
+        }
+
+    def failure(self):
+        """The return values a failed await adds: the report when the
+        wait is enabled, and nothing when it is not, so that a task which
+        did not ask for it fails exactly as it did before it existed."""
+        if self.budget <= 0:
+            return {}
+        return {'dependency_waited': self.report()}
+
+
 def _stored_video(video):
     """An existing instance's videospec, in the shape the module sends.
 
@@ -1379,6 +1559,8 @@ def run_module():
             'required': False, 'type': 'bool', 'default': False},
         'await_timeout': {'required': False, 'type': 'int', 'default': 600},
         'capacity_wait': {'required': False, 'type': 'int', 'default': 0},
+        'dependency_wait': {
+            'required': False, 'type': 'int', 'default': 0},
         'state': {
             'default': 'present',
             'choices': ['present', 'absent'],
@@ -1431,11 +1613,14 @@ def run_module():
         capacity = _CapacityWait(
             module, client, log, module.params.get('capacity_wait'),
             module.params.get('name'), namespace)
+        dependency = _DependencyWait(
+            client, log, module.params.get('dependency_wait'))
 
         if module.check_mode:
             module.exit_json(
                 changed=needs_replacement, meta=(i or None), log=log,
-                capacity_waited=capacity.report())
+                capacity_waited=capacity.report(),
+                dependency_waited=dependency.report())
 
         # The budget starts here rather than at the create, because a
         # replacement deletes the old instance first and that time is
@@ -1658,7 +1843,23 @@ def run_module():
                 # client checks the instance once before consulting its
                 # clock, so an instance which is already created is
                 # reported as created rather than as a timeout.
-                client.await_instance_create(i['uuid'], timeout=await_budget)
+                #
+                # The await runs in slices rather than once so that a
+                # timeout can be reconsidered: an image fetch which is
+                # still outstanding buys another slice out of
+                # dependency_wait, which is 0 by default and then this
+                # loop makes exactly the one call it always made. See
+                # _DependencyWait.
+                this_slice = await_budget
+                while True:
+                    try:
+                        client.await_instance_create(
+                            i['uuid'], timeout=this_slice)
+                        break
+                    except apiclient.TimeoutException:
+                        this_slice = dependency.next_slice(i['uuid'])
+                        if not this_slice:
+                            raise
             except Exception as e:
                 # Only an instance this task created can be replayed: one
                 # which needed no replacement was not refused by anything
@@ -1685,7 +1886,7 @@ def run_module():
                     msg = 'Waiting for instance failed: %s' % e
                 log.append(msg)
                 module.fail_json(msg=msg, meta=None, log=log,
-                                 **capacity.failure())
+                                 **capacity.failure(), **dependency.failure())
             break
 
         try:
@@ -1694,7 +1895,8 @@ def run_module():
             _fail_api_error(module, log, 'Fetching the created instance failed', e,
                             **capacity.failure())
         module.exit_json(changed=needs_replacement, meta=meta, log=log,
-                         capacity_waited=capacity.report())
+                         capacity_waited=capacity.report(),
+                         dependency_waited=dependency.report())
 
     # state == 'absent'
     try:

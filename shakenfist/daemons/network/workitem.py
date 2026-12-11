@@ -18,11 +18,12 @@ from shakenfist.exceptions import DatabaseUnavailable
 from shakenfist.exceptions import StateWriteFailed
 from shakenfist.config import config
 from shakenfist.operations.baseoperation import BaseClusterOperation
-from shakenfist.operations.baseoperation import DEPENDENCY_DEFER_BUDGET
+from shakenfist.operations.baseoperation import dependency_wait_exhausted
 from shakenfist.operations.baseoperation import DEPENDENCY_FAILED_STATES
 from shakenfist.operations.baseoperation import DEPENDENCY_PENDING_STATES
 from shakenfist.operations.baseoperation import get_all_network_queues
 from shakenfist.operations.baseoperation import get_node_network_queues
+from shakenfist.operations.baseoperation import restore_dependency_wait
 from shakenfist.schema.operations.baseclusteroperation import TERMINAL_OPERATION_STATES
 from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import exceptions as util_exceptions
@@ -431,6 +432,7 @@ class Job(util_concurrency.Job):
             return None
 
         op.current_defer_count = workitem.get('defer_count', 0)
+        restore_dependency_wait(op, workitem)
         index = zlib.crc32(self._routing_key(op).encode()) % worker_count
         return index, (queue_name, jobname, op, batch_size,
                        dequeued_at, deliveries)
@@ -661,7 +663,7 @@ class Job(util_concurrency.Job):
                 # budget is exhausted. The budget is checked against the
                 # defer_count the work item persists, not this worker's
                 # in-memory delay map, so it survives daemon restarts.
-                if op.current_defer_count >= DEPENDENCY_DEFER_BUDGET:
+                if dependency_wait_exhausted(op, dep_op):
                     op.abandon_dependency_wait(dep_op)
                     self._drop_defer_entry(str(op.uuid), defer_delays)
                     return
@@ -680,7 +682,7 @@ class Job(util_concurrency.Job):
                 # never fail in. An unknown state waits instead,
                 # bounded by the same defer budget as a pending one
                 # (issue 4910).
-                if op.current_defer_count >= DEPENDENCY_DEFER_BUDGET:
+                if dependency_wait_exhausted(op, dep_op):
                     op.abandon_dependency_wait(dep_op)
                     self._drop_defer_entry(str(op.uuid), defer_delays)
                     return
@@ -711,7 +713,7 @@ class Job(util_concurrency.Job):
                 # already warns and continues rather than making the object
                 # unmanageable -- treat an exhausted defer budget the same
                 # way (issue 3992).
-                if op.current_defer_count >= DEPENDENCY_DEFER_BUDGET:
+                if dependency_wait_exhausted(op, dep_op):
                     op.add_event(
                         EVENT_TYPE_AUDIT,
                         'warning, gave up waiting for runs_after dependency',
@@ -733,7 +735,7 @@ class Job(util_concurrency.Job):
                 # shown to have finished has not earned a dispatch.
                 # Warned past once the budget is spent, as everything
                 # else in this walk is (issue 4910).
-                if op.current_defer_count >= DEPENDENCY_DEFER_BUDGET:
+                if dependency_wait_exhausted(op, dep_op):
                     op.add_event(
                         EVENT_TYPE_AUDIT,
                         'warning, gave up waiting for an unknown '

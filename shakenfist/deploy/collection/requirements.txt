@@ -41,15 +41,18 @@
 # floor, so the capability check stays whatever this line says.
 #
 # The floor is where the modules stop working, not where they stop being
-# at their best. Two of sf_instance's capacity-wait behaviours degrade
-# gracefully between the floor and 0.8.4, and both are deliberate:
+# at their best. Three of sf_instance's behaviours degrade gracefully
+# between the floor and 0.8.4, and all three are deliberate:
 #
 #   * below 0.8.3 an APIException carries no .text, so a 507's
 #     machine-readable refusal body cannot be read and the wait falls back
 #     to its own budget (_refusal_body);
 #   * below 0.8.4 create_instance() takes no timeout, so the create's own
 #     wait and the module's await budget are deducted rather than merged
-#     (_create_accepts_timeout).
+#     (_create_accepts_timeout);
+#   * below 0.8.4 there is no get_instance_clusteroperations(), so
+#     dependency_wait cannot see an outstanding image fetch and never
+#     extends the await (_DependencyWait._fetch_outstanding).
 #
 # A deployer who wants the full behaviour should ask for 0.8.4 or newer.
 # This line is not raised to it because a floor is a statement about what

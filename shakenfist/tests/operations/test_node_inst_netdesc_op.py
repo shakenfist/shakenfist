@@ -110,14 +110,25 @@ class DependencyFailedTestCase(base.ShakenFistTestCase):
 
         op = self._make_op()
         op.current_defer_count = DEPENDENCY_DEFER_BUDGET
-        op.abandon_dependency_wait(dep_op)
+        # The wait's own clock, which dependency_wait_exhausted() starts
+        # on the first defer. Set here because this test calls the
+        # abandon directly.
+        op.dependency_wait_started = 1000.0
+        with mock.patch('shakenfist.operations.baseoperation.time.time',
+                        return_value=1355.5):
+            op.abandon_dependency_wait(dep_op)
 
         mock_state_update.assert_called_once_with(
             BaseClusterOperation.STATE_ABORT)
+        # Issue 4748: this exact string, minus everything after the
+        # state, is what five scheduled image rebuilds reported and what
+        # no triage of them could act on. It now says how long the wait
+        # was and whether the fetch had moved during it.
         inst.enqueue_delete_due_error.assert_called_once_with(
             'instance start abandoned: gave up waiting for dependency '
             f'artifact_fetch_op {DEP_UUID}, which was still '
-            f'{BaseClusterOperation.STATE_EXECUTING}')
+            f'{BaseClusterOperation.STATE_EXECUTING} after 355.5s and '
+            'having never reported progress')
 
 
 class DependencyHelpersTestCase(base.ShakenFistTestCase):
@@ -168,7 +179,8 @@ class DependencyHelpersTestCase(base.ShakenFistTestCase):
                     self._dep_op(BaseClusterOperation.STATE_EXECUTING)),
                 f'gave up waiting for dependency artifact_fetch_op '
                 f'{DEP_UUID}, which was still '
-                f'{BaseClusterOperation.STATE_EXECUTING}'),
+                f'{BaseClusterOperation.STATE_EXECUTING} having never '
+                'reported progress'),
         }
 
     def test_queued_op_errors_its_instance(self):

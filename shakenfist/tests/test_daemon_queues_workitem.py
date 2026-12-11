@@ -56,8 +56,9 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
 
     def _run_defer(self, defer_count, dep_kind,
                    dep_state=BaseClusterOperation.STATE_QUEUED,
-                   dep_missing=False, dep_error=None,
-                   op_state=BaseClusterOperation.STATE_QUEUED):
+                   dep_missing=False, dep_error=None, dep_token_error=None,
+                   op_state=BaseClusterOperation.STATE_QUEUED,
+                   workitem_extra=None):
         mock_op = mock.MagicMock()
         mock_op.state.value = op_state
         mock_op.depends_on = []
@@ -68,6 +69,12 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        # The base default. A MagicMock answers every method with
+        # another mock, which dependency_wait_exhausted() would read
+        # as a dependency making progress on every single defer.
+        mock_dep_op.progress_token.return_value = None
+        if dep_token_error is not None:
+            mock_dep_op.progress_token.side_effect = dep_token_error
 
         op_class = mock.MagicMock()
         op_class.from_db.return_value = mock_op
@@ -92,6 +99,7 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
             'operation_uuid': OP_UUID,
             'defer_count': defer_count
         }
+        job.workitem.update(workitem_extra or {})
 
         with mock.patch(
                 'shakenfist.daemons.queues.workitem.get_object_class',
@@ -127,6 +135,25 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
         mock_op, mock_dep_op = self._run_defer(14, 'runs_after')
         mock_op.defer.assert_called_once_with(
             waiting_on=[mock_dep_op], delay=workitem.MAX_DEFER_DELAY)
+
+    def test_the_progress_record_is_read_back_out_of_the_work_item(self):
+        """Progress last seen at defer 10, carried in the work item, so
+        at defer 35 the silence budget is not spent and the wait
+        continues. A read which lost the record would count the budget
+        from the wait's first defer, ask a dependency which has no
+        progress to show, and abandon here instead."""
+        mock_op, mock_dep_op = self._run_defer(
+            DEPENDENCY_DEFER_BUDGET + 5, 'depends_on',
+            workitem_extra={
+                'dep_progress_token': f'{DEP_UUID}:30%',
+                'dep_progress_seen_at': 10,
+                'dep_wait_started': 1000.0})
+
+        self.assertEqual(f'{DEP_UUID}:30%', mock_op.dependency_progress_token)
+        self.assertEqual(10, mock_op.dependency_progress_seen_at)
+        self.assertEqual(1000.0, mock_op.dependency_wait_started)
+        mock_op.abandon_dependency_wait.assert_not_called()
+        mock_op.defer.assert_called_once()
 
     def test_depends_on_budget_exhausted_abandons_the_wait(self):
         """Issue 3992: a dependency which never goes terminal must not
@@ -193,6 +220,16 @@ class DependencyWaitDeferTest(base.ShakenFistTestCase):
             exceptions.DatabaseUnavailable,
             self._run_defer, 0, 'depends_on',
             dep_error=exceptions.DatabaseUnavailable('tier is down'))
+
+    def test_a_failed_progress_read_does_not_abandon(self):
+        """The same hold for the progress read at the budget boundary: a
+        database blip there must not abandon a dependency which may be
+        moving, so the error goes out to execute(), which leaves the
+        work item claimed for the stuck-row reaper."""
+        self.assertRaises(
+            exceptions.DatabaseUnavailable,
+            self._run_defer, DEPENDENCY_DEFER_BUDGET, 'depends_on',
+            dep_token_error=exceptions.DatabaseUnavailable('tier is down'))
 
     def test_a_failed_runs_after_read_does_not_warn_past(self):
         self.assertRaises(
@@ -368,6 +405,7 @@ class StateReadsPerDispatchTest(base.ShakenFistTestCase):
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        mock_dep_op.progress_token.return_value = None
 
         op_class = mock.MagicMock()
         op_class.from_db.return_value = mock_op

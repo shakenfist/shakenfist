@@ -1307,7 +1307,15 @@ the `ended without executing` events and reported as their own table
 by outcome, with how many times each deferred and how long it waited;
 an operation which spent the dependency wait defer budget is the
 six-minute tail the tool was written to explain, and used to be
-reported as having run after the window:
+reported as having run after the window. The tail is six minutes for
+a dependency which shows no progress, and up to
+`DEPENDENCY_WAIT_CEILING`, about 58 minutes, for one which does, such
+as an image transfer whose percentage is still climbing. The `ended
+without executing` event's `reason` says which in words. The audit
+event `aborting operation, as dependency wait defer budget is
+exhausted`, recorded on the operation and its targets, carries it as
+fields: `bound` (`silence` or `ceiling`), `waited_seconds`,
+`silent_defers` and `dep_last_progress`:
 
 ```
 tools/operation-timeline.py --tenant sfcbr \

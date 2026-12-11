@@ -51,9 +51,51 @@ seconds. The defer cycle is:
 2. The dispatcher checks each entry in `op.depends_on`.
 3. If any dependency is still in `initial`, `queued`, `preflight`, or
    `executing`, the op is deferred with a delay drawn from the back-off map and
-   the loop moves on. Once the op has been deferred
-   `DEPENDENCY_DEFER_BUDGET` (30) times, about six minutes, the wait is
-   abandoned instead (`abandon_dependency_wait()`) and the op is aborted.
+   the loop moves on. The decision to keep waiting belongs to
+   `dependency_wait_exhausted()` in
+   `shakenfist/operations/baseoperation.py`, which both dispatchers call,
+   and it is about *silence* rather than total elapsed time:
+
+   - `DEPENDENCY_DEFER_BUDGET` (30 defers, which is the back-off ladder's
+     `DEPENDENCY_DEFER_BUDGET_SECONDS`, 355.5 seconds) is how long a
+     dependency may go without showing progress.
+   - When that budget runs out, and only then, the dependency is asked for
+     a progress token via `progress_token()`. A token which has changed
+     since the last one resets the budget, so a dependency which is
+     visibly working keeps its dependent alive. `ArtifactFetchOp` answers
+     from its blob's `blob_transfers.percentage`, which the source node
+     writes each time a transfer crosses a 10% boundary, so a transfer
+     counts as progressing only if it crosses one within
+     `DEPENDENCY_DEFER_BUDGET_SECONDS`. The base implementation returns
+     `None`, meaning "no progress to show", which ends the wait at the
+     budget just as an unchanged token does. A failed read raises
+     `DatabaseUnavailable`, which leaves the work item to the stuck-row
+     reaper and so retries the wait rather than ending it.
+   - `DEPENDENCY_WAIT_CEILING` (240 defers, about 3505 seconds) bounds
+     the whole wait whatever progress is reported. It is checked before
+     the silence budget, so it is the exact bound.
+
+   A dependency which cannot show progress, or which stops showing it,
+   is given up on after 355.5 seconds of silence. Asking only at budget
+   boundaries keeps the common case to two integer comparisons, with no
+   database read. The progress record travels in the work item
+   (`dep_progress_token`, `dep_progress_seen_at`, `dep_wait_started`)
+   rather than in the database.
+
+   When the wait does end it is abandoned (`abandon_dependency_wait()`)
+   and the op aborted. The abandon says which bound ended the wait, how
+   long it waited and whether the dependency had ever reported progress,
+   in both the audit event (`bound`, `waited_seconds`, `silent_defers`,
+   `dep_last_progress`) and the message the client reads.
+
+   Two known limits, both bounded by `DEPENDENCY_WAIT_CEILING`. Progress
+   is read for the blob, not for the particular transfer this fetch asked
+   for, so a second transfer of the same blob to another node reads as
+   progress here; there is no per-operation transfer handle to read
+   instead. And an operation keeps one progress record, not one per
+   dependency: the `runs_after` walk warns past a dependency whose budget
+   is spent and asks the next, so a progressing `runs_after` dependency
+   refreshes the silence budget of a wedged sibling.
 4. If a dependency no longer exists the op goes to `error`
    (`cancel_for_missing_dependency()`); if it is in `error`, `deleted`, or
    `abort` the op goes to `abort` (`abort_for_unsuitable_dependency()`).

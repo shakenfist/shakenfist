@@ -452,18 +452,27 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
 
     def _run(self, defer_count, dep_kind,
              dep_state=BaseClusterOperation.STATE_QUEUED, dep_missing=False,
-             dep_error=None):
+             dep_error=None, dep_token_error=None):
         mock_op = mock.MagicMock()
         mock_op.uuid = OP_UUID
         mock_op.state.value = BaseClusterOperation.STATE_QUEUED
         mock_op.depends_on = []
         mock_op.runs_after = []
         mock_op.current_defer_count = defer_count
+        # dependency_wait_exhausted() does arithmetic on these.
+        mock_op.dependency_progress_token = None
+        mock_op.dependency_progress_seen_at = 0
         dep = {'op_type': 'net_op', 'op_uuid': 'dep-uuid'}
         setattr(mock_op, dep_kind, [dep])
 
         mock_dep_op = mock.MagicMock()
         mock_dep_op.state.value = dep_state
+        # The base default. A MagicMock answers every method with
+        # another mock, which dependency_wait_exhausted() would read
+        # as a dependency making progress on every single defer.
+        mock_dep_op.progress_token.return_value = None
+        if dep_token_error is not None:
+            mock_dep_op.progress_token.side_effect = dep_token_error
 
         dep_class = mock.MagicMock()
         if dep_error is not None:
@@ -556,6 +565,13 @@ class DependencyDeferBudgetTest(base.ShakenFistTestCase):
             exceptions.DatabaseUnavailable, self._run, 0, 'depends_on',
             dep_error=exceptions.DatabaseUnavailable('tier is down'))
 
+    def test_a_failed_progress_read_does_not_abandon(self):
+        """The same hold for the progress read at the budget boundary."""
+        self.assertRaises(
+            exceptions.DatabaseUnavailable, self._run,
+            DEPENDENCY_DEFER_BUDGET, 'depends_on',
+            dep_token_error=exceptions.DatabaseUnavailable('tier is down'))
+
     def test_an_unknown_depends_on_state_defers(self):
         """Issue 4910: a state in neither tuple used to fall off the end
         of the loop body and satisfy a fate-sharing edge."""
@@ -629,6 +645,37 @@ class FakeUntargetedOp:
 
     def __init__(self, uuid):
         self.uuid = uuid
+
+
+class RouteRestoresDependencyWaitTest(base.ShakenFistTestCase):
+    """Routing a work item restores the operation's dependency-wait
+    record, which defer() wrote into it. Without that read a dispatcher
+    restart hands every progressing or wedged wait a fresh silence
+    budget, and nothing else in the suite would notice."""
+
+    def test_the_record_in_the_work_item_reaches_the_operation(self):
+        from shakenfist.daemons.network import workitem
+
+        op = mock.MagicMock()
+        op_class = mock.MagicMock()
+        op_class.from_db.return_value = op
+
+        job = workitem.Job.__new__(workitem.Job)
+        with mock.patch.object(workitem, 'get_object_class',
+                               return_value=op_class), \
+                mock.patch.object(job, '_routing_key', return_value='key'):
+            routed = job._route_item(
+                QUEUE_NAME, 'job-1',
+                {'operation_type': 'net_op', 'operation_uuid': 'op-1',
+                 'defer_count': 40, 'dep_progress_token': 'dep:30%',
+                 'dep_progress_seen_at': 35, 'dep_wait_started': 1000.0},
+                10, 2)
+
+        self.assertIs(op, routed[1][2])
+        self.assertEqual(40, op.current_defer_count)
+        self.assertEqual('dep:30%', op.dependency_progress_token)
+        self.assertEqual(35, op.dependency_progress_seen_at)
+        self.assertEqual(1000.0, op.dependency_wait_started)
 
 
 class RouteMissingOperationTest(base.ShakenFistTestCase):

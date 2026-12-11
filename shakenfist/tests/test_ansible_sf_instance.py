@@ -1600,7 +1600,8 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
     def _run(self, creates, lookups=None, capacity_wait=1800,
              await_instance=False, awaits=None, instances=None, jitter=0,
              create_seconds=0, expect_failure=False, await_placement=False,
-             client_takes_timeout=True):
+             client_takes_timeout=True, dependency_wait=0, clusterops=None,
+             timeouts_spend_clock=False, check_mode=False):
         """Run the module against a scripted client and a fake clock.
 
         creates and awaits are the outcomes of successive
@@ -1610,17 +1611,22 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
         last repeats. Every client call is recorded, in order, in
         self.calls, with the fake clock's time for creates.
         client_takes_timeout False builds a create_instance() which
-        predates the timeout argument.
+        predates the timeout argument. clusterops are the outcomes of
+        successive get_instance_clusteroperations() calls, which is what
+        dependency_wait consults; the last repeats. timeouts_spend_clock
+        makes an await which raises TimeoutException advance the fake
+        clock by its timeout, as a real one would.
         """
         params = dict(self.PARAMS)
         params['await'] = await_instance
         params['await_placement'] = await_placement
         params['await_timeout'] = 600
         params['capacity_wait'] = capacity_wait
+        params['dependency_wait'] = dependency_wait
 
         module = mock.MagicMock()
         module.params = params
-        module.check_mode = False
+        module.check_mode = check_mode
         module.exit_json.side_effect = _Succeeded
         module.fail_json.side_effect = _Failed
 
@@ -1661,7 +1667,20 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
 
         def await_instance_create(uuid, timeout=None):
             calls.append(('await', uuid, timeout))
-            return outcome(awaits.pop(0) if awaits else None)
+            result = awaits.pop(0) if awaits else None
+            if (timeouts_spend_clock and
+                    isinstance(result, sf_instance.apiclient.TimeoutException)):
+                clock.now += timeout
+            return outcome(result)
+
+        clusterops = list(clusterops or [])
+
+        def get_instance_clusteroperations(uuid, **kwargs):
+            calls.append(('clusterops', uuid))
+            if not clusterops:
+                return []
+            return outcome(
+                clusterops.pop(0) if len(clusterops) > 1 else clusterops[0])
 
         def get_instances(*args, **kwargs):
             calls.append(('get_instances', ))
@@ -1675,6 +1694,8 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
             create_instance, side_effect=create_instance)
         client.get_instance.side_effect = get_instance
         client.await_instance_create.side_effect = await_instance_create
+        client.get_instance_clusteroperations.side_effect = (
+            get_instance_clusteroperations)
         client.get_instances.side_effect = get_instances
         client.delete_instance.side_effect = delete_instance
 
@@ -2485,6 +2506,205 @@ class SfInstanceCapacityWaitTestCase(base.ShakenFistTestCase):
             ('create', 0, 0),
             ('get', 'created', None),
         ], self.calls)
+
+
+class SfInstanceDependencyWaitTestCase(base.ShakenFistTestCase):
+    """dependency_wait keeps waiting for an image which is still arriving.
+
+    A create whose image is not cached anywhere can legitimately outlast
+    a ten minute await -- issue 4748's slower transfer took 961 seconds --
+    and the cluster's patience for it is now progress aware, so the
+    client giving up at await_timeout is the same bug one layer up. With
+    dependency_wait at its default of 0 the module behaves exactly as it
+    did before the option existed.
+    """
+
+    # The capacity suite's scripted client and fake clock, borrowed
+    # rather than inherited: subclassing it would run all of its own
+    # tests a second time.
+    PARAMS = SfInstanceCapacityWaitTestCase.PARAMS
+    WHEN = SfInstanceCapacityWaitTestCase.WHEN
+    _run = SfInstanceCapacityWaitTestCase._run
+    _calls = SfInstanceCapacityWaitTestCase._calls
+    _created = SfInstanceCapacityWaitTestCase._created
+
+    FETCHING = [{'operation_type': 'artifact_fetch_op',
+                 'uuid': 'fetch', 'state': 'executing'}]
+    OTHER = [{'operation_type': 'node_inst_netdesc_op',
+              'uuid': 'start', 'state': 'executing'}]
+
+    def _timeout(self):
+        return sf_instance.apiclient.TimeoutException('not created within')
+
+    def test_default_makes_the_one_await_call_it_always_made(self):
+        """The whole of the no-change claim: one call, one timeout, the
+        message the module has always failed with, and not a single
+        question asked of the cluster."""
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[self._timeout()],
+            expect_failure=True)
+
+        self.assertEqual([('await', 'created', 600)], self._calls('await'))
+        self.assertEqual([], self._calls('clusterops'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
+        # Including the log, which the module returns: a task which did
+        # not ask for this should not be told that a budget of 0 seconds
+        # has been spent.
+        log = '\n'.join(module.fail_json.call_args[1]['log'])
+        self.assertNotIn('dependency_wait', log)
+        self.assertNotIn('image fetch', log)
+        self.assertNotIn('dependency_waited', module.fail_json.call_args[1])
+
+    def test_check_mode_reports_what_a_real_run_would(self):
+        module = self._run([], dependency_wait=1800, check_mode=True)
+
+        self.assertEqual([], self._calls('create'))
+        self.assertEqual({'budget': 1800, 'seconds': 0, 'extensions': 0},
+                         module.exit_json.call_args[1]['dependency_waited'])
+
+    def test_an_outstanding_fetch_buys_another_slice(self):
+        module = self._run(
+            [self._created()], await_instance=True,
+            awaits=[self._timeout(), None], dependency_wait=1800,
+            clusterops=[self.FETCHING])
+
+        self.assertEqual([('await', 'created', 600), ('await', 'created', 60)],
+                         self._calls('await'))
+        self.assertEqual({'budget': 1800, 'seconds': 60, 'extensions': 1},
+                         module.exit_json.call_args[1]['dependency_waited'])
+
+    def test_an_await_which_never_times_out_asks_nothing(self):
+        """The cost of enabling it on a create which does not need it."""
+        module = self._run(
+            [self._created()], await_instance=True, dependency_wait=1800)
+
+        self.assertEqual([], self._calls('clusterops'))
+        self.assertEqual({'budget': 1800, 'seconds': 0, 'extensions': 0},
+                         module.exit_json.call_args[1]['dependency_waited'])
+
+    def test_nothing_but_a_fetch_extends_the_wait(self):
+        """An instance stuck on its own start operation is not an image
+        which is still arriving, and must still fail at await_timeout."""
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[self._timeout()],
+            dependency_wait=1800, clusterops=[self.OTHER],
+            expect_failure=True)
+
+        self.assertEqual([('await', 'created', 600)], self._calls('await'))
+        self.assertEqual([('clusterops', 'created')],
+                         self._calls('clusterops'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
+
+    def test_a_fetch_which_finishes_between_slices_ends_the_wait(self):
+        self._run(
+            [self._created()], await_instance=True,
+            awaits=[self._timeout(), self._timeout()], dependency_wait=1800,
+            clusterops=[self.FETCHING, []], expect_failure=True)
+
+        self.assertEqual(2, len(self._calls('await')))
+        self.assertEqual(2, len(self._calls('clusterops')))
+
+    def test_the_budget_bounds_a_fetch_which_never_finishes(self):
+        """Two slices of a 120 second budget and then the task fails,
+        rather than waiting on a fetch forever."""
+        module = self._run(
+            [self._created()], await_instance=True,
+            awaits=[self._timeout()] * 4, dependency_wait=120,
+            clusterops=[self.FETCHING], expect_failure=True)
+
+        self.assertEqual(
+            [('await', 'created', 600), ('await', 'created', 60),
+             ('await', 'created', 60)], self._calls('await'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
+        # The failure an operator most wants structured data for.
+        self.assertEqual({'budget': 120, 'seconds': 120, 'extensions': 2},
+                         module.fail_json.call_args[1]['dependency_waited'])
+
+    def test_a_replay_after_a_dependency_extended_await_gets_a_full_await(
+            self):
+        """The extended await belongs to the attempt preflight then
+        aborted for capacity, so the capacity clock already holds its
+        seconds -- from that attempt's start to the replay's -- and
+        await_timeout must not be charged for them a second time, nor
+        credited with them."""
+        aborted = {'uuid': 'aborted', 'name': 'test', 'state': 'error',
+                   'error_message': 'Unable to find suitable node'}
+        module = self._run(
+            [{'uuid': 'aborted', 'state': 'initial'},
+             {'uuid': 'created', 'state': 'initial'}],
+            lookups={'aborted': [aborted, aborted,
+                                 dict(aborted, state='deleted')]},
+            await_instance=True,
+            awaits=[self._timeout(), self._timeout(), None],
+            dependency_wait=1800, clusterops=[self.FETCHING, []],
+            timeouts_spend_clock=True)
+
+        self.assertEqual(
+            [('await', 'aborted', 600), ('await', 'aborted', 60),
+             ('await', 'created', 600)], self._calls('await'))
+        self.assertEqual({'budget': 1800, 'seconds': 60, 'extensions': 1},
+                         module.exit_json.call_args[1]['dependency_waited'])
+
+    def test_a_budget_shorter_than_a_slice_is_not_overrun(self):
+        """The last slice is what is left, not a full 60 seconds."""
+        self._run(
+            [self._created()], await_instance=True,
+            awaits=[self._timeout(), None], dependency_wait=25,
+            clusterops=[self.FETCHING])
+
+        self.assertEqual([('await', 'created', 600), ('await', 'created', 25)],
+                         self._calls('await'))
+
+    def test_a_server_which_cannot_answer_is_read_as_no_fetch(self):
+        """Against a server too old to list an instance's outstanding
+        operations the task fails on await_timeout, which is what it
+        would have done without this option at all."""
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[self._timeout()],
+            dependency_wait=1800,
+            clusterops=[sf_instance.apiclient.IncapableException('too old')],
+            expect_failure=True)
+
+        self.assertEqual([('await', 'created', 600)], self._calls('await'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
+        self.assertIn('so not extending the await',
+                      '\n'.join(module.fail_json.call_args[1]['log']))
+
+    def test_a_listing_entry_which_is_not_a_dict_names_no_fetch(self):
+        """A surprising payload cannot answer the question either, so it
+        is read as no fetch rather than failing the task on the shape."""
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[self._timeout()],
+            dependency_wait=1800, clusterops=[['artifact_fetch_op', None]],
+            expect_failure=True)
+
+        self.assertEqual([('await', 'created', 600)], self._calls('await'))
+        self.assertEqual(
+            'Waiting for instance failed: not created within',
+            module.fail_json.call_args[1]['msg'])
+
+    def test_an_instance_which_will_never_be_ready_is_not_extended(self):
+        """A fetch can be outstanding while the instance is already in an
+        error state. That is a failure, not a slow image, and the client
+        raises something other than a timeout for it."""
+        failure = sf_instance.apiclient.InstanceWillNeverBeReady(
+            'failed to start')
+        module = self._run(
+            [self._created()], await_instance=True, awaits=[failure],
+            dependency_wait=1800, clusterops=[self.FETCHING],
+            expect_failure=True)
+
+        self.assertEqual([], self._calls('clusterops'))
+        self.assertEqual('Waiting for instance failed: failed to start',
+                         module.fail_json.call_args[1]['msg'])
 
 
 class SfInstanceDeadRecordReplacementTestCase(base.ShakenFistTestCase):
