@@ -15075,19 +15075,23 @@ and run a playbook. Ready-to-use example inventories and playbooks ship in the
 directory of the repository — <code>examples/single-node/</code> is the recommended
 quickstart for a single box, and <code>examples/cluster/</code> shows a multi-node
 cluster.</p>
-<p>Shaken Fist only supports Ubuntu 24.04, and Debian 12, so if you're running on
-localhost that implies that you must be running a recent Ubuntu or Debian on
-your development machine. Note as well that the deployer installs software and
-changes the configuration of your networking, so be careful when running it on
-machines you are fond of. Bug reports are welcome if you have any issues, and
-may be filed at <a href="https://github.com/shakenfist/shakenfist/issues">https://github.com/shakenfist/shakenfist/issues</a></p>
+<p>Shaken Fist supports Debian 13 and Ubuntu 24.04 as host operating systems, so
+if you're running on localhost that implies that you must be running one of
+those on your development machine. Note as well that the deployer installs
+software and changes the configuration of your networking, so be careful when
+running it on machines you are fond of. Bug reports are welcome if you have any
+issues, and may be filed at <a href="https://github.com/shakenfist/shakenfist/issues">https://github.com/shakenfist/shakenfist/issues</a></p>
 <details class="note" open="open">
 <summary>Note</summary>
 <p>Debian 10, Debian 11 and Ubuntu 22.04 support were dropped in v0.8, as supporting
-older versions of ansible became burdensome. Debian 12 support was added
-in v0.8.</p>
-<p>This means the minimum supported Python version for Shaken Fist is now 3.11.</p>
+older versions of ansible became burdensome. Debian 12 was added in v0.8 and
+withdrawn again before the release, when bookworm reached end of life on
+2026-06-10 and the functional CI lanes moved to Debian 13.</p>
 </details>
+<p>Shaken Fist declares a minimum Python version of 3.11. That is older than the
+Python either supported host operating system ships, because raising the floor
+drops users and is a decision of its own; see <a href="../python_versions/">supported Python
+versions</a>.</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <p>Each machine in the cluster should match this description:</p>
 <ul>

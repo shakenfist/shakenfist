@@ -14844,13 +14844,18 @@
 
 <h1 id="supported-python-versions">Supported python versions<a class="headerlink" href="#supported-python-versions" title="Permanent link">&para;</a></h1>
 <p>The versions of python we support are driven by the versions packaged in our
-supported operating systems. For Shaken Fist itself, we support:</p>
+supported host operating systems, which are listed in <a href="../installation/">the installation
+guide</a>.</p>
 <ul>
+<li>Debian 13: 3.13</li>
 <li>Ubuntu 24.04: 3.12</li>
-<li>Debian 11: 3.9</li>
-<li>Debian 12: 3.11</li>
 </ul>
-<p>We therefore support Python 3.9 and above for server side software.</p>
+<p><code>requires-python</code> in <code>pyproject.toml</code> declares Python 3.11 and above for server
+side software. That is a release older than either supported platform packages,
+and deliberately so: the floor is what the package will install on, and raising
+it drops users, so it moves only as its own decision. New server side code is
+therefore written to that floor rather than to the python our newest supported
+platform happens to package.</p>
 <p>For client side software we are significantly more liberal. At the moment we
 build guest images for the following Linux distributions:</p>
 <ul>
