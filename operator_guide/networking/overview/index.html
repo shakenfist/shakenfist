@@ -16861,7 +16861,15 @@ the <code>ended without executing</code> events and reported as their own table
 by outcome, with how many times each deferred and how long it waited;
 an operation which spent the dependency wait defer budget is the
 six-minute tail the tool was written to explain, and used to be
-reported as having run after the window:</p>
+reported as having run after the window. The tail is six minutes for
+a dependency which shows no progress, and up to
+<code>DEPENDENCY_WAIT_CEILING</code>, about 58 minutes, for one which does, such
+as an image transfer whose percentage is still climbing. The <code>ended
+without executing</code> event's <code>reason</code> says which in words. The audit
+event <code>aborting operation, as dependency wait defer budget is
+exhausted</code>, recorded on the operation and its targets, carries it as
+fields: <code>bound</code> (<code>silence</code> or <code>ceiling</code>), <code>waited_seconds</code>,
+<code>silent_defers</code> and <code>dep_last_progress</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>tools/operation-timeline.py --tenant sfcbr \
 <a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>    --start 2026-08-29T00:00:00Z --end 2026-08-30T00:00:00Z
 </code></pre></div>
