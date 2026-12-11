@@ -1,6 +1,6 @@
 # HTTP input phase 3: the remote backing store
 
-## Status: Not started
+## Status: Complete
 
 Master plan: `PLAN-http-input.md`.
 

@@ -703,8 +703,8 @@ this table whether it is merged.
 | 5. Host-only flat create | [PLAN-multi-extent-vmdk-phase-05-flat-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-05-flat-create/) | Complete | 31e8391c |
 | 6. ABI: the output extent table | [PLAN-multi-extent-vmdk-phase-06-abi.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-06-abi/) | Complete | 2709e7e7 |
 | 7. Guest-side output extent resolution | [PLAN-multi-extent-vmdk-phase-07-core.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/) | Complete | b675416a |
-| 8. VMM: extent lifecycle and safety | [PLAN-multi-extent-vmdk-phase-08-vmm.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/) | In progress | |
-| 9. Streaming grain tables | PLAN-multi-extent-vmdk-phase-09-grain-tables.md | Not started | |
+| 8. VMM: extent lifecycle and safety | [PLAN-multi-extent-vmdk-phase-08-vmm.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/) | Complete | 12ec80d5 |
+| 9. Streaming grain tables | [PLAN-multi-extent-vmdk-phase-09-grain-tables.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/) | In progress | |
 | 10. Sparse create | PLAN-multi-extent-vmdk-phase-10-sparse-create.md | Not started | |
 | 11. convert -O vmdk multi-extent | PLAN-multi-extent-vmdk-phase-11-convert.md | Not started | |
 | 12. measure | PLAN-multi-extent-vmdk-phase-12-measure.md | Not started | |
@@ -881,12 +881,86 @@ rebind that can fail between extents -- but it does not remove it.
 The phase lands with no consumer, because phases 10 and 11 are its
 first callers, so its verification is host-level and its own.
 
-**9. Streaming grain tables.** The per-extent grain directory and grain
-table emitter, in the shape `PLAN-bat-population.md` established for
-the VHDX BAT: computed per index, streamed through one bounded buffer,
-never held in memory. The cluster-size and geometry matrix matters
-here -- a fixed staging buffer that only ever saw one geometry is
-exactly the defect the bitmap plan's phase 7 found.
+**9. Streaming grain tables.** The per-extent metadata emitter. A
+sparse extent reserves four regions before any grain data -- a
+redundant grain directory, that directory's grain tables, the primary
+grain directory, and its grain tables -- and this phase works out
+where each one sits. In the shape `vhdx::fill_fixed_bat` established
+for the VHDX BAT: computed per index, streamed through one bounded
+buffer, never held in memory. The cluster-size and geometry matrix
+matters here -- a fixed staging buffer that only ever saw one geometry
+is exactly the defect `stage_refblocks` had, staging a whole qcow2
+refcount table into a fixed 64 KiB buffer and so refusing every larger
+cluster (fixed in `165b94c3`), and the matrix is what found it.
+
+Planned 2026-12-10. Nothing of this phase had shipped, which phases 6,
+7 and 8 each confirm by naming geometry out of their own scope. The
+survey left four of this section's claims standing and corrected the
+rest in the text above; what the corrections measured is below.
+
+*The four regions, measured.* From
+`tests/golden/qemu-create-pins.json`, qemu's `twoGbMaxExtentSparse`
+writes a **redundant** grain directory and its grain tables, then the
+primary directory and its grain tables, before any data: `flags` is 3
+-- valid-newline together with use-redundant-GD -- in every pinned
+case. `vmdk::build_sparse_header` wrote `rgd_offset` 0 and set only
+`FLAG_VALID_NEW_LINE`, so the redundant copy was a capability the
+crate did not have; it now takes that offset as a parameter, which
+every caller still passes as zero.
+
+*The geometry is one formula and it is version-independent.* Each
+region's position is a pure function of the extent's capacity, the
+grain size and the entries per grain table, and the arithmetic
+reproduces every pinned extent exactly: the redundant directory at
+sector 21, its grain tables immediately after, the primary directory
+after those, its grain tables after that, and the data rounded up to
+the next grain boundary. It is **identical across all 80 pinned qemu
+versions from 6.0.0 to 10.2.0**, and the grain is 128 sectors in every
+one of them, so there is no version boundary to find here -- which is
+worth stating, because this plan has had to measure version boundaries
+elsewhere rather than infer them.
+
+*Every grain table a create writes is zero, so the streaming is of a
+zero region.* Nothing is allocated when an image is created, so every
+grain table entry is `GTE_UNALLOCATED`. Only the two directories are
+computed per index, and at the default geometry each holds 256 bytes
+of entries in a whole 512-byte sector. What is actually large is the
+grain table region: on a 2 GiB extent, 128 KiB per copy at the default
+64 KiB grain, and 2.00 MiB per copy at the 4 KiB grain floor, where
+the metadata comes to 4.02 MiB in all -- which **fits** inside the
+guest's 8 MiB scratch limit with room to spare, so there is no
+over-scratch case to refuse. And it is all zeros. So the
+bounded-buffer discipline the section
+asks for is right, but it is protecting against writing a
+multi-megabyte zero region, not against holding a computed table in
+memory. `plan_vmdk` allocates no grain tables at all today
+(`src/crates/create/src/lib.rs`, "all zero entries -- no GTs allocated
+yet"), so this is new work rather than a rewrite.
+
+*The `PLAN-bat-population.md` shape fits the create path and not
+convert's.* `vhdx::fill_fixed_bat` is real and is the right precedent:
+a pure per-index fill into a caller-supplied buffer, in a `no_std`
+crate, with every error decided before a byte is written, driven by a
+guest loop through a bounded slot. But convert's existing single-extent
+sparse writer places each grain table where the data happened to land,
+so its entries are not functions of their index at all. Whether phase
+11 reuses this phase's emitter or keeps that data-driven writer is
+phase 11's decision, and this section should not be read as having made
+it.
+
+*instar's `monolithicSparse` output does diverge, and it is not this
+phase's to fix.* There is no pinned structure for `monolithicSparse`
+-- phase 1 pinned the flat and the multi-extent sparse cases only --
+so this phase measured the single-extent subformat directly, on all 80
+static builds. qemu writes `flags` 3, a redundant grain directory at
+sector 21 and zero-filled grain tables for both copies; instar writes
+`flags` 1, no redundant directory and no grain tables at all, so its
+lone directory points at tables that were never allocated and its
+`overhead` reserves no room for them. Filed as **#1082**, with the
+missing `monolithicSparse` structure pin as **#1081** so the fix has
+an oracle to land against. Changing shipped single-extent output is
+not a multi-extent change, so it stays an issue; `docs/quirks.md`
+records the divergence a user can hit today in the meantime.
 
 **10. Sparse create.** `create -f vmdk -o
 subformat=twoGbMaxExtentSparse` through the guest, on phases 6 to 9.
@@ -1116,7 +1190,11 @@ Filled in as the plan runs. Already known:
   short for its data. `locate_virtual` refuses such a byte at the point
   of use, so this is an open edge rather than a live defect. Only a
   newtype over the two `u64`s would catch a mix-up mechanically.
-  Deferred by phase 7.
+  Deferred by phase 7. Phase 9 added a geometry that makes the honest
+  rule expressible: a run must hold its span plus its metadata, and the
+  host already reserves on that rule. The issue is therefore no longer
+  blocked on that phase; the guest-side predicate decision lands in
+  phase 10 beside #1069, where the first caller computes both values.
 
 * Extending phase 4's pin-literal guard,
   `tools/ci/check-vmdk-split-pins.py`, to the VHDX literals in
@@ -1245,6 +1323,48 @@ Filled in as the plan runs. Already known:
   it. Raised in phase 8's review and deferred there because the phase
   has no caller at all, so it is a signature decision rather than a
   live defect.
+
+* **The output extent layout and the `OutputConfig` page writer live in
+  `main.rs`.** `OutputExtentRequest`, `layout_output_extents`,
+  `output_device_capacity` and `write_output_config` were added to a
+  file that is already the largest in the VMM, and phase 8's first
+  review round judged that splitting them into a module of their own is
+  "worth doing as its own change" rather than inside a phase whose
+  diff was already host-wide. It was recorded in that phase's plan and
+  nowhere else, which is how it came to be written down here: phase 9's
+  completion check found it had no landing place. It is tidying rather
+  than a defect, and `tools/source-size-baseline` is the thing that
+  will eventually force it.
+
+* **A failed guest `FLUSH` is not sticky on a concatenated store.**
+  `BackingStore::sync` takes `&self`, so it cannot record a failure in
+  the `ConcatWrites` state the way a failed write does, which means a
+  flush that fails mid-run does not withhold the finalisation token
+  that `finish_extents` issues. Phase 8 measured this rather than
+  assuming it, and judged changing `sync`'s signature out of the step's
+  scope while the path had no caller. Phase 10 gives it one, and should
+  decide then whether a failed flush must poison the store. Recorded
+  here because phase 8's plan was its only home.
+
+* [#1082](https://github.com/shakenfist/instar/issues/1082),
+  `monolithicSparse` output differs from qemu-img. Measured on all 80
+  pinned builds while phase 9 settled the sparse geometry: qemu writes
+  `flags` 3, a redundant grain directory at sector 21 and zero-filled
+  grain tables for both copies, where instar writes `flags` 1, no
+  redundant directory and no grain tables at all, so its single
+  directory points at tables that were never allocated and its overhead
+  reserves no room for them. The header builder can express a redundant
+  directory from phase 9 onward and the geometry computes every offset,
+  so the fix is small, but it changes output instar has already written
+  and so needs its own change with its own baseline regeneration and a
+  decision about opening existing images. instar's side of the
+  comparison is read from source rather than from a run.
+
+* [#1081](https://github.com/shakenfist/instar/issues/1081), the qemu
+  create pin set has no `monolithicSparse` structure case, so nothing in
+  continuous integration can compare that subformat's header, directory
+  placement or overhead against qemu-img at all. Worth landing before
+  #1082, so that fix has an oracle. Phase 14 inherits the gap until then.
 
 ### Bugs fixed during this work
 

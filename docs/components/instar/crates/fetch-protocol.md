@@ -28,10 +28,13 @@ for:
 
 The only thing that speaks this protocol is `instar-fetch`, which serves
 either one already-open file or one source reached over HTTP or HTTPS.
-`instar info` starts it for an input given as a `file://`, `http://` or
-`https://` URL; no other operation does yet. What a user sees of all this —
-what is refused, what the two environment variables do, and what the disk
-size column reports — is in [info.md](/components/instar/info/); how the suite exercises it
+Every operation that reads a URL starts it for an input given as a
+`file://`, `http://` or `https://` URL, and each one that writes refuses a URL
+before it starts anything. Which operations and arguments those are is in
+[remote-input.md](/components/instar/remote-input/). What a user sees of the fetch itself —
+what is refused, and what the disk size column reports — is in
+[info.md](/components/instar/info/), and what the two environment variables do is in
+[remote-input.md](/components/instar/remote-input/#two-environment-variables); how the suite exercises it
 is "Remote inputs" in [testing.md](/components/instar/testing/).
 
 ## Location
@@ -852,7 +855,9 @@ privileged process.
 `instar-fetch` serves either one already-open file or one source reached over
 HTTP or HTTPS. It is built and packaged, and `instar info` starts it for a
 `file://`, `http://` or `https://` input and reads the sandbox's virtual disk
-through the client; no other operation does yet.
+through the client, as does every other operation that may be given a URL
+for an input -- including the three that write a local output from one;
+see [remote-input.md](/components/instar/remote-input/) for which.
 
 The fetcher is confined: the host limits its processes, core size and open
 files and sets `no_new_privs` before the `exec`, and the fetcher then leaves

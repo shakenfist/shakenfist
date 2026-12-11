@@ -8,6 +8,8 @@ mutating modes produce images that are bit-for-bit identical to
 qemu-img's given identical inputs, modulo the documented
 freed-cluster and file-tail notes below.
 
+`--list` accepts an `http://` or `https://` URL and the mutating modes refuse one; see [remote-input.md](/components/instar/remote-input/).
+
 The `snapshot.bin` guest runs in the KVM sandbox. The host opens
 the image read-write as input device 0 and dispatches; the guest
 does every parse, every refcount mutation, every L1 copy, and

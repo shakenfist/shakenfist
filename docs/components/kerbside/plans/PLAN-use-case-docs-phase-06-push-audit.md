@@ -92,7 +92,7 @@ audit that does not exist and will not. Corrected here.
 **2. The master plan carries no description of phase 6.**
 Its Execution prose describes phases 1 through 5 and stops.
 Both sibling plans that carry the obligation sketch the
-phase — `PLAN-proxy-dev-releases.md:412` and
+phase — [`PLAN-proxy-dev-releases.md:412`](https://github.com/shakenfist/kerbside/blob/f57218734ee1f968e06623648646afb0ff29bfa2/docs/plans/PLAN-proxy-dev-releases.md#L412) and
 `PLAN-consistency-audit.md:391` each open a paragraph
 `**Phase 6 — push audit.** Work through PUSH-AUDIT.md …`.
 A reader of this plan alone cannot tell what its last row
@@ -134,7 +134,7 @@ Do not let a step skip an agent on the grounds that "this
 was a docs plan".
 
 **4. `plan-range.sh` works on these five SHAs, unmodified.**
-It was written in `PLAN-proxy-dev-releases`'s own phase 6
+It was written in [`PLAN-proxy-dev-releases`'s own phase 6](https://github.com/shakenfist/kerbside/blob/d1b05bed38471757cf7ff5a8731e27b356817e16/docs/plans/PLAN-proxy-dev-releases-phase-06-push-audit.md)
 (step 6a) for exactly this case, and this phase does not
 need to build or extend it. One cosmetic consequence to
 expect rather than investigate: `AUDIT_PATHS` contains
@@ -209,7 +209,7 @@ comment that scrolls away.
 phase 6 records no `Merged` cell.** A push-audit phase
 closes itself out in its own pull request; it cannot know
 its own merge commit. Both sibling precedents do the same —
-`PLAN-proxy-dev-releases.md:270` records phase 6 as
+[`PLAN-proxy-dev-releases.md:270`](https://github.com/shakenfist/kerbside/blob/f57218734ee1f968e06623648646afb0ff29bfa2/docs/plans/PLAN-proxy-dev-releases.md#L270) records phase 6 as
 "Complete (merged in PR #375, 2026-08-29)" in the `Status`
 cell prose rather than a `Merged` SHA.
 

@@ -3,6 +3,8 @@
 `instar convert` converts between disk image formats, as a drop-in
 replacement for `qemu-img convert`.
 
+Convert accepts an `http://` or `https://` URL as its input, and refuses one as its output; see [remote-input.md](/components/instar/remote-input/).
+
 ```bash
 # Convert QCOW2 to raw (flattens backing chains)
 instar convert input.qcow2 output.raw

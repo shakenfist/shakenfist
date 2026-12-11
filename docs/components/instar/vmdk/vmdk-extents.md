@@ -350,6 +350,12 @@ that table. What is missing is a caller, so every output `instar`
 writes today is still a single file. The remaining work is tracked by
 [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 
+The on-disk layout a sparse extent must have, identical across all 80
+pinned qemu-img versions, is documented in
+[vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry). That is a
+reference for the layout only: the planner still refuses a multi-extent
+sparse output, so `create` cannot produce one.
+
 The design is one virtio-block device whose address space is its
 extent files laid end to end. Each guest write goes to the extent file
 whose reserved run contains it, and one that would span two of those

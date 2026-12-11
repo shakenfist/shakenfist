@@ -745,25 +745,49 @@ commit whose `functional-tests.yml` merge queue run did not succeed,
 and a version bump pushed straight to `develop` has no such run.
 
 1. **Propose.** From a clean `develop` that is in step with `origin`,
-   run `make propose-release VERSION=0.2.0` (or
-   `tools/propose-release.sh 0.2.0`). It creates a `release-0.2.0`
+   run `make propose-release VERSION=x.y.z` (or
+   `tools/propose-release.sh x.y.z`). It creates a `release-x.y.z`
    branch, sets every crate's version with `make set-version`, runs
    pre-commit, the release workflow's own version check and
-   `make test-rust`, and then asks before it commits `Release 0.2.0.`,
+   `make test-rust`, and then asks before it commits `Release x.y.z.`,
    pushes the branch and opens a pull request. On `N`, or on any
    failure before the push, it deletes the branch and leaves the
    checkout as it was. Run `make audit` before proposing: the comment
    above the `audit` target in the `Makefile` says which `cargo audit`
    findings block a release and which do not.
+
+   `make set-version` rewrites the install examples in `README.md`
+   and `docs/installation.md` (the `VERSION=` lines, quoted or
+   exported or not, and any release download URL, should one be
+   added) before it touches a `Cargo.toml`, so a malformed version
+   changes nothing, and the tagged tree installs the release it
+   belongs to. `tools/ci/check-install-versions.py`, a pre-commit
+   hook and a `Check paths` step, fails any commit whose install
+   example names a version other than `src/vmm/Cargo.toml`'s, and
+   says which file and line to fix. A new page that carries an
+   install example, under `docs/` or one of the root pages
+   `tools/ci/check-doc-links.py` checks, must be added to
+   `INSTALL_EXAMPLE_FILES` in that script, which the check demands
+   and `set-version` reads.
+
+   No release artifact ships `README.md` as it is: its links into the
+   repository are relative, which are dead beside
+   `/usr/share/doc/instar/README` or an unpacked tarball.
+   `tools/package-readme.py` writes a copy with each such link, and
+   any link to `develop`, pointed at the release's tag on GitHub.
+   `make deb` and `make rpm` run it to write
+   `src/target/release/README`, which the package metadata in
+   `src/vmm/Cargo.toml` installs, and the release workflow's
+   `Package tarball` step runs it to write the tarball's `README.md`.
 2. **Merge.** Get the pull request reviewed and land it through the
    merge queue like any other change, then wait for the queue's
    `functional-tests.yml` run on the merged commit to finish.
-3. **Tag.** Run `make tag-release VERSION=0.2.0` (or
-   `tools/tag-release.sh 0.2.0`). It finds the commit that merged
-   `Release 0.2.0.`, which is the queue's merge commit rather than
+3. **Tag.** Run `make tag-release VERSION=x.y.z` (or
+   `tools/tag-release.sh x.y.z`). It finds the commit that merged
+   `Release x.y.z.`, which is the queue's merge commit rather than
    `develop`'s tip, checks that it carries the version, lists anything
    that merged after it and so is not in the release, and asks before
-   it pushes the annotated tag `v0.2.0`. It then watches the workflow
+   it pushes the annotated tag `vx.y.z`. It then watches the workflow
    run.
 4. **Approve.** The workflow runs `ci-gate`, `check-version` and
    `build`, then waits at `sign-tag` for a reviewer to approve the
@@ -772,11 +796,11 @@ and a version bump pushed straight to `develop` has no such run.
 5. **Write the release notes.** The workflow fills the release body
    with GitHub's generated list of merged pull requests, which says
    what merged but not what a user will notice. Write a summary above
-   it from `git log --no-merges PREVIOUS_TAG..v0.2.0` (the previous
+   it from `git log --no-merges PREVIOUS_TAG..vx.y.z` (the previous
    tag, such as `v0.1`, to this one) and the `docs/` pages those
    commits changed, grouped as
    Added, Changed and Fixed, and put it on the release with
-   `gh release edit v0.2.0 --notes-file NOTES.md`, keeping the
+   `gh release edit vx.y.z --notes-file NOTES.md`, keeping the
    generated list below it. The first release after 0.3.0 has a draft
    already: the entries the removed `CHANGELOG.md` collected under
    `## [Unreleased]`, which
@@ -816,9 +840,9 @@ points to it rather than keeping its own. Where it says to move the
 tag:
 
 ```bash
-git push origin :refs/tags/v0.2.0   # needs the tag ruleset's bypass
-git tag -d v0.2.0
-tools/tag-release.sh 0.2.0 <commit that went through the queue>
+git push origin :refs/tags/vx.y.z   # needs the tag ruleset's bypass
+git tag -d vx.y.z
+tools/tag-release.sh x.y.z <commit that went through the queue>
 ```
 
 The "Restrict releases" tag ruleset lets only the repository's admin
@@ -830,7 +854,7 @@ Once `sign-tag` has run, anyone can check a release tag's signature:
 
 ```bash
 git fetch --tags --force origin
-gitsign verify-tag v0.2.0 \
+gitsign verify-tag vx.y.z \
   --certificate-identity-regexp '^https://github\.com/shakenfist/instar/\.github/workflows/release\.yml@refs/tags/v[0-9]' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

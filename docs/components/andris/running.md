@@ -248,6 +248,58 @@ and captures from that. Each change is logged at debug level
 arrived and how long the copy took, on the clock qemu's trace log
 uses.
 
+#### When andris cannot keep up
+
+qemu does not wait for a listener that is not draining its messages.
+It queues them, in its own memory and without bound -- at 184 to 262
+MiB/s for a page-flipping guest -- so a host can run out of memory
+because of a process that is not andris, and that none of andris's own
+limits reach.
+
+So andris watches how much of its time the listener spends copying.
+When copies fill 98% of the last two seconds, or one copy has been
+running for a second, it registers a fresh listener and drops the old
+connection, which is what makes qemu let go of what it had queued:
+
+```
+WARN  andris is not keeping up with qemu's display updates
+      (copies filled 100% of the last 2000ms); re-registering the
+      listener so that qemu drops what it has queued for the old one
+INFO  re-registered andris's display listener with qemu
+```
+
+Three things worth knowing if you see this:
+
+- **Re-registering stalls the guest briefly.** qemu holds its main loop
+  while it hands the new listener the screen, so this is not free. At
+  most one re-registration happens every ten seconds, and a guest
+  andris simply cannot keep up with therefore pays that cost every ten
+  seconds, and says so in the log each time. The alternative is
+  unbounded growth in qemu, which is worse.
+- **A warning on its own is not a problem to fix.** One re-registration
+  after a mode change or a burst of drawing is the watchdog doing its
+  job. A log full of them says the host cannot copy this guest's screen
+  as fast as the guest produces it, which is a question about the
+  guest's display device or the host's load, not about this setting.
+- **"A copy has been running" is a different warning.** Only the "copies
+  filled" case is mended promptly. A listener stuck inside one copy
+  holds up its replacement too, so the fresh listener lands only once
+  that copy ends, or not at all if it takes more than ten seconds, and
+  qemu's queue grows meanwhile. On the shared-memory path it is worse
+  than queuing: the stuck copy holds the screen the fresh listener must
+  be given before it can start, and qemu hands that over with its main
+  loop held, so the guest is stopped rather than merely queued until
+  the stall ends. It points at something holding andris
+  up -- a lock, or a host that keeps descheduling it -- rather than at a
+  slow screen. A copy that is still stuck after the re-registration is
+  not re-registered for again, since the next listener would wait on
+  the same thing, but andris says so every ten seconds until it ends:
+
+  ```
+  WARN  andris's display listener is still stuck in one copy, after
+        12034ms; re-registering again cannot help until it ends
+  ```
+
 Input goes back to the console's keyboard and mouse on the same
 D-Bus connection:
 
@@ -283,11 +335,14 @@ cursor shape, so the client draws its own.
   that flips between buffers, which makes qemu share the screen again
   and wait for andris to answer, a listener that stops reading grows
   qemu by hundreds of megabytes a second; qemu frees the queue when
-  andris disconnects. A flipping guest also freezes for up to a second
-  while qemu waits, after which qemu sends andris whole frames in each
-  message for as long as andris stays attached. Andris has no watchdog
-  for this, so treat the qemu platform as an experiment, not something
-  to put in front of production guests.
+  andris drops the listener, which the watchdog
+  [above](#when-andris-cannot-keep-up) does when the listener falls
+  behind; a listener stuck inside one copy is replaced only once that
+  copy ends. A flipping guest also freezes for up to a second while
+  qemu waits, after which qemu sends andris whole frames in each
+  message for as long as andris stays attached. Treat the qemu platform
+  as an experiment, not something to put in front of production
+  guests.
 - One head (qemu's first console), and no GPU (`gl=on`) scanout.
 - No resizing the guest from the client, no clipboard, and no sound.
 - `-display dbus` without `p2p=on`, the mode libvirt's
@@ -970,7 +1025,7 @@ Nothing is logged for an interval in which no frame, refresh, stream
 frame or audio frame was sent, so an idle desktop is silent. A line reads:
 
 ```
-metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms, encode 3.2 ms, ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms, server drops 0, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0
+metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms, encode 3.2 ms, ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms, server drops 0, window waits 0 for 0 ms, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0
 ```
 
 - `fps` is frames per second over the interval, and `refreshes` how
@@ -997,6 +1052,17 @@ metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit
   stream frame.
 - `server drops` is how many stream frames were skipped because the
   client had too much unacknowledged.
+- `window waits` is how many times andris had to wait for the client's
+  `ACK` to open an acknowledgement window, and `for` how many
+  milliseconds in all. Every wait counts: one that held up a frame or a
+  refresh before it started, one taken part way through a frame between
+  its draws, and the cursor channel's window as well as the display
+  channel's. Unlike `server drops`, it counts without a video stream, so
+  it shows a client or link that cannot keep up with the desktop. The
+  total is summed over the session's channels, which can wait at the
+  same time, so it is not bounded by the 10 second interval: compare it
+  with the interval for a rough share of the time, and read a total over
+  the interval as two channels waiting at once rather than as an error.
 - `stream target` is the live stream's target bitrate, or `-` with
   none. Many creations and destructions in one interval mean streams
   are flapping.

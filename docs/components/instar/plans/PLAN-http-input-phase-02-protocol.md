@@ -1,6 +1,6 @@
 # HTTP input phase 2: the fetch protocol and a file-backed fetcher
 
-## Status: Not started
+## Status: Complete
 
 Master plan: `PLAN-http-input.md`.
 

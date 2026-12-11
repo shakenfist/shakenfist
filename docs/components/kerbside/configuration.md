@@ -171,6 +171,25 @@ Values tracked include:
 | PROMETHEUS_METRICS_PORT | Integer (default 13003) | The TCP port that the prometheus metrics HTTP server will listen on. |
 | PROMETHEUS_METRICS_ADDRESS | String (default 127.0.0.1) | The address the Rust proxy binds its `/metrics` server to. Defaults to loopback because the endpoint is unauthenticated and must not be exposed on the public VDI interface; set a management address (or 0.0.0.0 behind a firewall) to scrape it from another host. |
 
+## Variables read outside the configuration system
+
+Two `KERBSIDE_` environment variables are not settings on `Config`:
+`kerbside/proxy_supervisor.py` reads them straight from the process
+environment, so they cannot be set in `kerbside.ini` and are not in the
+configuration example.
+
+- `KERBSIDE_PROXY_BIN` points the daemon at a specific `kerbside-proxy`
+  binary instead of the one on `PATH`.
+- `KERBSIDE_SKIP_CONTRACT_CHECK` downgrades a failed gRPC contract
+  handshake from a refusal to a logged warning, for debugging only.
+
+Both decide how the daemon finds and admits the proxy binary before
+anything else runs. Neither is a runtime setting of the deployment, so they
+are kept out of its configuration surface on purpose. A push audit has
+flagged them as settings that bypass `config.py`; this is why they do.
+[How the binary gets there](/components/kerbside/proxy-architecture/#how-the-binary-gets-there-packaging)
+describes both.
+
 ## Related Documentation
 
 - [Console Sources](/components/kerbside/console-sources/) - Configuring sources.yaml

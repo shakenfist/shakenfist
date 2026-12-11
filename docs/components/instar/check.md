@@ -3,6 +3,8 @@
 `instar check` validates image structural integrity, as a drop-in
 replacement for `qemu-img check`.
 
+A check accepts an `http://` or `https://` URL and `--repair` refuses one; see [remote-input.md](/components/instar/remote-input/).
+
 ```bash
 # Validate image structural integrity (matches qemu-img check output)
 instar check image.qcow2

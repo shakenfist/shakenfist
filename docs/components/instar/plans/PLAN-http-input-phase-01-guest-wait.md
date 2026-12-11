@@ -1,6 +1,6 @@
 # HTTP input phase 1: the guest I/O wait
 
-## Status: Not started
+## Status: Complete
 
 Master plan: `PLAN-http-input.md`.
 

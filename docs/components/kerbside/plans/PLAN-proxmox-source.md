@@ -190,7 +190,7 @@ serves only as SNI.
 
 **3. Does `Target` grow a field or a transport sub-message?**
 Either way it is a proto change, and proto changes carry the
-contract-hash handshake from PLAN-proxy-dev-releases phase 3,
+contract-hash handshake from [PLAN-proxy-dev-releases phase 3](https://github.com/shakenfist/kerbside/blob/4c20bf8731d3539b2ceaffebad789a7b47c008b6/docs/plans/PLAN-proxy-dev-releases-phase-03-contract-handshake.md),
 so the daemon and the proxy binary have to ship together.
 **Settled: a sub-message.** `Target` gains a `Tunnel` holding
 the proxy URI and the connect host. A message field has
@@ -493,7 +493,7 @@ and cited from phase 2's *Outcome*.
 - **[`PLAN-host-subject.md`](https://github.com/shakenfist/kerbside/blob/cc17cc987f28855bc56700f64e46bdc92f6b1f3c/docs/plans/PLAN-host-subject.md)** — the precedent for a ryll change
   adopted by kerbside, and the origin of the pinning this
   source depends on more heavily than any other.
-- **PLAN-proxy-dev-releases.md** — its phase 3 contract hash
+- **[PLAN-proxy-dev-releases.md](https://github.com/shakenfist/kerbside/blob/f57218734ee1f968e06623648646afb0ff29bfa2/docs/plans/PLAN-proxy-dev-releases.md)** — its phase 3 contract hash
   is why a `Target` change couples the daemon and the binary.
 
 ## Status

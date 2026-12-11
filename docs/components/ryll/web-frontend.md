@@ -42,7 +42,12 @@ exchanges SDP via `POST /offer`, and starts streaming.
   via H.264 over WebRTC.
 - **Inputs**: keyboard and mouse from the browser to SPICE, in
   both mouse modes — absolute positions when the guest runs
-  vdagent, relative deltas when it does not.
+  vdagent, relative deltas when it does not. The mouse wheel
+  scrolls the guest. The guest's Caps, Num and Scroll Lock follow
+  the browser's, read with `getModifierState` on each keystroke:
+  a browser offers no other way to ask, so until the first key of
+  a session the guest keeps ryll's default of Num Lock on and the
+  others off.
 - **Cursor**: rendered as an `<img>` overlay above the
   `<video>`, positioned from the viewer's own pointer in client
   mouse mode and from the guest's reported position in server
@@ -51,8 +56,10 @@ exchanges SDP via `POST /offer`, and starts streaming.
   none leaves you with the ordinary browser pointer rather than
   with no pointer at all.
 - **Audio**: Opus passthrough from SPICE (no re-encoding) when
-  the server negotiated Opus. PCM-only SPICE servers currently
-  produce silent audio (a warning is logged).
+  the server negotiated Opus. When the server negotiated raw PCM
+  instead, ryll resamples it to 48 kHz and encodes it to Opus, so
+  the browser hears it either way. Raw PCM with more than two
+  channels cannot be encoded and is dropped with a warning.
 - **Resolution**: the SPICE guest resizes to match the browser
   viewport at connect time (via vdagent
   `VDAgentMonitorsConfig`), and the encoder follows the guest
@@ -164,8 +171,6 @@ holds:
 - **Pointer Lock.** Planned as a secure-context feature on Chrome,
   and the fix for server-mode pointer drift
   ([#790](https://github.com/shakenfist/ryll/issues/790)).
-- **PCM-only audio.** Only Opus is forwarded; a PCM-negotiating
-  server gives silence ([#788](https://github.com/shakenfist/ryll/issues/788)).
 - **Hardware encoding** (NVENC, QSV, VAAPI), **AV1**, and
   **recording or capture from the web side.** No consumer yet; the
   encoder is software openh264 only.
@@ -466,10 +471,13 @@ throughout.
   muted by default to satisfy autoplay rules. Click the
   volume button on the page to enable audio.
 
-- **PCM-only SPICE server** — ryll does Opus passthrough
-  only in MVP. If the SPICE server negotiated PCM playback
-  (no Opus), ryll logs a warning and audio will be silent
-  until a future PCM→Opus encoder lands.
+- **A PCM stream ryll cannot encode** — a server that
+  negotiated raw PCM has its audio encoded to Opus on the
+  way out, but only for mono and stereo. More channels than
+  that, or audio data arriving before a playable
+  `PLAYBACK_START`, is dropped with a one-time warning
+  naming the geometry (`web audio: the SPICE server sends
+  raw PCM that cannot be encoded for the browser`).
 
 ### "Click to reconnect" loop
 

@@ -4,6 +4,8 @@
 against a disk image and reports how long they took — the sandboxed
 equivalent of `qemu-img bench`.
 
+A read test accepts `http://` or `https://` URLs and `-w` refuses them; see [remote-input.md](/components/instar/remote-input/).
+
 **Read this before trusting a number.** `instar bench` does **not**
 measure what `qemu-img bench` measures. `qemu-img bench` times qemu's
 block layer running over the host page cache. `instar bench` times

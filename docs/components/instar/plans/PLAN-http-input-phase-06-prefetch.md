@@ -1,6 +1,6 @@
 # HTTP input phase 6: the cache and readahead
 
-## Status: In progress
+## Status: Complete
 
 ## Planning effort
 

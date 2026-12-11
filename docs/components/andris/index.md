@@ -28,13 +28,16 @@ is meant to become.
 - [Running andris on a desktop of its own](/components/andris/own-session/) - Starting an
   X server and a desktop session for andris to export, as systemd user
   units, and how that desktop differs from the xrdp session
-- [Development](/components/andris/development/) - Building, testing, pre-commit, CI
-  and the merge queue
+- [Development](/components/andris/development/) - Building, testing, mutation
+  testing, pre-commit, CI and the merge queue
 - [Releasing andris](/components/andris/releasing/) - Publishing the wheels to PyPI:
   the one-time setup, the two-stage release, and what it produces
 - [Reading andris](/components/andris/reading-guide/) - An order to read the code in,
   from the binary through the server, its channels and the platform
   backends, with what to look at in each file
+- [Flow-control baseline](/components/andris/performance/flow-control-baseline/) - Running
+  the shaped-link rig against andris: how to build its inputs, the exact
+  invocations, how to read the results, and what each run recorded
 - [Plans index](/components/andris/plans/index/) - Every planning document, with its
   intent and status
 - [X11 desktop over SPICE](/components/andris/plans/PLAN-x11-desktop/) - The master

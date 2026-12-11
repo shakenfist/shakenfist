@@ -6,6 +6,8 @@ the safe, sandboxed equivalent of `qemu-img measure`, with byte-for-byte
 output parity for the targets qemu-img supports plus instar-specific support
 for vmdk, vpc (VHD), and vhdx targets that qemu-img cannot measure.
 
+The input accepts an `http://` or `https://` URL; see [remote-input.md](/components/instar/remote-input/).
+
 ## Synopsis
 
 ```

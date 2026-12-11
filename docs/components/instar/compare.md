@@ -3,6 +3,8 @@
 `instar compare` compares two images for identical content, as a
 drop-in replacement for `qemu-img compare`.
 
+Either or both images may be an `http://` or `https://` URL; see [remote-input.md](/components/instar/remote-input/).
+
 ```bash
 # Compare two images for identical content (matches qemu-img compare output)
 instar compare image1.raw image2.raw

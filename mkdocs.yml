@@ -97,11 +97,14 @@ nav:
             - "Running andris": components/andris/running.md
             - "Running andris alongside xrdp": components/andris/xrdp.md
             - "Running andris on a desktop of its own": components/andris/own-session.md
+            - Performance:
+                - "Flow-control baseline on a shaped link": components/andris/performance/flow-control-baseline.md
             - Plans:
                 - "Plans index": components/andris/plans/index.md
                 - "X11 desktop over SPICE": components/andris/plans/PLAN-x11-desktop.md
                 - "Several clients at once": components/andris/plans/PLAN-multi-client.md
                 - "Serve desktops that are not X11": components/andris/plans/PLAN-cross-platform.md
+                - "Flow control": components/andris/plans/PLAN-flow-control.md
         - Clingwrap:
             - "Introduction": components/clingwrap/index.md
             - "Command Types": components/clingwrap/command-types.md
@@ -254,6 +257,7 @@ nav:
             - "qemu-img Output Formats": components/instar/output-formats.md
             - "qemu-img Quirks": components/instar/quirks.md
             - "qemu-img Usage Analysis": components/instar/usage.md
+            - "Remote input": components/instar/remote-input.md
             - "Security Audits": components/instar/security-audits.md
             - "Technology Primer": components/instar/technology-primer.md
             - "Why Rust for Instar": components/instar/rust-rationale.md
@@ -373,15 +377,8 @@ nav:
                 - "Proxmox source phase 5: the CI lane": components/kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane.md
                 - "Proxmox source phase 6: the use-case page": components/kerbside/plans/PLAN-proxmox-source-phase-06-use-case-page.md
                 - "Proxmox source phase 7: push audit": components/kerbside/plans/PLAN-proxmox-source-phase-07-push-audit.md
-                - "Proxy dev releases phase 1: the publish workflow": components/kerbside/plans/PLAN-proxy-dev-releases-phase-01-publish-workflow.md
-                - "Proxy dev releases phase 2: the committed dev specifier": components/kerbside/plans/PLAN-proxy-dev-releases-phase-02-dev-specifier.md
-                - "Proxy dev releases phase 3: the contract handshake": components/kerbside/plans/PLAN-proxy-dev-releases-phase-03-contract-handshake.md
-                - "Proxy dev releases phase 4: docs, downstream cleanup, verification": components/kerbside/plans/PLAN-proxy-dev-releases-phase-04-docs-and-downstream.md
-                - "Proxy dev releases phase 5: bounding the dev release set": components/kerbside/plans/PLAN-proxy-dev-releases-phase-05-pypi-prune.md
-                - "Proxy dev releases phase 6: push audit": components/kerbside/plans/PLAN-proxy-dev-releases-phase-06-push-audit.md
                 - "RDP out: a transcoding gateway for SPICE consoles": components/kerbside/plans/PLAN-rdp-gateway.md
                 - "Restrict /console/direct to admin users (issue #134)": components/kerbside/plans/PLAN-direct-console-admin.md
-                - "Rolling kerbside-proxy dev releases": components/kerbside/plans/PLAN-proxy-dev-releases.md
                 - "SPICE performance phase 6: push audit of phases 1-5": components/kerbside/plans/PLAN-spice-performance-phase-06-push-audit.md
                 - "SPICE performance phase 9: push audit of phases 6 and 7": components/kerbside/plans/PLAN-spice-performance-phase-09-push-audit.md
                 - "SPICE session performance, in Kerbside and upstream": components/kerbside/plans/PLAN-spice-performance.md

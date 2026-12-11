@@ -732,6 +732,22 @@ means a `pip install` from a git checkout of `kerbside` (not a tagged
 release) resolves whatever `kerbside-proxy` is newest on PyPI at install
 time — a tagged release, or a rolling dev wheel.
 
+The consumer this exists for is the upstream Kolla image build, which
+fetches this repository at the tip of `develop` and runs a plain
+`pip install` of it. A git install that does not also build the Rust tree
+has no other way to get a binary, and `find_proxy_bin()` would fail at
+daemon startup. Because the floor sits in kerbside's own dependency list,
+Kolla gets a working proxy without any change on its side. A bare
+`kerbside-proxy` requirement, such as an image build might add, does not
+help: pip never selects a pre-release for a requirement that does not name
+one, so it can only ever install the latest *tagged* release.
+
+The floor is the one requirement in an otherwise exactly pinned tree that
+is deliberately left unpinned. That is the trade the feature costs: a floor
+cannot be hash-pinned, and a fixed pin would stop git installs following
+the dev wheels. Production installs a tagged release, which carries the
+exact pin (see [Installing Kerbside](/components/kerbside/installation/)).
+
 Unreleased `kerbside` still needs a working proxy to test against, which
 is what `.github/workflows/dev-proxy-wheel.yml` provides: it builds and
 publishes a PEP 440 dev wheel of `kerbside-proxy` (e.g. `0.4.1.dev163`,

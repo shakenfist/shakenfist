@@ -268,7 +268,7 @@ The same rule applies to `info --chain`, `snapshot -l`, `check`, the
 stderr notices about a backing reference, and every diagnostic record
 the host logs: the logger escapes each record as a whole, so this holds
 for lines added later too. Error messages that end a command
-are printed with the same escaping by the Rust runtime.
+are printed with the same escaping.
 
 **JSON output** always carries the exact value, so a script reading
 `backing-filename` gets the bytes the image holds. Strings are escaped

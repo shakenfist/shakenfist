@@ -1615,6 +1615,37 @@ input with `VMDK descriptor '...' declares N extents, more than the 64
 the guest's extent table holds; refusing to read part of the image`. See
 [create.md](/components/instar/create/#twogbmaxextentflat).
 
+### VMDK `monolithicSparse` omits the redundant grain directory and both copies of the grain tables
+
+`qemu-img create -f vmdk` writes a sparse extent with four metadata
+regions before any grain data: a redundant grain directory, that
+directory's grain tables, the primary grain directory, and its grain
+tables. The header says so — `flags` is 3, valid-newline together with
+use-redundant-GD, and `rgd_offset` is sector 21 — and both copies of the
+grain tables are present and zero-filled, with `overhead` reserving room
+for all four regions. Measured on all 80 static qemu-img builds, 6.0.0
+through 10.2.0, which write the same layout with the same 64 KiB grain.
+
+`instar create -f vmdk` (and `convert -O vmdk`, whose default subformat
+is the same) writes `flags` 1, `rgd_offset` 0 — no redundant directory —
+and allocates no grain tables for either copy. So its primary grain
+directory addresses tables that were never written, and its `overhead`
+reserves no room for them. A fresh image's grain tables would read as
+all-zero either way, which is why this has not surfaced as a read
+failure, but the two files are not the same shape and a consumer that
+trusts the directory offsets is reading past what the file reserved.
+
+Fixing it is #1082: the header builder takes the redundant directory's
+offset as a parameter as of
+[PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/) phase 9,
+and the sparse geometry computes every offset, so the change is small —
+but it moves bytes in output already written and wants its own baseline
+regeneration. #1081 adds the missing `monolithicSparse` structure pin,
+without which nothing in CI can compare this subformat at all; the
+measurement above came from a one-off sweep across the static builds.
+The region layout and its formula are in
+[vmdk/vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry).
+
 ### VHD `virtual_size` diverges from qemu-img by CHS rounding
 
 `qemu-img create -f vpc` rounds the requested `virtual_size` up
