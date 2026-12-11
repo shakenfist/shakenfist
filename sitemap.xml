@@ -41,6 +41,114 @@
          <lastmod>2026-12-11</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/development/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/own-session/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/reading-guide/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/releasing/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/running/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/xrdp/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-cross-platform/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-multi-client-phase-01-registry/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-multi-client-phase-02-liveness/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-multi-client-phase-03-arbitration/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-multi-client/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-00-audit/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-01-scaffold/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-02-wire-types/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-03-encoders/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-04-server-skeleton/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-05-damage/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-06-sharing/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-07-agent/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-08-video/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-09-audio/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-10-packaging/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-11-review/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop-phase-12-push-audit/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-x11-desktop/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/clingwrap/</loc>
          <lastmod>2026-12-11</lastmod>
     </url>
@@ -134,6 +242,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/release-automation/</loc>
+         <lastmod>2026-12-11</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/renovate-measurement/</loc>
          <lastmod>2026-12-11</lastmod>
     </url>
     <url>
