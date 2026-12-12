@@ -86,7 +86,16 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
             [{'size': 8, 'base': base.CLUSTER_CI_IMAGE, 'type': 'disk'}],
             None, None)
         self._await_instance_ready(inst1['uuid'])
-        self.addCleanup(self.test_client.delete_instance, inst1['uuid'])
+
+        # Neither instance is deleted through addCleanup().
+        # BaseNamespacedTestCase's tearDown() already deletes every
+        # instance in the namespace, blocks until they are gone, and then
+        # deletes the namespace -- and testtools runs tearDown() before
+        # cleanups. A cleanup registered here therefore runs against a
+        # namespace which no longer exists, so delete_instance() cannot
+        # even authenticate and raises UnauthenticatedException, failing
+        # a test whose body passed. database_tier.py carries the same
+        # note for the same reason.
 
         blob_uuid = self._snapshot_blob_uuid(inst1['uuid'])
         self.addDetail('blob_uuid', content.text_content(blob_uuid))
@@ -100,7 +109,6 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
               'type': 'disk'}],
             None, None)
         self._await_instance_ready(inst2['uuid'])
-        self.addCleanup(self.test_client.delete_instance, inst2['uuid'])
 
         nodes = self._get_cluster_nodes()
         victim = self._node_by_identifier(nodes, inst2['node'])
