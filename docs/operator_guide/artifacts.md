@@ -261,3 +261,64 @@ To share an artifact, use the command line client like this:
 To unshare an artifact, do this:
 
 `sf-client artifact unshare ...uuid...`
+## When a blob goes missing from a node
+
+A blob file can disappear from a node without anything in the cluster
+being asked to remove it: a disk which lost it, a filesystem which came
+back empty, or a deletion which should not have happened. A running
+instance does not notice, because qemu holds its open file descriptor
+across the unlink, so the guest keeps serving and the loss only becomes
+visible the next time that domain has to start.
+
+`sf-cleaner` looks for this twice over, once every five minutes.
+
+The first question is whether a blob the database says is on this node
+is actually there. A "no" is answered by dropping the location, which
+makes the database honest, and logs:
+
+```
+Blob missing from node  blob=<uuid>
+```
+
+That line on its own is routine. A node which has just had a disk
+replaced produces a lot of them, and nothing is wrong beyond the copies
+that disk was holding.
+
+The second question is the one that matters for a running instance: does
+an instance on this node need a blob which is not here? That question
+has to be asked separately, because dropping the location above also
+takes the blob out of the node's blob list, so nothing would ask about
+it again. There are two answers:
+
+- **A copy exists somewhere else.** The node asks for it back, as an
+  ordinary `node_blob_op` with the `ensure_local` task, and logs
+  `Re-fetching a blob instances on this node need`. The blob gets an
+  event saying a re-fetch was requested. Nothing else is needed from
+  you; the copy comes back and the instance can start again. A transfer
+  already in flight is not requested a second time, so a large blob does
+  not accumulate one operation per pass while it arrives.
+
+- **No copy exists anywhere.** The data is gone and nothing can bring it
+  back. This is logged at `error`, every pass, as `No copy remains of a
+  blob instances on this node need`, and is recorded as an event on the
+  node (which also names the affected instances), on the blob, and on
+  each affected instance. The instance's event reads *instance cannot
+  start until its backing blob is restored*, which is what a tenant
+  asking "why will my instance not boot?" needs to see. Those events are
+  written once per discovery rather than once per pass, because an event
+  is durable; the `error` log line is the thing that repeats.
+
+The affected instances are not errored or deleted. Every instance error
+state is terminal, so erroring one would make an instance unrecoverable
+the moment an operator restored its blob -- which is the opposite of what
+is wanted. They stay as they are, running if they were running, and fail
+only at their next start.
+
+At that next start `sf-queues`' instance restore checks the backing files
+each disk was created with before it tries, so an absent backing file is
+reported precisely rather than retried. It logs `Not restoring instance,
+its backing files are missing from this node` with the paths and the blob
+uuids, and writes the same fact as an event on the instance. This is the
+one restore failure the daemon treats as permanent: the ordering failure
+it normally sees -- a `br-vxlan-*` bridge which does not exist yet -- goes
+away by itself moments later, and a missing backing file never does.

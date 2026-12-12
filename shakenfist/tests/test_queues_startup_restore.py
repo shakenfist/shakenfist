@@ -29,6 +29,9 @@ from shakenfist.daemons.queues import startup_tasks
 from shakenfist.tests import base
 
 
+BLOB_UUID = 'ac3fb7a5-3d7a-40c7-a692-161aed39b46e'
+
+
 class FakeInstance:
     """A deliberately minimal instance stand-in.
 
@@ -69,6 +72,14 @@ class FakeInstance:
         # instance itself. No test here is about them, so the default is
         # an instance with none.
         self.interfaces = []
+
+        # The restore refuses to start an instance whose backing files
+        # are not on this node, which it reads off the backing chain each
+        # disk was created with. The default is a disk with no chain,
+        # which is what a blank disk, a cdrom and an nvme flat layer all
+        # look like, so a test which is not about that gets a startable
+        # instance.
+        self.block_devices = {'finalized': True, 'devices': [{}]}
 
     @contextlib.contextmanager
     def get_lock(self, timeout=None, op=None, global_scope=False,
@@ -281,6 +292,123 @@ class RestorePowersOnWhatWasRunningTestCase(base.ShakenFistTestCase):
         self.assertEqual(2, admit.call_count)
         for call in admit.call_args_list:
             self.assertFalse(call.kwargs['enforce'])
+
+
+def _backing(*paths):
+    """A block device list whose one disk has this backing chain.
+
+    The chain is nested in the real XML, which the regular expression does
+    not care about, so a flat sequence of the same elements is enough and
+    reads better in a test.
+    """
+    backing = ''.join('<source file="%s"/>' % p for p in paths)
+    return {'finalized': True,
+            'devices': [{'blob_uuid': 'ignored', 'backing': backing}]}
+
+
+class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
+    """A missing backing file is permanent, and said so.
+
+    The restore deliberately does not retry a failure, because issue
+    4625's failure is transient: the br-vxlan-* bridge does not exist yet
+    and will exist shortly. An absent backing file is the other class. It
+    cannot be fixed by asking libvirt again, so power_on() spent ten
+    attempts on it and then reported it as an ordinary restore failure,
+    with the one fact an operator needed -- which blob to restore -- in a
+    log line on a hypervisor and nowhere else (issue 5273).
+    """
+
+    def _run(self, inst, active=False):
+        with mock.patch.object(
+                startup_tasks, 'util_libvirt',
+                fake_libvirt({inst.uuid: FakeDomain(active)})):
+            startup_tasks._restore_powered_on_instances([inst])
+
+    def test_an_instance_with_a_missing_backing_file_is_not_started(self):
+        inst = FakeInstance('uuid-blobless', power_state='on')
+        inst.block_devices = _backing(
+            '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
+
+        self._run(inst)
+
+        # Not ten attempts which cannot succeed.
+        self.assertEqual(0, inst.power_on_calls)
+
+        # And the blob uuid is on the instance as a durable record,
+        # because that is the thing which has to be restored.
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT,
+              'instance cannot start until its backing blobs are restored',
+              {'blobs': [BLOB_UUID],
+               'paths': ['/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID]})],
+            inst.events)
+
+        # Nothing deletes or errors it: an instance error state is
+        # terminal, so erroring it here would make an instance whose blob
+        # comes back unrecoverable, which is worse than the state the
+        # incident left behind.
+        self.assertEqual([], inst.delete_errors)
+
+    def test_a_whole_chain_is_reported(self):
+        """A thin snapshot's parents are backing files too.
+
+        Each is its own blob, and an operator restoring only the one the
+        error message happened to name would still have an instance which
+        cannot start.
+        """
+        parent = '2f0d1b3c-4a5e-4f6a-8b9c-0d1e2f3a4b5c'
+        inst = FakeInstance('uuid-chain', power_state='on')
+        inst.block_devices = _backing(
+            '/srv/shakenfist/image_cache/%s.qcow2' % parent,
+            '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
+
+        self._run(inst)
+
+        self.assertEqual([parent, BLOB_UUID], inst.events[0][2]['blobs'])
+
+    def test_an_instance_whose_backing_files_are_here_is_started(self):
+        inst = FakeInstance('uuid-fine', power_state='on')
+        # A path which really does exist on the test host, so the check
+        # is doing a filesystem test rather than always answering absent.
+        inst.block_devices = _backing(__file__)
+
+        self._run(inst)
+
+        self.assertEqual(1, inst.power_on_calls)
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT, 'instance restored', None)], inst.events)
+
+    def test_a_disk_with_no_backing_chain_is_started(self):
+        """A blank disk, a cdrom and an nvme flat layer have no chain.
+
+        None of them can produce a false positive, which matters: a false
+        positive here is a running instance refused a restore it would
+        have survived.
+        """
+        inst = FakeInstance('uuid-blank', power_state='on')
+        inst.block_devices = {'finalized': True,
+                              'devices': [{'path': '/does/not/exist'}]}
+
+        self._run(inst)
+
+        self.assertEqual(1, inst.power_on_calls)
+
+    def test_a_path_which_is_not_a_blob_is_still_reported(self):
+        """The paths are reported whether or not a uuid can be read.
+
+        The chain is built from blob uuids today, so a path which is not
+        named for one means something has changed -- and dropping it
+        would leave the event saying nothing at all.
+        """
+        inst = FakeInstance('uuid-odd', power_state='on')
+        inst.block_devices = _backing('/srv/shakenfist/image_cache/odd.qcow2')
+
+        self._run(inst)
+
+        self.assertEqual(0, inst.power_on_calls)
+        self.assertEqual([], inst.events[0][2]['blobs'])
+        self.assertEqual(['/srv/shakenfist/image_cache/odd.qcow2'],
+                         inst.events[0][2]['paths'])
 
 
 class StartupRestoreThreadTestCase(base.ShakenFistTestCase):

@@ -1,0 +1,347 @@
+# Copyright 2019 Michael Still and contributors
+"""The cleaner re-fetches a blob its own instances still need.
+
+``_find_missing_blobs`` asked one question -- is a blob the database says
+is on this node actually here? -- and answered a "no" by dropping the
+location. That is honest and it is also the end of the matter: with the
+location gone the blob leaves ``Node.blobs``, so nothing ever asks about
+it again, and when the last location goes there is nothing left to
+replicate from. qemu holds its open file descriptor across the unlink, so
+an instance whose backing blob has been removed keeps running and only
+fails at its next start -- which is how one reaped blob destroyed two
+instances fourteen days later (issue 5273).
+
+These tests pin the second question: which blobs do the instances on this
+node need, and what happens when one of them is not here.
+"""
+
+import os
+from unittest import mock
+
+from shakenfist.constants import EVENT_TYPE_AUDIT
+from shakenfist.daemons.cleaner import main as cleaner_main
+from shakenfist.schema.object_types import ObjectType
+from shakenfist.schema.operations import baseclusteroperation as bco_schema
+from shakenfist.tests import base
+
+
+# Captured before anything patches os.path.exists, so that the fake below
+# can answer for the blob store and defer every other path -- a blanket
+# "nothing exists" would answer for testtools and logging too.
+_REAL_EXISTS = os.path.exists
+
+BLOB_STORE = '/srv/shakenfist/blobs/'
+
+NODE_UUID = 'cc8b5f32-6f5a-4a1e-9e37-6c3a4a1b2c3d'
+BLOB_UUID = 'ac3fb7a5-3d7a-40c7-a692-161aed39b46e'
+INSTANCE_UUID = '1e5f0f4e-37ac-4a2e-9f0c-4a2b1c3d4e5f'
+
+
+class FakeBlob:
+    def __init__(self, locations, state='created', locations_error=None):
+        self.uuid = BLOB_UUID
+        self.state = mock.MagicMock()
+        self.state.value = state
+        self.events = []
+        self._locations = locations
+        self._locations_error = locations_error
+
+    @property
+    def locations(self):
+        # The real property raises rather than answering an empty list
+        # when the read fails, so a fake which could only answer a list
+        # could not express the case which matters most here.
+        if self._locations_error:
+            raise self._locations_error
+        return self._locations
+
+    def add_event(self, event_type, message, extra=None):
+        self.events.append((event_type, message, extra))
+
+
+class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
+    def _fake_exists(self, path):
+        if path.startswith(BLOB_STORE):
+            return self.blob_present
+        return _REAL_EXISTS(path)
+
+    def setUp(self):
+        super().setUp()
+
+        self.blob_present = False
+        self.node = mock.MagicMock()
+        self.node.uuid = NODE_UUID
+        self.node.blobs = []
+        self.node.events = []
+        self.node.add_event.side_effect = (
+            lambda event_type, message, extra=None:
+            self.node.events.append((event_type, message, extra)))
+
+        self.instance_obj = mock.MagicMock()
+        self.instance_obj.events = []
+        self.instance_obj.add_event.side_effect = (
+            lambda event_type, message, extra=None:
+            self.instance_obj.events.append((event_type, message, extra)))
+
+        patches = [
+            mock.patch.object(cleaner_main, 'node'),
+            mock.patch.object(cleaner_main, 'instance'),
+            mock.patch.object(cleaner_main, 'Blob'),
+            mock.patch.object(cleaner_main, 'nbo_schema'),
+            mock.patch.object(cleaner_main, 'mariadb'),
+            mock.patch.object(cleaner_main.os.path, 'exists',
+                              side_effect=self._fake_exists),
+        ]
+        (self.mock_node, self.mock_instance, self.mock_blob,
+         self.mock_nbo, self.mock_mariadb, _) = [
+             p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+        self.mock_node.Node.from_db.return_value = self.node
+        self.mock_blob.STATE_CREATED = 'created'
+        self.mock_blob.filepath.side_effect = (
+            lambda blob_uuid: '%sac/%s' % (BLOB_STORE, blob_uuid))
+        self.mock_instance.Instance.from_db.return_value = self.instance_obj
+        self.mock_mariadb.get_cluster_operation_targets_for_object\
+            .return_value = []
+
+    def _run(self, usage, blob):
+        self.mock_instance.instance_blob_usage.return_value = usage
+        self.mock_blob.from_db.return_value = blob
+
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._find_missing_blobs()
+        return m
+
+    def test_a_blob_with_a_peer_copy_is_refetched(self):
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        self.mock_nbo.create_and_enqueue.assert_called_once_with(
+            NODE_UUID, BLOB_UUID,
+            [self.mock_nbo.model_tasks.ensure_local],
+            bco_schema.PRIORITY.background_high_io)
+
+    def test_a_blob_with_no_copy_left_is_reported_everywhere(self):
+        b = FakeBlob([])
+
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        # Nothing to fetch from, so nothing is asked for.
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+
+        # The node's events are admin only, so they carry the detail. The
+        # blob's are readable by any authenticated caller and the
+        # instance's by its own namespace, so neither names a node or
+        # another tenant's instance.
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT, 'blob lost, no copy remains in the cluster',
+              {'blob': BLOB_UUID, 'instances': [INSTANCE_UUID]})],
+            self.node.events)
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT, 'blob lost, no copy remains in the cluster',
+              None)], b.events)
+        self.assertEqual(
+            [(EVENT_TYPE_AUDIT,
+              'instance cannot start until its backing blob is restored',
+              {'blob': BLOB_UUID})], self.instance_obj.events)
+
+    def test_a_hard_deleted_blob_is_still_reported(self):
+        """The incident's end state: the blob row is gone too.
+
+        ``instance_blob_usage()`` reads the uuid off the instance's own
+        disk, so it answers for a blob whose row no longer exists. That
+        is the one case where the only record which can be written is the
+        node's and the instance's.
+        """
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, None)
+
+        self.assertEqual(1, len(self.node.events))
+        self.assertEqual(1, len(self.instance_obj.events))
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+
+    def test_a_blob_which_is_not_created_is_not_refetched(self):
+        """ensure_local() refuses a blob which is not created.
+
+        Enqueueing for one would be an operation per pass which cannot do
+        anything, so a blob with locations but the wrong state is treated
+        as having no copy to be had.
+        """
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6'], 'deleted'))
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual(1, len(self.node.events))
+
+    def test_a_present_blob_is_left_alone(self):
+        self.blob_present = True
+
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob([]))
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], self.node.events)
+        self.assertEqual([], self.instance_obj.events)
+
+    def test_the_loss_is_evented_once_and_logged_every_pass(self):
+        """Events are durable; the error log is the thing which repeats.
+
+        A lost blob is rediscovered every pass for as long as it stays
+        lost, which at a five minute cadence is 288 discoveries a day. The
+        error log says so each time -- that is the loud channel the issue
+        asked for -- but writing the durable events again each time would
+        fill the eventlog with one fact.
+        """
+        b = FakeBlob([])
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        m._find_missing_blobs()
+        m._find_missing_blobs()
+
+        self.assertEqual(1, len(self.node.events))
+        self.assertEqual(1, len(b.events))
+        self.assertEqual(1, len(self.instance_obj.events))
+
+    def test_a_restored_blob_can_be_reported_lost_again(self):
+        """The memo is cleared when the blob comes back.
+
+        Otherwise a blob lost, restored by an operator and lost a second
+        time would be reported once in the life of the daemon.
+        """
+        b = FakeBlob([])
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.blob_present = True
+        m._find_missing_blobs()
+
+        self.blob_present = False
+        m._find_missing_blobs()
+
+        self.assertEqual(2, len(self.node.events))
+
+    def test_an_inflight_transfer_is_not_requested_again(self):
+        """A transfer in flight is not re-requested every pass.
+
+        A multi-gigabyte blob takes longer to arrive than the pass
+        interval, so without this each pass would enqueue another
+        operation for work already under way.
+        """
+        op = mock.MagicMock()
+        op.is_outstanding.return_value = True
+        op.node_uuid = NODE_UUID
+        target = mock.MagicMock()
+        target.operation_type = 'node_blob_op'
+        self.mock_mariadb.get_cluster_operation_targets_for_object\
+            .return_value = [target]
+
+        with mock.patch.object(cleaner_main, 'get_object_class',
+                               return_value=mock.MagicMock(
+                                   from_db=mock.MagicMock(return_value=op))):
+            self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+
+    def test_an_outstanding_operation_on_another_node_does_not_count(self):
+        op = mock.MagicMock()
+        op.is_outstanding.return_value = True
+        op.node_uuid = 'some-other-node-uuid'
+        target = mock.MagicMock()
+        target.operation_type = 'node_blob_op'
+        self.mock_mariadb.get_cluster_operation_targets_for_object\
+            .return_value = [target]
+
+        with mock.patch.object(cleaner_main, 'get_object_class',
+                               return_value=mock.MagicMock(
+                                   from_db=mock.MagicMock(return_value=op))):
+            self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        self.mock_nbo.create_and_enqueue.assert_called_once()
+
+    def test_an_unreadable_operation_list_defers_rather_than_duplicates(self):
+        """An unreadable list is not an empty one.
+
+        ``get_cluster_operation_targets_for_object()`` answers a failed
+        read with no rows unless asked to raise, which a caller acting on
+        the absence cannot tell from "nothing outstanding". Being wrong
+        the way this code is wrong costs one pass of delay; being wrong
+        the other way transfers the same blob twice.
+        """
+        self.mock_mariadb.get_cluster_operation_targets_for_object\
+            .side_effect = cleaner_main.exceptions.DatabaseUnavailable('nope')
+
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        _, kwargs = self.mock_mariadb\
+            .get_cluster_operation_targets_for_object.call_args
+        self.assertTrue(kwargs['raise_on_error'])
+        self.assertTrue(kwargs['pending_only'])
+
+    def test_the_pending_lookup_names_the_blob(self):
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        args, _ = self.mock_mariadb\
+            .get_cluster_operation_targets_for_object.call_args
+        self.assertEqual((ObjectType.BLOB, BLOB_UUID), args)
+
+    def test_one_instance_walk_per_pass(self):
+        """Not one per blob.
+
+        ``instance_blob_usage()`` reads every healthy instance on the node
+        and each disk's dependency chain, which is why calling the
+        per-blob form in a loop is a documented defect (issues 3502 and
+        3876).
+        """
+        usage = {BLOB_UUID: [INSTANCE_UUID],
+                 '2f0d1b3c-4a5e-4f6a-8b9c-0d1e2f3a4b5c': [INSTANCE_UUID]}
+
+        self._run(usage, FakeBlob(['sf-6']))
+
+        self.assertEqual(
+            1, self.mock_instance.instance_blob_usage.call_count)
+        self.mock_instance.instance_blob_usage.assert_called_once_with(
+            node=NODE_UUID)
+
+    def test_an_unreadable_usage_map_skips_the_pass(self):
+        """An unreadable answer is not a node with no instances."""
+        self.mock_instance.instance_blob_usage.side_effect = (
+            cleaner_main.exceptions.DatabaseUnavailable('nope'))
+
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._find_missing_blobs()
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], self.node.events)
+
+    def test_an_unreadable_blob_is_never_reported_lost(self):
+        """"No copy remains" must not be drawn from a read that did not happen.
+
+        ``Blob.locations`` raises rather than answering an empty list for
+        a failed read, so this cannot happen by way of the empty answer.
+        It is pinned anyway, because the consequence of getting it wrong
+        is a durable record telling a tenant their data is gone when it
+        is not -- and because one unreadable blob must not abandon the
+        rest of the pass.
+        """
+        b = FakeBlob(
+            [],
+            locations_error=cleaner_main.exceptions.DatabaseUnavailable(
+                'nope'))
+
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.assertEqual([], self.node.events)
+        self.assertEqual([], self.instance_obj.events)
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+
+    def test_an_absent_node_record_asks_nothing(self):
+        self.mock_node.Node.from_db.return_value = None
+        self.mock_instance.instance_blob_usage.return_value = {
+            BLOB_UUID: [INSTANCE_UUID]}
+
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._find_missing_blobs()
+
+        self.mock_instance.instance_blob_usage.assert_not_called()
+        self.mock_nbo.create_and_enqueue.assert_not_called()
