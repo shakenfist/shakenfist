@@ -16,7 +16,7 @@
         <link rel="prev" href="../">
       
       
-        <link rel="next" href="../reading-guide/">
+        <link rel="next" href="../performance/">
       
       
         
@@ -1137,6 +1137,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#measuring-what-a-client-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring what a client costs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-xrdp-test-bed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1345,6 +1356,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reading-guide/" class="md-nav__link">
         
   
@@ -1493,10 +1532,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1514,8 +1553,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1576,10 +1615,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1597,8 +1636,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15563,6 +15602,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#measuring-what-a-client-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring what a client costs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-xrdp-test-bed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15806,12 +15856,13 @@ container runs as your uid and gid.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>make<span class="w"> </span>e2e<span class="w">        </span><span class="c1"># run andris against Xvfb, driven by ryll</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>make<span class="w"> </span>e2e-xrdp<span class="w">   </span><span class="c1"># run andris against a real xrdp session, in a container</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>make<span class="w"> </span>e2e-kerbside<span class="w">  </span><span class="c1"># run the end-to-end checks through kerbside's demo stack</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>make<span class="w"> </span>wheel<span class="w"> </span><span class="nv">ARCH</span><span class="o">=</span>x86_64<span class="w">  </span><span class="c1"># build the manylinux wheel (or ARCH=aarch64), into target/wheels</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>make<span class="w"> </span>lint-fix<span class="w">   </span><span class="c1"># rustfmt and clippy --fix</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>make<span class="w"> </span>fetch<span class="w">      </span><span class="c1"># pre-download crates into the cargo cache</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>make<span class="w"> </span>lock<span class="w">       </span><span class="c1"># refresh Cargo.lock after editing a Cargo.toml</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>make<span class="w"> </span>clean<span class="w">      </span><span class="c1"># remove target/ and an in-checkout cargo cache</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>make<span class="w"> </span><span class="nb">help</span><span class="w">       </span><span class="c1"># list the targets</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>make<span class="w"> </span>client-cost<span class="w">   </span><span class="c1"># measure what each additional SPICE client costs</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>make<span class="w"> </span>wheel<span class="w"> </span><span class="nv">ARCH</span><span class="o">=</span>x86_64<span class="w">  </span><span class="c1"># build the manylinux wheel (or ARCH=aarch64), into target/wheels</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>make<span class="w"> </span>lint-fix<span class="w">   </span><span class="c1"># rustfmt and clippy --fix</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>make<span class="w"> </span>fetch<span class="w">      </span><span class="c1"># pre-download crates into the cargo cache</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>make<span class="w"> </span>lock<span class="w">       </span><span class="c1"># refresh Cargo.lock after editing a Cargo.toml</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>make<span class="w"> </span>clean<span class="w">      </span><span class="c1"># remove target/ and an in-checkout cargo cache</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>make<span class="w"> </span><span class="nb">help</span><span class="w">       </span><span class="c1"># list the targets</span>
 </code></pre></div>
 <p><code>make devcontainer</code> builds the <code>andris-dev</code> image; the other targets
 depend on it.</p>
@@ -15909,6 +15960,18 @@ stream created and destroyed. A second ryll, started with <code>--no-h264</code>
 then watches the same picture for five seconds: it must see no stream
 created, and andris's session-end line for it must count JPEG draws
 and no stream.</p>
+<p>Two clients then hold the desktop at once, against the same andris,
+which runs the shipped default of three clients: the only place in the
+suite where two do. Each has its own control socket and its own driver,
+and the two drivers run together. Both must receive a frame; andris's
+own <code>clients</code> count must reach two on a metrics line, which a second
+client replacing the first would not give; a resize from one is
+refused, only that client is told the size is fixed, and the desktop
+keeps its size. When the first client stops, its last metrics line
+must still count two live, and the second must keep its session and
+receive a frame sent after the first left, a change to a square the
+keylogger flips with each press of <code>y</code>. Its own last line then counts
+one, and neither session may have been replaced.</p>
 <p><strong>Audio.</strong> Before andris starts, the script runs an unprivileged
 PulseAudio daemon whose only sink, so its default, is a null sink at
 48 kHz, and exports <code>PULSE_SERVER</code> naming its socket. Andris, <code>pacat</code>
@@ -16014,6 +16077,89 @@ exit status, fails at "Can enqueue". Only the wheel's packaging checks
 (the platform tag and the pip install) wait for the merge tier's
 <code>Build the wheel</code> job, which compiles a release build of the whole
 tree and costs about four minutes of an <code>l</code> runner.</p>
+<h3 id="measuring-what-a-client-costs">Measuring what a client costs<a class="headerlink" href="#measuring-what-a-client-costs" title="Permanent link">&para;</a></h3>
+<p><code>make client-cost</code> runs
+<a href="https://github.com/shakenfist/andris/blob/develop/scripts/client-cost.sh"><code>scripts/client-cost.sh</code></a>,
+which measures the marginal cost of a SPICE client. It is run by hand
+on a machine whose load is known, never in CI: CPU figures from a
+shared runner are noise.</p>
+<p>It runs the same workload three times, against one, two and three
+concurrent headless ryll clients, and prints what each pass cost and
+the differences between them. The workload drives the desktop rather
+than the clients -- <code>scripts/e2e-video.py</code> paints a moving picture to
+its own schedule, whatever is watching -- so every pass sees the same
+desktop, which is what makes a difference between them a marginal
+cost.</p>
+<p>Holding the desktop still is not enough on its own, because andris has
+two encoders and which one a session uses is not the operator's choice.
+An area becomes a <a href="/components/andris/running/#video-streams">video stream</a> only once
+its tiles have each changed in enough frames, closely enough together,
+and under contention a session falls behind often enough that part of
+its hot area stops qualifying. Measured without a warm-up, at 640x480
+with two clients, one session streamed the whole picture while the
+other streamed part of it and sent the rest as twenty-five JPEG draws
+a second, at eight times the bandwidth, for the same desktop --
+averaged into a table that reads as the cost of a client when it is
+the cost of an encoder, and the reason the display column of an
+earlier version of this rig could go negative from two clients to
+three. The warm-up below is what fixed that; the refusal below is what
+catches it when the warm-up is not enough.</p>
+<p>So a run names the path it measures, with <code>--workload</code>:</p>
+<ul>
+<li><code>draws</code>, the default, gives every client <code>--no-h264</code>. A client that
+  cannot take H.264 never gets a stream, so nothing can promote and
+  the comparing-and-encoding path is what is exercised. This is the
+  deterministic mode, and its passes are always comparable.</li>
+<li><code>stream</code> lets the clients take H.264 and waits for every session to
+  be streaming, with no draws at all, before it measures. It is the
+  realistic path, but a session can settle on a mixture of the two
+  instead, and the pass then fails rather than reporting it. How often
+  that happens depends on the machine and the picture: a picture light
+  enough that every session keeps up promotes cleanly, and
+  <code>--video 320x240</code> is there for that.</li>
+</ul>
+<p>Each pass then, before it samples anything: waits for andris to report
+in its own <a href="/components/andris/running/#metrics">metrics</a> line that exactly N sessions
+are live, and fails if the count never settles there, since ryll opens
+two connections per reconnect attempt and counting ryll processes is
+not counting sessions; waits for every session to show the mode's path
+for a whole interval; and discards a <code>--warmup</code>, so that no interval
+spent reaching the path is measured.</p>
+<p>After the window it decides whether the pass is usable at all. Every
+session must have stayed on the mode's path, and the busiest session's
+display bandwidth must be within half again of the quietest; a pass
+that fails either is reported as failed rather than averaged, and a
+run whose passes did not all take the same path prints no marginal
+table. The process CPU andris reports is also cross-checked against
+<code>/proc/&lt;pid&gt;/stat</code> for the same pid, and a pass whose two readings
+disagree fails. An instrument that silently reports incomparable
+passes is worse than one that refuses.</p>
+<p>Every per-session figure in the output is that session's whole total
+over the window -- not a per-event mean, which for capture is a couple
+of milliseconds and invites the opposite conclusion.</p>
+<p>The two modes do not measure the same cost, so a quoted number should
+say which one produced it -- and at one picture size they cost much
+the same CPU a client, differing mostly in bandwidth. What moves the
+cost of a client, and the shared-capture ceiling with it, is how much
+of the desktop is changing rather than which encoder runs. A number
+from this rig is therefore a statement about a picture size as much
+as about a client, and a picture chosen to resemble a real desktop is
+the only one worth quoting on its own.</p>
+<p>The measured figures live in <a href="/components/andris/performance/">Performance</a>, which is
+the page to update when they are measured again; this section
+describes the rig rather than its results, so that one set of numbers
+does not age in two places.</p>
+<p><code>--workload</code>, <code>--geometry</code>, <code>--duration</code>, <code>--warmup</code>, <code>--clients</code> and
+<code>--video</code> change what is measured; <code>--help</code> lists them. Options reach
+the script through <code>CLIENT_COST_ARGS</code>, as in
+<code>make client-cost CLIENT_COST_ARGS="--workload stream --duration 120"</code>.</p>
+<p><code>scripts/client-cost.sh</code> and <code>scripts/e2e.sh</code> share their setup --
+<code>say</code>, <code>start</code>, <code>stop</code>, <code>wait_until</code>, the Xvfb, the sound server, the
+ticket, the <code>.vv</code> and the cleanup trap -- through
+<a href="https://github.com/shakenfist/andris/blob/develop/scripts/e2e-lib.sh"><code>scripts/e2e-lib.sh</code></a>,
+which both source. <code>scripts/e2e-xrdp.sh</code> and
+<code>scripts/e2e-kerbside.sh</code> still carry copies of two of those helpers
+each.</p>
 <h3 id="the-xrdp-test-bed">The xrdp test bed<a class="headerlink" href="#the-xrdp-test-bed" title="Permanent link">&para;</a></h3>
 <p><code>make e2e-xrdp</code> runs andris against a real xrdp session. It builds
 a Docker image (<code>andris-xrdp-testbed</code>, on top of <code>andris-dev</code>) with

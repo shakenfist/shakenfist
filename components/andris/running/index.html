@@ -1049,6 +1049,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reading-guide/" class="md-nav__link">
         
   
@@ -1477,10 +1505,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1498,8 +1526,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1560,10 +1588,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1581,8 +1609,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16753,7 +16781,7 @@ times the stream started and stopped.</p>
 10 seconds, and one more when the session ends, for the whole session.
 Nothing is logged for an interval in which no frame, refresh, stream
 frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms, encode 3.2 ms, ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms, server drops 0, window waits 0 for 0 ms, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms (220 ms in all), encode 3.2 ms (390 ms in all), ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms (- ms in all), server drops 0, window waits 0 for 0 ms, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0, process cpu 6.3% of a core, rss 412 MB, clients 1
 </code></pre></div>
 <ul>
 <li><code>fps</code> is frames per second over the interval, and <code>refreshes</code> how
@@ -16761,7 +16789,10 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
 <li><code>draws</code> counts the rectangles sent, by encoding.</li>
 <li><code>display</code> is the display channel's output.</li>
 <li><code>capture</code> and <code>encode</code> are mean milliseconds per desktop capture and
-  per comparing-and-encoding pass.</li>
+  per comparing-and-encoding pass, and in brackets the milliseconds all
+  of them took together over the interval. The total is what to weigh
+  against the interval's own length, and against the same figure from
+  another session, when asking what the display path costs.</li>
 <li><code>ack lag</code> is the mean time from sending the message that completes
   an acknowledgement window to the client's <code>ACK</code>; it rises when the
   client or the network falls behind.</li>
@@ -16777,7 +16808,9 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
   stream frames were sent, and <code>at</code> what <code>kbit/s</code>; they are not draws,
   nor counted in <code>fps</code>.</li>
 <li><code>stream encode</code> is the mean milliseconds to capture and encode a
-  stream frame.</li>
+  stream frame, and in brackets the milliseconds all of them took
+  together. Where an area is streaming, this rather than <code>encode</code> is
+  where its cost appears: a streamed area sends no draws.</li>
 <li><code>server drops</code> is how many stream frames were skipped because the
   client had too much unacknowledged.</li>
 <li><code>window waits</code> is how many times andris had to wait for the client's
@@ -16802,6 +16835,16 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
   fell behind.</li>
 <li><code>audio starts</code> and <code>stops</code> count the <code>START</code> and <code>STOP</code> messages
   sent; the silence rule makes them come in pairs.</li>
+<li><code>process cpu</code> is the CPU andris itself used over the interval, as a
+  share of one core, so it can pass 100%. On a session's last line it
+  is what the process used while that session lasted, rather than
+  since andris started. It is read from <code>/proc</code> in 10 ms ticks, so
+  over a 10 s interval it moves in steps of 0.1%. It and <code>rss</code>, the
+  process's resident memory in megabytes as it is when the line is
+  written, are process-wide rather than the session's, and so are
+  repeated on every session's line.</li>
+<li><code>clients</code> is how many sessions were live when the line was written.
+  On a session's last line that includes the session that is ending.</li>
 </ul>
 <p>A <code>-</code> means there was nothing to average in the interval.</p>
 <h3 id="high-cpu-use">High CPU use<a class="headerlink" href="#high-cpu-use" title="Permanent link">&para;</a></h3>
@@ -16833,6 +16876,8 @@ line and the startup log:</p>
 <li>No metrics line at all means no frame or refresh was sent in the interval, so
   any CPU use is the scrub's.</li>
 </ul>
+<p>For what to expect, and what each additional client adds, see
+<a href="/components/andris/performance/">Performance</a>.</p>
 <h2 id="connecting-with-ryll">Connecting with ryll<a class="headerlink" href="#connecting-with-ryll" title="Permanent link">&para;</a></h2>
 <p>Use ryll 0.3.0 or newer. Ryll 0.1.7 and earlier decode LZ4 images
 differently from how spice-server and andris send them

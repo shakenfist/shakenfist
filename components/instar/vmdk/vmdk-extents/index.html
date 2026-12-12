@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16376,8 +16404,11 @@ image contains.</p>
 <p>The host also reads the first 79 bytes of each <em>sparse</em> extent,
   for the grain size <code>info</code> reports as the image's and the extent's
   cluster size — a descriptor is text and declares none of its own.
-  That is the one place the host parses a binary format structure
-  rather than descriptor text, so it is bounded on purpose: a
+  That is the one place chain discovery parses a binary format
+  structure rather than descriptor text, so it is bounded on
+  purpose (the in-place operations' header probes are the other
+  host-side parses, listed in
+  <a href="/components/instar/ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a>): a
   fixed-size stack array, <code>read_exact</code> so a short file is a failure
   rather than a partial parse, the VMDK4 magic checked before
   anything is decoded, a parser that is safe Rust over a slice, and

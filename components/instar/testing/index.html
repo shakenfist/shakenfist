@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15755,12 +15783,12 @@
 
 
 <h1 id="integration-test-suite">Integration Test Suite<a class="headerlink" href="#integration-test-suite" title="Permanent link">&para;</a></h1>
-<p>The instar project includes a Python-based integration test suite that verifies
-<code>instar info</code> produces output identical to <code>qemu-img info</code>, that <code>instar check</code>
-correctly detects structural corruption in QCOW2 images, that <code>instar compare</code>
-produces byte-for-byte identical output to <code>qemu-img compare</code>, and that
-<code>instar convert</code> produces output identical to <code>qemu-img convert</code>. Since instar
-aims to be a drop-in replacement, any difference in output is considered a bug.</p>
+<p>The instar project includes a Python-based integration test suite that runs
+instar's subcommands and qemu-img's against the same images and compares the
+results. Every subcommand that mirrors qemu-img has tests in <code>tests/</code>, and
+<code>instar check</code> is also validated against deliberately corrupt images. Since
+instar aims to be a drop-in replacement, any difference in output that is not
+a documented quirk (<a href="/components/instar/quirks/">quirks.md</a>) is considered a bug.</p>
 <h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
 <p>The test suite uses:</p>
 <ul>
@@ -18425,10 +18453,14 @@ Rather than splitting the budget evenly, the run plan is computed by
 <code>tools/ci/fuzz-tier.sh plan</code>: the fast-saturating targets (pure window
 math, CHS rounding, and the planner/emitter crates) take a short fixed
 slice (300s — they reach steady coverage in well under a minute), and
-the deep parser/format targets split the remainder. With the current
-45 targets (19 fast, 26 deep) and the full 450 minutes, that gives the
-26 deep targets ~14 min each versus ~10 min under an even split
-(27000 / 45). A plan never sums to more than its budget: a budget too
+the deep parser/format targets split the remainder. To see what that
+gives each target today, for the full 450 minutes, ask the script
+rather than this page:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>tools/ci/fuzz-tier.sh<span class="w"> </span>plan<span class="w"> </span><span class="m">27000</span><span class="w"> </span><span class="m">300</span><span class="w"> </span><span class="k">$(</span>ls<span class="w"> </span>src/fuzz/fuzz_targets<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">'s/\.rs$//'</span><span class="k">)</span>
+</code></pre></div>
+<p>It prints one <code>&lt;target&gt; &lt;seconds&gt;</code> line per target: 300 for each
+fast-tier target, and an equal share of the rest for each deep one. A
+plan never sums to more than its budget: a budget too
 small for every target's fast slice is shared equally instead, with a
 warning. <code>tools/ci/test-fuzz-tier.sh</code> asserts both, in <code>ci-tooling</code>.</p>
 <p>The budget used to be a fixed 450 minutes, which left 30 for setup and
@@ -18475,26 +18507,31 @@ own arithmetic — a stronger oracle than the emitter target's region
 membership, and the one that catches a map right about its shape and
 wrong about which block an index belongs to.</p>
 <p>Run either by hand with the Makefile, which uses the devcontainer:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>make<span class="w"> </span>fuzz-build<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>make<span class="w"> </span>fuzz-run<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat<span class="w"> </span><span class="nv">FUZZ_DURATION</span><span class="o">=</span><span class="m">120</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>make<span class="w"> </span>fuzz-coverage<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>make<span class="w"> </span>fuzz-build<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>make<span class="w"> </span>fuzz-run<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat<span class="w"> </span><span class="nv">FUZZ_DURATION</span><span class="o">=</span><span class="m">120</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>make<span class="w"> </span>fuzz-coverage<span class="w"> </span><span class="nv">FUZZ_TARGET</span><span class="o">=</span>fuzz_vhdx_fixed_bat
 </code></pre></div>
 <h4 id="keeping-the-registration-lists-honest">Keeping the registration lists honest<a class="headerlink" href="#keeping-the-registration-lists-honest" title="Permanent link">&para;</a></h4>
 <p>Adding a target means editing several places by hand, and the
 <code>TARGETS=(...)</code> array in <code>coverage-fuzz.yml</code> is the one that fails
 silently: a target missing from it is never fuzzed in CI at all, while
 its row in the table above keeps claiming it is.
-<code>tools/ci/check-fuzz-targets.sh</code> fails the <code>ci-tooling</code> job unless the
+<code>tools/ci/check-fuzz-targets.sh</code> fails the <code>check_paths</code> job unless the
 <code>.rs</code> basenames, the <code>[[bin]]</code> names in <code>src/fuzz/Cargo.toml</code> and that
 array name exactly the same set. <code>FAST_TIER</code> in <code>fuzz-tier.sh</code> is
 checked as a subset rather than for equality, since an unlisted target
 legitimately defaults to the deep tier. The guard needs no docker, no
 cargo and no testdata, and <code>tools/ci/test-check-fuzz-targets.sh</code> proves
 it still fails when one list loses an entry.</p>
-<p>Two prose counts of the same set are not checked by anything and have
-to be updated by hand with the table above: "N fuzz targets cover all
-parser crates" in <a href="/components/instar/development/">development.md</a> and "has grown to
-<strong>N targets</strong>" in <a href="/components/instar/security-audits/">security-audits.md</a>.</p>
+<p>The same guard checks the three sentences that state how many targets
+there are against the <code>.rs</code> files: "N targets across the parser, planner
+and protocol crates" above, "N fuzz targets cover all parser crates" in
+<a href="/components/instar/development/">development.md</a> and "has grown to <strong>N targets</strong>" in
+<a href="/components/instar/security-audits/">security-audits.md</a>. Reword one and the guard fails
+until its pattern in <code>DOC_COUNTS</code> is updated too. It runs in
+<code>check_paths</code> rather than <code>ci-tooling</code> because a docs-only pull request
+skips <code>ci-tooling</code>, and the <code>fuzz-target-counts</code> pre-commit hook runs it
+locally.</p>
 <h4 id="crash-reporting">Crash reporting<a class="headerlink" href="#crash-reporting" title="Permanent link">&para;</a></h4>
 <p>Crashes are minimized with <code>cargo fuzz tmin</code> and filed as GitHub Issues
 with the <code>security-audit</code> label immediately when found, by
@@ -18618,9 +18655,9 @@ new issue every night. Issues filed before <code>dedup_key</code> existed are
 still matched on their <code>signature</code>.</p>
 <p>Run the reporter by hand against a downloaded <code>coverage-fuzz-logs</code>
 artifact to check what an issue would say, without filing anything:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>tools/ci/report-fuzz-crash.sh<span class="w"> </span>fuzz_rebase_planners<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">    </span>src/fuzz/artifacts/fuzz_rebase_planners/crash-&lt;hash&gt;<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">    </span>coverage-fuzz-logs/fuzz_rebase_planners.log<span class="w"> </span>--dry-run
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>tools/ci/report-fuzz-crash.sh<span class="w"> </span>fuzz_rebase_planners<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">    </span>src/fuzz/artifacts/fuzz_rebase_planners/crash-&lt;hash&gt;<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">    </span>coverage-fuzz-logs/fuzz_rebase_planners.log<span class="w"> </span>--dry-run
 </code></pre></div>
 <p><code>tools/ci/test-report-fuzz-crash.sh</code> exercises the reporter against
 synthetic logs — the 370KB single line, raw mutated bytes, a missing
@@ -18632,8 +18669,8 @@ tail-anchored excerpt look correct while on a real log it captured 28
 stack frames and no panic.</p>
 <p>Both suites run on pull requests in the <code>ci-tooling</code> job, and need only
 bash and <code>jq</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>tools/ci/test-report-fuzz-crash.sh
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>tools/ci/test-pick-fuzz-artifact.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>tools/ci/test-report-fuzz-crash.sh
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>tools/ci/test-pick-fuzz-artifact.sh
 </code></pre></div>
 <h4 id="choosing-which-artifact-to-report">Choosing which artifact to report<a class="headerlink" href="#choosing-which-artifact-to-report" title="Permanent link">&para;</a></h4>
 <p><code>tools/ci/pick-fuzz-artifact.sh</code> decides which file in
@@ -19467,11 +19504,11 @@ of them together measured 1m51s on a warm tree.</p>
 rather than building them. On a machine that has neither, <code>make
 instar-devcontainer</code> and <code>make instar</code> build them first, and that is
 tens of minutes rather than minutes.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>tools/mutate-differencing.sh<span class="w">          </span><span class="c1"># every case</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>tools/mutate-differencing.sh<span class="w"> </span>--list<span class="w">   </span><span class="c1"># the case names, run nothing</span>
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>tools/mutate-differencing.sh<span class="w"> </span>NAME...<span class="w">  </span><span class="c1"># only the named cases</span>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>tools/mutate-differencing.sh<span class="w"> </span>--self-test<span class="w">        </span><span class="c1"># check the verdict classifier</span>
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>tools/mutate-differencing.sh<span class="w"> </span>--check-patterns<span class="w">  </span><span class="c1"># do the mutations still land?</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>tools/mutate-differencing.sh<span class="w">          </span><span class="c1"># every case</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>tools/mutate-differencing.sh<span class="w"> </span>--list<span class="w">   </span><span class="c1"># the case names, run nothing</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>tools/mutate-differencing.sh<span class="w"> </span>NAME...<span class="w">  </span><span class="c1"># only the named cases</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>tools/mutate-differencing.sh<span class="w"> </span>--self-test<span class="w">        </span><span class="c1"># check the verdict classifier</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>tools/mutate-differencing.sh<span class="w"> </span>--check-patterns<span class="w">  </span><span class="c1"># do the mutations still land?</span>
 </code></pre></div>
 <p>Three things run in the <code>ci-tooling</code> job, because a full run needs
 docker, testdata and <code>/dev/kvm</code> and so never runs on a pull request —
@@ -19768,7 +19805,7 @@ one.</p>
 <ul>
 <li><a href="/components/instar/format-coverage/">Format Coverage</a> - Comparison with oslo.utils format_inspector</li>
 <li><a href="/components/instar/format-detection-safety/">Format Detection Safety</a> - Security model for format auto-detection</li>
-<li><a href="/components/instar/security/">Security Analysis</a> - CVE analysis and threat model</li>
+<li><a href="/components/instar/security/">Security Analysis</a> - Catalogue of image-handling CVEs</li>
 </ul>
 <h2 id="test-image-generation">Test Image Generation<a class="headerlink" href="#test-image-generation" title="Permanent link">&para;</a></h2>
 <p>Synthetic test images that cannot be created by <code>qemu-img</code> are built
@@ -19922,10 +19959,10 @@ vhdx one; three of the current case names are shared that way. Check
 <code>git status --porcelain expected-outputs</code> after a run to see what
 actually moved rather than assuming the target you had in mind. Run
 from the <code>instar-testdata</code> checkout:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>scripts/generate-baselines.py<span class="w"> </span>--command<span class="w"> </span>map<span class="w"> </span>--no-commit<span class="w"> </span>--image<span class="w"> </span>vhdx-fixed-16M
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>scripts/generate-baselines.py<span class="w"> </span>--command<span class="w"> </span>create<span class="w"> </span>--no-commit<span class="w"> </span>--case<span class="w"> </span>16M-fixed
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>scripts/detect-profiles.py<span class="w"> </span>--no-commit
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>make<span class="w"> </span>validate-profiles
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>scripts/generate-baselines.py<span class="w"> </span>--command<span class="w"> </span>map<span class="w"> </span>--no-commit<span class="w"> </span>--image<span class="w"> </span>vhdx-fixed-16M
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>scripts/generate-baselines.py<span class="w"> </span>--command<span class="w"> </span>create<span class="w"> </span>--no-commit<span class="w"> </span>--case<span class="w"> </span>16M-fixed
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>scripts/detect-profiles.py<span class="w"> </span>--no-commit
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>make<span class="w"> </span>validate-profiles
 </code></pre></div>
 <p><code>make baselines-create</code> and <code>make baselines-map</code> run the unfiltered
 form; neither is part of the umbrella <code>baselines</code> target, because they
@@ -20077,13 +20114,13 @@ build is present that the pin does not list, when 6.0.0, 6.2.0,
 says, and when a VHDX create case gains a second group.</p>
 <p>When instar-testdata gains a qemu build, re-pin every version and
 case (about six minutes at <code>--jobs 2</code>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>tools/sweep-qemu-create.py<span class="w"> </span>--write<span class="w"> </span>tests/golden/qemu-create-pins.json<span class="w"> </span>--jobs<span class="w"> </span><span class="m">2</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>tools/sweep-qemu-create.py<span class="w"> </span>--write<span class="w"> </span>tests/golden/qemu-create-pins.json<span class="w"> </span>--jobs<span class="w"> </span><span class="m">2</span>
 </code></pre></div>
 <p>To replay a suspected boundary on its own, check a few versions and
 cases against the committed pin; it exits 1 and names each differing
 field:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>tools/sweep-qemu-create.py<span class="w"> </span>--check<span class="w"> </span>tests/golden/qemu-create-pins.json<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="w">    </span>--versions<span class="w"> </span><span class="m">8</span>.1.5,8.2.0<span class="w"> </span>--cases<span class="w"> </span>vhdx-fixed-64M
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>tools/sweep-qemu-create.py<span class="w"> </span>--check<span class="w"> </span>tests/golden/qemu-create-pins.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">    </span>--versions<span class="w"> </span><span class="m">8</span>.1.5,8.2.0<span class="w"> </span>--cases<span class="w"> </span>vhdx-fixed-64M
 </code></pre></div>
 <p>Host load has made qemu commands fail spuriously here before, so
 replay any new boundary before believing it. A new boundary is a
@@ -20153,28 +20190,28 @@ baseline is suspect, diff <code>profiles/</code> against <code>raw/</code> and c
 recorded <code>*_stdout_bytes</code> in each <code>.meta.json</code>, which is what
 <code>detect-profiles.py</code>'s <code>validate_profiles()</code> now does before it will
 commit anything.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="c1"># Set up test environment</span>
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>make<span class="w"> </span>test-venv
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="c1"># Run safe integration tests</span>
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>make<span class="w"> </span><span class="nb">test</span>
-<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a>
-<a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="c1"># Run tests with verbose output (shows diffs on failure)</span>
-<a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a>make<span class="w"> </span>test-report
-<a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a>
-<a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a><span class="c1"># Run all tests including malicious images (use with caution)</span>
-<a id="__codelineno-28-11" name="__codelineno-28-11" href="#__codelineno-28-11"></a>make<span class="w"> </span>test-malicious
-<a id="__codelineno-28-12" name="__codelineno-28-12" href="#__codelineno-28-12"></a>
-<a id="__codelineno-28-13" name="__codelineno-28-13" href="#__codelineno-28-13"></a><span class="c1"># Run tests inside container (as CI does)</span>
-<a id="__codelineno-28-14" name="__codelineno-28-14" href="#__codelineno-28-14"></a>make<span class="w"> </span>test-container
-<a id="__codelineno-28-15" name="__codelineno-28-15" href="#__codelineno-28-15"></a>
-<a id="__codelineno-28-16" name="__codelineno-28-16" href="#__codelineno-28-16"></a><span class="c1"># CI splits tests into three parallel jobs by format family:</span>
-<a id="__codelineno-28-17" name="__codelineno-28-17" href="#__codelineno-28-17"></a>make<span class="w"> </span>test-container-core<span class="w">              </span><span class="c1"># info, check, security, oslo-crossval</span>
-<a id="__codelineno-28-18" name="__codelineno-28-18" href="#__codelineno-28-18"></a>make<span class="w"> </span>test-container-convert-qcow2<span class="w">    </span><span class="c1"># QCOW2/VMDK/RAW convert + compare</span>
-<a id="__codelineno-28-19" name="__codelineno-28-19" href="#__codelineno-28-19"></a>make<span class="w"> </span>test-container-convert-vhd<span class="w">      </span><span class="c1"># VHD/VHDX convert (slowest)</span>
-<a id="__codelineno-28-20" name="__codelineno-28-20" href="#__codelineno-28-20"></a>
-<a id="__codelineno-28-21" name="__codelineno-28-21" href="#__codelineno-28-21"></a><span class="c1"># Clean test artifacts</span>
-<a id="__codelineno-28-22" name="__codelineno-28-22" href="#__codelineno-28-22"></a>make<span class="w"> </span>clean-tests
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="c1"># Set up test environment</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>make<span class="w"> </span>test-venv
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="c1"># Run safe integration tests</span>
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>make<span class="w"> </span><span class="nb">test</span>
+<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>
+<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="c1"># Run tests with verbose output (shows diffs on failure)</span>
+<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a>make<span class="w"> </span>test-report
+<a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a>
+<a id="__codelineno-29-10" name="__codelineno-29-10" href="#__codelineno-29-10"></a><span class="c1"># Run all tests including malicious images (use with caution)</span>
+<a id="__codelineno-29-11" name="__codelineno-29-11" href="#__codelineno-29-11"></a>make<span class="w"> </span>test-malicious
+<a id="__codelineno-29-12" name="__codelineno-29-12" href="#__codelineno-29-12"></a>
+<a id="__codelineno-29-13" name="__codelineno-29-13" href="#__codelineno-29-13"></a><span class="c1"># Run tests inside container (as CI does)</span>
+<a id="__codelineno-29-14" name="__codelineno-29-14" href="#__codelineno-29-14"></a>make<span class="w"> </span>test-container
+<a id="__codelineno-29-15" name="__codelineno-29-15" href="#__codelineno-29-15"></a>
+<a id="__codelineno-29-16" name="__codelineno-29-16" href="#__codelineno-29-16"></a><span class="c1"># CI splits tests into three parallel jobs by format family:</span>
+<a id="__codelineno-29-17" name="__codelineno-29-17" href="#__codelineno-29-17"></a>make<span class="w"> </span>test-container-core<span class="w">              </span><span class="c1"># info, check, security, oslo-crossval</span>
+<a id="__codelineno-29-18" name="__codelineno-29-18" href="#__codelineno-29-18"></a>make<span class="w"> </span>test-container-convert-qcow2<span class="w">    </span><span class="c1"># QCOW2/VMDK/RAW convert + compare</span>
+<a id="__codelineno-29-19" name="__codelineno-29-19" href="#__codelineno-29-19"></a>make<span class="w"> </span>test-container-convert-vhd<span class="w">      </span><span class="c1"># VHD/VHDX convert (slowest)</span>
+<a id="__codelineno-29-20" name="__codelineno-29-20" href="#__codelineno-29-20"></a>
+<a id="__codelineno-29-21" name="__codelineno-29-21" href="#__codelineno-29-21"></a><span class="c1"># Clean test artifacts</span>
+<a id="__codelineno-29-22" name="__codelineno-29-22" href="#__codelineno-29-22"></a>make<span class="w"> </span>clean-tests
 </code></pre></div>
 <p><strong>Test structure:</strong> a guide to the modules a reader is most likely to
 want, not an inventory -- <code>ls tests/test_*.py</code> lists a good many more,
@@ -20315,19 +20352,19 @@ since qemu-img cannot inspect inside LUKS without a secret object.</p>
 <h2 id="testing-prototypes">Testing Prototypes<a class="headerlink" href="#testing-prototypes" title="Permanent link">&para;</a></h2>
 <p>Each prototype has its own devcontainer with the required toolchain. Use the
 Makefile for building and testing:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="c1"># Build a specific prototype</span>
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>make<span class="w"> </span>build-prototype<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="c1"># Build the devcontainer for a prototype</span>
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a>make<span class="w"> </span>build-prototype-devcontainer<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
-<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a>
-<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="c1"># View run instructions</span>
-<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a>make<span class="w"> </span>run-prototype<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="c1"># Build a specific prototype</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>make<span class="w"> </span>build-prototype<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="c1"># Build the devcontainer for a prototype</span>
+<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a>make<span class="w"> </span>build-prototype-devcontainer<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
+<a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a>
+<a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a><span class="c1"># View run instructions</span>
+<a id="__codelineno-30-8" name="__codelineno-30-8" href="#__codelineno-30-8"></a>make<span class="w"> </span>run-prototype<span class="w"> </span><span class="nv">PROTOTYPE</span><span class="o">=</span>virtio-block5
 </code></pre></div>
 <p>For manual testing without the Makefile:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="nb">cd</span><span class="w"> </span>prototypes/&lt;prototype-name&gt;
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>./build.sh<span class="w">                           </span><span class="c1"># Build the prototype</span>
-<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>sudo<span class="w"> </span>./target/release/vmm<span class="w"> </span>guest.bin<span class="w">  </span><span class="c1"># Run (requires KVM)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="nb">cd</span><span class="w"> </span>prototypes/&lt;prototype-name&gt;
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>./build.sh<span class="w">                           </span><span class="c1"># Build the prototype</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a>sudo<span class="w"> </span>./target/release/vmm<span class="w"> </span>guest.bin<span class="w">  </span><span class="c1"># Run (requires KVM)</span>
 </code></pre></div>
 <h2 id="testing-considerations">Testing Considerations<a class="headerlink" href="#testing-considerations" title="Permanent link">&para;</a></h2>
 <ul>

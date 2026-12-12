@@ -1049,6 +1049,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reading-guide/" class="md-nav__link">
         
   
@@ -1197,10 +1225,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1218,8 +1246,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1282,10 +1310,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" checked>
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1303,8 +1331,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15337,7 +15365,7 @@ belongs in the plan itself rather than in this table.</p>
 <td><a href="/components/andris/plans/PLAN-multi-client/">Several clients at once</a></td>
 <td>A bounded number of SPICE clients holding one X11 desktop at the same time, three by default, with eviction of clients that have gone and stated arbitration for the desktop size, lock keys and clipboard</td>
 <td>In progress</td>
-<td><a href="/components/andris/plans/PLAN-multi-client-phase-01-registry/">1. A registry of N sessions</a>, <a href="/components/andris/plans/PLAN-multi-client-phase-02-liveness/">2. Liveness and eviction</a> (a <code>--client-timeout</code> deadline, 90 s by default, that ends a session andris has heard nothing from, closing without the farewell so a laptop that slept reconnects rather than staying away; the stamp and the definition of alive already shipped in phase 1, and review round 1 added a floor of two ping intervals, a deadline of one having ended every idle session however healthy, and made linking a channel count as being heard from), <a href="/components/andris/plans/PLAN-multi-client-phase-03-arbitration/">3. Arbitrating the unshareable</a> (the desktop size fixed while more than one client holds it, with the refusal reaching the client as a main-channel <code>NOTIFY</code> since the one the plan assumed existed does not; the lock-key and clipboard rules confirmed against two clients and stated rather than changed, the survey having found the clipboard already loop-safe and ryll's lock-state repeat withdrawn), 4. The cost of a second client (phase plan pending), 5. The documentation reversal (phase plan pending), 6. Push audit (phase plan pending)</td>
+<td><a href="/components/andris/plans/PLAN-multi-client-phase-01-registry/">1. A registry of N sessions</a>, <a href="/components/andris/plans/PLAN-multi-client-phase-02-liveness/">2. Liveness and eviction</a> (a <code>--client-timeout</code> deadline, 90 s by default, that ends a session andris has heard nothing from, closing without the farewell so a laptop that slept reconnects rather than staying away; the stamp and the definition of alive already shipped in phase 1, and review round 1 added a floor of two ping intervals, a deadline of one having ended every idle session however healthy, and made linking a channel count as being heard from), <a href="/components/andris/plans/PLAN-multi-client-phase-03-arbitration/">3. Arbitrating the unshareable</a> (the desktop size fixed while more than one client holds it, with the refusal reaching the client as a main-channel <code>NOTIFY</code> since the one the plan assumed existed does not; the lock-key and clipboard rules confirmed against two clients and stated rather than changed, the survey having found the clipboard already loop-safe and ryll's lock-state repeat withdrawn), <a href="/components/andris/plans/PLAN-multi-client-phase-04-cost/">4. The cost of a second client</a> (the marginal cost of a client measured rather than estimated, which needs the instrument built first: the survey found andris cannot read its own CPU or memory at all, has no bench, soak harness or control socket, and that the two-client e2e lane this phase adds is no longer what phase 3 needed, phase 3 having tested its arbitration rules in process; the per-session capture totals the shared-capture question turns on are already recorded, so the verdict on open question 4 rests on a pre-committed threshold of 5% of a core at three clients), 5. The documentation reversal (phase plan pending), 6. Push audit (phase plan pending)</td>
 </tr>
 <tr>
 <td>2026-11-30</td>

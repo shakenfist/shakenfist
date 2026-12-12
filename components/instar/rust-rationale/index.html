@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6134,17 +6162,6 @@
     <span class="md-ellipsis">
       
         Available Crates
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#impact-on-implementation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Impact on Implementation
       
     </span>
   </a>
@@ -15608,17 +15625,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#impact-on-implementation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Impact on Implementation
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -15760,50 +15766,48 @@
 <p>This document explains why Rust is the chosen implementation language for
 Instar's secure disk image processing.</p>
 <h2 id="executive-summary">Executive Summary<a class="headerlink" href="#executive-summary" title="Permanent link">&para;</a></h2>
-<p>Rust is uniquely suited for Instar because it:</p>
+<p>Rust was chosen for Instar because it:</p>
 <ol>
 <li><strong>Provides memory safety</strong> - Critical when parsing untrusted disk images</li>
 <li><strong>Supports bare-metal guests</strong> - Can run without an OS in KVM VMs</li>
-<li><strong>Has a mature VMM ecosystem</strong> - rust-vmm crates reduce implementation by 70%+</li>
+<li><strong>Has a VMM ecosystem</strong> - the VMM is built on rust-vmm's KVM, guest
+   memory and virtqueue crates</li>
 <li><strong>Delivers native performance</strong> - No garbage collection pauses during I/O</li>
 </ol>
-<p>No other language offers this combination.</p>
+<p>These four together decided the choice; <a href="#alternatives-considered">Alternatives Considered</a>
+records why each other language was not chosen.</p>
 <h2 id="security-memory-safety-without-runtime">Security: Memory Safety Without Runtime<a class="headerlink" href="#security-memory-safety-without-runtime" title="Permanent link">&para;</a></h2>
 <p>Instar processes untrusted disk images from potentially malicious sources.
-Memory corruption vulnerabilities in image parsers have been a recurring
-security issue:</p>
+Memory corruption vulnerabilities have been found in QEMU's image format
+drivers, for example (descriptions from each NVD record):</p>
 <table>
 <thead>
 <tr>
 <th>CVE</th>
-<th>Impact</th>
-<th>Root Cause</th>
+<th>Affected</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>CVE-2021-20255</td>
-<td>DoS/RCE in qemu</td>
-<td>Stack overflow in VNC</td>
+<td><a href="https://nvd.nist.gov/vuln/detail/CVE-2014-0144">CVE-2014-0144</a></td>
+<td>QEMU before 2.0.0</td>
+<td>Block drivers for CLOOP, QCOW2 version 2 and other formats: "potential memory corruptions, integer/buffer overflows or crash caused by missing input validations"</td>
 </tr>
 <tr>
-<td>CVE-2020-14364</td>
-<td>RCE in qemu</td>
-<td>Out-of-bounds read/write in USB</td>
+<td><a href="https://nvd.nist.gov/vuln/detail/CVE-2014-0222">CVE-2014-0222</a></td>
+<td>QEMU before 1.7.2</td>
+<td>Integer overflow in <code>qcow_open</code> (QCOW version 1) via a large L2 table</td>
 </tr>
 <tr>
-<td>CVE-2019-14378</td>
-<td>RCE in qemu</td>
-<td>Heap buffer overflow in SLiRP</td>
-</tr>
-<tr>
-<td>CVE-2017-2615</td>
-<td>RCE in qemu</td>
-<td>Out-of-bounds access in Cirrus VGA</td>
+<td><a href="https://nvd.nist.gov/vuln/detail/CVE-2014-0223">CVE-2014-0223</a></td>
+<td>QEMU before 1.7.2</td>
+<td>Integer overflow in <code>qcow_open</code> (QCOW version 1) via a large image size, "which triggers a buffer overflow or out-of-bounds read"</td>
 </tr>
 </tbody>
 </table>
-<p>Rust eliminates entire classes of these vulnerabilities:</p>
+<p><a href="/components/instar/security/">security.md</a> lists more image-handling CVEs. Safe Rust rules
+out whole classes of these vulnerabilities:</p>
 <table>
 <thead>
 <tr>
@@ -15815,32 +15819,32 @@ security issue:</p>
 <tbody>
 <tr>
 <td>Buffer overflows</td>
-<td>Common</td>
-<td>Compile-time prevented</td>
+<td>Not prevented by the language</td>
+<td>Bounds-checked (panics, does not corrupt memory)</td>
 </tr>
 <tr>
 <td>Use-after-free</td>
-<td>Common</td>
+<td>Not prevented by the language</td>
 <td>Compile-time prevented</td>
 </tr>
 <tr>
 <td>Double-free</td>
-<td>Common</td>
+<td>Not prevented by the language</td>
 <td>Compile-time prevented</td>
 </tr>
 <tr>
 <td>Null pointer dereference</td>
-<td>Common</td>
+<td>Not prevented by the language</td>
 <td>Option type prevents</td>
 </tr>
 <tr>
 <td>Data races</td>
-<td>Common</td>
+<td>Not prevented by the language</td>
 <td>Compile-time prevented</td>
 </tr>
 <tr>
 <td>Integer overflow</td>
-<td>Silent</td>
+<td>Undefined (signed) or wraps (unsigned)</td>
 <td>Checked (debug) / defined (release)</td>
 </tr>
 </tbody>
@@ -15897,7 +15901,7 @@ language that can:</p>
 </tr>
 <tr>
 <td><strong>Go</strong></td>
-<td>Not possible</td>
+<td>Not with the standard toolchain</td>
 <td>Runtime required (GC, scheduler, goroutines)</td>
 </tr>
 <tr>
@@ -15913,12 +15917,16 @@ language that can:</p>
 <tr>
 <td>Zig</td>
 <td>Native</td>
-<td>Less mature ecosystem</td>
+<td>Pre-1.0 (0.17.1, November 2026)</td>
 </tr>
 </tbody>
 </table>
 <h3 id="gos-unsuitability">Go's Unsuitability<a class="headerlink" href="#gos-unsuitability" title="Permanent link">&para;</a></h3>
-<p>Go cannot run in a bare-metal KVM guest because it requires:</p>
+<p>The Go FAQ (<a href="https://go.dev/doc/faq">go.dev/doc/faq</a>, "Does Go have a
+runtime?") says the runtime "is part of every Go program" and "implements
+garbage collection, concurrency, stack management, and other critical
+features of the Go language". With the standard toolchain, whose <code>GOOS</code>
+targets are operating systems, that runtime expects an OS beneath it:</p>
 <ul>
 <li><strong>Garbage collector</strong> - Needs OS threads and memory management</li>
 <li><strong>Goroutine scheduler</strong> - Needs OS primitives (futex, signals)</li>
@@ -15982,68 +15990,42 @@ production-tested virtualization components used by major cloud providers:</p>
 </tbody>
 </table>
 <h3 id="available-crates">Available Crates<a class="headerlink" href="#available-crates" title="Permanent link">&para;</a></h3>
-<p><strong>VMM-side (host):</strong></p>
+<p>The VMM (host side) uses these, from <code>src/vmm/Cargo.toml</code>. The guest uses
+none of them; its virtio driver is instar's own.</p>
 <table>
 <thead>
 <tr>
 <th>Crate</th>
 <th>Purpose</th>
-<th>Maturity</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>kvm-ioctls</td>
 <td>Safe KVM API</td>
-<td>Production</td>
+</tr>
+<tr>
+<td>kvm-bindings</td>
+<td>KVM structure definitions</td>
 </tr>
 <tr>
 <td>vm-memory</td>
 <td>Guest memory abstraction</td>
-<td>Production</td>
 </tr>
 <tr>
 <td>virtio-queue</td>
 <td>Virtqueue implementation</td>
-<td>Production</td>
 </tr>
 <tr>
-<td>virtio-blk</td>
-<td>Block device parsing</td>
-<td>Production</td>
+<td>virtio-bindings</td>
+<td>Virtio structure definitions</td>
 </tr>
 <tr>
-<td>virtio-vsock</td>
-<td>Socket communication</td>
-<td>Production</td>
+<td>vmm-sys-util</td>
+<td>System utilities (eventfd)</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Guest-side:</strong></p>
-<table>
-<thead>
-<tr>
-<th>Crate</th>
-<th>Purpose</th>
-<th>Maturity</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>virtio-drivers</td>
-<td><code>no_std</code> virtio drivers</td>
-<td>Production</td>
-</tr>
-</tbody>
-</table>
-<h3 id="impact-on-implementation">Impact on Implementation<a class="headerlink" href="#impact-on-implementation" title="Permanent link">&para;</a></h3>
-<p>Without rust-vmm:
-- Virtio-block: ~1600 lines of code
-- Development time: weeks</p>
-<p>With rust-vmm:
-- Virtio-block: ~450 lines of code
-- Development time: days</p>
-<p>This 72% reduction in code also means 72% less attack surface.</p>
 <h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
 <p>Rust compiles to native code with performance equivalent to C/C++:</p>
 <table>
@@ -16086,7 +16068,7 @@ production-tested virtualization components used by major cloud providers:</p>
 <ul>
 <li><strong>Rust</strong>: Consistent throughput, predictable latency</li>
 <li><strong>Go</strong>: GC pauses can cause I/O stalls</li>
-<li><strong>Python</strong>: 10-100x slower, inappropriate for this scale</li>
+<li><strong>Python</strong>: interpreted, so slower per byte processed</li>
 </ul>
 <h3 id="zero-cost-abstractions">Zero-Cost Abstractions<a class="headerlink" href="#zero-cost-abstractions" title="Permanent link">&para;</a></h3>
 <p>Rust's abstractions compile away:</p>
@@ -16106,15 +16088,13 @@ production-tested virtualization components used by major cloud providers:</p>
 - Maximum control</p>
 <p><strong>Cons:</strong>
 - Memory safety is manual discipline
-- No ecosystem for VMM components
-- Higher bug rate in practice</p>
+- No ecosystem for VMM components</p>
 <p><strong>Verdict:</strong> Rust provides C's capabilities with memory safety.</p>
 <h3 id="c_1">C++<a class="headerlink" href="#c_1" title="Permanent link">&para;</a></h3>
 <p><strong>Pros:</strong>
 - RAII for resource management
 - Abstractions without overhead</p>
 <p><strong>Cons:</strong>
-- Complex, error-prone
 - Bare-metal support varies
 - Memory safety still manual</p>
 <p><strong>Verdict:</strong> Rust's ownership model is simpler and safer than RAII.</p>
@@ -16134,32 +16114,34 @@ production-tested virtualization components used by major cloud providers:</p>
 - Bare-metal capable
 - C interop</p>
 <p><strong>Cons:</strong>
-- Less mature (pre-1.0)
+- Pre-1.0 (the latest release is 0.17.1, of 2 November 2026, per
+  <a href="https://ziglang.org/download/">ziglang.org/download</a>)
 - Smaller ecosystem
 - No VMM crate ecosystem</p>
 <p><strong>Verdict:</strong> Promising but ecosystem not ready.</p>
 <h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Permanent link">&para;</a></h2>
-<p>Rust is the optimal choice for Instar because:</p>
+<p>Rust was chosen for Instar because:</p>
 <ol>
 <li>
-<p><strong>Security</strong>: Memory safety prevents the vulnerability classes that plague
-   image parsers, without runtime overhead</p>
+<p><strong>Security</strong>: Memory safety prevents the vulnerability classes of the
+   parser CVEs above, without runtime overhead</p>
 </li>
 <li>
 <p><strong>Bare-metal</strong>: First-class <code>no_std</code> support enables isolated guest
    execution without an OS</p>
 </li>
 <li>
-<p><strong>Ecosystem</strong>: rust-vmm crates provide production-tested VMM components,
-   reducing implementation effort by 70%+</p>
+<p><strong>Ecosystem</strong>: rust-vmm crates provide the KVM, guest memory and
+   virtqueue components the VMM is built on</p>
 </li>
 <li>
 <p><strong>Performance</strong>: Native compilation with no GC pauses, critical for
    processing large disk images</p>
 </li>
 </ol>
-<p>No other language provides this combination. Go cannot run bare-metal, C lacks
-memory safety, and other memory-safe languages lack the ecosystem maturity.</p>
+<p>Of the alternatives considered, Go's standard toolchain needs an OS beneath its
+runtime, C and C++ leave memory safety to the programmer, and Zig has no VMM
+crate ecosystem.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/rust-vmm/community">rust-vmm Community</a></li>

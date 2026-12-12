@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16526,8 +16554,11 @@
 <li><strong>oslo.utils <code>format_inspector</code> parity</strong> — instar's format detection and
    safety reporting compared against OpenStack's oslo.utils <code>format_inspector</code>
    module, ensuring instar detects all the same security-relevant metadata that
-   OpenStack uses for image safety validation. This was the document's original
-   charter, and instar meets it in full.</li>
+   OpenStack uses for image safety validation. The oslo.utils columns below
+   were checked against oslo.utils 10.3.0,
+   <a href="https://github.com/openstack/oslo.utils/blob/10.3.0/oslo_utils/imageutils/format_inspector.py"><code>oslo_utils/imageutils/format_inspector.py</code></a>,
+   whose <code>ALL_FORMATS</code> registers raw, qcow2, vhd, vhdx, vmdk, vdi, qed, iso,
+   gpt and luks. instar detects every one of them.</li>
 <li><strong>qemu-img roster coverage</strong> — which of qemu-img's real on-disk image-format
    drivers instar supports, broken down per subcommand, and exactly where
    instar's behaviour diverges from qemu-img. See
@@ -16539,10 +16570,13 @@
 <p><strong>oslo.utils format_inspector</strong> performs <strong>safety validation</strong> - it rejects images
 that fail safety checks (e.g., QCOW2 with backing files, VMDK with path traversal).</p>
 <p><strong>instar</strong> performs <strong>safety detection</strong> - it reports security-relevant metadata
-to the caller but does not reject images. This is because instar's KVM sandbox
-architecture makes following these references impossible, so detection and
-reporting is sufficient. See <a href="/components/instar/format-detection-safety/">format-detection-safety.md</a>
-for details on why this approach is secure.</p>
+to the caller but does not reject images for carrying it. Parsing runs in the
+KVM sandbox, and the references themselves are followed only through the
+backing path allowlist: the host opens a backing file, external data file or
+VMDK extent only if it passes that check (see
+<a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a>). See
+<a href="/components/instar/format-detection-safety/">format-detection-safety.md</a> for details on why
+this approach is secure.</p>
 <hr />
 <h2 id="format-detection-comparison">Format Detection Comparison<a class="headerlink" href="#format-detection-comparison" title="Permanent link">&para;</a></h2>
 <table>
@@ -19207,16 +19241,17 @@ qcow2-luks).</p>
 <h3 id="safety-checks-to-add">Safety Checks to Add<a class="headerlink" href="#safety-checks-to-add" title="Permanent link">&para;</a></h3>
 <p>None currently outstanding. All VMDK safety checks are now implemented.</p>
 <h3 id="reporting-enhancements">Reporting Enhancements<a class="headerlink" href="#reporting-enhancements" title="Permanent link">&para;</a></h3>
-<ol>
-<li><strong>Security warnings</strong> - Flag images with security-relevant features in output</li>
-<li><strong>JSON output for chain</strong> - Add <code>--output json</code> support for <code>--chain</code> flag</li>
-</ol>
+<p><strong>Security warnings</strong> - Flag images with security-relevant features in
+output. (<code>--output json</code> for <code>--chain</code>, once listed here, is done; see
+<a href="/components/instar/chain-discovery/#json-output">chain-discovery.md</a>.)</p>
 <hr />
 <h2 id="osloutils-cross-validation-testing">oslo.utils Cross-Validation Testing<a class="headerlink" href="#osloutils-cross-validation-testing" title="Permanent link">&para;</a></h2>
 <p>Automated tests in <code>tests/test_oslo_crossval.py</code> run both instar and
 oslo.utils <code>format_inspector</code> against every test image and compare
 results. Three test classes cover format detection, safety checks,
-and virtual size.</p>
+and virtual size. <code>tests/requirements.txt</code> asks for <code>oslo.utils&gt;=8.0.0</code>,
+so the gating jobs run whichever release is newest when they install;
+the tables on this page were last checked against 10.3.0.</p>
 <h3 id="running-locally">Running Locally<a class="headerlink" href="#running-locally" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># With oslo.utils installed (included in tests/requirements.txt)</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">cd</span><span class="w"> </span>tests<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>../.venv/bin/stestr<span class="w"> </span>run<span class="w"> </span>test_oslo_crossval
@@ -19353,10 +19388,10 @@ are surfaced as warnings rather than blocking PRs.</p>
 <hr />
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="https://github.com/openstack/oslo.utils/blob/master/oslo_utils/imageutils/format_inspector.py">oslo.utils format_inspector.py</a></li>
+<li><a href="https://github.com/openstack/oslo.utils/blob/10.3.0/oslo_utils/imageutils/format_inspector.py">oslo.utils format_inspector.py at 10.3.0</a></li>
 <li><a href="https://docs.openstack.org/glance/latest/_modules/glance/common/format_inspector.html">Glance format inspector module</a></li>
 <li><a href="/components/instar/format-detection-safety/">format-detection-safety.md</a> - Why instar's detection-only approach is secure</li>
-<li><a href="/components/instar/security/">security.md</a> - CVE analysis and threat model</li>
+<li><a href="/components/instar/security/">security.md</a> - Catalogue of image-handling CVEs</li>
 <li><a href="/components/instar/testing/">testing.md</a> - Test framework documentation</li>
 <li><a href="/components/instar/quirks/">quirks.md</a> - Safe vs unsafe quirks classification</li>
 </ul>

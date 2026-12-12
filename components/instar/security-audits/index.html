@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16388,7 +16416,9 @@
 
 <h1 id="security-audits">Security Audits<a class="headerlink" href="#security-audits" title="Permanent link">&para;</a></h1>
 <p>This document records the results of security audits performed on
-instar. For the threat model and CVE analysis, see <a href="/components/instar/security/">security.md</a>.</p>
+instar. For the security model, see
+<a href="/components/instar/../ARCHITECTURE/#security-model">ARCHITECTURE.md</a>; for the CVE analysis, see
+<a href="/components/instar/security/">security.md</a>.</p>
 <h2 id="reporting-vulnerabilities">Reporting Vulnerabilities<a class="headerlink" href="#reporting-vulnerabilities" title="Permanent link">&para;</a></h2>
 <p>If you discover a security vulnerability in instar, please report it
 via <a href="https://github.com/shakenfist/instar/security/advisories/new">GitHub Security Advisories</a>.
@@ -16925,8 +16955,8 @@ have already been rejected by the scratch memory bounds check.</p>
 <li>
 <p><strong>KVM isolation:</strong> All format parsing runs inside a KVM guest
    with a 32MB address space. A bug in format parsing cannot access
-   host memory, files, or network. Two narrow, deliberate exceptions
-   run on the host, both for VMDK descriptors, which are text files
+   host memory, files, or network. Two groups of exceptions run on
+   the host. The first is for VMDK descriptors, which are text files
    with no binary header for the guest to find: the descriptor text
    itself (at most 8 KiB, <code>MAX_DESCRIPTOR_BYTES</code>), parsed to resolve
    and validate the extent paths before anything is attached; and
@@ -16935,9 +16965,16 @@ have already been rejected by the scratch memory bounds check.</p>
    construction -- fixed-size buffers, magic checked before
    decoding, safe-Rust parsers over slices, and results that are
    reported rather than used to compute a host-side offset or
-   length. Everything a command reads <em>through</em> an image still
-   parses in the guest. See
-   <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>.</p>
+   length. See
+   <a href="/components/instar/vmdk/vmdk-extents/#instar-support">vmdk/vmdk-extents.md</a>. The
+   second is the pre-launch probes of <code>rebase</code>, <code>resize</code>, <code>amend</code>
+   and <code>bitmap</code>, which parse the image's header (and for a VHDX its
+   region table and metadata) with the guest's format crates, and
+   whose results the host does use. They are listed in
+   <a href="/components/instar/../ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a>, and
+   auditing them on host-side terms is
+   <a href="https://github.com/shakenfist/instar/issues/1085">#1085</a>. Everything a
+   command reads <em>through</em> an image still parses in the guest.</p>
 </li>
 <li>
 <p><strong>Rust memory safety:</strong> The codebase is written in Rust with

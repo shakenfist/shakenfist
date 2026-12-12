@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15303,25 +15331,27 @@
 <h1 id="instar-documentation">Instar Documentation<a class="headerlink" href="#instar-documentation" title="Permanent link">&para;</a></h1>
 <p>A safe, sandboxed disk image format converter.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>Instar replaces unsafe calls to <code>qemu-img</code> with a safer, sandboxed approach.
-Image format conversions are performed within a KVM execution context,
-providing strong isolation from the host system. You can read the
+<p>Instar is a replacement for <code>qemu-img</code> that moves image parsing into a
+minimal KVM guest. Image format conversions are performed within a KVM
+execution context, providing strong isolation from the host system. You can read the
 <a href="/components/instar/openstack-announcement-email/">announcement email I sent to the OpenStack mailing lists</a>
 if you're interested in my line of reasoning at the time.</p>
 <p>The primary goal of <code>instar</code> is to be a safe drop in replacement for qemu-img.
-The current focus is on <code>qemu-img info</code>, <code>qemu-img check</code>, <code>qemu-img compare</code>,
-and <code>qemu-img convert</code> sub-commands, as the most painful parts in terms of
-observed security exploits, but that will expand over time.
+It has 17 subcommands. Fifteen mirror qemu-img's: <code>info</code>, <code>check</code>, <code>compare</code>,
+<code>convert</code>, <code>dd</code>, <code>measure</code>, <code>create</code>, <code>resize</code>, <code>rebase</code>, <code>commit</code>, <code>amend</code>,
+<code>bitmap</code>, <code>bench</code>, <code>map</code> and <code>snapshot</code>. <code>copy</code> and <code>config</code> are instar's own.
 We therefore have a test suite of images that we run against both tools,
-and any difference in output is considered a bug to be fixed -- if you
-observe such a difference please report it as a GitHub issue at
+and any difference in output that is not a documented quirk is considered a
+bug to be fixed -- if you observe such a difference please report it as a
+GitHub issue at
 <a href="https://github.com/shakenfist/instar">https://github.com/shakenfist/instar</a>. Obviously, providing an image which
 demonstrates your concern, even if that image would otherwise be considered
 malicious, is extremely helpful in fixing the bug and ensuring that we don't
 regress later.</p>
-<p>Along the pathway to complete equivalence, we have found a few examples of
-<code>qemu-img</code> behaviour that we found counter intuitive. These are documented
-on <a href="/components/instar/quirks/">our quirks page</a>, and you can suppress <code>qemu-img</code>
+<p>Some <code>qemu-img</code> behaviour instar reproduces only by default, such as rounding
+sizes to block boundaries, and some it deliberately does not reproduce, such
+as treating any unrecognised file as raw. These are documented on
+<a href="/components/instar/quirks/">our quirks page</a>, and you can suppress the formatting
 equivalence with the <code>--ignore-quirks</code> flag to <code>instar</code>.</p>
 <p>Confused about how <code>instar</code> does these things? Perhaps read the
 <a href="/components/instar/technology-primer/">technology primer</a>.</p>
@@ -15347,8 +15377,11 @@ equivalence with the <code>--ignore-quirks</code> flag to <code>instar</code>.</
 </tbody>
 </table>
 <h2 id="per-command-guides-and-instar-specific-features">Per-Command Guides and Instar-Specific Features<a class="headerlink" href="#per-command-guides-and-instar-specific-features" title="Permanent link">&para;</a></h2>
-<p>The user guide for each subcommand, plus features unique to instar
-that do not exist in qemu-img.</p>
+<p>The user guide for each qemu-img-compatible subcommand, plus instar's
+configuration (which documents <code>instar config</code> too) and its backing
+chain discovery. <code>instar copy</code>, which copies an image's bytes through
+the sandbox without parsing a format, has no guide of its own;
+<code>instar copy --help</code> is its reference.</p>
 <table>
 <thead>
 <tr>
@@ -15363,7 +15396,7 @@ that do not exist in qemu-img.</p>
 </tr>
 <tr>
 <td><a href="/components/instar/chain-discovery/">Chain Discovery</a></td>
-<td><code>instar info --chain</code> - secure backing chain discovery</td>
+<td><code>instar info --chain</code> - backing chain discovery, with each path checked against an allowlist</td>
 </tr>
 <tr>
 <td><a href="/components/instar/chain-config/">Chain Config Protocol</a></td>
@@ -15777,8 +15810,9 @@ has evolved beyond these prototypes.</p>
 </table>
 <h2 id="rust-crate-ecosystem">Rust Crate Ecosystem<a class="headerlink" href="#rust-crate-ecosystem" title="Permanent link">&para;</a></h2>
 <p>The <a href="https://github.com/rust-vmm/community">rust-vmm</a> project provides
-production-tested virtualization components used by Firecracker, crosvm, and
-Cloud Hypervisor. These crates reduce virtio implementation effort by 70%+.</p>
+virtualization components used by Firecracker, crosvm, and Cloud Hypervisor.
+The VMM (<code>src/vmm/Cargo.toml</code>) uses the crates below. The guest core uses
+none of them.</p>
 <table>
 <thead>
 <tr>
@@ -15794,6 +15828,11 @@ Cloud Hypervisor. These crates reduce virtio implementation effort by 70%+.</p>
 <td>Safe KVM API wrappers</td>
 </tr>
 <tr>
+<td><a href="https://crates.io/crates/kvm-bindings">kvm-bindings</a></td>
+<td>VMM</td>
+<td>KVM structure definitions</td>
+</tr>
+<tr>
 <td><a href="https://crates.io/crates/vm-memory">vm-memory</a></td>
 <td>VMM</td>
 <td>Guest memory abstraction</td>
@@ -15804,24 +15843,17 @@ Cloud Hypervisor. These crates reduce virtio implementation effort by 70%+.</p>
 <td>Virtqueue implementation</td>
 </tr>
 <tr>
-<td><a href="https://github.com/rust-vmm/vm-virtio">virtio-blk</a></td>
+<td><a href="https://crates.io/crates/virtio-bindings">virtio-bindings</a></td>
 <td>VMM</td>
-<td>Block device parsing</td>
+<td>Virtio structure definitions</td>
 </tr>
 <tr>
-<td><a href="https://crates.io/crates/virtio-vsock">virtio-vsock</a></td>
+<td><a href="https://crates.io/crates/vmm-sys-util">vmm-sys-util</a></td>
 <td>VMM</td>
-<td>Vsock packet handling</td>
-</tr>
-<tr>
-<td><a href="https://crates.io/crates/virtio-drivers">virtio-drivers</a></td>
-<td>Guest</td>
-<td><code>no_std</code> virtio drivers</td>
+<td>System utilities (eventfd and the like)</td>
 </tr>
 </tbody>
 </table>
-<p>See <a href="/components/instar/prototypes/data-transfer-comparison/#rust-crate-ecosystem">Comparison</a> for details
-on how these crates affect implementation complexity.</p>
 <h2 id="shared-crates">Shared Crates<a class="headerlink" href="#shared-crates" title="Permanent link">&para;</a></h2>
 <p>Reusable Rust crates for the <code>instar</code> project.</p>
 <table>
@@ -15844,7 +15876,13 @@ on how these crates affect implementation complexity.</p>
 </table>
 <h3 id="format-parsing-crates-srccrates">Format Parsing Crates (<code>src/crates/</code>)<a class="headerlink" href="#format-parsing-crates-srccrates" title="Permanent link">&para;</a></h3>
 <p>These <code>no_std</code> crates provide canonical format parsing implementations
-shared across all guest operations, eliminating code duplication:</p>
+shared across all guest operations, eliminating code duplication. The
+"Used by" column names the operations that depend on the crate, directly
+or through one of <code>qcow2</code>'s <code>*-input</code> features; <code>dd</code> shares <code>convert</code>'s
+guest binary. <code>src/crates/</code> also holds the planner crates (<code>amend</code>, <code>bench</code>,
+<code>bitmap</code>, <code>check</code>, <code>commit</code>, <code>create</code>, <code>dd</code>, <code>measure</code>, <code>rebase</code>, <code>resize</code>,
+<code>snapshot</code>, <code>qcow2-write</code> and its executor <code>qcow2-write-exec</code>) and
+<code>fetch-protocol</code>.</p>
 <table>
 <thead>
 <tr>
@@ -15857,27 +15895,52 @@ shared across all guest operations, eliminating code duplication:</p>
 <tr>
 <td><code>qcow2</code></td>
 <td>QCOW2 header parsing, L1/L2 cluster lookup, decompression (feature-gated), refcount reading, backing file extraction</td>
-<td>info, check, compare, convert</td>
+<td>amend, bench, bitmap, check, commit, compare, convert, create, info, map, measure, rebase, resize, snapshot</td>
 </tr>
 <tr>
 <td><code>raw</code></td>
 <td>MBR/GPT partition table detection</td>
-<td>info</td>
+<td>create, info, map, measure, resize</td>
 </tr>
 <tr>
 <td><code>vmdk</code></td>
 <td>VMDK4 binary header parsing, descriptor I/O and text parsing, grain directory/table reading, streamOptimized footer/marker handling, write helpers</td>
-<td>info, check, convert</td>
+<td>bench, check, commit, compare, convert, create, info, map, measure, rebase, resize</td>
 </tr>
 <tr>
 <td><code>vhd</code></td>
 <td>VHD/VPC footer and dynamic header parsing, BAT reading with sector-cached lookups, block-level data access, write helpers (footer, dynamic header, geometry)</td>
-<td>info, check, compare, convert</td>
+<td>bench, check, compare, convert, create, info, map, measure, rebase, resize</td>
 </tr>
 <tr>
 <td><code>vhdx</code></td>
 <td>VHDX header/region table/metadata parsing with CRC-32C validation, GUID-based metadata lookup, 64-bit BAT reading with interleaved SB entries, output builders (file identifier, headers, region table, metadata, BAT)</td>
-<td>check, compare, convert</td>
+<td>bench, check, compare, convert, create, info, map, measure, rebase, resize</td>
+</tr>
+<tr>
+<td><code>luks</code></td>
+<td>LUKS v1/v2 header parsing and key derivation</td>
+<td>compare, convert, info</td>
+</tr>
+<tr>
+<td><code>qcow1</code></td>
+<td>QCOW1 (qemu <code>qcow</code> v1) parsing</td>
+<td>bench, compare, convert, info, rebase</td>
+</tr>
+<tr>
+<td><code>vdi</code></td>
+<td>VDI (VirtualBox) parsing</td>
+<td>bench, compare, convert, rebase</td>
+</tr>
+<tr>
+<td><code>parallels</code></td>
+<td>Parallels parsing</td>
+<td>bench, compare, convert, rebase</td>
+</tr>
+<tr>
+<td><code>dmg</code></td>
+<td>DMG (Apple UDIF) parsing</td>
+<td>bench, compare, convert, rebase</td>
 </tr>
 </tbody>
 </table>

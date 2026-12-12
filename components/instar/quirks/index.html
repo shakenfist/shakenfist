@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15779,8 +15807,8 @@
 
 
 <h1 id="qemu-img-quirks">qemu-img Quirks<a class="headerlink" href="#qemu-img-quirks" title="Permanent link">&para;</a></h1>
-<p>This document describes known behaviors in qemu-img that differ from what one
-might expect, and how instar handles these cases.</p>
+<p>This document describes qemu-img behaviors that instar's default output
+reproduces, those it deliberately does not, and how instar handles each case.</p>
 <h2 id="quirk-classification-safe-vs-unsafe">Quirk Classification: Safe vs Unsafe<a class="headerlink" href="#quirk-classification-safe-vs-unsafe" title="Permanent link">&para;</a></h2>
 <p>Quirks are classified into two categories based on their security implications:</p>
 <h3 id="safe-quirks">Safe Quirks<a class="headerlink" href="#safe-quirks" title="Permanent link">&para;</a></h3>
@@ -15792,7 +15820,7 @@ security vulnerabilities. Examples include:</p>
 <li>VHD size calculation methods</li>
 </ul>
 <p>instar <strong>mimics safe quirks by default</strong> for qemu-img compatibility. Use
-<code>--ignore-quirks</code> to get more intuitive behavior.</p>
+<code>--ignore-quirks</code> to report unrounded values instead.</p>
 <h3 id="unsafe-quirks">Unsafe Quirks<a class="headerlink" href="#unsafe-quirks" title="Permanent link">&para;</a></h3>
 <p>Unsafe quirks are behaviors that can enable security vulnerabilities or
 reduce format identification accuracy. Examples include:</p>
@@ -15819,17 +15847,17 @@ for compatibility testing.</p>
 <tr>
 <td>(default)</td>
 <td>Enabled (qemu-img compatible)</td>
-<td>Disabled (secure)</td>
+<td>Disabled (raw needs a partition table)</td>
 </tr>
 <tr>
 <td><code>--ignore-quirks</code></td>
-<td>Disabled (intuitive output)</td>
-<td>Disabled (secure)</td>
+<td>Disabled (unrounded output)</td>
+<td>Disabled (raw needs a partition table)</td>
 </tr>
 <tr>
 <td><code>--unsafe-quirks</code></td>
 <td>Enabled (qemu-img compatible)</td>
-<td>Enabled (insecure)</td>
+<td>Enabled (any unrecognised file is raw)</td>
 </tr>
 </tbody>
 </table>
@@ -16399,9 +16427,9 @@ as a "raw" disk image. This includes:</p>
 <p>This behavior has important implications:</p>
 <ol>
 <li>
-<p><strong>No format validation</strong>: qemu-img cannot distinguish between a genuine raw
-   disk image and arbitrary data. A user could upload a PDF, JPEG, or executable
-   and qemu-img would happily call it a "raw" disk image.</p>
+<p><strong>No format validation</strong>: qemu-img reports any file with no recognised
+   header as a "raw" disk image, so a PDF, JPEG, or executable is reported as
+   <code>file format: raw</code>, as the plain text file above is.</p>
 </li>
 <li>
 <p><strong>Testing considerations</strong>: When testing format detection, any file that
@@ -16409,9 +16437,9 @@ as a "raw" disk image. This includes:</p>
    "unknown" or generating an error.</p>
 </li>
 </ol>
-<h3 id="security-implications-the-root-cause-of-backing-file-attacks">Security Implications: The Root Cause of Backing File Attacks<a class="headerlink" href="#security-implications-the-root-cause-of-backing-file-attacks" title="Permanent link">&para;</a></h3>
-<p><strong>This "raw as fallback" behavior is the fundamental design flaw that enables
-backing file disclosure attacks (CVE-2015-5163, CVE-2024-32498, etc.).</strong></p>
+<h3 id="security-implications-for-backing-file-attacks">Security Implications for Backing File Attacks<a class="headerlink" href="#security-implications-for-backing-file-attacks" title="Permanent link">&para;</a></h3>
+<p><strong>This "raw as fallback" behavior is one ingredient of backing file disclosure
+attacks (CVE-2015-5163, CVE-2024-32498, etc.).</strong></p>
 <p>Consider what happens when qemu-img processes a QCOW2 image with
 <code>backing_file = "/etc/shadow"</code>:</p>
 <ol>
@@ -16422,18 +16450,17 @@ backing file disclosure attacks (CVE-2015-5163, CVE-2024-32498, etc.).</strong><
 <li>qemu-img treats <code>/etc/shadow</code> as a "raw" disk image</li>
 <li>qemu-img reads the file contents as disk data</li>
 </ol>
-<p>If qemu-img instead <strong>rejected</strong> files that don't match any known disk image
-format, the attack would fail at step 5. The backing file would be rejected
-as "not a valid disk image" rather than being slurped up as "raw" data.</p>
-<p>This design choice - treating unknown files as valid raw images rather than
-rejecting them - is what transforms a simple path reference into a data
-exfiltration vulnerability. A more defensive design would require backing
-files to have recognizable disk image headers (QCOW2, VMDK, VHD, or at minimum
-a valid MBR/GPT partition table for raw images).</p>
-<p><strong>Note</strong>: instar avoids this vulnerability entirely through its KVM sandbox
-architecture - the guest cannot open arbitrary files regardless of format
-detection behavior. See <a href="/components/instar/format-detection-safety/">format-detection-safety.md</a>
-for details.</p>
+<p>A rule rejecting files that match no known disk image format would stop the
+attack at step 5. Requiring backing files to have recognizable disk image
+headers (QCOW2, VMDK, VHD, or at minimum a valid MBR/GPT partition table for
+raw images) is one such rule.</p>
+<p><strong>Note</strong>: instar does not rely on that rule for backing files. It reads an
+unidentified backing member as raw, as qemu-img does. What stops a backing
+reference reaching <code>/etc/shadow</code> is the backing path allowlist: the host
+checks every backing, data-file and extent reference against it before
+opening anything, and the guest cannot open files at all. See
+<a href="/components/instar/chain-discovery/#path-validation">chain-discovery.md</a> and
+<a href="/components/instar/format-detection-safety/">format-detection-safety.md</a> for details.</p>
 <h3 id="cloud-environment-implications">Cloud Environment Implications<a class="headerlink" href="#cloud-environment-implications" title="Permanent link">&para;</a></h3>
 <p>In cloud environments (OpenStack, etc.), format validation cannot rely solely
 on qemu-img. OpenStack's Glance uses oslo.utils <code>format_inspector</code> which
@@ -17768,7 +17795,7 @@ comparison naturally agrees on both sides.</p>
 No KVM guest is launched — raw has no metadata to mutate.
 Every other target format runs <code>resize.bin</code> in the sandbox.
 Same shortcut and rationale as <code>create</code>.</p>
-<h3 id="qemu-img-cannot-resize-vmdk-vpc-vhdx-on-any-shipped-version">qemu-img cannot resize vmdk / vpc / vhdx on any shipped version<a class="headerlink" href="#qemu-img-cannot-resize-vmdk-vpc-vhdx-on-any-shipped-version" title="Permanent link">&para;</a></h3>
+<h3 id="qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx">qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx<a class="headerlink" href="#qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img resize -f vpc|vmdk|vhdx ...</code> rejects with
 <code>qemu-img: Image format driver does not support resize</code> on
 every qemu-img version from 6.0.0 through 10.2.0 (which the
@@ -17905,7 +17932,7 @@ qemu-img 6.0.0 through 10.2.0 after the
 <code>KNOWN_REBASE_DIVERGENCES</code> whitelist
 (<code>tests/helpers/info_json.py</code>). Cross-version coverage:
 <code>tests/test_rebase.py:TestRebaseBaselineMatrix</code>.</p>
-<h3 id="qemu-img-cannot-rebase-vmdk-vhd-vhdx-on-any-shipped-version">qemu-img cannot rebase vmdk / vhd / vhdx on any shipped version<a class="headerlink" href="#qemu-img-cannot-rebase-vmdk-vhd-vhdx-on-any-shipped-version" title="Permanent link">&para;</a></h3>
+<h3 id="qemu-img-600-to-1020-cannot-rebase-vmdk-vhd-vhdx">qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx<a class="headerlink" href="#qemu-img-600-to-1020-cannot-rebase-vmdk-vhd-vhdx" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img rebase -f vpc|vmdk|vhdx ...</code> rejects with
 <code>qemu-img: Image format driver does not support rebase</code> on
 every version 6.0.0 through 10.2.0. instar rebase
@@ -20362,7 +20389,8 @@ subcommand refuses it cleanly with a typed message and no file
 modification, verified by byte-hash after every mutating op. The
 per-op audit behind this decision — the table at the end of this
 section — found <strong>zero dangerous cases</strong>: no raw pass-through, no
-crash, no silent-wrong output for any of the fifteen subcommands.
+crash, no silent-wrong output for any of the fourteen subcommands in
+that table. <code>create</code> and <code>copy</code> have no row, and <code>config</code> reads no image.
 QED's magic sits at offset 0, so unlike DMG every probe path sees it:
 the guest <code>info</code> op, chain discovery, and the host prefix probes for
 the in-place ops alike. That is why settling on refusal needed no new

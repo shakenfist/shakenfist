@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15304,6 +15332,17 @@
 <p>Analysis of qemu-img usage patterns across oVirt, Proxmox, and OpenStack
 codebases, identifying operations, parameters, and abstraction layers that
 instar would need to support.</p>
+<p><strong>Provenance.</strong> The three analyses were written in January 2026 (oVirt on
+2026-01-14, Proxmox and OpenStack on 2026-01-15), from each project's source
+as checked out then. The commits analysed were not recorded, so what follows
+describes that snapshot and may not hold for a later release. Two OpenStack
+statements were rechecked on 2026-12-11. os-brick 7.2.0 still does not call
+qemu-img outside its tests. Cinder 29.3.0 renamed <code>image_conversion_cpu_limit</code>
+and <code>image_conversion_address_space_limit</code> (in
+<a href="https://github.com/openstack/cinder/blob/29.3.0/cinder/image/image_utils.py"><code>cinder/image/image_utils.py</code></a>)
+to <code>image_introspection_cpu_limit</code> and
+<code>image_introspection_address_space_limit</code>, keeping the old names as
+deprecated aliases and the same defaults (60 seconds, 1 GB).</p>
 <h2 id="overall-summary">Overall Summary<a class="headerlink" href="#overall-summary" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

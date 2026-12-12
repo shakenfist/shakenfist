@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16444,15 +16472,46 @@ The codec type byte in the stream header selects the decoder. At <code>STREAM_CR
 constructs a boxed <code>VideoDecoder</code> stored on <code>StreamState</code>. Each <code>STREAM_DATA</code>
 packet is dispatched through <code>stream.video_decoder.decode(packet)</code> regardless
 of codec — the per-codec logic lives in the impl, not the dispatch.</p>
-<p>A decoded frame is painted at the top-left corner of its dest rect (the
-<code>STREAM_DATA_SIZED</code> dest, else the stream's) as soon as it arrives. A frame
-larger than the dest, such as an H.264 frame rounded up to whole macroblocks,
-is cropped to the dest's size, keeping its top-left corner. Ryll does not
-scale frames, and ignores the stream's clip and its <code>TOP_DOWN</code> flag.</p>
-<p>A dest rect that encloses no pixels (<code>right &lt;= left</code>, or <code>bottom &lt;= top</code>)
-is still decoded, because an H.264 decoder that misses a packet loses its
-reference state, but nothing is painted and the frame is counted in the
-stream's <code>frames_dropped_empty_dest</code> rather than its <code>frames_decoded_ok</code>.</p>
+<p>A decoded frame is composed into its dest rect (the <code>STREAM_DATA_SIZED</code>
+dest, else the stream's) as soon as it arrives, by
+<code>shakenfist-spice-renderer/src/channels/stream_compose.rs</code>, which does four
+things in this order:</p>
+<ol>
+<li><strong>Crops the padding.</strong> A decoder may hand back a picture larger than the
+   message declared — <code>STREAM_DATA_SIZED</code>'s own width and height, else
+   <code>STREAM_CREATE</code>'s — because H.264 dimensions round up to whole
+   macroblocks.
+   The surplus is padding, not picture, and scaling it in would squash the
+   real pixels by the padding's width.</li>
+<li><strong>Flips the rows</strong>, unless <code>STREAM_CREATE</code> set <code>TOP_DOWN</code>. spice-server
+   and andris both set it, so nothing in this ecosystem takes the other
+   path.</li>
+<li><strong>Scales to the dest</strong>, by nearest-neighbour sampling, when the picture's
+   size is not the dest's. A server scales a region down to save bandwidth
+   and expects the client to scale it back; painting the frame at its own
+   size filled the dest's top-left corner and left the rest of the region
+   stale. Only the part of the dest on its surface is built: the server
+   picks the dest, and scaling a tiny frame into the whole of a huge one
+   would allocate hundreds of megabytes per frame for pixels nothing shows.</li>
+<li><strong>Applies the stream's clip</strong> — from <code>STREAM_CREATE</code>, replaced by each
+   <code>STREAM_CLIP</code> — reduced by <code>display::clip::clip_area</code>, the same reducer
+   the draw path uses, and painted one image per rectangle of its union, as
+   a clipped draw is.</li>
+</ol>
+<p>A frame with nowhere to be painted is still decoded, because an H.264
+decoder that misses a packet loses its reference state, but nothing is
+scaled or painted, and the frame is counted in the stream's
+<code>frames_dropped_empty_dest</code> rather than its <code>frames_decoded_ok</code>. The
+stream's warning, once per reason, says which of these applied:</p>
+<ul>
+<li>the dest rect encloses no pixels (<code>right &lt;= left</code>, or <code>bottom &lt;= top</code>);</li>
+<li>the stream's surface was never created, or has been destroyed;</li>
+<li>the dest lies wholly outside its surface;</li>
+<li>the part of the dest on its surface is larger than any surface could
+  hold, because the surface is;</li>
+<li>the clip leaves none of the dest visible;</li>
+<li>the clip is too complex to merge, which skips a draw too.</li>
+</ul>
 <p>Currently supported codec types:
 - <code>1</code> (MJPEG): decoded by <code>MJpegVideoDecoder</code>, which wraps the
   platform-optimised JPEG backend and maintains a DHT cache for frames

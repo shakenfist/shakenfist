@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15960,8 +15988,12 @@ are available: legacy AES (deprecated) and LUKS (recommended).</p>
 </table>
 <p>The method is stored in header field <code>crypt_method</code> (bytes 32-35).</p>
 <h2 id="legacy-aes-encryption-deprecated">Legacy AES Encryption (Deprecated)<a class="headerlink" href="#legacy-aes-encryption-deprecated" title="Permanent link">&para;</a></h2>
-<p><strong>Warning:</strong> Legacy AES encryption is considered insecure and exists only
-for data liberation from old images. Do not use for new images.</p>
+<p><strong>Warning:</strong> QEMU's own documentation, at 10.0.0
+(<a href="https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/system/qemu-block-drivers.rst.inc"><code>docs/system/qemu-block-drivers.rst.inc</code></a>),
+says this format "is considered to be flawed by modern cryptography
+standards" and that support remains in the command line utilities "for the
+purposes of data liberation and interoperability with old versions of QEMU".
+Do not use it for new images; QEMU recommends <code>luks</code> instead.</p>
 <h3 id="characteristics">Characteristics<a class="headerlink" href="#characteristics" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Algorithm:</strong> AES-128-CBC</li>

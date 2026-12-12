@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16434,6 +16462,20 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>n/a — intrinsic (no audio sink)</td>
 <td>available (Opus passed through, and raw PCM resampled to 48 kHz and encoded to Opus by <code>WebPlaybackSink</code> via <code>PcmOpusEncoder</code>; a PCM geometry libopus cannot take -- more than stereo, or 0 Hz before a playable START -- is dropped with a one-time warn)</td>
 <td>n/a — intrinsic (no WebRTC; audio reaches the RDP client over its audio channel, see Audio)</td>
+</tr>
+<tr>
+<td>Viewer-requested keyframe (RTCP PLI or FIR)</td>
+<td>n/a — intrinsic (no encoder)</td>
+<td>n/a — intrinsic (no encoder)</td>
+<td>available (<code>shakenfist-spice-webrtc/src/rtcp.rs</code> forwards the request to the encoder, at most once per 500 ms)</td>
+<td>n/a — intrinsic (no WebRTC; the RDP client is sent bitmaps, not a video stream)</td>
+</tr>
+<tr>
+<td>Congestion-controlled video bitrate (transport-cc)</td>
+<td>n/a — intrinsic (no encoder)</td>
+<td>n/a — intrinsic (no encoder)</td>
+<td>available (<code>shakenfist-spice-webrtc/src/bitrate.rs</code> turns the viewer's transport feedback into a ceiling the encoder may aim below; it only ever lowers the bitrate)</td>
+<td>n/a — intrinsic (no WebRTC)</td>
 </tr>
 <tr>
 <td>Browser-side keyboard/mouse input over datachannel</td>

@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16358,10 +16386,12 @@ implementing a verb.</p>
   channel has linked, including in every build without the <code>audio</code>
   feature.  Additive.</li>
 <li><strong>1.7</strong> — added <code>frames_dropped_empty_dest</code> to each stream in the
-  <code>stats</code> result, counting frames a server sent with a dest rect that
-  encloses no pixels, which used to be counted as painted.  Added the
-  <code>paste_not_enabled</code> error code, returned by <code>paste</code> in a session
-  started without <code>--enable-paste-as-keystrokes</code>.  Added
+  <code>stats</code> result, counting frames decoded but not painted (the
+  field's row lists why), which had been counted as painted.  It
+  first counted only an empty dest rect; the other reasons came
+  later without a version bump, as the field's shape did not change.
+  Added the <code>paste_not_enabled</code> error code, returned by <code>paste</code> in a
+  session started without <code>--enable-paste-as-keystrokes</code>.  Added
   <code>starts_refused</code> to the <code>playback</code> object, counting <code>PLAYBACK_START</code>
   messages refused for a channel count or sample rate no output could
   serve; <code>starts</code> now counts only the STARTs acted on.  The fields and
@@ -17542,7 +17572,7 @@ holds:</p>
 <tr>
 <td><code>frames_dropped_empty_dest</code></td>
 <td>u64</td>
-<td>From v1.7. Frames decoded but not painted, because the stream's dest rect encloses no pixels (<code>right &lt;= left</code>, or <code>bottom &lt;= top</code>). A server chooses that rect, so it can send one.</td>
+<td>From v1.7. Frames decoded but not painted, because the dest rect, surface or clip the server chose left them nowhere to go. ryll's log says which; the reasons are listed in <a href="/components/ryll/spice-protocol/#image-types-and-compression">the SPICE protocol notes</a>.</td>
 </tr>
 <tr>
 <td><code>created_at_secs</code></td>

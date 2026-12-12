@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -12612,10 +12640,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#keyframe-on-attach" class="md-nav__link">
+  <a href="#keyframes-on-attach-and-on-request" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Keyframe-on-attach
+        Keyframes: on attach, and on request
       
     </span>
   </a>
@@ -15963,10 +15991,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#keyframe-on-attach" class="md-nav__link">
+  <a href="#keyframes-on-attach-and-on-request" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Keyframe-on-attach
+        Keyframes: on attach, and on request
       
     </span>
   </a>
@@ -16450,11 +16478,49 @@ P-frames at the bottom of the QP range and holds the target only by
 skipping frames, which turns a 25 fps video into about 7 fps. The
 numbers are on <code>H264Content</code> in
 <code>shakenfist-spice-compression/src/encode/h264.rs</code>.
-The derivation is <strong>open-loop</strong>: nothing feeds the receiver's
-bandwidth estimate (REMB/TWCC) back into the encoder, because
-<code>EncoderControl</code> carries only keyframe and stop. On a constrained
-link the encoder overshoots the path and the browser sees loss
-rather than a softer picture.</p>
+The derived target is a <strong>ceiling, and the loop closes under it</strong>.
+Every answer the bridge sends has advertised <code>transport-cc</code> and the
+TWCC header extension since the 0.21 port, because
+<code>register_default_interceptors</code> registers both; the bridge now also
+stamps the extension on departing packets (<code>Slot::TwccSender</code>), keeps
+the send history and ingests the returning feedback
+(<code>Slot::CongestionControl</code>), and runs a GCC estimator whose target is
+offered to the encoder as <code>EncoderControl::SetTargetBitrate</code>. The
+pieces are in <code>shakenfist-spice-webrtc/src/bitrate.rs</code>.</p>
+<p>Three properties are worth knowing before reading that file:</p>
+<ul>
+<li><strong>The loop only lowers.</strong> <code>EncoderTask</code> holds an offer to the
+  target the encoder derived from its surface, so an estimate above
+  the derived target changes nothing and a session on a fat path
+  encodes exactly what it encoded before any of this existed. The
+  estimator starts at, and is capped at, the encoder's 20 Mbit/s
+  clamp plus the non-video allowance an offer takes off the top, so
+  its best estimate offers video the whole clamp. A
+  resize re-derives the ceiling and puts the standing offer back on
+  the new encoder.</li>
+<li><strong>There is no pacer.</strong> <code>configure_congestion_control</code> would install
+  one, releasing packets at the estimated rate; this registry
+  deliberately does not. A pacer answers congestion by holding
+  packets, and the far end of this link is a desktop somebody is
+  typing at: the answer here is for the encoder to make fewer bytes,
+  not for the transport to send the same bytes later.</li>
+<li><strong>Nothing is offered before the remote reports.</strong> The estimator
+  starts at 20 Mbit/s — the ceiling the derived target is itself
+  clamped to — so that a session is left alone until there is a
+  measurement. Starting at GCC's own 300 kbit/s default would
+  throttle every LAN session for the first seconds of its life
+  against a limit that was never there.</li>
+</ul>
+<p>The transport estimate covers everything this endpoint puts on the
+wire, so a fixed 128 kbit/s allowance for Opus, RTCP and packet
+headers comes off the top before the rest is offered to video, and an
+offer is only passed on once it has moved 15% from what the encoder
+was last told. Both numbers, and why they are round rather than
+measured, are on the constants in <code>bitrate.rs</code>.</p>
+<p>Still open-loop: ryll's own output stays at one slice per frame
+(<a href="https://github.com/shakenfist/ryll/issues/550">#550</a> noted that
+four slices halve encode time at 1080p), because browsers have not
+been tried with multi-slice frames.</p>
 <h3 id="encodertask"><code>EncoderTask</code><a class="headerlink" href="#encodertask" title="Permanent link">&para;</a></h3>
 <p>Async driver that lives on tokio's blocking pool (openh264 is a
 synchronous C library; <code>spawn_blocking</code> keeps it off the async
@@ -16466,6 +16532,11 @@ executor). The task loop:</p>
   skips the tick — no idle frames are produced.</li>
 <li>Handles <code>EncoderControl::RequestKeyframe</code> by setting a
   <code>keyframe_pending</code> flag consumed on the next encode.</li>
+<li>Handles <code>EncoderControl::SetTargetBitrate</code> by re-budgeting
+  openh264 to the lower of the offer and the target derived from the
+  surface. Live, with no IDR. How the encoder meets the lower target,
+  in picture quality or in skipped frames, is the rate-control
+  question above.</li>
 <li>Handles <code>EncoderControl::Stop</code> by breaking the loop.</li>
 <li>Stops when the output channel's receiver has been dropped,
   checked at the top of every tick rather than discovered by a
@@ -16781,17 +16852,42 @@ without a SPICE server: it emits a 440 Hz sine wave encoded as
 Opus at 50 fps (20 ms per frame, 960 samples at 48 kHz), through
 the same <code>TrackLocalStaticRTP</code> consumer interface the real audio
 path uses.</p>
-<h3 id="keyframe-on-attach">Keyframe-on-attach<a class="headerlink" href="#keyframe-on-attach" title="Permanent link">&para;</a></h3>
+<h3 id="keyframes-on-attach-and-on-request">Keyframes: on attach, and on request<a class="headerlink" href="#keyframes-on-attach-and-on-request" title="Permanent link">&para;</a></h3>
 <p>The bridge sends <code>EncoderControl::RequestKeyframe</code> when the peer
 connection transitions to the <code>Connected</code> state, so the first
-frame the browser sees is always a full IDR. There is currently
-no RTCP PLI (Picture Loss Indication) handler requesting a
-keyframe on a viewer-initiated refresh: <code>bridge.rs</code> registers no
-<code>on_rtcp_packet</code>-equivalent handling, so a browser that loses the
-IDR has no way to ask for another one and must reconnect. The
-WebRTC bring-up explicitly allowed stubbing this. Routing an
-incoming PLI to <code>EncoderControl::RequestKeyframe</code> would close the
-gap, and is tracked as <a href="https://github.com/shakenfist/ryll/issues/789">#789</a>.</p>
+frame the browser sees is always a full IDR.</p>
+<p>It also answers a viewer that asks for one. Every answer the bridge
+sends has advertised <code>nack pli</code> since the 0.21 port —
+<code>configure_nack</code> registers that feedback type on the media engine —
+so a browser that loses the IDR says so with an RTCP Picture Loss
+Indication rather than reconnecting. Three pieces carry the request
+from the wire to the encoder:</p>
+<ul>
+<li><code>KeyframeRequestForwarder</code> (<code>shakenfist-spice-webrtc/src/rtcp.rs</code>)
+  sits application-most on the interceptor chain and marks inbound
+  PLI and FIR with <code>Attribute::DeliverToApplication</code>, dropping every
+  other inbound RTCP packet. The mark is necessary: inbound RTCP
+  stops at the end of the chain unless an interceptor vouches for a
+  packet, and the rest of it — receiver reports, NACK, transport-wide
+  feedback — is for the interceptors rather than for this crate.</li>
+<li><code>run_video_rtcp_pump</code> (<code>bridge.rs</code>) polls the video track for
+  <code>TrackLocalEvent::OnRtcpPacket</code> and turns a marked keyframe request
+  into <code>EncoderControl::RequestKeyframe</code>, answering at most one every
+  500 ms (<code>MIN_KEYFRAME_INTERVAL</code> in <code>rtcp.rs</code>). A viewer waiting for a
+  keyframe re-asks until one arrives, and a lossy one can ask
+  continuously; each answer makes the next frame an IDR, so answering
+  them all would multiply the bitrate on the path the congestion loop
+  is trying to relieve. Its join handle joins the
+  same list as the datachannel pumps, so <code>close()</code> reaps it.</li>
+<li><code>BridgeEvents::request_keyframe</code> is the one place a request is
+  made, shared with the <code>Connected</code> path, so a full channel is
+  accounted and rate-limit-logged identically whichever asked.</li>
+</ul>
+<p><code>ccm fir</code> is deliberately <em>not</em> advertised. The pump honours a FIR
+that arrives anyway — once a request has arrived the encoder cannot
+tell the two apart — but nothing here asks a viewer to send one.</p>
+<p>The loopback test <code>a_viewers_keyframe_request_reaches_the_encoder</code>
+drives the whole path with a real PLI from the client peer.</p>
 <h3 id="webrtc-rs-convention-handler-methods-must-never-block">webrtc-rs convention: handler methods must never block<a class="headerlink" href="#webrtc-rs-convention-handler-methods-must-never-block" title="Permanent link">&para;</a></h3>
 <p>This is the normative statement of the rule; <code>AGENTS.md</code>
 carries a summary of it.</p>

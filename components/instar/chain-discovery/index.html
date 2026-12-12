@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -15668,8 +15696,9 @@
 
 <h1 id="backing-chain-discovery">Backing Chain Discovery<a class="headerlink" href="#backing-chain-discovery" title="Permanent link">&para;</a></h1>
 <p>The <code>instar info --chain</code> command discovers and displays the complete backing
-file chain for disk images. This is an instar-specific feature that does not
-exist in <code>qemu-img</code>.</p>
+file chain for disk images. <code>qemu-img info --backing-chain</code> does the same job;
+instar differs in where each header is parsed and in checking every backing
+path before following it (see <a href="#comparison-with-qemu-img">Comparison with qemu-img</a>).</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>QCOW2 images can have backing files - a chain of images where each overlay
 contains only the changed data relative to its parent. When processing such
@@ -15803,6 +15832,12 @@ as the input image are allowed.</p>
 <a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="c1"># Maximum backing chain depth (default: 16)</span>
 <a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="n">max-chain-depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span>
 </code></pre></div>
+<p><code>rebase</code> is the exception: it reads neither key and uses the built-in
+<code>["$IMAGE_DIR"]</code> and 16, so a file that widens the allowlist does not
+widen what <code>rebase</code> opens. That is
+<a href="https://github.com/shakenfist/instar/issues/1086">#1086</a>, not a
+deliberate narrowing. See
+<a href="/components/instar/configuration/#sections-and-keys">configuration.md</a>.</p>
 <h3 id="chain-depth-limit">Chain Depth Limit<a class="headerlink" href="#chain-depth-limit" title="Permanent link">&para;</a></h3>
 <p>To prevent infinite loops from circular references, the chain discovery
 enforces a maximum depth (default: 16 levels). This is configurable via
@@ -15822,8 +15857,12 @@ security model by using the <strong>sandboxed info operation</strong> for all fo
 <li>If valid, run <code>instar info</code> on the backing file</li>
 <li>Repeat until reaching an image with no backing file</li>
 </ol>
-<p>This ensures that all image header parsing happens inside the secure KVM
-guest, while the host only performs path validation.</p>
+<p>The one exception is a VMDK descriptor, a text file with no binary header
+for the guest to find: the host reads it, and each sparse extent's header,
+to resolve the extent files and the <code>parentFileNameHint</code>
+(<code>resolve_vmdk_flat_descriptor</code> in <code>src/vmm/src/chain.rs</code>).
+<a href="/components/instar/../ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a> lists every read the
+host makes before the guest launches.</p>
 <h2 id="supported-formats">Supported Formats<a class="headerlink" href="#supported-formats" title="Permanent link">&para;</a></h2>
 <p>Chain discovery works with any format that supports backing files:</p>
 <table>
@@ -15875,17 +15914,33 @@ record the reference without following it, because neither composes
 sector data from one. <code>map</code> and <code>measure</code> do not use chain discovery at
 all. See "Known limitations" below for the detail.</p>
 <h2 id="comparison-with-qemu-img">Comparison with qemu-img<a class="headerlink" href="#comparison-with-qemu-img" title="Permanent link">&para;</a></h2>
-<p><code>qemu-img info --backing-chain</code> provides similar functionality but:</p>
+<p>qemu-img has the same feature. Its manual at QEMU 10.0.0
+(<a href="https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/tools/qemu-img.rst"><code>docs/tools/qemu-img.rst</code></a>)
+says:</p>
+<blockquote>
+<p>If a disk image has a backing file chain, information about each disk
+image in the chain can be recursively enumerated by using the option
+<code>--backing-chain</code>.</p>
+</blockquote>
+<p>and that <code>info</code> "can output in the format <em>OFMT</em> which is either <code>human</code>
+or <code>json</code>", where "with <code>--backing-chain</code>, it is an array of <code>ImageInfo</code>
+objects". Both forms walk the chain: run on 2026-12-11, qemu-img 10.0.13
+(Debian 13) listed every member of a two-image qcow2 chain in its default
+human output too.</p>
+<p>What instar's <code>--chain</code> does differently:</p>
 <ol>
-<li><strong>Parses on the host</strong> - Headers are parsed directly on the host system,
-   exposing it to format parsing vulnerabilities</li>
-<li><strong>No path validation</strong> - Will follow any backing file path without
-   security checks</li>
-<li><strong>JSON output only for chain</strong> - The <code>--backing-chain</code> flag requires
-   <code>--output=json</code></li>
+<li><strong>Where headers are parsed.</strong> Each image's header is parsed by the
+   <code>info</code> operation inside the KVM guest, and the host handles only the
+   result, except for a VMDK descriptor (see
+   <a href="#how-it-works">How It Works</a>). qemu-img parses headers in its own
+   process on the host.</li>
+<li><strong>Which backing files are opened.</strong> instar checks every reference
+   against the allowlist described under <a href="#path-validation">Path Validation</a>
+   before it opens anything. The qemu-img manual describes no restriction
+   on where a backing file may be, and on the same day qemu-img 10.0.13
+   followed a qcow2 header's absolute reference to a raw file in an
+   unrelated directory and reported it as the next chain member.</li>
 </ol>
-<p>Instar's <code>--chain</code> flag maintains security by parsing in the sandbox and
-validating paths before following them.</p>
 <h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

@@ -1047,6 +1047,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../andris/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../andris/reading-guide/" class="md-nav__link">
         
   
@@ -1195,10 +1223,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_8" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_8" id="__nav_3_4_8_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
             
   
   
@@ -1216,8 +1244,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_8">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_9">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1278,10 +1306,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4_10" >
         
           
-          <label class="md-nav__link" for="__nav_3_4_9" id="__nav_3_4_9_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_4_10" id="__nav_3_4_10_label" tabindex="0">
             
   
   
@@ -1299,8 +1327,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_4_9">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -16260,9 +16288,9 @@ escape, because that code runs in non-root mode with no special access.</p>
 <li>Achieve code execution in the hypervisor context (Ring -1 / root mode)</li>
 </ol>
 <p>These bugs exist - VENOM (2015) exploited a floppy disk controller emulation
-bug in qemu, and various virtio vulnerabilities have been found. But they're
-rarer than kernel bugs, and the exploitation is more constrained because the
-attacker controls less of the environment.</p>
+bug in qemu, and various virtio vulnerabilities have been found. Exploitation
+is more constrained, though, because the attacker controls less of the
+environment.</p>
 <p><strong>The hybrid approaches:</strong></p>
 <p>Recognizing this tradeoff, several projects attempt to combine container
 ergonomics with VM-like isolation:</p>
@@ -16473,8 +16501,11 @@ images.</p>
 <ol>
 <li><strong>Untrusted code</strong> (image format parsing) runs inside a KVM sandbox
    with no access to host resources</li>
-<li><strong>Trusted code</strong> (actual file I/O) runs on the host, never interpreting
-   image format structures</li>
+<li><strong>Trusted code</strong> (actual file I/O) runs on the host, which interprets
+   no more of an image than it needs to start the guest: magic numbers,
+   a VMDK descriptor's extent list, and the header fields the in-place
+   operations size their work from
+   (<a href="/components/instar/../ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a> lists them)</li>
 </ol>
 <p>Even if an attacker completely compromises the guest through a parser bug,
 they're trapped in a sandbox with no filesystem access, no network, no
@@ -16693,7 +16724,7 @@ contain vulnerabilities.</p>
 <p><strong>The data flow:</strong></p>
 <pre class="mermaid"><code>flowchart TB
     subgraph hostbox["Host"]
-        vmm["VMM (Virtual Machine Monitor)&lt;br/&gt;Opens source and destination files on host&lt;br/&gt;Exposes them as virtio-block devices to guest&lt;br/&gt;Handles virtqueue requests (reads raw bytes)&lt;br/&gt;Never interprets image format structures"]
+        vmm["VMM (Virtual Machine Monitor)&lt;br/&gt;Opens source and destination files on host&lt;br/&gt;Exposes them as virtio-block devices to guest&lt;br/&gt;Handles virtqueue requests (reads raw bytes)&lt;br/&gt;Leaves image format parsing to the guest"]
         subgraph sandbox["KVM sandbox (isolated VM)"]
             guest["Guest (bare-metal Rust, no kernel)&lt;br/&gt;Parses image formats (qcow2, raw, vmdk)&lt;br/&gt;Performs conversions&lt;br/&gt;Any exploit is contained - no escape possible"]
         end
