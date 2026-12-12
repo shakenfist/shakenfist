@@ -920,7 +920,7 @@ beneath it at all. Each arm in `read_chain_virtual_cluster` states
 which precedent it follows and why; read the arm nearest the new
 format's shape before writing another.
 
-The rust-vmm project provides crates that reduce implementation effort by 70%+:
+The VMM uses these crates from the rust-vmm project:
 - `kvm-ioctls` - Safe KVM API wrappers
 - `kvm-bindings` - KVM bindings
 - `vm-memory` - Guest memory abstraction

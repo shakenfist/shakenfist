@@ -5,8 +5,11 @@ This document tracks instar's format coverage along two axes:
 1. **oslo.utils `format_inspector` parity** — instar's format detection and
    safety reporting compared against OpenStack's oslo.utils `format_inspector`
    module, ensuring instar detects all the same security-relevant metadata that
-   OpenStack uses for image safety validation. This was the document's original
-   charter, and instar meets it in full.
+   OpenStack uses for image safety validation. The oslo.utils columns below
+   were checked against oslo.utils 10.3.0,
+   [`oslo_utils/imageutils/format_inspector.py`](https://github.com/openstack/oslo.utils/blob/10.3.0/oslo_utils/imageutils/format_inspector.py),
+   whose `ALL_FORMATS` registers raw, qcow2, vhd, vhdx, vmdk, vdi, qed, iso,
+   gpt and luks. instar detects every one of them.
 2. **qemu-img roster coverage** — which of qemu-img's real on-disk image-format
    drivers instar supports, broken down per subcommand, and exactly where
    instar's behaviour diverges from qemu-img. See
@@ -20,10 +23,13 @@ This document tracks instar's format coverage along two axes:
 that fail safety checks (e.g., QCOW2 with backing files, VMDK with path traversal).
 
 **instar** performs **safety detection** - it reports security-relevant metadata
-to the caller but does not reject images. This is because instar's KVM sandbox
-architecture makes following these references impossible, so detection and
-reporting is sufficient. See [format-detection-safety.md](/components/instar/format-detection-safety/)
-for details on why this approach is secure.
+to the caller but does not reject images for carrying it. Parsing runs in the
+KVM sandbox, and the references themselves are followed only through the
+backing path allowlist: the host opens a backing file, external data file or
+VMDK extent only if it passes that check (see
+[chain-discovery.md](/components/instar/chain-discovery/#path-validation)). See
+[format-detection-safety.md](/components/instar/format-detection-safety/) for details on why
+this approach is secure.
 
 ---
 
@@ -1108,8 +1114,9 @@ None currently outstanding. All VMDK safety checks are now implemented.
 
 ### Reporting Enhancements
 
-1. **Security warnings** - Flag images with security-relevant features in output
-2. **JSON output for chain** - Add `--output json` support for `--chain` flag
+**Security warnings** - Flag images with security-relevant features in
+output. (`--output json` for `--chain`, once listed here, is done; see
+[chain-discovery.md](/components/instar/chain-discovery/#json-output).)
 
 ---
 
@@ -1118,7 +1125,9 @@ None currently outstanding. All VMDK safety checks are now implemented.
 Automated tests in `tests/test_oslo_crossval.py` run both instar and
 oslo.utils `format_inspector` against every test image and compare
 results. Three test classes cover format detection, safety checks,
-and virtual size.
+and virtual size. `tests/requirements.txt` asks for `oslo.utils>=8.0.0`,
+so the gating jobs run whichever release is newest when they install;
+the tables on this page were last checked against 10.3.0.
 
 ### Running Locally
 
@@ -1164,10 +1173,10 @@ are surfaced as warnings rather than blocking PRs.
 
 ## References
 
-- [oslo.utils format_inspector.py](https://github.com/openstack/oslo.utils/blob/master/oslo_utils/imageutils/format_inspector.py)
+- [oslo.utils format_inspector.py at 10.3.0](https://github.com/openstack/oslo.utils/blob/10.3.0/oslo_utils/imageutils/format_inspector.py)
 - [Glance format inspector module](https://docs.openstack.org/glance/latest/_modules/glance/common/format_inspector.html)
 - [format-detection-safety.md](/components/instar/format-detection-safety/) - Why instar's detection-only approach is secure
-- [security.md](/components/instar/security/) - CVE analysis and threat model
+- [security.md](/components/instar/security/) - Catalogue of image-handling CVEs
 - [testing.md](/components/instar/testing/) - Test framework documentation
 - [quirks.md](/components/instar/quirks/) - Safe vs unsafe quirks classification
 

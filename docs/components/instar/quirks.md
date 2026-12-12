@@ -1,7 +1,7 @@
 # qemu-img Quirks
 
-This document describes known behaviors in qemu-img that differ from what one
-might expect, and how instar handles these cases.
+This document describes qemu-img behaviors that instar's default output
+reproduces, those it deliberately does not, and how instar handles each case.
 
 ## Quirk Classification: Safe vs Unsafe
 
@@ -17,7 +17,7 @@ security vulnerabilities. Examples include:
 - VHD size calculation methods
 
 instar **mimics safe quirks by default** for qemu-img compatibility. Use
-`--ignore-quirks` to get more intuitive behavior.
+`--ignore-quirks` to report unrounded values instead.
 
 ### Unsafe Quirks
 
@@ -38,9 +38,9 @@ for compatibility testing.
 
 | Flag | Safe Quirks | Unsafe Quirks |
 |------|-------------|---------------|
-| (default) | Enabled (qemu-img compatible) | Disabled (secure) |
-| `--ignore-quirks` | Disabled (intuitive output) | Disabled (secure) |
-| `--unsafe-quirks` | Enabled (qemu-img compatible) | Enabled (insecure) |
+| (default) | Enabled (qemu-img compatible) | Disabled (raw needs a partition table) |
+| `--ignore-quirks` | Disabled (unrounded output) | Disabled (raw needs a partition table) |
+| `--unsafe-quirks` | Enabled (qemu-img compatible) | Enabled (any unrecognised file is raw) |
 
 See [configuration.md](/components/instar/configuration/) for full flag documentation.
 
@@ -610,18 +610,18 @@ disk size: 4 KiB
 
 This behavior has important implications:
 
-1. **No format validation**: qemu-img cannot distinguish between a genuine raw
-   disk image and arbitrary data. A user could upload a PDF, JPEG, or executable
-   and qemu-img would happily call it a "raw" disk image.
+1. **No format validation**: qemu-img reports any file with no recognised
+   header as a "raw" disk image, so a PDF, JPEG, or executable is reported as
+   `file format: raw`, as the plain text file above is.
 
 2. **Testing considerations**: When testing format detection, any file that
    fails to match known formats will be reported as "raw" rather than
    "unknown" or generating an error.
 
-### Security Implications: The Root Cause of Backing File Attacks
+### Security Implications for Backing File Attacks
 
-**This "raw as fallback" behavior is the fundamental design flaw that enables
-backing file disclosure attacks (CVE-2015-5163, CVE-2024-32498, etc.).**
+**This "raw as fallback" behavior is one ingredient of backing file disclosure
+attacks (CVE-2015-5163, CVE-2024-32498, etc.).**
 
 Consider what happens when qemu-img processes a QCOW2 image with
 `backing_file = "/etc/shadow"`:
@@ -633,20 +633,18 @@ Consider what happens when qemu-img processes a QCOW2 image with
 5. qemu-img treats `/etc/shadow` as a "raw" disk image
 6. qemu-img reads the file contents as disk data
 
-If qemu-img instead **rejected** files that don't match any known disk image
-format, the attack would fail at step 5. The backing file would be rejected
-as "not a valid disk image" rather than being slurped up as "raw" data.
+A rule rejecting files that match no known disk image format would stop the
+attack at step 5. Requiring backing files to have recognizable disk image
+headers (QCOW2, VMDK, VHD, or at minimum a valid MBR/GPT partition table for
+raw images) is one such rule.
 
-This design choice - treating unknown files as valid raw images rather than
-rejecting them - is what transforms a simple path reference into a data
-exfiltration vulnerability. A more defensive design would require backing
-files to have recognizable disk image headers (QCOW2, VMDK, VHD, or at minimum
-a valid MBR/GPT partition table for raw images).
-
-**Note**: instar avoids this vulnerability entirely through its KVM sandbox
-architecture - the guest cannot open arbitrary files regardless of format
-detection behavior. See [format-detection-safety.md](/components/instar/format-detection-safety/)
-for details.
+**Note**: instar does not rely on that rule for backing files. It reads an
+unidentified backing member as raw, as qemu-img does. What stops a backing
+reference reaching `/etc/shadow` is the backing path allowlist: the host
+checks every backing, data-file and extent reference against it before
+opening anything, and the guest cannot open files at all. See
+[chain-discovery.md](/components/instar/chain-discovery/#path-validation) and
+[format-detection-safety.md](/components/instar/format-detection-safety/) for details.
 
 ### Cloud Environment Implications
 
@@ -1975,7 +1973,7 @@ No KVM guest is launched — raw has no metadata to mutate.
 Every other target format runs `resize.bin` in the sandbox.
 Same shortcut and rationale as `create`.
 
-### qemu-img cannot resize vmdk / vpc / vhdx on any shipped version
+### qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx
 
 `qemu-img resize -f vpc|vmdk|vhdx ...` rejects with
 `qemu-img: Image format driver does not support resize` on
@@ -2139,7 +2137,7 @@ qemu-img 6.0.0 through 10.2.0 after the
 (`tests/helpers/info_json.py`). Cross-version coverage:
 `tests/test_rebase.py:TestRebaseBaselineMatrix`.
 
-### qemu-img cannot rebase vmdk / vhd / vhdx on any shipped version
+### qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx
 
 `qemu-img rebase -f vpc|vmdk|vhdx ...` rejects with
 `qemu-img: Image format driver does not support rebase` on
@@ -4972,7 +4970,8 @@ subcommand refuses it cleanly with a typed message and no file
 modification, verified by byte-hash after every mutating op. The
 per-op audit behind this decision — the table at the end of this
 section — found **zero dangerous cases**: no raw pass-through, no
-crash, no silent-wrong output for any of the fifteen subcommands.
+crash, no silent-wrong output for any of the fourteen subcommands in
+that table. `create` and `copy` have no row, and `config` reads no image.
 QED's magic sits at offset 0, so unlike DMG every probe path sees it:
 the guest `info` op, chain discovery, and the host prefix probes for
 the in-place ops alike. That is why settling on refusal needed no new

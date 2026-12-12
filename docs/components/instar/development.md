@@ -617,21 +617,23 @@ make run PROTOTYPE=virtio-block5
 
 ## What the integration tests cover
 
-The integration tests compare `instar info` output against `qemu-img info` to
-verify drop-in replacement compatibility, validate `instar check` against
-deliberately corrupt test images, cross-validate `instar compare` output
-against `qemu-img compare`, and cross-validate `instar convert` output against
-`qemu-img convert`. oslo.utils `format_inspector` cross-validation tests
+Every subcommand that mirrors qemu-img has integration tests in `tests/`.
+Where qemu-img can perform the same operation they compare its results with
+instar's, to verify drop-in replacement compatibility; where it cannot,
+[quirks.md](/components/instar/quirks/) records the case and the tests check instar alone or
+against recorded results. They also validate `instar check` against
+deliberately corrupt test images. oslo.utils `format_inspector` cross-validation tests
 verify that instar's format detection, safety checks, and virtual size
 reporting agree with OpenStack's image safety gate. Adversarial image tests
 verify safe handling of compression bombs, circular/deep backing chains,
 integer overflow headers, boundary value edge cases (refcount order,
 oversized virtual sizes, VMDK grain sizes, VHDX dual headers, BAT beyond EOF),
 and format confusion attacks (polyglot files, truncated headers, VMDK
-descriptor attacks). CVE reproduction tests verify that 6 known qemu-img CVEs
+descriptor attacks). CVE reproduction tests build images in the shape of six
+published CVEs in qemu-img or in the OpenStack services that call it
 (CVE-2024-32498, CVE-2015-5163, CVE-2022-47951, CVE-2015-5162, CVE-2014-0223,
-CVE-2024-4467) are fully mitigated by instar's architecture.
-`tests/test_snapshot.py` adds 94 snapshot-subcommand tests: the
+CVE-2024-4467) and check instar's handling of each.
+`tests/test_snapshot.py` adds the snapshot-subcommand tests: the
 12-image list matrix against cross-version baselines, 12 JSON golden
 comparisons with a structural cross-check, mutation round-trips
 (create/delete/apply) with `qemu-img check` post-op assertions, error paths
@@ -639,9 +641,10 @@ and qcow2-only enforcement, and empty-table behaviour. JSON goldens live in
 `tests/golden/snapshot-list/`. Test images are in the sibling
 `instar-testdata/` repository.
 
-See [testing.md](/components/instar/testing/) for the full test suite documentation, and
-`testdata/README.md` for the test image catalogue (benign, malicious,
-edge-case, and AFL-discovered images).
+See [testing.md](/components/instar/testing/) for the full test suite documentation. The test
+images live in the separate `instar-testdata` repository, cloned beside this
+one or named by `INSTAR_TESTDATA_PATH`; its `README.md` is the test image
+catalogue (benign, malicious, edge-case, and AFL-discovered images).
 
 ## Directory structure
 
@@ -664,9 +667,10 @@ instar/
 │   │   ├── parallels/ # Parallels header parsing, BAT lookup
 │   │   ├── qcow1/  # QCOW1 (v1) header, L1/L2 block-lookup
 │   │   ├── dmg/    # DMG koly trailer, chunk-table, chunk lookup
-│   │   └── ...     # Per-operation planner crates (measure, create,
-│   │               # resize, rebase, commit, snapshot)
-│   ├── operations/ # Pluggable operations (info, copy, check, compare, convert, measure, create, resize, rebase, commit, map, snapshot, amend, dd, bitmap, bench)
+│   │   └── ...     # Planner crates (amend, bench, bitmap, check, commit,
+│   │               # create, dd, measure, rebase, resize, snapshot,
+│   │               # qcow2-write, qcow2-write-exec) and fetch-protocol
+│   ├── operations/ # Pluggable operations (info, copy, check, compare, convert, measure, create, resize, rebase, commit, map, snapshot, amend, bitmap, bench; dd runs convert's binary)
 │   └── build.sh    # Build script
 ├── crates/         # Shared Rust crates
 │   └── guest-protocol/ # Protocol Buffers messaging for guests
@@ -695,10 +699,6 @@ instar/
 │   ├── qcow2/      # QCOW2 format documentation
 │   ├── vmdk/       # VMDK format documentation
 │   └── raw/        # Raw format documentation
-├── testdata/       # Test images for security validation
-│   ├── benign/     # Safe test images (qcow2, raw, vmdk, vhdx, vpc)
-│   ├── malicious/  # CVE exploit images (DANGEROUS)
-│   └── downloaded/ # External test images (CirrOS, QEMU iotests, etc.)
 ├── Makefile        # Build and development automation
 ├── SECURITY.md     # Vulnerability reporting and security policy
 └── README.md
@@ -1314,7 +1314,7 @@ cd src/fuzz
 cargo fuzz run fuzz_qcow2_header -- -max_total_time=60
 ```
 
-44 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
+45 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
 VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
 L1/L2 lookup, refcount traversal, and decompression, plus the
 create / resize / rebase / commit planners, the qcow2 check-repair
@@ -1655,8 +1655,12 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 - `tools/ci/report-fuzz-crash.sh` - Files the `security-audit` issue for a coverage-fuzz crash (bounds the log excerpt, dedups against open issues; see "Crash reporting" in `docs/testing.md`)
 - `tools/ci/pick-fuzz-artifact.sh` - Chooses which libFuzzer artifact to report as the reproducer
 - `tools/ci/test-report-fuzz-crash.sh`, `tools/ci/test-pick-fuzz-artifact.sh` - Tests for those two; run them after any change (the `ci-tooling` CI job does)
-- `tools/ci/check-fuzz-targets.sh` - Fails if the three places a fuzz target has to be registered by hand disagree: the `.rs` file under `src/fuzz/fuzz_targets/`, the `[[bin]]` stanza in `src/fuzz/Cargo.toml`, and the `TARGETS=(...)` array in `coverage-fuzz.yml`. It also fails if `coverage-fuzz.yml`'s `FUZZ_DEADLINE` is computed from a different number of minutes than the job's `timeout-minutes`, which GitHub cannot read back at runtime. A target absent from that array is never fuzzed in CI at all, silently, while its row in `docs/testing.md` keeps claiming it is. `FAST_TIER` in `fuzz-tier.sh` is checked as a subset, since an unlisted target legitimately defaults to the deep tier
-- `tools/ci/test-check-fuzz-targets.sh` - Tests for the registration guard, against a synthetic four-target tree; the `ci-tooling` CI job runs it
+- `tools/ci/check-fuzz-targets.sh` - Fails if anything written by hand about the fuzz targets disagrees with the tree. It runs in the `check_paths` CI job, which docs-only pull requests do not skip, and as the `fuzz-target-counts` pre-commit hook. It fails if:
+  - the `.rs` files under `src/fuzz/fuzz_targets/`, the `[[bin]]` stanzas in `src/fuzz/Cargo.toml` and the `TARGETS=(...)` array in `coverage-fuzz.yml` name different sets; a target absent from that array is never fuzzed in CI at all, silently, while its row in `docs/testing.md` keeps claiming it is
+  - `FAST_TIER` in `fuzz-tier.sh` names a target that does not exist; it is a subset, since an unlisted target legitimately defaults to the deep tier
+  - `docs/testing.md`, `docs/security-audits.md` or this page states a different number of targets
+  - `coverage-fuzz.yml`'s `FUZZ_DEADLINE` is computed from a different number of minutes than the job's `timeout-minutes`, which GitHub cannot read back at runtime
+- `tools/ci/test-check-fuzz-targets.sh` - Tests for the registration guard, against a synthetic four-target tree with the three docs pages; the `ci-tooling` CI job runs it
 - `tools/ci/check-doc-phrases.sh` - Fails if any tracked file contains a plan filename mangled by a bad automated replace that spliced the word "work" into it; seven of these in `docs/testing.md` were repaired by hand, and a further 17 had spread to other pages before anything checked. It decides by rejoining the text either side of " work" and asking whether that names a file in `docs/plans/`, so it catches a splice at any offset and cannot false-positive on a real English continuation like "PLAN-differencing workflow", which rejoins to nothing. `docs/plans/` and `tools/ci/` are exempt: the plan pages quote corrupted phrases verbatim as examples when describing the bug, and this guard's own tests build fixtures carrying the pattern on purpose
 - `tools/ci/test-check-doc-phrases.sh` - Tests for that guard, including that it does not false-positive on legitimate strings like "the PLAN-map work" or "PLAN-differencing workflow"; the `ci-tooling` CI job runs it
 - `tools/ci/check-no-runtime-luks-create.sh` - Fails if a Python or shell file under `tests/` mentions `encrypt.format=luks` or `luksFormat`: a test that makes a LUKS image at runtime hits qemu-img's key-derivation timing flake in the merge queue (#905), so tests use the `qcow2-luks` fixture. It matches the option rather than a command shape, which has no bypass but means a file that only mentions it is exempted by name in the script; `tests/test_measure.py` is the one. Runs as the `no-runtime-luks-create` pre-commit hook and in the `ci-tooling` CI job

@@ -317,8 +317,11 @@ instar recognises these VMDK input variants:
   The host also reads the first 79 bytes of each *sparse* extent,
   for the grain size `info` reports as the image's and the extent's
   cluster size — a descriptor is text and declares none of its own.
-  That is the one place the host parses a binary format structure
-  rather than descriptor text, so it is bounded on purpose: a
+  That is the one place chain discovery parses a binary format
+  structure rather than descriptor text, so it is bounded on
+  purpose (the in-place operations' header probes are the other
+  host-side parses, listed in
+  [ARCHITECTURE.md](/components/instar/ARCHITECTURE/#instars-approach)): a
   fixed-size stack array, `read_exact` so a short file is a failure
   rather than a partial parse, the VMDK4 magic checked before
   anything is decoded, a parser that is safe Rust over a slice, and

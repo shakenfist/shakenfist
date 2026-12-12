@@ -1,7 +1,9 @@
 # Security Audits
 
 This document records the results of security audits performed on
-instar. For the threat model and CVE analysis, see [security.md](/components/instar/security/).
+instar. For the security model, see
+[ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#security-model); for the CVE analysis, see
+[security.md](/components/instar/security/).
 
 ## Reporting Vulnerabilities
 
@@ -217,8 +219,8 @@ These architectural properties are verified during every audit:
 
 1. **KVM isolation:** All format parsing runs inside a KVM guest
    with a 32MB address space. A bug in format parsing cannot access
-   host memory, files, or network. Two narrow, deliberate exceptions
-   run on the host, both for VMDK descriptors, which are text files
+   host memory, files, or network. Two groups of exceptions run on
+   the host. The first is for VMDK descriptors, which are text files
    with no binary header for the guest to find: the descriptor text
    itself (at most 8 KiB, `MAX_DESCRIPTOR_BYTES`), parsed to resolve
    and validate the extent paths before anything is attached; and
@@ -227,9 +229,16 @@ These architectural properties are verified during every audit:
    construction -- fixed-size buffers, magic checked before
    decoding, safe-Rust parsers over slices, and results that are
    reported rather than used to compute a host-side offset or
-   length. Everything a command reads *through* an image still
-   parses in the guest. See
-   [vmdk/vmdk-extents.md](/components/instar/vmdk/vmdk-extents/#instar-support).
+   length. See
+   [vmdk/vmdk-extents.md](/components/instar/vmdk/vmdk-extents/#instar-support). The
+   second is the pre-launch probes of `rebase`, `resize`, `amend`
+   and `bitmap`, which parse the image's header (and for a VHDX its
+   region table and metadata) with the guest's format crates, and
+   whose results the host does use. They are listed in
+   [ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#instars-approach), and
+   auditing them on host-side terms is
+   [#1085](https://github.com/shakenfist/instar/issues/1085). Everything a
+   command reads *through* an image still parses in the guest.
 
 2. **Rust memory safety:** The codebase is written in Rust with
    explicit `unsafe` blocks for hardware access and FFI. All unsafe

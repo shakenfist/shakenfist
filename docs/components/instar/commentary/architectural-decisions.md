@@ -172,7 +172,7 @@ device 1. The `ChainConfig` on device 0 is then marked
 operations reuse the QCOW2 external-data-file redirect for
 content reads. This keeps the guest's role unchanged (still just
 reads devices by index) while acknowledging that a plain-text
-two-file format is the one case where host-side parsing is
+two-file format is a case where host-side parsing is
 simpler and no less safe — the descriptor is pure ASCII with no
 state, and every path it names still flows through the same
 allowlist as a QCOW2 backing file.

@@ -4,27 +4,29 @@ A safe, sandboxed disk image format converter.
 
 ## Overview
 
-Instar replaces unsafe calls to `qemu-img` with a safer, sandboxed approach.
-Image format conversions are performed within a KVM execution context,
-providing strong isolation from the host system. You can read the
+Instar is a replacement for `qemu-img` that moves image parsing into a
+minimal KVM guest. Image format conversions are performed within a KVM
+execution context, providing strong isolation from the host system. You can read the
 [announcement email I sent to the OpenStack mailing lists](/components/instar/openstack-announcement-email/)
 if you're interested in my line of reasoning at the time.
 
 The primary goal of `instar` is to be a safe drop in replacement for qemu-img.
-The current focus is on `qemu-img info`, `qemu-img check`, `qemu-img compare`,
-and `qemu-img convert` sub-commands, as the most painful parts in terms of
-observed security exploits, but that will expand over time.
+It has 17 subcommands. Fifteen mirror qemu-img's: `info`, `check`, `compare`,
+`convert`, `dd`, `measure`, `create`, `resize`, `rebase`, `commit`, `amend`,
+`bitmap`, `bench`, `map` and `snapshot`. `copy` and `config` are instar's own.
 We therefore have a test suite of images that we run against both tools,
-and any difference in output is considered a bug to be fixed -- if you
-observe such a difference please report it as a GitHub issue at
+and any difference in output that is not a documented quirk is considered a
+bug to be fixed -- if you observe such a difference please report it as a
+GitHub issue at
 https://github.com/shakenfist/instar. Obviously, providing an image which
 demonstrates your concern, even if that image would otherwise be considered
 malicious, is extremely helpful in fixing the bug and ensuring that we don't
 regress later.
 
-Along the pathway to complete equivalence, we have found a few examples of
-`qemu-img` behaviour that we found counter intuitive. These are documented
-on [our quirks page](/components/instar/quirks/), and you can suppress `qemu-img`
+Some `qemu-img` behaviour instar reproduces only by default, such as rounding
+sizes to block boundaries, and some it deliberately does not reproduce, such
+as treating any unrecognised file as raw. These are documented on
+[our quirks page](/components/instar/quirks/), and you can suppress the formatting
 equivalence with the `--ignore-quirks` flag to `instar`.
 
 Confused about how `instar` does these things? Perhaps read the
@@ -43,13 +45,16 @@ Confused about how `instar` does these things? Perhaps read the
 
 ## Per-Command Guides and Instar-Specific Features
 
-The user guide for each subcommand, plus features unique to instar
-that do not exist in qemu-img.
+The user guide for each qemu-img-compatible subcommand, plus instar's
+configuration (which documents `instar config` too) and its backing
+chain discovery. `instar copy`, which copies an image's bytes through
+the sandbox without parsing a format, has no guide of its own;
+`instar copy --help` is its reference.
 
 | Document | Description |
 |----------|-------------|
 | [Configuration Guide](/components/instar/configuration/) | Command-line flags, config files, quirk control |
-| [Chain Discovery](/components/instar/chain-discovery/) | `instar info --chain` - secure backing chain discovery |
+| [Chain Discovery](/components/instar/chain-discovery/) | `instar info --chain` - backing chain discovery, with each path checked against an allowlist |
 | [Chain Config Protocol](/components/instar/chain-config/) | Chain config structure layout and VMM-to-guest data flow |
 | [Info](/components/instar/info/) | `instar info` - image format information and version-profile output |
 | [Remote Input](/components/instar/remote-input/) | Which operations accept an `http://` or `https://` input, what is refused and why, and the two environment variables |
@@ -207,20 +212,18 @@ Methods for transferring data into and out of bare-metal KVM guests.
 ## Rust Crate Ecosystem
 
 The [rust-vmm](https://github.com/rust-vmm/community) project provides
-production-tested virtualization components used by Firecracker, crosvm, and
-Cloud Hypervisor. These crates reduce virtio implementation effort by 70%+.
+virtualization components used by Firecracker, crosvm, and Cloud Hypervisor.
+The VMM (`src/vmm/Cargo.toml`) uses the crates below. The guest core uses
+none of them.
 
 | Crate | Side | Purpose |
 |-------|------|---------|
 | [kvm-ioctls](https://crates.io/crates/kvm-ioctls) | VMM | Safe KVM API wrappers |
+| [kvm-bindings](https://crates.io/crates/kvm-bindings) | VMM | KVM structure definitions |
 | [vm-memory](https://crates.io/crates/vm-memory) | VMM | Guest memory abstraction |
 | [virtio-queue](https://crates.io/crates/virtio-queue) | VMM | Virtqueue implementation |
-| [virtio-blk](https://github.com/rust-vmm/vm-virtio) | VMM | Block device parsing |
-| [virtio-vsock](https://crates.io/crates/virtio-vsock) | VMM | Vsock packet handling |
-| [virtio-drivers](https://crates.io/crates/virtio-drivers) | Guest | `no_std` virtio drivers |
-
-See [Comparison](/components/instar/prototypes/data-transfer-comparison/#rust-crate-ecosystem) for details
-on how these crates affect implementation complexity.
+| [virtio-bindings](https://crates.io/crates/virtio-bindings) | VMM | Virtio structure definitions |
+| [vmm-sys-util](https://crates.io/crates/vmm-sys-util) | VMM | System utilities (eventfd and the like) |
 
 ## Shared Crates
 
@@ -234,12 +237,23 @@ Reusable Rust crates for the `instar` project.
 ### Format Parsing Crates (`src/crates/`)
 
 These `no_std` crates provide canonical format parsing implementations
-shared across all guest operations, eliminating code duplication:
+shared across all guest operations, eliminating code duplication. The
+"Used by" column names the operations that depend on the crate, directly
+or through one of `qcow2`'s `*-input` features; `dd` shares `convert`'s
+guest binary. `src/crates/` also holds the planner crates (`amend`, `bench`,
+`bitmap`, `check`, `commit`, `create`, `dd`, `measure`, `rebase`, `resize`,
+`snapshot`, `qcow2-write` and its executor `qcow2-write-exec`) and
+`fetch-protocol`.
 
 | Crate | Description | Used by |
 |-------|-------------|---------|
-| `qcow2` | QCOW2 header parsing, L1/L2 cluster lookup, decompression (feature-gated), refcount reading, backing file extraction | info, check, compare, convert |
-| `raw` | MBR/GPT partition table detection | info |
-| `vmdk` | VMDK4 binary header parsing, descriptor I/O and text parsing, grain directory/table reading, streamOptimized footer/marker handling, write helpers | info, check, convert |
-| `vhd` | VHD/VPC footer and dynamic header parsing, BAT reading with sector-cached lookups, block-level data access, write helpers (footer, dynamic header, geometry) | info, check, compare, convert |
-| `vhdx` | VHDX header/region table/metadata parsing with CRC-32C validation, GUID-based metadata lookup, 64-bit BAT reading with interleaved SB entries, output builders (file identifier, headers, region table, metadata, BAT) | check, compare, convert |
+| `qcow2` | QCOW2 header parsing, L1/L2 cluster lookup, decompression (feature-gated), refcount reading, backing file extraction | amend, bench, bitmap, check, commit, compare, convert, create, info, map, measure, rebase, resize, snapshot |
+| `raw` | MBR/GPT partition table detection | create, info, map, measure, resize |
+| `vmdk` | VMDK4 binary header parsing, descriptor I/O and text parsing, grain directory/table reading, streamOptimized footer/marker handling, write helpers | bench, check, commit, compare, convert, create, info, map, measure, rebase, resize |
+| `vhd` | VHD/VPC footer and dynamic header parsing, BAT reading with sector-cached lookups, block-level data access, write helpers (footer, dynamic header, geometry) | bench, check, compare, convert, create, info, map, measure, rebase, resize |
+| `vhdx` | VHDX header/region table/metadata parsing with CRC-32C validation, GUID-based metadata lookup, 64-bit BAT reading with interleaved SB entries, output builders (file identifier, headers, region table, metadata, BAT) | bench, check, compare, convert, create, info, map, measure, rebase, resize |
+| `luks` | LUKS v1/v2 header parsing and key derivation | compare, convert, info |
+| `qcow1` | QCOW1 (qemu `qcow` v1) parsing | bench, compare, convert, info, rebase |
+| `vdi` | VDI (VirtualBox) parsing | bench, compare, convert, rebase |
+| `parallels` | Parallels parsing | bench, compare, convert, rebase |
+| `dmg` | DMG (Apple UDIF) parsing | bench, compare, convert, rebase |

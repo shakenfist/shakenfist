@@ -92,6 +92,7 @@ nav:
         - Andris:
             - "Introduction": components/andris/index.md
             - "Development": components/andris/development.md
+            - "Performance": components/andris/performance.md
             - "Reading andris": components/andris/reading-guide.md
             - "Releasing andris": components/andris/releasing.md
             - "Running andris": components/andris/running.md

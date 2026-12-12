@@ -63,12 +63,12 @@ for the full classification.
 | Flag | Safe Quirks | Unsafe Quirks | Use Case |
 |------|-------------|---------------|----------|
 | (default) | Enabled | Disabled | Production use |
-| `--ignore-quirks` | Disabled | Disabled | Intuitive output |
+| `--ignore-quirks` | Disabled | Disabled | Unrounded output |
 | `--unsafe-quirks` | Enabled | Enabled | Compatibility testing |
 
 #### `--ignore-quirks`
 
-Disables safe quirks for more intuitive output:
+Disables safe quirks, reporting unrounded values:
 
 - Reports actual file sizes instead of block-rounded values
 - Uses standard rounding instead of banker's rounding
@@ -101,7 +101,7 @@ enables backing file disclosure attacks (CVE-2015-5163, CVE-2024-32498).
 instar info /etc/passwd
 # Error: Unknown format (no valid disk image header or partition table)
 
-# With --unsafe-quirks: matches qemu-img (insecure)
+# With --unsafe-quirks: matches qemu-img's output
 instar info --unsafe-quirks /etc/passwd
 # file format: raw
 # virtual size: 2.5 KiB
@@ -193,36 +193,89 @@ chain discovery.
 
 ## Configuration File
 
-instar can read configuration from a TOML file at:
-- `~/.config/instar/config.toml` (user configuration)
-- `/etc/instar/config.toml` (system configuration)
+instar reads two TOML files, if they exist. Neither has an extension:
+
+- `/etc/instar/config` (system configuration)
+- `~/.config/instar/config` (user configuration)
+
+There is no environment variable or flag naming another file.
+
+### Sections and keys
+
+Keys are kebab-case. `instar config` prints every key with its effective
+value, and `instar config --show-sources` also names the file each value
+came from.
+
+| Key | Type | Default | Effect |
+|-----|------|---------|--------|
+| `security.backing-path-allowlist` | list of strings | `["$IMAGE_DIR"]` | Directories a backing file may be opened from. `$IMAGE_DIR` is the input image's directory and `$CWD` the current directory. Read by every operation that walks a chain except `rebase` (see below). See [chain-discovery.md](/components/instar/chain-discovery/#path-validation) |
+| `security.max-chain-depth` | integer | `16` | Maximum backing chain depth. Read by every operation that walks a chain except `rebase` (see below) |
+| `convert.sparse` | boolean | `true` | Default for `convert`'s `-S` / `--no-skip-zeros`; see [`-S` / `--skip-zeros`](#-s-skip-zeros-default) |
+
+**`rebase` does not read either `security` key.** It builds its chain
+with the built-in defaults — the allowlist `["$IMAGE_DIR"]` and the
+depth 16 — so widening the allowlist or lowering the depth in a file
+changes every other operation and not that one, silently. The values
+`instar config` prints are the configured ones either way. This is
+[#1086](https://github.com/shakenfist/instar/issues/1086); it is a bug
+rather than a design, and this note goes when it is fixed.
+
+The file format also accepts the keys below, and `instar config` displays
+them, but no operation reads them yet: setting one changes nothing.
+
+| Section | Keys |
+|---------|------|
+| `[global]` | `output-format`, `ignore-quirks`, `qemu-version`, `output`, `verbose` |
+| `[convert]` | `progress` |
+| `[copy]` | `skip-zeros`, `verify` |
 
 ### Example Configuration
 
 ```toml
-# ~/.config/instar/config.toml
+# /etc/instar/config or ~/.config/instar/config
 
-[output]
-# Default output format: "human" or "json"
-format = "human"
+[security]
+backing-path-allowlist = ["$IMAGE_DIR", "/var/lib/libvirt/images"]
+max-chain-depth = 16
 
-[quirks]
-# Disable safe quirks for more intuitive output
-ignore_safe = false
-
-# Enable unsafe quirks (NOT RECOMMENDED for production)
-# This matches qemu-img's insecure behavior
-enable_unsafe = false
+[convert]
+sparse = true
 ```
 
 ### Configuration Precedence
 
-Command-line flags override configuration file settings:
+The files are merged key by key, so a key set in the user file overrides
+the same key in the system file and leaves the others alone:
 
-1. Command-line flags (highest priority)
-2. User configuration (`~/.config/instar/config.toml`)
-3. System configuration (`/etc/instar/config.toml`)
+1. Command-line flags (highest priority), where a flag exists for the
+   setting; today that is only `convert.sparse`
+2. User configuration (`~/.config/instar/config`)
+3. System configuration (`/etc/instar/config`)
 4. Built-in defaults (lowest priority)
+
+### Invalid files
+
+A mistake in a configuration file is never fatal, so a file that
+narrows `security.backing-path-allowlist` can silently stop doing so.
+There are two cases, and they need different checks:
+
+- **A key the format does not know is ignored, and the rest of the file
+  still applies.** This is the likely typo —
+  `backing_path_allowlist` for `backing-path-allowlist`, say — and the
+  allowlist falls back to the next layer down, or to the built-in
+  `["$IMAGE_DIR"]`. `instar config --validate` does *not* report it:
+  it only parses the file, and an unknown key parses. `instar config
+  --show-sources` is the check that catches it, because it prints the
+  file each value came from, and a key that was dropped reads as
+  `(default)` or as the other file.
+- **A file that is not valid TOML, or that gives a key a value of the
+  wrong type, is ignored as a whole**, without a message, including
+  its `security.*` keys. `instar config --validate` reports this file
+  and exits non-zero.
+
+So run `instar config --validate` and `instar config --show-sources`
+after changing either file: the first finds a file that was thrown
+away, the second a key that was.
 
 ---
 
@@ -230,7 +283,6 @@ Command-line flags override configuration file settings:
 
 | Variable | Description |
 |----------|-------------|
-| `INSTAR_CONFIG` | Override configuration file path |
 | `INSTAR_TESTDATA_PATH` | Test data directory (for development) |
 | `INSTAR_BINARY_PATH` | Override instar binary path (for testing) |
 | `INSTAR_FETCH_ALLOW_LOOPBACK` | Lets a remote input name a **loopback** address on this machine. It only ever *widens* what instar will dial, and it forgives loopback and nothing else: the cloud metadata address, the private ranges and every other refused class stay refused. Honoured only when set to `1`, `true`, `yes` or `on`. See [Two environment variables](/components/instar/remote-input/#two-environment-variables) |
@@ -247,8 +299,14 @@ instar's defaults are chosen for security:
 1. **Format validation**: Files must have recognized format headers or valid
    partition tables to be accepted as disk images
 
-2. **Backing file reporting**: Backing file paths are reported but never
-   followed (KVM sandbox prevents filesystem access)
+2. **Backing files are opened only from the allowlist**: the guest never
+   opens a file itself. The host checks each backing reference against
+   `security.backing-path-allowlist` (by default, the image's own
+   directory) before opening it; see
+   [chain-discovery.md](/components/instar/chain-discovery/#path-validation). `rebase`
+   checks against the default allowlist rather than the configured one
+   ([#1086](https://github.com/shakenfist/instar/issues/1086)), so a
+   configuration that widens it does not widen what `rebase` opens
 
 3. **Resource limits**: Operations are bounded by guest memory (32MB) and
    timeout mechanisms

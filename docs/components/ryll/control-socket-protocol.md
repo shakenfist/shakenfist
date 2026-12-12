@@ -53,10 +53,12 @@ Version history:
   channel has linked, including in every build without the `audio`
   feature.  Additive.
 - **1.7** — added `frames_dropped_empty_dest` to each stream in the
-  `stats` result, counting frames a server sent with a dest rect that
-  encloses no pixels, which used to be counted as painted.  Added the
-  `paste_not_enabled` error code, returned by `paste` in a session
-  started without `--enable-paste-as-keystrokes`.  Added
+  `stats` result, counting frames decoded but not painted (the
+  field's row lists why), which had been counted as painted.  It
+  first counted only an empty dest rect; the other reasons came
+  later without a version bump, as the field's shape did not change.
+  Added the `paste_not_enabled` error code, returned by `paste` in a
+  session started without `--enable-paste-as-keystrokes`.  Added
   `starts_refused` to the `playback` object, counting `PLAYBACK_START`
   messages refused for a channel count or sample rate no output could
   serve; `starts` now counts only the STARTs acted on.  The fields and
@@ -900,7 +902,7 @@ Each stream object:
 | `frames_received` | u64 | Frames received, decodable or not. |
 | `frames_decoded_ok` | u64 | Frames decoded and painted. |
 | `frames_decode_failed` | u64 | Frames the decoder failed on. |
-| `frames_dropped_empty_dest` | u64 | From v1.7. Frames decoded but not painted, because the stream's dest rect encloses no pixels (`right <= left`, or `bottom <= top`). A server chooses that rect, so it can send one. |
+| `frames_dropped_empty_dest` | u64 | From v1.7. Frames decoded but not painted, because the dest rect, surface or clip the server chose left them nowhere to go. ryll's log says which; the reasons are listed in [the SPICE protocol notes](/components/ryll/spice-protocol/#image-types-and-compression). |
 | `created_at_secs` | f64 | When the stream was created, in seconds since the session started. |
 | `destroyed_at_secs` | f64 or null | When the stream was destroyed, on the same clock; `null` while it is open. |
 

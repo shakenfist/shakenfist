@@ -1,20 +1,34 @@
 # Format Auto-Detection Safety in Instar
 
 This document explains why instar considers format auto-detection to be safe,
-despite `qemu-img` historically warning against it. Understanding this requires
-examining both the original security concerns and how instar's architecture
-mitigates them.
+despite the risks of format probing that QEMU's own documentation describes.
+Understanding this requires examining both the original security concerns and
+how instar's architecture mitigates them.
 
-## Background: Why qemu-img Warns About Auto-Detection
+## Background: The Risks of Format Auto-Detection
 
-The `qemu-img` tool has long warned about format auto-detection due to several
-security concerns documented in CVEs:
+QEMU's documentation at 10.0.0
+([`docs/about/removed-features.rst`](https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/about/removed-features.rst),
+"`qemu-img` backing file without format (removed in 6.1)") explains why
+qemu-img now requires an explicit backing format:
+
+> This is for safety: if QEMU probes a different format than what you
+> thought, the data presented to the guest will be corrupt; similarly,
+> presenting a raw image to a guest allows a potential security exploit if
+> a future probe sees a non-raw image based on guest writes.
+
+and warns that "there are already potential security risks to blindly using
+`qemu-img info` to probe the format of an untrusted backing image". The
+concerns below are each documented in a CVE.
 
 ### 1. Format Confusion Attacks (CVE-2008-2004)
 
-When `qemu-img` auto-detects format, a malicious file named `image.raw` could
-actually contain QCOW2 headers. This causes qemu to parse it as QCOW2 and
-potentially follow backing file references like `/etc/shadow`.
+[CVE-2008-2004](https://nvd.nist.gov/vuln/detail/CVE-2008-2004): "The
+drive_init function in QEMU 0.9.1 determines the format of a raw disk image
+based on the header, which allows local guest users to read arbitrary files on
+the host by modifying the header to identify a different format, which is used
+when the guest is restarted." A header naming a format with backing files can
+name any host file as the backing file.
 
 ### 2. Parser Selection Based on Untrusted Input
 
@@ -24,13 +38,20 @@ bytes. If one parser has vulnerabilities, the attacker can trigger it.
 ### 3. Metadata Exposure via Backing Files
 
 Some formats (QCOW2, VMDK) support features that reference external files:
-- **Backing files**: Parent images for copy-on-write (CVE-2015-5163)
-- **External data files**: Separate data storage (CVE-2024-32498)
+- **Backing files**: Parent images for copy-on-write
+  ([CVE-2015-5163](https://nvd.nist.gov/vuln/detail/CVE-2015-5163), Glance)
+- **External data files**: Separate data storage
+  ([CVE-2024-32498](https://nvd.nist.gov/vuln/detail/CVE-2024-32498), Cinder,
+  Glance and Nova)
 - **Descriptor files**: VMDK metadata files pointing to arbitrary paths
-  (CVE-2022-47951)
+  ([CVE-2022-47951](https://nvd.nist.gov/vuln/detail/CVE-2022-47951), Cinder,
+  Glance and Nova)
 
-When these features are present in a malicious image, `qemu-img` running on a
-server can be tricked into reading arbitrary files from the host filesystem.
+Each of these is an OpenStack service that processed a user-supplied image on
+a server. CVE-2024-32498's record, for example, says that "by supplying a
+crafted QCOW2 image that references a specific data file path, an
+authenticated user may convince systems to return a copy of that file's
+contents from the server".
 
 ### 4. The Parser Paradox
 
@@ -63,38 +84,45 @@ flowchart LR
 
 ### Mitigation Analysis
 
-| Security Concern | qemu-img Risk | Instar Mitigation |
-|-----------------|---------------|------------------|
-| Backing file path traversal | HIGH - Can read /etc/passwd | **NONE** - Guest has no filesystem access |
-| External data file attacks | HIGH - Can read arbitrary files | **NONE** - Guest has no filesystem access |
-| VMDK descriptor exploitation | HIGH - Descriptor can point anywhere | **NONE** - Guest cannot open files by path |
-| Parser memory corruption | HIGH - Could lead to code execution | **CONTAINED** - Exploit confined to sandbox |
-| Resource exhaustion DoS | MEDIUM - Unbounded memory use | **CONTROLLED** - Fixed 32MB guest memory |
-| Format confusion | MEDIUM - Wrong parser selected | **HARMLESS** - Sandbox contains any parser bugs |
+| Security Concern | Instar Mitigation |
+|-----------------|------------------|
+| Backing file path traversal | **ALLOWLIST** - The guest cannot open files; the host opens a backing file only after checking it against the backing path allowlist |
+| External data file attacks | **ALLOWLIST** - As for backing files |
+| VMDK descriptor exploitation | **ALLOWLIST** - As for backing files: each extent is checked before the host opens it |
+| Parser memory corruption | **CONTAINED** - Exploit confined to sandbox |
+| Resource exhaustion DoS | **CONTROLLED** - Fixed 32MB guest memory |
+| Format confusion | **CONTAINED** - Whichever parser is selected runs in the sandbox |
 
-### Why Backing File Attacks Fail
+### How Backing File References Are Handled
 
-In a traditional `qemu-img` scenario:
+The guest parses a header and reports the references it finds, such as
+`backing_file="/etc/shadow"`. It cannot act on them: it has no system calls,
+cannot reach host memory (EPT isolation), and can read only the virtio-block
+devices the host gives it.
 
-```
-# Malicious QCOW2 with backing_file = "/etc/shadow"
-$ qemu-img info malicious.qcow2
-# qemu-img attempts to open /etc/shadow -> Information disclosure
-```
+What happens next is decided on the host:
 
-In instar:
+- `instar info` without `--chain` opens only the image it was given, and
+  reports the reference as text. The one exception is a VMDK descriptor:
+  `info` resolves its extents through the allowlist and reads each
+  sparse extent's header, with or without `--chain`
+  (`vmdk_flat_preflight`). `check` does the same for a descriptor,
+  because a descriptor and its extent are two devices either way. Both
+  are [chain discovery's one exception](/components/instar/chain-discovery/#how-it-works).
+- `instar info --chain`, `check --chain`, and the operations that read
+  through a chain (`convert`, `dd`, `compare`, `bench`, `rebase` and
+  `commit`) follow backing files, QCOW2 external data files and VMDK
+  extents. The host checks each reference against the backing path
+  allowlist, which by default is the image's own directory, before it opens
+  the file, and refuses a reference outside it. A file it opens reaches the
+  guest as another virtio-block device. See
+  [chain-discovery.md](/components/instar/chain-discovery/#path-validation).
 
-```
-# Same malicious QCOW2
-$ instar info malicious.qcow2
-# Guest parses QCOW2, sees backing_file="/etc/shadow"
-# Guest attempts to... do what exactly?
-# - Cannot call open("/etc/shadow") - no syscalls
-# - Cannot access host memory - EPT isolation
-# - Can only read from virtio-block device
-# Result: Guest reports "backing_file: /etc/shadow" as metadata
-#         but cannot actually read the file contents
-```
+So the defence against backing-file disclosure is the allowlist, applied on
+the host, not the sandbox alone. For comparison, run on 2026-12-11,
+qemu-img 10.0.13 (Debian 13) did not open the backing file of a qcow2
+image for `qemu-img info`, and did open it, outside the image's
+directory, for `qemu-img info --backing-chain`.
 
 ### Parser Vulnerability Containment
 
@@ -122,11 +150,12 @@ Based on this analysis, instar's auto-detection is safe when:
    checking, and metadata extraction happens inside the KVM guest.
 
 2. **Results are treated as untrusted data**: The information returned (format
-   type, backing file paths, etc.) comes from an untrusted source and should
-   be displayed to users, not acted upon by the host.
+   type, backing file paths, etc.) comes from an untrusted source. The host
+   acts on a path only after checking it against the backing path allowlist.
 
-3. **No host filesystem access**: The guest never needs to open files by path.
-   The VMM pre-opens input/output files and presents them as block devices.
+3. **No guest filesystem access**: The guest never opens files by path.
+   The VMM opens the input and output files, and any allowlisted chain
+   member, and presents them as block devices.
 
 ## What We Report vs. What We Trust
 
@@ -138,52 +167,29 @@ Instar's info operation will **report** information found in image headers:
 - Encryption status
 - Compression settings
 
-However, the VMM **never acts** on this information:
-- It does not attempt to open backing files
-- It does not follow external data file references
-- It does not validate paths against the host filesystem
+The VMM opens a referenced file only when an operation needs it, as
+described under
+[How Backing File References Are Handled](#how-backing-file-references-are-handled),
+and only after the allowlist check. `instar info` prints a reference in the
+same `backing file:` and `data file:` lines qemu-img uses, with no extra
+warning, escaped for the terminal as described in
+[output-formats.md](/components/instar/output-formats/).
 
-This information is displayed to users for their awareness, with appropriate
-warnings for potentially dangerous features.
+## Explicit Formats
 
-## Security Warnings in Output
+QEMU requires an explicit backing format when qemu-img writes a backing
+reference, for the reasons quoted [above](#background-the-risks-of-format-auto-detection).
+In instar, auto-detection and an explicit `-f` both select a parser that
+runs inside the sandbox:
 
-When instar detects potentially dangerous metadata, it should warn users:
+| Approach | instar |
+|----------|-------|
+| Auto-detect format | Parser chosen by the image's magic bytes, run in the sandbox |
+| Explicit format | Parser chosen by `-f`, run in the sandbox |
+| Benefit of explicit | Slightly faster (skips detection) |
 
-```
-$ instar info suspicious.qcow2
-
-Format:         QCOW2 (version 3)
-Virtual size:   10 GiB
-Disk size:      2.5 GiB
-
-⚠ WARNING: Image references external files
-  Backing file:     /var/lib/images/base.qcow2
-  External data:    /tmp/data.raw
-
-These paths were found in the image metadata but have NOT been accessed.
-If you did not expect these references, this image may be malicious.
-```
-
-## Comparison with qemu-img Recommendations
-
-The standard advice for `qemu-img` is:
-
-> Always specify image format explicitly:
-> ```
-> qemu-img info --format=qcow2 image.qcow2
-> ```
-
-With instar, this advice is **optional** rather than **required**:
-
-| Approach | qemu-img | instar |
-|----------|----------|-------|
-| Auto-detect format | Unsafe | Safe (sandboxed) |
-| Explicit format | Safe | Safe (sandboxed) |
-| Benefit of explicit | Prevents parser selection attacks | Slightly faster (skip detection) |
-
-Users can still specify format explicitly if they prefer, but there is no
-security benefit in doing so.
+Users can still specify format explicitly if they prefer. Under instar's
+model an attacker who chooses the parser still reaches only the sandbox.
 
 ## Conclusion
 
@@ -191,8 +197,9 @@ Instar's KVM sandbox architecture fundamentally changes the security model for
 image processing. By isolating all format parsing and operations inside a
 hardware-enforced virtual machine:
 
-1. **Backing file attacks become information-only**: We can report what the
-   image claims its backing file is, but we cannot be tricked into reading it.
+1. **Backing files are followed only within the allowlist**: We report what
+   the image claims its backing file is, and open it only if the reference
+   passes the backing path allowlist.
 
 2. **Parser vulnerabilities are contained**: Even a complete compromise of the
    guest cannot affect the host system.

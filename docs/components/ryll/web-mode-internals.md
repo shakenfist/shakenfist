@@ -276,11 +276,51 @@ P-frames at the bottom of the QP range and holds the target only by
 skipping frames, which turns a 25 fps video into about 7 fps. The
 numbers are on `H264Content` in
 `shakenfist-spice-compression/src/encode/h264.rs`.
-The derivation is **open-loop**: nothing feeds the receiver's
-bandwidth estimate (REMB/TWCC) back into the encoder, because
-`EncoderControl` carries only keyframe and stop. On a constrained
-link the encoder overshoots the path and the browser sees loss
-rather than a softer picture.
+The derived target is a **ceiling, and the loop closes under it**.
+Every answer the bridge sends has advertised `transport-cc` and the
+TWCC header extension since the 0.21 port, because
+`register_default_interceptors` registers both; the bridge now also
+stamps the extension on departing packets (`Slot::TwccSender`), keeps
+the send history and ingests the returning feedback
+(`Slot::CongestionControl`), and runs a GCC estimator whose target is
+offered to the encoder as `EncoderControl::SetTargetBitrate`. The
+pieces are in `shakenfist-spice-webrtc/src/bitrate.rs`.
+
+Three properties are worth knowing before reading that file:
+
+- **The loop only lowers.** `EncoderTask` holds an offer to the
+  target the encoder derived from its surface, so an estimate above
+  the derived target changes nothing and a session on a fat path
+  encodes exactly what it encoded before any of this existed. The
+  estimator starts at, and is capped at, the encoder's 20 Mbit/s
+  clamp plus the non-video allowance an offer takes off the top, so
+  its best estimate offers video the whole clamp. A
+  resize re-derives the ceiling and puts the standing offer back on
+  the new encoder.
+- **There is no pacer.** `configure_congestion_control` would install
+  one, releasing packets at the estimated rate; this registry
+  deliberately does not. A pacer answers congestion by holding
+  packets, and the far end of this link is a desktop somebody is
+  typing at: the answer here is for the encoder to make fewer bytes,
+  not for the transport to send the same bytes later.
+- **Nothing is offered before the remote reports.** The estimator
+  starts at 20 Mbit/s — the ceiling the derived target is itself
+  clamped to — so that a session is left alone until there is a
+  measurement. Starting at GCC's own 300 kbit/s default would
+  throttle every LAN session for the first seconds of its life
+  against a limit that was never there.
+
+The transport estimate covers everything this endpoint puts on the
+wire, so a fixed 128 kbit/s allowance for Opus, RTCP and packet
+headers comes off the top before the rest is offered to video, and an
+offer is only passed on once it has moved 15% from what the encoder
+was last told. Both numbers, and why they are round rather than
+measured, are on the constants in `bitrate.rs`.
+
+Still open-loop: ryll's own output stays at one slice per frame
+([#550](https://github.com/shakenfist/ryll/issues/550) noted that
+four slices halve encode time at 1080p), because browsers have not
+been tried with multi-slice frames.
 
 ### `EncoderTask`
 
@@ -294,6 +334,11 @@ executor). The task loop:
   skips the tick — no idle frames are produced.
 - Handles `EncoderControl::RequestKeyframe` by setting a
   `keyframe_pending` flag consumed on the next encode.
+- Handles `EncoderControl::SetTargetBitrate` by re-budgeting
+  openh264 to the lower of the offer and the target derived from the
+  surface. Live, with no IDR. How the encoder meets the lower target,
+  in picture quality or in skipped frames, is the rate-control
+  question above.
 - Handles `EncoderControl::Stop` by breaking the loop.
 - Stops when the output channel's receiver has been dropped,
   checked at the top of every tick rather than discovered by a
@@ -644,18 +689,45 @@ Opus at 50 fps (20 ms per frame, 960 samples at 48 kHz), through
 the same `TrackLocalStaticRTP` consumer interface the real audio
 path uses.
 
-### Keyframe-on-attach
+### Keyframes: on attach, and on request
 
 The bridge sends `EncoderControl::RequestKeyframe` when the peer
 connection transitions to the `Connected` state, so the first
-frame the browser sees is always a full IDR. There is currently
-no RTCP PLI (Picture Loss Indication) handler requesting a
-keyframe on a viewer-initiated refresh: `bridge.rs` registers no
-`on_rtcp_packet`-equivalent handling, so a browser that loses the
-IDR has no way to ask for another one and must reconnect. The
-WebRTC bring-up explicitly allowed stubbing this. Routing an
-incoming PLI to `EncoderControl::RequestKeyframe` would close the
-gap, and is tracked as [#789](https://github.com/shakenfist/ryll/issues/789).
+frame the browser sees is always a full IDR.
+
+It also answers a viewer that asks for one. Every answer the bridge
+sends has advertised `nack pli` since the 0.21 port —
+`configure_nack` registers that feedback type on the media engine —
+so a browser that loses the IDR says so with an RTCP Picture Loss
+Indication rather than reconnecting. Three pieces carry the request
+from the wire to the encoder:
+
+- `KeyframeRequestForwarder` (`shakenfist-spice-webrtc/src/rtcp.rs`)
+  sits application-most on the interceptor chain and marks inbound
+  PLI and FIR with `Attribute::DeliverToApplication`, dropping every
+  other inbound RTCP packet. The mark is necessary: inbound RTCP
+  stops at the end of the chain unless an interceptor vouches for a
+  packet, and the rest of it — receiver reports, NACK, transport-wide
+  feedback — is for the interceptors rather than for this crate.
+- `run_video_rtcp_pump` (`bridge.rs`) polls the video track for
+  `TrackLocalEvent::OnRtcpPacket` and turns a marked keyframe request
+  into `EncoderControl::RequestKeyframe`, answering at most one every
+  500 ms (`MIN_KEYFRAME_INTERVAL` in `rtcp.rs`). A viewer waiting for a
+  keyframe re-asks until one arrives, and a lossy one can ask
+  continuously; each answer makes the next frame an IDR, so answering
+  them all would multiply the bitrate on the path the congestion loop
+  is trying to relieve. Its join handle joins the
+  same list as the datachannel pumps, so `close()` reaps it.
+- `BridgeEvents::request_keyframe` is the one place a request is
+  made, shared with the `Connected` path, so a full channel is
+  accounted and rate-limit-logged identically whichever asked.
+
+`ccm fir` is deliberately *not* advertised. The pump honours a FIR
+that arrives anyway — once a request has arrived the encoder cannot
+tell the two apart — but nothing here asks a viewer to send one.
+
+The loopback test `a_viewers_keyframe_request_reaches_the_encoder`
+drives the whole path with a real PLI from the client peer.
 
 ### webrtc-rs convention: handler methods must never block
 
