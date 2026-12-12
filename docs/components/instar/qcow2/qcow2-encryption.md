@@ -15,8 +15,12 @@ The method is stored in header field `crypt_method` (bytes 32-35).
 
 ## Legacy AES Encryption (Deprecated)
 
-**Warning:** Legacy AES encryption is considered insecure and exists only
-for data liberation from old images. Do not use for new images.
+**Warning:** QEMU's own documentation, at 10.0.0
+([`docs/system/qemu-block-drivers.rst.inc`](https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/system/qemu-block-drivers.rst.inc)),
+says this format "is considered to be flawed by modern cryptography
+standards" and that support remains in the command line utilities "for the
+purposes of data liberation and interoperability with old versions of QEMU".
+Do not use it for new images; QEMU recommends `luks` instead.
 
 ### Characteristics
 

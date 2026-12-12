@@ -1,11 +1,11 @@
 # Integration Test Suite
 
-The instar project includes a Python-based integration test suite that verifies
-`instar info` produces output identical to `qemu-img info`, that `instar check`
-correctly detects structural corruption in QCOW2 images, that `instar compare`
-produces byte-for-byte identical output to `qemu-img compare`, and that
-`instar convert` produces output identical to `qemu-img convert`. Since instar
-aims to be a drop-in replacement, any difference in output is considered a bug.
+The instar project includes a Python-based integration test suite that runs
+instar's subcommands and qemu-img's against the same images and compares the
+results. Every subcommand that mirrors qemu-img has tests in `tests/`, and
+`instar check` is also validated against deliberately corrupt images. Since
+instar aims to be a drop-in replacement, any difference in output that is not
+a documented quirk ([quirks.md](/components/instar/quirks/)) is considered a bug.
 
 ## Architecture
 
@@ -2564,10 +2564,17 @@ Rather than splitting the budget evenly, the run plan is computed by
 `tools/ci/fuzz-tier.sh plan`: the fast-saturating targets (pure window
 math, CHS rounding, and the planner/emitter crates) take a short fixed
 slice (300s — they reach steady coverage in well under a minute), and
-the deep parser/format targets split the remainder. With the current
-45 targets (19 fast, 26 deep) and the full 450 minutes, that gives the
-26 deep targets ~14 min each versus ~10 min under an even split
-(27000 / 45). A plan never sums to more than its budget: a budget too
+the deep parser/format targets split the remainder. To see what that
+gives each target today, for the full 450 minutes, ask the script
+rather than this page:
+
+```bash
+tools/ci/fuzz-tier.sh plan 27000 300 $(ls src/fuzz/fuzz_targets | sed 's/\.rs$//')
+```
+
+It prints one `<target> <seconds>` line per target: 300 for each
+fast-tier target, and an equal share of the rest for each deep one. A
+plan never sums to more than its budget: a budget too
 small for every target's fast slice is shared equally instead, with a
 warning. `tools/ci/test-fuzz-tier.sh` asserts both, in `ci-tooling`.
 
@@ -2634,7 +2641,7 @@ Adding a target means editing several places by hand, and the
 `TARGETS=(...)` array in `coverage-fuzz.yml` is the one that fails
 silently: a target missing from it is never fuzzed in CI at all, while
 its row in the table above keeps claiming it is.
-`tools/ci/check-fuzz-targets.sh` fails the `ci-tooling` job unless the
+`tools/ci/check-fuzz-targets.sh` fails the `check_paths` job unless the
 `.rs` basenames, the `[[bin]]` names in `src/fuzz/Cargo.toml` and that
 array name exactly the same set. `FAST_TIER` in `fuzz-tier.sh` is
 checked as a subset rather than for equality, since an unlisted target
@@ -2642,10 +2649,15 @@ legitimately defaults to the deep tier. The guard needs no docker, no
 cargo and no testdata, and `tools/ci/test-check-fuzz-targets.sh` proves
 it still fails when one list loses an entry.
 
-Two prose counts of the same set are not checked by anything and have
-to be updated by hand with the table above: "N fuzz targets cover all
-parser crates" in [development.md](/components/instar/development/) and "has grown to
-**N targets**" in [security-audits.md](/components/instar/security-audits/).
+The same guard checks the three sentences that state how many targets
+there are against the `.rs` files: "N targets across the parser, planner
+and protocol crates" above, "N fuzz targets cover all parser crates" in
+[development.md](/components/instar/development/) and "has grown to **N targets**" in
+[security-audits.md](/components/instar/security-audits/). Reword one and the guard fails
+until its pattern in `DOC_COUNTS` is updated too. It runs in
+`check_paths` rather than `ci-tooling` because a docs-only pull request
+skips `ci-tooling`, and the `fuzz-target-counts` pre-commit hook runs it
+locally.
 
 #### Crash reporting
 
@@ -3893,7 +3905,7 @@ one.
 
 - [Format Coverage](/components/instar/format-coverage/) - Comparison with oslo.utils format_inspector
 - [Format Detection Safety](/components/instar/format-detection-safety/) - Security model for format auto-detection
-- [Security Analysis](/components/instar/security/) - CVE analysis and threat model
+- [Security Analysis](/components/instar/security/) - Catalogue of image-handling CVEs
 
 ## Test Image Generation
 

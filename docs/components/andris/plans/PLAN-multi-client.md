@@ -41,7 +41,7 @@ authenticates begins a session and replaces the one before it:
 `RegistryState` holds `current: Option<Arc<Session>>`, and
 `SessionRegistry::begin` swaps it (`andris/src/server/session.rs`).
 A secondary channel must name the current session or be refused
-with `BadConnectionId` (`server/link.rs:267`). That was the right
+with `BadConnectionId` (`server/link.rs:337`). That was the right
 call for phase 4 of the X11 desktop plan, and it is written down
 as a commitment in seven places:
 
@@ -139,6 +139,21 @@ and the platform handles every task shares.
   display,agent,stream,x11}.rs` assert the one-at-a-time
   behaviour.
 
+**Since this was written** (noted 2026-12-11, while phase 4 was
+planned; the bullets above describe 2026-11-17 on purpose and are
+left as they were). Phase 1 closed the first bullet: the registry
+holds up to `--max-clients` sessions, three by default
+(`andris/src/config.rs:40` and `:217`), with the cap enforced in
+`SessionRegistry::begin` (`andris/src/server/session.rs:574`), and
+closed the last: the rig drives several headless sessions at once
+through `start_with_max_clients` (`andris/tests/support/mod.rs:147`).
+Phase 2 closed the second: `--client-timeout`
+(`andris/src/config.rs:231`, 90 s by default), waited on at
+`andris/src/server/mod.rs:732`. Phase 3 answered the third, by
+stating a rule for each of the three resources and enforcing the
+one that needed it. The fourth bullet, capture and encode being per
+session, is still true and is phase 4's subject.
+
 ### What the two-viewer semantics already are
 
 `docs/xrdp.md:270-295` worked these questions out once already,
@@ -228,13 +243,78 @@ is planned. Each carries a recommendation.
    wider than phase 3; it is in Future work.
 4. **Is a shared capture in scope, or deferred on measurement?**
    *Recommendation: deferred until phase 4 has numbers.* One
-   session on the dogfood display (2128x1264) costs about 3% of a
+   session on the dogfood display (2128x1264 when this was written;
+   2032x1344 when phase 4's anchor run measured it on 2026-12-11,
+   within 1.5% of the same area) costs about 3% of a
    core: the service instance that ran 08:30–20:02 on 2026-11-17
    consumed 21 min 59 s of CPU over 11 h 32 m, and the one before
    it 1 h 25 m over 46 h. If two clients cost 6% there is nothing
    to optimise; sharing the capture while keeping per-client
    shadows is a real piece of work and should not be bought
    speculatively.
+
+   **Answered 2026-12-11: deferred, as recommended.** Phase 4's
+   ceiling on what sharing could ever save, `(N-1) x per-session
+   capture time` at three clients, measured **0.54% to 0.70% of a
+   core** on the workload the anchor run chose for the rig -- a
+   128x96 picture at 2 frames a second, picked to sit beside the real
+   desktop's measured 1.4 fps and 53 kbit/s -- and **4.6% of a core**
+   on the real desktop itself, over a 45 s window in which that
+   desktop ran at about 10.9 fps because the run's own output was
+   scrolling on it. At that desktop's median activity the same
+   arithmetic gives about 0.2%. The threshold phase 4 committed to
+   before measuring, 5% of a core sustained at three clients, was not
+   crossed on any of them, so the shared capture path is not built
+   and stays in Future work with these numbers against it.
+
+   The ceiling cannot be compared with that threshold as it was
+   written, because `capture` records wall time inside the call
+   rather than CPU: on the real desktop the three sessions' capture
+   time added to 6.9% of a core while the whole process used 5.4% of
+   a core of CPU, so much of capture is waiting on the X server and
+   not burning anything. It was weighed instead against that process
+   CPU figure, which is what an operator actually spends. Three
+   clients on the real desktop cost 5.4% of a core in all, and the
+   rig's headline agrees closely at 5.9%. The marginal figure is
+   about 1.6 points of a core a client, from the rig, where one, two
+   and three clients were measured the same way in the same minutes;
+   the real desktop implies a similar one or two points, but only by
+   subtracting a systemd figure for an older release at a different
+   geometry, so it corroborates rather than measures. Sharing capture would have to
+   remove nearly everything andris does to save 5% of a core at that
+   load, which no change to one seam can. Note too how 5% was
+   calibrated: as "roughly the cost of one whole client" at the 3% a
+   client this question assumed. A client measures 1.2 to 1.6 points,
+   so the threshold as written asks sharing to buy back three or four
+   clients' worth of machine rather than one, and on a quiet desktop
+   it was never a test sharing could pass. So what decides this is the
+   margin rather than the arithmetic: about an order of magnitude at
+   the workload the anchor chose, and more than twenty times at the
+   real desktop's median. Only a transiently busy moment on a real
+   desktop came anywhere near the threshold, and it was still under
+   it.
+
+   The one measured ceiling that does exceed 5% is the rig at 640x480
+   and 25 fps, 6.07% of a core of wall time. That picture sends
+   15,828 kbit/s a client, three hundred times the real desktop's
+   median of 53 kbit/s, and in 400 metrics intervals over six hours
+   of ordinary use that desktop neither approached it nor created a
+   video stream even once. It is the far end of the curve, not a
+   desktop anyone runs, and the verdict does not rest on it.
+
+   What would flip the answer, and what to look at before reopening
+   this: a desktop that sustains a large repaint at a high frame rate
+   as its normal state -- full-screen video or continuous animation,
+   where per-session capture stays above roughly 250 ms in every 10 s
+   interval -- or evidence that the wall time matters in its own
+   right, because capture waiting on X is saturating the blocking
+   pool rather than leaving it idle. Both are visible in the `fps`,
+   `process cpu` and per-session capture figures on the metrics line.
+   Note also that sharing only ever addresses capture: encode stays
+   per session, and at every workload measured it is of the same
+   order as capture, so a desktop whose cost turns out to be encode
+   is not a case for this work. The figures and the method are in
+   `docs/performance.md`.
 5. **Does kerbside need to know?** Each kerbside connection to
    andris would be one more session, and kerbside's own limits on
    concurrent clients per console source are not yet read.
@@ -264,8 +344,8 @@ as each phase comes up.
 |-------|------|--------|--------|
 | 1. A registry of N sessions | PLAN-multi-client-phase-01-registry.md | Complete | dc460de |
 | 2. Liveness and eviction | PLAN-multi-client-phase-02-liveness.md | Complete | f2b9f34 |
-| 3. Arbitrating the unshareable | PLAN-multi-client-phase-03-arbitration.md | Not started | |
-| 4. The cost of a second client | PLAN-multi-client-phase-04-cost.md | Not started | |
+| 3. Arbitrating the unshareable | PLAN-multi-client-phase-03-arbitration.md | Complete | cd8fb72 |
+| 4. The cost of a second client | PLAN-multi-client-phase-04-cost.md | In progress | |
 | 5. The documentation reversal | PLAN-multi-client-phase-05-docs.md | Not started | |
 | 6. Push audit | This file, below | Not started | |
 
@@ -414,9 +494,22 @@ that line goes, rather than a mechanism.
 
 Measure one, two and three clients against the dogfood display,
 and compare with the ~3% of a core per client recorded in open
-question 4. Add a two-client lane to `scripts/e2e.sh`, which is
-also what phase 3's arbitration rules need in order to be tested
-end to end.
+question 4. Add a two-client lane to `scripts/e2e.sh`.
+
+**Corrected 2026-12-11, while phase 4 was planned.** This section
+said the two-client e2e lane was "also what phase 3's arbitration
+rules need in order to be tested end to end". Phase 3 tested them
+in process instead (`andris/tests/multi_client.rs`), so the lane
+needs its own justification, which
+[phase 4's plan](/components/andris/plans/PLAN-multi-client-phase-04-cost/) gives it. The
+section also assumed the measurement was a matter of running
+clients and reading a number: andris cannot measure CPU or memory
+at all -- no `getrusage`, no read of `/proc/self/stat`, no
+criterion bench, no soak harness, no control socket -- so phase 4
+has to build the instrument before it can take the measurement.
+The per-session `capture` and `encode` totals it needs for the
+shared-capture question are, however, already recorded
+(`andris/src/server/stats.rs:144-151`); only the mean is printed.
 
 Then decide whether a shared capture — one capture per frame
 feeding N encoders, each keeping its own shadow — is worth
@@ -490,7 +583,15 @@ because the following statements will be true:
 * At `--max-clients 1`, andris behaves as it did before this plan,
   and the test suite that proved that still passes.
 * The cost of each additional client is written down as a measured
-  number, not an estimate.
+  number, not an estimate. **Met.** `docs/performance.md` carries
+  it, for a named machine and date: about 1.6 points of a core a
+  client on the rig's headline picture, one or two on a real
+  desktop, with roughly 10 MB of RSS a client, the spread across
+  three runs at each client count, and a curve showing how the
+  figure rises with how much of the desktop changes. It is
+  repeatable rather than a one-off: `scripts/client-cost.sh`
+  produces it, and the `process cpu`, `rss` and `clients` fields on
+  andris's metrics line produce it again on any desktop.
 * Every SPICE message type andris sends is named in ryll's
   `logging::message_names`, so kerbside will accept it.
 * No code was translated from x11spice or spice-server.
@@ -507,8 +608,24 @@ and every finding it raises.
 
 ### Future work
 
-- **A shared capture path**, if phase 4's measurements say the
-  duplication is worth removing and the phase defers it.
+- **A shared capture path** -- one capture per frame feeding N
+  encoders, each keeping its own shadow. Deferred on 2026-12-11 by
+  phase 4's measurements, which is a result and not a
+  postponement. The ceiling on what sharing could save,
+  `(N-1) x per-session capture time` at three clients, is 0.54% to
+  0.70% of a core on a rig workload matched to a real desktop, 4.6%
+  on the real desktop during a busier-than-median 45 s window, and
+  about 0.2% at that desktop's median; the threshold phase 4 set
+  before measuring was 5% of a core sustained at three clients.
+  Those figures are wall time inside the capture call rather than
+  CPU, and three clients cost the whole process only 5.4% of a
+  core, so there is no 5% of CPU there to win. What would change
+  the answer is a desktop that sustains a large repaint at a high
+  frame rate as its normal state -- the rig reaches a 6.07% ceiling
+  at 640x480 and 25 fps, at three hundred times a real desktop's
+  median bandwidth -- or a blocking pool starved by the wall time
+  capture spends waiting on X. The numbers and the method are in
+  `docs/performance.md`; open question 4 has the reasoning.
 - **Per-client views.** Different clients seeing different sizes
   of the desktop would remove the resize arbitration problem
   rather than managing it, and is a much larger piece of work:
@@ -568,7 +685,8 @@ asked:
   `pipx install andris` has the behaviour that caused the incident.
   Filed as #116: a release, or a note in `docs/running.md`, so
   that the next person to install it does not debug what is
-  already fixed.
+  already fixed. **Closed.** Release 0.2.0 was cut on 2026-12-10
+  (`7ee97a4`), and it carries `42ef302`.
 
 ### Back brief
 

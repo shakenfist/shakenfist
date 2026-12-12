@@ -142,7 +142,10 @@ with file paths up to 256 characters. If larger messages are needed in the
 future, consider refactoring to use caller-provided buffers instead of
 fixed-size stack allocations.
 
-## Prototypes Using This Crate
+## Users of This Crate
+
+The VMM (`src/vmm`, with the `std` feature) and the guest core
+(`src/core`) both depend on this crate. It began in the prototypes below.
 
 | Prototype | Direction | Usage |
 |-----------|-----------|-------|

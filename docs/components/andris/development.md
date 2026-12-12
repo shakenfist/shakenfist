@@ -35,6 +35,7 @@ make ryll-headless  # build ryll's headless client at the pinned revision
 make e2e        # run andris against Xvfb, driven by ryll
 make e2e-xrdp   # run andris against a real xrdp session, in a container
 make e2e-kerbside  # run the end-to-end checks through kerbside's demo stack
+make client-cost   # measure what each additional SPICE client costs
 make wheel ARCH=x86_64  # build the manylinux wheel (or ARCH=aarch64), into target/wheels
 make lint-fix   # rustfmt and clippy --fix
 make fetch      # pre-download crates into the cargo cache
@@ -142,6 +143,19 @@ stream created and destroyed. A second ryll, started with `--no-h264`,
 then watches the same picture for five seconds: it must see no stream
 created, and andris's session-end line for it must count JPEG draws
 and no stream.
+
+Two clients then hold the desktop at once, against the same andris,
+which runs the shipped default of three clients: the only place in the
+suite where two do. Each has its own control socket and its own driver,
+and the two drivers run together. Both must receive a frame; andris's
+own `clients` count must reach two on a metrics line, which a second
+client replacing the first would not give; a resize from one is
+refused, only that client is told the size is fixed, and the desktop
+keeps its size. When the first client stops, its last metrics line
+must still count two live, and the second must keep its session and
+receive a frame sent after the first left, a change to a square the
+keylogger flips with each press of `y`. Its own last line then counts
+one, and neither session may have been replaced.
 
 **Audio.** Before andris starts, the script runs an unprivileged
 PulseAudio daemon whose only sink, so its default, is a null sink at
@@ -260,6 +274,100 @@ exit status, fails at "Can enqueue". Only the wheel's packaging checks
 (the platform tag and the pip install) wait for the merge tier's
 `Build the wheel` job, which compiles a release build of the whole
 tree and costs about four minutes of an `l` runner.
+
+### Measuring what a client costs
+
+`make client-cost` runs
+[`scripts/client-cost.sh`](https://github.com/shakenfist/andris/blob/develop/scripts/client-cost.sh),
+which measures the marginal cost of a SPICE client. It is run by hand
+on a machine whose load is known, never in CI: CPU figures from a
+shared runner are noise.
+
+It runs the same workload three times, against one, two and three
+concurrent headless ryll clients, and prints what each pass cost and
+the differences between them. The workload drives the desktop rather
+than the clients -- `scripts/e2e-video.py` paints a moving picture to
+its own schedule, whatever is watching -- so every pass sees the same
+desktop, which is what makes a difference between them a marginal
+cost.
+
+Holding the desktop still is not enough on its own, because andris has
+two encoders and which one a session uses is not the operator's choice.
+An area becomes a [video stream](/components/andris/running/#video-streams) only once
+its tiles have each changed in enough frames, closely enough together,
+and under contention a session falls behind often enough that part of
+its hot area stops qualifying. Measured without a warm-up, at 640x480
+with two clients, one session streamed the whole picture while the
+other streamed part of it and sent the rest as twenty-five JPEG draws
+a second, at eight times the bandwidth, for the same desktop --
+averaged into a table that reads as the cost of a client when it is
+the cost of an encoder, and the reason the display column of an
+earlier version of this rig could go negative from two clients to
+three. The warm-up below is what fixed that; the refusal below is what
+catches it when the warm-up is not enough.
+
+So a run names the path it measures, with `--workload`:
+
+- `draws`, the default, gives every client `--no-h264`. A client that
+  cannot take H.264 never gets a stream, so nothing can promote and
+  the comparing-and-encoding path is what is exercised. This is the
+  deterministic mode, and its passes are always comparable.
+- `stream` lets the clients take H.264 and waits for every session to
+  be streaming, with no draws at all, before it measures. It is the
+  realistic path, but a session can settle on a mixture of the two
+  instead, and the pass then fails rather than reporting it. How often
+  that happens depends on the machine and the picture: a picture light
+  enough that every session keeps up promotes cleanly, and
+  `--video 320x240` is there for that.
+
+Each pass then, before it samples anything: waits for andris to report
+in its own [metrics](/components/andris/running/#metrics) line that exactly N sessions
+are live, and fails if the count never settles there, since ryll opens
+two connections per reconnect attempt and counting ryll processes is
+not counting sessions; waits for every session to show the mode's path
+for a whole interval; and discards a `--warmup`, so that no interval
+spent reaching the path is measured.
+
+After the window it decides whether the pass is usable at all. Every
+session must have stayed on the mode's path, and the busiest session's
+display bandwidth must be within half again of the quietest; a pass
+that fails either is reported as failed rather than averaged, and a
+run whose passes did not all take the same path prints no marginal
+table. The process CPU andris reports is also cross-checked against
+`/proc/<pid>/stat` for the same pid, and a pass whose two readings
+disagree fails. An instrument that silently reports incomparable
+passes is worse than one that refuses.
+
+Every per-session figure in the output is that session's whole total
+over the window -- not a per-event mean, which for capture is a couple
+of milliseconds and invites the opposite conclusion.
+
+The two modes do not measure the same cost, so a quoted number should
+say which one produced it -- and at one picture size they cost much
+the same CPU a client, differing mostly in bandwidth. What moves the
+cost of a client, and the shared-capture ceiling with it, is how much
+of the desktop is changing rather than which encoder runs. A number
+from this rig is therefore a statement about a picture size as much
+as about a client, and a picture chosen to resemble a real desktop is
+the only one worth quoting on its own.
+
+The measured figures live in [Performance](/components/andris/performance/), which is
+the page to update when they are measured again; this section
+describes the rig rather than its results, so that one set of numbers
+does not age in two places.
+
+`--workload`, `--geometry`, `--duration`, `--warmup`, `--clients` and
+`--video` change what is measured; `--help` lists them. Options reach
+the script through `CLIENT_COST_ARGS`, as in
+`make client-cost CLIENT_COST_ARGS="--workload stream --duration 120"`.
+
+`scripts/client-cost.sh` and `scripts/e2e.sh` share their setup --
+`say`, `start`, `stop`, `wait_until`, the Xvfb, the sound server, the
+ticket, the `.vv` and the cleanup trap -- through
+[`scripts/e2e-lib.sh`](https://github.com/shakenfist/andris/blob/develop/scripts/e2e-lib.sh),
+which both source. `scripts/e2e-xrdp.sh` and
+`scripts/e2e-kerbside.sh` still carry copies of two of those helpers
+each.
 
 ### The xrdp test bed
 

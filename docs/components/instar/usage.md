@@ -4,6 +4,18 @@ Analysis of qemu-img usage patterns across oVirt, Proxmox, and OpenStack
 codebases, identifying operations, parameters, and abstraction layers that
 instar would need to support.
 
+**Provenance.** The three analyses were written in January 2026 (oVirt on
+2026-01-14, Proxmox and OpenStack on 2026-01-15), from each project's source
+as checked out then. The commits analysed were not recorded, so what follows
+describes that snapshot and may not hold for a later release. Two OpenStack
+statements were rechecked on 2026-12-11. os-brick 7.2.0 still does not call
+qemu-img outside its tests. Cinder 29.3.0 renamed `image_conversion_cpu_limit`
+and `image_conversion_address_space_limit` (in
+[`cinder/image/image_utils.py`](https://github.com/openstack/cinder/blob/29.3.0/cinder/image/image_utils.py))
+to `image_introspection_cpu_limit` and
+`image_introspection_address_space_limit`, keeping the old names as
+deprecated aliases and the same defaults (60 seconds, 1 GB).
+
 ## Overall Summary
 
 | Platform | Components | Primary Operations |

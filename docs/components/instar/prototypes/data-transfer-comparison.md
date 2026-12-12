@@ -1,5 +1,9 @@
 # Data Transfer Mechanisms: Comparison
 
+> A research note from before the VMM was built. Its crate list and its
+> code-size estimates were never measured against instar; the crates the
+> VMM uses are listed in [index.md](/components/instar/index/#rust-crate-ecosystem).
+
 This document compares the various data transfer mechanisms available for
 bare-metal KVM guests, helping you choose the right approach for your use case.
 

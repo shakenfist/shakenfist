@@ -1,8 +1,11 @@
 # Image Handling and qemu-img Security Vulnerabilities
 
-This document provides a comprehensive analysis of disclosed CVEs related to image
-handling and qemu-img across major virtualization platforms: oVirt, Proxmox VE,
-and OpenStack, as well as general qemu-img vulnerabilities.
+This document lists disclosed CVEs related to image handling and qemu-img
+across major virtualization platforms: oVirt, Proxmox VE, and OpenStack, as
+well as general qemu-img vulnerabilities. The oVirt and Proxmox VE sections
+also list vulnerabilities in those platforms' management layers that do not
+involve image handling, such as authorisation and authentication bypasses.
+Each CVE ID links to its National Vulnerability Database record.
 
 ## Executive Summary
 
@@ -37,19 +40,19 @@ These vulnerabilities affect qemu-img directly and impact all platforms using it
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-4467 |
+| **CVE ID** | [CVE-2024-4467](https://nvd.nist.gov/vuln/detail/CVE-2024-4467) |
 | **CVSS Score** | 7.8 (High) |
 | **CWE** | CWE-400: Uncontrolled Resource Consumption |
 | **Affected Versions** | qemu < 7.2.12, < 8.2.5, < 9.0.1 |
 
-**Description:** A flaw in qemu-img's 'info' command allows specially crafted
-image files containing `json:{}` values describing block devices to cause
-excessive memory/CPU consumption or unauthorized file read/write operations.
+**Description:** From the NVD record: "A specially crafted image file
+containing a `json:{}` value describing block devices in QMP could cause the
+qemu-img process on the host to consume large amounts of memory or CPU time,
+leading to denial of service or read/write to an existing external file."
 
 **Impact:**
 - Denial of Service through resource exhaustion
 - Unauthorized read/write to external files on the host
-- Affects oVirt, Proxmox, and OpenStack deployments
 
 **Mitigation:** Update to qemu 7.2.12, 8.2.5, or 9.0.1+.
 
@@ -59,7 +62,7 @@ excessive memory/CPU consumption or unauthorized file read/write operations.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2014-0144 |
+| **CVE ID** | [CVE-2014-0144](https://nvd.nist.gov/vuln/detail/CVE-2014-0144) |
 | **Severity** | High |
 | **Affected Versions** | qemu < 2.0.0 |
 
@@ -75,7 +78,7 @@ validations.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE IDs** | CVE-2014-0222, CVE-2014-0223 |
+| **CVE IDs** | [CVE-2014-0222](https://nvd.nist.gov/vuln/detail/CVE-2014-0222), [CVE-2014-0223](https://nvd.nist.gov/vuln/detail/CVE-2014-0223) |
 | **CVSS Score** | 7.5 (High) |
 | **Affected Versions** | qemu < 1.7.2 |
 
@@ -88,7 +91,7 @@ memory corruption and potential code execution.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2008-2004 |
+| **CVE ID** | [CVE-2008-2004](https://nvd.nist.gov/vuln/detail/CVE-2008-2004) |
 | **Severity** | Moderate |
 
 **Description:** When image format is not explicitly specified, qemu probes the
@@ -105,7 +108,7 @@ trick qemu into using a different format, enabling arbitrary file access.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-32498 |
+| **CVE ID** | [CVE-2024-32498](https://nvd.nist.gov/vuln/detail/CVE-2024-32498) |
 | **CVSS Score** | 8.8 (High) |
 | **Affected Services** | Cinder, Glance, Nova |
 | **Published** | July 2024 |
@@ -128,7 +131,7 @@ private keys, etc.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-40767 |
+| **CVE ID** | [CVE-2024-40767](https://nvd.nist.gov/vuln/detail/CVE-2024-40767) |
 | **Affected Services** | Nova |
 | **Published** | July 2024 |
 
@@ -144,7 +147,7 @@ file references can bypass protections.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2022-47951 |
+| **CVE ID** | [CVE-2022-47951](https://nvd.nist.gov/vuln/detail/CVE-2022-47951) |
 | **CVSS Score** | 5.7 (Medium) |
 | **Affected Services** | Cinder, Glance, Nova |
 | **Published** | January 2023 |
@@ -161,7 +164,7 @@ conversion is enabled.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-44082 |
+| **CVE ID** | [CVE-2024-44082](https://nvd.nist.gov/vuln/detail/CVE-2024-44082) |
 | **CVSS Score** | 4.3 (Medium) |
 | **Affected Services** | Ironic, Ironic-Python-Agent |
 | **Published** | September 2024 |
@@ -179,7 +182,7 @@ pre-specification allows exploitation of unsafe format features.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2015-5162 |
+| **CVE ID** | [CVE-2015-5162](https://nvd.nist.gov/vuln/detail/CVE-2015-5162) |
 | **CVSS Score** | 5.5 (Medium) |
 | **Affected Services** | Cinder, Glance, Nova |
 
@@ -192,7 +195,7 @@ consumption. Fix ensures qemu-img runs with resource limits (2s CPU, 1GB RAM).
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2015-1851 |
+| **CVE ID** | [CVE-2015-1851](https://nvd.nist.gov/vuln/detail/CVE-2015-1851) |
 | **Affected Services** | Cinder |
 
 **Description:** Cinder didn't specify input format to qemu-img convert.
@@ -213,7 +216,7 @@ references, causing Cinder (running as root) to embed arbitrary file contents.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2018-10908 |
+| **CVE ID** | [CVE-2018-10908](https://nvd.nist.gov/vuln/detail/CVE-2018-10908) |
 | **CVSS Score** | 6.3-6.5 (Medium) |
 | **Affected Versions** | VDSM < 4.20.37 |
 
@@ -228,7 +231,7 @@ limits. Specially crafted images cause unbounded memory/CPU consumption.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2019-3831 |
+| **CVE ID** | [CVE-2019-3831](https://nvd.nist.gov/vuln/detail/CVE-2019-3831) |
 | **CVSS Score** | 6.4-9.0 (Medium-High) |
 | **Affected Versions** | VDSM 4.19 - 4.30.8 |
 
@@ -241,7 +244,7 @@ to execute arbitrary commands as root.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2019-3879 |
+| **CVE ID** | [CVE-2019-3879](https://nvd.nist.gov/vuln/detail/CVE-2019-3879) |
 | **CVSS Score** | 6.5-8.1 (Medium-High) |
 | **Affected Versions** | oVirt < 4.3.2.1 |
 
@@ -254,7 +257,7 @@ permission validation. Users with Basic Operations role can delete disks.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2015-3456 |
+| **CVE ID** | [CVE-2015-3456](https://nvd.nist.gov/vuln/detail/CVE-2015-3456) |
 | **Severity** | Important |
 
 **Description:** Buffer overflow in qemu's Floppy Disk Controller emulation
@@ -269,7 +272,7 @@ configuration.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-21545 |
+| **CVE ID** | [CVE-2024-21545](https://nvd.nist.gov/vuln/detail/CVE-2024-21545) |
 | **CVSS Score** | 8.2 (High) |
 | **Affected Versions** | Proxmox VE <= 8.2.2 |
 
@@ -285,7 +288,7 @@ download arbitrary host files including `/etc/shadow` and authentication keys.
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2022-35508 |
+| **CVE ID** | [CVE-2022-35508](https://nvd.nist.gov/vuln/detail/CVE-2022-35508) |
 | **CVSS Score** | 9.8 (Critical) |
 | **Affected Products** | Proxmox VE, Proxmox Mail Gateway |
 
@@ -304,7 +307,7 @@ pveversion -v | grep libpve-http-server-perl
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2023-43320 |
+| **CVE ID** | [CVE-2023-43320](https://nvd.nist.gov/vuln/detail/CVE-2023-43320) |
 | **Severity** | High |
 | **Affected Versions** | PVE 5.4-8.0, PBS 1.1-3.0, PMG 7.1-8.0 |
 
@@ -318,7 +321,7 @@ pveversion -v | grep libpve-http-server-perl
 
 | Attribute | Value |
 |-----------|-------|
-| **CVE ID** | CVE-2024-9486 |
+| **CVE ID** | [CVE-2024-9486](https://nvd.nist.gov/vuln/detail/CVE-2024-9486) |
 | **CVSS Score** | 9.8 (Critical) |
 | **Affected Product** | Kubernetes Image Builder (Proxmox provider) |
 
@@ -336,13 +339,18 @@ usermod -L builder
 
 ### QCOW/QCOW2 Encryption Weakness
 
-The native AES encryption in QCOW/QCOW2 has design flaws:
-- AES-CBC with predictable IVs based on sector number
-- Vulnerable to chosen plaintext attacks
-- Passphrase directly used as encryption key
-- No key rotation capability
+QEMU's documentation of the qcow2 `encrypt.format=aes` option, at 10.0.0
+([`docs/system/qemu-block-drivers.rst.inc`](https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/system/qemu-block-drivers.rst.inc)),
+says: "This encryption format is considered to be flawed by modern
+cryptography standards". The problems it lists:
+- "The AES-CBC cipher is used with predictable initialization vectors based
+  on the sector number. This makes it vulnerable to chosen plaintext attacks
+  which can reveal the existence of encrypted data."
+- "The user passphrase is directly used as the encryption key."
+- "In the event of the passphrase being compromised there is no way to
+  change the passphrase to protect data in any qcow images."
 
-**Recommendation:** Use LUKS encryption instead.
+It goes on: "The `luks` format should be used instead."
 
 ### Recurring Vulnerability Patterns
 
@@ -354,37 +362,33 @@ The native AES encryption in QCOW/QCOW2 has design flaws:
 | External data file exploitation | CVE-2024-32498 |
 | Resource exhaustion | CVE-2015-5162, CVE-2018-10908, CVE-2024-4467 |
 
-### Root Cause: RAW as Fallback Format
+### RAW as Fallback Format
 
-A fundamental design decision in qemu-img enables many of these vulnerabilities:
-**any file that doesn't match a known format is treated as a valid "raw" disk
-image.**
+qemu-img treats any file that does not match a known format as a "raw" disk
+image. In the backing-file attacks above, that is what lets an arbitrary host
+file be read as image data.
 
-This means when qemu-img follows a backing file reference to `/etc/shadow`:
+When qemu-img follows a backing file reference to `/etc/shadow`:
 
 1. It opens the file and attempts format detection
 2. `/etc/shadow` has no QCOW2/VMDK/VHD magic number
 3. qemu-img treats it as a "raw" disk image (the fallback)
 4. The file contents are read as disk data
 
-If qemu-img instead rejected files without recognized disk image headers, these
-attacks would fail. A `/etc/shadow` file would be rejected as "not a valid disk
-image" rather than being silently accepted as "raw."
-
-A more defensive design would require:
-- Known format magic numbers (QCOW2, VMDK, VHD, etc.), OR
-- Valid partition table (MBR/GPT) for raw images
-
-This is why oslo.utils `format_inspector` detects MBR/GPT partition tables -
-to distinguish genuine raw disk images from arbitrary files that qemu-img would
-happily accept. See [quirks.md](/components/instar/quirks/#raw-as-fallback-format) for details.
+Requiring either a known format magic number (QCOW2, VMDK, VHD, etc.) or a
+valid partition table (MBR/GPT) distinguishes a raw disk image from an
+arbitrary file. oslo.utils `format_inspector` (10.3.0) checks MBR and GPT
+partition tables in its `GPTInspector`. See
+[quirks.md](/components/instar/quirks/#raw-as-fallback-format) for details.
 
 **What instar does with that distinction.** instar's secure-mode `info` makes
 the same one: a file with no recognised header and no partition table is
 *named* `unknown` rather than `raw`. The name is a statement about
 identification, and what each operation does with it is that operation's
 decision -- `instar bench` declines such a file when it is the image named on
-the command line. It is not what stops the attack above. In backing position
+the command line. It is not what stops the attack above, and the raw fallback
+is not the attack's only ingredient: the crafted header must also name the
+file, and something must open it. In backing position
 instar reads an unidentified chain member as raw, as qemu-img does, so a chain
 instar reads is a chain qemu-img reads; what stops a backing reference reaching
 `/etc/shadow` is that the reference never resolves, because every backing,
@@ -396,48 +400,34 @@ before anything on disk is opened. See
 
 ## Recommendations
 
-### For All Platforms
+The advice below is each project's own, quoted from its documentation or
+advisory. instar's own design is described in
+[format-detection-safety.md](/components/instar/format-detection-safety/) and
+[chain-discovery.md](/components/instar/chain-discovery/).
 
-1. **Always specify image format explicitly**
-   ```bash
-   qemu-img info --format=qcow2 image.qcow2
-   qemu-img convert -f qcow2 -O raw input.qcow2 output.raw
-   ```
+### QEMU
 
-2. **Apply resource limits to qemu-img operations**
-   - CPU time: 2 seconds maximum
-   - Memory: 1 GB maximum
+QEMU 10.0.0's
+[`docs/about/removed-features.rst`](https://gitlab.com/qemu-project/qemu/-/blob/v10.0.0/docs/about/removed-features.rst)
+explains why qemu-img requires an explicit backing format: "if QEMU probes a
+different format than what you thought, the data presented to the guest will
+be corrupt; similarly, presenting a raw image to a guest allows a potential
+security exploit if a future probe sees a non-raw image based on guest
+writes." Its qcow2 documentation says of AES encryption that "The `luks`
+format should be used instead" (see
+[QCOW/QCOW2 Encryption Weakness](#qcowqcow2-encryption-weakness)).
 
-3. **Validate images before processing**
-   - Use format inspection before passing to qemu-img
-   - Reject images with backing files or external references
-   - Only accept images from trusted sources
+### OpenStack
 
-4. **Keep systems updated**
-   - Apply security patches promptly
-   - Monitor vendor security advisories
+[OSSA-2024-003](https://security.openstack.org/ossa/OSSA-2024-003.html)
+(CVE-2024-44082) says its patches "contain code allowing Ironic and the
+Ironic-Python-Agent (IPA) to pre-screen images before passing them to
+qemu-img", and that where IPA cannot be patched, "there is a new configuration
+option, `[conductor]conductor_always_validates_images`". It also adds
+`[conductor]permitted_image_formats`.
 
-5. **Use LUKS for encryption** instead of native QCOW/QCOW2 encryption
-
-### OpenStack Specific
-
-- Enable `conductor_always_validates_images = True` for Ironic
-- Configure `permitted_image_formats = raw,qcow2`
-- Use the format_inspector module to pre-screen images
-- Disable image conversion in Glance if not required
-
-### oVirt Specific
-
-- Keep VDSM updated to latest version
-- Monitor Red Hat security advisories
-- Implement network segmentation for management networks
-
-### Proxmox Specific
-
-- Restrict API access for 'Sys.Audit' and 'VM.Monitor' privileges
-- Ensure 2FA is properly configured on Proxmox VE 8.1+
-- Only import disk images from trusted sources
-- Disable builder account on Kubernetes Image Builder VMs
+For CVE-2024-32498 the NVD record says "only Glance deployments with image
+conversion enabled are affected."
 
 ---
 
