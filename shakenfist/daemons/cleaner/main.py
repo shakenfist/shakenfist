@@ -13,8 +13,13 @@ from shakenfist import node
 from shakenfist.blob import Blob
 from shakenfist.blob import observe_local_blobs
 from shakenfist.config import config
+from shakenfist.constants import EVENT_TYPE_AUDIT
+from shakenfist.constants import get_object_class
 from shakenfist.daemons.cleaner import scheduled_tasks
 from shakenfist.daemons import daemon
+from shakenfist.schema.object_types import ObjectType
+from shakenfist.schema.operations import baseclusteroperation as bco_schema
+from shakenfist.schema.operations import node_blob_op as nbo_schema
 from shakenfist.util import caller_identity
 from shakenfist.util import exceptions as util_exceptions
 from shakenfist.util import general as util_general
@@ -50,7 +55,45 @@ def _resilient_job(task, job_func, *args):
     return wrapper
 
 
+def _blob_op_pending_on_node(blob_uuid, node_uuid):
+    """Whether an outstanding cluster operation on this blob targets a node.
+
+    The same best effort lookup the cluster daemon's checksum scheduler
+    uses to avoid duplicate work: an operation can be hard deleted
+    between reading its target row and reading the operation itself, and
+    an absent operation is correctly not a pending one.
+
+    An unreadable list is not an empty one, so a failed read answers
+    "busy" rather than "idle". The cost of being wrong that way is one
+    pass of delay; the cost of the other way is a second transfer of the
+    same blob.
+    """
+    try:
+        targets = mariadb.get_cluster_operation_targets_for_object(
+            ObjectType.BLOB, str(blob_uuid), pending_only=True,
+            raise_on_error=True)
+    except exceptions.DatabaseUnavailable:
+        return True
+
+    for target in targets:
+        op = get_object_class(target.operation_type).from_db(
+            target.operation_uuid, suppress_failure_audit=True)
+        if not op or not op.is_outstanding():
+            continue
+        if str(getattr(op, 'node_uuid', '')) == node_uuid:
+            return True
+    return False
+
+
 class Monitor(daemon.Daemon):
+    # Blobs this daemon has already reported as lost. The error log
+    # repeats every pass because that is the loud channel, but an event is
+    # durable, so the events are written once per discovery rather than
+    # 288 times a day forever. A class attribute with a lazy initialiser
+    # rather than an __init__ assignment because the unit tests build this
+    # class with __new__.
+    _reported_lost_blobs = None
+
     def _maintain_blobs(self):
         # Find orphaned and deleted blobs still on disk
         blob_path = os.path.join(config.STORAGE_PATH, 'blobs')
@@ -232,6 +275,121 @@ class Monitor(daemon.Daemon):
                     LOG.with_fields({
                         'blob': blob_uuid}).warning('Blob missing from node')
                     b.drop_node_location(config.NODE_NAME)
+
+        self._recover_blobs_instances_need(n)
+
+    def _recover_blobs_instances_need(self, n):
+        """Ask for a copy of every blob an instance here needs and this node lacks.
+
+        The loop above makes the database honest about what this node
+        holds, and that is all it does. It is also the moment a blob loss
+        becomes final, twice over: dropping the last location leaves
+        nothing to replicate from, and dropping *this* location takes the
+        blob out of n.blobs, so the honest answer is the last thing ever
+        said about it. qemu holds its open file descriptor across the
+        unlink, so an instance whose backing blob has gone keeps running
+        and only fails at the next start -- which is how one reaped blob
+        destroyed two instances fourteen days later (issue 5273).
+
+        So this asks the other question, which nothing asked: which blobs
+        do the instances on this node need? That question survives the
+        location being dropped, and it is the one with an answer worth
+        acting on. A copy which still exists somewhere is re-fetched
+        through an ordinary node blob operation rather than transferred
+        inline, because a cleaner pass must not block on a multi-gigabyte
+        transfer. A copy which exists nowhere is reported against the
+        node, the blob and every local instance which needs it, at error:
+        a warning here is indistinguishable from the hundreds of benign
+        cleaner warnings around it, and an operator who finds out at the
+        next reboot finds out too late to do anything.
+
+        One instance walk per pass rather than one per blob, because
+        instance_blob_usage() reads every healthy instance on this node
+        and each of its disks' dependency chains (issues 3502 and 3876).
+
+        Nothing here deletes anything, so a partial read can only
+        under-act. A failed one is still skipped rather than acted on: the
+        answer to "which instances are here" decides whether a blob is
+        worth fetching, and an unreadable answer is not a node with no
+        instances.
+        """
+        if self._reported_lost_blobs is None:
+            self._reported_lost_blobs = set()
+
+        node_uuid = str(n.uuid)
+        try:
+            usage = instance.instance_blob_usage(node=node_uuid)
+        except exceptions.DatabaseUnavailable as e:
+            LOG.with_fields({'error': str(e)}).warning(
+                'Could not read which blobs this node\'s instances need, '
+                'skipping blob recovery this pass')
+            return
+
+        for blob_uuid, users in usage.items():
+            self.pet_watchdog()
+            try:
+                self._recover_one_needed_blob(n, node_uuid, blob_uuid, users)
+            except exceptions.DatabaseUnavailable as e:
+                # One unreadable blob does not abandon the rest, and in
+                # particular does not become a "no copy remains" report:
+                # that is the one conclusion here which must never be
+                # drawn from a read that did not happen.
+                LOG.with_fields({'blob': blob_uuid, 'error': str(e)}).warning(
+                    'Could not decide whether a blob needs fetching back, '
+                    'deferring it to the next pass')
+
+    def _recover_one_needed_blob(self, n, node_uuid, blob_uuid, users):
+        """Fetch back one blob this node's instances need, or report it lost."""
+        if os.path.exists(Blob.filepath(blob_uuid)):
+            self._reported_lost_blobs.discard(blob_uuid)
+            return
+
+        log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
+        b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
+
+        # locations raises rather than answering an empty list when the
+        # read fails, so an empty one here really is no copies left. The
+        # state is part of the same question: a blob which is not created
+        # is one ensure_local() refuses to replicate, so enqueueing for it
+        # would be an operation per pass which cannot do anything.
+        if b and b.locations and b.state.value == Blob.STATE_CREATED:
+            self._reported_lost_blobs.discard(blob_uuid)
+            if _blob_op_pending_on_node(blob_uuid, node_uuid):
+                return
+            log_ctx.warning('Re-fetching a blob instances on this node need')
+            b.add_event(
+                EVENT_TYPE_AUDIT,
+                'blob missing from a node whose instances need it, '
+                're-fetch requested')
+            nbo_schema.create_and_enqueue(
+                node_uuid, blob_uuid,
+                [nbo_schema.model_tasks.ensure_local],
+                bco_schema.PRIORITY.background_high_io)
+            return
+
+        log_ctx.error('No copy remains of a blob instances on this node need')
+        if blob_uuid in self._reported_lost_blobs:
+            return
+        self._reported_lost_blobs.add(blob_uuid)
+
+        # The node's events are admin only, so they carry the detail. The
+        # blob's are readable by any authenticated caller and the
+        # instance's by its own namespace, so neither names a node or
+        # another tenant's instance.
+        n.add_event(EVENT_TYPE_AUDIT,
+                    'blob lost, no copy remains in the cluster',
+                    extra={'blob': blob_uuid, 'instances': users})
+        if b:
+            b.add_event(EVENT_TYPE_AUDIT,
+                        'blob lost, no copy remains in the cluster')
+        for instance_uuid in users:
+            inst = instance.Instance.from_db(
+                instance_uuid, suppress_failure_audit=True)
+            if inst:
+                inst.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'instance cannot start until its backing blob is '
+                    'restored', extra={'blob': blob_uuid})
 
     def _run_inner(self):
         schedule.every(1).minutes.do(_resilient_job(
