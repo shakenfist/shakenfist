@@ -16441,12 +16441,23 @@ seconds. The defer cycle is:</p>
      a progress token via <code>progress_token()</code>. A token which has changed
      since the last one resets the budget, so a dependency which is
      visibly working keeps its dependent alive. <code>ArtifactFetchOp</code> answers
-     from its blob's <code>blob_transfers.percentage</code>, which the source node
-     writes each time a transfer crosses a 10% boundary, so a transfer
-     counts as progressing only if it crosses one within
-     <code>DEPENDENCY_DEFER_BUDGET_SECONDS</code>. The base implementation returns
-     <code>None</code>, meaning "no progress to show", which ends the wait at the
-     budget just as an unchanged token does. A failed read raises
+     for a replication from within the cluster from its blob's
+     <code>blob_transfers.percentage</code>, which the source node writes each time
+     a transfer crosses a 10% boundary, so a transfer counts as
+     progressing only if it crosses one within
+     <code>DEPENDENCY_DEFER_BUDGET_SECONDS</code>. A fetch from <em>outside</em> the
+     cluster is an HTTP GET with no <code>blob_transfers</code> row at all, and
+     answers instead with <code>artifact_attributes.fetch_progress</code>, the
+     running byte count <code>blob.http_fetch()</code> records on the artifact each
+     time it heartbeats -- every 10%, or every 30 seconds of flowing
+     data. It is written by the fetching node and read wherever the
+     dependant's work item was dequeued, which is why it is in the
+     database rather than in the fetching worker's memory. The byte
+     count is not cleared when a fetch ends: a stale figure cannot
+     manufacture progress, because only a token which <em>changes</em> resets
+     the budget. The base implementation returns <code>None</code>, meaning "no
+     progress to show", which ends the wait at the budget just as an
+     unchanged token does. A failed read raises
      <code>DatabaseUnavailable</code>, which leaves the work item to the stuck-row
      reaper and so retries the wait rather than ending it.</li>
 <li><code>DEPENDENCY_WAIT_CEILING</code> (240 defers, about 3505 seconds) bounds
@@ -16464,14 +16475,19 @@ seconds. The defer cycle is:</p>
    long it waited and whether the dependency had ever reported progress,
    in both the audit event (<code>bound</code>, <code>waited_seconds</code>, <code>silent_defers</code>,
    <code>dep_last_progress</code>) and the message the client reads.</p>
-<p>Two known limits, both bounded by <code>DEPENDENCY_WAIT_CEILING</code>. Progress
-   is read for the blob, not for the particular transfer this fetch asked
-   for, so a second transfer of the same blob to another node reads as
-   progress here; there is no per-operation transfer handle to read
-   instead. And an operation keeps one progress record, not one per
-   dependency: the <code>runs_after</code> walk warns past a dependency whose budget
-   is spent and asks the next, so a progressing <code>runs_after</code> dependency
-   refreshes the silence budget of a wedged sibling.
+<p>Three known limits, all bounded by <code>DEPENDENCY_WAIT_CEILING</code>.
+   Progress is read for the blob, not for the particular transfer this
+   fetch asked for, so a second transfer of the same blob to another
+   node reads as progress here; there is no per-operation transfer
+   handle to read instead. An external fetch's byte count is per
+   artifact rather than per fetch for the same reason, so a concurrent
+   fetch of the same artifact reads as progress -- and a fetch which
+   ended at a byte count buys a later wedged fetch of that artifact one
+   extra silence budget. And an operation keeps one progress record,
+   not one per dependency: the <code>runs_after</code> walk warns past a
+   dependency whose budget is spent and asks the next, so a progressing
+   <code>runs_after</code> dependency refreshes the silence budget of a wedged
+   sibling.
 4. If a dependency no longer exists the op goes to <code>error</code>
    (<code>cancel_for_missing_dependency()</code>); if it is in <code>error</code>, <code>deleted</code>, or
    <code>abort</code> the op goes to <code>abort</code> (<code>abort_for_unsuitable_dependency()</code>).
