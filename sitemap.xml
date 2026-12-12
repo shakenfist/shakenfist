@@ -69,11 +69,23 @@
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/performance/flow-control-baseline/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/plans/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-cross-platform/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-01-baseline/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
@@ -757,6 +769,10 @@
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/remote-input/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/resize/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
@@ -1021,6 +1037,10 @@
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-07-scope/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
@@ -1054,6 +1074,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/</loc>
+         <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
@@ -1374,34 +1398,6 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxmox-source/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-01-publish-workflow/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-02-dev-specifier/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-03-contract-handshake/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-04-docs-and-downstream/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-05-pypi-prune/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases-phase-06-push-audit/</loc>
-         <lastmod>2026-12-12</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/kerbside/plans/PLAN-proxy-dev-releases/</loc>
          <lastmod>2026-12-12</lastmod>
     </url>
     <url>
