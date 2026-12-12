@@ -752,6 +752,9 @@ class FetchedImageEventTestCase(base.ShakenFistTestCase):
         helper = images.ImageFetchHelper.__new__(images.ImageFetchHelper)
         helper.objects = []
         helper.instance = None
+        # The fetch reports its byte count to the artifact as it goes,
+        # so a helper built by hand needs one (issue 5272).
+        helper.artifact = mock.MagicMock()
         with mock.patch.object(helper, '_open_connection'):
             with mock.patch.object(images.blob.Blob, 'new'):
                 with mock.patch.object(images.blob, 'http_fetch'):
@@ -819,6 +822,7 @@ class RequireImageChecksumTestCase(base.ShakenFistTestCase):
         helper = images.ImageFetchHelper.__new__(images.ImageFetchHelper)
         helper.objects = []
         helper.instance = None
+        helper.artifact = mock.MagicMock()
         with mock.patch.object(config, 'REQUIRE_IMAGE_CHECKSUM', require):
             with mock.patch.object(helper, '_open_connection') as connection:
                 with mock.patch.object(images.blob.Blob, 'new'):

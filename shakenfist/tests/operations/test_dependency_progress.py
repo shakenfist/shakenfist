@@ -403,6 +403,12 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
         t.percentage = percentage
         return t
 
+    def _artifact(self, most_recent_index=None, fetch_progress=0):
+        a = mock.MagicMock()
+        a.most_recent_index = most_recent_index or {'index': 0}
+        a.fetch_progress = fetch_progress
+        return a
+
     @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
                 '.get_blob_transfers_for_blob')
     def test_a_blob_url_names_the_blob_without_reading_an_artifact(
@@ -423,9 +429,8 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
         """The intra-cluster replication case issue 4748 measured: the
         blob exists on another node and is the artifact's most recent
         version."""
-        artifact = mock.MagicMock()
-        artifact.most_recent_index = {'index': 3, 'blob_uuid': self.BLOB_UUID}
-        mock_from_db.return_value = artifact
+        mock_from_db.return_value = self._artifact(
+            most_recent_index={'index': 3, 'blob_uuid': self.BLOB_UUID})
         mock_transfers.return_value = [self._transfer('10.0.0.5', 20.0)]
 
         op = self._op('debian:13', artifact_uuid=self.ARTIFACT_UUID)
@@ -474,10 +479,12 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
             self._op(f'sf://blob/{self.BLOB_UUID}').progress_token())
 
     @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
-    def test_an_artifact_with_no_version_shows_no_progress(self, mock_from_db):
-        artifact = mock.MagicMock()
-        artifact.most_recent_index = {'index': 0}
-        mock_from_db.return_value = artifact
+    def test_an_artifact_with_nothing_in_flight_shows_no_progress(
+            self, mock_from_db):
+        """No version in the cluster, so no transfer, and no fetch has
+        reported a byte either."""
+        mock_from_db.return_value = self._artifact(
+            most_recent_index={'index': 0}, fetch_progress=0)
 
         self.assertIsNone(
             self._op('debian:13',
@@ -509,6 +516,137 @@ class ArtifactFetchProgressTokenTestCase(base.ShakenFistTestCase):
         self.assertIsNone(
             self._op('debian:13',
                      artifact_uuid=self.ARTIFACT_UUID).progress_token())
+
+
+class ExternalFetchProgressTokenTestCase(base.ShakenFistTestCase):
+    """What a fetch from outside the cluster can show for progress.
+
+    Issue 5272. An HTTP GET from a mirror writes no ``blob_transfers``
+    row, so until the byte count below was recorded on the artifact
+    every external fetch answered None -- which spends the dependant's
+    whole silence budget whatever the mirror is doing. A throughput
+    collapse made six ordinary fetches take 20 to 115 minutes instead
+    of 3 to 4, and all six instances waiting on them were abandoned at
+    around 362 seconds with the fetch still ``executing``. Every one of
+    those fetches went on to complete normally.
+    """
+
+    ARTIFACT_UUID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    BLOB_UUID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+
+    def _op(self, url='debian:13', artifact_uuid=None):
+        return ArtifactFetchOp({
+            'uuid': OP_UUID,
+            'namespace': 'system',
+            'url': url,
+            'artifact_uuid': artifact_uuid or self.ARTIFACT_UUID,
+            'instance_uuid': None,
+            'priority': 'user_facing',
+            'request_id': None,
+            'tasks': ['image_fetch'],
+            'depends_on': None,
+            'runs_after': None,
+            'version': 1,
+        })
+
+    def _artifact(self, fetch_progress, most_recent_index=None):
+        a = mock.MagicMock()
+        a.most_recent_index = most_recent_index or {'index': 0}
+        a.fetch_progress = fetch_progress
+        return a
+
+    def _transfer(self, node, percentage):
+        t = mock.MagicMock()
+        t.requesting_node = node
+        t.percentage = percentage
+        return t
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_bytes_received_from_the_mirror_are_progress(self, mock_from_db):
+        mock_from_db.return_value = self._artifact(282 * 1024)
+        self.assertEqual('fetched:288768', self._op().progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_the_token_changes_as_the_download_advances(self, mock_from_db):
+        """The one property dependency_wait_exhausted() relies on."""
+        mock_from_db.return_value = self._artifact(1000)
+        early = self._op().progress_token()
+        mock_from_db.return_value = self._artifact(2000)
+
+        self.assertNotEqual(early, self._op().progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_a_fetch_which_has_reported_nothing_shows_no_progress(
+            self, mock_from_db):
+        """Zero is "nothing recorded", not "no bytes yet", and must read
+        as silence rather than as a token which never changes."""
+        mock_from_db.return_value = self._artifact(0)
+        self.assertIsNone(self._op().progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob', return_value=[])
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_a_refetch_of_a_held_version_reads_the_mirror_fetch(
+            self, mock_from_db, _mock_transfers):
+        """The artifact already has a version, so there is a blob to ask
+        about -- but the fetch in flight is an HTTP GET to the mirror
+        for a newer one, and that blob has no transfer row."""
+        mock_from_db.return_value = self._artifact(
+            4096, most_recent_index={'index': 2,
+                                     'blob_uuid': self.BLOB_UUID})
+
+        self.assertEqual('fetched:4096', self._op().progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                '.get_blob_transfers_for_blob')
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_a_live_transfer_is_preferred_to_a_stale_byte_count(
+            self, mock_from_db, mock_transfers):
+        """The byte count is not cleared when a fetch ends, so an
+        artifact being replicated within the cluster may carry one from
+        the fetch which first brought it in. The transfer is the thing
+        actually moving."""
+        mock_from_db.return_value = self._artifact(
+            4096, most_recent_index={'index': 2,
+                                     'blob_uuid': self.BLOB_UUID})
+        mock_transfers.return_value = [self._transfer('10.0.0.5', 20.0)]
+
+        self.assertEqual('10.0.0.5:20.0', self._op().progress_token())
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_a_blob_url_never_asks_about_a_mirror_fetch(self, mock_from_db):
+        """A fetch which names a blob outright is a replication from
+        within the cluster, so it has no mirror fetch to read and does
+        not pay for the artifact read to find that out."""
+        with mock.patch('shakenfist.operations.artifact_fetch_op.mariadb'
+                        '.get_blob_transfers_for_blob', return_value=[]):
+            self.assertIsNone(
+                self._op(url=f'sf://blob/{self.BLOB_UUID}').progress_token())
+        mock_from_db.assert_not_called()
+
+    @mock.patch('shakenfist.operations.artifact_fetch_op.Artifact.from_db')
+    def test_a_slow_mirror_fetch_is_not_abandoned(self, mock_from_db):
+        """The episode, end to end: a dependant past its silence budget
+        waiting on a fetch which is slow rather than wedged. Before
+        this, every one of these abandoned the instance at the budget.
+        """
+        dependant = _make_net_op()
+        fetch = self._op()
+
+        mock_from_db.return_value = self._artifact(282 * 1024)
+        dependant.current_defer_count = DEPENDENCY_DEFER_BUDGET
+        self.assertFalse(dependency_wait_exhausted(dependant, fetch))
+
+        # A whole budget later the mirror has delivered more bytes, so
+        # the wait continues rather than being given up on.
+        mock_from_db.return_value = self._artifact(1024 * 1024)
+        dependant.current_defer_count = 2 * DEPENDENCY_DEFER_BUDGET
+        self.assertFalse(dependency_wait_exhausted(dependant, fetch))
+
+        # And a fetch which has stopped delivering bytes is still given
+        # up on: this buys a working fetch time, not an exemption.
+        dependant.current_defer_count = 3 * DEPENDENCY_DEFER_BUDGET
+        self.assertTrue(dependency_wait_exhausted(dependant, fetch))
 
 
 class AbandonMessageTestCase(base.ShakenFistTestCase):

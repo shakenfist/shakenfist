@@ -1823,7 +1823,7 @@ dedicated attribute tables:
 | `namespace_key_attributes` | NamespaceKey | uuid, key (base64 encoded bcrypt hash), nonce, expiry (nullable epoch seconds), scopes (nullable JSON list), provenance (nullable JSON dict) |
 | `trusted_issuer_attributes` | TrustedIssuer | uuid, issuer_url (VARCHAR(1024) since v3), jwks_uri (nullable since v2, VARCHAR(1024) since v3), audience (VARCHAR(1024) since v3), authorization_endpoint (nullable LONGTEXT), token_endpoint (nullable LONGTEXT), device_authorization_endpoint (nullable LONGTEXT), client_id (nullable), oidc_scopes (nullable, space separated), discovered_at (nullable epoch seconds) |
 | `mapping_rule_attributes` | MappingRule | uuid, issuer, bound_claims (JSON dict), scopes (JSON list), key_ttl, key_name_prefix |
-| `artifact_attributes` | Artifact | uuid, max_versions, shared, highest_index |
+| `artifact_attributes` | Artifact | uuid, max_versions, shared, highest_index, fetch_progress (BIGINT, bytes received by the external fetch most recently in flight for this artifact; added in v3) |
 | `artifact_indexes` | Artifact | artifact_uuid + index_number (composite PK), blob_uuid |
 | `network_interface_attributes` | NetworkInterface | uuid, floating_address |
 | `network_attributes` | Network | uuid, floating_gateway, hosteddns (JSON dict) |

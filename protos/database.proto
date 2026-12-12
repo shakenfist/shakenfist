@@ -1758,6 +1758,11 @@ message ArtifactAttributesProto {
   int32 max_versions = 2;     // Maximum versions to keep
   bool shared = 3;            // Whether shared across namespaces
   int32 highest_index = 4;    // Current highest version index number
+
+  // Bytes received by the external fetch most recently in flight for
+  // this artifact. int64 because an image is routinely larger than an
+  // int32 can count bytes to.
+  int64 fetch_progress = 5;
 }
 
 message CreateArtifactAttributesRequest {

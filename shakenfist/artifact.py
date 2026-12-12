@@ -150,7 +150,9 @@ class Artifact(dbowo):
             uuid=attrs.uuid,
             max_versions=kwargs.get('max_versions', attrs.max_versions),
             shared=kwargs.get('shared', attrs.shared),
-            highest_index=kwargs.get('highest_index', attrs.highest_index)
+            highest_index=kwargs.get('highest_index', attrs.highest_index),
+            fetch_progress=kwargs.get(
+                'fetch_progress', attrs.fetch_progress)
         )
         if not self.in_memory_only:
             mariadb.update_artifact_attributes(updated, fields=list(kwargs))
@@ -545,6 +547,40 @@ class Artifact(dbowo):
             'index': highest.index_number,
             'blob_uuid': str(highest.blob_uuid)
         }
+
+    @property
+    def fetch_progress(self):
+        """Bytes received by the external fetch in flight, or zero.
+
+        Zero when no external fetch has ever run for this artifact, or
+        when the fetch recorded nothing before it ended. Read by
+        ArtifactFetchOp.progress_token(), which compares it with the
+        value it saw last and never interprets it (issue 5272).
+        """
+        if self.in_memory_only:
+            return 0
+        attrs = self._load_attributes()
+        if not attrs:
+            return 0
+        return attrs.fetch_progress
+
+    def record_fetch_progress(self, bytes_fetched):
+        """Record how far the external fetch for this artifact has got.
+
+        Called by blob.http_fetch() while data is arriving, from the
+        node doing the fetching. The dependants waiting on that fetch
+        run their dependency walk wherever their own work item was
+        dequeued, so this has to be in the database rather than in the
+        fetching worker's memory -- which is the whole reason an
+        external fetch had no progress to show (issue 5272).
+
+        A field-masked write, so a concurrent writer of max_versions or
+        highest_index on the same row does not lose its update to this
+        one.
+        """
+        if self.in_memory_only:
+            return
+        self._update_attributes(fetch_progress=int(bytes_fetched))
 
     @property
     def shared(self):

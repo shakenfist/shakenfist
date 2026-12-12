@@ -8,6 +8,10 @@
 # the reaper's 300 second grace period is reaped mid-flight and the
 # fetch fails at the very end trying to move the blob from deleted to
 # created (issue 4000).
+#
+# The same heartbeat now also reports the running byte count to a
+# caller which asked for it, which is the only progress a fetch from
+# outside the cluster has to show its dependants (issue 5272).
 
 import os
 import tempfile
@@ -71,6 +75,43 @@ class HttpFetchHeartbeatTestCase(base.ShakenFistTestCase):
             'http://example.com/image', resp, self.mock_blob, [])
 
         self.assertEqual(4, self.mock_blob.record_usage.call_count)
+
+    def test_the_byte_count_is_reported_on_every_heartbeat(self):
+        """The figure an external fetch's dependants read. It has to
+        advance between two heartbeats, or a slow mirror is
+        indistinguishable from a dead one and the waiting instance is
+        abandoned (issue 5272)."""
+        resp = FakeResponse(
+            [b'x' * 25, b'x' * 25, b'x' * 25, b'x' * 25], content_length=100)
+        reported = []
+
+        blob.http_fetch(
+            'http://example.com/image', resp, self.mock_blob, [],
+            progress_callback=reported.append)
+
+        self.assertEqual([25, 50, 75, 100], reported)
+
+    def test_a_fetch_with_no_callback_is_what_it_always_was(self):
+        """Every other caller of http_fetch() passes nothing."""
+        resp = FakeResponse([b'x' * 50, b'x' * 50], content_length=100)
+
+        blob.http_fetch(
+            'http://example.com/image', resp, self.mock_blob, [])
+
+        self.assertEqual(2, self.mock_blob.record_usage.call_count)
+
+    def test_a_fast_fetch_reports_no_progress(self):
+        """The callback is tied to the heartbeat, not to each 8KB
+        chunk: the callers persist what they are handed, and a chunk
+        loop must not set the rate of a database write."""
+        resp = FakeResponse([b'x' * 5], content_length=1000000)
+        reported = []
+
+        blob.http_fetch(
+            'http://example.com/image', resp, self.mock_blob, [],
+            progress_callback=reported.append)
+
+        self.assertEqual([], reported)
 
     def test_slow_fetch_without_content_length_heartbeats_on_time(self):
         # No Content-Length means no percentage tracking, so only the 30
