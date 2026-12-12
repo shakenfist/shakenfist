@@ -4902,6 +4902,7 @@ class ArtifactAttributesProto(_message.Message):
     MAX_VERSIONS_FIELD_NUMBER: _builtins.int
     SHARED_FIELD_NUMBER: _builtins.int
     HIGHEST_INDEX_FIELD_NUMBER: _builtins.int
+    FETCH_PROGRESS_FIELD_NUMBER: _builtins.int
     uuid: _builtins.str
     """References artifacts.uuid"""
     max_versions: _builtins.int
@@ -4910,6 +4911,11 @@ class ArtifactAttributesProto(_message.Message):
     """Whether shared across namespaces"""
     highest_index: _builtins.int
     """Current highest version index number"""
+    fetch_progress: _builtins.int
+    """Bytes received by the external fetch most recently in flight for
+    this artifact. int64 because an image is routinely larger than an
+    int32 can count bytes to.
+    """
     def __init__(
         self,
         *,
@@ -4917,10 +4923,11 @@ class ArtifactAttributesProto(_message.Message):
         max_versions: _builtins.int = ...,
         shared: _builtins.bool = ...,
         highest_index: _builtins.int = ...,
+        fetch_progress: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["highest_index", b"highest_index", "max_versions", b"max_versions", "shared", b"shared", "uuid", b"uuid"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["fetch_progress", b"fetch_progress", "highest_index", b"highest_index", "max_versions", b"max_versions", "shared", b"shared", "uuid", b"uuid"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

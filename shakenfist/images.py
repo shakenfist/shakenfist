@@ -761,7 +761,9 @@ class ImageFetchHelper:
                 blob.http_fetch(
                     url, resp, b, objects_including_blob,
                     expected_algorithm=resolved.algorithm,
-                    expected_checksum=resolved.checksum)
+                    expected_checksum=resolved.checksum,
+                    progress_callback=(
+                        self.artifact.record_fetch_progress))
             except exceptions.BadCheckSum as e:
                 add_event_multi(
                     EVENT_TYPE_AUDIT, objects_including_blob,

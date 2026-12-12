@@ -223,12 +223,14 @@ class ArtifactColumnValuesTestCase(base.ShakenFistTestCase):
             uuid=uuid.uuid4(),
             max_versions=3,
             shared=True,
-            highest_index=7)
+            highest_index=7,
+            fetch_progress=288768)
 
     def test_no_mask_returns_every_column(self):
         values = mariadb._artifact_attributes_column_values(self.data)
         self.assertEqual(
-            {'max_versions', 'shared', 'highest_index'}, set(values))
+            {'max_versions', 'shared', 'highest_index', 'fetch_progress'},
+            set(values))
 
     def test_mask_limits_columns(self):
         values = mariadb._artifact_attributes_column_values(

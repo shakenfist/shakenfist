@@ -630,7 +630,7 @@ TRUSTED_ISSUER_ATTRIBUTES_VERSION = 3
 MAPPING_RULES_VERSION = 1
 MAPPING_RULE_ATTRIBUTES_VERSION = 1
 ARTIFACTS_VERSION = 3
-ARTIFACT_ATTRIBUTES_VERSION = 2
+ARTIFACT_ATTRIBUTES_VERSION = 3
 ARTIFACT_INDEXES_VERSION = 2
 NETWORK_INTERFACES_VERSION = 4
 NETWORK_INTERFACE_ATTRIBUTES_VERSION = 2
@@ -4218,6 +4218,8 @@ def _get_artifact_attributes_table() -> sa.Table:
                 sa.Column('max_versions', sa.Integer(), nullable=False, default=0),
                 sa.Column('shared', sa.Boolean(), nullable=False, default=False),
                 sa.Column('highest_index', sa.Integer(), nullable=False, default=0),
+                sa.Column('fetch_progress', sa.BigInteger(), nullable=False,
+                          default=0),
                 sa.Index('idx_artifact_attrs_shared', 'shared'),
             )
     return _artifact_attributes_table
@@ -4316,6 +4318,26 @@ def _ensure_artifact_attributes_schema(engine: sa.Engine) -> dict[str, Any]:
                     LOG.debug(f'Index {idx.name} creation skipped: {e}')
 
         current_ver = ARTIFACT_ATTRIBUTES_VERSION
+        _set_table_version(engine, table_name, current_ver)
+
+    if current_ver < 3:
+        # v3: record how far the external fetch in flight for this
+        # artifact has got, so that a dependant can tell a slow mirror
+        # from a dead one (issue 5272). A BIGINT because an image is
+        # routinely larger than an INT can count bytes to. Safe to run
+        # repeatedly -- ADD COLUMN IF NOT EXISTS is a no-op when the
+        # column already exists (e.g. fresh deployments where
+        # create_all included it).
+        LOG.info(
+            f'Upgrading {table_name} table to version 3 '
+            '(add fetch_progress column)')
+        with engine.connect() as conn:
+            conn.execute(sa.text(
+                'ALTER TABLE artifact_attributes '
+                'ADD COLUMN IF NOT EXISTS fetch_progress '
+                'BIGINT NOT NULL DEFAULT 0'))
+            conn.commit()
+        current_ver = 3
         _set_table_version(engine, table_name, current_ver)
 
     return {
@@ -17444,7 +17466,8 @@ def _direct_create_artifact_attributes(
                 uuid=data.uuid,
                 max_versions=data.max_versions,
                 shared=data.shared,
-                highest_index=data.highest_index
+                highest_index=data.highest_index,
+                fetch_progress=data.fetch_progress
             )
             conn.execute(stmt)
             conn.commit()
@@ -17476,7 +17499,8 @@ def _direct_get_artifact_attributes(
                 uuid=result.uuid,
                 max_versions=result.max_versions,
                 shared=result.shared,
-                highest_index=result.highest_index
+                highest_index=result.highest_index,
+                fetch_progress=result.fetch_progress
             )
     except OperationalError as e:
         LOG.warning(
@@ -17499,6 +17523,7 @@ def _artifact_attributes_column_values(
         'max_versions': data.max_versions,
         'shared': data.shared,
         'highest_index': data.highest_index,
+        'fetch_progress': data.fetch_progress,
     }
     if not fields:
         return all_values
@@ -17805,7 +17830,8 @@ def _grpc_create_artifact_attributes(
             uuid=str(data.uuid),
             max_versions=data.max_versions,
             shared=data.shared,
-            highest_index=data.highest_index
+            highest_index=data.highest_index,
+            fetch_progress=data.fetch_progress
         )
     )
     reply = _grpc_call(stub.CreateArtifactAttributes, request)
@@ -17826,7 +17852,8 @@ def _grpc_get_artifact_attributes(
         uuid=UUID(d.uuid),
         max_versions=d.max_versions,
         shared=d.shared,
-        highest_index=d.highest_index
+        highest_index=d.highest_index,
+        fetch_progress=d.fetch_progress
     )
 
 
@@ -17844,7 +17871,8 @@ def _grpc_update_artifact_attributes(
             uuid=str(data.uuid),
             max_versions=data.max_versions,
             shared=data.shared,
-            highest_index=data.highest_index
+            highest_index=data.highest_index,
+            fetch_progress=data.fetch_progress
         ),
         fields=fields or []
     )

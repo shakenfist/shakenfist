@@ -5529,7 +5529,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 uuid=UUID(request.data.uuid),
                 max_versions=request.data.max_versions,
                 shared=request.data.shared,
-                highest_index=request.data.highest_index
+                highest_index=request.data.highest_index,
+                fetch_progress=request.data.fetch_progress
             )
             success = mariadb._direct_create_artifact_attributes(data)
             return database_pb2.StatusReply(success=success, error='')
@@ -5557,7 +5558,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                     uuid=str(data.uuid),
                     max_versions=data.max_versions,
                     shared=data.shared,
-                    highest_index=data.highest_index
+                    highest_index=data.highest_index,
+                    fetch_progress=data.fetch_progress
                 )
             )
         except Exception as e:
@@ -5579,7 +5581,8 @@ class DatabaseService(database_pb2_grpc.DatabaseServiceServicer):
                 uuid=UUID(request.data.uuid),
                 max_versions=request.data.max_versions,
                 shared=request.data.shared,
-                highest_index=request.data.highest_index
+                highest_index=request.data.highest_index,
+                fetch_progress=request.data.fetch_progress
             )
             success = mariadb._direct_update_artifact_attributes(
                 data, fields=list(request.fields))

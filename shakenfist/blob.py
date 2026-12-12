@@ -12,6 +12,7 @@ import socket
 import time
 import uuid
 from typing import Any
+from typing import Callable
 from typing import Optional
 from typing import Union
 
@@ -1277,7 +1278,8 @@ def snapshot_disk(
 def http_fetch(
         url: str, resp: Any, b: Blob, affected_objects: list[Any],
         expected_algorithm: Optional[str] = None,
-        expected_checksum: Optional[str] = None
+        expected_checksum: Optional[str] = None,
+        progress_callback: Optional[Callable[[int], None]] = None
 ) -> Blob:
     """Fetch a URL into a blob, verifying it if we have something to
     verify it against.
@@ -1287,6 +1289,15 @@ def http_fetch(
     Both or neither: a checksum whose algorithm is unknown cannot be
     checked, and silently not checking is the defect this closes
     (issue 764).
+
+    ``progress_callback`` is handed the running byte count each time
+    this fetch heartbeats, which is every ten percent or every thirty
+    seconds of flowing data. A fetch from outside the cluster has no
+    ``blob_transfers`` row, so this is the only thing a dependant
+    waiting on it can read to tell a slow mirror from a dead one
+    (issue 5272). It is called on the heartbeat rather than per chunk
+    because the callers persist it, and the heartbeat is a cadence an
+    8KB chunk loop must not set the rate of.
     """
     fetched = 0
 
@@ -1354,6 +1365,14 @@ def http_fetch(
                 # whose process dies stops refreshing it and is collected as
                 # before.
                 b.record_usage()
+
+                # Beside the heartbeat above because the two say
+                # different things about the same moment: last_used
+                # keeps the reaper off a blob which is still arriving,
+                # and this says how far it has got to whoever is
+                # waiting on it.
+                if progress_callback:
+                    progress_callback(fetched)
 
                 if (next_percentage - percentage) < 0:
                     next_percentage += 10

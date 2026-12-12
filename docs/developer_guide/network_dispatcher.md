@@ -63,12 +63,23 @@ seconds. The defer cycle is:
      a progress token via `progress_token()`. A token which has changed
      since the last one resets the budget, so a dependency which is
      visibly working keeps its dependent alive. `ArtifactFetchOp` answers
-     from its blob's `blob_transfers.percentage`, which the source node
-     writes each time a transfer crosses a 10% boundary, so a transfer
-     counts as progressing only if it crosses one within
-     `DEPENDENCY_DEFER_BUDGET_SECONDS`. The base implementation returns
-     `None`, meaning "no progress to show", which ends the wait at the
-     budget just as an unchanged token does. A failed read raises
+     for a replication from within the cluster from its blob's
+     `blob_transfers.percentage`, which the source node writes each time
+     a transfer crosses a 10% boundary, so a transfer counts as
+     progressing only if it crosses one within
+     `DEPENDENCY_DEFER_BUDGET_SECONDS`. A fetch from *outside* the
+     cluster is an HTTP GET with no `blob_transfers` row at all, and
+     answers instead with `artifact_attributes.fetch_progress`, the
+     running byte count `blob.http_fetch()` records on the artifact each
+     time it heartbeats -- every 10%, or every 30 seconds of flowing
+     data. It is written by the fetching node and read wherever the
+     dependant's work item was dequeued, which is why it is in the
+     database rather than in the fetching worker's memory. The byte
+     count is not cleared when a fetch ends: a stale figure cannot
+     manufacture progress, because only a token which *changes* resets
+     the budget. The base implementation returns `None`, meaning "no
+     progress to show", which ends the wait at the budget just as an
+     unchanged token does. A failed read raises
      `DatabaseUnavailable`, which leaves the work item to the stuck-row
      reaper and so retries the wait rather than ending it.
    - `DEPENDENCY_WAIT_CEILING` (240 defers, about 3505 seconds) bounds
@@ -88,14 +99,19 @@ seconds. The defer cycle is:
    in both the audit event (`bound`, `waited_seconds`, `silent_defers`,
    `dep_last_progress`) and the message the client reads.
 
-   Two known limits, both bounded by `DEPENDENCY_WAIT_CEILING`. Progress
-   is read for the blob, not for the particular transfer this fetch asked
-   for, so a second transfer of the same blob to another node reads as
-   progress here; there is no per-operation transfer handle to read
-   instead. And an operation keeps one progress record, not one per
-   dependency: the `runs_after` walk warns past a dependency whose budget
-   is spent and asks the next, so a progressing `runs_after` dependency
-   refreshes the silence budget of a wedged sibling.
+   Three known limits, all bounded by `DEPENDENCY_WAIT_CEILING`.
+   Progress is read for the blob, not for the particular transfer this
+   fetch asked for, so a second transfer of the same blob to another
+   node reads as progress here; there is no per-operation transfer
+   handle to read instead. An external fetch's byte count is per
+   artifact rather than per fetch for the same reason, so a concurrent
+   fetch of the same artifact reads as progress -- and a fetch which
+   ended at a byte count buys a later wedged fetch of that artifact one
+   extra silence budget. And an operation keeps one progress record,
+   not one per dependency: the `runs_after` walk warns past a
+   dependency whose budget is spent and asks the next, so a progressing
+   `runs_after` dependency refreshes the silence budget of a wedged
+   sibling.
 4. If a dependency no longer exists the op goes to `error`
    (`cancel_for_missing_dependency()`); if it is in `error`, `deleted`, or
    `abort` the op goes to `abort` (`abort_for_unsuitable_dependency()`).

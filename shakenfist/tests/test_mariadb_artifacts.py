@@ -234,6 +234,7 @@ class GetArtifactAttributesTestCase(base.ShakenFistTestCase):
         mock_row.max_versions = 3
         mock_row.shared = True
         mock_row.highest_index = 5
+        mock_row.fetch_progress = 1992924160
         mock_conn.execute.return_value.fetchone.return_value = mock_row
         mock_engine.connect.return_value.__enter__ = mock.Mock(
             return_value=mock_conn)
@@ -248,6 +249,11 @@ class GetArtifactAttributesTestCase(base.ShakenFistTestCase):
         self.assertEqual(result.max_versions, 3)
         self.assertTrue(result.shared)
         self.assertEqual(result.highest_index, 5)
+        # The bytes an external fetch has received, which an
+        # ArtifactFetchOp's dependants read as its progress (issue
+        # 5272). A BIGINT, because a 1.99 GB image is already most of
+        # what an INTEGER can count bytes to.
+        self.assertEqual(result.fetch_progress, 1992924160)
 
     @mock.patch('shakenfist.mariadb._get_engine')
     def test_get_artifact_attributes_not_found(self, mock_get_engine):

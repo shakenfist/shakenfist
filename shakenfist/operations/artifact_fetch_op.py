@@ -86,16 +86,35 @@ class ArtifactFetchOp(BaseClusterOperation):
     def progress_token(self) -> Optional[str]:
         """This fetch's live transfer progress, or None.
 
-        The in-flight transfers of the blob this fetch is bringing in,
-        as ``node:percentage`` pairs in a stable order, read from
-        ``blob_transfers.percentage``, which the source node's transfers
-        daemon updates every ten percent. It changes when any of them
-        advances, so a dependant can tell a slow intra-cluster
-        replication from a dead one (issue 4748).
+        An intra-cluster replication answers with the in-flight
+        transfers of the blob this fetch is bringing in, as
+        ``node:percentage`` pairs in a stable order, read from
+        ``blob_transfers.percentage``, which the source node's
+        transfers daemon updates every ten percent. It changes when any
+        of them advances, so a dependant can tell a slow replication
+        from a dead one (issue 4748).
 
-        None when there is no transfer to read: a fetch from outside the
-        cluster is an HTTP GET with no ``blob_transfers`` row, and an
-        artifact with no version yet has no blob.
+        A fetch from outside the cluster is an HTTP GET with no
+        ``blob_transfers`` row at all, so it answers with the byte
+        count ``blob.http_fetch()`` records on the artifact as the
+        download proceeds (issue 5272). Without it every external fetch
+        answered None, which spends the dependant's whole silence
+        budget whatever the mirror is doing: an episode of 20 to 115
+        minute fetches from a throughput collapse abandoned six
+        instances at around 362 seconds each, every one of them
+        waiting on a fetch which went on to complete normally.
+
+        None when there is neither: an artifact with no version yet and
+        no fetch which has reported anything has nothing to show, and
+        once a dependant's silence budget is spent that ends the wait
+        just as an unchanged token does.
+
+        The byte count is not cleared when a fetch ends, so the value
+        read here may be what the last fetch of this artifact left
+        behind. That cannot manufacture progress -- a dependant only
+        resets its budget when the token *changes* -- it only costs a
+        wedged fetch one extra silence budget before it is given up on,
+        which ``DEPENDENCY_WAIT_CEILING`` bounds.
 
         A failed read raises ``DatabaseUnavailable`` rather than
         answering None, as the dependency walk's own ``from_db()`` does
@@ -105,39 +124,50 @@ class ArtifactFetchOp(BaseClusterOperation):
         dispatcher uses once a database tier is configured, answers an
         error with no rows and so with None.
         """
-        blob_uuid = self._transferring_blob_uuid()
-        if not blob_uuid:
-            return None
-
-        transfers = mariadb.get_blob_transfers_for_blob(str(blob_uuid))
-        if not transfers:
-            return None
-
-        # Sorted so that the order two transfers of the same blob come
-        # back in cannot read as progress on its own.
-        return ';'.join(
-            sorted(f'{t.requesting_node}:{t.percentage}' for t in transfers))
-
-    def _transferring_blob_uuid(self):
-        """Which blob this fetch is bringing in, if that is knowable.
-
-        A disk which named a blob outright carries it in the URL, and
-        costs nothing to read. Otherwise the fetch is resolving a URL
-        or a label, and the blob is the artifact's most recent version
-        -- which is the one an intra-cluster replication copies, and
-        the case issue 4748 measured. A URL with no version in the
-        cluster yet has no blob and no transfer, and says so.
-        """
         if self.url and self.url.startswith(BLOB_URL):
-            return self.url[len(BLOB_URL):]
+            # A disk which named a blob outright carries it in the URL,
+            # and costs nothing to read. Such a fetch is a replication
+            # from within the cluster and never an HTTP GET, so a
+            # transfer row is the only progress it can have.
+            return self._transfer_token(self.url[len(BLOB_URL):])
 
         if not self.artifact_uuid:
             return None
-
         a = Artifact.from_db(self.artifact_uuid)
         if not a:
             return None
-        return a.most_recent_index.get('blob_uuid')
+
+        # Otherwise the fetch is resolving a URL or a label. The blob an
+        # intra-cluster replication copies is the artifact's most recent
+        # version, which is the case issue 4748 measured; a URL with no
+        # version in the cluster yet has no blob and no transfer.
+        blob_uuid = a.most_recent_index.get('blob_uuid')
+        if blob_uuid:
+            token = self._transfer_token(blob_uuid)
+            if token:
+                return token
+
+        # No transfer to read, so this is a fetch from a mirror -- the
+        # first fetch of this URL, or one refreshing a version the
+        # cluster already holds. Either way the bytes arriving are the
+        # progress there is.
+        if a.fetch_progress:
+            return f'fetched:{a.fetch_progress}'
+
+        return None
+
+    def _transfer_token(self, blob_uuid) -> Optional[str]:
+        """The in-flight transfers of a blob, or None if there are none.
+
+        ``node:percentage`` pairs in a stable order, sorted so that the
+        order two transfers of the same blob come back in cannot read as
+        progress on its own.
+        """
+        transfers = mariadb.get_blob_transfers_for_blob(str(blob_uuid))
+        if not transfers:
+            return None
+        return ';'.join(
+            sorted(f'{t.requesting_node}:{t.percentage}' for t in transfers))
 
     # API
     def external_view(self):

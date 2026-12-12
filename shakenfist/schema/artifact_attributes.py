@@ -37,6 +37,8 @@ class ArtifactAttributesData(BaseModel):
         max_versions: Maximum number of versions to keep.
         shared: Whether the artifact is shared across namespaces.
         highest_index: The current highest version index number.
+        fetch_progress: Bytes received so far by the external fetch most
+            recently in flight for this artifact.
     """
 
     # NOTE: Not frozen - attributes are mutable
@@ -53,3 +55,20 @@ class ArtifactAttributesData(BaseModel):
 
     # The current highest version index number
     highest_index: int = 0
+
+    # How many bytes the external HTTP fetch most recently in flight for
+    # this artifact has received. Written by blob.http_fetch() at the
+    # cadence it already heartbeats last_used at (every ten percent, or
+    # every thirty seconds of flowing data), and read by
+    # ArtifactFetchOp.progress_token() so that a dependant can tell a
+    # slow mirror from a dead one (issue 5272). An intra-cluster
+    # replication has a blob_transfers row to read instead and does not
+    # write here.
+    #
+    # It is a progress signal, not a size: it is compared with itself
+    # between two reads and never interpreted. The value a completed or
+    # abandoned fetch left behind is deliberately not cleared -- a
+    # dependant only treats a token as progress when it *changes*, so a
+    # stale figure reads as silence, while clearing it would make a
+    # finished download look like a fetch which went backwards.
+    fetch_progress: int = 0
