@@ -106,6 +106,7 @@ nav:
                 - "Several clients at once": components/andris/plans/PLAN-multi-client.md
                 - "Serve desktops that are not X11": components/andris/plans/PLAN-cross-platform.md
                 - "Flow control": components/andris/plans/PLAN-flow-control.md
+                - "Serve a GNOME Wayland desktop": components/andris/plans/PLAN-wayland.md
         - Clingwrap:
             - "Introduction": components/clingwrap/index.md
             - "Command Types": components/clingwrap/command-types.md
@@ -196,6 +197,7 @@ nav:
             - Plans:
                 - "Plans index": components/development/plans/index.md
                 - "Advisory ignore review": components/development/plans/PLAN-advisory-ignore-review.md
+                - "Automated advisory triage": components/development/plans/PLAN-advisory-triage.md
                 - "Bot bypass identity": components/development/plans/PLAN-bot-bypass-identity.md
                 - "Comment discipline": components/development/plans/PLAN-comment-discipline.md
                 - "Consistency audits v2": components/development/plans/PLAN-consistency-audits-v2.md

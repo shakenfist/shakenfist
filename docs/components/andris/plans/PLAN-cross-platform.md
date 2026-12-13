@@ -47,6 +47,30 @@ never run on the host.
 
 ## Situation
 
+!!! note "Wayland moved to its own plan on 2026-12-13"
+
+    The Wayland half of this plan is now
+    [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), which supersedes this
+    plan's phases 2 and 3. The two have different missions: this
+    plan's deliverable is verdicts, and a Wayland backend is
+    several phases of implementation. This plan keeps the
+    portability groundwork, the macOS and Windows verdicts, and
+    the documentation consistency, and it *cites* the Wayland
+    verdict rather than producing it.
+
+    That plan's own survey, on 2026-12-13, corrected two things
+    recorded below. The clipboard row of the platform table is
+    wrong: `xdg-desktop-portal` 1.20.3 carries an
+    `org.freedesktop.portal.Clipboard` interface designed to be
+    composed onto a RemoteDesktop session, and
+    `xdg-desktop-portal-gnome` 48.0 on the dogfood host
+    implements it, so the `wlr-data-control` route is not the
+    only one. And the damage row needs a caveat: Mutter may
+    report whole-screen damage for a physical monitor. Both are
+    carried properly, with their provenance, in
+    [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/); they are flagged here
+    so that nobody reads the table below and believes it.
+
 Andris serves one kind of desktop: an X11 display, on Linux,
 normally the one `xorgxrdp` created for an xrdp session.
 `README.md:24` says so plainly, and so does the crate
@@ -58,7 +82,7 @@ indifferent to where the pixels came from.
 
 The X11 desktop plan built the platform boundary deliberately, and
 the qemu backend proved it holds. A backend supplies seven things
-(`platform/mod.rs:578-760`):
+(`platform/mod.rs:579-880`):
 
 | Trait | What it must do | Optional? |
 |-------|-----------------|-----------|
@@ -72,8 +96,8 @@ the qemu backend proved it holds. A backend supplies seven things
 
 Three of the seven can be declined outright, which means **a
 useful backend is much smaller than a complete one**. The qemu
-backend is 3,230 lines and supplies four of the seven. The
-synthetic backend is 2,026 lines and supplies all of them badly on
+backend is 4,554 lines and supplies four of the seven. The
+synthetic backend is 2,277 lines and supplies all of them badly on
 purpose.
 
 Two further pieces of good news, both checked rather than assumed:
@@ -95,12 +119,31 @@ Two further pieces of good news, both checked rather than assumed:
 Small, and all of it mechanical:
 
 - **`x11rb` and `platform/x11` compile unconditionally.** There is
-  no `cfg` or feature gate. A target without X11 headers cannot
-  build andris at all today. The qemu backend shows the pattern to
-  copy: an optional dependency behind a cargo feature.
-- **`config.rs:452-458` reads `/proc/self/status`** for the
+  no `cfg` or feature gate. The qemu backend shows the pattern to
+  copy: an optional dependency behind a cargo feature, though the
+  polarity has to be inverted, since andris's default build must
+  keep the X11 backend.
+
+  Corrected 2026-12-13: this entry used to say that a target
+  without X11 headers could not build andris at all. That was
+  wrong. `x11rb` is pure Rust here -- `Cargo.lock` carries no
+  `libxcb`, and x11rb depends only on `gethostname`, `rustix` and
+  `x11rb-protocol` (`Cargo.lock:2312-2323`) -- so the X11 backend
+  does not stop andris compiling for another target. What the gate
+  buys is the seam being checked by the compiler rather than
+  asserted in `ARCHITECTURE.md`, the test suite losing its
+  dependence on a display, and the genuinely non-portable code
+  becoming visible instead of being hidden behind the backend.
+  Phase 1 is still worth doing, for those reasons rather than this
+  one.
+- **`config.rs:577-581` reads `/proc/self/status`** for the
   effective uid, to refuse a world-readable ticket. Linux-only,
-  and a few lines.
+  and a few lines. A second read of `/proc` for resident memory,
+  at `server/process.rs:13-62`, is already behind
+  `#[cfg(target_os = "linux")]` with `None` fallbacks, and is the
+  repository's own precedent for gating one -- though not the
+  right precedent for the uid, which feeds a security check and
+  has no sensible absent value.
 - **`install.rs` installs a systemd user unit**, embedded from
   `packaging/systemd/andris@.service`. launchd and the Windows
   service manager are different shapes, not harder ones.
@@ -108,16 +151,28 @@ Small, and all of it mechanical:
   `scripts/build-andris-wheel-in-container.sh` produces a
   manylinux wheel. Neither other platform can use that path.
 - **No CI exists off Linux.** `ci.yml` is entirely
-  `[self-hosted, ...]` Debian 13; `release.yml` adds
+  `[self-hosted, ...]`, split between `debian-13`,
+  `debian-13-docker` and four jobs on `static`; `release.yml` adds
   `ubuntu-latest` and `ubuntu-24.04-arm`. There is no macOS or
   Windows runner in the fleet, and acquiring one is a
   fleet decision, not a code change.
 
 What is *not* a problem, and was checked: outside `platform/`,
-only `lib.rs` and `config.rs` name X11, and of the 15 integration
-tests in `andris/tests/` only `x11.rs` needs a display. The rest
-run against the synthetic platform, so the test suite is already
-portable.
+only `lib.rs` and `config.rs` name X11. The apparent hits in
+`server/keymap.rs:278` and `server/cursor.rs:173` are hex `0x11`
+literals.
+
+The test suite is less portable than this plan first recorded.
+Corrected 2026-12-13: of the 15 integration tests in
+`andris/tests/`, `x11.rs` already self-skips without
+`ANDRIS_TEST_DISPLAY` (`tests/x11.rs:92-110`) and `pulse.rs`
+self-skips on a variable of its own, but `cli.rs` spawns the real
+binary and depends on x11 being the default platform -- it passes
+`--display`, sets `DISPLAY=:99`, and probes `/tmp/.X11-unix`. Unit
+tests inside the crate name X11 too, in `config.rs` and `lib.rs`.
+And the `x11rb` dev-dependency cannot be made optional, because
+cargo has no optional dev-dependencies. Phase 1's plan has the
+inventory.
 
 ### Where the dogfood host actually is
 
@@ -218,11 +273,17 @@ the three that closes a gap in andris's *existing* use -- a Debian
 desktop that moves to Wayland is a desktop andris can no longer
 serve. Against that, Wayland is the only one of the three that is
 not a single platform: the input and clipboard answers differ per
-compositor, `xdg-desktop-portal-wlr` implements no RemoteDesktop
-interface at all, so sway, river and Wayfire cannot be given input
-through the portal, and clipboard access on GNOME has no agreed
-protocol. Scoping Wayland to GNOME, which is what the host runs,
-is what makes it tractable, and is open question 2.
+compositor, and `xdg-desktop-portal-wlr` implements no
+RemoteDesktop interface at all, so sway, river and Wayfire cannot
+be given input through the portal. Scoping Wayland to GNOME, which
+is what the host runs, is what makes it tractable.
+
+This conclusion is why Wayland earned a plan of its own, and
+[`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) carries it from here. The
+clause this paragraph used to end with -- that clipboard access on
+GNOME has no agreed protocol -- was withdrawn on 2026-12-13: there
+is a portal interface for it, and the GNOME backend on the dogfood
+host implements it. See the note at the top of *Situation*.
 
 ## Mission and problem statement
 
@@ -235,8 +296,10 @@ built, and a partial backend is legitimate. The problem is that
 three platforms present three unrelated risks, and none of them is
 the Rust:
 
-1. **Wayland:** fragmentation, and whether a consented portal
-   session can be durable enough for a service.
+1. **Wayland:** fragmentation, whether a consented portal session
+   can be durable enough for a service, and whether the
+   compositor reports real damage. Carried by
+   [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) since 2026-12-13.
 2. **macOS:** whether a signed, TCC-granted identity can be
    maintained at acceptable cost.
 3. **Windows:** whether a test machine exists at all.
@@ -255,30 +318,24 @@ ask does not re-derive it.
 ## Open questions
 
 1. **Does this plan commit to shipping a backend, or only to
-   verdicts?** Proposed: the verdicts bind, the implementation is
-   gated. Phases 2, 4 and 5 each end in a decision the operator
+   verdicts?** Answered as of 2026-12-13, by the Wayland work
+   moving out: this plan commits only to verdicts and to phase 1's
+   groundwork. Phases 2 and 3 each end in a decision the operator
    makes, and a platform may end `Abandoned` with its reasons
-   recorded. Only phase 3 ships code, and which platform it ships
-   is decided by phase 2.
-2. **Which Wayland compositors are in scope?** Proposed: GNOME and
-   Mutter only, because that is what the fleet runs and because
-   `xdg-desktop-portal-wlr` offers no input path at all. A backend
-   that works on GNOME and says so is worth more than one that
-   half-works on four compositors.
-3. **Where does the Wayland session come from?** A console GNOME
-   session, `gnome-remote-desktop`'s headless mode, or
-   `mutter --headless --virtual-monitor`. This decides whether
-   andris is still "attaching to a desktop that exists" or has
-   become responsible for creating one, which is a different
-   product. Deferred to phase 2 by the operator on 2026-11-30:
-   the spike investigates all three and returns a recommendation,
-   rather than the choice being made before anything has been
-   run.
-4. **Does a portal consent survive a restart?** The portal offers
-   restore tokens; whether they survive a systemd user unit
-   restarting, and a reboot, is the single question that decides
-   whether Wayland is a dogfood path or a demo. Phase 2 must
-   answer it by restarting things, not by reading about them.
+   recorded. No phase of this plan ships a backend;
+   [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) is where a backend would
+   ship.
+2. *(Which Wayland compositors are in scope?)* Moved to
+   [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) on 2026-12-13. Answered
+   there: GNOME and Mutter only.
+3. *(Where does the Wayland session come from?)* Moved to
+   [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), where it is open question
+   3 and still open -- its survey found the `mutter` binary is not
+   installed and that `gnome-remote-desktop`'s headless unit is,
+   which changes what the candidates cost.
+4. *(Does a portal consent survive a restart?)* Moved to
+   [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), where it is open question
+   4 and still open.
 5. **macOS: signed identity or not?** A Developer ID at ~$99/yr
    buys a stable TCC grant and a notarisable wheel; a locally
    signed binary is free and re-prompts. Needs the operator, and
@@ -296,92 +353,88 @@ ask does not re-derive it.
 ## Execution
 
 Phases land in andris. Phase plans are written with `/next-phase`
-as each phase comes up. Phases 2, 4 and 5 are feasibility work
-whose output is a verdict and a document; only phases 1 and 3
-change how andris runs.
+as each phase comes up. Phases 2 and 3 are feasibility work whose
+output is a verdict and a document; only phase 1 changes how
+andris runs.
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. Build without X11 | PLAN-cross-platform-phase-01-gating.md | Not started | |
-| 2. Wayland feasibility, on GNOME | PLAN-cross-platform-phase-02-wayland-spike.md | Not started | |
-| 3. The first non-X11 backend | PLAN-cross-platform-phase-03-backend.md | Not started | |
-| 4. macOS feasibility | PLAN-cross-platform-phase-04-macos-spike.md | Not started | |
-| 5. Windows feasibility | PLAN-cross-platform-phase-05-windows.md | Not started | |
-| 6. Push audit | This file, below | Not started | |
+| 1. Build without X11 | [PLAN-cross-platform-phase-01-gating.md](/components/andris/plans/PLAN-cross-platform-phase-01-gating/) | In progress | |
+| 2. macOS feasibility | PLAN-cross-platform-phase-02-macos-spike.md | Not started | |
+| 3. Windows feasibility | PLAN-cross-platform-phase-03-windows.md | Not started | |
+| 4. Push audit | This file, below | Not started | |
+
+Wayland was phases 2 and 3 of this table until 2026-12-13. Both
+are `Superseded` by [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), and the
+remaining phases were renumbered rather than left with gaps, since
+nothing had started and no phase file existed to rename.
 
 ### Phase 1: Build without X11
 
-Gate `platform/x11` and the `x11rb` dependency the way the qemu
-backend is gated, so that a build can omit them; replace the
-`/proc/self/status` read in `config.rs:452-458` with something
-portable; and reshape the platform validation in `config.rs` if
-open question 7 says it needs it. Prove it by building and testing
-with the X11 backend excluded, and by keeping the default build
-and the wheel byte-identical in behaviour.
+Planned in
+[`PLAN-cross-platform-phase-01-gating.md`](/components/andris/plans/PLAN-cross-platform-phase-01-gating/).
+
+Gate `platform/x11` and the `x11rb` dependency with a cargo
+feature, so that a build can omit them; replace the
+`/proc/self/status` read at `config.rs:577-581` with something
+portable; and reshape the platform validation in `config.rs`,
+which open question 7 turns out to need. Prove it by building and
+testing with the X11 backend excluded, and by keeping the default
+build and the wheel byte-identical in behaviour.
 
 This phase is worth doing even if every other phase ends in a
 refusal: it is the difference between "andris is a Linux program"
 and "andris has a Linux backend", and it is where the test suite
-stops silently depending on a display.
+stops silently depending on a display. That justification is now
+the whole of the phase's justification, the survey having
+retired the other one -- see the correction under *What is not
+portable yet*, where the claim that andris could not build
+without X11 headers is withdrawn.
+
+The phase plan's survey changed three things about this phase's
+scope. The feature must be default-on rather than opt-in like
+`qemu`, or the default build and the wheel change. The uid read
+wants `rustix`, which means promoting it to a non-optional
+dependency, rather than the few lines this plan assumed. And the
+test work is larger than `tests/x11.rs`: `tests/cli.rs` depends on
+x11 being the default platform, and unit tests in `config.rs` and
+`lib.rs` name X11 directly.
 
 Definition of done includes: `make test` passes with X11 excluded,
-and `tests/x11.rs` is skipped rather than broken.
+and `tests/x11.rs` is skipped rather than broken -- the latter
+already true today, so what the phase adds is that it does not
+compile when the backend is gated out.
 
-### Phase 2: Wayland feasibility, on GNOME
+### Wayland: moved out, 2026-12-13
 
-A spike, not a backend. Open the RemoteDesktop and ScreenCast
-portals against the host's GNOME 48 session, take a PipeWire
-stream, and answer, with a running program:
+What were phases 2 and 3 -- the GNOME spike and the first non-X11
+backend -- are now [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), whose
+phases 1 and 2 carry the spike and the verdict and whose later
+phases carry the backend. This plan's open questions 2, 3 and 4
+went with them, and so did the judgement that Wayland is the right
+first target.
 
-- Do `SPA_META_VideoDamage` regions arrive, and are they usable as
-  `DamageHub` input? KWin requests at most sixteen regions and KDE
-  bug 510561 reports frames dropped in a way that breaks damage
-  tracking, so the failure mode to look for is a stale screen, not
-  an error.
-- Does the portal's cursor metadata carry a usable bitmap and
-  hotspot?
-- Does libei injection through the portal land keys and pointer
-  events in the session?
-- **Does a restore token survive a restart of the capturing
-  process, and a reboot?** (Open question 4.)
-- What does the clipboard answer look like on GNOME, where
-  `wlr-data-control` is not available?
-- **Which of the three session sources should andris use?** Per
-  open question 3, the spike tries a console GNOME session,
-  `gnome-remote-desktop`'s headless mode and
-  `mutter --headless --virtual-monitor`, and recommends one. The
-  restore-token question above is asked of whichever it
-  recommends, because a token that survives in one may not in
-  another.
+What stays here is the dependency: this plan's success criteria
+require a Wayland verdict, and it is satisfied by citing that
+plan's rather than by running a spike here. If that plan declines
+Wayland, this one cites the refusal and is no less complete for
+it.
 
-Output: a document in `docs/` and a verdict. The spike's code is
-allowed to be throwaway and is not required to merge; what merges
-is the finding.
+### Phase 2: macOS feasibility
 
-### Phase 3: The first non-X11 backend
-
-Implement whichever platform phase 2 or 4 shows is worth it,
-against the seven traits, declining the ones it cannot serve.
-Expected to be Wayland on GNOME; expected to decline resize at
-first and to inherit audio unchanged from `platform/pulse/`.
-
-Not planned until its predecessor's verdict exists. A phase plan
-written now would be fiction.
-
-### Phase 4: macOS feasibility
-
-The same shape as phase 2, on the operator's Mac: ScreenCaptureKit
+The same shape as the Wayland spike, on the operator's Mac:
+ScreenCaptureKit
 capture with dirty rects, `CGEventPost` injection, and the
 questions that actually decide it -- whether an unsigned binary is
 workable day to day, what a launchd agent needs to hold a TCC
 grant, and what happens at the lock screen. Answers open question
 5 with a cost rather than an opinion.
 
-Ordered after phase 2 because its verdict cannot change phase 3's
-target: if Wayland is feasible it ships first regardless, being on
-the fleet.
+Ordered after the Wayland work because its verdict cannot change
+that plan's target: if Wayland is feasible it ships first
+regardless, being on the fleet.
 
-### Phase 5: Windows feasibility
+### Phase 3: Windows feasibility
 
 Mostly a paper study plus a hardware decision (open question 6).
 Confirm from documentation what Desktop Duplication, `SendInput`
@@ -390,7 +443,7 @@ worth standing up as a test target and a runner. If the answer is
 no, this phase's product is a written refusal with its reasons and
 the conditions that would reverse it.
 
-### Phase 6: Push audit
+### Phase 4: Push audit
 
 `PUSH-AUDIT.md` over the accumulated diff of every phase that
 landed, against `develop`, per the `plan-push-audit-phase` block
@@ -413,11 +466,14 @@ against the questions the phase asked.
 
 ### Planning effort
 
-This master plan was written at high effort. Phase 2 should be
-planned at high effort: it carries the restore-token and damage
-questions, which are the ones that can quietly be answered wrong.
-Phase 3 at high effort when its target is known. Phases 1, 4 and 5
-can be planned at medium effort.
+This master plan was written at high effort. Every phase it has
+left can be planned at medium effort: phase 1 is groundwork
+following the `qemu` feature's established pattern, and phases 2
+and 3 are a paper study and a hardware decision. The phases that
+needed high effort -- the ones carrying the restore-token and
+damage questions -- went to
+[`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), which says so in its own
+*Planning effort*.
 
 ### Management session review checklist
 
@@ -447,12 +503,10 @@ because the following statements will be true:
 * Each of Wayland, macOS and Windows has a verdict recorded in
   `docs/`, with a date, the versions it was tested against, and
   either the evidence of a spike that captured real pixels or the
-  stated reason no spike was attempted.
+  stated reason no spike was attempted. Wayland's is produced by
+  [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/) and cited here.
 * Every platform this plan declines is declined in writing, with
   the condition that would reverse the decision.
-* Where a backend shipped, a ryll client holds that desktop
-  through kerbside's allowlist with damage-driven updates and
-  working input, and the operator has used it for a week.
 * No page of documentation says andris requires X11 while another
   says it does not. `README.md:24` is the first one to revisit.
 * Every SPICE message type andris sends is named in ryll's
@@ -472,11 +526,10 @@ A plan that ends with two platforms declined and one shipped is
 
 ### Future work
 
-- **A second Wayland compositor.** If GNOME ships and KDE is
-  wanted, Plasma 6 has the same portal interfaces and a different
-  clipboard answer. wlroots needs an input path that is not the
-  portal, which probably means `virtual-keyboard-v1` and
-  `virtual-pointer-v1` directly, or uinput.
+- **A second Wayland compositor**, and the rest of the Wayland
+  follow-on work, moved to
+  [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/)'s own *Future work* on
+  2026-12-13.
 - **Client-driven resize on Windows**, the one platform whose API
   makes it genuinely possible.
 - **#15, splitting the X11 clipboard thread's module.** A second
@@ -486,7 +539,9 @@ A plan that ends with two platforms declined and one shipped is
 - **A cross-platform capture conformance test.** The synthetic
   platform tests the server against a backend; nothing tests a
   backend against the traits' contract. Three backends was
-  tolerable, five is not.
+  tolerable, five is not. Also carried by
+  [`PLAN-wayland.md`](/components/andris/plans/PLAN-wayland/), whichever gets there
+  first.
 
 ### Bugs fixed during this work
 

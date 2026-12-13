@@ -1547,9 +1547,11 @@ Base: `ddb.virtualHWVersion`, `ddb.geometry.cylinders`, `.heads` and
 `.sectors`, `ddb.adapterType`, and from qemu 6.2.0 `ddb.toolsVersion`
 (`tests/golden/qemu-create-pins.json` has the two groups either side of
 that boundary). instar's descriptors stop at the `#DDB` comment for
-monolithicFlat (from `create` and `convert`) and for the sparse
-subformats. `create -f vmdk -o subformat=twoGbMaxExtentFlat` is the
-exception, and the only one: its descriptor carries the whole `ddb.*`
+monolithicFlat (from `create` and `convert`), for monolithicSparse and
+for streamOptimized. The two split subformats are the exceptions, and
+the only ones: `create -f vmdk -o subformat=twoGbMaxExtentFlat` and
+`-o subformat=twoGbMaxExtentSparse` each write a descriptor carrying
+the whole `ddb.*`
 block in the form qemu 6.2.0 and later writes it, matching the pin byte
 for byte apart from the CID. Retrofitting those lines to the other
 subformats is #964. Either way `-o adapter_type`, `hwversion` and
@@ -1633,6 +1635,16 @@ all-zero either way, which is why this has not surfaced as a read
 failure, but the two files are not the same shape and a consumer that
 trusts the directory offsets is reading past what the file reserved.
 
+This is about the single-extent writer only, and it is the one sparse
+writer instar has that diverges. Every extent of a
+`create -f vmdk -o subformat=twoGbMaxExtentSparse` image carries
+`flags` 3, a redundant directory at sector 21 and an `overhead` with
+room for all four regions, and is byte for byte the extent `qemu-img`
+writes. Neither qemu-img nor instar writes the grain table *regions*
+out: they are holes in both writers' output, so the parity is on
+allocation as well as on content, and that is why there is no entry
+here for the regions instar's split sparse writer leaves unwritten.
+
 Fixing it is #1082: `build_sparse_header` in the `vmdk` crate already
 takes the redundant directory's offset as a parameter, and sets the
 use-redundant-GD flag whenever it is non-zero, while the sparse geometry
@@ -1645,6 +1657,41 @@ can compare this subformat at all; the measurement above came from a
 one-off sweep across the static builds.
 The region layout and its formula are in
 [vmdk/vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry).
+
+### VMDK `grain_size` is instar's own option, and qemu-img can only read the result
+
+`qemu-img create -f vmdk` has no grain or cluster size option at any
+subformat: `-o help` lists none and `-o grain_size=` is an invalid
+parameter. `--grain-size`, and `-o grain_size`, are instar's own
+extension, accepted for every sparse subformat — monolithicSparse,
+streamOptimized and twoGbMaxExtentSparse — as a power of two from
+4 KiB to 64 KiB, and refused for both flat subformats, which have no
+grains — the same outcome as qemu-img, which has no such option to
+accept. So this is not a
+divergence in output: at the only grain qemu-img can be asked for, the
+default 64 KiB, instar writes what qemu-img writes. It is an option
+qemu-img has no equivalent for, and the consequence worth knowing is
+that **an image at any other grain has no oracle at all**, so nothing
+in the pin set or the baseline matrix compares it.
+
+What has been measured instead is that such an image is not
+instar-only. `qemu-img` 10.0.13 opens a split-sparse image instar
+created with `-o grain_size=4096`, reports `cluster_size: 4096` and the
+5 GiB it was created with, reports no errors from `qemu-img check`, and
+converts it to a raw byte-identical to the raw of qemu's own
+64 KiB-grain image of the same size. On images of the same shape built
+by hand before instar could write one, the same version also took
+`qemu-io` writes across an extent boundary and read the patterns back
+with `check` still clean, and grains of 8192, 16384 and 32768 behaved
+as 4096 did.
+
+That is **one qemu-img version**, not the 80 builds
+(6.0.0 through 10.2.0) the create pins cover, and it could not be
+otherwise: a pin records what qemu-img writes, and qemu-img cannot be
+asked to write the image a pin would compare against. Treat a
+non-default grain as measured against the qemu-img that was tested and
+unmeasured against the rest. The 64 KiB default needs none of this
+caveat.
 
 ### VHD `virtual_size` diverges from qemu-img by CHS rounding
 

@@ -514,6 +514,17 @@ entry or is new to the list. The choices, in order of preference:
   you; the one-line baseline diff is what makes the decision visible
   to a reviewer.
 
+A failure can also arrive with no pull request having grown the file.
+The job runs on `pull_request` and not on `merge_group`, and the merge
+ref a `pull_request` run checks is the one that existed when the run
+started, so two branches that each grow the same file can land a
+combined length nobody approved. `ryll/src/rdp.rs` reached 1,596 lines
+that way: the branch of #919 added three `use` lines to a copy of the
+file that was under the threshold and so carried no entry at all,
+while `develop` had meanwhile grown it to its approved 1,593. Raise
+the entry to what the merge produced and say which two changes met
+there. Neither branch is at fault and neither is worth unpicking.
+
 Never get under the line by deleting comments or docstrings that
 explain why the code is the way it is. The tool counts lines and
 cannot tell rationale from scaffolding, so a reviewer has to.

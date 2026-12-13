@@ -149,11 +149,8 @@ typedef struct VMDK3Header {
 
 Where the metadata of a sparse extent sits, as `qemu-img create` writes it.
 Both of qemu's sparse subformats (`monolithicSparse` and
-`twoGbMaxExtentSparse`) use this layout and set the `RGD` flag. instar's own
-single-extent sparse writer does not yet produce it: it writes neither the
-redundant directory nor any grain tables, which is a divergence a user can
-hit today ([quirks.md](/components/instar/quirks/#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables),
-#1082). The layout is identical
+`twoGbMaxExtentSparse`) use this layout and set the `RGD` flag. The layout
+is identical
 across all 80 pinned qemu-img versions, 6.0.0 through 10.2.0, and the grain
 is 128 sectors (64 KiB) in every one; the descriptor text differs between
 the two pin groups, the geometry does not.
@@ -189,6 +186,16 @@ overhead    = round_up(gd_gt + ngt * gt_sectors, G)
 | 1 GiB | 32 | 1 | 21 | 22 | 150 | 151 | 384 |
 | 2 GiB | 64 | 1 | 21 | 22 | 278 | 279 | 640 |
 
+instar has two sparse writers and only one of them produces this layout.
+Each extent of a `create -o subformat=twoGbMaxExtentSparse` image does:
+it sets the `RGD` flag, places both directories where the formula above
+says, and its file ends at the `overhead` the formula gives. The
+single-extent writer behind `monolithicSparse` and `streamOptimized`
+does not — it writes neither the redundant directory nor any grain
+tables, which is a divergence a user can hit today
+([quirks.md](/components/instar/quirks/#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables),
+#1082).
+
 ### Directory entries
 
 Entries are 4-byte little-endian sector offsets. Each directory addresses
@@ -208,11 +215,37 @@ extent has grain tables; the surplus slots are zero.
 Nothing is allocated at create time, so every entry of every grain table of
 a freshly created extent is zero. Only the directories are non-zero.
 
+**Neither writer writes those zeros, and nor does qemu-img.** The two
+grain table regions, the extent's own 20-sector descriptor area and the
+padding up to the first grain are left as holes, so three regions of a
+fresh extent are written and no more: the header, the redundant
+directory and the primary directory. instar's extents start as files
+the host extended to their whole reserved run, so every byte of them
+already reads as zero before the guest writes anything, and the host
+trims each one back to its `overhead` afterwards.
+`filefrag -v` on a 2 GiB extent `qemu-img` created reports exactly
+three 4 KiB blocks, at the header, the redundant directory and the
+primary directory, and `SEEK_DATA`/`SEEK_HOLE` agrees; a 2 GiB extent
+of a `5G` image allocates 12,288 bytes either way, where writing the
+table regions out would have allocated 262,144 bytes more per extent at
+the default grain. Measured with qemu-img 10.0.13 on ext4 with 4 KiB
+blocks — how a hole is accounted for is a property of the filesystem,
+not of the format — and asserted as an equality between instar's
+extents and `qemu-img`'s in
+`tests/test_create_vmdk_split_sparse.py`, since a writer that filled
+the tables with zeros would still have allocated less than the extent's
+apparent length.
+
 ### Grain size
 
 `qemu-img` exposes no grain or cluster size option for this format, so only
 the 64 KiB grain has an oracle, although instar's planner accepts grains
-from 4 KiB to 64 KiB.
+from 4 KiB to 64 KiB and `create -o subformat=twoGbMaxExtentSparse`
+accepts one. An image at a non-default grain is not therefore
+instar-only: qemu-img 10.0.13 reports the grain as the image's cluster
+size, checks it clean and converts it. That is one version and not the
+80 the pins cover; see
+[quirks.md](/components/instar/quirks/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result).
 
 ## Multi-extent output: resolving a position in the guest
 
@@ -222,9 +255,11 @@ the layout to the guest as an `OutputConfig` table at
 `OUTPUT_CONFIG_ADDR`, one `OutputExtent` entry per extent. The host
 side of that, which lays out and writes the table and owns the extent
 files, is described in
-[the host-side section below](#multi-extent-output-the-host-side). No
-operation asks for a multi-extent output yet, so nothing exercises
-either side outside tests. Read-side extent handling is in
+[the host-side section below](#multi-extent-output-the-host-side).
+`create -o subformat=twoGbMaxExtentSparse` is the only operation that
+asks for a multi-extent output; `convert` and the in-place operations
+do not, and `create -o subformat=twoGbMaxExtentFlat` writes its extents
+on the host without a guest or a table. Read-side extent handling is in
 [vmdk-extents.md](/components/instar/vmdk/vmdk-extents/).
 
 ### Span versus reserved run
@@ -245,8 +280,17 @@ only the grains that were actually allocated. A run legitimately
 shorter than the span it covers (little data, many unallocated grains)
 is therefore ordinary, and so is a run longer than the span (metadata
 counted on top of the data). How the two relate depends on the sparse
-geometry, which is not built yet, so no rule in `extents_are_sound`
-relates them. The table's rules constrain each length on its own: the
+geometry, which an entry does not carry and the `shared` crate cannot
+compute — it has no dependencies at all — so no rule in
+`extents_are_sound` relates them. The honest rule is a method beside
+them, `OutputExtent::run_holds`, which takes the metadata length from
+the caller that computed the geometry and answers whether the run holds
+that metadata as well as the whole span; a writer asks it before it
+writes a byte and refuses the whole output rather than the one extent.
+The host reserves on exactly that rule, so the writer's call is
+instar's second opinion on instar's own arithmetic rather than a check
+on anything the user asked for. The table's own rules constrain each
+length separately: the
 runs must tile the device with no gaps or overlaps, each length must be
 a whole number of sectors, and neither may be zero. The spans are not
 checked for tiling because there is nothing they could disagree with:
@@ -291,9 +335,13 @@ position in it is the sparse geometry's to decide and diverges from its
 span offset at the first byte. For such an extent `device_offset` is a
 valid address inside the extent's run, but not where that byte's data
 belongs. A sparse writer therefore takes the extent and its base from
-a location and the file position from its own geometry, which is not
-built yet: as it stands `locate_virtual` resolves a flat output
-directly, and for a sparse one only names the extent. Tracked as
+the table and the file position from its own geometry, and the only
+sparse writer there is does not call `locate_virtual` at all: each
+write it makes is addressed as the entry's own `device_offset` plus a
+file offset the geometry gives. So `locate_virtual` resolves a flat
+output directly, and for a sparse one only names the extent. The
+mix-up it cannot catch — a span and a run are both `u64` and are
+distinguished only by position — is
 [#1036](https://github.com/shakenfist/instar/issues/1036).
 
 It returns nothing, rather than a wrong answer, for three inputs:
@@ -327,32 +375,60 @@ reason through `debug_print`. It refuses, in this order:
 2. a page shorter than the `OutputConfig` structure;
 3. a page this build does not read (wrong magic, version or count);
 4. a table that is not what the host lays out (`extents_are_sound`);
-5. a table reserving more bytes than the output device holds. The
+5. a table reserving a run that is not a whole number of the **output
+   device's** sectors. `extents_are_sound` holds a run to a whole
+   512-byte VMDK sector, because that is the unit a descriptor states a
+   span in, and it takes `&self` and so cannot ask the device how large
+   its sectors are; the gate can, and a run boundary inside a device
+   sector leaves a sector no write can reach, since every write
+   covering it spans two runs and is refused. A device reporting a
+   sector size of zero is refused here too, because no non-zero run is
+   a multiple of zero.
+6. a table reserving more bytes than the output device holds. The
    device's capacity is a sector count, so the comparison is made in
    bytes: capacity multiplied by sector size.
 
-There is no per-operation error code for these refusals yet, because no
-operation consumes the table.
+Every one of these is instar disagreeing with itself about a layout
+instar computed, so a create reports them all as the one code
+`CreateResult::ERROR_OUTPUT_CONFIG_UNSOUND`, which the host renders as
+a line saying the fault is instar's and that no size or option the user
+passed explains it. The message each refusal prints is the detail
+`--verbose` shows a developer; the codes carry no payload, so the
+rendered line cannot name which rule failed.
 
 ## Multi-extent output: the host side
 
 The host computes the extent table, writes it to the guest's
 `OutputConfig` page, opens the extent files as one writable store, and
-decides when a descriptor may be written. Nothing in an operation calls
-any of this yet; it is covered by unit tests only.
+decides when a descriptor may be written.
+`create -o subformat=twoGbMaxExtentSparse` is its one caller, in
+`src/vmm/src/vmdk_create.rs`, and
+`tests/test_create_vmdk_split_sparse.py` is where the whole of it is
+exercised end to end; the unit tests remain the only thing that reaches
+the refusals a laid-out table makes unreachable.
 
 ### Laying out the table
 
-Each requested extent states its virtual span and kind. The host reserves
-a run for it by rounding the span up to the **output device's sector
-size**, not to the ABI's 512 bytes, and lays the runs end to end from
-device offset zero. The device sector size is 65536 by default. Rounding
+Each requested extent states its virtual span, its kind, and the length
+of the metadata its file needs in front of that span. The host reserves
+a run for it by rounding span plus metadata up to the **output device's
+sector size**, not to the ABI's 512 bytes, and lays the runs end to end
+from device offset zero. The device sector size is whatever the
+operation built its output device with: `create` forces 512 and refuses
+any other `--sector-size`, so under the only caller there is the device
+sector and the VMDK sector are the same 512 bytes and every run is
+trivially whole device sectors. 65536 is `convert`'s
+`--output-sector-size` default, which is where a device sector larger
+than a VMDK sector will first arrive. Rounding
 to the device's sectors is what keeps every run boundary on a sector
 boundary: the guest writes in whole device sectors, so a boundary inside
 a sector would leave a sector no write could reach, because every write
-covering it would span two runs. The layout refuses a zero span, a span
-that is not whole 512-byte sectors, more extents than the table holds, and
-a sector size that is not a whole number of 512-byte sectors. The page
+covering it would span two runs. The layout refuses an empty request
+list, a zero span, a span
+that is not whole 512-byte sectors, more extents than the table holds,
+a sector size that is not a whole number of 512-byte sectors, and a
+flat request that asks for metadata room, since a flat extent's file is
+its span byte for byte. The page
 writer refuses all of those again, plus a run or a device capacity that
 is not whole device sectors and a reserved total larger than the device.
 A total exactly equal to the capacity is accepted. The capacity is in
@@ -361,16 +437,47 @@ sector count rounded up and a capacity that is not whole sectors would
 advertise a last sector the device only partly has.
 
 The guest's `extents_are_sound` holds runs only to 512 bytes, so the
-host rule is deliberately the stricter one.
+host rule is the stricter one; the gate that calls that predicate
+applies the device's own sector size as well, so the guest arrives at
+the same rule from the device rather than from the table.
 
-A sparse extent reserves its span rounded up and **nothing more**. It
-gets no room for its own header, grain directory or grain tables,
-because how much a sparse extent needs is not decided anywhere yet.
-That is why the layout takes a request structure rather than a pair of
-numbers: the headroom will arrive as a field on `OutputExtentRequest`,
-and no caller's call has to change shape for it. Until it does, a
-sparse split output cannot be written, whatever the rest of this
-section can do.
+### One value, not four
+
+The layout hands back a single `OutputExtentTable` carrying the
+extents, the capacity the output device must be built with, and the
+sector size the runs were rounded to. Everything downstream reads that
+one value: the page writer takes it, the store's member lengths come
+from its own `members` method, and the split opener derives the image's
+virtual size and checks the extent cutting it publishes against it.
+No constructor outside the host's own unit tests takes the three parts
+separately.
+
+That is deliberate, and it is the whole of the type's purpose. These
+used to be four independently supplied quantities -- the requests, the
+sector size, the member lengths and the device's capacity -- and a
+caller that computed any of them twice could open a store whose
+boundaries were not the boundaries the guest resolves against. Both
+halves would have been internally consistent, so neither the host's
+routing nor the guest's gate could have noticed: the symptom would have
+been a write landing in the wrong file and the operation reporting
+success. A refusal the writer or the store constructor makes against a
+run no extent table could describe is therefore now unreachable from a
+laid-out table, and reachable only from a table a test assembles from
+parts.
+
+A sparse extent reserves **its span plus its metadata**, rounded up to
+a whole device sector. The metadata length is a field on
+`OutputExtentRequest`, which is why the layout takes a request
+structure rather than a pair of numbers: the headroom arrived without
+any caller's call changing shape. A flat extent states no metadata
+length, and one that does is refused, because a flat extent's file
+holds its span and nothing else.
+
+How much a sparse extent needs is the geometry's answer, and it is the
+same arithmetic that places the extent's four metadata regions: the
+redundant grain directory, its grain tables, the primary directory and
+its tables, rounded up to the next grain boundary. See
+[the sparse extent geometry](#sparse-extent-geometry).
 
 ### Writing through the store
 
@@ -390,6 +497,15 @@ Once any write fails, the store refuses every later write and refuses to
 be finalised. Finalising trims each member to its final length, syncs
 every member, and returns a token, `FinalisedExtents`; after that the
 store refuses further writes and a second finalise.
+
+The final length may be stated or left to stand. A fresh sparse extent
+*is* its metadata, because an empty image allocates no grain, so
+`create` states each extent's `overhead` in bytes — a number it has
+from the geometry before the guest runs, rather than one it measures
+afterwards. Left at the run it was opened with, each extent of a split
+sparse image would claim about 2.15 GB where `qemu-img`'s claims a few
+hundred kilobytes, and the descriptor would name extents a thousand
+times longer than qemu's.
 
 ### Descriptor last
 

@@ -76,13 +76,20 @@ VMware Virtual Machine Disk. Supported sub-formats for input/output:
   the descriptor and the flat extent as one virtio-block device.
   The chain config's extent table names the extent, and the guest
   reads through it. Output via `--subformat monolithicFlat`.
-- twoGbMaxExtentFlat (input): multi-extent flat descriptors with
+- twoGbMaxExtentFlat (input, `create` output): multi-extent flat
+  descriptors with
   multiple flat extent files. The descriptor and its extents are
   attached as one virtio-block device, and reads are dispatched to
-  the correct extent from the chain config's extent table.
-- twoGbMaxExtentSparse (input): multi-extent descriptors whose
+  the correct extent from the chain config's extent table. `create`
+  writes it on the host with no guest, since a flat extent's file is
+  its sectors byte for byte; `convert` refuses the subformat.
+- twoGbMaxExtentSparse (input, `create` output): multi-extent
+  descriptors whose
   extents are sparse VMDKs, attached the same way; each extent keeps
-  its own header, grain directory and grain tables.
+  its own header, grain directory and grain tables. `create` writes it
+  with the host cutting the extents, publishing an output extent table
+  and writing the descriptor last, and the guest writing each extent's
+  header and both grain directories; `convert` refuses the subformat.
 - monolithicFlat with `parentFileNameHint=` (input): descriptors
   referencing a parent are followed as a backing chain, enabling
   flat images in overlay hierarchies.

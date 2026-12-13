@@ -435,7 +435,11 @@ produced the figures.
   row, has a test with a fixture log, and emits a row rather than
   an error for a case with no session.
 - `git diff origin/develop...HEAD --stat` shows no change under
-  `andris/src/server/updates/` and no change to `channel.rs`.
+  `andris/src/server/updates/`. `channel.rs` does change, which the
+  step 1a brief had forbidden: see *Second departure from step 1a*
+  above. The counter had to move into `ChannelConn::wait_for_room`
+  and the `ACK` handler to cover every call site, and the baseline's
+  figures are a lower bound because the matrix ran before it did.
 - `pre-commit run --all-files` passes, and the source-size ratchet
   needs no new baseline entry -- or the entry is in the diff with
   a sentence saying why.
