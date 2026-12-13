@@ -15816,13 +15816,18 @@ decision moved out of <code>tox.ini</code> is in
   workflow runs the same script
 - <code>test-cross-node-reductions</code> - Runs <code>examples/_shared/site.yml</code>'s
   cluster-wide reductions (<code>network_node_ip</code>, <code>mariadb_gateway_hosts</code>,
-  <code>all_mesh_hosts</code> and <code>max_hypervisor_mtu</code>) against a dry six-node
+  <code>all_mesh_hosts</code>, <code>max_hypervisor_mtu</code> and <code>database_tier_reachable</code>)
+  against a dry six-node
   inventory, without root and without connecting to anything, by running
   <code>tools/ci-test-cross-node-reductions.sh</code>. The expressions are extracted
   from <code>site.yml</code> rather than copied, and the cases include a hypervisor
   and a database node absent from the reachability probe -- the shape of the
   2026-07-20 deploy failure, where a reduction over a runtime-gathered fact
-  was taken over the whole inventory group. It needs only <code>ansible-core</code>,
+  was taken over the whole inventory group -- and the case where the absent
+  database node is the <em>first</em> one, which is where the host the cluster-wide
+  <code>sf-ctl</code> calls are delegated to comes from (see
+  <a href="../coding_rules/#a-host-pattern-does-not-filter-a-delegation">A host pattern does not filter a delegation</a>).
+  It needs only <code>ansible-core</code>,
   and only runs when <code>site.yml</code>, the script or the shared library changes.
   The sanity-checks workflow runs the same script
 - <code>test-kerbside-wiring</code> - Checks how <code>examples/_shared/site.yml</code> and the node

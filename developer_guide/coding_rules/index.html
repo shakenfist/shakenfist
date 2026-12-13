@@ -16545,6 +16545,49 @@ came to exist. Both derive what they must cover rather than listing
 it: the scheduler's from <code>scheduler.py</code>'s own stage literals, so a
 stage added to the pipeline needs a scenario before the guard passes
 again.</p>
+<h2 id="a-host-pattern-does-not-filter-a-delegation">A host pattern does not filter a delegation<a class="headerlink" href="#a-host-pattern-does-not-filter-a-delegation" title="Permanent link">&para;</a></h2>
+<p><code>examples/_shared/site.yml</code> probes every inventory host first, puts the ones
+which answered into a <code>reachable</code> group, and targets every later play with
+<code>'&lt;pattern&gt;:&amp;reachable'</code>. That is the whole reason a deploy survives a node
+being switched off, which is usually the circumstance an operator is
+redeploying <em>in order to</em> work around.</p>
+<p><code>delegate_to</code> is not subject to that pattern. It names a host, and ansible
+connects to that host whether or not it is in the play, in <code>reachable</code>, or in
+the inventory at all. So a delegation target computed from a raw
+<code>groups[...]</code> list walks straight through the quarantine, and the failure is
+an <code>UNREACHABLE!</code> on a host the preflight had already excluded, reported with
+<code>failed=0</code> on every node in the recap.</p>
+<p><code>delegate_to: "{{ database_tier_hosts[0] }}"</code> did exactly that. With the first
+<code>[database_node]</code> entry powered off, the schema and cluster-configuration
+plays died on it mid-run: the hypervisors had been reconfigured, the database
+tier had not been registered, and the node which had just taken over the
+network node role never created its egress bridge or took the floating
+gateway, so every instance in the cluster was off the network (issue 5280).
+The playbook exits 4, which reads as "one node was down, as expected" rather
+than "the cluster was not configured".</p>
+<p>So every delegation target in that file is derived from <code>reachable</code>:
+<code>database_tier_reachable</code> for the database-tier delegations, and the same
+selection written out again in each Kerbside play, neither of which can read
+that fact: the validation play runs before it is set, and a dedicated Kerbside
+host is not in <code>allsf</code>, so it never gets it. <code>database_tier_hosts</code> stays unfiltered because it is also the
+<code>node_is_database_node</code> membership test and the <code>mariadb_gateway_hosts</code>
+list -- a node does not stop being a database node, or a gateway its peers
+should know about, because it is switched off today. The two uses are
+different questions and the lists are now named for which question they
+answer.</p>
+<p>Pick the host with <code>select('in', groups['reachable'])</code> and not with
+<code>intersect</code>. <code>intersect</code> is <code>list(set(a) &amp; set(b))</code>, so it answers in
+set-iteration order: two derivations of the same list can disagree about
+which host is first, and the Kerbside plays compare a key hash taken from
+<code>hostvars[kerbside_db_host]</code> against the key minted on <code>cluster_db_host</code>.
+<code>select('in', ...)</code> answers in the order of the list it filters, which is the
+inventory's, so "the first database host which answered" is a rule a reader
+can check.</p>
+<p><code>shakenfist/tests/test_site_yml_delegation.py</code> pins this: it resolves every
+<code>delegate_to</code> in the file through the variables it is derived from, and fails
+one which reads an inventory group without also filtering on <code>reachable</code>.
+<code>tools/ci-test-cross-node-reductions.sh</code> case 5 runs the inventory where the
+first database node is the absent one.</p>
 
 
 
