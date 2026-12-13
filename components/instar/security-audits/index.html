@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -7098,34 +7070,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16417,8 +16361,8 @@
 <h1 id="security-audits">Security Audits<a class="headerlink" href="#security-audits" title="Permanent link">&para;</a></h1>
 <p>This document records the results of security audits performed on
 instar. For the security model, see
-<a href="/components/instar/../ARCHITECTURE/#security-model">ARCHITECTURE.md</a>; for the CVE analysis, see
-<a href="/components/instar/security/">security.md</a>.</p>
+<a href="https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#security-model">ARCHITECTURE.md</a>;
+for the CVE analysis, see <a href="/components/instar/security/">security.md</a>.</p>
 <h2 id="reporting-vulnerabilities">Reporting Vulnerabilities<a class="headerlink" href="#reporting-vulnerabilities" title="Permanent link">&para;</a></h2>
 <p>If you discover a security vulnerability in instar, please report it
 via <a href="https://github.com/shakenfist/instar/security/advisories/new">GitHub Security Advisories</a>.
@@ -16971,10 +16915,11 @@ have already been rejected by the scratch memory bounds check.</p>
    and <code>bitmap</code>, which parse the image's header (and for a VHDX its
    region table and metadata) with the guest's format crates, and
    whose results the host does use. They are listed in
-   <a href="/components/instar/../ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a>, and
-   auditing them on host-side terms is
-   <a href="https://github.com/shakenfist/instar/issues/1085">#1085</a>. Everything a
-   command reads <em>through</em> an image still parses in the guest.</p>
+   <a href="https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach">ARCHITECTURE.md</a>,
+   and auditing them on host-side terms is
+   <a href="https://github.com/shakenfist/instar/issues/1085">#1085</a>.
+   Everything a command reads <em>through</em> an image still parses in the
+   guest.</p>
 </li>
 <li>
 <p><strong>Rust memory safety:</strong> The codebase is written in Rust with
@@ -17442,8 +17387,9 @@ hand-crafted minimal valid inputs for each format.</p>
 <li>Corpus storage: <code>instar-testdata/custom/fuzz-corpus/</code></li>
 <li>Crash reporting: automatic GitHub Issue filing with <code>security-audit</code> label</li>
 <li>Fixes: by hand, in interactive sessions. An earlier workflow attempted
-  this automatically; it was retired after an audit found its safety
-  boundary unsound (see <code>docs/plans/PLAN-fuzz-autofix.md</code>).</li>
+  this automatically and was withdrawn; why, and where a fuzzer issue's
+  crash input actually lives, are under "Fixing fuzzer findings" in
+  <code>docs/testing.md</code>.</li>
 </ul>
 <h3 id="findings">Findings<a class="headerlink" href="#findings" title="Permanent link">&para;</a></h3>
 <p>The campaign runs nightly and its findings are tracked as GitHub

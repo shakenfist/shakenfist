@@ -4382,34 +4382,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6596,34 +6568,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15527,16 +15471,22 @@ the ruleset) and judges every actor by its type:</p>
 </tbody>
 </table>
 <p><strong>One known team bypass.</strong> <code>sf-can-skip-merge-queue</code> (<code>Team</code>, actor id
-<code>11722172</code>) is a bypass actor on every one of the organisation's
-pull-request rulesets except <code>actions</code>' <code>21132503</code>, so by the table
-above all of those fail this half today. <code>actions</code> is the exception
-because its ruleset carries the review-marks App as its only bypass
-actor; it gained its pull-request rule on 2026-11-11. Stated without a
-count deliberately: the previous wording here named a number, which
-went stale as repositories were standardised and then read as a verdict
-about the ones it no longer covered. (Checked across the organisation
-on 2026-11-11. Three private repositories answer 403 to the rulesets
-endpoint and hold no rulesets at all.)</p>
+<code>11722172</code>) is a bypass actor on most of the organisation's
+pull-request rulesets, and the rule is the table above: a ruleset fails
+this half while that team can bypass it, and passes where the
+review-marks App is its only bypass actor. Judge a ruleset that is not
+named below by that rule rather than by this list's silence about it.
+Two rulesets passed when read: <code>actions</code>' <code>21132503</code>, which gained its
+pull-request rule on 2026-11-11, and <code>development</code>'s <code>21132499</code>, which
+gained one on 2026-11-28; both bypass lists were read back as that one
+actor on 2026-12-13. Stated without a count deliberately: the previous
+wording here named a number, which went stale as repositories were
+standardised and then read as a verdict about the ones it no longer
+covered. The passing rulesets are named rather than counted for the
+same reason, and a repository that moves onto the App belongs in that
+list. (Checked across the organisation on 2026-11-11, and the two
+passing rulesets re-read on 2026-12-13. Three private repositories
+answer 403 to the rulesets endpoint and hold no rulesets at all.)</p>
 <p>The team's automation member was removed on 2026-11-08, leaving
 <code>mikalstill</code> and <code>sfconductor</code>. <code>sfconductor</code>'s bypasses are pull
 request merges that skip the queue rather than pushes to a default

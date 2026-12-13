@@ -4275,34 +4275,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6489,34 +6461,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15553,7 +15497,7 @@ import it. This is the table phase 3 executes.</p>
 <tr>
 <td><code>TrafficBuffers</code></td>
 <td><code>traffic</code></td>
-<td><code>app/bug_report.rs</code>, <code>app/connection.rs</code>, <code>app/mod.rs</code>, <code>app/notification_snapshots.rs</code>, <code>app/ui/traffic_panel.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code></td>
+<td><code>app/bug_report.rs</code>, <code>app/connection.rs</code>, <code>app/mod.rs</code>, <code>app/notification_snapshots.rs</code>, <code>app/ui/traffic_panel.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code>, <code>testsupport.rs</code></td>
 </tr>
 <tr>
 <td><code>TrafficDirection</code>, <code>TrafficViewEntry</code></td>
@@ -15568,7 +15512,7 @@ import it. This is the table phase 3 executes.</p>
 <tr>
 <td><code>AppSnapshot</code></td>
 <td><code>snapshot</code></td>
-<td><code>app/mod.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code></td>
+<td><code>app/mod.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code>, <code>testsupport.rs</code></td>
 </tr>
 <tr>
 <td><code>SurfaceInfo</code></td>
@@ -15628,16 +15572,23 @@ import it. This is the table phase 3 executes.</p>
 <tr>
 <td><code>ChannelSnapshots</code></td>
 <td><code>shakenfist_spice_renderer::snapshots</code></td>
-<td><code>app/connection.rs</code>, <code>app/mod.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code></td>
+<td><code>app/connection.rs</code>, <code>app/mod.rs</code>, <code>auto_snapshot.rs</code>, <code>main.rs</code>, <code>rdp.rs</code>, <code>testsupport.rs</code></td>
 </tr>
 </tbody>
 </table>
 <p>The result that decides open question 1: <strong>eight of the
-seventeen files stop importing from <code>bugreport</code> altogether</strong>
+eighteen files stop importing from <code>bugreport</code> altogether</strong>
 once the split lands -- <code>app/connection.rs</code>, <code>app/events.rs</code>,
 <code>app/notification_snapshots.rs</code>, <code>app/screenshots.rs</code>,
 <code>app/ui/traffic_panel.rs</code>, <code>app/ui_state.rs</code>, <code>capture.rs</code> and
-<code>input_egui.rs</code>. Every name each of those imports is traffic,
+<code>input_egui.rs</code>. Phase 3's survey adds the timing: five of the
+eight stop at the end of phase 3, and <code>app/screenshots.rs</code>,
+<code>app/ui/traffic_panel.rs</code> and <code>capture.rs</code> keep one import each
+until phase 5 moves the crate-root helpers, because phase 3
+parks those helpers in <code>bugreport/mod.rs</code>. The eighteenth file
+is <code>testsupport.rs</code>, which phase 2 added and which keeps
+importing <code>TrafficBuffers</code> and <code>AppSnapshot</code> from their new
+homes. Every name each of those imports is traffic,
 snapshot or helper; none of them is about bug reports. A
 <code>bugreport/traffic/</code> subdirectory would leave all eight still
 naming <code>bugreport</code> in their imports, which is the defect the

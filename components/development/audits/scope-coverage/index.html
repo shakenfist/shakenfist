@@ -2212,6 +2212,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-it-is-a-criterion-rather-than-a-job-of-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it is a criterion rather than a job of its own
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#archived-repositories-are-not-exempt" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2238,6 +2249,17 @@
     <span class="md-ellipsis">
       
         The 404 that means nothing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-names-it-publishes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The names it publishes
       
     </span>
   </a>
@@ -4411,34 +4433,6 @@
     
   
     Plan retirement
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
   
 
     
@@ -6645,34 +6639,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15409,6 +15375,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-it-is-a-criterion-rather-than-a-job-of-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it is a criterion rather than a job of its own
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#archived-repositories-are-not-exempt" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15435,6 +15412,17 @@
     <span class="md-ellipsis">
       
         The 404 that means nothing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-names-it-publishes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The names it publishes
       
     </span>
   </a>
@@ -15540,13 +15528,37 @@ names on the excluded list had not existed for over a year.</p>
   a list nobody reconciles is one nobody can trust in the other
   direction either.</li>
 </ul>
+<h2 id="why-it-is-a-criterion-rather-than-a-job-of-its-own">Why it is a criterion rather than a job of its own<a class="headerlink" href="#why-it-is-a-criterion-rather-than-a-job-of-its-own" title="Permanent link">&para;</a></h2>
+<p>This is an ordinary <code>Check</code> whose <code>applies()</code> skips every repository
+but <code>development</code>, and that shape was chosen over two alternatives.</p>
+<p>A separate job in <code>.github/workflows/consistency-audit.yml</code> would
+need its own issue filing, closing and idempotency logic -- the part
+of <code>audit-manage-issues.py</code> that is easiest to get subtly wrong --
+and it would appear in none of the compliance tables, so a reader
+asking what the audit measures would not see it.</p>
+<p>A unit test calling the API would run where there is no token.
+<code>pre-commit</code> and the pull request gate have none, so the test would
+either be skipped exactly where it matters or make the gate depend
+on the network.</p>
+<p>Being a registered criterion instead buys the whole lifecycle from
+machinery that already exists: one <code>consistency</code> issue on
+<code>development</code> when the lists drift, closed again when they do not,
+and a section on the compliance page like every other criterion. A
+check that is <code>not applicable</code> nearly everywhere is not unusual
+here -- <code>sfui-vendor</code> is real for the repositories that vendor sfui
+and skipped for the rest.</p>
 <h2 id="archived-repositories-are-not-exempt">Archived repositories are not exempt<a class="headerlink" href="#archived-repositories-are-not-exempt" title="Permanent link">&para;</a></h2>
 <p><code>isArchived</code> is the obvious filter and is deliberately not used. Every
 archived repository in the organisation is already on the excluded
 list, so requiring a decision for all of them costs nothing to adopt.</p>
 <p>The case that settles it is a repository dormant for years that nobody
 archived: an <code>isArchived</code> filter passes it silently, which is the exact
-failure this criterion exists to remove. Where a repository really is
+failure this criterion exists to remove. <code>kerbside-client</code> is that
+repository. Its code never moved into <code>shakenfist/kerbside</code>, nothing
+references it, and it is a single "Initial commit" from 2024 carrying
+real client code with an empty test tree -- pushed once and left, not
+archived and not superseded, so it is in scope and held to the
+standard like anything else. Where a repository really is
 finished, archiving it and listing it as excluded are both cheap, and
 between them they say so in two places a reader can see.</p>
 <h2 id="how-to-fix-it">How to fix it<a class="headerlink" href="#how-to-fix-it" title="Permanent link">&para;</a></h2>
@@ -15608,6 +15620,41 @@ repository in the organisation, and a 404 carries no information.</p>
 instead, because granting it private-repository read is the only edit
 that can clear it -- and a criterion that is permanently red for a
 reason nobody can act on is one people learn to skip past.</p>
+<p>The listing is a bulk signal, and that bounds what it can tell
+apart. A token scoped to <em>selected</em> repositories does see private
+repositories -- the ones it was granted -- so it passes this guard
+and then 404s on every other private repository in the organisation,
+each of which is reported as gone: the one verdict whose suggested
+fix is destructive. The guard holds today only because the checks
+read with <code>AUDIT_READ_TOKEN</code>, which is minted with access to all
+repositories in the organisation
+(<a href="/components/development/consistency-audits/">consistency-audits.md</a> records its
+permissions). It stops holding the first time the audit reads with a
+selectively scoped token, and
+<a href="https://github.com/shakenfist/development/issues/552">#552</a> is
+where that is fixed.</p>
+<h2 id="the-names-it-publishes">The names it publishes<a class="headerlink" href="#the-names-it-publishes" title="Permanent link">&para;</a></h2>
+<p>When this check fails, the repository names it reports -- private
+ones included -- reach a public issue on <code>development</code>, the public
+workflow log, and a 30-day artifact. Names only: no contents and no
+settings.</p>
+<p>That is accepted rather than filtered, because every resolution the
+check can ask for publishes the name anyway. The excluded list in
+<a href="/components/development/audits/README/">README.md</a> is a public document and already names
+<code>jenkins-private</code>, <code>performance</code> and <code>private-ci</code>, and the matrix in
+<code>.github/workflows/consistency-audit.yml</code> is public too. Dropping
+the names from the issue while keeping the count would make the
+issue harder to act on without changing what acting on it discloses.</p>
+<p>The limit of that argument is worth stating, because the case this
+criterion exists for is not the same one. A repository created and
+decided nowhere has its name published automatically at the next
+scheduled run, before anybody has decided anything about it. The
+audit shortens the delay rather than creating the disclosure, so the
+reasoning still holds -- but a repository whose existence has to stay
+quiet needs its scope decision recorded before it is created. If
+that ever stops being acceptable, the alternative is reporting
+undecided repositories by count in the issue and by name only in the
+workflow log.</p>
 <h2 id="partially-scoped-repositories">Partially scoped repositories<a class="headerlink" href="#partially-scoped-repositories" title="Permanent link">&para;</a></h2>
 <p>A repository audited for a subset of the checks -- <code>private-ci</code> is the
 worked example -- is decided by being in the matrix and on the excluded

@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15959,8 +15903,10 @@ certificate SHA-256: 3A:7F:...:C2
 <p>The fingerprint is 32 colon-separated byte pairs, in the form FreeRDP and
 mstsc show when they ask whether to trust a certificate. It is printed only
 when ryll generated the certificate; with <code>--rdp-tls-cert</code> it is your own.
-The password is printed even when you chose it with <code>--rdp-password</code>. These
-lines go to standard output, as do ryll's log lines.</p>
+The password follows the same rule: it is printed only when ryll generated
+it, so there is no <code>password:</code> line when you chose one with
+<code>--rdp-password</code> or <code>--rdp-password-file</code>. These lines go to standard
+output, as do ryll's log lines.</p>
 <p>Optional flags:</p>
 <ul>
 <li><code>--rdp-host 127.0.0.1</code> — bind address. Defaults to loopback; use <code>0.0.0.0</code>
@@ -15973,6 +15919,10 @@ lines go to standard output, as do ryll's log lines.</p>
 <li><code>--rdp-user</code> and <code>--rdp-password</code> — what clients log in with. The user
   defaults to <code>ryll</code>. The password defaults to 24 random letters and digits,
   generated at each launch.</li>
+<li><code>--rdp-password-file</code> — read the password from a file instead, so it is not
+  in this host's process list. One trailing newline is stripped, as for
+  <code>--password-file</code>. Not valid with <code>--rdp-password</code>. This is what a
+  long-lived service should use; see <a href="#service-mode">Service mode</a>.</li>
 <li><code>--rdp-security tls|nla</code> — how clients authenticate. See
   <a href="#credentials-and-security-modes">Credentials and security modes</a>.</li>
 <li><code>--rdp-tls-cert</code> and <code>--rdp-tls-key</code> — your own certificate instead of a
@@ -16102,9 +16052,12 @@ its "Local Resources" tab.</p>
 sensitive. The domain a client sends is ignored, because clients fill it in
 inconsistently. ryll does not count or limit failed attempts, so on a network
 you do not trust, leave the generated password in place: it has about 143 bits.</p>
-<p>A generated password is printed at each launch, so it changes every time.
-A password given with <code>--rdp-password</code> is visible to the other users of the
-host in the process list.</p>
+<p>A generated password is printed at each launch, so it changes every time. A
+password you chose is never printed, because you already have it and
+printing it would copy it into the journal of any service running ryll.</p>
+<p>A password given with <code>--rdp-password</code> is visible to the other users of the
+host in the process list, so a fixed password belongs in a file read with
+<code>--rdp-password-file</code>.</p>
 <p><code>--rdp-security</code> chooses how clients authenticate, and a listener offers one
 mode, not both:</p>
 <ul>
@@ -16258,7 +16211,7 @@ and is a starting point, not something the project tests:</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="s">--rdp-host ${RDP_HOST} </span>\
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">    </span><span class="s">--rdp-port ${RDP_PORT} </span>\
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="s">--rdp-user ${RDP_USER} </span>\
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="s">--rdp-password ${RDP_PASSWORD} </span>\
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="s">--rdp-password-file /etc/ryll/rdp-password </span>\
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">    </span><span class="s">--rdp-tls-cert ${RDP_TLS_CERT} </span>\
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="s">--rdp-tls-key ${RDP_TLS_KEY}</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="na">Restart</span><span class="o">=</span><span class="s">on-failure</span>
@@ -16283,15 +16236,17 @@ and is a starting point, not something the project tests:</p>
   unhandled and a unit had to set <code>KillSignal=SIGINT</code>; that override is now
   redundant, though harmless.)</li>
 <li><strong>A fixed password.</strong> A generated one changes at every restart, so the
-  service wants <code>--rdp-password</code> from an <code>EnvironmentFile</code>. Create it
-  <code>root:ryll</code>, mode <code>0640</code>, and keep the password out of the unit file. It is
-  still on ryll's command line, so other users of the host can read it from
-  the process list; there is no password-file flag yet
-  (<a href="https://github.com/shakenfist/ryll/issues/648">issue 648</a>).</li>
-<li><strong>The journal holds the password.</strong> ryll prints the launch lines, password
-  included, to standard output, and its log lines go there too. With
-  <code>StandardOutput=journal</code>, as above, anyone who can read the unit's journal
-  can read the password. There is no flag to keep it out.</li>
+  service needs one it chose. Put it in a file and name that file with
+  <code>--rdp-password-file</code>, as above: create it <code>root:ryll</code>, mode <code>0640</code>, and
+  the password is then neither in the unit file nor on ryll's command line,
+  where any other user of the host could read it from the process list.
+  <code>--rdp-password</code> still takes one directly, which is convenient
+  interactively and wrong for a service.</li>
+<li><strong>The journal does not hold the password.</strong> ryll's launch lines go to
+  standard output and, with <code>StandardOutput=journal</code> as above, into the
+  journal — but a password ryll did not generate is not among them. Only a
+  generated password is printed, so a unit using <code>--rdp-password-file</code> keeps
+  its password out of the journal as well as out of the process list.</li>
 <li><strong>A fixed port.</strong> Without <code>--rdp-port</code>, ryll silently moves to an ephemeral
   port when 3389 is taken. Name the port and a clash fails the start instead.</li>
 <li>

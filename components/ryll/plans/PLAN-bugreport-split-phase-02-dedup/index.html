@@ -4275,34 +4275,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6489,34 +6461,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15986,7 +15930,16 @@ feature-coupled tests reached review; see the execution notes.</p>
 <p>which is at least 5, up from 0. The single-line form
   <code>grep -c 'assert_eq!(names'</code> matches nothing once rustfmt has
   run, and is what this criterion said before step 2a measured
-  it.
+  it.</p>
+<p><strong>This proxy now returns 4 and the property it stands for is
+  still met.</strong> Phase 3's survey counted six complete entry-list
+  assertions in the merged file, at lines 2,664, 2,684, 2,735,
+  2,786, 3,870 and 4,099. Two of them -- both written in review
+  round 2, after this criterion was last measured -- call
+  <code>entry_names(&amp;path)</code> inline instead of binding a <code>names</code>
+  local, so the grep misses them. Phase 2 is not reopened; the
+  note is here so the next reader of this criterion does not
+  read 4 as a regression.
 * The five entry points' signatures are unchanged. Compare the
   signature lines themselves rather than a diff, because a diff of
   this file is algorithm-dependent (see below). This prints nothing:</p>

@@ -1907,6 +1907,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#andrissrcplatformqemulagrs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        andris/src/platform/qemu/lag.rs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#andrissrcplatformqemushmrs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5601,34 +5612,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -7815,34 +7798,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -17327,6 +17282,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#andrissrcplatformqemulagrs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        andris/src/platform/qemu/lag.rs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#andrissrcplatformqemushmrs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -17900,7 +17866,9 @@ blocking pool. The capture thread (<code>platform/x11/capture.rs</code>) reads t
 with MIT-SHM (<code>platform/x11/shm.rs</code>) or <code>GetImage</code>. The update encoder
 (<code>server/updates/</code>) compares the capture with its shadow of what the
 client already shows, merges the changed tiles into at most 32
-rectangles, and encodes each as a <code>DRAW_COPY</code>, as JPEG, LZ4 or a bitmap.
+rectangles, cuts a rectangle whose tiles hold different kinds of
+content, and encodes each part as a <code>DRAW_COPY</code>, as JPEG, LZ4 or a
+bitmap.
 A <code>MARK</code> ends the frame. On the side, the heat map (<code>updates/heat.rs</code>)
 watches for an area that keeps changing like a picture, and
 <code>updates/stream.rs</code> turns it into an H.264 stream.</p>
@@ -18178,11 +18146,19 @@ of a rectangle of the shadow.</p>
 <h3 id="andrissrcserverupdatesencoders"><code>andris/src/server/updates/encode.rs</code><a class="headerlink" href="#andrissrcserverupdatesencoders" title="Permanent link">&para;</a></h3>
 <p>Choosing a draw's encoding and building its <code>DRAW_COPY</code>. Look at the
 classifier constants: each says what measurements on real screens
-showed, and <code>looks_photographic()</code> uses LZ4's own ratio as the signal.
-JPEG is sent only if the client leaves compression to the server, the
-rectangle looks photographic, and the JPEG is at most half of what
-lossless would send. <code>split()</code> keeps pieces tile-aligned so no tile is
-sent half in one draw. Ryll types: <code>encode_spice_jpeg</code>,
+showed, and LZ4's own ratio is the signal. JPEG is sent only if the
+client leaves compression to the server, the content looks
+photographic, and the JPEG is at most half of what lossless would
+send. Which question is asked of what is the thing to read next to
+<code>split()</code>: <code>compresses_poorly()</code> is asked of each tile, by <code>parts()</code>,
+which cuts a rectangle so that no draw holds both kinds of content;
+<code>big_enough_for_jpeg()</code> is asked of the draw its tiles merged into;
+and <code>looks_photographic()</code> asks both of a whole rectangle, which is
+what a rectangle holding part of a tile gets, its tiles never having
+been judged. A cut over <code>MAX_PIECE_DRAWS</code> draws is refused instead,
+and that rectangle goes losslessly; the comment on <code>parts()</code> says why
+the two fallbacks differ. <code>split()</code> keeps pieces tile-aligned so no
+tile is sent half in one draw. Ryll types: <code>encode_spice_jpeg</code>,
 <code>encode_spice_lz4</code>, <code>Bgrx</code>, <code>messages::{DrawCopyBuilder, SpiceImage,
 ImageDescriptor, BitmapHeader, ImagePayload, DrawBase, Clip}</code>,
 <code>ImageType</code>.</p>
@@ -18494,24 +18470,33 @@ map or refuses, so that qemu sends pixels in the message instead, and
 keeps no mapping; <code>update_map()</code>, which copies only the rectangle's
 span of each row out of the mapping and converts from that copy; and
 <code>set_cursor()</code>, which reports only a change of what is shown, since
-<code>MouseSet</code> comes with every pointer move. Then <code>Lag</code>, which the
-watchdog asks whether the listener is behind: the share of the last two
-seconds spent copying, counting the copy running now, or one copy
-running for a second. Each screen handler holds a <code>Busy</code> guard for its
-whole scope, so that one leaving early cannot leave the listener marked
-busy. <code>Lag</code> keeps every running copy, since two connections are served
-for an instant after a re-registration, but <code>Lag::behind()</code> and
-<code>Lag::finished()</code> count only the registration the record judges, which
-is how a replaced listener's stall stays out of its replacement's
-verdict; <code>Lag::stuck()</code> reports such a copy that has still not ended, so
-that the watchdog can go on warning about it without re-registering for
-it. The registration decides which writes land as well as which copies
-count: <code>Shared::serve_next()</code> numbers each one, each <code>Listener</code> and
+<code>MouseSet</code> comes with every pointer move. Each screen handler holds a
+<code>Busy</code> guard for its whole scope, so that one leaving early cannot
+leave the listener marked busy in <code>lag.rs</code>'s record. The registration
+decides which writes land as well as which copies count:
+<code>Shared::serve_next()</code> numbers each one, each <code>Listener</code> and
 <code>MapListener</code> carries the number it was built for, and
 <code>Shared::serves()</code> is asked under the lock every write takes, so a
 <code>Scanout</code> the listener qemu outran began cannot take away the screen
 qemu shared with the fresh one. The module's "One registration at a
 time" section has the argument.</p>
+<h3 id="andrissrcplatformqemulagrs"><code>andris/src/platform/qemu/lag.rs</code><a class="headerlink" href="#andrissrcplatformqemulagrs" title="Permanent link">&para;</a></h3>
+<p>The record the watchdog asks whether the listener is behind: the share
+of the last two seconds spent copying, counting the copy running now,
+or one copy running for a second. <code>Lag</code> keeps every running copy, since
+two connections are served for an instant after a re-registration, but
+<code>Lag::behind()</code> and <code>Lag::finished()</code> count only the registration the
+record judges, which is how a replaced listener's stall stays out of
+its replacement's verdict; <code>Lag::stuck()</code> reports such a copy that has
+still not ended, so that the watchdog can go on warning about it
+without re-registering for it. Then <code>Corroboration::judge()</code>, which
+decides what the watchdog may do about each verdict: a stalled copy at
+once, since a handler that has not returned is proof, and a saturated
+window only when a second window a whole <code>BEHIND_WINDOW</code> later is
+saturated too, since saturation says andris is the bottleneck rather
+than that qemu's queue grew. Read the module comment first: it says
+what each threshold means and what no measurement available inside
+andris can settle.</p>
 <h3 id="andrissrcplatformqemushmrs"><code>andris/src/platform/qemu/shm.rs</code><a class="headerlink" href="#andrissrcplatformqemushmrs" title="Permanent link">&para;</a></h3>
 <p>The mapping of the screen qemu shares, and the third of the crate's
 <code>unsafe</code> modules. Look at the trust boundary in the module comment: qemu

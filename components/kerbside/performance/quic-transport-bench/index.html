@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15818,6 +15762,14 @@ transport effect. It carries the traffic shape and nothing else — one
 channel saturating with bulk writes, one exchanging small
 request/response pairs whose round trips are recorded, and three open
 but quiet. The tool is <code>tools/quic-bench/</code>. Measured on 2026-11-12.</p>
+<p>These numbers were measured with the <code>ring</code> crypto provider. The bench
+moved to <code>aws-lc-rs</code> when rustls 0.23.48 deprecated ring's
+<code>default_provider()</code>, so a fresh run encrypts with a different library
+and its absolute figures are not comparable with the ones here. The
+verdict below does not turn on that: the gap it rests on is 61.6 ms
+against a run-to-run spread under 1 ms, which is three orders of
+magnitude more than a cipher implementation accounts for. Re-running
+this bench means re-measuring both arms together, as it always did.</p>
 <h2 id="summary">Summary<a class="headerlink" href="#summary" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

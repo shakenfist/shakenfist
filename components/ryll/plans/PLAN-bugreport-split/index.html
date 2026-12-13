@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16365,24 +16309,31 @@ all.</p>
    re-exports because <code>pub(super)</code> from a grandchild of <code>app</code>
    does not reach <code>app::ui</code>. Nothing here is private across the
    new boundaries, and <code>git grep -c 'crate::bugreport' --
-   ryll/src</code> finds 24 references in 17 files besides the module
+   ryll/src</code> finds 25 references in 18 files besides the module
    itself, so the imports get repointed at the module that owns
-   the type.</p>
+   the type. (Phase 3's survey corrected this from 24 in 17:
+   phase 2 added <code>ryll/src/testsupport.rs</code>, which imports
+   <code>AppSnapshot</code>, <code>ChannelSnapshots</code> and <code>TrafficBuffers</code>.)</p>
 </li>
 </ol>
 <p>The <code>pub use shakenfist_spice_renderer::snapshots::{...}</code>
    block at the top goes too. It re-exports fifteen names, of
    which exactly one -- <code>ChannelSnapshots</code>, in
    <code>app/connection.rs</code>, <code>app/mod.rs</code>, <code>auto_snapshot.rs</code>,
-   <code>main.rs</code> and <code>rdp.rs</code> -- is used anywhere outside
-   <code>bugreport.rs</code>. The other fourteen are re-exported for
+   <code>main.rs</code>, <code>rdp.rs</code> and <code>testsupport.rs</code> -- is used anywhere
+   outside <code>bugreport.rs</code>. The other fourteen are re-exported for
    nothing, which is what the <code>#[allow(unused_imports)]</code> above
    the block is suppressing, and the block is why
    <code>docs/diagnostics.md</code> believes <code>ChannelSnapshots</code> lives in
-   ryll. Five imports change; an allow and fourteen dead
+   ryll. Six imports change; an allow and fourteen dead
    re-exports go. (Phase 1's survey corrected this count from
    four: <code>app/mod.rs</code>'s <code>use</code> is wrapped across three lines and
-   escaped the single-line grep the first count used.)</p>
+   escaped the single-line grep the first count used. Phase
+   3's survey added the sixth, <code>testsupport.rs</code>, and checked all
+   fifteen names individually: <code>streaming_state.rs</code> imports
+   <code>DisplaySnapshot</code> and <code>StreamSnapshot</code> straight from the
+   renderer crate, and the two <code>MainSnapshot</code> mentions elsewhere
+   are doc comments, so the "exactly one" still holds.)</p>
 <ol>
 <li><strong>Pure moves.</strong> Phase 3 is <code>git mv</code> plus <code>use</code>, <code>mod</code> and
    visibility edits and nothing else, so <code>git blame -C -C</code>
@@ -16397,7 +16348,28 @@ resulting set is over 1,500, so the baseline loses an entry and
 gains none.</p>
 <h3 id="target-layout">Target layout<a class="headerlink" href="#target-layout" title="Permanent link">&para;</a></h3>
 <p>Line counts are the measured regions above plus the test groups
-they own; they are estimates for review, not a specification.</p>
+they own; they are estimates for review, not a specification.
+Phase 3's survey measured them against the file as phase 2 left
+it and found the code column good to within seven lines on ten
+of eleven rows, and the test column wrong in two places that
+matter: <code>bugreport/zip.rs</code> carries 470 lines of test rather than
+~260, because phase 2's characterisation tests and both its
+review rounds landed in that group; and the <code>Ui*</code> and input
+tests counted here under <code>snapshot/mod.rs</code> call
+<code>BugReport::assemble</code>, so they belong to <code>bugreport/assemble.rs</code>,
+which carries 561 rather than ~450 while <code>snapshot/mod.rs</code>
+carries 51 rather than ~160. The row for
+<code>bugreport/testsupport.rs</code> is struck: phase 2 put that module at
+crate level, as <code>ryll/src/testsupport.rs</code>, so the split produces
+eleven files rather than twelve. The measured table is in
+<code>PLAN-bugreport-split-phase-03-modules.md</code>.</p>
+<p>Phase 3's execution corrected one of its own survey's
+measurements: <code>bugreport/assemble.rs</code>'s code is 231 lines, not
+the 186 the survey recorded, so the finished file is 836 rather
+than the 747 it predicted. The <code>~230</code> estimate in the table
+below was right all along, and the phase's file-size criterion
+had to be corrected because it was derived from the survey's
+figure instead.</p>
 <table>
 <thead>
 <tr>
@@ -16463,19 +16435,14 @@ they own; they are estimates for review, not a specification.</p>
 <td style="text-align: right;">-</td>
 </tr>
 <tr>
-<td><code>bugreport/testsupport.rs</code> (<code>#[cfg(test)]</code>)</td>
-<td style="text-align: right;">-</td>
-<td style="text-align: right;">~80</td>
-</tr>
-<tr>
 <td><code>png.rs</code> (crate root) -- <code>encode_png</code>, <code>encode_region_png</code></td>
-<td style="text-align: right;">110</td>
-<td style="text-align: right;">~340</td>
+<td style="text-align: right;">70</td>
+<td style="text-align: right;">~152</td>
 </tr>
 <tr>
 <td><code>format.rs</code> (crate root) -- <code>chrono_now</code>, <code>filename_timestamp</code>, <code>format_size</code></td>
-<td style="text-align: right;">50</td>
-<td style="text-align: right;">~50</td>
+<td style="text-align: right;">56</td>
+<td style="text-align: right;">29</td>
 </tr>
 </tbody>
 </table>
@@ -16567,13 +16534,13 @@ duplication" -- which is the symptom, not the fix.</p>
 <tr>
 <td>2. Collapse the duplication</td>
 <td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/">PLAN-bugreport-split-phase-02-dedup.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td><code>c0aedd8</code></td>
 </tr>
 <tr>
 <td>3. Three modules</td>
-<td>PLAN-bugreport-split-phase-03-modules.md</td>
-<td>Not started</td>
+<td><a href="/components/ryll/plans/PLAN-bugreport-split-phase-03-modules/">PLAN-bugreport-split-phase-03-modules.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16693,15 +16660,31 @@ good; high if it raised surprises.</p>
 <code>ryll/src/traffic/</code> and <code>ryll/src/snapshot/</code>, and split to the
 target layout above, tests moving with the code they test. Drop
 the <code>pub use shakenfist_spice_renderer::snapshots::{...}</code> block
-and repoint the five files that import <code>ChannelSnapshots</code>
+and repoint the six files that import <code>ChannelSnapshots</code>
 through it at the renderer crate. Pure
 moves: <code>use</code>, <code>mod</code>, visibility and nothing else, so the commits
 are reviewable as moves and <code>git blame -C -C</code> follows.</p>
-<p>Expected: <code>bugreport.rs</code> gone; twelve files -- the target
-layout's rows less the two crate-root helpers phase 5 adds --
-none over roughly 800 lines. <code>tools/source-size-baseline</code> loses its
+<p>Expected: <code>bugreport.rs</code> gone; eleven files -- the target
+layout's rows less the two crate-root helpers phase 5 adds and
+less the test-support module phase 2 put at crate level -- of
+which <code>bugreport/zip.rs</code> lands at about 820 lines,
+<code>bugreport/assemble.rs</code> at about 770, and every other is under
+550. <code>tools/source-size-baseline</code> loses its
 <code>ryll/src/bugreport.rs</code> entry and gains nothing, which
 <code>tools/source-size-ratchet.py --update</code> does on its own.</p>
+<p>The phase plan takes the choice this section's parent paragraph
+reserves for it -- a further split or a stated reason for
+<code>bugreport/zip.rs</code> -- in favour of the stated reason, and
+measures why: one core plus five entry points is 327 lines
+because an entry point has a fixed overhead phase 2 already
+measured, and 470 lines of test is what pinning all five
+writers' entry lists costs. Phase 4 takes about 25 lines back
+off that file. The phase also re-sites the whole-file
+<code>#![cfg_attr(not(feature = "gui"), allow(dead_code))]</code> across the
+new modules, using the <code>--no-default-features --all-targets</code>
+clippy lane phase 2's review round added to <code>make lint</code> to
+decide which modules need it; before that lane existed there was
+nothing to ask.</p>
 <h3 id="phase-4-reportsources">Phase 4: <code>ReportSources</code><a class="headerlink" href="#phase-4-reportsources" title="Permanent link">&para;</a></h3>
 <p><strong>Planning effort: high.</strong> It changes a signature four other
 modules call, and open question 5 may hold it.</p>

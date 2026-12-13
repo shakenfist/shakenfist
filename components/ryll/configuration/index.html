@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16275,7 +16219,22 @@ window. The operator guide, including reverse-proxy and TLS setup, is
 <tr>
 <td><code>--web-ice-server &lt;URL&gt;</code></td>
 <td>none</td>
-<td>STUN or TURN server URL (<code>stun:host:port</code>, <code>turn:host:port</code>). Repeatable. Empty by default: ryll assumes browser and host share a LAN, so ICE host candidates are usually enough. The scheme must be <code>stun:</code>, <code>stuns:</code>, <code>turn:</code> or <code>turns:</code> and is checked at startup, so a URL with the scheme left off fails the launch rather than producing an ICE server that silently does nothing</td>
+<td>STUN or TURN server URL (<code>stun:host:port</code>, <code>turn:host:port</code>). Repeatable. Empty by default: ryll assumes browser and host share a LAN, so ICE host candidates are usually enough. The scheme must be <code>stun:</code>, <code>stuns:</code>, <code>turn:</code> or <code>turns:</code> and is checked at startup, so a URL with the scheme left off fails the launch rather than producing an ICE server that silently does nothing. A <code>turn:</code> or <code>turns:</code> URL also needs <code>--web-turn-user</code> and a credential, and is refused without them</td>
+</tr>
+<tr>
+<td><code>--web-turn-user &lt;USERNAME&gt;</code></td>
+<td>none</td>
+<td>Username for every TURN server given with <code>--web-ice-server</code>. Needs a credential as well. Refused if no TURN URL was given, since it would do nothing</td>
+</tr>
+<tr>
+<td><code>--web-turn-credential &lt;CREDENTIAL&gt;</code></td>
+<td>none</td>
+<td>TURN password or token. Requires <code>--web-turn-user</code>. Visible to other users of the host in the process list, so prefer <code>--web-turn-credential-file</code></td>
+</tr>
+<tr>
+<td><code>--web-turn-credential-file &lt;PATH&gt;</code></td>
+<td>none</td>
+<td>Read the TURN credential from this file, keeping it out of the process list. One trailing newline is stripped; an empty file is refused. Requires <code>--web-turn-user</code>, and conflicts with <code>--web-turn-credential</code></td>
 </tr>
 </tbody>
 </table>
@@ -16300,7 +16259,7 @@ clients are served, certificates and running it as a service, is
 <tr>
 <td><code>--rdp</code></td>
 <td>false</td>
-<td>Run as a SPICE → RDP server. Prints the address, username, password and security mode at launch, and the certificate fingerprint when the certificate is generated. Mutually exclusive with <code>--web</code> and <code>--headless</code>; <code>--control-socket</code> works with it</td>
+<td>Run as a SPICE → RDP server. Prints the address, username and security mode at launch, the password when ryll generated it, and the certificate fingerprint when the certificate is generated. Mutually exclusive with <code>--web</code> and <code>--headless</code>; <code>--control-socket</code> works with it</td>
 </tr>
 <tr>
 <td><code>--rdp-host &lt;ADDR&gt;</code></td>
@@ -16320,7 +16279,12 @@ clients are served, certificates and running it as a service, is
 <tr>
 <td><code>--rdp-password &lt;PASSWORD&gt;</code></td>
 <td>generated</td>
-<td>Password RDP clients log in with. When absent, a random password is generated and printed at each launch. A password on the command line is visible to other users of the host in the process list, so prefer the generated one on a shared machine</td>
+<td>Password RDP clients log in with. When absent, a random password is generated and printed at each launch; a password given here is not printed. A password on the command line is visible to other users of the host in the process list, so prefer the generated one on a shared machine, or <code>--rdp-password-file</code> for a service</td>
+</tr>
+<tr>
+<td><code>--rdp-password-file &lt;PATH&gt;</code></td>
+<td>none</td>
+<td>Read the RDP password from this file instead, keeping it out of the process list. One trailing newline is stripped; an empty file is refused. Requires <code>--rdp</code>, and conflicts with <code>--rdp-password</code></td>
 </tr>
 <tr>
 <td><code>--rdp-security &lt;MODE&gt;</code></td>

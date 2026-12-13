@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15884,18 +15828,24 @@ time it changes.</p>
 <h3 id="whether-a-rust-quic-stack-fits-the-proxys-runtime-and-packaging-partly-measured">Whether a Rust QUIC stack fits the proxy's runtime and packaging — partly measured<a class="headerlink" href="#whether-a-rust-quic-stack-fits-the-proxys-runtime-and-packaging-partly-measured" title="Permanent link">&para;</a></h3>
 <p><strong>Partly measured, and the measured half came out well.</strong> quinn
 0.11.12 built and ran in the proxy's own <code>kerbside-proxy-dev</code> Docker
-image, with <code>default-features = false</code> and
-<code>runtime-tokio</code>, <code>rustls-ring</code> and <code>log</code> only.
+image, with <code>default-features = false</code> and <code>runtime-tokio</code>, a rustls
+provider feature and <code>log</code> only.
 <code>tools/quic-bench/Cargo.toml</code> records why each default feature is off:
-<code>platform-verifier</code> is a client trust store a server does not need,
-<code>bloom</code> is an amplification defence that would be noise in a bench,
-and rustls' own defaults would pull aws-lc-rs — a second crypto
-provider, built from C and assembly — alongside the ring provider the
-proxy installs process-wide. With those off, nothing in the tree
-builds C or assembly. <code>runtime-tokio</code> matches the proxy's tokio
-multi-thread runtime and <code>rustls-ring</code> matches the proxy's own
-<code>rustls</code> 0.23 with the <code>ring</code> feature, so there would be one rustls
-and one provider.</p>
+<code>platform-verifier</code> is a client trust store a server does not need and
+<code>bloom</code> is an amplification defence that would be noise in a bench.
+<code>runtime-tokio</code> matches the proxy's tokio multi-thread runtime, and the
+provider feature matches the proxy's own, so there is one rustls and
+one provider.</p>
+<p>When this was measured the provider was <code>ring</code> on both sides, and
+nothing in the bench's tree built C or assembly. Both have since
+changed: rustls 0.23.48 deprecated ring's <code>default_provider()</code> for
+having no post-quantum key exchange, so the proxy and the bench moved
+to <code>aws-lc-rs</code>, which builds from C and assembly. The
+feasibility finding this section records is unaffected — it was about
+quinn building and running in the dev image, not about which cipher
+library it linked — but the "no C in the tree" property is gone, and
+<code>docs/performance/quic-transport-bench.md</code> says what the provider
+change means for the recorded numbers.</p>
 <p>The half that is <strong>not</strong> measured is the packaging itself. The proxy
 was never built with quinn: there is no QUIC feature in
 <code>rust/kerbside-proxy/Cargo.toml</code> and no listener behind one. So the

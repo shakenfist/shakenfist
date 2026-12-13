@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6794,34 +6766,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -17419,14 +17363,16 @@ reserves no room for them. A fresh image's grain tables would read as
 all-zero either way, which is why this has not surfaced as a read
 failure, but the two files are not the same shape and a consumer that
 trusts the directory offsets is reading past what the file reserved.</p>
-<p>Fixing it is #1082: the header builder takes the redundant directory's
-offset as a parameter as of
-<a href="/components/instar/plans/PLAN-multi-extent-vmdk/">PLAN-multi-extent-vmdk.md</a> phase 9,
-and the sparse geometry computes every offset, so the change is small —
-but it moves bytes in output already written and wants its own baseline
-regeneration. #1081 adds the missing <code>monolithicSparse</code> structure pin,
-without which nothing in CI can compare this subformat at all; the
-measurement above came from a one-off sweep across the static builds.
+<p>Fixing it is #1082: <code>build_sparse_header</code> in the <code>vmdk</code> crate already
+takes the redundant directory's offset as a parameter, and sets the
+use-redundant-GD flag whenever it is non-zero, while the sparse geometry
+computes every offset — so what is missing is the single-extent create
+path passing a non-zero offset and writing both copies of the grain
+tables, which is a small change. But it moves bytes in output already
+written, so it wants its own baseline regeneration. #1081 adds the
+missing <code>monolithicSparse</code> structure pin, without which nothing in CI
+can compare this subformat at all; the measurement above came from a
+one-off sweep across the static builds.
 The region layout and its formula are in
 <a href="/components/instar/vmdk/vmdk-format/#sparse-extent-geometry">vmdk/vmdk-format.md</a>.</p>
 <h3 id="vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding<a class="headerlink" href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" title="Permanent link">&para;</a></h3>

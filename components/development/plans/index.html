@@ -4295,34 +4295,6 @@
   
   
     <li class="md-nav__item">
-      <a href="PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6509,34 +6481,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15352,7 +15296,7 @@ maintained document, so it may state things a later phase overturned.</p>
 </tr>
 <tr>
 <td>2026-09-04</td>
-<td><a href="/components/development/plans/PLAN-scope-coverage/">Scope coverage</a></td>
+<td><a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md">Scope coverage</a> (retired)</td>
 <td>Reconcile the audit scope against the organisation every morning, so a repository in neither the matrix nor the excluded list stops being invisible. The criterion is live and reports compliant, and the push audit of what landed has run and its four fixes have merged</td>
 <td>Complete</td>
 </tr>
@@ -15425,8 +15369,8 @@ maintained document, so it may state things a later phase overturned.</p>
 <tr>
 <td>2026-11-18</td>
 <td><a href="/components/development/plans/PLAN-protect-development-main/">Protect development main</a></td>
-<td>Answer #393: put a pull-request rule and required checks on this repository's <code>main</code>, which eight adopters' <code>prune-reviews</code> jobs execute unpinned, as <code>actions</code>' already has. First make every required check report on review-only pull requests, move the <code>prune-reviews</code> and weekly compliance-page pushes onto the review-marks App, then apply the ruleset by hand and add <code>development</code> to <code>moving-ref-source-protection</code>. Phases 1 and 2 (complete) landed together as #424: a path-filter job so every required check reports on a review-only pull request, and both of this repository's writers to <code>main</code> moved onto the review-marks App. Phase 3 (complete) applied ruleset 21132499 in one PUT -- a <code>pull_request</code> rule at zero approvals and a <code>required_status_checks</code> rule naming <code>CI paths</code>, <code>Lint and test</code>, <code>Audit smoke run</code> and <code>gitleaks</code>, with the App as the only bypass actor -- and proved it four ways, including a direct push refused with GH013 and a review-mark push recorded as a bypass; it also found that <code>main</code>'s merge gate now depends on the contended ephemeral runner pool, because <code>gitleaks</code> is the one required context that cannot run on a static runner (#461). Phase 4 (in progress) adds the table entry that makes the audit measure this branch, having measured first that the criterion passes once it is there, and splits the moving-ref tests into their own module because <code>test_github_config.py</code> sits exactly on its size-ratchet baseline; it also withdraws phase 3's claim that the daily configuration export could measure the bypass list, which #469 disproved</td>
-<td>In progress</td>
+<td>Answer #393: put a pull-request rule and required checks on this repository's <code>main</code>, which eight adopters' <code>prune-reviews</code> jobs execute unpinned, as <code>actions</code>' already has. First make every required check report on review-only pull requests, move the <code>prune-reviews</code> and weekly compliance-page pushes onto the review-marks App, then apply the ruleset by hand and add <code>development</code> to <code>moving-ref-source-protection</code>. Phases 1 and 2 (complete) landed together as #424: a path-filter job so every required check reports on a review-only pull request, and both of this repository's writers to <code>main</code> moved onto the review-marks App. Phase 3 (complete) applied ruleset 21132499 in one PUT -- a <code>pull_request</code> rule at zero approvals and a <code>required_status_checks</code> rule naming <code>CI paths</code>, <code>Lint and test</code>, <code>Audit smoke run</code> and <code>gitleaks</code>, with the App as the only bypass actor -- and proved it four ways, including a direct push refused with GH013 and a review-mark push recorded as a bypass; it also found that <code>main</code>'s merge gate now depends on the contended ephemeral runner pool, because <code>gitleaks</code> is the one required context that cannot run on a static runner (#461). Phase 4 (complete) added the table entry that makes the audit measure this branch, having measured first that the criterion passes once it is there, and split the moving-ref tests into their own module because <code>test_github_config.py</code> sits exactly on its size-ratchet baseline; it also withdrew phase 3's claim that the daily configuration export could measure the bypass list, which #469 disproved. Phase 5, the push audit, ran on 2026-12-13 and raised three findings, none critical or high: a page naming one exception to the organisation team bypass where the ruleset this plan applied made two, a table entry whose weakening no test would have caught where the entry it was modelled on is guarded, and two live passages still carrying the close-and-reopen mechanism #469 disproved. All three are fixed, and the two problems it found that predate the plan are filed as #561 and #562</td>
+<td>Complete</td>
 </tr>
 <tr>
 <td>2026-11-21</td>

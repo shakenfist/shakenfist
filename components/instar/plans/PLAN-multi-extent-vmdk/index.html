@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6499,34 +6471,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15550,18 +15494,25 @@ code organisation, and the security model summary. Consult
 <code>docs/</code> for format-specific documentation (<code>docs/qcow2/</code>,
 <code>docs/raw/</code>, etc.) and <code>docs/commentary/</code> for architectural
 decisions and design rationale.</p>
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 <p>Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-file-conventions.md</code>):</p>
 <ul>
 <li>All planning documents live in <code>docs/plans/</code>.</li>
-<li>Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append <code>-phase-NN-descriptive</code> before the <code>.md</code> extension.</li>
-<li>The master plan tracks its phases in a table under its Execution
-  section. <code>Merged</code> is last, and the push audit is the last row,
-  for the reasons given in <code>plan-push-audit-phase</code>:</li>
+<li>A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in <code>docs/plans/index.md</code>, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends <code>-phase-NN-descriptive</code> before the
+  <code>.md</code> extension.</li>
+<li>Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. <code>Merged</code> is last, and the push
+  audit is the last row, for the reasons given in
+  <code>plan-push-audit-phase</code>. The <code>Plan</code> column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:</li>
 </ul>
 <table>
 <thead>
@@ -15593,6 +15544,38 @@ copy lives in shakenfist/development at
 </tr>
 </tbody>
 </table>
+<p>Or, where the phases are sections and there is no file to name:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Status</th>
+<th>Merged</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Schema migration</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>2. Public API</td>
+<td>Not started</td>
+<td></td>
+</tr>
+<tr>
+<td>3. Push audit</td>
+<td>Not started</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>A plan that tracks its phases in prose alone, with no table,
+  records each landing as the <code>Merged:</code> line in that phase's own
+  section, which is the form <code>plan-push-audit-phase</code> describes.
+  Where <code>plan-phase-landing</code> says <code>Merged</code> cell, that line is the
+  cell.</p>
 <ul>
 <li>One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.
@@ -16089,7 +16072,7 @@ asked -- each records how.</p>
    to make, which is why it carries no ABI change and lands before the
    rotation phases.</p>
 <h2 id="execution">Execution<a class="headerlink" href="#execution" title="Permanent link">&para;</a></h2>
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 <p>Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 <code>templates/shared-blocks/plan-push-audit-phase.md</code>):</p>
@@ -16118,7 +16101,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its <code>first..last</code>
   range. A single commit is only ever enough when it is a merge
-  commit.</li>
+  commit. <code>first..last</code> is the label, not the range to diff: <code>A..B</code>
+  excludes <code>A</code>, so a direct landing is read as <code>&lt;first&gt;^..&lt;last&gt;</code>.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.</li>
 <li>Where the Execution phases are a table, that record is a <code>Merged</code>
   column, added last so that a row which omits it still reaches
   <code>Status</code>; where they are prose sections it is a <code>Merged:</code> line in
@@ -16164,9 +16151,9 @@ copy lives in shakenfist/development at
 <li>Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its <code>first..last</code>
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.</li>
+     range read as <code>&lt;first&gt;^..&lt;last&gt;</code>; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.</li>
 <li>Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.</li>

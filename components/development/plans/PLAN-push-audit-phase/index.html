@@ -4285,34 +4285,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6679,34 +6651,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16574,7 +16518,7 @@ branch, using the check's own <code>plan_index_entries</code> and
 <code>plan_audit_phase_state</code> rather than a grep, so that the scope is the
 one the criterion enforces. The <code>development</code> row was re-measured on
 2026-09-05 and moved, then corrected again on 2026-09-09 once
-<code>PLAN-scope-coverage.md</code>'s own closeout (PR #107) filled the cells
+<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a>'s own closeout (PR #107) filled the cells
 this section had counted as missing; the bullet below says why, and
 it is the fourth time this section's arithmetic has been corrected:</p>
 <table>
@@ -16737,7 +16681,7 @@ other way from the first draft of this section:</p>
 <li><code>PLAN-audit-compliance-split.md</code> -- all four phases <code>Complete</code>,
     all four cells empty. They shipped as one pull request, merge
     commit <code>7843932</code> (#57).</li>
-<li><code>PLAN-scope-coverage.md</code> -- phases 2, 3 and 4 <code>Complete</code>, all
+<li><a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a> -- phases 2, 3 and 4 <code>Complete</code>, all
     three cells empty. They shipped as one pull request, merge
     commit <code>8b77b32</code> (#93). It reached <code>main</code> on 2026-09-04, after
     this section's first measurement and before its second, so
@@ -16784,7 +16728,7 @@ decision 8 accepts; <code>PLAN-audit-compliance-split.md</code> has four landed
 phases whose <code>Merged</code> cells are empty, and step 4b fills them. That
 is why this repository carries a backfill of its own rather than
 only the block bump, and it is the one place where this phase's own
-repository is in the set it sweeps. <code>PLAN-scope-coverage.md</code> had the
+repository is in the set it sweeps. <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a> had the
 same gap at measurement time, but its own closeout filled its three
 empty cells in PR #107 (commits <code>31411ad</code> and <code>0cb5a0e</code>) before step
 4b ran, so it needs nothing further and step 4b leaves it alone --
@@ -17033,7 +16977,7 @@ Future work with the criterion.</p>
 <td>medium</td>
 <td>sonnet</td>
 <td>worktree</td>
-<td>Bump <code>templates/shared-blocks/plan-push-audit-phase.md</code> to v3. The block's first bullet says <code>Complete</code> twice in one sentence and only the first is the carve-out, so quote the change precisely: "a plan that is already <code>Complete</code> and does not carry the phase is not reopened to acquire one" becomes "a plan that is already <code>Complete</code>, <code>Abandoned</code> or <code>Superseded</code> and does not carry the phase is not reopened to acquire one", and the trailing clause "and a plan that has the phase runs it even if it reaches <code>Complete</code> before the phase does" is left verbatim -- it is about a plan finishing before its own audit runs, and decision 1 of this phase leans on it directly. Keep every other line byte-identical: this is a wording gap, not a rule change, and the check has behaved this way since phase 3. Update the version marker in the block's own opening comment and in this repository's embedded copy in <code>PLAN-TEMPLATE.md</code>. <code>templates/shared-blocks/README.md</code> describes the versioning process but carries no per-block version list, so there is nothing to change there -- do not spend a search on it. Then refresh this repository's own embedded copies so <code>plan-template</code> still passes here. Update <code>docs/audits/plan-audit-phase.md</code> where it quotes the carve-out, and the comment above <code>PLAN_TERMINAL_STATUSES</code> at <code>scripts/audit/checks/plans.py:196-204</code>, which was written to point at this step. Only its <strong>last two</strong> sentences become false -- the one beginning "The plan-push-audit-phase block still words the carve-out as <code>Complete</code> alone" and the closing "the block catches up there". Keep the first two verbatim: they say why all three terminal terms carve out and the four live ones bind, which is the non-obvious part and is not something this step changes. Replace the two that go stale with a note that the block names all three statuses from v3 onwards. Do not touch other repositories in this step -- the restale is deliberate and each sweep step below refreshes its own copy. In the same pull request, correct one stale claim in <code>docs/plans/PLAN-plan-template-blocks.md</code>, which is the file this repository's own compliance story runs through and which a draft of this section misread. <strong>Do not reconstruct anything there</strong>: it already records its range, as a plain <code>Merged:</code> line at line 212 naming <code>2468dda</code>, <code>5918f5b</code>, <code>5b1fb74</code> (#49) and <code>ff92357</code> (#50), followed by two documented corrections to its own first attempt that are worth preserving verbatim. What is stale is its Migration section at lines 147-155, which says the blocks landed in "instar, kerbside, ryll and shakenfist" and are "outstanding for client-python-k3s, divergulent and occystrap". <code>docs/audits/compliance.md</code> disagrees on two of those: client-python-k3s is compliant, and shakenfist is <strong>non</strong>-compliant on <code>plan-template</code> for missing this very block (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/3892" title="GitHub Issue: shakenfist/shakenfist #3892">shakenfist#3892</a>) -- which is what step 4c relies on when it installs rather than refreshes. Correct the two lists against the compliance page and leave the rest of the section alone. Then do this repository's own backfill, which is two plans and seven cells: <code>PLAN-audit-compliance-split.md</code> has all four phases <code>Complete</code> with all four <code>Merged</code> cells empty, and they landed as one pull request, merge commit <code>7843932</code> (#57); <code>PLAN-scope-coverage.md</code> has phases 2, 3 and 4 <code>Complete</code> with empty cells, landed as <code>8b77b32</code> (#93). Both already carry the column, so this fills cells rather than adding one, which is why it rides here instead of development needing a sweep step. Assert both SHAs are merge commits (<code>git rev-list --merges -1 &lt;sha&gt;</code> returns them) in the pull request body, as 4c and 4e do. Leave <code>PLAN-scope-coverage.md</code>'s phase 1 cell alone -- it reads "n/a -- GitHub settings, no commit", which is decision 6's unrecoverable-range shape already applied. All four files these two steps edit carry human review marks in <code>REVIEWS.md</code> today -- <code>scripts/audit/checks/plans.py</code> (line 97), <code>scripts/tests/test_plans.py</code> (126), <code>docs/audits/plan-audit-phase.md</code> (58) and <code>templates/shared-blocks/plan-push-audit-phase.md</code> (164) -- so editing them stales those marks and <code>pre-commit run --all-files</code> fails until <code>python3 scripts/review-tracking.py prune</code> has run. Run it, commit the regenerated <code>REVIEWS.md</code> alongside the change, and say in the pull request body which marks were dropped. <strong>Do not re-stamp them</strong>: the mark attests that a person read that exact content, so a pruned file needs a human to read it again, and there is no version of this a sub-agent can finish alone. Commit subjects: one for the block bump, one for the correction, one for the backfill.</td>
+<td>Bump <code>templates/shared-blocks/plan-push-audit-phase.md</code> to v3. The block's first bullet says <code>Complete</code> twice in one sentence and only the first is the carve-out, so quote the change precisely: "a plan that is already <code>Complete</code> and does not carry the phase is not reopened to acquire one" becomes "a plan that is already <code>Complete</code>, <code>Abandoned</code> or <code>Superseded</code> and does not carry the phase is not reopened to acquire one", and the trailing clause "and a plan that has the phase runs it even if it reaches <code>Complete</code> before the phase does" is left verbatim -- it is about a plan finishing before its own audit runs, and decision 1 of this phase leans on it directly. Keep every other line byte-identical: this is a wording gap, not a rule change, and the check has behaved this way since phase 3. Update the version marker in the block's own opening comment and in this repository's embedded copy in <code>PLAN-TEMPLATE.md</code>. <code>templates/shared-blocks/README.md</code> describes the versioning process but carries no per-block version list, so there is nothing to change there -- do not spend a search on it. Then refresh this repository's own embedded copies so <code>plan-template</code> still passes here. Update <code>docs/audits/plan-audit-phase.md</code> where it quotes the carve-out, and the comment above <code>PLAN_TERMINAL_STATUSES</code> at <code>scripts/audit/checks/plans.py:196-204</code>, which was written to point at this step. Only its <strong>last two</strong> sentences become false -- the one beginning "The plan-push-audit-phase block still words the carve-out as <code>Complete</code> alone" and the closing "the block catches up there". Keep the first two verbatim: they say why all three terminal terms carve out and the four live ones bind, which is the non-obvious part and is not something this step changes. Replace the two that go stale with a note that the block names all three statuses from v3 onwards. Do not touch other repositories in this step -- the restale is deliberate and each sweep step below refreshes its own copy. In the same pull request, correct one stale claim in <code>docs/plans/PLAN-plan-template-blocks.md</code>, which is the file this repository's own compliance story runs through and which a draft of this section misread. <strong>Do not reconstruct anything there</strong>: it already records its range, as a plain <code>Merged:</code> line at line 212 naming <code>2468dda</code>, <code>5918f5b</code>, <code>5b1fb74</code> (#49) and <code>ff92357</code> (#50), followed by two documented corrections to its own first attempt that are worth preserving verbatim. What is stale is its Migration section at lines 147-155, which says the blocks landed in "instar, kerbside, ryll and shakenfist" and are "outstanding for client-python-k3s, divergulent and occystrap". <code>docs/audits/compliance.md</code> disagrees on two of those: client-python-k3s is compliant, and shakenfist is <strong>non</strong>-compliant on <code>plan-template</code> for missing this very block (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/shakenfist/shakenfist/issues/3892" title="GitHub Issue: shakenfist/shakenfist #3892">shakenfist#3892</a>) -- which is what step 4c relies on when it installs rather than refreshes. Correct the two lists against the compliance page and leave the rest of the section alone. Then do this repository's own backfill, which is two plans and seven cells: <code>PLAN-audit-compliance-split.md</code> has all four phases <code>Complete</code> with all four <code>Merged</code> cells empty, and they landed as one pull request, merge commit <code>7843932</code> (#57); <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a> has phases 2, 3 and 4 <code>Complete</code> with empty cells, landed as <code>8b77b32</code> (#93). Both already carry the column, so this fills cells rather than adding one, which is why it rides here instead of development needing a sweep step. Assert both SHAs are merge commits (<code>git rev-list --merges -1 &lt;sha&gt;</code> returns them) in the pull request body, as 4c and 4e do. Leave <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a>'s phase 1 cell alone -- it reads "n/a -- GitHub settings, no commit", which is decision 6's unrecoverable-range shape already applied. All four files these two steps edit carry human review marks in <code>REVIEWS.md</code> today -- <code>scripts/audit/checks/plans.py</code> (line 97), <code>scripts/tests/test_plans.py</code> (126), <code>docs/audits/plan-audit-phase.md</code> (58) and <code>templates/shared-blocks/plan-push-audit-phase.md</code> (164) -- so editing them stales those marks and <code>pre-commit run --all-files</code> fails until <code>python3 scripts/review-tracking.py prune</code> has run. Run it, commit the regenerated <code>REVIEWS.md</code> alongside the change, and say in the pull request body which marks were dropped. <strong>Do not re-stamp them</strong>: the mark attests that a person read that exact content, so a pruned file needs a human to read it again, and there is no version of this a sub-agent can finish alone. Commit subjects: one for the block bump, one for the correction, one for the backfill.</td>
 </tr>
 <tr>
 <td>4c</td>
@@ -17262,7 +17206,7 @@ correction and what it replaces:</p>
   to what was measured;</li>
 <li>the master Definition of done's claim that seven <code>Merged</code> cells
   in this repository stand empty against landed phases, which step
-  4b and <code>PLAN-scope-coverage.md</code>'s own push audit had already
+  4b and <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a>'s own push audit had already
   filled between them.</li>
 </ul>
 <p>The last of those was found by the review of 4f's own pull request
@@ -17389,7 +17333,7 @@ later step.</p>
   agrees with <code>docs/audits/compliance.md</code> about which repositories
   have landed the template blocks, so this repository's own plans do
   not contradict the survey that feeds the sweep.
-* <code>PLAN-audit-compliance-split.md</code> and <code>PLAN-scope-coverage.md</code>
+* <code>PLAN-audit-compliance-split.md</code> and <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a>
   record <code>7843932</code> (#57) and <code>8b77b32</code> (#93) against their landed
   phases, so no plan in this repository carries a <code>Merged</code> column
   with an empty cell against a phase that has shipped.
@@ -17495,7 +17439,7 @@ for this repository, which nobody has run yet", and that this run
 automation rather than a service". Three plans here have completed
 a push audit phase since: <code>PLAN-audit-compliance-split.md</code> phase 4
 (<code>7843932</code>), <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md"><code>PLAN-audit-scripts-restructure.md</code></a> phase 6
-(<code>76975d9..42565c2</code>) and <code>PLAN-scope-coverage.md</code> phase 5
+(<code>76975d9..42565c2</code>) and <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a> phase 5
 (<code>c24636a, 0759e46</code>). The evidence the old section wanted has
 already been gathered three times, and it is written down: this
 phase starts from those records rather than rediscovering them.</p>
@@ -17505,7 +17449,7 @@ fixed none.</strong> Every diff command in <code>PUSH-AUDIT.md</code> is written
 it as Future work after a stale local <code>main</code> silently widened its
 first wave 1 run; <a href="https://github.com/shakenfist/development/blob/3291b198f41b04508b0d7c0620ea28405a156613/docs/plans/PLAN-audit-scripts-restructure.md#L564"><code>PLAN-audit-scripts-restructure.md:564</code></a> recorded
 running against <code>origin/main...HEAD</code> instead; and
-<code>PLAN-scope-coverage.md:384</code> hit the other half of it -- against
+<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md#L384"><code>PLAN-scope-coverage.md:384</code></a> hit the other half of it -- against
 already-merged work <code>main...HEAD</code> is <em>empty</em>, which reads as a
 clean audit rather than as no audit. Three plans, three records,
 one unfixed sentence. Step 5a fixes it.</p>
@@ -17555,7 +17499,7 @@ exactly the wrong range here.</strong> It is real --
 <code>tools/audit/plan-range.sh</code>, <code>wave1.sh</code> and <code>wave2-mechanical.sh</code>
 are in kerbside today -- and the old section's "if this repository
 has adopted it by then" resolves to: not adopted, and
-<code>PLAN-scope-coverage.md:295</code> declared porting it out of scope.
+<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md#L295"><code>PLAN-scope-coverage.md:295</code></a> declared porting it out of scope.
 Reading it settles the question rather than deferring it again: it
 "spans the range from the first SHA's parent to the last SHA" with
 a path filter, which is the 11,579-line span above. It is right for
@@ -17687,7 +17631,7 @@ finishes.</p>
 <td>low</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Fix the range defect in <code>PUSH-AUDIT.md</code>, and nothing else in that file. Every diff command in the wave 1 block and in the four wave 2 briefs is written <code>git diff main...HEAD</code>; the "How to use this runbook" section at line 27 states that as the rule. Two failure modes, both already recorded against this repository: a stale local <code>main</code> silently widens the audit (<code>PLAN-audit-compliance-split.md:656</code>), and against work that has already merged <code>main...HEAD</code> is empty and reads as a clean audit rather than as no audit (<code>PLAN-scope-coverage.md:384</code>). Replace the rule with one that says the audit runs over an explicit range held in a single variable, <code>AUDIT_RANGE</code>: the default is <code>origin/main...HEAD</code> for unmerged work, and work that has already landed sets <code>AUDIT_RANGE=&lt;sha&gt;^1..&lt;sha&gt;</code>, with one sentence saying a plan whose phases landed as several merges runs each command once per merge, and one saying that a phase which landed on <code>main</code> directly sets <code>AUDIT_RANGE=&lt;first&gt;^..&lt;last&gt;</code>, with the caret: <code>first..last</code> is the label the <code>Merged</code> column records, and because <code>A..B</code> excludes <code>A</code> the diff that covers that label is one commit wider than the bare range. Say why in the runbook rather than only stating the form -- a reader who drops the caret silently loses the first commit of the phase, which is where a version bump or a column addition tends to live. Have the rule also say to run <code>git fetch origin</code> before the checks: <code>origin/main</code> is itself a cached ref that only advances on fetch, so a clone left alone for a week reproduces <code>PLAN-audit-compliance-split.md:656</code>'s silent widening in a milder form, and the new default does not close that on its own. Use that one name everywhere. <code>git diff A..B</code> and <code>git diff A B</code> are the same thing, so a second <code>AUDIT_BASE</code>/<code>AUDIT_HEAD</code> pair would buy nothing and would give a later reader two names to choose between. Write every command as <code>git diff "${AUDIT_RANGE:-origin/main...HEAD}"</code>, defaulted in the expansion rather than relying on the reader to export it: an unset bare <code>$AUDIT_RANGE</code> diffs the working tree, which on the clean tree wave 1 requires is empty, and every check then passes over nothing. Do this rather than leaving literal <code>main...HEAD</code> strings for every future reader to substitute by hand -- there are sixteen: eleven in the wave 1 block's eight checks, one in the rule at line 27, and one in each of the four wave 2 briefs. Do not touch any <code>&lt;!-- shared-block: --&gt;</code> region: a bump files issues in sixteen repositories. Do not change what any check looks for. Wrap at the file's existing width. <code>PUSH-AUDIT.md</code> may carry a human review mark in <code>REVIEWS.md</code>; if it does, this edit stales it. Do not go looking for a specific row: this pull request edits <code>PUSH-AUDIT.md</code> itself, so <code>prune-reviews</code> drops that mark on the merge and by the time this step runs the file may carry no mark at all. <strong>Do not prune, regenerate or commit <code>REVIEWS.md</code></strong> -- the <code>plan-phase-landing</code> shared block makes that the <code>prune-reviews</code> workflow's job, and <code>review-tracking-tests</code> does not fail on a staled mark or a moved header count, so nothing here goes red. Say in the pull request body which mark the edit stales. <strong>Do not re-stamp it</strong>: the mark attests that a person read that exact content, so a staled file needs a human to read it again. Commit subject: "Give the push audit an explicit range."</td>
+<td>Fix the range defect in <code>PUSH-AUDIT.md</code>, and nothing else in that file. Every diff command in the wave 1 block and in the four wave 2 briefs is written <code>git diff main...HEAD</code>; the "How to use this runbook" section at line 27 states that as the rule. Two failure modes, both already recorded against this repository: a stale local <code>main</code> silently widens the audit (<code>PLAN-audit-compliance-split.md:656</code>), and against work that has already merged <code>main...HEAD</code> is empty and reads as a clean audit rather than as no audit (<a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md#L384"><code>PLAN-scope-coverage.md:384</code></a>). Replace the rule with one that says the audit runs over an explicit range held in a single variable, <code>AUDIT_RANGE</code>: the default is <code>origin/main...HEAD</code> for unmerged work, and work that has already landed sets <code>AUDIT_RANGE=&lt;sha&gt;^1..&lt;sha&gt;</code>, with one sentence saying a plan whose phases landed as several merges runs each command once per merge, and one saying that a phase which landed on <code>main</code> directly sets <code>AUDIT_RANGE=&lt;first&gt;^..&lt;last&gt;</code>, with the caret: <code>first..last</code> is the label the <code>Merged</code> column records, and because <code>A..B</code> excludes <code>A</code> the diff that covers that label is one commit wider than the bare range. Say why in the runbook rather than only stating the form -- a reader who drops the caret silently loses the first commit of the phase, which is where a version bump or a column addition tends to live. Have the rule also say to run <code>git fetch origin</code> before the checks: <code>origin/main</code> is itself a cached ref that only advances on fetch, so a clone left alone for a week reproduces <code>PLAN-audit-compliance-split.md:656</code>'s silent widening in a milder form, and the new default does not close that on its own. Use that one name everywhere. <code>git diff A..B</code> and <code>git diff A B</code> are the same thing, so a second <code>AUDIT_BASE</code>/<code>AUDIT_HEAD</code> pair would buy nothing and would give a later reader two names to choose between. Write every command as <code>git diff "${AUDIT_RANGE:-origin/main...HEAD}"</code>, defaulted in the expansion rather than relying on the reader to export it: an unset bare <code>$AUDIT_RANGE</code> diffs the working tree, which on the clean tree wave 1 requires is empty, and every check then passes over nothing. Do this rather than leaving literal <code>main...HEAD</code> strings for every future reader to substitute by hand -- there are sixteen: eleven in the wave 1 block's eight checks, one in the rule at line 27, and one in each of the four wave 2 briefs. Do not touch any <code>&lt;!-- shared-block: --&gt;</code> region: a bump files issues in sixteen repositories. Do not change what any check looks for. Wrap at the file's existing width. <code>PUSH-AUDIT.md</code> may carry a human review mark in <code>REVIEWS.md</code>; if it does, this edit stales it. Do not go looking for a specific row: this pull request edits <code>PUSH-AUDIT.md</code> itself, so <code>prune-reviews</code> drops that mark on the merge and by the time this step runs the file may carry no mark at all. <strong>Do not prune, regenerate or commit <code>REVIEWS.md</code></strong> -- the <code>plan-phase-landing</code> shared block makes that the <code>prune-reviews</code> workflow's job, and <code>review-tracking-tests</code> does not fail on a staled mark or a moved header count, so nothing here goes red. Say in the pull request body which mark the edit stales. <strong>Do not re-stamp it</strong>: the mark attests that a person read that exact content, so a staled file needs a human to read it again. Commit subject: "Give the push audit an explicit range."</td>
 </tr>
 <tr>
 <td>5b</td>
@@ -18200,12 +18144,12 @@ That is what the fallback was for.</p>
   with a single aggregate <code>Merged:</code> line rather than a per-phase
   one, which decision 8 of phase 4 accepts as recorded. The other
   two -- <code>PLAN-audit-compliance-split.md</code> and
-  <code>PLAN-scope-coverage.md</code> -- carried the column with seven cells
+  <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a> -- carried the column with seven cells
   empty against phases that had landed when this was measured.
   Both are filled, and not by the same hand: step 4b filled
   <code>PLAN-audit-compliance-split.md</code>'s four in <code>1ee048d</code>, part of
   <code>fd0678c</code> (#113), all four naming <code>7843932</code>, while
-  <code>PLAN-scope-coverage.md</code>'s were filled by that plan's own push
+  <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage.md</code></a>'s were filled by that plan's own push
   audit as its phases landed -- <code>8b77b32</code> for phases 2 to 4, and
   <code>c24636a, 0759e46</code> for phase 5 in <code>a1a2635</code> (#111). Step 4f read
   both files rather than inferring this from 4b's pull request. The

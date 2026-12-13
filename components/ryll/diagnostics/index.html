@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16059,7 +16003,7 @@ The <code>Arc&lt;[u8]&gt;</code> choice for both fields makes
 ring-buffer entry clones O(N atomic refcount bumps) rather than
 O(total bytes), which is what enables the notification-snapshot
 store's cheap deep-copy at fire time.</p>
-<p>The <code>TrafficBuffers</code> struct in <code>ryll/src/bugreport.rs</code> holds all six
+<p>The <code>TrafficBuffers</code> struct in <code>ryll/src/traffic/mod.rs</code> holds all six
 per-channel <code>TrafficRingBuffer</code> instances behind <code>Mutex&lt;&gt;</code> and is
 shared via <code>Arc&lt;TrafficBuffers&gt;</code> between all channel handler tasks
 and the UI thread. This supports both bug-report export, the live
@@ -16182,8 +16126,8 @@ cannot drop it. <code>server_mouse_mode</code> is the mouse mode the server
 last announced in <code>MAIN_INIT</code> or <code>MOUSE_MODE</code> (1 = server/relative,
 2 = client/absolute); compare it with <code>mouse_mode</code> in the app snapshot, as a
 mismatch means the client is sending the wrong kind of pointer message.</p>
-<p>The <code>ChannelSnapshots</code> struct in <code>ryll/src/bugreport.rs</code> holds the four
-channel snapshot <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> values and is created alongside
+<p>The <code>ChannelSnapshots</code> struct in <code>shakenfist-spice-renderer/src/snapshots.rs</code>
+holds the seven channel snapshot <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> values and is created alongside
 <code>TrafficBuffers</code> in <code>run_connection()</code>. The <code>AppSnapshot</code> is
 maintained separately by the <code>RyllApp</code> event loop.</p>
 <p>Updates hold the mutex only briefly (copying a handful of scalars
@@ -16278,7 +16222,7 @@ purpose; the data was only wanted for display. The plan that built these
 fields is retired; <a href="/components/ryll/plans/index/">the plans index</a> links its final
 text.</p>
 <h2 id="bug-report-assembly">Bug Report Assembly<a class="headerlink" href="#bug-report-assembly" title="Permanent link">&para;</a></h2>
-<p><code>BugReport</code> in <code>ryll/src/bugreport.rs</code> assembles a self-contained zip
+<p><code>BugReport</code> in <code>ryll/src/bugreport/assemble.rs</code> assembles a self-contained zip
 file from the ring buffer, channel snapshots, and app state.  The
 zip contains:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ryll-bugreport-YYYY-MM-DDTHH-MM-SSZ.zip

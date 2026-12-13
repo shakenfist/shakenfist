@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16129,7 +16073,7 @@ point following the baseline template in this document.</p>
    new snapshot type, initialise it in <code>new()</code>, and add arms in
    <code>snapshot_json_for</code> (both the single-channel match and the <code>"all"</code>
    merge used by auto-snapshot reports).</li>
-<li><strong>Wire the bug-report side</strong> in <code>ryll/src/bugreport.rs</code> so the
+<li><strong>Wire the bug-report side</strong> in <code>ryll/src/bugreport/metadata.rs</code> so the
    appropriate report type's <code>channel_name()</code> resolves to the new
    channel and its snapshot lands in the report's channel-state JSON.</li>
 <li><strong>Write a serialiser test</strong> in

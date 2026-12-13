@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16266,7 +16210,9 @@ video stream. WebRTC carries it because it is the one primitive that
 gives low-latency video, low-latency audio and a low-latency return
 path for input (the control datachannel) together. The deployment
 assumed was a trusted LAN or VPN, where host candidates suffice;
-<code>--web-ice-server</code> takes STUN or TURN URLs for anything else.</p>
+<code>--web-ice-server</code> takes STUN or TURN URLs for anything else, with
+TURN credentials from <code>--web-turn-user</code> and
+<code>--web-turn-credential[-file]</code>.</p>
 <h3 id="why-h264-through-openh264-and-what-was-checked-first">Why H.264 through openh264, and what was checked first<a class="headerlink" href="#why-h264-through-openh264-and-what-was-checked-first" title="Permanent link">&para;</a></h3>
 <p>openh264 was already in the tree for <code>--capture</code>, so the encoder
 reused a known lifecycle rather than adding a codec. The choice was
@@ -17150,7 +17096,13 @@ was decided about the flags, and why:</p>
   launch and not at the first <code>POST /offer</code>. <code>--web-ice-server</code> is
   validated the same way, since an operator reaches for an ICE server
   precisely when host candidates already fail and a silently useless
-  URL looks like WebRTC being broken.</li>
+  URL looks like WebRTC being broken. That is also why a <code>turn:</code> or
+  <code>turns:</code> URL with no credentials is refused at launch rather than
+  accepted: webrtc-rs returns <code>ErrNoTurnCredentials</code> while configuring
+  the peer connection (the W3C rule at
+  <a href="https://www.w3.org/TR/webrtc/#set-the-configuration">https://www.w3.org/TR/webrtc/#set-the-configuration</a>, step 11.3.2),
+  so such a URL fails every offer, taking the STUN servers beside it
+  with it. There is no anonymous TURN to degrade to.</li>
 <li><strong>An explicit address list overrides policy, not mechanism.</strong>
   <code>--web-media-addr 127.0.0.1</code> is honoured, which is the loopback-only
   opt-in, without a fourth flag. <code>0.0.0.0</code> is refused with an error

@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16171,7 +16115,7 @@ carries a <code>host_subject</code>, the backend leg verifies the server certifi
 subject against it using spice-common matching semantics, substituting for
 hostname verification, so a mis-issued or substituted backend certificate is
 rejected. When the console has no <code>host_subject</code>, the CA chain is the only
-identity check. The rustls <code>ring</code> crypto provider is installed at startup.</p>
+identity check. The rustls <code>aws-lc-rs</code> crypto provider is installed at startup.</p>
 <p>The <code>host_subject</code> in the <code>Target</code> is the console row's, except where the
 source reported the host it minted this session's ticket on -- Proxmox VE
 does, in the <code>spiceproxy</code> response -- in which case that one is used and is

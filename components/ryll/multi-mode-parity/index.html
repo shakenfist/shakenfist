@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6495,34 +6467,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16146,7 +16090,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>available</td>
 <td>n/a — intrinsic (no continuously-painted display)</td>
 <td>missing (out of MVP scope)</td>
-<td>missing (the only reports <code>--rdp</code> writes are pedantic ones, which take no screenshot: see <code>register_pedantic_observer()</code> in <code>ryll/src/bugreport.rs</code>)</td>
+<td>missing (the only reports <code>--rdp</code> writes are pedantic ones, which take no screenshot: see <code>register_pedantic_observer()</code> in <code>ryll/src/bugreport/pedantic.rs</code>)</td>
 </tr>
 <tr>
 <td>Runtime metrics in bug reports (Linux <code>/proc</code>)</td>
@@ -16404,7 +16348,7 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>WebRTC media socket binding</td>
 <td>n/a — intrinsic (no WebRTC)</td>
 <td>n/a — intrinsic (no WebRTC)</td>
-<td>available (<code>--web-media-addr</code> takes an address or an interface name, <code>--web-media-port</code> pins the UDP port for a firewall rule, <code>--web-ice-server</code> supplies STUN/TURN URLs)</td>
+<td>available (<code>--web-media-addr</code> takes an address or an interface name, <code>--web-media-port</code> pins the UDP port for a firewall rule, <code>--web-ice-server</code> supplies STUN/TURN URLs, with TURN credentials from <code>--web-turn-user</code> and <code>--web-turn-credential[-file]</code>)</td>
 <td>n/a — intrinsic (no WebRTC)</td>
 </tr>
 <tr>
@@ -16506,11 +16450,11 @@ socket), supervises SPICE reconnects, and hands the session to the
 <td>available (loopback by default; port 3389, or an ephemeral port if 3389 is taken, unless a port is named; needs a build with the <code>rdp</code> feature)</td>
 </tr>
 <tr>
-<td>Login credentials (<code>--rdp-user</code>, <code>--rdp-password</code>)</td>
+<td>Login credentials (<code>--rdp-user</code>, <code>--rdp-password</code>, <code>--rdp-password-file</code>)</td>
 <td>n/a — intrinsic (no RDP listener)</td>
 <td>n/a — intrinsic (no RDP listener)</td>
 <td>n/a — intrinsic (no RDP listener)</td>
-<td>available (user <code>ryll</code> and a password generated at each launch unless given; both printed to stdout at launch, and compared in constant time)</td>
+<td>available (user <code>ryll</code> and a password generated at each launch unless given; the user is printed to stdout at launch and the password only when generated, and both are compared in constant time)</td>
 </tr>
 <tr>
 <td>TLS security mode (<code>--rdp-security tls</code>, the default)</td>

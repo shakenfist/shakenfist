@@ -4285,34 +4285,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6949,34 +6921,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../../instar/plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -17060,7 +17004,7 @@ to run is a result; one that quietly runs the wrong thing is not.</p>
 <p><strong>D6.6. <code>PUSH-AUDIT.md</code> is not given a range variable here.</strong>
 Substituting the range by hand in each brief is worse than fixing
 the runbook, and phase 5's equivalent decision went the other way
--- <code>PLAN-scope-coverage</code> D5.3 repaired the runbook mid-audit. The
+-- <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage</code></a> D5.3 repaired the runbook mid-audit. The
 difference is ownership: there the stale prose was unowned and
 described the exact thing being audited, whereas here
 <code>PLAN-push-audit-phase</code> step 5a is already written, names
@@ -17114,7 +17058,7 @@ which is the reason the instruction is explicit.</p>
 <td>high</td>
 <td>sonnet</td>
 <td>none</td>
-<td>Wave 2a, code quality, per the brief in <code>PUSH-AUDIT.md</code>, over the three ranges in D6.1. Take 6a's grep report as input and triage each hit. Apply D6.3: read the recorded diffs for intent, then resolve every file you want to report on to its path in the tree at <code>5861c0a</code> before writing a finding, and say for each finding either the current path or that the code no longer exists. The map you need is in "What the survey found" above -- in particular the <code>check_review_coverage</code> function added to <code>scripts/audit-check.py</code> in step 2 is now the <code>ReviewCoverage</code> class at <code>scripts/audit/checks/review.py:173</code>, registered at <code>scripts/audit/registry.py:78</code>. The highest-value reading is the coverage arithmetic itself: <code>ReviewCoverage.run()</code> and the <code>status</code> subcommand in <code>scripts/review-tracking.py</code> must agree on what "effective coverage" means, because the criterion files fleet-wide issues off that number and phase 5 D5.3 checked the two agree at one commit in two repositories -- one sample is not a proof. <code>REVIEW_BACKLOG_THRESHOLD</code> is at <code>scripts/audit/checks/review.py:97</code>; ask what happens at exactly 5 and what happens when the scope file lists a path that no longer exists. Do not read the four-file rule for adding a criterion out of <code>PUSH-AUDIT.md</code> lines 125--127 -- <code>PLAN-scope-coverage</code> step 5a corrected it, but verify the corrected text against <code>scripts/audit/registry.py</code> and <code>scripts/tests/test_metadata.py</code> before relying on it.</td>
+<td>Wave 2a, code quality, per the brief in <code>PUSH-AUDIT.md</code>, over the three ranges in D6.1. Take 6a's grep report as input and triage each hit. Apply D6.3: read the recorded diffs for intent, then resolve every file you want to report on to its path in the tree at <code>5861c0a</code> before writing a finding, and say for each finding either the current path or that the code no longer exists. The map you need is in "What the survey found" above -- in particular the <code>check_review_coverage</code> function added to <code>scripts/audit-check.py</code> in step 2 is now the <code>ReviewCoverage</code> class at <code>scripts/audit/checks/review.py:173</code>, registered at <code>scripts/audit/registry.py:78</code>. The highest-value reading is the coverage arithmetic itself: <code>ReviewCoverage.run()</code> and the <code>status</code> subcommand in <code>scripts/review-tracking.py</code> must agree on what "effective coverage" means, because the criterion files fleet-wide issues off that number and phase 5 D5.3 checked the two agree at one commit in two repositories -- one sample is not a proof. <code>REVIEW_BACKLOG_THRESHOLD</code> is at <code>scripts/audit/checks/review.py:97</code>; ask what happens at exactly 5 and what happens when the scope file lists a path that no longer exists. Do not read the four-file rule for adding a criterion out of <code>PUSH-AUDIT.md</code> lines 125--127 -- <a href="https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md"><code>PLAN-scope-coverage</code></a> step 5a corrected it, but verify the corrected text against <code>scripts/audit/registry.py</code> and <code>scripts/tests/test_metadata.py</code> before relying on it.</td>
 </tr>
 <tr>
 <td>6c</td>

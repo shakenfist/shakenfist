@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -6497,34 +6469,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -16408,16 +16352,16 @@ image contains.</p>
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
   host-side parses, listed in
-  <a href="/components/instar/ARCHITECTURE/#instars-approach">ARCHITECTURE.md</a>): a
-  fixed-size stack array, <code>read_exact</code> so a short file is a failure
-  rather than a partial parse, the VMDK4 magic checked before
-  anything is decoded, a parser that is safe Rust over a slice, and
-  a result that is only ever printed — never an offset or a length
-  the host computes with. Only a regular file is opened, and with
-  <code>O_NONBLOCK</code>, so a path the descriptor named cannot block the
-  host. <code>extent_cluster_size</code> in <code>src/vmm/src/chain.rs</code> is the whole
-  of it. The record of this as a deviation from "all format parsing
-  runs inside the guest" is in
+  <a href="https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach">ARCHITECTURE.md</a>):
+  a fixed-size stack array, <code>read_exact</code> so a short file is a failure
+  rather than a partial parse, the VMDK4 magic checked before anything
+  is decoded, a parser that is safe Rust over a slice, and a result
+  that is only ever printed — never an offset or a length the host
+  computes with. Only a regular file is opened, and with <code>O_NONBLOCK</code>,
+  so a path the descriptor named cannot block the host.
+  <code>extent_cluster_size</code> in <code>src/vmm/src/chain.rs</code> is the whole of it.
+  The record of this as a deviation from "all format parsing runs
+  inside the guest" is in
   <a href="/components/instar/security-audits/#standing-security-properties">security-audits.md</a>.
 - <strong>A flat descriptor with <code>parentFileNameHint=</code></strong> is followed as
   a backing chain: the hint is validated against the allowlist

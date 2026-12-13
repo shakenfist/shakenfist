@@ -4281,34 +4281,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-scope-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
@@ -5843,6 +5815,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#capturing-a-claude-code-runs-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capturing a Claude Code run's output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#self-hosted-runners-and-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6838,34 +6821,6 @@
     
   
     Plans index
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plans/PLAN-fuzz-autofix/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fuzz autofix workflow
   
 
     
@@ -15814,6 +15769,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#capturing-a-claude-code-runs-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capturing a Claude Code run's output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#self-hosted-runners-and-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16163,6 +16129,18 @@ request and merge group. Both, because instar does not run
 <code>pre-commit run --all-files</code> in CI the way the rest of the fleet does,
 so the hook on its own would only ever stop a commit by someone who
 had run <code>pre-commit install</code>.</p>
+<p>The same script carries a second pass, over comment blocks, which is
+the enforcement half of <code>PUSH-AUDIT.md</code>'s <code>comment-proportion</code> block in
+the way this one is of <code>source-file-size</code>. instar has not adopted it:
+there is no <code>tools/comment-block-baseline</code>, so every run prints a note
+saying how many comment blocks are over fifteen lines -- 299 of them, in
+147 files, when the pass arrived -- and passes. The note is advisory and
+nothing fails on it. Adopting the pass means writing that baseline with
+<code>python3 -I tools/source-size-ratchet.py --init comments</code>, which is a
+decision of its own rather than a step that was missed: the file it
+writes is a list of every long comment in the tree, and from then on
+lengthening any of them is a hand edit to a baseline. Comment length is
+the reviewer's call here until that happens.</p>
 <p>There is no cap and nothing is ever forced to split. Every tracked
 source file over 1,500 lines is listed in <code>tools/source-size-baseline</code>
 with its length. A listed file may stay exactly that long for ever; it
@@ -16301,10 +16279,18 @@ push:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>tools/mermaid-lint.sh<span class="w">            </span><span class="c1"># every tracked markdown file</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>tools/mermaid-lint.sh<span class="w"> </span>docs/x.md<span class="w">  </span><span class="c1"># just this one</span>
 </code></pre></div>
+<p><code>tools/mermaid-lint.sh</code> is a wrapper, not the checker. The checker is
+<code>tools/mermaid-lint.sh</code> in <code>shakenfist/actions</code>, which the wrapper finds
+in <code>$SHAKENFIST_ACTIONS</code>, next to this repository, or at
+<code>~/src/shakenfist/actions</code>, and which <code>mermaid-lint.yml</code> runs as the
+<code>shakenfist/actions/mermaid-lint@main</code> composite action -- so a run here
+and a run in CI are the same code, rather than two copies of it that
+drift. Without a clone of that repository the wrapper exits 1 and names
+the paths it looked in.</p>
 <p>Check the exit status directly. Piping the script into <code>tail</code> or <code>grep</code>
 reports the filter's status, not the script's, and turns every failure
 green. <code>tools/audit/wave1.sh</code> runs it as part of the pre-push audit, and
-CI runs the same script from <code>mermaid-lint.yml</code> on any pull request that
+CI runs the same checker from <code>mermaid-lint.yml</code> on any pull request that
 touches markdown, on any push to <code>develop</code> or <code>main</code> that does, and on
 demand via <code>workflow_dispatch</code>. The lane gates nothing automatically, so
 without the push trigger a commit that lands without a pull request would
@@ -16755,6 +16741,54 @@ delegates everything else to
 <code>shakenfist/actions/.github/workflows/pr-auto-review.yml</code>, which is shared
 across the Shaken Fist projects.</p>
 <p>See <code>.github/workflows/</code> for implementation details.</p>
+<h3 id="capturing-a-claude-code-runs-output">Capturing a Claude Code run's output<a class="headerlink" href="#capturing-a-claude-code-runs-output" title="Permanent link">&para;</a></h3>
+<p>An automation that runs <code>claude -p</code> captures
+<code>--output-format stream-json --verbose</code> and reads the resulting JSONL
+with <code>tools/ci/claude-result.sh</code>, rather than <code>--output-format text</code>
+or a plain <code>--output-format json</code>. Both of the alternatives were
+measured, at CLI 2.1.238, and both lose output:</p>
+<ul>
+<li><strong>Plain <code>json</code> is written atomically at exit.</strong> A run killed by a
+  job timeout leaves zero bytes on <em>both</em> streams, so a failure that
+  ran for hours reports nothing at all, and there is no live output in
+  the CI log while it runs. The line-delimited stream can be piped
+  through <code>tee</code>, so the log stays live and a killed run still leaves a
+  usable partial file.</li>
+<li><strong>Turn exhaustion carries no text.</strong> When <code>--max-turns</code> is hit --
+  the dominant outcome for an unattended run -- <code>.result</code> is absent
+  entirely, not null and not empty, <code>.errors</code> holds
+  <code>["Reached maximum number of turns (N)"]</code>, and stderr is empty, so a
+  fallback to stderr has nothing to fall back to. The assistant text
+  reconstructed from the stream is a superset of what
+  <code>--output-format text</code> prints, so a turn-exhausted attempt still
+  reports what Claude actually said.</li>
+</ul>
+<p>Two traps in reading the result line:</p>
+<ul>
+<li><strong><code>.subtype</code> is not an error signal.</strong> An unknown <code>--model</code> reports
+  <code>"subtype": "success"</code> alongside <code>"is_error": true</code> and
+  <code>"api_error_status": 404</code>. Gate on <code>.is_error</code> and the process exit
+  status, never on <code>.subtype</code>.</li>
+<li><strong><code>.modelUsage</code> is a map, and not always of one entry.</strong> A subagent
+  on a different model adds a key; a same-model subagent collapses
+  into the existing one; it can also be <code>{}</code>. The helper takes the
+  entry with the greatest <code>.outputTokens</code>, and reads the model id from
+  <code>.canonicalModel</code> <em>inside</em> that value rather than from the map key,
+  because the two differ -- for haiku the key carries a date suffix
+  (<code>claude-haiku-4-5-20251001</code>) where <code>.canonicalModel</code> does not.</li>
+</ul>
+<p>The <code>Co-Authored-By</code> trailer these automations commit therefore names
+the model the CLI actually resolved to, derived per run. It emits the
+canonical id verbatim -- <code>Claude claude-opus-5 (1M context)</code> -- and
+deliberately does not prettify it to the <code>Claude Opus 5</code> form that
+human commits here use. Prettifying needs either a lookup table, which
+is the same staleness the derivation exists to remove, or a mechanical
+de-slugging that mangles a dated id. Three automations once carried
+three <em>different</em> hardcoded model names, two of them stale, which is
+what the derivation replaced; only the automations use this path, so
+human-authored commits are unaffected. A run whose stream cannot be
+parsed falls back to an unqualified
+<code>Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;</code> rather than guessing.</p>
 <h3 id="self-hosted-runners-and-docker">Self-hosted runners and Docker<a class="headerlink" href="#self-hosted-runners-and-docker" title="Permanent link">&para;</a></h3>
 <p>Almost every job in this repository runs on the self-hosted runner pool
 (<code>[self-hosted, debian-13, ...]</code>), and those runners do <strong>not</strong> ship
@@ -17369,7 +17403,7 @@ so issues are automatically closed when the PR merges.</p>
 <li><code>.github/workflows/agent-context.yml</code> - skillsaw lint of <code>AGENTS.md</code>, <code>CLAUDE.md</code> and <code>.claude/</code>, by running the pre-commit hook (PR and push to develop, both path-filtered)</li>
 <li><code>.github/workflows/lint.yml</code> - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)</li>
 <li><code>.github/workflows/export-repo-config.yml</code> - nightly export of this repository's GitHub settings for the fleet configuration audit</li>
-<li><code>.github/workflows/mermaid-lint.yml</code> - renders every mermaid diagram in the repository's markdown and fails on any that does not parse (PR, push to develop, and workflow_dispatch; path-filtered to markdown)</li>
+<li><code>.github/workflows/mermaid-lint.yml</code> - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared <code>shakenfist/actions/mermaid-lint@main</code> composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)</li>
 </ul>
 <p>The self-hosted runners have no Docker preinstalled, so any job touching
 <code>docker</code> or a container-backed Makefile target needs an "Install Docker"
@@ -17410,7 +17444,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 <li><code>tools/ci/test-check-no-changelog.sh</code> - Tests for that guard: the root file, a nested one, no extension, another case, and names that only contain the word; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/ci/check-no-named-temporary-file.sh</code> - Fails if a Python file under <code>tests/</code> names <code>NamedTemporaryFile</code>: a failed <code>convert</code>, <code>dd</code> or <code>copy</code> removes the empty output it created (#849), and on Python 3.10 and 3.11 the stdlib's cleanup then raises, which only the merge queue's older-Python legs see (#959). Tests use <code>ScratchFile</code> from <code>tests/helpers/scratch.py</code>, the one exempt file. Runs as the <code>no-named-temporary-file</code> pre-commit hook and in the <code>ci-tooling</code> CI job</li>
 <li><code>tools/ci/test-check-no-named-temporary-file.sh</code> - Tests for that guard: the refused-convert shape #959 was about, an import by name, a helper module, every hit counted, the exemption holding only for its named file, code outside <code>tests/</code> not read, and a git failure exiting 2 rather than reading as clean; the <code>ci-tooling</code> CI job runs it</li>
-<li><code>tools/source-size-ratchet.py</code> - Fails when a tracked source file over 1,500 lines has grown past its entry in <code>tools/source-size-baseline</code>, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's <code>templates/source-size-ratchet/</code> and not to be edited here; <code>tools/source-size-exclude</code> is this repository's own, and holds <code>prototypes/</code>. Runs as the <code>source-size-ratchet</code> pre-commit hook and, because instar does not run <code>pre-commit run --all-files</code> in CI, also as a step of <code>functional-tests.yml</code>'s <code>Check paths</code> job, which every pull request and merge group runs. See "Source file size" above</li>
+<li><code>tools/source-size-ratchet.py</code> - Fails when a tracked source file over 1,500 lines has grown past its entry in <code>tools/source-size-baseline</code>, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's <code>templates/source-size-ratchet/</code> and not to be edited here; <code>tools/source-size-exclude</code> is this repository's own, and holds <code>prototypes/</code>. Its comment-block pass is unadopted -- there is no <code>tools/comment-block-baseline</code> -- so that half reports a count and passes. Runs as the <code>source-size-ratchet</code> pre-commit hook and, because instar does not run <code>pre-commit run --all-files</code> in CI, also as a step of <code>functional-tests.yml</code>'s <code>Check paths</code> job, which every pull request and merge group runs. See "Source file size" above</li>
 <li><code>tools/check-no-capability-claims.py</code> - Fails, naming the line, if anything in the tree claims instar cannot read or compose a differencing image; five operations compose one, so the claim is false wherever it is made. It reads flattened paragraphs across <code>src/**/*.rs</code>, <code>tests/**/*.py</code>, <code>docs/**/*.md</code>, <code>tools/**/*.py</code> and <code>scripts/**/*.py</code>, so a sentence wrapped mid-phrase and one inside an assertion message are both caught. <code>docs/plans/</code> is exempt: it records what was true when each phase was planned. <code>--self-test</code> checks the pattern against the nine forms it must and must not catch, plus that the globs still read the tree from any working directory; the <code>ci-tooling</code> CI job runs both</li>
 <li><code>tools/ci/check-stestr-run.sh</code> - Decides whether a stestr run is a result at all: a worker lost to the subunit &gt;4MB packet-size limit, a worker reported with <code>N/A</code> elapsed, a test left at <code>inprogress</code> with no elapsed time (a failing <code>subTest</code>, which stestr reports in the subunit stream but not in its totals -- named here so the diagnosis does not cost a second run), a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as <code>in-output</code> to read the <code>selection contains N tests</code> line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The <code>integration-core</code> and two <code>integration-convert-*</code> CI jobs and <code>tools/test-package-functional.sh</code> all call it, so every job that runs a stestr selection shares one implementation</li>
 <li><code>tools/ci/test-check-stestr-run.sh</code> - Tests for that guard against totals blocks in the shape stestr really prints, including that a legitimate run with many skips still passes; the <code>ci-tooling</code> CI job runs it</li>
@@ -17422,7 +17456,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 <li><code>tools/ci/test_extract_fuzz_corpus.py</code> - Tests the corpus seed builders in <code>scripts/extract-fuzz-corpus.py</code>: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, that the defect it carries survives the reshape, and that a fixture refused for being over the seed cap is reported rather than counted as an absent file. Run with <code>python3 -m unittest</code>; the <code>ci-tooling</code> CI job does</li>
 <li><code>tools/ci/check-glibc-floor.sh</code> - Fails if a built binary needs a glibc above the published floor (<code>GLIBC_2.31</code>, Debian 11; see <code>docs/installation.md</code>). Takes the binary as its first argument and defaults to <code>instar</code>, so each shipped binary needs its own invocation: both call sites check <code>instar</code> and then <code>src/target/release/instar-fetch</code>, which the packages and the release tarball also carry. Runs immediately after <code>make instar</code> in both <code>build-and-test</code> and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and <code>src/.devcontainer/build/Dockerfile</code> must stay on <code>debian:bullseye</code></li>
 <li><code>tools/ci/test-check-glibc-floor.sh</code> - Tests for that check; the <code>ci-tooling</code> CI job runs it</li>
-<li><code>tools/ci/claude-result.sh</code> - Reads the JSONL stream a <code>claude -p --output-format stream-json --verbose</code> run leaves behind; <code>--text</code> reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), <code>--trailer</code> emits the <code>Assisted-By:</code>/<code>Co-Authored-By:</code> pair naming the model the run actually resolved to. Called from <code>test-drift-fix.yml</code></li>
+<li><code>tools/ci/claude-result.sh</code> - Reads the JSONL stream a <code>claude -p --output-format stream-json --verbose</code> run leaves behind; <code>--text</code> reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), <code>--trailer</code> emits the <code>Assisted-By:</code>/<code>Co-Authored-By:</code> pair naming the model the run actually resolved to. Called from <code>test-drift-fix.yml</code>. Why the stream format and not <code>--output-format text</code> or plain <code>json</code>, and why the model id is emitted verbatim, are under "Capturing a Claude Code run's output" above</li>
 <li><code>tools/ci/test-claude-result.sh</code> - Tests for that helper; the <code>ci-tooling</code> CI job runs it</li>
 <li><code>tools/ci/resparsify-testdata.sh</code> - Restores the sparse holes git and git-lfs fill with zeros, over <code>downloaded/</code> and the five whole-disk image extensions only. Reached through <code>resparsify-prepared-testdata.sh</code> after <code>prepare-testdata.sh</code> in every job that runs the Python suite over the tree (not <code>coverage-fuzz.yml</code>, which compares no allocated sizes), and is also fetched over HTTPS and run by private-ci's testdata image build, which makes its one-argument-whole-tree call a cross-repository interface (see "Test Data Location" in <code>docs/testing.md</code>). Further optional arguments narrow it to named files or to a <code>--files-from</code> list, for a tree that is a copy-on-write overlay of an already-sparse image; <code>--list-extensions</code> publishes the extension list so a caller filtering its own list cannot carry a second copy</li>
 <li><code>tools/ci/test-resparsify-testdata.sh</code> - Tests for that script in private-ci's calling convention, measuring allocated blocks rather than trusting the exit status -- on the files a narrow run did <em>not</em> name as well as the ones it did; the <code>ci-tooling</code> CI job runs it</li>
@@ -17437,7 +17471,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 <li><code>tools/ci/publish-stestr-timing.sh</code> - Opens or updates the one long-lived timing-refresh pull request when a material move has also persisted: with <code>--previous</code>, the measurement must be immaterial against the previous night's, and both must be material against the committed file, which holds back a single contended night (its header records the three-night oscillation that made this necessary). Never pushes to <code>develop</code>, assigns nobody unless <code>TIMING_PR_ASSIGNEE</code> says so, and the same header records why the pull request it opens needs a maintainer to approve its checks</li>
 <li><code>tools/ci/report-nightly-matrix-failure.sh</code> - Files or updates the <code>test-failure</code> issue for a failed nightly leg, naming the distro and the failing tests, with separate deduplication keys for a failed timing refresh and for timings that could not be refreshed at all</li>
 <li><code>tools/ci/test-seed-stestr-timing.sh</code>, <code>tools/ci/test-generate-stestr-timing.sh</code>, <code>tools/ci/test_compare_stestr_timing.py</code>, <code>tools/ci/test-fetch-previous-stestr-timing.sh</code>, <code>tools/ci/test-publish-stestr-timing.sh</code>, <code>tools/ci/test-report-nightly-matrix-failure.sh</code> - Tests for those six; the <code>ci-tooling</code> CI job runs them all</li>
-<li><code>tools/mermaid-lint.sh</code> - Renders every tracked markdown file that contains a mermaid fence, in the upstream mermaid-cli container (see "Diagrams" above); <code>mermaid-lint.yml</code> and the push audit's wave 1 both run it</li>
+<li><code>tools/mermaid-lint.sh</code> - Wrapper that finds a <code>shakenfist/actions</code> clone and runs its checker, which renders every tracked markdown file containing a mermaid fence in the upstream mermaid-cli container (see "Diagrams" above); the push audit's wave 1 runs it, and <code>mermaid-lint.yml</code> reaches the same checker through the <code>mermaid-lint</code> composite action</li>
 </ul>
 
 
