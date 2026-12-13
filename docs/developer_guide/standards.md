@@ -617,13 +617,18 @@ Current hooks:
   workflow runs the same script
 - `test-cross-node-reductions` - Runs `examples/_shared/site.yml`'s
   cluster-wide reductions (`network_node_ip`, `mariadb_gateway_hosts`,
-  `all_mesh_hosts` and `max_hypervisor_mtu`) against a dry six-node
+  `all_mesh_hosts`, `max_hypervisor_mtu` and `database_tier_reachable`)
+  against a dry six-node
   inventory, without root and without connecting to anything, by running
   `tools/ci-test-cross-node-reductions.sh`. The expressions are extracted
   from `site.yml` rather than copied, and the cases include a hypervisor
   and a database node absent from the reachability probe -- the shape of the
   2026-07-20 deploy failure, where a reduction over a runtime-gathered fact
-  was taken over the whole inventory group. It needs only `ansible-core`,
+  was taken over the whole inventory group -- and the case where the absent
+  database node is the *first* one, which is where the host the cluster-wide
+  `sf-ctl` calls are delegated to comes from (see
+  [A host pattern does not filter a delegation](coding_rules.md#a-host-pattern-does-not-filter-a-delegation)).
+  It needs only `ansible-core`,
   and only runs when `site.yml`, the script or the shared library changes.
   The sanity-checks workflow runs the same script
 - `test-kerbside-wiring` - Checks how `examples/_shared/site.yml` and the node

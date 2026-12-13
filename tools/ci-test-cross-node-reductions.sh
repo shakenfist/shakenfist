@@ -21,7 +21,16 @@
 #     belongs in the mesh, so it rejoins when it returns;
 #   * reductions over runtime facts (node_mtu) take the reachable subset,
 #     because over the whole group they dereference a fact that was never
-#     set on the absent host and fail the task on EVERY host.
+#     set on the absent host and fail the task on EVERY host;
+#   * and the list a delegate_to is taken from (database_tier_reachable)
+#     takes the reachable subset too, in inventory order, because a
+#     delegation is not filtered by its play's ':&reachable' host pattern:
+#     ansible connects to the host delegate_to names whether or not the
+#     quarantine excluded it. An absent FIRST database node therefore
+#     aborted the deploy mid-run, after the hypervisors had been
+#     reconfigured and before the database tier was registered (issue
+#     #5280). The case with db1 absent is what covers that, and it is the
+#     one an inventory written in the obvious order never exercises.
 #
 # The expressions are extracted from site.yml rather than copied here, so
 # this tests the file the deploy runs. An inventory where an absent
@@ -69,8 +78,9 @@ CASES_RUN=0
 
 # The reductions, in the order they have to run: each later one reads what
 # an earlier one set.
-FACTS=(database_tier_hosts reachable_hypervisors network_node_ip
-       mariadb_gateway_hosts all_mesh_hosts max_hypervisor_mtu)
+FACTS=(database_tier_hosts database_tier_reachable reachable_hypervisors
+       network_node_ip mariadb_gateway_hosts all_mesh_hosts
+       max_hypervisor_mtu)
 
 # Pull those set_fact tasks out of site.yml into a tasks file.
 #
@@ -152,6 +162,7 @@ cat > "${WORK}/play.yml" << 'EOF'
         mode: "0600"
         content: |
           {{ {'database_tier_hosts': database_tier_hosts,
+              'database_tier_reachable': database_tier_reachable,
               'reachable_hypervisors': reachable_hypervisors,
               'network_node_ip': network_node_ip,
               'mariadb_gateway_hosts': mariadb_gateway_hosts,
@@ -235,7 +246,12 @@ run_case() {
 # be asserting something ansible does not promise. mariadb_gateway_hosts
 # is checked exactly, because it is built with unique and map, which do
 # keep inventory order, and it is the gateway list the database clients
-# are handed.
+# are handed. database_tier_reachable is checked exactly for the same
+# reason and a stronger one: its [0] is the host every sf-ctl call is
+# delegated to, and it is also what the Kerbside plays compare a key hash
+# against, so the two have to agree on which host that is. It uses
+# select('in', ...) rather than intersect precisely so that order is the
+# inventory's and this assertion is meaningful.
 assert_facts() {
     local out
     out="$("${PY}" - "${WORK}/facts" "$@" << 'PYEOF' 2>&1
@@ -290,6 +306,7 @@ CURRENT_CASE='case 1: every node answered'
 run_case 'db1,db2,hv1,hv2,hv3,net1' 'hv1=9000,hv2=1500,hv3=9000'
 assert_facts \
     'database_tier_hosts=["db1","db2"]' \
+    'database_tier_reachable=["db1","db2"]' \
     'reachable_hypervisors~=["hv1","hv2","hv3"]' \
     'network_node_ip="10.0.0.31"' \
     "mariadb_gateway_hosts=${GATEWAYS}" \
@@ -305,6 +322,7 @@ CURRENT_CASE='case 2: a hypervisor and a database node did not answer'
 run_case 'db1,hv1,hv2,net1' 'hv1=9000,hv2=1500'
 assert_facts \
     'database_tier_hosts=["db1","db2"]' \
+    'database_tier_reachable=["db1"]' \
     'reachable_hypervisors~=["hv1","hv2"]' \
     'network_node_ip="10.0.0.31"' \
     "mariadb_gateway_hosts=${GATEWAYS}" \
@@ -333,5 +351,21 @@ assert_facts \
     'reachable_hypervisors~=["hv1"]' \
     'max_hypervisor_mtu=9000' \
     "mariadb_gateway_hosts=${GATEWAYS}"
+
+CURRENT_CASE='case 5: the FIRST database node did not answer'
+# Issue #5280, and the case which separates the quarantine from the
+# delegations: db1 is the first [database_node] entry and it is absent, so
+# every play's ':&reachable' pattern already resolves to db2 alone, and the
+# unfiltered database_tier_hosts[0] the sf-ctl delegations used to name is
+# the one host this run must not contact. The static reductions still carry
+# db1, as in case 2: it is still a database node and still a gateway, it is
+# just not reachable today.
+run_case 'db2,hv1,hv2,net1' 'hv1=9000,hv2=1500'
+assert_facts \
+    'database_tier_hosts=["db1","db2"]' \
+    'database_tier_reachable=["db2"]' \
+    "mariadb_gateway_hosts=${GATEWAYS}" \
+    "all_mesh_hosts=${ALL_MESH}" \
+    'max_hypervisor_mtu=1500'
 
 echo "cross-node reductions: all ${CASES_RUN} cases passed"

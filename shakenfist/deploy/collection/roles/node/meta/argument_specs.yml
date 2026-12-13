@@ -474,7 +474,10 @@ argument_specs:
           - >-
             The inventory name of the database-tier host every sf-ctl call is
             delegated to. The example playbook passes the first database-tier
-            host.
+            host which answered its reachability probe, which is not
+            necessarily the first one in the inventory: a delegation is not
+            filtered by a play's host pattern, so an absent one would be
+            contacted anyway.
   kerbside_credentials:
     short_description: Mint the Kerbside signing key and system namespace credential.
     description:

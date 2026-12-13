@@ -1459,3 +1459,53 @@ came to exist. Both derive what they must cover rather than listing
 it: the scheduler's from `scheduler.py`'s own stage literals, so a
 stage added to the pipeline needs a scenario before the guard passes
 again.
+
+## A host pattern does not filter a delegation
+
+`examples/_shared/site.yml` probes every inventory host first, puts the ones
+which answered into a `reachable` group, and targets every later play with
+`'<pattern>:&reachable'`. That is the whole reason a deploy survives a node
+being switched off, which is usually the circumstance an operator is
+redeploying *in order to* work around.
+
+`delegate_to` is not subject to that pattern. It names a host, and ansible
+connects to that host whether or not it is in the play, in `reachable`, or in
+the inventory at all. So a delegation target computed from a raw
+`groups[...]` list walks straight through the quarantine, and the failure is
+an `UNREACHABLE!` on a host the preflight had already excluded, reported with
+`failed=0` on every node in the recap.
+
+`delegate_to: "{{ database_tier_hosts[0] }}"` did exactly that. With the first
+`[database_node]` entry powered off, the schema and cluster-configuration
+plays died on it mid-run: the hypervisors had been reconfigured, the database
+tier had not been registered, and the node which had just taken over the
+network node role never created its egress bridge or took the floating
+gateway, so every instance in the cluster was off the network (issue 5280).
+The playbook exits 4, which reads as "one node was down, as expected" rather
+than "the cluster was not configured".
+
+So every delegation target in that file is derived from `reachable`:
+`database_tier_reachable` for the database-tier delegations, and the same
+selection written out again in each Kerbside play, neither of which can read
+that fact: the validation play runs before it is set, and a dedicated Kerbside
+host is not in `allsf`, so it never gets it. `database_tier_hosts` stays unfiltered because it is also the
+`node_is_database_node` membership test and the `mariadb_gateway_hosts`
+list -- a node does not stop being a database node, or a gateway its peers
+should know about, because it is switched off today. The two uses are
+different questions and the lists are now named for which question they
+answer.
+
+Pick the host with `select('in', groups['reachable'])` and not with
+`intersect`. `intersect` is `list(set(a) & set(b))`, so it answers in
+set-iteration order: two derivations of the same list can disagree about
+which host is first, and the Kerbside plays compare a key hash taken from
+`hostvars[kerbside_db_host]` against the key minted on `cluster_db_host`.
+`select('in', ...)` answers in the order of the list it filters, which is the
+inventory's, so "the first database host which answered" is a rule a reader
+can check.
+
+`shakenfist/tests/test_site_yml_delegation.py` pins this: it resolves every
+`delegate_to` in the file through the variables it is derived from, and fails
+one which reads an inventory group without also filtering on `reachable`.
+`tools/ci-test-cross-node-reductions.sh` case 5 runs the inventory where the
+first database node is the absent one.

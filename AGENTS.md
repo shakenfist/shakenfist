@@ -69,6 +69,7 @@ metrics. The headlines:
   type.
 - An environment variable is not a test fixture.
 - An event on a tenant's object is published to the tenant.
+- A host pattern does not filter a delegation.
 
 ## Things that will bite you
 
