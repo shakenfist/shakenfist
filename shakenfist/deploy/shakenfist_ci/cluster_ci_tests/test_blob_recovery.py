@@ -4,10 +4,10 @@ The cleaner used to answer "this blob is not here after all" by dropping
 the node's location and nothing else. That makes the database honest and
 it is also the end of the matter: the dropped location takes the blob out
 of the node's blob list, so nothing ever asks again, and when the last
-location goes there is nothing left to replicate from. qemu holds its open
-file descriptor across the unlink, so the instance keeps running and the
-loss only surfaces at the next start -- which on a real cluster was
-fourteen days later, by which time no copy existed anywhere (issue 5273).
+location goes there is nothing left to replicate from.
+docs/operator_guide/artifacts.md, under "When a blob goes missing from a
+node", is the single account of how that gap opens on a running cluster
+(issue 5273).
 
 This runs in the cluster tier because it needs more than one node to
 replicate between, and because it has to reach into a hypervisor's blob

@@ -260,9 +260,9 @@ def _report_unstartable_instance(inst, missing, log_ctx):
     reported separately:
 
     * the blob is not on this node either, in which case the cleaner's
-      _recover_blobs_instances_need() is already asking for a copy back
-      every pass and nothing is needed from an operator while a copy
-      exists somewhere;
+      _recover_blobs_instances_need() is already asking for a copy back,
+      repeatedly and on a backoff, and nothing is needed from an operator
+      while a copy exists somewhere;
 
     * the blob is here and only its image cache entry has gone, which is
       the usual shape when a disk was lost, because _maintain_blobs()
