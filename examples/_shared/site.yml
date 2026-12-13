@@ -83,6 +83,17 @@
 # reached, and keeping unreachable hosts out of the later plays also keeps them
 # out of ansible_play_hosts, which the cross-host reductions depend on.
 #
+# A host pattern filters a play's hosts, NOT its delegations: delegate_to names
+# a host directly and ansible connects to it whether or not it is in the play,
+# in 'reachable', or in the inventory at all. So every delegation target here is
+# derived from 'reachable' as well -- database_tier_reachable for the
+# database-tier delegations, and the same selection written out again in each
+# Kerbside play, neither of which can read that fact (the validation play runs
+# before it is set, and a dedicated Kerbside host is not in allsf, so it never
+# gets it) -- and a new delegation must be too. Delegating to an unfiltered
+# groups[...] entry is how an absent FIRST database node still aborted a
+# deploy, mid-run, after the quarantine had correctly excluded it (#5280).
+#
 # Kerbside hosts are probed too, since a dedicated one is not in allsf and
 # would otherwise never join 'reachable'. With no kerbside group the pattern
 # matches allsf alone.
@@ -225,12 +236,15 @@
 # kerbside_system_key is not the minted one, or is the deploy key, without
 # either secret leaving the database host. kerbside_db_host is the first
 # REACHABLE database-tier host, the same derivation as the Deploy Kerbside
-# play's kerbside_sf_ca_host, because the key is minted by a run_once task in
-# the 'Write the cluster configuration' play, whose hosts are the reachable
-# database tier. Taking the first host in the inventory instead would compare
-# these hashes against a host which is not the one minting, whenever the
-# inventory's first database host is absent from the run and carries a
-# host_vars override -- a check which passes on the wrong value. The reachable
+# play's kerbside_sf_ca_host and as the cluster_db_host the key is actually
+# minted on -- a delegate_to in the 'Write the cluster configuration' play,
+# which is where these hashes have to be taken from. Taking the first host in
+# the inventory instead would compare these hashes against a host which is not
+# the one minting, whenever the inventory's first database host is absent from
+# the run and carries a host_vars override -- a check which passes on the wrong
+# value. All three select from the group in inventory order rather than
+# intersecting with it, so they cannot disagree about which reachable host
+# that is; see the note on database_tier_reachable. The reachable
 # group is built two plays above, and the cluster shape play has already
 # refused an inventory with no reachable database-tier host, so the list is
 # never empty here. Shaken Fist is not deployed yet,
@@ -300,8 +314,8 @@
         kerbside_minted_key_hash: "{{ hostvars[kerbside_db_host]['kerbside_system_key'] | default('', true) | hash('sha256') }}"
         kerbside_deploy_key_hash: "{{ hostvars[kerbside_db_host]['system_key'] | default('', true) | hash('sha256') }}"
         kerbside_db_host: >-
-          {{ ((groups.get('database_node', []) + groups.get('etcd_master', []))
-              | unique | intersect(groups['reachable'] | default([]))) | first }}
+          {{ (groups.get('database_node', []) + groups.get('etcd_master', []))
+             | unique | select('in', groups['reachable'] | default([])) | first }}
         kerbside_sf_ca_cert: null
 
     - name: Validate the Kerbside configuration with the kerbside role
@@ -503,6 +517,39 @@
           hosts (which must also be in allsf) in a database_node group; the
           old groups['...'] hard index failed loudly on a missing or
           misspelled group, and this assertion preserves that behaviour.
+      run_once: true
+
+    # The tier as this run can actually reach it, in inventory order. Every
+    # delegate_to which names a database-tier host uses this, never
+    # database_tier_hosts: a delegation is not filtered by its play's
+    # ':&reachable' host pattern, so delegating to database_tier_hosts[0]
+    # contacts an absent first database node and fails the task on a host the
+    # quarantine had already excluded (#5280). database_tier_hosts itself
+    # stays unfiltered, because it is also the membership test below and a
+    # node does not stop being a database node while it is switched off.
+    #
+    # select('in', ...) rather than intersect: intersect is set-based
+    # (list(set(a) & set(b))), so it answers in whatever order the set
+    # iterates. Which reachable database host is picked has to be the same
+    # everywhere -- the Kerbside plays compare a key hash taken from
+    # hostvars[kerbside_db_host] against the key minted on cluster_db_host, so
+    # if the two derivations disagree the check reads the wrong host -- and
+    # "the first one in the inventory which answered" is a rule a reader can
+    # check, where "whichever the set yields" is not. The Kerbside plays make
+    # the same selection the same way.
+    - name: Compute the reachable database tier
+      ansible.builtin.set_fact:
+        database_tier_reachable: >-
+          {{ database_tier_hosts | select('in', groups['reachable'] | default([])) | list }}
+
+    - name: Fail if no database-tier host answered this deploy
+      ansible.builtin.assert:
+        that: database_tier_reachable | length > 0
+        fail_msg: >-
+          No database-tier host answered this deploy, so there is nowhere to
+          ensure the schema or write the cluster configuration. The
+          quarantine play asserts this too; reaching it here means the
+          reachable group changed underneath the run.
       run_once: true
 
     - name: Warn about the legacy etcd_master group name
@@ -746,18 +793,22 @@
 
 
 # ---------------------------------------------------------------------------
-# Play 5: ensure the MariaDB schema exists, ONCE, delegated to a database-tier
-# host (which has direct MARIADB_HOST in /etc/sf/config from play 4's config).
-# This is the byo-mariadb command, and it must run before any node registers.
+# Play 5: ensure the MariaDB schema exists, ONCE, delegated to the first
+# REACHABLE database-tier host (which has direct MARIADB_HOST in /etc/sf/config
+# from play 4's config). This is the byo-mariadb command, and it must run
+# before any node registers. The delegate is database_tier_reachable[0], not
+# database_tier_hosts[0]: delegate_to is not filtered by this play's
+# ':&reachable' pattern, so the unfiltered list sends the task to an absent
+# first database node (#5280).
 # ---------------------------------------------------------------------------
 - name: Ensure the MariaDB schema exists (once)
   hosts: database_node:etcd_master:&reachable
   become: true
   gather_facts: false
   tasks:
-    - name: Run sf-ctl ensure-mariadb-schema on the first database host
+    - name: Run sf-ctl ensure-mariadb-schema on the first reachable database host
       ansible.builtin.command: /srv/shakenfist/venv/bin/sf-ctl ensure-mariadb-schema
-      delegate_to: "{{ database_tier_hosts[0] }}"
+      delegate_to: "{{ database_tier_reachable[0] }}"
       run_once: true
       changed_when: true
 
@@ -766,9 +817,12 @@
 # Play 6a: write the cluster config and the system namespace key BEFORE any
 # node registers. register starts sf-database, whose ExecStartPre=verify-config
 # requires AUTH_SECRET_SEED to already be in the cluster_config table. These
-# sf-ctl calls are delegated to the first database-tier host, which has direct
-# MariaDB access (SHAKENFIST_MARIADB_HOST in /etc/sf/config); byo-mariadb
-# removed the localhost escape hatch, so direct access relies on that config.
+# sf-ctl calls are delegated to the first REACHABLE database-tier host, which
+# has direct MariaDB access (SHAKENFIST_MARIADB_HOST in /etc/sf/config);
+# byo-mariadb removed the localhost escape hatch, so direct access relies on
+# that config. cluster_db_host comes from database_tier_reachable, the same
+# derivation as the Kerbside plays' kerbside_db_host, because a delegation
+# ignores this play's ':&reachable' host pattern (#5280).
 # Reproduces legacy roles/primary/cluster_config.yml and
 # roles/base/create_admin_namespace.yml.
 # ---------------------------------------------------------------------------
@@ -778,7 +832,7 @@
   gather_facts: false
   run_once: true
   vars:
-    cluster_db_host: "{{ database_tier_hosts[0] }}"
+    cluster_db_host: "{{ database_tier_reachable[0] }}"
   tasks:
     # First, before any set-config: refuse to deploy a kerbside_url or
     # kerbside_token_duration which a cluster_config row (existing, or about to
@@ -1016,8 +1070,8 @@
       delegate_to: "{{ kerbside_sf_ca_host }}"
       vars:
         kerbside_sf_ca_host: >-
-          {{ ((groups.get('database_node', []) + groups.get('etcd_master', []))
-              | unique | intersect(groups['reachable'] | default([]))) | first }}
+          {{ (groups.get('database_node', []) + groups.get('etcd_master', []))
+             | unique | select('in', groups['reachable'] | default([])) | first }}
 
     # As in the validation play, but with the CA, which replaces the
     # placeholder the validation play's source carried.
@@ -1031,8 +1085,8 @@
         kerbside_minted_key_hash: "{{ hostvars[kerbside_db_host]['kerbside_system_key'] | default('', true) | hash('sha256') }}"
         kerbside_deploy_key_hash: "{{ hostvars[kerbside_db_host]['system_key'] | default('', true) | hash('sha256') }}"
         kerbside_db_host: >-
-          {{ ((groups.get('database_node', []) + groups.get('etcd_master', []))
-              | unique | intersect(groups['reachable'] | default([]))) | first }}
+          {{ (groups.get('database_node', []) + groups.get('etcd_master', []))
+             | unique | select('in', groups['reachable'] | default([])) | first }}
         kerbside_sf_ca_cert: "{{ kerbside_sf_ca_slurp.content | b64decode }}"
 
     # Creates the kerbside group the certificate's key is readable by.
