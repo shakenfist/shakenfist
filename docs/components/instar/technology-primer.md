@@ -774,7 +774,8 @@ Instar's insight is to separate the concerns:
    no more of an image than it needs to start the guest: magic numbers,
    a VMDK descriptor's extent list, and the header fields the in-place
    operations size their work from
-   ([ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#instars-approach) lists them)
+   ([ARCHITECTURE.md](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach)
+   lists them)
 
 Even if an attacker completely compromises the guest through a parser bug,
 they're trapped in a sandbox with no filesystem access, no network, no

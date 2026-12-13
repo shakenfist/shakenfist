@@ -104,16 +104,22 @@ the ruleset) and judges every actor by its type:
 | any other value | An error, never a pass: an actor type the audit does not recognise has not been judged. |
 
 **One known team bypass.** `sf-can-skip-merge-queue` (`Team`, actor id
-`11722172`) is a bypass actor on every one of the organisation's
-pull-request rulesets except `actions`' `21132503`, so by the table
-above all of those fail this half today. `actions` is the exception
-because its ruleset carries the review-marks App as its only bypass
-actor; it gained its pull-request rule on 2026-11-11. Stated without a
-count deliberately: the previous wording here named a number, which
-went stale as repositories were standardised and then read as a verdict
-about the ones it no longer covered. (Checked across the organisation
-on 2026-11-11. Three private repositories answer 403 to the rulesets
-endpoint and hold no rulesets at all.)
+`11722172`) is a bypass actor on most of the organisation's
+pull-request rulesets, and the rule is the table above: a ruleset fails
+this half while that team can bypass it, and passes where the
+review-marks App is its only bypass actor. Judge a ruleset that is not
+named below by that rule rather than by this list's silence about it.
+Two rulesets passed when read: `actions`' `21132503`, which gained its
+pull-request rule on 2026-11-11, and `development`'s `21132499`, which
+gained one on 2026-11-28; both bypass lists were read back as that one
+actor on 2026-12-13. Stated without a count deliberately: the previous
+wording here named a number, which went stale as repositories were
+standardised and then read as a verdict about the ones it no longer
+covered. The passing rulesets are named rather than counted for the
+same reason, and a repository that moves onto the App belongs in that
+list. (Checked across the organisation on 2026-11-11, and the two
+passing rulesets re-read on 2026-12-13. Three private repositories
+answer 403 to the rulesets endpoint and hold no rulesets at all.)
 
 The team's automation member was removed on 2026-11-08, leaving
 `mikalstill` and `sfconductor`. `sfconductor`'s bypasses are pull

@@ -23,24 +23,45 @@ code organisation, and the security model summary. Consult
 `docs/raw/`, etc.) and `docs/commentary/` for architectural
 decisions and design rationale.
 
-<!-- shared-block: plan-file-conventions v2 -->
+<!-- shared-block: plan-file-conventions v3 -->
 Plan file conventions (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-file-conventions.md`):
 
 - All planning documents live in `docs/plans/`.
-- Detailed planning gets one plan file per phase. Phase files are
-  named for their master plan, sit in the same directory as it,
-  and append `-phase-NN-descriptive` before the `.md` extension.
-- The master plan tracks its phases in a table under its Execution
-  section. `Merged` is last, and the push audit is the last row,
-  for the reasons given in `plan-push-audit-phase`:
+- A phase is planned in detail either in a file of its own or as a
+  prose section of the master plan. Both are allowed, and a
+  repository that prefers sections says so once, in a paragraph
+  above the table in `docs/plans/index.md`, rather than in every
+  plan. A phase file is named for its master plan, sits in the same
+  directory as it, and appends `-phase-NN-descriptive` before the
+  `.md` extension.
+- Either way the master plan tracks every phase, in order, in one
+  table under its Execution section. `Merged` is last, and the push
+  audit is the last row, for the reasons given in
+  `plan-push-audit-phase`. The `Plan` column names the phase file,
+  so it is present with phase files and absent with sections --
+  there is no file to name:
 
   | Phase | Plan | Status | Merged |
   |-------|------|--------|--------|
   | 1. Schema migration | PLAN-thing-phase-01-schema.md | Not started | |
   | 2. Public API | PLAN-thing-phase-02-api.md | Not started | |
   | 3. Push audit | - | Not started | |
+
+  Or, where the phases are sections and there is no file to name:
+
+  | Phase | Status | Merged |
+  |-------|--------|--------|
+  | 1. Schema migration | Not started | |
+  | 2. Public API | Not started | |
+  | 3. Push audit | Not started | |
+
+  A plan that tracks its phases in prose alone, with no table,
+  records each landing as the `Merged:` line in that phase's own
+  section, which is the form `plan-push-audit-phase` describes.
+  Where `plan-phase-landing` says `Merged` cell, that line is the
+  cell.
 
 - One commit per logical change, and at minimum one commit per
   phase. Unrelated changes are not batched into a single commit.
@@ -590,7 +611,7 @@ asked -- each records how.
 
 ## Execution
 
-<!-- shared-block: plan-push-audit-phase v4 -->
+<!-- shared-block: plan-push-audit-phase v5 -->
 Push audit phase (shared block; do not edit -- the canonical
 copy lives in shakenfist/development at
 `templates/shared-blocks/plan-push-audit-phase.md`):
@@ -619,7 +640,11 @@ copy lives in shakenfist/development at
   first parent is the whole of what landed, or -- where the phase
   landed directly -- every commit of the phase, or its `first..last`
   range. A single commit is only ever enough when it is a merge
-  commit.
+  commit. `first..last` is the label, not the range to diff: `A..B`
+  excludes `A`, so a direct landing is read as `<first>^..<last>`.
+  Drop the caret and the first commit of the phase falls out of the
+  diff silently, which is where a version bump or a column addition
+  tends to live.
 - Where the Execution phases are a table, that record is a `Merged`
   column, added last so that a row which omits it still reaches
   `Status`; where they are prose sections it is a `Merged:` line in
@@ -665,9 +690,9 @@ copy lives in shakenfist/development at
   1. Every recorded landing takes one of the forms above: a merge
      commit with two parents, whose diff is read against its first
      parent; every commit of a direct landing, or its `first..last`
-     range; a landing in another repository, whose own audit is
-     cited; or a statement that no range is recoverable, naming the
-     paths the audit read.
+     range read as `<first>^..<last>`; a landing in another
+     repository, whose own audit is cited; or a statement that no
+     range is recoverable, naming the paths the audit read.
   2. Anything the diff added that runs unattended -- cron, a timer,
      a scheduled workflow, a self-update -- reports its own failure
      somewhere a human sees, or is named as not doing so.

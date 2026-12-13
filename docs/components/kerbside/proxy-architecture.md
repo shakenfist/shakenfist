@@ -86,7 +86,7 @@ carries a `host_subject`, the backend leg verifies the server certificate's
 subject against it using spice-common matching semantics, substituting for
 hostname verification, so a mis-issued or substituted backend certificate is
 rejected. When the console has no `host_subject`, the CA chain is the only
-identity check. The rustls `ring` crypto provider is installed at startup.
+identity check. The rustls `aws-lc-rs` crypto provider is installed at startup.
 
 The `host_subject` in the `Target` is the console row's, except where the
 source reported the host it minted this session's ticket on -- Proxmox VE

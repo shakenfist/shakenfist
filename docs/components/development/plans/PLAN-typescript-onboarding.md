@@ -396,7 +396,7 @@ are their own module:
 Adding three checks without touching the frozen tables fails
 `pre-commit run --all-files`, which is the first item on this plan's
 own review checklist, so the phase would fail its own gate. This is
-the same staleness `PLAN-scope-coverage.md:433` corrected in
+the same staleness [`PLAN-scope-coverage.md:433`](https://github.com/shakenfist/development/blob/8dfd4286926536ad3aab175d9f29d96001e003d5/docs/plans/PLAN-scope-coverage.md#L433) corrected in
 `PUSH-AUDIT.md`; the four-part framing survived into an earlier draft
 of this plan, and into `PLAN-TEMPLATE.md` until phase 8's findings
 pull request corrected it there too.

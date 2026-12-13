@@ -228,13 +228,21 @@ identity in #352.
    in phase 3's back brief: everything of his reaches `main` through
    a pull request, so the `pull_request` rule refuses nothing he
    relies on.
-5. **`export-repo-config` pull requests.** **Default:** document the
-   workaround (close and reopen the pull request, which is an event
-   from your account and so triggers CI) beside the ruleset template
-   in `docs/audits/moving-ref-source-protection.md`, and do not
-   change the shared workflow, which `actions` already lives with.
-   A shared-workflow fix -- opening the pull request with an App
-   token -- belongs to `shakenfist/actions` and is *Future work*.
+5. **`export-repo-config` pull requests.** **Decided 2026-11-18:
+   document how a person clears the run GitHub parks at
+   `action_required`, beside the ruleset template in
+   `docs/audits/moving-ref-source-protection.md`, and do not change
+   the shared workflow, which `actions` already lives with.** A
+   shared-workflow fix -- opening the pull request with an App token
+   -- belongs to `shakenfist/actions` and is *Future work*. The
+   question assumed the workaround was a close and reopen, as an event
+   from your own account that would start CI; #469 showed GitHub
+   creates the run immediately with event `pull_request` and parks it
+   having run no jobs, so the contexts report nothing rather than
+   failing and re-running that run is the shorter route. The page
+   documents the mechanism rather than the assumption, which is what
+   phase 4 landed; the decision -- document it, do not touch the
+   shared workflow -- is unchanged.
 
 ## Execution
 
@@ -243,8 +251,8 @@ identity in #352.
 | 1. CI that reports on every pull request | Complete | `c020ce7` |
 | 2. Push identities for automated writers | Complete | `c020ce7` |
 | 3. Apply the ruleset | Complete | `a08ed67` |
-| 4. Measure it | In progress | |
-| 5. Push audit | Not started | |
+| 4. Measure it | Complete | `c66e844` |
+| 5. Push audit | Complete | `d68f1dc` |
 
 Phases 1 and 2 are independent and may be open at once (see
 `plan-phase-landing` on concurrent branches). Phase 3 needs both
@@ -534,6 +542,19 @@ next push to main.
   doing: both phases have since been exercised by real traffic -- four
   review-only pull requests, two audit runs and a fortnight of
   `prune-reviews` pushes -- rather than by one dispatched run.
+* 2026-12-13 (AEDT): phase 5 ran. Three departures. The branch was
+  rebased onto `origin/main` `d1128b9` before wave 1, because eleven
+  hours and one Renovate merge had passed since the phase was planned
+  at `44eaade`, and wave 1's `pre-commit` should run on the tree that
+  is pushed. Wave 2's four agents ran in parallel in four detached
+  worktrees rather than one, so that concurrent reads could not contend
+  on a single index; they are hand-made worktrees under the session
+  scratchpad, which `reap-claude-worktrees` does not cover, so they
+  were removed by hand at the end. And 5g's close-out took the branch
+  decision 7 treated as the less likely one: the audit raised findings
+  whose pull request has not landed, so that pull request is the
+  carrier of this phase's `Merged` cell and of `Complete`, and this
+  phase does not set either.
 * 2026-11-28 (AEDT): phase 3's ruleset PUT was made at 12:20 by this
   session with Mikal's `gh` credential, while #456 was open, as
   decision 5 provides. Two departures to note. The direct-push
@@ -1155,7 +1176,8 @@ as #461 with the directions that were considered.
 
 Planning effort: medium -- an entry in an existing table, and the
 claims phase 3's landing falsified. Planned 2026-11-29 on
-`protect-development-main-phase-04-measure`. Merged:
+`protect-development-main-phase-04-measure`. Merged: `c66e844`,
+the merge commit of #479.
 
 Make the audit say what phase 3 made true. Adding
 `shakenfist/development` to `MOVING_REF_REPOS` turns this
@@ -1509,22 +1531,614 @@ Numbered as the *Definition of done* above.
    `PLAN-workflow-ref-trust.md` found, and that plan's *Future work*
    entry, now marked done and in the past tense.
 8. **Done.** Recorded with the pull request.
-9. **Pending**, and the one item that outlives the merge, as phase 3's
-   compliance-page item does. The run to read is the first scheduled
-   consistency audit after this merges.
+9. **Done.** The phase merged at 2026-11-28 23:16 UTC, and the first
+   scheduled consistency audit after it regenerated the compliance
+   page at 2026-11-29 23:42 UTC in `09d9641`. That page reads
+   `| development | compliant | - |` under
+   `## moving-ref-source-protection`, so the criterion passed and no
+   issue was filed for it; `gh issue list --state all --search
+   'Moving ref source protection'` finds none for this repository,
+   then or since. The two later regenerations, `4a4c9b0` on
+   2026-12-07 and `f5873ec` on 2026-12-08, still read `compliant`.
 
 ### Phase 5: push audit
 
-Planning effort: medium. Merged:
+Planning effort: medium -- the runbook is written and two plans have
+already run it over several merges, so the judgement here is which
+ranges reach which agent rather than what to check. Review effort:
+high for the security section, which is where this plan's own
+questions land. Planned 2026-12-12 on
+`protect-development-main-phase-05-push-audit`. Merged: none, and
+deliberately so. This is the last row, so no later phase can record
+it; `plan-phase-landing` makes the push-audit row the only one
+permitted to omit the cell.
 
-Run `PUSH-AUDIT.md` over the merge commits recorded in phases 1, 2
-and 4, read against their first parents, and over phase 3's
-read-back. Questions specific to this plan for the security
-sub-agent: does any job other than `prune-reviews` and `push-docs`
-reach the `review-marks` environment; can a pull request change what
-`push-docs` pushes before it runs on `main`; and does any path leave
-the compliance page silently stale rather than reported by
-`report-failure`.
+Run `PUSH-AUDIT.md` over everything this plan landed: the two merge
+commits that carried code, the one that carried only phase 3's
+record, and the live ruleset phase 3 changed by hand, which has no
+diff at all.
+
+#### Scope
+
+In scope:
+
+* Wave 1 and wave 2 of `PUSH-AUDIT.md` over the three recorded
+  merges.
+* A re-read of ruleset 21132499 against the read-back phase 3 pasted
+  into this plan, because an operator PUT leaves no diff and the
+  plan's copy is the only record of what was intended.
+* The three plan-specific questions this phase was written with,
+  corrected by the survey below.
+* Findings, as their own pull request, and this phase's own
+  close-out.
+
+Out of scope:
+
+* Fixing #461, the merge gate's dependence on the contended
+  ephemeral runner pool, or #352, a read identity that can see
+  `bypass_actors`. Both are *Future work* with open issues, and an
+  audit that reopens them is not auditing.
+* Other repositories' copies of `prune-reviews.yml`. This plan
+  changed this repository's copy only. `templates/review-tracking/`
+  `README.md` is in the first range and so is in scope, judged as
+  the file it becomes in ten other repositories; the adopters' own
+  workflows are not.
+* Two failures that predate the ranges and will meet a wave-1 run:
+  `plan-retirement`, which fails on `PLAN-scope-coverage.md` being
+  terminal for 90 days, and `review-coverage`, which phase 4
+  recorded itself pushing over its threshold. Neither is this plan's
+  work. They are named here so that meeting them is a recognition
+  rather than a finding.
+
+#### What the survey found
+
+Surveyed 2026-12-12 at `44eaade`. Most of what this section said was
+true. Four things were not, and all four are corrected at their
+source in the same commit as this plan rather than left for a reader
+to trip over.
+
+* **Phase 4's `Merged` cell was empty, so "the merge commits
+  recorded in phases 1, 2 and 4" was not satisfiable from the plan.**
+  Phase 4 landed as `c66e844` (#479), merged 2026-11-28 23:16 UTC.
+  The close-out commit immediately before this one fills the cell,
+  and the landings table below carries all three ranges.
+* **`prune-reviews` is a workflow file, not a job.** The job that
+  reaches the `review-marks` environment is `prune-and-import`
+  (`.github/workflows/prune-reviews.yml:58`, its `environment:` at
+  81-83). Exactly two jobs in this repository name that environment:
+  that one and `push-docs`
+  (`.github/workflows/consistency-audit.yml:398`, `environment:` at
+  411-413). The question is reworded in 5e's brief.
+* **`push-docs` does not take its script from `main`'s tip.** It
+  clones `main` into `RUNNER_TEMP` and then
+  `git checkout --quiet --detach "${GITHUB_SHA}"`, so the script and
+  the tree it commits in come from the commit the run audited. The
+  step's own comment says why: the page carries that commit's copy
+  of its hand-written prose, and the tip would silently undo an edit
+  landed during the run. Phase 2's brief said "a fresh clone of
+  `main`", which is close enough to send a security agent to check
+  the wrong property.
+* **The third question already has a positive answer, recorded in
+  the file it would audit.** `report-failure` is gated on
+  `failure()` rather than `always()`
+  (`.github/workflows/consistency-audit.yml:528-531`), and the
+  workflow's comment at lines 29-31 says: "A cancelled run is not a
+  failed one, so report-failure would not fire and the week's audit
+  would be lost without a word." So the open question is not whether
+  a silent path exists but whether the cancelled run is the only
+  one.
+* **One stale claim survived in this plan's own *Future work*, and
+  this commit corrects it.** The #352 bullet still offered a
+  criterion reading
+  `.github/exported-config/ruleset-protect-default-branch-history.json`
+  as a cheaper half-measure for measuring the bypass list -- while
+  phase 3's record above says *Future work* "says so rather than
+  offering it", and phase 4's decision 5 says the half-measure is
+  "withdrawn, not reworded". The bullet contradicted two records of
+  the plan it sits in. The file settles it: the key reads
+  `"bypass_actors": null` today, having moved from `[]` to `null` on
+  2026-12-01 in `235350e`, which also dates phase 4's survey text
+  describing it as `[]` one export behind. Phase 4's text is a dated
+  record of what #469 showed and is left as it stands; the live
+  *Future work* bullet is rewritten.
+
+Phase 3's read-back is the fenced JSON at lines 959-1041 above,
+dated in the narrative just before it. Nothing else this section
+named has moved: `PUSH-AUDIT.md` is still at the repository root at
+731 lines, and no job it names exists under a different name beyond
+the one above.
+
+#### The landings
+
+Confirmed at `44eaade` on 2026-12-12. Step 5a re-checks all four
+columns before anything else runs, because a wrong range reads as a
+clean audit.
+
+| Phase | Range | Parents | Branch commits | `--shortstat` |
+|-------|-------|---------|----------------|---------------|
+| 1 and 2 | `c020ce7^1..c020ce7` (#424) | `b1e03d5` / `083530b` | 9 | 15 files, +1867/-100 |
+| 3 | `a08ed67^1..a08ed67` (#456) | `aa8ae50` / `764e94b` | 5 | 1 file, +554/-31 |
+| 4 | `c66e844^1..c66e844` (#479) | `0ce2079` / `0829dbf` | 6 | 8 files, +1005/-490 |
+
+Under `':(exclude)docs/plans/*'` the first range is 13 files and
++967/-100 and the third is 5 files and +550/-432; the second is
+nothing but `docs/plans/`. So of 3,426 insertions across the three
+ranges, 1,909 are this plan's own prose and its index row and 1,517
+are things that run, are imported, or are copied by another
+repository. That ratio is what makes decision 2 affordable.
+
+No range touches `templates/shared-blocks/`, so the shared-block
+version-bump question does not arise for the audited work. One
+`templates/` file is in the first range,
+`templates/review-tracking/README.md`.
+
+#### Decisions
+
+1. **Every wave-2 agent reads all three ranges, not one range
+   each.** The shared block's reason for auditing the accumulated
+   diff is that a phase-at-a-time audit misses what the phases did
+   to each other, and an agent handed one range cannot see that
+   either. The join is real here rather than hypothetical:
+   `scripts/audit/checks/github_config.py` and
+   `docs/audits/moving-ref-source-protection.md` are in the third
+   range, and the workflows and the page that describe the same
+   mechanism are in the first. A duplicated claim or a page made
+   wrong by a later phase lives exactly across that seam.
+
+2. **The code-facing agents (5b, 5c, 5e) read the ranges under
+   `':(exclude)docs/plans/*'`; the documentation agent (5d) reads
+   them whole.** Decision 1 is only affordable because of this
+   split: it takes each code-facing agent from 3,426 insertions to
+   1,517. The excluded file is the one thing in the diff that
+   nobody executes, imports or copies. 5d reads it because a plan's
+   prose is documentation, and this plan's prose has now been
+   caught contradicting itself twice -- once by phase 4 and once by
+   the survey above. Each brief states the figure it must measure
+   under its own pathspec, so an agent that reads the wrong thing
+   is caught by the runbook's totals rule rather than triaged.
+
+3. **Phase 3 is audited by re-reading the live ruleset, as its own
+   step (5f), by the management session rather than a sub-agent.**
+   An operator PUT leaves no diff, so a diff-reading agent has
+   nothing to hold; and the field that matters most,
+   `bypass_actors`, is withheld from any credential that cannot
+   edit the ruleset (`docs/audits/moving-ref-source-protection.md`
+   `:178`), which is the whole reason the audit measures everything
+   about this branch except that. The read therefore needs Mikal's
+   own credential and cannot be delegated. It is a read: nothing in
+   this phase PUTs a ruleset, and the step says so.
+
+4. **The three plan-specific questions reach 5e corrected, with
+   their known answers stated.** A brief that asks an agent about a
+   job that does not exist spends its budget rediscovering the name,
+   and one that asks whether a silent path exists gets back the
+   comment that says it does. Where the survey has already answered,
+   the brief says so and asks the next question instead.
+
+5. **Wave 2 keeps the runbook's own effort and model for each
+   section**: sonnet at medium for 2a, 2b and 2c, opus at high for
+   2d. `PLAN-size-ratchet.md`'s phase 5 raised 2a and 2b to opus,
+   and the reason there does not hold here -- that audit read 6,599
+   insertions over three ranges, where decision 2 leaves these
+   agents 1,517. The security section keeps opus because the
+   runbook asks for it and because this plan's landings are
+   token-handling workflow code.
+
+6. **The runbook's ten-item management checklist is answered with
+   three items marked void.** "Any blocking findings fixed and
+   re-verified", "branch is up to date with `main`" and "ready to
+   push" are about a branch about to be pushed; this phase audits
+   what merged a fortnight ago. The other seven apply and 5g
+   answers each with its evidence. `PLAN-size-ratchet.md`'s phase 5
+   set this precedent rather than ticking items that cannot be
+   true.
+
+7. **Findings land as their own pull request, and this phase closes
+   itself out.** Where the findings pull request lands after this
+   one, it carries the `Merged` cell; where it lands first, which
+   `plan-phase-landing` says is the common ordering, 5g sets this
+   phase's `Status` to `Complete` and the plan's index row to
+   `Complete` in this phase's own pull request, naming the findings
+   pull request in the row so what the audit produced stays
+   reachable. No follow-up pull request is opened for the sake of
+   one cell.
+
+#### Step plan
+
+Steps 5b to 5e are independent and read-only and may be launched
+together. 5a gates all of them: wave 2 is not worth spending on
+until wave 1 passes (`PUSH-AUDIT.md:18-19`), and a wave-2 brief
+whose range was never confirmed audits whatever the range happens to
+be.
+
+| Step | Effort | Model | Isolation | Brief for sub-agent |
+|------|--------|-------|-----------|---------------------|
+| 5a (wave 1) | medium | opus | none | Management session, inline. Wave 1 of `PUSH-AUDIT.md`, three times. `git fetch origin` first -- `origin/main` is a cached ref and a stale one widens every range silently. **Confirm each range before trusting it**, by all four columns of the landings table above: `git rev-list --parents -n1 <sha>` must give the recorded parent pair, `git rev-list --count <sha>^1..<sha>^2` must give 9, 5 and 6, and `git diff --shortstat <sha>^1..<sha>` must give `15 files changed, 1867 insertions(+), 100 deletions(-)`, `1 file changed, 554 insertions(+), 31 deletions(-)` and `8 files changed, 1005 insertions(+), 490 deletions(-)`. Measure the branch commits as `^1..^2`, never as `<sha>^2..<sha>`, which also collects the first parent's commits since the merge base and so fails this gate on a correct range. Where the parents and the commit count both hold and only a diffstat differs, the recorded figure is wrong rather than the range: correct the table above and carry the corrected figure into every wave-2 brief, because halting here would stop a phase whose range is in fact right. Where either of the other two disagrees, that range is wrong and nothing below is worth running for it. Then run `pre-commit run --all-files` once on this branch, and every grep-level check of the *Wave 1* section once per range, recording every result per range including the empty ones -- an empty grep is a result and a skipped grep is not. Expect `pre-commit` to be clean and expect the long-line, third-party-import and hand-edited-`compliance.md` greps to be empty; the touched-files-over-800-lines check will name `scripts/tests/test_github_config.py` and `scripts/tests/test_github_config_moving_ref.py` for the third range, which is phase 4's subject rather than a finding, and the docs-touched check will name most of the diff. Say that no range touches `templates/shared-blocks/`, so the version-bump question does not arise, rather than omitting the item. Name the review marks the ranges staled rather than pruning or regenerating `REVIEWS.md` (`PUSH-AUDIT.md:710`): for a merged range that is naming history, since `prune-reviews` healed them on each push to `main`. Keep every grep's output verbatim per range -- section 2a opens by taking it as input (`PUSH-AUDIT.md:213-217`), a sub-agent inherits nothing, and what is not pasted into 5b's brief does not reach it. |
+| 5b (runbook 2a, code quality) | medium | sonnet | none | Section 2a of `PUSH-AUDIT.md`, code quality, read-only, in a detached worktree at `origin/main` after `git fetch origin`. Substitute the three literal ranges into every command in that section, each with `-- . ':(exclude)docs/plans/*'` appended (decision 2), and tell the agent which range each command reads: `c020ce7^1..c020ce7`, `a08ed67^1..a08ed67` and `c66e844^1..c66e844`. Never pass the `${AUDIT_RANGE:-origin/main...HEAD}` expansion itself -- a sub-agent inherits nothing, the expansion falls to the default, and against landed work the default is an empty diff that reads as a clean review (`PUSH-AUDIT.md:40-57`). Paste 5a's verbatim grep output for all three ranges into this brief; the section opens by reading it. The second range is `docs/plans/` only, so under this pathspec it is empty: say so in the report rather than silently skipping it. **Require the report to state, per range, the files, insertions and deletions `git diff --shortstat` measured under the pathspec it was given**, which must be `13 files changed, 967 insertions(+), 100 deletions(-)`, empty, and `5 files changed, 550 insertions(+), 432 deletions(-)`. A report whose totals do not match is re-run, not triaged. Front-load what the code is: a path-filter job and its two gated jobs in `.github/workflows/ci.yml`; `update-docs` and `push-docs` in `.github/workflows/consistency-audit.yml`; `scripts/commit-audit-docs.sh`, a shell script that takes a page path and a `PUSH_TOKEN`; and in the third range a `MOVING_REF_REPOS` entry in `scripts/audit/checks/github_config.py` plus a pure test-module move. The move is a move: a renamed test, a reworded docstring or a changed assertion inside it would be a finding. Judge the touched files whole where `source-file-size` is in play rather than only the hunks, as the section requires. |
+| 5c (runbook 2b, test review) | medium | sonnet | none | Section 2b of `PUSH-AUDIT.md`, test review, read-only, same detached worktree discipline, same three literal ranges with `-- . ':(exclude)docs/plans/*'`, same prohibition on passing the expansion, and the same per-range totals requirement with the same three expected figures as 5b (`13 files changed, 967 insertions(+), 100 deletions(-)`, empty, `5 files changed, 550 insertions(+), 432 deletions(-)`); a mismatched report is re-run. What the tests are: the first range adds `scripts/tests/test_commit_audit_docs.py` and changes `test_audit_workflow.py`, `test_ci_workflow_guards.py` and `test_registry.py`, which pin the new job's key, runner, token and gate; the third range moves two classes into `scripts/tests/test_github_config_moving_ref.py`, adds `MovingRefSourceProtectionDevelopmentTest` beside rather than beneath the `actions` class, and deletes `test_the_page_carries_the_known_gap` with its subject. Two specific questions beyond the section's own. First, phase 2's record claims the workflow mutations were each caught -- four for the new job -- and that `commit-audit-docs.sh` was exercised against a local bare repository for a missing or empty token, a missing page, an unchanged page and a concurrent prose edit: does the committed test code actually assert those, or did the exercise happen only in the session? Second, `MovingRefSourceProtectionDevelopmentTest` covers two cases, all-four-present and one-dropped: is a test that would notice the four contexts being replaced by four different strings present, or does the suite only count them? Report what is asserted, not what a docstring says is asserted. |
+| 5d (runbook 2c, documentation review) | medium | sonnet | none | Section 2c of `PUSH-AUDIT.md`, documentation review, read-only, same detached worktree discipline and same prohibition on passing the expansion. This agent alone reads the three ranges **whole**, with no pathspec (decision 2), so its expected per-range totals are the landings table's own: `15 files changed, 1867 insertions(+), 100 deletions(-)`, `1 file changed, 554 insertions(+), 31 deletions(-)` and `8 files changed, 1005 insertions(+), 490 deletions(-)`; state them per range and expect a re-run on a mismatch. The documentation surface is `docs/audits/bypass-actor-identity.md`, `docs/audits/moving-ref-source-protection.md`, `docs/consistency-audits.md`, `ARCHITECTURE.md`, `templates/review-tracking/README.md` and this plan. The question that matters most is the one a diff cannot answer: **is any fact about this repository's branch protection, its two writers to `main`, or the compliance-page push now stated differently on two pages?** Four phases edited overlapping prose about one mechanism, and phases 3 and 4 each had to withdraw a claim an earlier phase made. Check in particular that no page still describes `main` as carrying only `deletion` and `non_fast_forward` rules, that no page presents `actions`' four contexts as the only set, and that the close-and-reopen workaround is described as what #469 actually showed rather than as "starts no workflows". `templates/review-tracking/README.md` is judged as the file it becomes in ten other repositories: placeholders consistent, no reference to a path that exists only here. Do not treat the plan's dated records as live claims -- a record of what a phase surveyed is history and is meant to read as wrong; a *Future work* bullet or a specification paragraph is live. If that distinction is unclear for a passage, report it as a question rather than a finding. |
+| 5e (runbook 2d, security review) | high | opus | none | Section 2d of `PUSH-AUDIT.md`, security review, read-only, same detached worktree discipline, same three literal ranges with `-- . ':(exclude)docs/plans/*'`, same prohibition on passing the expansion, same per-range totals requirement and the same three expected figures as 5b. The section asks for the actual code and not the diff summary, so name the files: `.github/workflows/consistency-audit.yml` (`update-docs` at 350, `push-docs` at 398, `report-failure` at 528), `.github/workflows/prune-reviews.yml` (`prune-and-import` at 58), `.github/workflows/ci.yml` and `scripts/commit-audit-docs.sh`, read whole and at `origin/main` rather than only as hunks. Then this plan's three questions, corrected by its survey, with what is already known stated so the budget goes on what is not. (1) Which jobs reach the `review-marks` environment? The survey found exactly two, `prune-and-import` in `prune-reviews.yml` and `push-docs` in `consistency-audit.yml` -- confirm that, and say whether anything else could reach the environment's secret by another route: a reusable workflow, a composite action, a job that inherits secrets, or `workflow_call`. Do not audit other repositories' copies of `prune-reviews.yml`. (2) Can a pull request change what `push-docs` pushes before it runs on `main`? The mechanism is not what phase 2's brief said: the job makes no workspace checkout, clones `main` into `RUNNER_TEMP` with `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1` and `GIT_CEILING_DIRECTORIES` set, then `git checkout --quiet --detach "${GITHUB_SHA}"`, so the script comes from the audited commit rather than from the tip. The workflow has no `pull_request` trigger, `permissions: {}` at workflow level, a `github.ref == 'refs/heads/main'` guard on both jobs, and the page arrives as the `compliance-page` artifact from `update-docs`. So test the properties that are actually load-bearing: that `GITHUB_SHA` on a scheduled run is necessarily a commit on `main`; that the artifact cannot be substituted by another job or another workflow in the same run; that `commit-audit-docs.sh` adds only `docs/audits/compliance.md` and that its `git pull --rebase` cannot carry an unrelated commit into the push; and that the token, passed by `GIT_CONFIG_COUNT`/`http.extraheader`, is not reachable by anything else in the job or recoverable from its logs. Note for judgement, not as a finding: the ruleset requires a pull request at zero approvals, so "it had to merge first" means reviewed by CI rather than by a person. (3) Does any path leave the compliance page silently stale rather than reported by `report-failure`? One is already known and is documented in the workflow's own comment at lines 29-31: `report-failure` is gated on `failure()` rather than `always()`, so a cancelled run -- a manual cancel, or a runner or VM loss reported as `cancelled` -- reports nothing. The question is whether that is the **only** such path; walk every result combination of `audit`, `manage-issues`, `update-docs` and `push-docs`, including a `skipped` upstream, and say which produce no report. Severity per finding, as the section requires. |
+| 5f (phase 3 re-read) | medium | management session | none | Management session with Mikal's own `gh` credential, because the `bypass_actors` key is withheld from one that cannot edit the ruleset (decision 3). **Reads only. No PUT, no ruleset edit, nothing written to GitHub.** Read `gh api repos/shakenfist/development/rulesets/21132499` and `gh api repos/shakenfist/development/rules/branches/main`, strip `_links`, and diff both against the read-back phase 3 pasted at lines 959-1041 of this plan. Confirm, item by item, each of the five things phase 3 recorded: four rule types present, `enforcement: active`, the `~DEFAULT_BRANCH` condition intact, exactly one bypass actor (`actor_id` 5538020, `actor_type` `Integration`, `bypass_mode` `always`), and the four required contexts each with `integration_id` 15368. Then confirm each context still names a job that exists: `CI paths`, `Lint and test` and `Audit smoke run` in `.github/workflows/ci.yml`, and `gitleaks` in `.github/workflows/secret-scan.yml` -- a required context naming no job never reports, and a required check that never reports blocks every merge. Record what drifted and what did not. Drift is a finding whatever its direction: a context added by hand, a bypass actor added, an enforcement weakened, or the ruleset having been replaced. Also read `gh api 'repos/shakenfist/development/rulesets/rule-suites?time_period=week&rule_suite_result=bypass'` and say whether every bypass in the last week is a `prune-reviews` or compliance-page push by the App, which is the one check on the bypass being used for what it was granted for. |
+| 5g (record and close-out) | medium | opus | none | Management session, inline, after every other step. One commit, subject `Record the protect-main push audit.` Write into this section, under a *Record* heading: the confirmed ranges; what wave 1 found per range; what each of 5b to 5e found, with a verdict and severity per finding; and what 5f read back. Re-run any wave-2 report whose per-range totals do not match the figures its brief required -- that is the one check on this that does not depend on the agent noticing its own mistake. Answer the runbook's ten-item management checklist, marking "fixed and re-verified before push", "branch is up to date with `main`" and "ready to push" void for landed work with one sentence saying why (decision 6), and answering the other seven with evidence. Where the audit found nothing, say so in one sentence: it is a real result. Triage each finding into fix now, file as an issue, or decline with a reason written where the next reader will find it; critical and high security findings are fixed, not declined. Then close this phase out per decision 7: set this phase's `Status` to `Complete` in the Execution table, leave its `Merged` cell empty, and set the plan's row in `docs/plans/index.md` to `Complete`, naming the findings pull request in the row if one landed before this phase. Add anything the audit deferred to *Future work* with its issue number, and anything it fixed to *Bugs fixed during this work*, which still reads "None yet." Do not regenerate `REVIEWS.md` or `docs/audits/compliance.md`. |
+
+#### Landing
+
+Findings land as their own pull request against `main`, as the shared
+block requires, and this phase's own pull request carries the record
+and the close-out. Where a finding is cheap and local to this
+repository it is fixed in the findings pull request; where it belongs
+to another repository or to a plan already in flight it is filed as
+an issue there and cited here. The plan is not complete until every
+finding is resolved or declined in writing.
+
+#### Risks and mitigations
+
+1. **A wave-2 agent silently audits an empty diff.** This is the
+   failure the runbook calls out as the one that reads as a clean
+   review. Mitigation: every brief carries literal ranges rather
+   than the `AUDIT_RANGE` expansion, and every report must state the
+   per-range figures it measured under the pathspec it was given.
+   5g re-runs any report whose totals do not match, rather than
+   triaging it. The management session checks this, not the agent.
+2. **Decision 2's pathspec hides a finding that lives in the plan
+   file.** The excluded file is 1,909 of 3,426 insertions, so this
+   is a real exposure rather than a formality. Mitigation: 5d reads
+   all three ranges whole and is briefed specifically on the
+   contradiction pattern this plan has already shown twice. The
+   survey above found the fifth instance before the audit started,
+   which is evidence the pattern is live rather than theoretical.
+3. **5f is one keystroke from being a ruleset change.** The step
+   reads two endpoints whose write forms are what phase 3 used.
+   Mitigation: the step says reads only, names the two `gh api`
+   calls without `-X`, and is run by the management session rather
+   than an agent. Mikal sees each command.
+4. **Phase 3's record is the only thing the live ruleset is checked
+   against, and the record could itself be wrong.** Mitigation: 5f
+   checks the four contexts against the jobs that must exist for
+   them to report, which is a check on the ruleset's effect rather
+   than on the record's fidelity, and it reads the bypass rule
+   suites for the week, which is a check on use rather than on
+   configuration.
+5. **The audit meets two pre-existing failures and files them as
+   findings.** Mitigation: both are named in *Scope* as out of
+   scope, with what they are and why they predate the ranges, and
+   5a's brief says to expect them.
+
+#### Definition of done
+
+1. Each of the three ranges is confirmed by all four columns of the
+   landings table -- parent pair, branch-commit count and
+   `--shortstat` -- and the confirming command output is in the
+   record. A corrected figure is corrected in the table above, with
+   a note saying the range was right and the record was not.
+2. `pre-commit run --all-files` passes on this branch, and every
+   grep-level check of *Wave 1* has a recorded result for each of
+   the three ranges, including the empty ones.
+3. Each of 5b, 5c, 5d and 5e has reported, and each report states
+   the per-range files, insertions and deletions it measured. Every
+   report's figures match the ones its brief required, or the report
+   was re-run until they did; the record says which were re-run.
+4. 5f's read-back is in the record, with a verdict on each of phase
+   3's five recorded properties, a verdict on each of the four
+   contexts naming a job that exists, and a verdict on the week's
+   bypass rule suites.
+5. Every finding has a severity, and a disposition of fixed, filed
+   with an issue number, or declined with a reason in this plan. No
+   critical or high security finding is declined.
+6. The runbook's ten management-checklist items are each answered:
+   seven with evidence, three marked void for landed work with the
+   sentence saying why.
+7. `grep -n 'bypass_actors' docs/plans/PLAN-protect-development-main.md`
+   shows no live claim that the exported configuration file can
+   measure the bypass list. Dated records of what a phase once
+   believed are not live claims and stay.
+8. This phase's `Status` reads `Complete` and its `Merged` cell is
+   empty, and the plan's row in `docs/plans/index.md` reads
+   `Complete`, naming the findings pull request where one landed
+   first.
+9. No ruleset, secret, environment or workflow was changed by this
+   phase. It reads and records; the findings pull request is what
+   changes anything.
+
+#### Back brief and gate
+
+Before 5a starts, the implementing session back briefs: which three
+ranges it will audit and how it will confirm each; that wave 2 is not
+launched until wave 1 passes; and that 5b, 5c and 5e read under
+`':(exclude)docs/plans/*'` while 5d does not, with the figures each
+is expected to measure.
+
+One gate, before 5f: 5f reads a live ruleset with Mikal's credential,
+and the two endpoints it reads are the ones phase 3 wrote. The
+session shows the exact commands and confirms they are reads before
+running them. Nothing else in this phase touches a live system --
+there is no PUT, no dispatch, no secret and no push to `main` -- so
+the only other gate is the back brief itself.
+
+#### Record
+
+Run on 2026-12-13 (AEDT), at `origin/main` `d1128b9`, with the branch
+rebased onto it first. Mikal approved the back brief, the three live
+reads of 5f, and the push in one answer.
+
+**Ranges confirmed (5a).** All three agreed with the landings table on
+all four columns -- parent pair, branch-commit count and `--shortstat`
+-- so no figure needed correcting and nothing was halted.
+
+| Range | Parents | Commits | `--shortstat` |
+|-------|---------|---------|---------------|
+| `c020ce7^1..c020ce7` | `b1e03d5` / `083530b` | 9 | 15 files, +1867/-100 |
+| `a08ed67^1..a08ed67` | `aa8ae50` / `764e94b` | 5 | 1 file, +554/-31 |
+| `c66e844^1..c66e844` | `0ce2079` / `0829dbf` | 6 | 8 files, +1005/-490 |
+
+**Wave 1.** `pre-commit run --all-files` passes: actionlint over the
+workflows and the shipped templates, shellcheck, flake8, skillsaw, the
+two Renovate validators, the audit package and script tests, the
+source-size ratchet and the review-tracking suite. Every grep-level
+check has a recorded result for each range. Empty in all three: long
+new Python lines, hand-edits to `docs/audits/compliance.md`, generated
+blocks in a criterion specification, `FROZEN_ISSUE_TITLES` and
+`issue_title` changes, `RETIRED_ISSUE_TITLES`, TODO/FIXME/HACK/XXX, and
+plan references added to code. **No range touches
+`templates/shared-blocks/`**, so the version-bump question does not
+arise for the audited work. Every added import is standard library or
+local; the only suppressions added are `# noqa: E402` after a
+`sys.path.insert`, which is the existing pattern in `scripts/tests/`
+and new in neither kind nor placement. The touched files over 800 lines
+are `scripts/tests/test_registry.py` (1,569) in the first range and
+`scripts/tests/test_github_config.py` (1,439) and
+`scripts/audit/checks/github_config.py` (1,330) in the third; none
+grew, and `test_github_config.py` fell from 1,816, which is what
+retired its baseline entry. The ranges stale review marks on the files
+they touch; `prune-reviews` healed those on each push to `main`, so
+naming them here is history rather than work.
+
+**Wave 2.** Four read-only agents, each in its own detached worktree at
+`origin/main`, each given the three literal ranges rather than the
+`AUDIT_RANGE` expansion. **Every report's per-range totals matched the
+figures its brief required, so no report was re-run.**
+
+**Phase 3's read-back, re-read live (5f).** Three read-only `gh api`
+calls, run by the management session with Mikal's credential because
+`bypass_actors` is withheld from one that cannot edit the ruleset. **No
+drift.** Each of the five properties phase 3 recorded still holds:
+the four rule types are present (`deletion`, `non_fast_forward`,
+`pull_request`, `required_status_checks`); `enforcement` is `active`;
+the condition is `include ["~DEFAULT_BRANCH"]` with an empty `exclude`;
+`bypass_actors` holds exactly one entry, `actor_id` 5538020,
+`actor_type` `Integration`, `bypass_mode` `always`; and the four
+required contexts each carry `integration_id` 15368.
+`current_user_can_bypass` reads `never` for the operator's own
+credential, and `pull_request` still requires zero approvals.
+`repos/shakenfist/development/rules/branches/main` shows the effective
+rules coming from exactly one contributing ruleset, 21132499, with
+`ruleset_source_type` `Repository`: no organisation-level ruleset has
+appeared, which is the case the criterion would have to route to a
+tool failure.
+
+Each required context still names a job that exists, which is the check
+on effect rather than on configuration -- a required context naming no
+job never reports, and a required check that never reports blocks every
+merge. `CI paths` is `.github/workflows/ci.yml:68`, `Lint and test` is
+line 115 and `Audit smoke run` line 159; `gitleaks` is
+`.github/workflows/secret-scan.yml:29`. The first is written
+`name: "CI paths"`, quoted, which is worth recording because an
+unquoted grep for it finds nothing and reads as a missing job.
+
+The bypass is being used only for what it was granted for. Seventeen
+bypass rule suites in the week to 2026-12-13, every one
+`shakenfist-review-marks[bot]` on `refs/heads/main`: fifteen "Prune and
+import review marks." and two "Regenerate the audit compliance page."
+No human bypass, no other actor, and nothing else pushed under it.
+
+**Confirmed findings.** Three, all this plan's own work, none critical
+or high. Each is recorded here and fixed in the findings pull request,
+not in this one. They are not fixed here: a push audit records, and the fixes
+land as their own pull request.
+
+1. **`docs/audits/bypass-actor-identity.md:106-110` knows only one
+   exception, and there are now two.** The page says in the present
+   tense that `sf-can-skip-merge-queue` (`Team`, actor id `11722172`)
+   is a bypass actor on every one of the organisation's pull-request
+   rulesets "except `actions`' `21132503`", and explains that `actions`
+   is the exception because its ruleset carries the review-marks App as
+   its only bypass actor. Phase 3 made this repository's ruleset
+   21132499 a second such exception, which 5f confirmed live: its
+   bypass list holds exactly one actor, the App. So the page tells a
+   reader that this repository still carries a team bypass it does not
+   carry, and understates the fleet's compliance by one repository. The
+   page carries a "checked 2026-11-11" caveat, but the claim is
+   present-tense and names no second exception. This is the
+   cross-phase failure the accumulated-diff rule exists to catch:
+   phase 2 edited this very page, phase 3 changed the ruleset, and
+   nothing went back. Severity: medium.
+2. **The `development` entry in `MOVING_REF_REPOS` is guarded by no
+   test, where the `actions` entry it was modelled on is.** Dropping
+   `gitleaks`, `CI paths` or `Audit smoke run` from the development
+   entry leaves all 28 tests in
+   `scripts/tests/test_github_config_moving_ref.py` passing. The
+   equivalent weakening of the `actions` entry fails two,
+   `test_a_partly_cleared_context_list_fails_naming_what_went` and
+   `test_a_status_checks_rule_requiring_nothing_fails_naming_the_checks`,
+   both of which hard-code that repository's context set.
+   `MovingRefSourceProtectionDevelopmentTest` has no equivalent: its
+   pass case asserts each context appears in the check's details, but
+   those details report what the *ruleset* requires, taken from the
+   fixture, not what the table requires, so a weakened table still
+   satisfies them. Its failure case drops a context from the ruleset
+   rather than the table, and only `Lint and test`. Phase 4's decision
+   to add two cases beside the `actions` class rather than inherit its
+   twenty-three was sound; the two chosen leave unguarded the one
+   artefact phase 4 exists to add. Phase 4's done item 4 is true as
+   written and narrower than it reads. Measured by mutation on a copy
+   of `github_config.py`, restored afterwards and verified clean.
+   Severity: medium.
+3. **Two live passages still carry the mechanism #469 disproved.** Open
+   question 5 gives as its default documenting the workaround "close
+   and reopen the pull request, which is an event from your account and
+   so triggers CI", and unlike questions 1, 2 and 3 it carries no
+   `Decided` marker, so a reader takes the default as the decision. The
+   *Future work* bullet on `export-repo-config` says an App token would
+   make "CI starts without a close and reopen", which names the
+   inferior workaround as the thing being avoided. What #469 showed is
+   that GitHub creates the run immediately, parks it at
+   `action_required` having run no jobs, and that re-running it from a
+   person's account clears it. These are the same class as the #352
+   bullet corrected on 2026-12-12, which phase 4 withdrew at the
+   specification and in `PLAN-workflow-ref-trust.md` while leaving this
+   plan's own live sections carrying it. Severity: low.
+
+**One finding withdrawn on verification.** Section 2a reported that the
+test move was not pure, citing a reworded docstring and a deleted test.
+It is not a finding: 2a measured the whole merge range, and purity was
+step 4a's property. In `01916aa` the only added lines that were not
+also removed are the new module's own header -- shebang, module
+docstring, imports, the `sys.path.insert`, the comment explaining why
+`GithubConfigTestCase` and `RefusingGitHub` stay behind, and the
+`__main__` block -- and the only removed line that did not reappear is
+the import that shed `CheckTestCase`, which stayed in the old module.
+Not one line of test code changed. The docstring rewrite and the
+deletion of `test_the_page_carries_the_known_gap` both arrived in
+`5e4f234`, which step 4b and decision 3 directed.
+
+**Where the audit found nothing.** Both questions that asked for a
+negative answer have one. Nothing but `prune-and-import`
+(`prune-reviews.yml:58`) and `push-docs`
+(`consistency-audit.yml:398`) reaches the `review-marks` environment on
+an admitted ref: no `.github/actions/` directory exists, no workflow
+here carries `workflow_call`, and no caller of a cross-repository
+reusable workflow passes `secrets: inherit` or any explicit `secrets:`
+mapping. And no pull request can change what `push-docs` pushes before
+it runs on `main`: the workflow has no `pull_request` trigger,
+`permissions: {}` at workflow level and a `refs/heads/main` guard on
+both jobs; the `compliance-page` artifact resolves per run and cannot
+be substituted; `commit-audit-docs.sh` stages one literal path with no
+glob and no `-a`; and the token is step-scoped, passed only via
+`GIT_CONFIG_COUNT`/`extraheader` on the single `git push`, never
+written to `.git/config`. No `permissions:` block was widened in any
+range -- the first range *adds* `permissions: {}` and
+`persist-credentials: false`, and drops the `|| github.token` fallback.
+No credential-shaped string was added. No attacker-controlled value is
+interpolated into a shell command, a `gh` call or a prompt.
+
+**The cancelled run is the only silent path inside the job graph.**
+Walking every result combination of `audit`, `manage-issues`,
+`update-docs` and `push-docs` on `main`, any single failure anywhere
+reaches `report-failure`, because `failure()` is true when any `needs`
+ancestor failed and a skipped sibling does not suppress it; a job that
+exceeds `timeout-minutes` is a failure and reports. Only cancellation
+escapes, as the workflow's comment at lines 29-31 says -- and it is
+wider than a manual cancel, because a VM-class runner that never picks
+the job up is also surfaced as `cancelled`, at which point `!cancelled()`
+skips everything downstream while `failure()` stays false.
+
+**Observations, recorded and not actioned.** The `ci_paths` comment
+block runs to about 40 lines on a roughly 15-line job, the
+`lint-and-test` gate carries 8 lines of comment on a 2-line `if`, and
+the `push-docs` "No actions/checkout" comment is 14 lines on one step;
+a few sentences narrate what the step replaced rather than stating a
+constraint, and the `update-docs` comment appends a paragraph to an
+older one, which `comment-proportion` treats as a finding. Phase 2's
+record says four workflow mutations were each caught; the guard tests
+it names are committed and are text-level pins, but no mutation
+harness or record is, and this repository does commit such harnesses
+elsewhere (`scripts/tests/test_ci_workflows.py` has a `_mutate`
+helper), so the number is unverifiable from the tree. The
+`tools/source-size-baseline` entry for `test_registry.py` is 12 lines
+looser than the file, which phase 4 recorded and predates these ranges.
+
+**Problems that predate the plan**, raised by the audit and not
+findings of it. Both were filed as issues on 2026-12-13, with Mikal's
+agreement, rather than given a place in this plan: they predate
+`c020ce7^1`, so a plan that did not cause them is the wrong place to
+carry them, and they are not listed under *Future work* either, because
+that list exists to be filed as issues when the plan retires and these
+already are.
+
+* [#561](https://github.com/shakenfist/development/issues/561):
+  nothing notices a compliance page that stopped being regenerated.
+  `report-failure` has no in-graph hole other than the cancelled run,
+  but three shapes sit outside the result space it watches -- a run
+  that is never created, `report-failure` failing itself, and a
+  VM-class runner that never picks the job up being surfaced as
+  `cancelled` rather than `failure`. Nothing measures the page's age:
+  the only mention of `docs/audits/compliance.md` under
+  `scripts/audit/checks/` is a docstring at `ci_workflows.py:254`.
+* [#562](https://github.com/shakenfist/development/issues/562):
+  `lint-and-test` runs pull request code on the static runner. `ci.yml`
+  states at lines 82-86, about `ci_paths`, that "a fork's file content
+  never reaches this long-lived static runner at all", and the next job
+  checks out the pull request head on that same runner and runs
+  `pre-commit run --all-files` from the pull request's own
+  `.pre-commit-config.yaml`, which chooses the hook repositories that
+  execute. The repository is public. Its checkout is also the only one
+  here without `persist-credentials: false`. Whether a fork can reach
+  it today turns on a repository setting the audit did not read, which
+  is itself the point: the file states the property as though the code
+  guaranteed it.
+
+**A consequence of phase 2's detached checkout**, which belongs with
+the findings rather than with the pre-existing problems: because the
+clone is detached at `GITHUB_SHA`, `push-docs` compares the regenerated
+page against *that* commit's copy rather than `main`'s tip, so a commit
+landing on `main` during the run that alters the generated region can
+leave the script exiting zero with "No changes to the audit compliance
+page" while `main` keeps the other content and the run stays green.
+Narrow, since only this workflow writes that region. Severity: low.
+
+**Management checklist.** Of the runbook's ten items, three are void
+for landed work and are marked so rather than ticked: "any blocking
+findings from 2a/2b/2c fixed and re-verified", "branch is up to date
+with `main`" and "ready to push" are about a branch about to be pushed,
+and this phase audits what merged a fortnight ago. The other seven:
+wave 1 passed and its greps are recorded above; wave 2's findings are
+reviewed and listed; the security findings are assessed and none is
+critical or high; no shared-block version was bumped, deliberately or
+otherwise, because no range touches one; `docs/audits/compliance.md`
+and `REVIEWS.md` are generated and were not hand-edited in any range,
+and no criterion specification grew a generated block; the review marks
+the ranges staled are named above rather than pruned; and the commit
+history of this phase is two planning commits and this record, with no
+fixups, no WIP subjects and no stray files.
+
+**Close-out.** This phase raised findings, so by
+`plan-phase-landing` the pull request that fixes them is the carrier
+rather than this one. The audit record merged as `d68f1dc` (#560) with
+phase 5 still reading `In progress`, because claiming `Complete` over
+three open findings would have said the plan was done when it was not.
+The findings pull request then filled this phase's `Merged` cell with
+that commit and set both this row and the plan's index row to
+`Complete` -- the ordering decision 7 treated as the less likely one,
+and the only one available once the findings were real.
+
+**What the findings pull request did.** Finding 1: the team-bypass
+paragraph in `docs/audits/bypass-actor-identity.md` now names both
+rulesets that carry the App as their only bypass actor, `actions`'
+`21132503` and this repository's `21132499`, with both re-read on
+2026-12-13, and says that a repository moving onto the App belongs in
+that list. Finding 2: `MovingRefSourceProtectionDevelopmentTest` gained
+`test_the_table_still_requires_all_four_contexts`, which asserts the
+entry itself rather than inferring it from a fixture, and
+`test_every_required_context_names_a_job_that_exists`, which reads the
+job names out of `ci.yml` and `secret-scan.yml` -- the check 5f did by
+hand, and the one the table cannot make for itself. The `actions`
+entry gained the mirror of the first case on review, so each entry in
+the table is now pinned by a case whose subject the entry is rather
+than by two that hard-code its contexts for another purpose: the
+finding was that an entry could be weakened in silence, and one of two
+entries fixed would have left half of it standing. Seven mutations
+hold the set, each run on a copy and restored afterwards: dropping
+`gitleaks` from the development entry fails that entry's case and
+nothing else, and from the actions entry fails its case plus the two
+incidental ones, which is the asymmetry the mirror removes; renaming
+the `Audit smoke run` job, and deleting a job's `name:` so its context
+becomes the job id, each fail the job-existence case naming what it
+could not find; and a quoted job name, a job name carrying a trailing
+comment, and a reordered table entry each still pass, which is what
+the key reader and the set comparison are for. Finding 3: open
+question 5 carries a `Decided` marker and the mechanism #469
+established, and the *Future work* bullet no longer names a close and
+reopen as the thing an App token would avoid.
 
 ## Agent guidance
 
@@ -1818,20 +2432,28 @@ canonical copy lives in shakenfist/development at
 * A merge queue on this repository, which would close #411 rather
   than narrow it (open question 3).
 * `export-repo-config` in `shakenfist/actions` opening its pull
-  request with an App token, so that CI starts without a close and
-  reopen, here and on `actions` (open question 5).
+  request with an App token, so that its checks report on their own
+  rather than needing a person to re-run a run GitHub parked at
+  `action_required`, here and on `actions` (open question 5).
 * #399: a failed re-review is invisible in the pull request's checks.
   Required checks make the visible checks matter more, which makes
   this gap matter more.
 * #352: a read identity for the audit that can see `bypass_actors`,
   which would turn this plan's bypass read-back from a reviewer's
-  confirmation into a measurement. Phase 3's survey found a cheaper
-  half-measure worth considering with it: the daily export tracks
-  `bypass_actors` in
+  confirmation into a measurement. Phase 3's survey offered a cheaper
+  half-measure beside it -- a criterion reading `bypass_actors` out of
   `.github/exported-config/ruleset-protect-default-branch-history.json`,
-  because the export workflow's `GITHUB_TOKEN` can read the key the
-  audit's token is refused, so a criterion reading the exported file
-  could measure the bypass list without widening any token.
+  on the premise that the export workflow's `GITHUB_TOKEN` can read the
+  key the audit's token is refused -- and phase 4 withdrew it rather
+  than rewording it (phase 4, decision 5). #469 disproved the premise.
+  The exported file reads `"bypass_actors": null` today, and read `[]`
+  until `235350e` on 2026-12-01, while the live ruleset holds the
+  review-marks App. The export workflow's jq is
+  `[.bypass_actors[]? | ...]`, and that `?` makes "this token cannot
+  see the key" indistinguishable from "there are no bypass actors", so
+  a criterion reading the file would report compliance for a ruleset
+  whose bypass list had been widened to anybody. There is no
+  half-measure here, and #352 is the whole of it.
 * #461: `main`'s merge gate is now coupled to the ephemeral runner
   pool, because `gitleaks` is the one required context that cannot run
   on a static runner (it needs trixie for the package). Filed from
@@ -1839,7 +2461,17 @@ canonical copy lives in shakenfist/development at
 
 ### Bugs fixed during this work
 
-None yet. Related issues, as of writing: #393 is the issue this plan
+Three, all found by phase 5's push audit of this plan's own work and
+all fixed in its findings pull request: a page naming one exception to
+the team bypass where there were two, a table entry whose weakening no
+test would have caught, and two live passages still carrying the
+close-and-reopen mechanism #469 disproved. The audit also raised two
+problems that predate the plan, filed as
+[#561](https://github.com/shakenfist/development/issues/561) and
+[#562](https://github.com/shakenfist/development/issues/562) rather
+than carried here.
+
+Related issues, as of writing: #393 is the issue this plan
 answers, and it is already closed: #424's body closed it on
 2026-11-18, when phases 1 and 2 merged and before the ruleset that
 answers it existed, so phase 4 references it rather than closing it.

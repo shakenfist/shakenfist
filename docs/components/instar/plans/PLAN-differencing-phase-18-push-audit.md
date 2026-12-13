@@ -95,7 +95,8 @@ escapes the empty case only by accident, because the close-out commit
 happens to ride on it.
 
 The previous push-audit phase in this repository did not catch it.
-`PLAN-fuzz-autofix-phase-02-push-audit.md:212-218` records
+[`PLAN-fuzz-autofix-phase-02-push-audit.md:212-218`](https://github.com/shakenfist/instar/blob/3760f8e387597e1a6a5fbc6826ac3aa8e11abf3d/docs/plans/PLAN-fuzz-autofix-phase-02-push-audit.md)
+records
 `wave2-mechanical.sh` as empty and explains it by content — "this plan
 added no Rust and the range holds only plan documents" — which was
 true and which is why the structural cause went unnoticed. That phase

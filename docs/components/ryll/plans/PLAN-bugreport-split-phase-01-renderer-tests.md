@@ -155,10 +155,10 @@ import it. This is the table phase 3 executes.
 
 | Name | Goes to | Importers |
 |---|---|---|
-| `TrafficBuffers` | `traffic` | `app/bug_report.rs`, `app/connection.rs`, `app/mod.rs`, `app/notification_snapshots.rs`, `app/ui/traffic_panel.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs` |
+| `TrafficBuffers` | `traffic` | `app/bug_report.rs`, `app/connection.rs`, `app/mod.rs`, `app/notification_snapshots.rs`, `app/ui/traffic_panel.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs`, `testsupport.rs` |
 | `TrafficDirection`, `TrafficViewEntry` | `traffic` | `app/ui/traffic_panel.rs` |
 | `GITHUB_ATTACHMENT_LIMIT_BYTES`, `oversized_for_attachment` | `traffic::budget` | `app/bug_report.rs` |
-| `AppSnapshot` | `snapshot` | `app/mod.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs` |
+| `AppSnapshot` | `snapshot` | `app/mod.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs`, `testsupport.rs` |
 | `SurfaceInfo` | `snapshot` | `app/events.rs` |
 | `OpenUiElement`, `UiChange`, `UiSnapshot`, `UiState` | `snapshot` | `app/ui_state.rs` |
 | `HeldKeyRecord`, `KeyLogEntry`, `KeyLogEvent`, `KeyModifiers`, `KeyOutcome`, `KeyboardSnapshot`, `SentScancodes` | `snapshot::keyboard` | `input_egui.rs` |
@@ -170,14 +170,21 @@ import it. This is the table phase 3 executes.
 | `chrono_now`, `filename_timestamp` | `format` (crate root) | `app/screenshots.rs`, `app/trigger_snapshot.rs`, `capture.rs` |
 | `encode_png` | `png` (crate root) | `app/screenshots.rs`, `app/trigger_snapshot.rs` |
 | `format_size` | `format` (crate root) | `app/ui/traffic_panel.rs` |
-| `ChannelSnapshots` | `shakenfist_spice_renderer::snapshots` | `app/connection.rs`, `app/mod.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs` |
+| `ChannelSnapshots` | `shakenfist_spice_renderer::snapshots` | `app/connection.rs`, `app/mod.rs`, `auto_snapshot.rs`, `main.rs`, `rdp.rs`, `testsupport.rs` |
 
 The result that decides open question 1: **eight of the
-seventeen files stop importing from `bugreport` altogether**
+eighteen files stop importing from `bugreport` altogether**
 once the split lands -- `app/connection.rs`, `app/events.rs`,
 `app/notification_snapshots.rs`, `app/screenshots.rs`,
 `app/ui/traffic_panel.rs`, `app/ui_state.rs`, `capture.rs` and
-`input_egui.rs`. Every name each of those imports is traffic,
+`input_egui.rs`. Phase 3's survey adds the timing: five of the
+eight stop at the end of phase 3, and `app/screenshots.rs`,
+`app/ui/traffic_panel.rs` and `capture.rs` keep one import each
+until phase 5 moves the crate-root helpers, because phase 3
+parks those helpers in `bugreport/mod.rs`. The eighteenth file
+is `testsupport.rs`, which phase 2 added and which keeps
+importing `TrafficBuffers` and `AppSnapshot` from their new
+homes. Every name each of those imports is traffic,
 snapshot or helper; none of them is about bug reports. A
 `bugreport/traffic/` subdirectory would leave all eight still
 naming `bugreport` in their imports, which is the defect the

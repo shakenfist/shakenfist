@@ -58,8 +58,10 @@ to type into the RDP client:
 The fingerprint is 32 colon-separated byte pairs, in the form FreeRDP and
 mstsc show when they ask whether to trust a certificate. It is printed only
 when ryll generated the certificate; with `--rdp-tls-cert` it is your own.
-The password is printed even when you chose it with `--rdp-password`. These
-lines go to standard output, as do ryll's log lines.
+The password follows the same rule: it is printed only when ryll generated
+it, so there is no `password:` line when you chose one with
+`--rdp-password` or `--rdp-password-file`. These lines go to standard
+output, as do ryll's log lines.
 
 Optional flags:
 
@@ -73,6 +75,10 @@ Optional flags:
 - `--rdp-user` and `--rdp-password` — what clients log in with. The user
   defaults to `ryll`. The password defaults to 24 random letters and digits,
   generated at each launch.
+- `--rdp-password-file` — read the password from a file instead, so it is not
+  in this host's process list. One trailing newline is stripped, as for
+  `--password-file`. Not valid with `--rdp-password`. This is what a
+  long-lived service should use; see [Service mode](#service-mode).
 - `--rdp-security tls|nla` — how clients authenticate. See
   [Credentials and security modes](#credentials-and-security-modes).
 - `--rdp-tls-cert` and `--rdp-tls-key` — your own certificate instead of a
@@ -191,9 +197,13 @@ sensitive. The domain a client sends is ignored, because clients fill it in
 inconsistently. ryll does not count or limit failed attempts, so on a network
 you do not trust, leave the generated password in place: it has about 143 bits.
 
-A generated password is printed at each launch, so it changes every time.
+A generated password is printed at each launch, so it changes every time. A
+password you chose is never printed, because you already have it and
+printing it would copy it into the journal of any service running ryll.
+
 A password given with `--rdp-password` is visible to the other users of the
-host in the process list.
+host in the process list, so a fixed password belongs in a file read with
+`--rdp-password-file`.
 
 `--rdp-security` chooses how clients authenticate, and a listener offers one
 mode, not both:
@@ -314,7 +324,7 @@ ExecStart=/usr/local/bin/ryll --rdp \
     --rdp-host ${RDP_HOST} \
     --rdp-port ${RDP_PORT} \
     --rdp-user ${RDP_USER} \
-    --rdp-password ${RDP_PASSWORD} \
+    --rdp-password-file /etc/ryll/rdp-password \
     --rdp-tls-cert ${RDP_TLS_CERT} \
     --rdp-tls-key ${RDP_TLS_KEY}
 Restart=on-failure
@@ -340,15 +350,17 @@ Things a unit has to get right:
   unhandled and a unit had to set `KillSignal=SIGINT`; that override is now
   redundant, though harmless.)
 - **A fixed password.** A generated one changes at every restart, so the
-  service wants `--rdp-password` from an `EnvironmentFile`. Create it
-  `root:ryll`, mode `0640`, and keep the password out of the unit file. It is
-  still on ryll's command line, so other users of the host can read it from
-  the process list; there is no password-file flag yet
-  ([issue 648](https://github.com/shakenfist/ryll/issues/648)).
-- **The journal holds the password.** ryll prints the launch lines, password
-  included, to standard output, and its log lines go there too. With
-  `StandardOutput=journal`, as above, anyone who can read the unit's journal
-  can read the password. There is no flag to keep it out.
+  service needs one it chose. Put it in a file and name that file with
+  `--rdp-password-file`, as above: create it `root:ryll`, mode `0640`, and
+  the password is then neither in the unit file nor on ryll's command line,
+  where any other user of the host could read it from the process list.
+  `--rdp-password` still takes one directly, which is convenient
+  interactively and wrong for a service.
+- **The journal does not hold the password.** ryll's launch lines go to
+  standard output and, with `StandardOutput=journal` as above, into the
+  journal — but a password ryll did not generate is not among them. Only a
+  generated password is printed, so a unit using `--rdp-password-file` keeps
+  its password out of the journal as well as out of the process list.
 - **A fixed port.** Without `--rdp-port`, ryll silently moves to an ephemeral
   port when 3389 is taken. Name the port and a clash fails the start instead.
 - **Certificate files** readable by the `ryll` user, and the key not by

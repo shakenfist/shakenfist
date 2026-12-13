@@ -24,6 +24,9 @@ Optional flags:
   static firewall rule.
 - `--web-ice-server` — STUN or TURN URL. Repeatable, empty by
   default.
+- `--web-turn-user` and `--web-turn-credential-file` — credentials
+  for the TURN servers above. A `turn:` URL needs them; there is no
+  anonymous TURN.
 
 Every flag is tabulated in
 [configuration.md](/components/ryll/configuration/#web-mode).

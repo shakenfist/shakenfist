@@ -257,9 +257,10 @@ because of a process that is not andris, and that none of andris's own
 limits reach.
 
 So andris watches how much of its time the listener spends copying.
-When copies fill 98% of the last two seconds, or one copy has been
-running for a second, it registers a fresh listener and drops the old
-connection, which is what makes qemu let go of what it had queued:
+When copies fill 98% of the last two seconds for two windows running,
+or one copy has been running for a second, it registers a fresh
+listener and drops the old connection, which is what makes qemu let go
+of what it had queued:
 
 ```
 WARN  andris is not keeping up with qemu's display updates
@@ -268,7 +269,31 @@ WARN  andris is not keeping up with qemu's display updates
 INFO  re-registered andris's display listener with qemu
 ```
 
-Three things worth knowing if you see this:
+A full window of copying is not acted on the first time andris sees
+it. It says andris is the bottleneck, which is not the same as saying
+qemu's queue is growing: a guest producing at exactly the rate andris
+drains fills the window with the queue held steady. So the first such
+window is reported and nothing else happens, and a second window --
+a whole two seconds later, so that the two are weighed over time that
+does not overlap -- is what calls for the re-registration:
+
+```
+INFO  andris filled a whole window of qemu's display updates (copies
+      filled 99% of the last 2000ms); waiting for a second window
+      before re-registering the listener, since a guest producing at
+      exactly the rate andris drains fills one without qemu's queue
+      growing
+```
+
+That costs up to one more window of queueing -- about 500 MiB at the
+worst rate measured -- and in exchange a guest that only wobbles about
+the threshold keeps its frames, paying no stall at all. An INFO line
+with no WARN after it is that wobble; while it goes on, the line is
+repeated at most once every ten seconds. A copy stuck for a second is
+not held back this way: a handler that has not returned is proof
+rather than a proportion.
+
+Three things worth knowing if you see the warning:
 
 - **Re-registering stalls the guest briefly.** qemu holds its main loop
   while it hands the new listener the screen, so this is not free. At
@@ -281,19 +306,20 @@ Three things worth knowing if you see this:
   job. A log full of them says the host cannot copy this guest's screen
   as fast as the guest produces it, which is a question about the
   guest's display device or the host's load, not about this setting.
-- **"A copy has been running" is a different warning.** Only the "copies
-  filled" case is mended promptly. A listener stuck inside one copy
-  holds up its replacement too, so the fresh listener lands only once
-  that copy ends, or not at all if it takes more than ten seconds, and
-  qemu's queue grows meanwhile. On the shared-memory path it is worse
-  than queuing: the stuck copy holds the screen the fresh listener must
-  be given before it can start, and qemu hands that over with its main
-  loop held, so the guest is stopped rather than merely queued until
-  the stall ends. It points at something holding andris
-  up -- a lock, or a host that keeps descheduling it -- rather than at a
-  slow screen. A copy that is still stuck after the re-registration is
-  not re-registered for again, since the next listener would wait on
-  the same thing, but andris says so every ten seconds until it ends:
+- **"A copy has been running" is a different warning.** It is the one
+  acted on at once, and also the one a re-registration may not mend. A
+  listener stuck inside one copy holds up its replacement too, so the
+  fresh listener lands only once that copy ends, or not at all if it
+  takes more than ten seconds, and qemu's queue grows meanwhile. On the
+  shared-memory path it is worse than queuing: the stuck copy holds the
+  screen the fresh listener must be given before it can start, and qemu
+  hands that over with its main loop held, so the guest is stopped
+  rather than merely queued until the stall ends. It points at
+  something holding andris up -- a lock, or a host that keeps
+  descheduling it -- rather than at a slow screen. A copy that is still
+  stuck after the re-registration is not re-registered for again, since
+  the next listener would wait on the same thing, but andris says so
+  every ten seconds until it ends:
 
   ```
   WARN  andris's display listener is still stuck in one copy, after
@@ -553,10 +579,12 @@ frames. Frames start at most once every `--frame-interval-ms`, and
 only when there is damage to send, so the option bounds the frame rate
 and the work a busy desktop costs; it does nothing for a still one.
 Each rectangle is a JPEG
-when it looks photographic and JPEG is allowed (below), an
+when its content looks photographic and JPEG is allowed (below), an
 LZ4-compressed image when the client can decode LZ4 and the result is
 smaller, and an uncompressed bitmap otherwise; a client that asks for
-no compression gets bitmaps.
+no compression gets bitmaps. A rectangle holding both kinds of content
+is cut along its tiles first, so that one draw never sends text as
+part of a photograph.
 If the desktop changes size, the display surface is recreated at the
 new size. A slow client is not flooded: while too much is
 unacknowledged, no frame starts, and changes merge until the client
@@ -581,12 +609,28 @@ only when the client leaves the choice of compression to the server:
 it has sent no compression preference, or has asked for `auto-glz` (ryll's default) or
 `auto-lz`. A client that asks for a particular compression (`lz4`,
 say) gets lossless images only, and one that asks for `OFF` gets bitmaps, and `--jpeg-quality 0` turns JPEG off
-for every client. A rectangle goes as JPEG when it covers at least 4096
-pixels and its shortest side is at least 16 pixels, LZ4 would save less than half of its bytes, and the JPEG
-is at most half the size of what would otherwise be sent. Text and
-user interface compress far better than that, so they are never sent
-as JPEG; photographs are. Smooth gradients compress well
-enough with LZ4 that they stay lossless.
+for every client. Whether content looks photographic is decided one
+64x64 tile at a time: a tile goes as JPEG when LZ4 would save less
+than half of its bytes. Text and user interface compress far better
+than that, so they are never sent as JPEG; photographs are. Smooth
+gradients compress well enough with LZ4 that they stay lossless.
+
+Tiles that agree are merged back into rectangles, and a rectangle is
+sent as JPEG only if it then covers at least 4096 pixels, its shortest
+side is at least 16 pixels, and the JPEG is at most half the size of
+what would otherwise be sent. The size tests are the draw's question,
+not the tile's: a tile the desktop's edge clips is too small for a
+JPEG of its own, but it is not cut out of the photograph it belongs
+to. A rectangle whose two kinds of content interleave tile by tile,
+which would take more than eight draws to separate, is sent losslessly
+instead -- exact pixels for more bytes, rather than a message for
+every run of tiles, and rather than a JPEG over content that is not a
+photograph. Eight is what the shape this is for needs: a
+photograph with changed content around it separates into the
+photograph, a band above it, a strip either side and a band below,
+and a caption inside that ring adds one or two more. The budget stays
+small because the pacing above counts messages rather than bytes, so
+cutting a rectangle up spends the thing a slow client is short of.
 
 A JPEG is approximate, so the tiles it drew are sent again
 losslessly once they have gone half a second without changing. That
@@ -595,6 +639,13 @@ frame rate cap and for a slow client like any frame. A still screen
 therefore always ends up exact, while an area that keeps changing,
 such as a video, stays JPEG for as long as it changes, unless the
 client can take it as a [video stream](#video-streams).
+
+That is why the cut above matters, rather than being a nicety: fresh
+damage to a tile postpones its refresh, so a caption or a window
+border beside a playing video is re-damaged on every frame of it and
+its refresh never comes while the video plays. Text next to moving
+content is kept out of the JPEG in the first place instead of being
+mended afterwards.
 
 **Keys.** Keys are typed by position, not by character. The client's
 scancodes become evdev key codes, and those become whichever
@@ -1030,7 +1081,9 @@ metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit
 
 - `fps` is frames per second over the interval, and `refreshes` how
   many of them were lossless resends of JPEG areas.
-- `draws` counts the rectangles sent, by encoding.
+- `draws` counts the draws sent, by encoding. A rectangle holding both
+  a photograph and content that is not one is cut along its tiles, so
+  it counts once for each draw the cut takes.
 - `display` is the display channel's output.
 - `capture` and `encode` are mean milliseconds per desktop capture and
   per comparing-and-encoding pass, and in brackets the milliseconds all

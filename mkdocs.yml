@@ -202,7 +202,6 @@ nav:
                 - "External audit targets": components/development/plans/PLAN-external-audit-targets.md
                 - "Plan references in code": components/development/plans/PLAN-plan-references-in-code.md
                 - "Plan retirement": components/development/plans/PLAN-plan-retirement.md
-                - "Plan: a `scope-coverage` audit, reconciling the audit lists against the organisation": components/development/plans/PLAN-scope-coverage.md
                 - "Plan: a ratchet on source size": components/development/plans/PLAN-size-ratchet.md
                 - "Plan: give the pre-push audit a trigger": components/development/plans/PLAN-push-audit-phase.md
                 - "Plan: onboarding hunkydory, and what TypeScript means for the fleet": components/development/plans/PLAN-typescript-onboarding.md
@@ -276,7 +275,6 @@ nav:
                 - "virtualpc-vhd Test Image": components/instar/image_notes/virtualpc-vhd.md
             - Plans:
                 - "Plans index": components/instar/plans/index.md
-                - "Fuzz autofix workflow": components/instar/plans/PLAN-fuzz-autofix.md
                 - "VHD and VHDX differencing output": components/instar/plans/PLAN-differencing.md
                 - "Populated BAT output": components/instar/plans/PLAN-bat-population.md
                 - "Multi-extent VMDK output": components/instar/plans/PLAN-multi-extent-vmdk.md
