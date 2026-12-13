@@ -1300,6 +1300,43 @@ only true under test. A `conftest`, a package `__init__`, a base class or a
 fixture all qualify. The invoking command line does not, and a guard written
 for one invocation site only covers the sites that are files.
 
+## `makedirs(exist_ok=True)` is not an existence check
+
+`os.makedirs(path, exist_ok=True)` is a provisioning call, and it raises
+`FileExistsError` for the one case it cannot provision: the path exists and
+`isdir()` says no. Three very different things produce that -- somebody left a
+regular file where a directory belongs, the path is a dangling symlink, or the
+filesystem under it is dead and `stat()` no longer answers -- and using the
+call as a per-pass existence check reports all three identically, as a
+traceback out of a catch-all handler, once per pass for as long as the fault
+lasts.
+
+An SSD left the bus under `/srv/shakenfist/blobs` on sf-1, XFS shut its log
+down, and `sf-resources` and `sf-cleaner` logged 3,418 identical tracebacks
+naming `makedirs` in the following hour: 3,418 of the 3,419 error events the
+whole cluster recorded that night, which buried everything else in the window.
+Neither daemon published anything about the disk, because neither of them knew
+there was one in the message (issue 5285).
+
+So separate the two jobs, which is what `shakenfist/util/storage.py` is for.
+`describe_path()` names which of the states a path is in, including the errno
+`stat()` refused with, and `StorageDirectories.ensure()` provisions a path
+which is merely absent, reports anything else *once per change* rather than
+once per pass, and answers its caller with a bool. A pass which cannot reach
+its storage has a decision to make -- skip the sweep, omit the metric -- and a
+decision is not an exception. The same split already existed one layer up:
+`resource_health.PathCheck` provisions in `ensure_present()` at daemon startup
+and only ever detects in `check()`, precisely so that a later absence is
+unambiguously a fault.
+
+Two corollaries. A skipped metric must fail closed where it is read -- a
+missing `disk_free_blobs` is read as no free space, so the node stops being
+given blobs rather than being given them blind. And a sweep which deletes
+what it does not recognise must abandon the pass outright, because "I could
+not look" turning into "there was nothing there" is [the same hazard as a
+failed read flattened to an empty
+list](#or-is-a-decision-about-what-a-failed-read-means).
+
 ## An event on a tenant's object is published to the tenant
 
 `GET /instance/<ref>/events` is gated by `requires_instance_ownership` and

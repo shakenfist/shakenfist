@@ -603,13 +603,15 @@ class RunInnerCadenceTestCase(base.ShakenFistTestCase):
     The pure gates above say what should happen; these drive the loop with
     _get_stats and the libvirt connection mocked to prove that it does."""
 
-    def _drive(self, poll_results, iterations=3, clock_step=5):
+    def _drive(self, poll_results, iterations=3, clock_step=5,
+               stats_side_effect=None):
         m = resources_main.Monitor.__new__(resources_main.Monitor)
         m.abort_path = '/nonexistent-abort-path'
         m.last_logged_resources = 0
         m.wait_for_nodelock = mock.MagicMock()
         m._get_stats = mock.MagicMock(
-            return_value={'cpu_total_instance_vcpus': 2})
+            return_value={'cpu_total_instance_vcpus': 2},
+            side_effect=stats_side_effect)
 
         clock = FakeClock(1000.0)
         # The loop's own pacing call is where time passes in this test.
@@ -722,3 +724,91 @@ class RunInnerCadenceTestCase(base.ShakenFistTestCase):
         self._drive([{17}, {17}, {17}])
         self.assertEqual(3, self.connection.call_count)
         self.assertEqual(3, self.connection.return_value.__exit__.call_count)
+
+    def test_a_failing_publish_retries_on_the_interval_not_every_tick(self):
+        # Issue 5285. _get_stats() raised on every pass for the hour before
+        # the host was powered off, and because the interval advanced only
+        # after a publish which returned, the gate stayed permanently open:
+        # the loop retried once a second and logged a full traceback each
+        # time, 3,418 of the 3,419 error events the cluster recorded that
+        # night. An attempted publish advances the interval whether or not
+        # it succeeded, so seventy one-second ticks hold three attempts --
+        # the startup publish, its settle follow-up on the next poll, and the
+        # one the sixty second interval is due -- and not seventy.
+        mock_upsert, mock_ignore = self._drive(
+            [{17}] * 70, iterations=70, clock_step=1,
+            stats_side_effect=OSError('the blob store is gone'))
+
+        self.assertEqual(3, mock_ignore.call_count)
+        self.assertEqual('resource statistics', mock_ignore.call_args[0][0])
+        mock_upsert.assert_not_called()
+
+    def test_a_failing_publish_still_republishes_when_the_set_moves(self):
+        # Advancing the interval on the attempt must not mean a node which
+        # failed one publish then sits on a stale measurement: a domain
+        # starting or stopping still publishes immediately.
+        mock_upsert, mock_ignore = self._drive(
+            [{17}, {17}, {17, 18}], stats_side_effect=[
+                OSError('transient'), mock.DEFAULT, mock.DEFAULT])
+
+        self.assertEqual(1, mock_ignore.call_count)
+        # The settle follow-up at 1005 and the change at 1010.
+        self.assertEqual(
+            [1005.0, 1010.0], [c[0][2] for c in mock_upsert.call_args_list])
+
+
+class DiskMetricsTestCase(base.ShakenFistTestCase):
+    """The disk half of the statistics sweep, and what it does with a path it
+    cannot measure (issue 5285)."""
+
+    def setUp(self):
+        super().setUp()
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        self.storage_path = tempdir.name
+
+    def _metrics(self):
+        return resources_main._disk_metrics(
+            resources_main.util_storage.StorageDirectories(),
+            self.storage_path)
+
+    def test_every_subdirectory_is_created_and_reported(self):
+        metrics = self._metrics()
+        for path in resources_main.STORAGE_SUBDIRECTORIES:
+            self.assertTrue(
+                os.path.isdir(os.path.join(self.storage_path, path)))
+        for key in ['disk_free_sfroot', 'disk_free_blobs', 'disk_free_events',
+                    'disk_free_image_cache', 'disk_free_instances',
+                    'disk_free_uploads', 'disk_total', 'disk_free',
+                    'disk_used']:
+            self.assertIn(key, metrics)
+        self.assertGreater(metrics['disk_free'], 0)
+
+    def test_an_unmeasurable_path_is_skipped_and_the_rest_published(self):
+        # A file where the blob store belongs, which is one of the three
+        # states the old makedirs(exist_ok=True) collapsed into a traceback.
+        # The node must still publish everything else it can see.
+        with open(os.path.join(self.storage_path, 'blobs'), 'w') as f:
+            f.write('')
+        metrics = self._metrics()
+
+        self.assertNotIn('disk_free_blobs', metrics)
+        self.assertIn('disk_free_instances', metrics)
+        self.assertIn('disk_free_sfroot', metrics)
+        self.assertGreater(metrics['disk_free'], 0)
+
+    def test_a_dead_filesystem_publishes_no_free_space_rather_than_minus_one(
+            self):
+        # Nothing on this node can be measured at all, which is the sf-1
+        # case once the device had left the bus. disk_free is read as a
+        # number of bytes, so it has to be zero and not the -1 sentinel the
+        # loop starts from -- a consumer reading minus one byte free has no
+        # way to tell it from a reading.
+        with base.unstatable_path(
+                self.storage_path, 5, 'Input/output error'):
+            metrics = self._metrics()
+
+        self.assertEqual(0, metrics['disk_free'])
+        self.assertEqual(0, metrics['disk_total'])
+        self.assertEqual(0, metrics['disk_used'])
+        self.assertNotIn('disk_free_blobs', metrics)
