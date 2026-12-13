@@ -1,4 +1,5 @@
 import importlib
+import re
 from types import ModuleType
 from typing import Any, Iterator, Self
 from xml.etree import ElementTree
@@ -46,6 +47,47 @@ SHUTOFF_REASON_STRINGS = {
     'VIR_DOMAIN_SHUTOFF_FROM_SNAPSHOT': 'from snapshot',
     'VIR_DOMAIN_SHUTOFF_DAEMON': 'daemon',
 }
+
+
+# The backing chain a disk was created with is stored as the libvirt XML
+# fragment which declares it, so whatever writes the fragment and whatever
+# reads paths back out of it must agree on its exact spelling. They live
+# together here for that reason: a reader with its own regular expression
+# answers "nothing is missing" for a fragment it cannot parse, which is
+# indistinguishable from the truth and wrong in the dangerous direction.
+_BACKING_SOURCE_RE = re.compile(r'<source file="([^"]+)"/>')
+
+
+def backing_store_xml(backing_chain: list[str], indent: str = '      ') -> str:
+    """Render a disk's backing chain as nested libvirt backingStore elements.
+
+    ``backing_chain`` is ordered root first, so its last entry -- the
+    disk's own backing file -- becomes the outermost element, with each
+    earlier entry nested inside the one after it. That is the nesting
+    libvirt expects, and the reason Instance._configure_block_devices()
+    reverses the dependency walk before calling this.
+    """
+    fragment = ''
+    for backing_path in backing_chain:
+        fragment = (
+            f'{indent}<backingStore type="file">\n'
+            f'{indent}  <format type="qcow2"/>\n'
+            f'{indent}  <source file="{backing_path}"/>\n'
+            f'{indent}  {fragment}\n'
+            f'{indent}</backingStore>\n'
+        )
+        indent += '  '
+    return fragment.lstrip()
+
+
+def backing_store_paths(fragment: str | None) -> list[str]:
+    """The file paths a backingStore fragment declares.
+
+    In element order, so the disk's own backing file comes first and the
+    chain's root comes last -- the reverse of the list
+    backing_store_xml() was given, which is the nesting doing its job.
+    """
+    return _BACKING_SOURCE_RE.findall(fragment or '')
 
 
 def _log_libvirt_error(_ctx: Any, error: Any) -> None:

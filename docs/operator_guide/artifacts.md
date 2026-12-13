@@ -261,6 +261,7 @@ To share an artifact, use the command line client like this:
 To unshare an artifact, do this:
 
 `sf-client artifact unshare ...uuid...`
+
 ## When a blob goes missing from a node
 
 A blob file can disappear from a node without anything in the cluster
@@ -293,10 +294,14 @@ it again. There are two answers:
 - **A copy exists somewhere else.** The node asks for it back, as an
   ordinary `node_blob_op` with the `ensure_local` task, and logs
   `Re-fetching a blob instances on this node need`. The blob gets an
-  event saying a re-fetch was requested. Nothing else is needed from
-  you; the copy comes back and the instance can start again. A transfer
-  already in flight is not requested a second time, so a large blob does
-  not accumulate one operation per pass while it arrives.
+  event saying a re-fetch was requested, once per discovery rather than
+  once per pass. The request itself is made every pass, because an
+  operation which terminated without fetching anything -- too little
+  disk space on the node, say -- has to be made again. A transfer
+  already in flight is not asked for a second time, whether it is a
+  cluster operation or an inline fetch writing its `.partial` file, so a
+  large blob does not accumulate one operation per pass while it
+  arrives.
 
 - **No copy exists anywhere.** The data is gone and nothing can bring it
   back. This is logged at `error`, every pass, as `No copy remains of a
@@ -322,3 +327,43 @@ uuids, and writes the same fact as an event on the instance. This is the
 one restore failure the daemon treats as permanent: the ordering failure
 it normally sees -- a `br-vxlan-*` bridge which does not exist yet -- goes
 away by itself moments later, and a missing backing file never does.
+
+### A blob which is back but still not startable
+
+Re-fetching the blob is not always enough, and the restore says which
+case it is in. An instance's disks do not have the blob store as their
+backing chain; they have the *transcode* of each backing blob, in
+`$STORAGE_PATH/image_cache/<blob uuid>.qcow2`. The cleaner's blob sweep
+removes a blob's cache entry whenever it removes the blob file, and a
+lost disk takes both, so the usual shape after a disk failure is a blob
+which comes back and a transcode which does not. Nothing rebuilds the
+transcode today -- see
+[issue 5279](https://github.com/shakenfist/shakenfist/issues/5279).
+
+The `transcode_only` field in the log line and the instance's event lists
+exactly the blobs in that position: present in this node's blob store,
+absent from its image cache. Those need you. The blobs in `blobs` but not
+in `transcode_only` are the ones the cleaner is still fetching, and they
+need nothing.
+
+To put a transcode back by hand, run this on the node hosting the
+instance for each blob the event named, with the same cluster size Shaken
+Fist transcodes with -- a backing file with a different one still works,
+but every instance built on it then differs from the rest of the cluster:
+
+```
+qemu-img convert -t none -o cluster_size=2048K -O qcow2 \
+    $STORAGE_PATH/blobs/<first two characters of uuid>/<blob uuid> \
+    $STORAGE_PATH/image_cache/<blob uuid>.qcow2 -c
+```
+
+The file is read only to qemu, so it needs no ownership change. Where the
+blob is already qcow2 with that cluster size Shaken Fist hard links it
+rather than converting, which is cheaper and equivalent:
+
+```
+ln $STORAGE_PATH/blobs/<first two characters of uuid>/<blob uuid> \
+    $STORAGE_PATH/image_cache/<blob uuid>.qcow2
+```
+
+Check with `qemu-img info` before choosing. Then start the instance.

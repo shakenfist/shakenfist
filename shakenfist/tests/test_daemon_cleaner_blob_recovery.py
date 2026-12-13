@@ -61,6 +61,8 @@ class FakeBlob:
 
 class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
     def _fake_exists(self, path):
+        if path.endswith('.partial'):
+            return self.partial_present
         if path.startswith(BLOB_STORE):
             return self.blob_present
         return _REAL_EXISTS(path)
@@ -69,6 +71,7 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         super().setUp()
 
         self.blob_present = False
+        self.partial_present = False
         self.node = mock.MagicMock()
         self.node.uuid = NODE_UUID
         self.node.blobs = []
@@ -99,6 +102,8 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
             self.addCleanup(p.stop)
 
         self.mock_node.Node.from_db.return_value = self.node
+        self.mock_blob.STATE_INITIAL = 'initial'
+        self.mock_blob.STATE_CREATING = 'creating'
         self.mock_blob.STATE_CREATED = 'created'
         self.mock_blob.filepath.side_effect = (
             lambda blob_uuid: '%sac/%s' % (BLOB_STORE, blob_uuid))
@@ -106,12 +111,24 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.mock_mariadb.get_cluster_operation_targets_for_object\
             .return_value = []
 
+    def _monitor(self):
+        """A monitor without running Daemon.__init__().
+
+        That constructor renames the process and installs signal
+        handlers, neither of which a unit test wants, so the two memos
+        __init__() would have made are made here instead.
+        """
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._reported_lost_blobs = set()
+        m._requested_refetch_blobs = set()
+        return m
+
     def _run(self, usage, blob):
         self.mock_instance.instance_blob_usage.return_value = usage
         self.mock_blob.from_db.return_value = blob
 
-        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
-        m.pet_watchdog = mock.MagicMock()
+        m = self._monitor()
         m._find_missing_blobs()
         return m
 
@@ -172,6 +189,110 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
 
         self.mock_nbo.create_and_enqueue.assert_not_called()
         self.assertEqual(1, len(self.node.events))
+
+    def test_a_blob_which_is_not_created_yet_is_not_reported_lost(self):
+        """Arriving is not lost.
+
+        ``instance_blob_usage()`` reads the uuid off an instance's disk
+        specification, which can name a blob -- a snapshot still in
+        flight, say -- before any copy of it exists. Concluding data loss
+        from that would put a durable and false "your instance cannot
+        start" in a tenant's eventlog, which is the one thing here that
+        must never be said wrongly.
+        """
+        for state in ('initial', 'creating'):
+            b = FakeBlob([], state)
+            self.node.events = []
+            self.instance_obj.events = []
+
+            self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+            self.assertEqual([], self.node.events, state)
+            self.assertEqual([], b.events, state)
+            self.assertEqual([], self.instance_obj.events, state)
+            self.mock_nbo.create_and_enqueue.assert_not_called()
+
+    def test_a_partial_file_means_the_blob_is_arriving(self):
+        """A partial file is a blob arriving, not a blob missing.
+
+        Not every transfer is a cluster operation this node can see: an
+        image fetch during instance creation is inline, so the pending
+        operation lookup cannot cover it. Without the partial check such
+        an instance would produce one redundant operation and one event
+        per pass for as long as the transfer took.
+        """
+        self.partial_present = True
+
+        self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob(['sf-6']))
+
+        self.mock_nbo.create_and_enqueue.assert_not_called()
+        self.assertEqual([], self.node.events)
+        self.assertEqual([], self.instance_obj.events)
+
+    def test_the_refetch_is_requested_every_pass_but_evented_once(self):
+        """The request has to repeat; the event must not.
+
+        An operation which terminates without fetching anything -- too
+        little disk space on the node, say -- leaves the gap open, so the
+        next pass has to ask again. Writing the audit event again each
+        time would fill the blob's eventlog with one fact 288 times a day,
+        which is exactly what the lost-blob memo one branch below exists
+        to prevent.
+        """
+        b = FakeBlob(['sf-6'])
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        m._find_missing_blobs()
+        m._find_missing_blobs()
+
+        self.assertEqual(3, self.mock_nbo.create_and_enqueue.call_count)
+        self.assertEqual(1, len(b.events))
+
+    def test_a_restored_blob_can_ask_again_later(self):
+        """The re-fetch memo covers one gap, not the daemon's lifetime."""
+        b = FakeBlob(['sf-6'])
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, b)
+
+        self.blob_present = True
+        m._find_missing_blobs()
+
+        self.blob_present = False
+        m._find_missing_blobs()
+
+        self.assertEqual(2, len(b.events))
+
+    def test_the_memos_only_hold_blobs_still_in_use(self):
+        """Otherwise they grow for the life of a months-long process.
+
+        A blob which is lost and then hard deleted, or whose last local
+        instance goes away, never comes back through the branch which
+        discards it.
+        """
+        m = self._run({BLOB_UUID: [INSTANCE_UUID]}, FakeBlob([]))
+        self.assertEqual({BLOB_UUID}, m._reported_lost_blobs)
+
+        self.mock_instance.instance_blob_usage.return_value = {}
+        m._find_missing_blobs()
+
+        self.assertEqual(set(), m._reported_lost_blobs)
+        self.assertEqual(set(), m._requested_refetch_blobs)
+
+    def test_an_unexpected_failure_does_not_stop_the_pass(self):
+        """One blob's problem is not the pass's, and not the daemon's.
+
+        ``_run_inner()``'s caller does not catch, so an exception from
+        here -- a blob uuid the operation schema rejects, an eventlog
+        write which fails -- would abandon the remaining blobs and then
+        exit the cleaner.
+        """
+        other = '2f0d1b3c-4a5e-4f6a-8b9c-0d1e2f3a4b5c'
+        self.mock_nbo.create_and_enqueue.side_effect = [
+            ValueError('not a uuid4'), None]
+
+        self._run({BLOB_UUID: [INSTANCE_UUID], other: [INSTANCE_UUID]},
+                  FakeBlob(['sf-6']))
+
+        self.assertEqual(2, self.mock_nbo.create_and_enqueue.call_count)
 
     def test_a_present_blob_is_left_alone(self):
         self.blob_present = True
@@ -306,8 +427,7 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.mock_instance.instance_blob_usage.side_effect = (
             cleaner_main.exceptions.DatabaseUnavailable('nope'))
 
-        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
-        m.pet_watchdog = mock.MagicMock()
+        m = self._monitor()
         m._find_missing_blobs()
 
         self.mock_nbo.create_and_enqueue.assert_not_called()
@@ -339,8 +459,7 @@ class CleanerBlobRecoveryTestCase(base.ShakenFistTestCase):
         self.mock_instance.instance_blob_usage.return_value = {
             BLOB_UUID: [INSTANCE_UUID]}
 
-        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
-        m.pet_watchdog = mock.MagicMock()
+        m = self._monitor()
         m._find_missing_blobs()
 
         self.mock_instance.instance_blob_usage.assert_not_called()

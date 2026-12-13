@@ -23,10 +23,12 @@ import contextlib
 import json
 import threading
 from unittest import mock
+from xml.etree import ElementTree
 
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.daemons.queues import startup_tasks
 from shakenfist.tests import base
+from shakenfist.util import libvirt as util_libvirt
 
 
 BLOB_UUID = 'ac3fb7a5-3d7a-40c7-a692-161aed39b46e'
@@ -136,6 +138,12 @@ def fake_libvirt(domains):
     module = mock.MagicMock()
     module.LibvirtConnection.side_effect = (
         lambda: FakeLibvirtConnection(domains))
+
+    # backing_store_paths() is a pure string function which the restore
+    # depends on to tell a missing backing file from a present one, so the
+    # stand-in keeps the real one. A MagicMock here would answer every
+    # instance's backing chain with something unhelpful rather than fail.
+    module.backing_store_paths = util_libvirt.backing_store_paths
     return module
 
 
@@ -297,13 +305,16 @@ class RestorePowersOnWhatWasRunningTestCase(base.ShakenFistTestCase):
 def _backing(*paths):
     """A block device list whose one disk has this backing chain.
 
-    The chain is nested in the real XML, which the regular expression does
-    not care about, so a flat sequence of the same elements is enough and
-    reads better in a test.
+    The fragment is built by the same function Instance.
+    _configure_block_devices() builds it with, so a change to its
+    spelling cannot leave these tests passing against a shape production
+    no longer writes. ``paths`` is in chain order, outermost last, as
+    that function passes it.
     """
-    backing = ''.join('<source file="%s"/>' % p for p in paths)
     return {'finalized': True,
-            'devices': [{'blob_uuid': 'ignored', 'backing': backing}]}
+            'devices': [{'blob_uuid': 'ignored',
+                         'backing': util_libvirt.backing_store_xml(
+                             list(paths))}]}
 
 
 class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
@@ -317,6 +328,23 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
     with the one fact an operator needed -- which blob to restore -- in a
     log line on a hypervisor and nowhere else (issue 5273).
     """
+
+    def setUp(self):
+        super().setUp()
+
+        # Blob.filepath() creates the blob store's shard directory as a
+        # side effect, which a unit test must not try to do under
+        # /srv/shakenfist. The stand-in answers with a real file for the
+        # blobs this node is meant to be holding and a path which cannot
+        # exist for the rest.
+        self.local_blobs = set()
+        patch = mock.patch.object(
+            startup_tasks.Blob, 'filepath',
+            side_effect=lambda blob_uuid: (
+                __file__ if blob_uuid in self.local_blobs
+                else '/does/not/exist/%s' % blob_uuid))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def _run(self, inst, active=False):
         with mock.patch.object(
@@ -340,7 +368,8 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
             [(EVENT_TYPE_AUDIT,
               'instance cannot start until its backing blobs are restored',
               {'blobs': [BLOB_UUID],
-               'paths': ['/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID]})],
+               'paths': ['/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID],
+               'transcode_only': []})],
             inst.events)
 
         # Nothing deletes or errors it: an instance error state is
@@ -358,13 +387,37 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
         """
         parent = '2f0d1b3c-4a5e-4f6a-8b9c-0d1e2f3a4b5c'
         inst = FakeInstance('uuid-chain', power_state='on')
+        # Chain order, so the disk's own backing file is last and ends up
+        # the outermost element -- and therefore the first one read back.
         inst.block_devices = _backing(
             '/srv/shakenfist/image_cache/%s.qcow2' % parent,
             '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
 
         self._run(inst)
 
-        self.assertEqual([parent, BLOB_UUID], inst.events[0][2]['blobs'])
+        self.assertEqual([BLOB_UUID, parent], inst.events[0][2]['blobs'])
+
+    def test_a_blob_which_is_here_but_not_transcoded_is_called_out(self):
+        """Fetching the blob back is not enough, and the event says so.
+
+        The backing chain points at the image cache, which holds a
+        transcode of the blob rather than the blob itself, and the cleaner
+        removes both together. So the usual shape of a lost disk is a blob
+        the cleaner can fetch back and a transcode nothing rebuilds: the
+        instance still cannot start, and only an operator can change that
+        (issue 5279).
+        """
+        inst = FakeInstance('uuid-transcode', power_state='on')
+        inst.block_devices = _backing(
+            '/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID)
+
+        # The blob store copy is here; its transcode is not.
+        self.local_blobs.add(BLOB_UUID)
+
+        self._run(inst)
+
+        self.assertEqual(0, inst.power_on_calls)
+        self.assertEqual([BLOB_UUID], inst.events[0][2]['transcode_only'])
 
     def test_an_instance_whose_backing_files_are_here_is_started(self):
         inst = FakeInstance('uuid-fine', power_state='on')
@@ -409,6 +462,41 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
         self.assertEqual([], inst.events[0][2]['blobs'])
         self.assertEqual(['/srv/shakenfist/image_cache/odd.qcow2'],
                          inst.events[0][2]['paths'])
+
+    def test_the_reader_agrees_with_what_the_writer_writes(self):
+        """The two halves of the fragment's spelling are one module.
+
+        The restore reads paths out of a string built in instance.py. If
+        the two disagree -- an attribute added before ``file``, single
+        quotes, whitespace inside the tag -- the reader answers "nothing
+        is missing", which is indistinguishable from the truth, and the
+        restore silently reverts to ten doomed power_on() attempts. So
+        this asserts the round trip rather than either side's shape.
+        """
+        chain = ['/srv/shakenfist/image_cache/%s.qcow2' % BLOB_UUID,
+                 '/srv/shakenfist/image_cache/odd.qcow2']
+        fragment = util_libvirt.backing_store_xml(chain)
+
+        self.assertEqual(list(reversed(chain)),
+                         util_libvirt.backing_store_paths(fragment))
+
+        # And the fragment really is nested libvirt XML, not whatever
+        # shape happens to satisfy the regular expression.
+        root = ElementTree.fromstring(fragment)
+        self.assertEqual('backingStore', root.tag)
+        self.assertEqual(chain[-1], root.find('source').get('file'))
+        self.assertEqual(
+            chain[-2], root.find('backingStore/source').get('file'))
+
+    def test_a_disk_with_no_chain_renders_nothing(self):
+        """A blank disk, a cdrom and an nvme flat layer have no chain.
+
+        An empty fragment has to stay empty: libvirt is given this string
+        verbatim inside the disk element.
+        """
+        self.assertEqual('', util_libvirt.backing_store_xml([]))
+        self.assertEqual([], util_libvirt.backing_store_paths(''))
+        self.assertEqual([], util_libvirt.backing_store_paths(None))
 
 
 class StartupRestoreThreadTestCase(base.ShakenFistTestCase):

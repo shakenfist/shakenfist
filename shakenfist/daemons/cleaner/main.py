@@ -86,13 +86,19 @@ def _blob_op_pending_on_node(blob_uuid, node_uuid):
 
 
 class Monitor(daemon.Daemon):
-    # Blobs this daemon has already reported as lost. The error log
-    # repeats every pass because that is the loud channel, but an event is
-    # durable, so the events are written once per discovery rather than
-    # 288 times a day forever. A class attribute with a lazy initialiser
-    # rather than an __init__ assignment because the unit tests build this
-    # class with __new__.
-    _reported_lost_blobs = None
+    def __init__(self, name):
+        super().__init__(name)
+
+        # Blobs this daemon has already written an event about, split by
+        # which event. The error and warning logs repeat every pass
+        # because they are the loud channel, but an event is durable, so
+        # each is written once per discovery rather than 288 times a day
+        # for as long as the gap lasts. Both are pruned to the blobs this
+        # node's instances still need at the end of every pass, so a blob
+        # which is restored, hard deleted or no longer used does not stay
+        # here for the life of the process.
+        self._reported_lost_blobs = set()
+        self._requested_refetch_blobs = set()
 
     def _maintain_blobs(self):
         # Find orphaned and deleted blobs still on disk
@@ -303,6 +309,14 @@ class Monitor(daemon.Daemon):
         cleaner warnings around it, and an operator who finds out at the
         next reboot finds out too late to do anything.
 
+        What this restores is the blob store copy, which is not by itself
+        what an instance boots from: the backing chain points at the
+        transcode of the blob in image_cache, and _maintain_blobs()
+        removes both together, so a lost disk takes both. Fetching the
+        blob back does not rebuild the transcode and nothing else does
+        either, which is why the queues daemon's restore reports those two
+        halves separately rather than promising a start (issue 5279).
+
         One instance walk per pass rather than one per blob, because
         instance_blob_usage() reads every healthy instance on this node
         and each of its disks' dependency chains (issues 3502 and 3876).
@@ -313,9 +327,6 @@ class Monitor(daemon.Daemon):
         worth fetching, and an unreadable answer is not a node with no
         instances.
         """
-        if self._reported_lost_blobs is None:
-            self._reported_lost_blobs = set()
-
         node_uuid = str(n.uuid)
         try:
             usage = instance.instance_blob_usage(node=node_uuid)
@@ -337,30 +348,87 @@ class Monitor(daemon.Daemon):
                 LOG.with_fields({'blob': blob_uuid, 'error': str(e)}).warning(
                     'Could not decide whether a blob needs fetching back, '
                     'deferring it to the next pass')
+            except Exception as e:
+                # Anything else -- a blob uuid the operation schema
+                # rejects, an eventlog write which fails -- is one blob's
+                # problem, not the pass's. Letting it out of here aborts
+                # the remaining blobs and then the daemon, because
+                # _run_inner()'s caller does not catch it either.
+                util_exceptions.ignore_exception(
+                    'cleaner blob recovery', e)
+
+        # Both memos only ever hold blobs this node's instances need, so
+        # a blob which is restored, hard deleted or no longer used by
+        # anything here is forgotten rather than carried for the life of
+        # the daemon.
+        self._reported_lost_blobs &= set(usage)
+        self._requested_refetch_blobs &= set(usage)
+
+    def _forget_blob(self, blob_uuid):
+        """This blob is here or on its way, so start its memos over.
+
+        A blob which is lost, restored by an operator and lost again is
+        two discoveries and should be reported twice; the memos only
+        suppress the repeats within one gap.
+        """
+        self._reported_lost_blobs.discard(blob_uuid)
+        self._requested_refetch_blobs.discard(blob_uuid)
 
     def _recover_one_needed_blob(self, n, node_uuid, blob_uuid, users):
         """Fetch back one blob this node's instances need, or report it lost."""
-        if os.path.exists(Blob.filepath(blob_uuid)):
-            self._reported_lost_blobs.discard(blob_uuid)
+        blob_path = Blob.filepath(blob_uuid)
+        if os.path.exists(blob_path):
+            self._forget_blob(blob_uuid)
+            return
+
+        # A transfer which is under way writes to <uuid>.partial and only
+        # renames it into place at the end, so the final path being absent
+        # is also what an arriving blob looks like. ensure_local() reads
+        # the same sentinel to tell an arriving copy from a stale one, and
+        # not every transfer is a cluster operation this node can see --
+        # an image fetch during instance creation is inline -- so the
+        # pending operation lookup below would not cover this case.
+        if os.path.exists(blob_path + '.partial'):
+            self._forget_blob(blob_uuid)
             return
 
         log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
         b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
 
+        # A blob which has not finished being registered is arriving, not
+        # lost: instance_blob_usage() reads the uuid off an instance's
+        # disk specification, which can name a blob -- a snapshot still in
+        # flight, say -- before any copy of it exists anywhere. Reporting
+        # that as permanent data loss would put a durable and false "your
+        # instance cannot start" in a tenant's eventlog.
+        if b and b.state.value in (Blob.STATE_INITIAL, Blob.STATE_CREATING):
+            self._forget_blob(blob_uuid)
+            return
+
         # locations raises rather than answering an empty list when the
         # read fails, so an empty one here really is no copies left. The
-        # state is part of the same question: a blob which is not created
-        # is one ensure_local() refuses to replicate, so enqueueing for it
-        # would be an operation per pass which cannot do anything.
+        # state is part of the same question: a blob which is deleted or
+        # errored is one ensure_local() refuses to replicate, so
+        # enqueueing for it would be an operation per pass which cannot do
+        # anything.
         if b and b.locations and b.state.value == Blob.STATE_CREATED:
             self._reported_lost_blobs.discard(blob_uuid)
             if _blob_op_pending_on_node(blob_uuid, node_uuid):
                 return
             log_ctx.warning('Re-fetching a blob instances on this node need')
-            b.add_event(
-                EVENT_TYPE_AUDIT,
-                'blob missing from a node whose instances need it, '
-                're-fetch requested')
+
+            # The request is made every pass, because an operation which
+            # terminated without fetching anything -- too little disk
+            # space, say -- has to be made again or the gap never closes.
+            # The event is not, for the same reason the loss report is
+            # not: it is durable, and one fact repeated 288 times a day is
+            # the eventlog flooding this memo exists to prevent.
+            if blob_uuid not in self._requested_refetch_blobs:
+                self._requested_refetch_blobs.add(blob_uuid)
+                b.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'blob missing from a node whose instances need it, '
+                    're-fetch requested')
             nbo_schema.create_and_enqueue(
                 node_uuid, blob_uuid,
                 [nbo_schema.model_tasks.ensure_local],
@@ -368,6 +436,7 @@ class Monitor(daemon.Daemon):
             return
 
         log_ctx.error('No copy remains of a blob instances on this node need')
+        self._requested_refetch_blobs.discard(blob_uuid)
         if blob_uuid in self._reported_lost_blobs:
             return
         self._reported_lost_blobs.add(blob_uuid)

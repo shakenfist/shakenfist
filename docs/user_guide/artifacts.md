@@ -220,6 +220,14 @@ stop: a running guest holds the file open and does not notice it has
 gone, and the copy is usually back long before the guest is next
 restarted.
 
+Fetching the copy back is not always the whole repair. Where the loss was
+a failed disk the hypervisor has usually also lost the prepared form of
+the image your instance boots from, which is rebuilt by your operator
+rather than automatically. Your instance's own events say which case it
+is in, so `sf-client instance events <instance>` is worth reading before
+asking: an instance which says it cannot start until its backing blobs
+are restored is waiting on something, and the event names what.
+
 If no copy is left anywhere, nothing can bring the data back, and Shaken
 Fist says so at once rather than at your next reboot. The blob and every
 affected instance get an event saying the blob is gone, and the instance

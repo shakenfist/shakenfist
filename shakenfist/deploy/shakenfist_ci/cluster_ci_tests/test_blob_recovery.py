@@ -16,6 +16,15 @@ store as root.
 The blob it damages is a snapshot this test took, so it is nobody else's:
 no other test in the run can put the copy back, which is what makes the
 assertion mean something rather than merely be green.
+
+What it asserts is the blob store half of the loss, deliberately. The
+instance's backing chain points at a transcode of the blob in
+image_cache, which for a qcow2 blob with the cluster size Shaken Fist
+uses is a hard link to the blob file -- so removing the blob store path
+here drops one link and leaves the instance bootable, and getting the
+file back is the whole of what the cleaner can do. The other half, where
+the transcode went too, is not recovered by anything today and so cannot
+be asserted here: see issue 5279.
 """
 
 import json
