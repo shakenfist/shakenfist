@@ -64,7 +64,7 @@ anywhere in the decision:
 - `channel.rs:263-265`: `may_send` is
   `self.unacked <= 2 * u64::from(self.window)`, so the threshold
   is 41 messages in flight, whatever they weigh.
-- `channel.rs:578-599`: `wait_for_room` loops on `may_send` and
+- `channel.rs:625-646`: `wait_for_room` loops on `may_send` and
   reads the client until an `ACK` arrives. Nothing in it looks at
   how many bytes the outstanding messages are.
 - `display.rs:185` and `cursor.rs:56` both call
@@ -77,7 +77,7 @@ quantity that matters when the link, rather than the client, is
 the limit.
 
 Andris already measures the right quantity, for metrics only:
-`channel.rs:337-339` records `bytes_sent` for every message it
+`channel.rs:344-346` records `bytes_sent` for every message it
 writes. The number the pacing decision wants is counted a few
 lines from where the decision is made, and thrown away.
 
@@ -245,6 +245,23 @@ commitment of this plan.
    the user waits behind is partly in flight, so
    `TCP_NOTSENT_LOWAT` cannot be the whole answer and the budget
    has to count what andris has handed over as well.
+
+   **Answered in phase 2's planning: a budget andris keeps, and
+   `TCP_NOTSENT_LOWAT` does not inform it.** The proposal was
+   right about the budget and wrong about the socket, for a
+   reason of topology rather than of mechanism. Andris's socket
+   peer is kerbside, not the client: on the rig the proxy is on
+   localhost, in deployment it is a LAN hop, and the shaped link
+   is the proxy's *client* leg. So any kernel-side instrument on
+   andris's own socket -- `TCP_NOTSENT_LOWAT`, `SIOCOUTQ`,
+   `TCP_INFO` -- reads near zero in exactly the cells that fail,
+   while the backlog sits in the proxy. It is the same artefact
+   phase 1 found in the proxy's own counter. The only end-to-end
+   signal andris has is the client's `ACK`, so the budget is
+   denominated in bytes sent and not yet acknowledged, counted as
+   the framed `message.len()` before rustls sees it. See
+   [phase 2](/components/andris/plans/PLAN-flow-control-phase-02-pacing/), decisions 2
+   and 3.
 3. **Does the ack window stay at all?** Proposed: yes, and it
    stops being what paces. It is what makes a client that has
    stopped consuming visible -- `MAX_PENDING`, and the stalled
@@ -285,8 +302,25 @@ commitment of this plan.
 9. **Is `ACK_WINDOW = 20` still the right number once pacing is
    byte-denominated?** `ack-window.md` found spice-server picks 40
    on a link it judges slow, and andris always asks for 20.
-   Proposed: out of scope, noted here so it is a decision rather
-   than an omission.
+   Was proposed as out of scope; **phase 2's planning reversed
+   that, and the window is in scope for the display channel.**
+   The reason is an arithmetic one the proposal had missed. An
+   `ACK` is earned only when the client has received a whole
+   window, so a byte gate that blocks partway through a window
+   leaves `unacked_bytes` with nothing to retire it and the
+   channel stalls. The liveness rule is therefore *once a window
+   is started, finish it*, and that floors in-flight bytes at one
+   window's worth whatever the budget says -- 3.1 MiB, or about
+   12 s at 2 Mbit, at window 20 and the heavy cell's 155.9 KiB
+   mean. A budget under its own floor is decoration. So the
+   display channel asks for 4, the cursor channel keeps 20, and
+   the message ceiling is separated from the window so that
+   shrinking one does not tighten the other. See
+   [phase 2](/components/andris/plans/PLAN-flow-control-phase-02-pacing/), decisions 5
+   and 7. Note the direction: spice-server grows the window on a
+   slow link to reduce ack traffic, and andris shrinks it to
+   bound the backlog. The two heuristics solve opposite
+   problems.
 
 ## Execution
 
@@ -296,8 +330,8 @@ document that lives in kerbside. Phase plans are written with
 
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
-| 1. A baseline on the shaped link | PLAN-flow-control-phase-01-baseline.md | In progress | |
-| 2. Pace on bytes, not messages | PLAN-flow-control-phase-02-pacing.md | Not started | |
+| 1. A baseline on the shaped link | PLAN-flow-control-phase-01-baseline.md | Complete | 67e76d5 |
+| 2. Pace on bytes, not messages | PLAN-flow-control-phase-02-pacing.md | In progress | |
 | 3. Heat from what the platform delivers | PLAN-flow-control-phase-03-heat.md | Not started | |
 | 4. Re-measure, and the spike's verdict | PLAN-flow-control-phase-04-remeasure.md | Not started | |
 | 5. Push audit | This file, below | Not started | |
@@ -383,17 +417,57 @@ hands work to the socket, not a different argument to
 `start_acks`. See
 [the baseline](/components/andris/performance/flow-control-baseline/).
 
-Replace the `room` test at `display.rs:231-239` with one
+Replace the `room` test at the top of the display loop
+(`display.rs:231-233`, the `cap_open`/`room` gate) with one
 denominated in bytes, per open questions 2 to 4, keeping
 `SET_ACK` for what it is good at.
+
+Planned in
+[PLAN-flow-control-phase-02-pacing.md](/components/andris/plans/PLAN-flow-control-phase-02-pacing/).
+Three of its decisions change what this section had assumed, and
+are recorded against the open questions they answer: the budget is
+retired by the client's `ACK`s rather than read from andris's own
+socket (open question 2), the display channel's `SET_ACK` window
+drops to 4 because a byte budget cannot bound in-flight below one
+window's worth (open question 9), and the message ceiling is
+separated from the window so that shrinking one does not tighten
+the other. The phase was gated on re-measuring two cells with the
+complete counter, against a threshold the phase plan committed to
+before the figures were known. **That gate has opened.** With the
+complete counter, the display channel spends 92.8% of a
+150 ms / 2 Mbit busy session waiting for the ack window, in
+episodes averaging 4.4 s, against a threshold of 10% or 33 ms. The
+keypress latencies reproduce phase 1's to within 0.3%, so the
+counter is the only variable; the wait is the display channel's
+alone, the cursor channel having sent two messages in the session;
+and this refutes the proxy-derived "0% of the time" reading, which
+the baseline had already flagged as a lower bound. See
+[the re-measurement](/components/andris/performance/flow-control-baseline/).
+
+One consequence for the design: the measured 57 KB mean message
+makes 41 messages in flight 2.34 MB, which drains in 9.4 s at
+2 Mbit against a measured ack lag of 9.15 s. The model therefore
+predicts this link to within 3%, and run forward it says the
+1 MiB budget the phase plan was reviewed with would have left the
+slow cell near 3 to 4 s. The budget is 256 KiB instead.
 
 The one constraint that is not negotiable: the loop has to *ask*
 whether there is room, not discover it by blocking inside a write.
 `send` already awaits `write_all` under a `WRITE_TIMEOUT`
-(`channel.rs:325-333`), and a display channel blocked in a write
+(`channel.rs:334-340`), and a display channel blocked in a write
 is a display channel not reading the client -- which is where
 stream reports, acks and `MAX_PENDING` all live. Backpressure has
 to be observable before the encode, not discovered after it.
+
+Note that this is a change to make rather than a property to
+preserve. Phase 2's survey found that today's code satisfies the
+constraint only for the loop's own gate: `Display::send` and
+`Display::send_msg` (`display.rs:505-515`) each await
+`conn.wait_for_room()` before *every* draw, so a frame that began
+with room and ran out of it between its own draws blocks
+mid-frame. That is where phase 1's "lower bound" caveat comes
+from, and on a link carrying 150 KiB messages it is where the
+blocking plausibly is.
 
 TLS makes the accounting a choice rather than a given: the write
 goes through `tokio-rustls`, so andris can see what it handed to
@@ -424,7 +498,7 @@ photographic one is an encoder decision: `choose_encoding`
 `looks_photographic` says so, and `frame()` then builds the
 region from the draws that came out lossy (its `is_lossy`
 filter over `update.draws`). The platform cannot make that call,
-having encoded nothing. `MIN_PHOTOGRAPHIC_PERCENT` (`heat.rs:67`)
+having encoded nothing. `MIN_PHOTOGRAPHIC_PERCENT` (`heat.rs:66`)
 is what stops a scrolling terminal or a build log from streaming,
 so it cannot be dropped. The fix splits the two inputs: change
 *times* at the platform's rate, and the photographic share still
@@ -456,9 +530,31 @@ starts, and the 2 Mbit warm-up it never measured.
 A projection is not a pass. A phase that ends "the numbers should
 improve" has not done this phase.
 
+Phase 2's survey of the other repositories found what else that
+kerbside pull request owes, beyond the verdict itself. In
+`kerbside/docs/performance/transcoding-spike.md`:
+
+- `:303-306` states that "Andris paces on a SPICE ACK window of 20
+  (`ACK_WINDOW` ...)", which is now only true with the budget
+  turned off, and concludes that "A narrower window would only add
+  round trips". That second claim is the one phase 2 contradicts:
+  andris now asks for a narrower window deliberately, because how
+  often the client reports is what bounds the backlog the budget
+  can see. Two repositories asserting opposite things about the
+  same mechanism is worse than a stale figure, so this is the
+  first thing the kerbside pull request should fix.
+- `:42`, `:165` and `:333` describe andris as paced on the socket,
+  which was never how it worked and is a different framing from
+  the message count it actually used. Worth correcting in the same
+  pass.
+
+Nothing in ryll's docs states andris's ack window or its pacing,
+so ryll needs no change on this account.
+
 Definition of done includes: the kerbside pull request open or
-merged, with the figures; and andris's own page saying what
-changed, on what host, on what date.
+merged, with the figures; andris's own page saying what changed,
+on what host, on what date; and the two `transcoding-spike.md`
+corrections above.
 
 ### Phase 5: Push audit
 
@@ -565,9 +661,28 @@ measurement was the deliverable.
   alternative to its own client-leg pacing. It is a change to the
   SPICE protocol and to spice-server, not to andris, and nothing
   in this plan should be read as staging it.
-- **Revisit `ACK_WINDOW = 20`** once pacing no longer depends on
-  it, per open question 9. `ack-window.md` found spice-server
-  picks 40 on links it judges slow.
+- **Revisit `ACK_WINDOW` on the channels phase 2 leaves alone.**
+  Phase 2 takes the display channel to 4 and answers open
+  question 9 for it; cursor, inputs and playback keep 20 because
+  nothing measured says otherwise. What is still open is the
+  window andris would ask for if it knew the link's rate, which
+  is the RTT-aware version of open question 4 and needs a rate
+  estimate andris does not have.
+- **A better frame-size prediction than the previous frame.**
+  Phase 2's gate predicts a frame's byte cost from the frame
+  before it (decision 6), which mispredicts on a desktop that
+  alternates a small cursor frame with a large draw: the draw is
+  admitted on the cursor frame's prediction, one frame's worth
+  over budget. A running maximum or an exponential average would
+  reduce it. Premature until phase 4 has measured whether the
+  simple prediction costs anything.
+- **`stats.rs`'s dangling Prometheus comment.** `stats.rs:738`
+  says the per-channel byte counters it leaves out of the summary
+  are carried "by the Prometheus metrics". There is no Prometheus
+  code and no `/metrics` endpoint in `andris/src`. Phase 2's
+  survey found it; phase 2 files it rather than fixing it, since
+  the budget reads its bytes from the ack window and not from the
+  counters.
 - **#157, the JPEG fringe that is never repaired.** A sibling of
   these two from the same umbrella (#62), and genuinely separate:
   it is about the granularity at which an encoding is chosen, and

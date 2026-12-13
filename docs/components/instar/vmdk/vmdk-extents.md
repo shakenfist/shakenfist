@@ -181,11 +181,15 @@ writing extents when a timeout stopped it at 70168 of 524288.
 
 `instar create -o subformat=twoGbMaxExtentFlat` derives the extent paths
 by the rule above: `<stem>-f001<ext>` through `-f064<ext>`, from the
-output path, in the output's own directory. It refuses, before opening any
+output path, in the output's own directory, and
+`-o subformat=twoGbMaxExtentSparse` does the same with `-s001` through
+`-s064`. Both refuse, before opening any
 file, a size needing more than 64 extents (128 GiB; the limit is instar's
 own, as the guest's extent table is a fixed 64-entry array), a zero size,
 and a derived extent path that already exists. qemu-img truncates a
-pre-existing extent instead; see [create.md](/components/instar/create/#twogbmaxextentflat).
+pre-existing extent instead; see
+[create.md](/components/instar/create/#twogbmaxextentflat) and
+[create.md](/components/instar/create/#twogbmaxextentsparse).
 
 #### Geometry the descriptor records
 
@@ -204,8 +208,8 @@ fixture in the test corpus is qemu-written proof of it.
 
 Each extent of a split *sparse* image reserves 20 sectors for a
 descriptor of its own, at sector 1, and qemu leaves all of them zero.
-The standalone descriptor file is the only descriptor text a split
-image contains.
+instar's own split sparse writer leaves them zero too. The standalone
+descriptor file is the only descriptor text a split image contains.
 
 ## Extent Permissions
 
@@ -345,19 +349,28 @@ instar recognises these VMDK input variants:
 
 ## Writing a multi-extent VMDK
 
-**No operation asks for one yet.** `instar` reads multi-extent VMDKs,
-as above, and the machinery to write one now exists on both sides: the
-host lays out the extent table, writes it, and routes a write to the
-extent whose run contains it, and the guest can resolve a position in
-that table. What is missing is a caller, so every output `instar`
-writes today is still a single file. The remaining work is tracked by
+**`create` asks for one.** `instar create -o
+subformat=twoGbMaxExtentFlat` writes a descriptor plus flat extents
+entirely on the host, with no guest and no extent table, because a flat
+extent's file is its sectors byte for byte. `instar create -o
+subformat=twoGbMaxExtentSparse` is the first caller of the machinery
+described in the rest of this section: the host lays out the extent
+table, opens the extent files as one device, publishes the table, and
+routes each guest write to the extent whose run contains it, and the
+guest resolves each extent from that table and writes its header and
+its two grain directories. `convert -O vmdk` writes no split image at
+all — it accepts monolithicSparse, streamOptimized and monolithicFlat
+and refuses either `twoGbMaxExtent*` by name — and `measure` refuses
+them too. The remaining operations are tracked by
 [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 
 The on-disk layout a sparse extent must have, identical across all 80
 pinned qemu-img versions, is documented in
-[vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry). That is a
-reference for the layout only: the planner still refuses a multi-extent
-sparse output, so `create` cannot produce one.
+[vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry), which is also
+where the host's half of the table lives. `create`'s per-extent writer
+is what that layout is for; the monolithic metadata planner still
+refuses the subformat, because one of its plans describes one file and
+a 64-extent image needs one per extent.
 
 The design is one virtio-block device whose address space is its
 extent files laid end to end. Each guest write goes to the extent file
