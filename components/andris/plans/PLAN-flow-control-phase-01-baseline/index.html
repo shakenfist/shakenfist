@@ -1472,6 +1472,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4087,6 +4115,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -15847,7 +15903,11 @@ produced the figures.</p>
   row, has a test with a fixture log, and emits a row rather than
   an error for a case with no session.</li>
 <li><code>git diff origin/develop...HEAD --stat</code> shows no change under
-  <code>andris/src/server/updates/</code> and no change to <code>channel.rs</code>.</li>
+  <code>andris/src/server/updates/</code>. <code>channel.rs</code> does change, which the
+  step 1a brief had forbidden: see <em>Second departure from step 1a</em>
+  above. The counter had to move into <code>ChannelConn::wait_for_room</code>
+  and the <code>ACK</code> handler to cover every call site, and the baseline's
+  figures are a lower bound because the matrix ran before it did.</li>
 <li><code>pre-commit run --all-files</code> passes, and the source-size ratchet
   needs no new baseline entry -- or the entry is in the diff with
   a sentence saying why.</li>

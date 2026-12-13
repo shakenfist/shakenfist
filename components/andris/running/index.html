@@ -1212,6 +1212,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pacing-a-slow-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pacing a slow link
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1747,6 +1764,34 @@
     
   
     Flow control
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
   
 
     
@@ -4375,6 +4420,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -15482,6 +15555,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pacing-a-slow-link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pacing a slow link
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15823,6 +15913,11 @@ first build also compiles it even though andris only encodes images
 <td>The longest a session may go without andris receiving any message on any of its channels, a <code>PONG</code> included; <code>0</code> disables the deadline, and 1 to 59 is refused, as andris pings every 30 seconds and a client has to be left time to answer one (see <a href="#listeners-tls-and-the-loopback-rule">Listeners, TLS and the loopback rule</a>)</td>
 </tr>
 <tr>
+<td><code>--display-byte-budget BYTES</code></td>
+<td><code>262144</code> (256 KiB)</td>
+<td>The most the display channel lets build up on a client's link: before each frame, andris holds it back until the bytes it has sent that the client has not yet acknowledged, plus what the last frame cost, fit within this. <code>0</code> turns the budget off, so the channel is paced on a count of messages alone. It also sets the acknowledgement window the display channel asks for, 4 messages with a budget and 20 without; the cursor channel is unaffected (see <a href="#pacing-a-slow-link">Pacing a slow link</a>)</td>
+</tr>
+<tr>
 <td><code>--jpeg-quality QUALITY</code></td>
 <td><code>85</code></td>
 <td>The JPEG quality, 1 to 100, for areas that look photographic; <code>0</code> never sends JPEG (see <a href="#what-a-client-gets">What a client gets</a>)</td>
@@ -15859,6 +15954,24 @@ reason in its <code>closed_first</code> field. The channels that close after it
 are logged only at <code>debug</code>, since the first is usually their cause.
 When another client takes a session over, that line's <code>replaced_by</code>
 field says so instead, and no channel is named.</p>
+<h3 id="pacing-a-slow-link">Pacing a slow link<a class="headerlink" href="#pacing-a-slow-link" title="Permanent link">&para;</a></h3>
+<p>A client acknowledges the display channel's messages in batches of a
+window's worth, and andris stops sending once 41 are unacknowledged,
+whatever window it asked for. A count of messages says little about
+bytes, though: one frame can be many kilobytes, so on a slow link
+those messages can hold a backlog that takes seconds to drain, and
+everything the user does waits behind it. <code>--display-byte-budget</code> bounds that backlog in bytes, and counts
+every wait for room in the summary lines' <code>budget waits</code> (see
+<a href="#metrics">Metrics</a>).</p>
+<p>The budget changes the acknowledgement window as well, which is why
+andris asks for a <em>smaller</em> window on a slow link where spice-server
+asks for a <em>larger</em> one. The two solve opposite problems.
+spice-server grows its window to cut down on acknowledgement traffic.
+Andris shrinks its window because how often the client reports is what
+bounds the backlog it can accumulate: the budget can only be checked
+against what the client has reported, so frequent reports keep the
+figure close to the truth. With <code>--display-byte-budget 0</code> andris asks
+for 20, as it did before the budget existed.</p>
 <p>SIGINT (Ctrl-C) and SIGTERM (what systemd and <code>kill</code> send) each shut
 andris down cleanly. It closes the client's connections, releases any
 key or mouse button the client still held, and waits up to five
@@ -16770,7 +16883,7 @@ times the stream started and stopped.</p>
 10 seconds, and one more when the session ends, for the whole session.
 Nothing is logged for an interval in which no frame, refresh, stream
 frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms (220 ms in all), encode 3.2 ms (390 ms in all), ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms (- ms in all), server drops 0, window waits 0 for 0 ms, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0, process cpu 6.3% of a core, rss 412 MB, clients 1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>metrics: 12.4 fps (1 refreshes), draws lz4=118 bitmap=0 jpeg=6, display 842 kbit/s, capture 1.8 ms (220 ms in all), encode 3.2 ms (390 ms in all), ack lag 4.1 ms, ping 0.6 ms, scrub tiles 0, changed 31.5% of captured, streams created=0 destroyed=0, stream frames 0 at 0 kbit/s, stream encode - ms (- ms in all), server drops 0, window waits 0 for 0 ms, budget waits 2 for 1900 ms, stream target -, audio frames 0 at 0 kbit/s, opus encode - ms, audio drops 0, audio starts=0 stops=0, process cpu 6.3% of a core, rss 412 MB, clients 1
 </code></pre></div>
 <ul>
 <li><code>fps</code> is frames per second over the interval, and <code>refreshes</code> how
@@ -16815,6 +16928,14 @@ frame or audio frame was sent, so an idle desktop is silent. A line reads:</p>
   same time, so it is not bounded by the 10 second interval: compare it
   with the interval for a rough share of the time, and read a total over
   the interval as two channels waiting at once rather than as an error.</li>
+<li><code>budget waits</code> is how many times the display channel held a frame back
+  because <code>--display-byte-budget</code> had no room for one of the last
+  frame's size, and <code>for</code> how many milliseconds in all. It is the byte
+  gate's cost where <code>window waits</code> is the message ceiling's, so the two
+  say which of them paces a link; it is 0 with
+  <code>--display-byte-budget 0</code>. One episode is one hold, charged to the
+  moment the budget made room, so an interval's total can exceed the
+  interval only because a hold straddles two of them.</li>
 <li><code>stream target</code> is the live stream's target bitrate, or <code>-</code> with
   none. Many creations and destructions in one interval mean streams
   are flapping.</li>

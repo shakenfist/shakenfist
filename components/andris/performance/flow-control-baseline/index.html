@@ -1475,6 +1475,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#re-measurement-with-the-complete-counter-2026-12-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Re-measurement with the complete counter, 2026-12-13
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Re-measurement with the complete counter, 2026-12-13">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-verdict-against-phase-2s-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The verdict against phase 2's gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#found-and-not-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1676,6 +1704,34 @@
     
   
     Flow control
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
   
 
     
@@ -4304,6 +4360,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -15541,6 +15625,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#re-measurement-with-the-complete-counter-2026-12-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Re-measurement with the complete counter, 2026-12-13
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Re-measurement with the complete counter, 2026-12-13">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-verdict-against-phase-2s-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The verdict against phase 2's gate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#found-and-not-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16392,6 +16504,11 @@ the spike does not appear to have moved them. The repeat that drew
 nothing, 80 ms / 5 Mbit heavy repeat 2, also ran at a load of 3.5 to 6,
 so load does not explain that either.</p>
 <h3 id="what-a-window-of-twenty-messages-weighs">What a window of twenty messages weighs<a class="headerlink" href="#what-a-window-of-twenty-messages-weighs" title="Permanent link">&para;</a></h3>
+<p>Twenty is the window every measurement on this page was taken at, it
+being what andris asked for on every channel at the time. A display
+channel paced by <code>--display-byte-budget</code> now asks for four instead, so
+read the arithmetic below as the state these figures came from rather
+than as andris's behaviour today.</p>
 <p><code>summarise.py</code> also reports the proxy's view of the ack window. In every
 cell the window spent 0% of its time at the threshold, with no stalls
 recorded, and andris sent 4 display messages a second where the window
@@ -16521,6 +16638,96 @@ own messages sitting in a link that charges by the byte. The window
 bounds a count, the link bills for bytes, and nothing in andris converts
 between the two. That is the quantity to design against, and these are
 the figures to beat.</p>
+<h2 id="re-measurement-with-the-complete-counter-2026-12-13">Re-measurement with the complete counter, 2026-12-13<a class="headerlink" href="#re-measurement-with-the-complete-counter-2026-12-13" title="Permanent link">&para;</a></h2>
+<p>Phase 1's figures above were taken with a counter that recorded only
+waits which <em>began before a frame</em>. The complete counter -- which moved
+into <code>ChannelConn::wait_for_room</code> and the <code>ACK</code> handler so that every
+call site is covered -- landed in <code>22e6df7</code> and <code>b923cbb</code>, after the
+matrix had run. Phase 2 re-measured two cells with it, built at
+<code>22c9f8d</code>, on the same rig at the same kerbside sha (<code>83cb949</code>), two
+repeats each:</p>
+<table>
+<thead>
+<tr>
+<th>Link</th>
+<th>Activity</th>
+<th>Window waits (count, ms)</th>
+<th>Session s</th>
+<th>Wait as % of session</th>
+<th>Mean ms per episode</th>
+<th>p50 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>80 ms / 10 Mbit</td>
+<td>busy</td>
+<td>5, 2859 / 5, 2862</td>
+<td>44.8, 40.5</td>
+<td>6.4%, 7.1%</td>
+<td>572</td>
+<td>105</td>
+</tr>
+<tr>
+<td>150 ms / 2 Mbit</td>
+<td>busy</td>
+<td>80, 353137 / 80, 353247</td>
+<td>380.6, 380.6</td>
+<td>92.8%, 92.8%</td>
+<td>4414</td>
+<td>6157</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The counter is the only thing that moved.</strong> Both cells reproduce the
+earlier keypress figures almost exactly -- 105 ms against 107, and
+6157 ms against 6139, with session lengths of 380.6 s against 380.9 s --
+so the link, the guest and the activity are all behaving as they did on
+2026-12-11. What changed is the measurement: on 150 ms / 2 Mbit busy the
+wait total goes from 4783 ms to 353137 ms, a factor of 74, and the
+episode count doubles from 40 to 80. On 80 ms / 10 Mbit busy it goes
+from 440 ms to 2859 ms, a factor of 6.5. Identical latency with a
+seventy-fold different wait figure is what isolates the counter as the
+variable rather than the run.</p>
+<p><strong>The wait is the display channel's alone, not a sum.</strong>
+<code>Stats::window_wait</code> is one session-wide <code>Timing</code> and the counter lives
+in the generic <code>ChannelConn</code>, so display and cursor both record into it,
+and the total could in principle exceed the wall clock. It does not
+here: the proxy's <code>kerbside_proxy_ack_window_messages_total</code> ends the
+slow-cell session at 1614 messages for <code>display</code> and <strong>2</strong> for <code>cursor</code>.
+A twenty-message window cannot fill on two messages, so the cursor
+channel contributed no waits at all, and 92.8% is a true single-channel
+share of wall-clock time.</p>
+<p><strong>So the display channel spends 93% of a slow session waiting for the
+ack window</strong>, in episodes averaging 4.4 seconds, with an ack lag of
+9.15 s. Two further figures corroborate it: andris's own <code>PING</code>/<code>PONG</code>
+measured 281-287 ms against a link shaped for 150 ms, the excess being
+queueing delay behind its own backlog, and <code>streams_created</code> is 0, which
+is the self-reinforcing loop the master plan describes -- spaced sends
+prevent the stream, and the absence of a stream keeps the sends spaced.</p>
+<h3 id="the-verdict-against-phase-2s-gate">The verdict against phase 2's gate<a class="headerlink" href="#the-verdict-against-phase-2s-gate" title="Permanent link">&para;</a></h3>
+<p>Phase 2's decision 1 committed, before these figures were known, to
+building a byte budget only if the slow cell showed window waits over
+10% of wall-clock session time, or a mean wait per episode above 33 ms.
+Measured: <strong>92.8% and 4414 ms</strong>. Both limbs are met, by factors of nine
+and of a hundred and thirty, so the gate opens and the phase proceeds.</p>
+<p>The figures also fix the budget's size, which the plan had set at 1 MiB
+before the mean message size was known. At 57 KB a message, 41 messages
+in flight is 2.34 MB and takes 9.4 s to drain at 2 Mbit, against a
+measured ack lag of 9.15 s -- so the model predicts this link to within
+3%, and can be run forward. A 1 MiB budget is 4.2 s of backlog at
+2 Mbit, which would have left the slow cell near 3 to 4 s: an
+improvement, and still a failure. The budget is therefore 256 KiB,
+about 1.05 s, which is also just above the 228 KB floor a window of
+four leaves in a busy cell.</p>
+<p><strong>This refutes the "0% of the time" reading above, and the page's own
+caveat was right.</strong> The proxy's
+<code>kerbside_proxy_ack_window_stalled_seconds_total</code> put the display
+channel at its threshold 0% of the time in all eight cells. That is
+because the proxy counts a message once it has read it off the backend
+leg, and it drains andris promptly, so it never observes the queue
+andris is holding. Where the two disagree, andris's counter is the one
+to believe.</p>
 <h2 id="found-and-not-fixed">Found and not fixed<a class="headerlink" href="#found-and-not-fixed" title="Permanent link">&para;</a></h2>
 <p>Two things were noticed while reading these results and deliberately
 left alone:</p>

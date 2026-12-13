@@ -1478,6 +1478,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4093,6 +4121,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -17288,9 +17344,11 @@ Base: <code>ddb.virtualHWVersion</code>, <code>ddb.geometry.cylinders</code>, <c
 <code>.sectors</code>, <code>ddb.adapterType</code>, and from qemu 6.2.0 <code>ddb.toolsVersion</code>
 (<code>tests/golden/qemu-create-pins.json</code> has the two groups either side of
 that boundary). instar's descriptors stop at the <code>#DDB</code> comment for
-monolithicFlat (from <code>create</code> and <code>convert</code>) and for the sparse
-subformats. <code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> is the
-exception, and the only one: its descriptor carries the whole <code>ddb.*</code>
+monolithicFlat (from <code>create</code> and <code>convert</code>), for monolithicSparse and
+for streamOptimized. The two split subformats are the exceptions, and
+the only ones: <code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> and
+<code>-o subformat=twoGbMaxExtentSparse</code> each write a descriptor carrying
+the whole <code>ddb.*</code>
 block in the form qemu 6.2.0 and later writes it, matching the pin byte
 for byte apart from the CID. Retrofitting those lines to the other
 subformats is #964. Either way <code>-o adapter_type</code>, <code>hwversion</code> and
@@ -17363,6 +17421,15 @@ reserves no room for them. A fresh image's grain tables would read as
 all-zero either way, which is why this has not surfaced as a read
 failure, but the two files are not the same shape and a consumer that
 trusts the directory offsets is reading past what the file reserved.</p>
+<p>This is about the single-extent writer only, and it is the one sparse
+writer instar has that diverges. Every extent of a
+<code>create -f vmdk -o subformat=twoGbMaxExtentSparse</code> image carries
+<code>flags</code> 3, a redundant directory at sector 21 and an <code>overhead</code> with
+room for all four regions, and is byte for byte the extent <code>qemu-img</code>
+writes. Neither qemu-img nor instar writes the grain table <em>regions</em>
+out: they are holes in both writers' output, so the parity is on
+allocation as well as on content, and that is why there is no entry
+here for the regions instar's split sparse writer leaves unwritten.</p>
 <p>Fixing it is #1082: <code>build_sparse_header</code> in the <code>vmdk</code> crate already
 takes the redundant directory's offset as a parameter, and sets the
 use-redundant-GD flag whenever it is non-zero, while the sparse geometry
@@ -17375,6 +17442,37 @@ can compare this subformat at all; the measurement above came from a
 one-off sweep across the static builds.
 The region layout and its formula are in
 <a href="/components/instar/vmdk/vmdk-format/#sparse-extent-geometry">vmdk/vmdk-format.md</a>.</p>
+<h3 id="vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result">VMDK <code>grain_size</code> is instar's own option, and qemu-img can only read the result<a class="headerlink" href="#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img create -f vmdk</code> has no grain or cluster size option at any
+subformat: <code>-o help</code> lists none and <code>-o grain_size=</code> is an invalid
+parameter. <code>--grain-size</code>, and <code>-o grain_size</code>, are instar's own
+extension, accepted for every sparse subformat — monolithicSparse,
+streamOptimized and twoGbMaxExtentSparse — as a power of two from
+4 KiB to 64 KiB, and refused for both flat subformats, which have no
+grains — the same outcome as qemu-img, which has no such option to
+accept. So this is not a
+divergence in output: at the only grain qemu-img can be asked for, the
+default 64 KiB, instar writes what qemu-img writes. It is an option
+qemu-img has no equivalent for, and the consequence worth knowing is
+that <strong>an image at any other grain has no oracle at all</strong>, so nothing
+in the pin set or the baseline matrix compares it.</p>
+<p>What has been measured instead is that such an image is not
+instar-only. <code>qemu-img</code> 10.0.13 opens a split-sparse image instar
+created with <code>-o grain_size=4096</code>, reports <code>cluster_size: 4096</code> and the
+5 GiB it was created with, reports no errors from <code>qemu-img check</code>, and
+converts it to a raw byte-identical to the raw of qemu's own
+64 KiB-grain image of the same size. On images of the same shape built
+by hand before instar could write one, the same version also took
+<code>qemu-io</code> writes across an extent boundary and read the patterns back
+with <code>check</code> still clean, and grains of 8192, 16384 and 32768 behaved
+as 4096 did.</p>
+<p>That is <strong>one qemu-img version</strong>, not the 80 builds
+(6.0.0 through 10.2.0) the create pins cover, and it could not be
+otherwise: a pin records what qemu-img writes, and qemu-img cannot be
+asked to write the image a pin would compare against. Treat a
+non-default grain as measured against the qemu-img that was tested and
+unmeasured against the rest. The 64 KiB default needs none of this
+caveat.</p>
 <h3 id="vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding<a class="headerlink" href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" title="Permanent link">&para;</a></h3>
 <p><code>qemu-img create -f vpc</code> rounds the requested <code>virtual_size</code> up
 to the next CHS-aligned multiple (legacy VHD geometry layout);

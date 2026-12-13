@@ -81,11 +81,19 @@
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-cross-platform-phase-01-gating/</loc>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-cross-platform/</loc>
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-01-baseline/</loc>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-02-pacing/</loc>
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>
@@ -110,6 +118,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-multi-client/</loc>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-wayland/</loc>
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>
@@ -554,6 +566,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/development/plans/PLAN-advisory-ignore-review/</loc>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/development/plans/PLAN-advisory-triage/</loc>
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>
@@ -1070,6 +1086,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/</loc>
+         <lastmod>2026-12-13</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/</loc>
          <lastmod>2026-12-13</lastmod>
     </url>
     <url>

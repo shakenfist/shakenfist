@@ -1478,6 +1478,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4113,6 +4141,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
@@ -5272,6 +5328,17 @@
     <span class="md-ellipsis">
       
         twoGbMaxExtentFlat
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#twogbmaxextentsparse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twoGbMaxExtentSparse
       
     </span>
   </a>
@@ -15535,6 +15602,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#twogbmaxextentsparse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twoGbMaxExtentSparse
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -15695,6 +15773,12 @@ twoGbMaxExtentFlat VMDK is written on the host too (see
 <a href="#monolithicflat">below</a> and <a href="#twogbmaxextentflat">below</a>). Every other target
 format runs the <code>create.bin</code> guest in the KVM sandbox and writes the
 metadata via virtio-block.</p>
+<p>A twoGbMaxExtentSparse VMDK is the one create where the host and the
+guest each write part of the same image: the host decides how the disk
+is cut into extents and how much room each extent's file gets, the
+guest writes each extent's header and its two grain directories, and
+the host writes the text descriptor afterwards. See
+<a href="#twogbmaxextentsparse">below</a>.</p>
 <h2 id="synopsis">Synopsis<a class="headerlink" href="#synopsis" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>instar create [-f FMT] [OPTIONS] [-b BACKING [-F FMT] [-u]] \
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>              FILENAME [SIZE]
@@ -15730,7 +15814,8 @@ create</code> does for every format. A hexadecimal <code>SIZE</code> is accepted
 without a multiplier suffix after it; see
 <a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">the size grammar</a>.
 <code>SIZE</code> is required unless <code>-b BACKING</code> is given, in
-which case it defaults to the backing file's virtual size. A monolithicFlat or twoGbMaxExtentFlat VMDK
+which case it defaults to the backing file's virtual size. A monolithicFlat,
+twoGbMaxExtentFlat or twoGbMaxExtentSparse VMDK
 cannot have a backing file, so it always needs <code>SIZE</code>.</p>
 <p>The full flag surface is reported by <code>instar create --help</code>.</p>
 <h2 id="target-formats">Target formats<a class="headerlink" href="#target-formats" title="Permanent link">&para;</a></h2>
@@ -15758,8 +15843,8 @@ cannot have a backing file, so it always needs <code>SIZE</code>.</p>
 </tr>
 <tr>
 <td>vmdk</td>
-<td>monolithicSparse, streamOptimized, monolithicFlat, twoGbMaxExtentFlat</td>
-<td>Yes (not the flat subformats)</td>
+<td>monolithicSparse, streamOptimized, monolithicFlat, twoGbMaxExtentFlat, twoGbMaxExtentSparse</td>
+<td>Yes (monolithicSparse and streamOptimized only)</td>
 <td>info-equivalent</td>
 </tr>
 <tr>
@@ -15792,6 +15877,16 @@ of a differencing child.</p>
 matrix in <code>instar-testdata/expected-outputs/create-info-json/</code> across 80
 qemu-img versions (6.0.0 through 10.2.0), exercised by
 <code>tests/test_create.py</code>'s <code>TestCreateBaselineMatrix</code>.</p>
+<p>The two split VMDK subformats are not in that matrix: its case list
+(<code>CREATE_CASES</code> in <code>tests/test_create.py</code>, mirrored from the
+generator in <code>instar-testdata</code>) carries no <code>twoGbMaxExtent*</code> entry.
+They are held to the same 80 builds a different way, through
+<code>tests/golden/qemu-create-pins.json</code>, which pins each build's
+descriptor text and each extent's header fields and file length for
+seven sizes per subformat; <code>tests/test_create_vmdk_split_flat.py</code> and
+<code>tests/test_create_vmdk_split_sparse.py</code> compare instar against that
+record, and additionally against the host's own <code>qemu-img</code> where one
+is installed.</p>
 <h2 id="output-format">Output format<a class="headerlink" href="#output-format" title="Permanent link">&para;</a></h2>
 <p>Human (default):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Created: foo.qcow2 (format=qcow2, virtual_size=1073741824, unit_size=65536)
@@ -15826,18 +15921,24 @@ specified.</p>
 - <code>data_file</code>, <code>data_file_raw</code>, <code>encrypt.*</code></p>
 <h3 id="vmdk">vmdk<a class="headerlink" href="#vmdk" title="Permanent link">&para;</a></h3>
 <p>Honoured:
-- <code>size</code>, <code>subformat</code> (monolithicSparse|streamOptimized|monolithicFlat|twoGbMaxExtentFlat)
-- <code>backing_file</code>, <code>backing_fmt</code> (not with monolithicFlat or twoGbMaxExtentFlat)
+- <code>size</code>, <code>subformat</code>
+  (monolithicSparse|streamOptimized|monolithicFlat|twoGbMaxExtentFlat|twoGbMaxExtentSparse)
+- <code>backing_file</code>, <code>backing_fmt</code> (monolithicSparse and streamOptimized only;
+  refused for monolithicFlat, twoGbMaxExtentFlat and twoGbMaxExtentSparse)
 - <code>preallocation</code> (off|falloc|full; <code>falloc</code> and <code>full</code> are no-ops, <code>metadata</code> is refused)
-- <code>zeroed_grain</code> (ignored for the sparse subformats; <code>on</code> is refused for
-  the flat subformats, as qemu-img refuses it)</p>
+- <code>zeroed_grain</code> (ignored for the sparse subformats, twoGbMaxExtentSparse
+  included; <code>on</code> is refused for the flat subformats, as qemu-img refuses it)
+- <code>grain_size</code> for the sparse subformats, twoGbMaxExtentSparse included —
+  instar's own option, see the note below</p>
 <p>Accepted and ignored: <code>adapter_type</code>, <code>hwversion</code>, <code>toolsversion</code>.</p>
-<p>Rejected (instar doesn't emit this subformat):
-- <code>subformat=twoGbMaxExtentSparse</code></p>
 <p>Note: qemu-img has no grain size option for vmdk at any subformat; <code>-o help</code>
 lists none and <code>-o grain_size=</code> is an invalid parameter. <code>--grain-size</code>, and
 <code>-o grain_size</code>, are instar's own extension, accepted for the sparse
-subformats and refused for both flat ones, which matches qemu-img's outcome.</p>
+subformats and refused for both flat ones, which matches qemu-img's outcome.
+Because qemu-img cannot be asked for a non-default grain, there is no
+oracle for one and no parity to break; what has been measured is that
+such an image is still one qemu-img reads. See
+<a href="/components/instar/quirks/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result">quirks.md</a>.</p>
 <h4 id="monolithicflat">monolithicFlat<a class="headerlink" href="#monolithicflat" title="Permanent link">&para;</a></h4>
 <p><code>-o subformat=monolithicFlat</code> and <code>--subformat monolithicFlat</code> are the
 same request. The image is two files, written on the host with no guest:</p>
@@ -15978,9 +16079,101 @@ as both <code>metadata_bytes_written</code> and <code>file_size_after</code>, an
 in <code>file_size_after</code>: a 128 GiB image spread over 65 files reports the few
 kilobytes of its descriptor, which is the only file <code>create</code> wrote bytes
 into.</p>
-<p><code>twoGbMaxExtentSparse</code> is not supported for <code>create</code>; the supported
-subformats are monolithicSparse, streamOptimized, monolithicFlat and
-twoGbMaxExtentFlat.</p>
+<h4 id="twogbmaxextentsparse">twoGbMaxExtentSparse<a class="headerlink" href="#twogbmaxextentsparse" title="Permanent link">&para;</a></h4>
+<p><code>-o subformat=twoGbMaxExtentSparse</code> and <code>--subformat twoGbMaxExtentSparse</code>
+are the same request. The image is a text descriptor at <code>FILENAME</code> plus one
+<em>sparse</em> VMDK per 2 GiB of virtual size, the last covering the remainder.
+Each extent is a VMDK4 file of its own, with its own header, redundant
+grain directory and primary grain directory, covering only its own span.</p>
+<p>This is the only create whose work is divided between the host and the
+guest. The host
+cuts the disk into extents, reserves each extent's file enough room for
+its span plus the metadata its geometry needs, and opens the extent
+files as one virtio-block device whose address space is those files laid
+end to end. The guest, which is where every binary format structure
+instar writes is built, writes each extent's header and its two grain
+directories through that device. The host then trims every extent to the
+length its own metadata ends at, syncs it, and writes the descriptor
+last — the descriptor is the only file that says what the other files
+are, so a failure before that point leaves extent files that nothing
+names rather than an image that is half there.</p>
+<p>Extents are named from <code>FILENAME</code> the way qemu-img names them, with <code>-s</code>
+where the flat subformat uses <code>-f</code>: the basename is split at its last <code>.</code>
+and the extents are <code>&lt;prefix&gt;-s001&lt;postfix&gt;</code> through <code>-s064&lt;postfix&gt;</code>, in
+the same directory (<code>out.vmdk</code> gives <code>out-s001.vmdk</code>, <code>out-s002.vmdk</code> and
+so on). The descriptor carries the whole <code>ddb.*</code> block in the form
+qemu 6.2.0 and later writes it, as the split flat descriptor does,
+apart from the <code>CID</code>: qemu-img writes a random value there and instar a
+constant one.</p>
+<p><strong>A fresh extent's file is exactly its metadata</strong>, because an empty image
+allocates no grain: at the default 64 KiB grain a full 2 GiB extent is
+327,680 bytes, a 1 GiB tail is 196,608, and the single extent of a 1 MiB
+image is 65,536. Those are the lengths every pinned <code>qemu-img</code> build
+writes, and an extent's file length is also its own header's
+<code>overhead_sectors</code> × 512, which is where its first grain would have
+started. The
+grain table regions are not written at all — they would be zeros, and
+<code>qemu-img</code> leaves them as holes too, so an extent of a <code>5G</code> image
+allocates 12,288 bytes against <code>qemu-img</code>'s 12,288 (measured on ext4
+with 4 KiB blocks; hole behaviour is the filesystem's property, and
+<code>tests/test_create_vmdk_split_sparse.py</code> reports the filesystem it ran
+on when the comparison fails).</p>
+<p>Against the host's <code>qemu-img</code> 10.0.13 an image <code>instar</code> writes is byte
+for byte the image <code>qemu-img create</code> writes: all three extents of a
+<code>5G</code> image compare equal, and the descriptors differ only in the <code>CID</code>
+and in the extent names the two output paths produced. <code>qemu-img info</code>
+and <code>qemu-img check</code> accept it, and <code>qemu-img convert -O raw</code> reads the
+whole virtual disk back as zeros.</p>
+<p><code>grain_size</code> is accepted, as it is for the other sparse subformats, and
+is instar's own option; see the note above.</p>
+<p>Refused, before any file is opened:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a <code>SIZE</code> needing more than 64 extents (over 128 GiB)</td>
+<td>As for twoGbMaxExtentFlat: the guest's extent table is a fixed 64-entry array, and an image instar cannot read back is not output worth writing. The message names twoGbMaxExtentSparse and says the limit is instar's own.</td>
+</tr>
+<tr>
+<td>a zero <code>SIZE</code></td>
+<td>Refused by the generic <code>create: SIZE must be greater than zero</code> before the subformat is reached, and refused again below it, because a descriptor with no extent lines is one instar cannot read. <code>qemu-img create</code> accepts a zero size here and writes exactly that descriptor.</td>
+</tr>
+<tr>
+<td>a derived extent that already exists</td>
+<td>As for twoGbMaxExtentFlat, with the message naming twoGbMaxExtentSparse: instar derived that path rather than being given it. The descriptor is still overwritten by a create that proceeds, because that is the path the user typed.</td>
+</tr>
+<tr>
+<td><code>-b</code> or <code>-o backing_file</code></td>
+<td><code>create: vmdk twoGbMaxExtentSparse cannot have a backing file</code>. An extent of a split image has nowhere to record a parent and this descriptor carries no parent fields, so a backing reference would be dropped in silence.</td>
+</tr>
+<tr>
+<td>no <code>SIZE</code></td>
+<td><code>create: vmdk twoGbMaxExtentSparse requires SIZE</code></td>
+</tr>
+<tr>
+<td><code>preallocation=metadata</code></td>
+<td><code>create: preallocation=metadata is not supported for vmdk</code>, as for every vmdk. <code>falloc</code> and <code>full</code> are accepted and write what <code>off</code> writes.</td>
+</tr>
+<tr>
+<td>an extent name holding <code>"</code>, CR or LF</td>
+<td>As for monolithicFlat.</td>
+</tr>
+</tbody>
+</table>
+<p>On success, <code>--output json</code> reports the descriptor as <code>filename</code> and its
+length as <code>file_size_after</code>; <code>metadata_bytes_written</code> is the guest's
+extent metadata and the descriptor together, since both are this image's
+metadata, and <code>resolved_unit_size</code> is the grain. That is two differences
+from the flat subformats, which report the descriptor's length twice and
+a <code>resolved_unit_size</code> of 0 — a flat extent has no grain, and no bytes
+pass through the guest. The human line therefore carries a <code>unit_size</code>:
+<code>Created: out.vmdk (format=vmdk, virtual_size=5368709120,
+unit_size=65536)</code>.</p>
 <h3 id="vpc-vhd">vpc (VHD)<a class="headerlink" href="#vpc-vhd" title="Permanent link">&para;</a></h3>
 <p>Honoured:
 - <code>size</code>, at most 2040 GiB (<code>0xFF000000</code> sectors of 512 bytes), which
@@ -16339,9 +16532,10 @@ it can be left out of. (<code>convert</code> learned the same thing from
 output, where a conversion keeps it: the two subcommands' rules differ
 on that case and both are deliberate -- see "A flush that fails" in
 <a href="/components/instar/quirks/">quirks.md</a>.</p>
-<p>The flat VMDK subformats say more about which files they remove, under
-<a href="#monolithicflat">monolithicFlat</a> and
-<a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a>.</p>
+<p>The multi-file VMDK subformats say more about which files they remove,
+under <a href="#monolithicflat">monolithicFlat</a>,
+<a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a> and
+<a href="#twogbmaxextentsparse">twoGbMaxExtentSparse</a>.</p>
 <h2 id="known-divergences-from-qemu-img-create">Known divergences from <code>qemu-img create</code><a class="headerlink" href="#known-divergences-from-qemu-img-create" title="Permanent link">&para;</a></h2>
 <p>The cross-version baseline matrix passes for the bulk of supported
 options, but four categories of writer divergence are documented and
@@ -16385,11 +16579,12 @@ through <code>instar check</code> and match <code>qemu-img</code> (instar #365).
 <li>qcow2 <code>compat=0.10</code> honouring.</li>
 <li>zstd-aware qcow2 create (drop the accept-ignore; emit the zstd
   header bit).</li>
-<li>The split VMDK subformats (<code>twoGbMaxExtentSparse</code>,
-  <code>twoGbMaxExtentFlat</code>).</li>
 <li>qemu's DDB lines (<code>ddb.virtualHWVersion</code>, <code>ddb.geometry.*</code>,
-  <code>ddb.adapterType</code>, <code>ddb.toolsVersion</code>) in VMDK descriptors, honouring
-  <code>adapter_type</code>, <code>hwversion</code> and <code>toolsversion</code>.</li>
+  <code>ddb.adapterType</code>, <code>ddb.toolsVersion</code>) in the monolithicSparse,
+  streamOptimized and monolithicFlat descriptors, which stop at the
+  <code>#DDB</code> comment where the two split subformats write the whole block,
+  and honouring <code>adapter_type</code>, <code>hwversion</code> and <code>toolsversion</code> rather
+  than accepting and ignoring them.</li>
 <li><code>--object OBJDEF</code> and <code>encrypt.*</code> for LUKS-encrypted create —
   pair with the existing convert-side passphrase plumbing.</li>
 <li>Atomic-rename safety: write to <code>FILENAME.tmp</code> and <code>rename()</code> on

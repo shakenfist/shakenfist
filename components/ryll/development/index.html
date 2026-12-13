@@ -1478,6 +1478,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4093,6 +4121,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -16372,6 +16428,16 @@ entry or is new to the list. The choices, in order of preference:</p>
   you; the one-line baseline diff is what makes the decision visible
   to a reviewer.</li>
 </ul>
+<p>A failure can also arrive with no pull request having grown the file.
+The job runs on <code>pull_request</code> and not on <code>merge_group</code>, and the merge
+ref a <code>pull_request</code> run checks is the one that existed when the run
+started, so two branches that each grow the same file can land a
+combined length nobody approved. <code>ryll/src/rdp.rs</code> reached 1,596 lines
+that way: the branch of #919 added three <code>use</code> lines to a copy of the
+file that was under the threshold and so carried no entry at all,
+while <code>develop</code> had meanwhile grown it to its approved 1,593. Raise
+the entry to what the merge produced and say which two changes met
+there. Neither branch is at fault and neither is worth unpicking.</p>
 <p>Never get under the line by deleting comments or docstrings that
 explain why the code is the way it is. The tool counts lines and
 cannot tell rationale from scaffolding, so a reviewer has to.</p>

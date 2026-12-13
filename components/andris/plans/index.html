@@ -1540,6 +1540,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4155,6 +4183,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -15315,15 +15371,22 @@ belongs in the plan itself rather than in this table.</p>
 <td>2026-11-30</td>
 <td><a href="/components/andris/plans/PLAN-cross-platform/">Serve desktops that are not X11</a></td>
 <td>Verdicts, each backed by a spike that captured real pixels rather than by a document, on whether andris should serve Wayland, macOS and Windows desktops, and then the first non-X11 backend that earns it</td>
-<td>Proposed</td>
-<td>1. Build without X11 (phase plan pending), 2. Wayland feasibility, on GNOME (phase plan pending), 3. The first non-X11 backend (phase plan pending), 4. macOS feasibility (phase plan pending), 5. Windows feasibility (phase plan pending), 6. Push audit (phase plan pending)</td>
+<td>In progress</td>
+<td><a href="/components/andris/plans/PLAN-cross-platform-phase-01-gating/">1. Build without X11</a> (the X11 backend behind a default-on cargo feature, so the seam is checked by the compiler rather than asserted in a document; the survey withdrew this phase's original justification, x11rb being pure Rust so nothing stopped andris building for another target, and found the work larger than the master plan assumed -- the feature's polarity has to be inverted from qemu's, the uid read wants rustix promoted to a non-optional dependency, and <code>tests/cli.rs</code> rather than <code>tests/x11.rs</code> is the real test breakage), 2. macOS feasibility (phase plan pending), 3. Windows feasibility (phase plan pending), 4. Push audit (phase plan pending); the Wayland spike and backend, formerly phases 2 and 3, are Superseded by <a href="/components/andris/plans/PLAN-wayland/">PLAN-wayland.md</a> as of 2026-12-13</td>
 </tr>
 <tr>
 <td>2026-12-11</td>
 <td><a href="/components/andris/plans/PLAN-flow-control/">Flow control: pace on what the link absorbs, and detect streams from the desktop</a></td>
 <td>Pacing denominated in bytes rather than in a count of messages, and stream detection counted from what the platform delivers rather than from what andris managed to send, then a re-measurement on kerbside's shaped-link rig of the cells the D-Bus display spike's conditional no-go rests on</td>
 <td>In progress</td>
-<td><a href="/components/andris/plans/PLAN-flow-control-phase-01-baseline/">1. A baseline on the shaped link</a> (done, not yet merged: the rig was adopted from kerbside rather than rebuilt, andris gained a measure of how long the ack window makes a due frame wait, and all eight cells were run -- seven reproducing the earlier figures and 150 ms / 2 Mbit busy producing a figure where the plan had predicted a timeout. The window turns out to be at its threshold 0% of the time, and andris's ack lag to be one window of its own messages draining at the link rate, which is what phase 2 has to design against), 2. Pace on bytes, not messages (phase plan pending), 3. Heat from what the platform delivers (phase plan pending), 4. Re-measure, and the spike's verdict (phase plan pending), 5. Push audit (phase plan pending)</td>
+<td><a href="/components/andris/plans/PLAN-flow-control-phase-01-baseline/">1. A baseline on the shaped link</a> (complete, merged as 67e76d5: the rig was adopted from kerbside rather than rebuilt, andris gained a measure of how long the ack window makes a due frame wait, and all eight cells were run -- seven reproducing the earlier figures and 150 ms / 2 Mbit busy producing a figure where the plan had predicted a timeout. The baseline is recorded in <a href="/components/andris/performance/flow-control-baseline/">docs/performance/flow-control-baseline.md</a>, which is also the runbook. Two findings, both still open: the proxy puts the window at its threshold 0% of the time, but that share is a lower bound and andris's own counter -- which landed after the matrix ran -- is the figure to believe; and andris's ack lag is one window of its own messages draining at the link rate, which is what phase 2 designs against), <a href="/components/andris/plans/PLAN-flow-control-phase-02-pacing/">2. Pace on bytes, not messages</a> (planned: a byte budget the display loop consults before it captures, retired by the client's ACKs rather than read off andris's own socket, since the shaped link is the proxy's client leg and not andris's; the display channel's SET_ACK window drops to 4 to give the budget resolution, which reverses the master plan's open question 9; gated on a re-measurement of two cells with the complete counter), 3. Heat from what the platform delivers (phase plan pending), 4. Re-measure, and the spike's verdict (phase plan pending), 5. Push audit (phase plan pending)</td>
+</tr>
+<tr>
+<td>2026-12-13</td>
+<td><a href="/components/andris/plans/PLAN-wayland/">Serve a GNOME Wayland desktop</a></td>
+<td>Whether andris can serve a GNOME Wayland desktop, decided from a running program rather than from documentation -- the portal and PipeWire capture path, libei input, and the two risks that decide it: whether Mutter reports real damage and whether a portal consent survives a reboot -- and then the backend if the verdict earns it</td>
+<td>Proposed</td>
+<td>1. Spike: pixels, damage, input, consent (phase plan pending), 2. The session source, and the verdict (phase plan pending), 3. Capture and damage (phase plan pending), 4. Input through libei (phase plan pending), 5. The declinable three: cursor, clipboard, resize (phase plan pending), 6. Packaging, CI and the dogfood week (phase plan pending), 7. Push audit (phase plan pending)</td>
 </tr>
 </tbody>
 </table>

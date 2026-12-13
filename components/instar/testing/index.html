@@ -1478,6 +1478,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serve a GNOME Wayland desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4093,6 +4121,34 @@
     
   
     Advisory ignore review
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automated advisory triage
   
 
     
@@ -18835,7 +18891,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>232 cases</strong>, in twenty-one groups. The prose below
+<p>There are <strong>240 cases</strong>, in twenty-two groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -18925,19 +18981,23 @@ total, so it is the figure to re-derive if two numbers disagree.</p>
 </tr>
 <tr>
 <td>output extent table</td>
-<td style="text-align: right;">11</td>
+<td style="text-align: right;">12</td>
 </tr>
 <tr>
 <td>output locate and verify</td>
-<td style="text-align: right;">13</td>
+<td style="text-align: right;">16</td>
 </tr>
 <tr>
 <td>multi-extent output, host side</td>
 <td style="text-align: right;">24</td>
 </tr>
 <tr>
+<td>split sparse create</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>232</strong></td>
+<td style="text-align: right;"><strong>240</strong></td>
 </tr>
 </tbody>
 </table>
@@ -19369,7 +19429,7 @@ in <code>tests/test_vhdx_fixed_fixtures.py</code>. The fourth counts
 <code>n + (n - 1) / chunk_ratio</code>, one too many whenever the blocks exactly
 fill their last chunk, and is caught by the <code>vhdx</code> crate's test at
 each group edge.</p>
-<p>The last group is <strong>11 output-extent cases</strong>, guarding the table of
+<p>The last group is <strong>12 output-extent cases</strong>, guarding the table of
 extents the host hands the guest to describe a multi-extent output. Ten
 weaken one of the ten rules the guest checks before it trusts the
 table, and each is caught by the one unit test in the <code>shared</code> crate that
@@ -19391,7 +19451,25 @@ the read side holds that invariant by rounding every extent's file
 length up to a sector before laying the next extent after it, and a
 boundary inside a sector would leave a sector of the output that no
 write could reach.</p>
-<p>The next group is <strong>13 output-locate and verify cases</strong>, guarding
+<p>The twelfth is not a table rule either. <code>OutputExtent::run_holds</code> is
+the room rule a writer of sparse extents asks before it writes a byte:
+whether an extent's reserved run holds the whole of its span as well as
+the metadata length the caller states. The caller states that length
+because the <code>shared</code> crate has no dependencies and cannot compute a
+VMDK geometry, which is also why the rule is a method here and not a
+clause of <code>extents_are_sound</code>. The case narrows <code>&lt;=</code> to <code>&lt;</code>, refusing a
+run its span and metadata exactly fill — which is every run instar lays
+out, since the host reserves each one as the span plus the metadata
+rounded up to a sector. That reservation rule is why the <code>create</code>
+operation's call is unreachable from the command line, and the rule
+moved to the <code>shared</code> crate for exactly that reason: with the
+comparison inline in the operation, replacing the whole condition with
+<code>true</code> left all 17 integration tests of the split sparse subformat
+passing, because the operation is excluded from the workspace and has
+no unit tests where it lives. The guest's call stays as defence in
+depth against a host that disagrees with itself, and the arithmetic is
+now tested where a test can run.</p>
+<p>The next group is <strong>16 output-locate and verify cases</strong>, guarding
 <code>OutputConfig::locate_virtual</code> and <code>verify_output_config</code>. Four weaken
 the resolver: the span walk, the device-address <code>checked_add</code> made
 wrapping, the reserved-run refusal and the <code>remaining_in_span</code>
@@ -19399,9 +19477,19 @@ subtraction. Eight weaken the gate, one per refusal (a null pointer, a
 zero length, a page shorter than the structure, an invalid page, an
 unsound table, the capacity bound exactly and the capacity refusal
 altogether) plus the sector-size multiplication that makes the
-comparison one in bytes. The thirteenth is the survivor
+comparison one in bytes.</p>
+<p>Three more guard the gate's rule that every reserved run is a whole
+number of the <em>output device's</em> sectors, which is the gate's alone:
+<code>extents_are_sound</code> holds a run to a whole 512-byte VMDK sector, and
+takes <code>&amp;self</code>, so it cannot ask the device how large its sectors are.
+One removes the rule, one holds the run to the VMDK sector instead of
+the device's — the bug the rule was written for — and one spells the
+test as a remainder, which faults on the zero sector size the third
+test hands it rather than refusing. <code>create</code> forces a 512-byte output
+sector, so these unit tests are the whole of what exercises the rule.</p>
+<p>The sixteenth is the survivor
 <code>output-verify-reserved-total-overflow</code> described below.</p>
-<p>The last group is <strong>24 multi-extent output, host side cases</strong>,
+<p>The next group is <strong>24 multi-extent output, host side cases</strong>,
 guarding the host's half of a multi-extent output. Three weaken the
 concatenated writer: the refusal of a write that leaves its member's
 run, the refusal of a write that begins past the last run, and the
@@ -19412,14 +19500,15 @@ total against the capacity (widened by a whole device sector, and
 tightened to refuse equality). The over-capacity case is widened by a
 sector and not a byte because a total and a capacity are both whole
 sectors by then, so a one-byte widening cannot change an outcome.</p>
-<p>Three guard the open path that refuses before it creates anything: the
-reserved-length count, a derived extent that already exists, and the
-extent ceiling. Four more guard the store constructor's own rules: a
-reserved run of no bytes and one that is not whole sectors, both of
-which the guest's extent table refuses too; the mode a member is
-created with, which an extent shares with the descriptor that names
-it; and the <code>?</code> on the extension, which is the only thing refusing a
-member that is not a regular file.</p>
+<p>Three guard the refusals that run before anything is created: the
+pairing of exactly one extent file with each of the laid-out table's
+runs, a derived extent that already exists, and the extent ceiling.
+Four more guard the store constructor's own rules: a reserved run of no
+bytes and one that is not whole sectors, both of which the guest's
+extent table refuses too; the mode a member is created with, which an
+extent shares with the descriptor that names it; and the <code>?</code> on the
+extension, which is the only thing refusing a member that is not a
+regular file.</p>
 <p>Eight guard the ordering that keeps a descriptor from naming
 unfinished extents: a failed write being recorded, the same for a
 write whose end overflows, the finalised state being entered, a second
@@ -19437,6 +19526,19 @@ missing fsync cannot be seen" -- which is this paragraph. What holds
 "every member is synced" is that the function reuses the store's own
 <code>sync</code> loop rather than keeping a second one; what nothing holds is
 that it calls it at all.</p>
+<p>The last group is <strong>4 split sparse create cases</strong>, guarding the
+per-extent planner each extent of a <code>twoGbMaxExtentSparse</code> create is
+written from. Three are about the two grain directories, which hold
+different entries because each addresses the grain tables immediately
+following itself: one fills both copies as the redundant one, one
+fills both as the primary, and the third hands the header builder a
+redundant-directory offset of zero, which clears <code>FLAG_USE_RGD</code> and
+declares an extent with no redundant copy. The fourth drops the rule
+that an extent's file begins on a whole 512-byte sector. Each names a
+unit test in the <code>create</code> crate, which is where the directories'
+entries are asserted against the geometry the qemu pin corroborates --
+the one property a structural comparison with <code>qemu-img</code> cannot
+check, since the structural parser reads neither directory.</p>
 <p>Most of the reader cases name a test in the <code>qcow2</code> crate and run it
 with the full input-format feature list, because the
 arms are behind <code>vhd-input</code> and <code>vhdx-input</code> and a run without those
