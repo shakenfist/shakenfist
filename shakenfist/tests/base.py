@@ -1,4 +1,5 @@
 import logging
+import os
 import shutil
 import tempfile
 from unittest import mock
@@ -230,3 +231,33 @@ class SpoolRootMixin:
 
     def _restore_root(self):
         self.spool_module.SPOOL_ROOT = self._original_root
+
+
+def unstatable_path(prefix, error_number, strerror):
+    """A patch which makes ``os.stat()`` fail for paths under ``prefix``.
+
+    The signature of a dead store is that ``stat()`` itself stops
+    answering -- a shut down filesystem EIOs, a departed device ENODEVs --
+    and that cannot be produced on a real path without root. It has to be
+    faked, and ``os.stat`` is patched process wide, so the fake is scoped
+    to the caller's own tempdir: a probe thread or a log handler belonging
+    to another test in the same stestr worker must not start failing
+    inside our patch window (the same hazard the heartbeat interval test
+    in test_resource_health.py scopes ``os.open`` for).
+    """
+    real_stat = os.stat
+
+    def fake_stat(path, *args, **kwargs):
+        try:
+            # A file descriptor is a perfectly good argument to os.stat and
+            # is not a path, so it is never ours.
+            candidate = os.fspath(path)
+        except TypeError:
+            candidate = None
+        if isinstance(candidate, bytes):
+            candidate = candidate.decode('utf-8', 'replace')
+        if candidate is not None and candidate.startswith(prefix):
+            raise OSError(error_number, strerror)
+        return real_stat(path, *args, **kwargs)
+
+    return mock.patch('os.stat', side_effect=fake_stat)

@@ -827,6 +827,19 @@ Node error never clears automatically; `sf-ctl clear-node-error` is the
 operator recovery path, documented in
 [`node_health.md`](../operator_guide/node_health.md).
 
+A daemon pass which merely *uses* one of those paths asks a cheaper
+question, through `shakenfist/util/storage.py`:
+`StorageDirectories.ensure()` creates a path which is simply not there
+yet, reports anything else once per change — naming whether it found a
+file in the way, a dangling symlink, or a `stat()` which refused, and with
+what errno — and answers the caller with a bool rather than an exception.
+sf-resources skips that path's `disk_free_*` metric and publishes the
+rest; sf-cleaner abandons the blob sweep. That split, provisioning at
+startup and detection afterwards, is the same one `PathCheck` makes
+between `ensure_present()` and `check()`, and the reason for it is in
+[`makedirs(exist_ok=True)` is not an existence
+check](coding_rules.md#makedirsexist_oktrue-is-not-an-existence-check).
+
 Two boundaries are worth knowing before extending this.
 
 **The question is asked of a type, not of an object.** "Instance depends

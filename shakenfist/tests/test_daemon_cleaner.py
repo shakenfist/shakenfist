@@ -22,6 +22,7 @@ from shakenfist.daemons.cleaner import scheduled_tasks as cleaner_st
 from shakenfist.tests import base
 from shakenfist.tests.mock_mariadb import MockMariaDB
 from shakenfist.util import caller_identity
+from shakenfist.util import storage as util_storage
 
 
 # Module-level storage for test instance UUIDs that the fake libvirt uses
@@ -2176,6 +2177,7 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
 
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         with mock.patch('shakenfist.daemons.cleaner.main.config',
                         FakeConfig(STORAGE_PATH=tempdir.name)):
@@ -2227,6 +2229,7 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
 
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         with mock.patch('shakenfist.daemons.cleaner.main.config',
                         FakeConfig(STORAGE_PATH=tempdir.name)):
@@ -2275,6 +2278,7 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
 
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         with mock.patch('shakenfist.daemons.cleaner.main.config',
                         FakeConfig(STORAGE_PATH=tempdir.name)):
@@ -2331,6 +2335,7 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
 
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         with mock.patch('shakenfist.daemons.cleaner.main.config',
                         FakeConfig(STORAGE_PATH=tempdir.name)):
@@ -2340,6 +2345,126 @@ class MaintainBlobsSentinelTestCase(base.ShakenFistTestCase):
         # As above, proving the pass was abandoned at the failed read
         # rather than having walked the store and deleted nothing.
         mock_blob.from_db.assert_not_called()
+
+
+class MaintainBlobsUnusableStoreTestCase(base.ShakenFistTestCase):
+    """A blob store which is not a usable directory abandons the pass.
+
+    Issue 5285: the os.makedirs(exist_ok=True) which provisioned the blob
+    store raised FileExistsError on a dead mount, out of _maintain_blobs()
+    and out of the daemon, so a dead blob store crash-looped sf-cleaner and
+    reported a disk failure as a traceback about makedirs. The pass must now
+    stop at the unusable path, say which of the three states it found, and
+    say it once.
+    """
+
+    def _monitor(self):
+        m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
+        m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
+        return m
+
+    @mock.patch('shakenfist.daemons.cleaner.main.Blob')
+    @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
+    @mock.patch('shakenfist.daemons.cleaner.main.node')
+    def test_an_unstatable_blob_store_deletes_nothing(
+            self, mock_node, mock_mariadb, mock_blob):
+        # The sf-1 case: the filesystem answers EIO even for stat. The sweep
+        # unlinks every blob file absent from the active list, so a store it
+        # could not look at must never be read as a store with nothing in it.
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        os.makedirs(os.path.join(tempdir.name, 'blobs'))
+        os.makedirs(os.path.join(tempdir.name, 'image_cache'))
+
+        mock_mariadb.get_active_blob_uuids.return_value = []
+        mock_mariadb.get_node_blob_uuids.return_value = []
+        mock_node.Node.from_db.return_value = mock.MagicMock()
+
+        m = self._monitor()
+        with mock.patch('shakenfist.daemons.cleaner.main.config',
+                        FakeConfig(STORAGE_PATH=tempdir.name)),                 base.unstatable_path(
+                    tempdir.name, 5, 'Input/output error'):
+            m._maintain_blobs()
+
+        # Abandoned before the active list was even read, which is as early
+        # as the pass can stop.
+        mock_mariadb.get_active_blob_uuids.assert_not_called()
+        mock_blob.from_db.assert_not_called()
+
+    @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
+    @mock.patch('shakenfist.daemons.cleaner.main.node')
+    def test_the_fault_is_reported_once_and_names_the_state(
+            self, mock_node, mock_mariadb):
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        # A file where the blob store belongs: "somebody left a file there",
+        # which wants a different response from "the disk is gone" and used
+        # to be indistinguishable from it in the log.
+        with open(os.path.join(tempdir.name, 'blobs'), 'w') as f:
+            f.write('')
+        os.makedirs(os.path.join(tempdir.name, 'image_cache'))
+
+        m = self._monitor()
+        with mock.patch('shakenfist.daemons.cleaner.main.config',
+                        FakeConfig(STORAGE_PATH=tempdir.name)), \
+                mock.patch.object(util_storage, 'LOG') as mock_log:
+            for _ in range(10):
+                m._maintain_blobs()
+
+        self.assertEqual(
+            1, mock_log.with_fields.return_value.error.call_count)
+        self.assertIn(
+            'a regular file where a directory belongs',
+            mock_log.with_fields.return_value.error.call_args[0][0])
+        mock_mariadb.get_active_blob_uuids.assert_not_called()
+
+    @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
+    @mock.patch('shakenfist.daemons.cleaner.main.node')
+    def test_both_paths_are_asked_so_neither_fault_is_hidden(
+            self, mock_node, mock_mariadb):
+        # Both paths are probed before the pass decides, so a second broken
+        # path is reported rather than masked by the first.
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        for name in ['blobs', 'image_cache']:
+            with open(os.path.join(tempdir.name, name), 'w') as f:
+                f.write('')
+
+        m = self._monitor()
+        with mock.patch('shakenfist.daemons.cleaner.main.config',
+                        FakeConfig(STORAGE_PATH=tempdir.name)), \
+                mock.patch.object(util_storage, 'LOG') as mock_log:
+            m._maintain_blobs()
+
+        reported = [c[0][0]['path']
+                    for c in mock_log.with_fields.call_args_list]
+        self.assertEqual(
+            [os.path.join(tempdir.name, 'blobs'),
+             os.path.join(tempdir.name, 'image_cache')], reported)
+
+    @mock.patch('shakenfist.daemons.cleaner.main.mariadb')
+    @mock.patch('shakenfist.daemons.cleaner.main.node')
+    def test_absent_paths_are_still_provisioned(
+            self, mock_node, mock_mariadb):
+        # The provisioning half of what makedirs() was doing has to keep
+        # working: a node which has never held a blob still gets its store.
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+
+        mock_mariadb.get_active_blob_uuids.return_value = []
+        mock_mariadb.get_node_blob_uuids.return_value = []
+        mock_node.Node.from_db.return_value = mock.MagicMock()
+
+        m = self._monitor()
+        with mock.patch('shakenfist.daemons.cleaner.main.config',
+                        FakeConfig(STORAGE_PATH=tempdir.name)):
+            m._maintain_blobs()
+
+        self.assertTrue(os.path.isdir(os.path.join(tempdir.name, 'blobs')))
+        self.assertTrue(
+            os.path.isdir(os.path.join(tempdir.name, 'image_cache')))
+        mock_mariadb.get_active_blob_uuids.assert_called()
 
 
 class ResilientJobTestCase(base.ShakenFistTestCase):
@@ -2650,6 +2775,7 @@ class CleanerNodeSelfLookupTestCase(base.ShakenFistTestCase):
     def test_maintain_blobs_absent_node(self, mock_active_blobs):
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         m._maintain_blobs()
 
@@ -2658,6 +2784,7 @@ class CleanerNodeSelfLookupTestCase(base.ShakenFistTestCase):
     def test_find_missing_blobs_absent_node(self):
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         m._find_missing_blobs()
 
@@ -2727,6 +2854,7 @@ class CleanerWatchdogTestCase(base.ShakenFistTestCase):
                                           mock_listdir, mock_makedirs):
         m = cleaner_main.Monitor.__new__(cleaner_main.Monitor)
         m.pet_watchdog = mock.MagicMock()
+        m._storage_directories = util_storage.StorageDirectories()
 
         mock_mariadb.get_active_blob_uuids.return_value = []
         fake_node = mock.MagicMock()

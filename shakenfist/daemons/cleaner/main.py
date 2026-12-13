@@ -24,6 +24,7 @@ from shakenfist.schema.operations import node_blob_op as nbo_schema
 from shakenfist.util import caller_identity
 from shakenfist.util import exceptions as util_exceptions
 from shakenfist.util import general as util_general
+from shakenfist.util import storage as util_storage
 
 
 LOG, _ = logs.setup(__name__)
@@ -140,12 +141,31 @@ class Monitor(daemon.Daemon):
         # exists to prevent arriving by another route.
         self._refetch_backoff = {}
 
+        # The blob store and the image cache, provisioned once and reported
+        # once per change rather than once per pass (issue 5285).
+        self._storage_directories = util_storage.StorageDirectories()
+
     def _maintain_blobs(self):
         # Find orphaned and deleted blobs still on disk
         blob_path = os.path.join(config.STORAGE_PATH, 'blobs')
-        os.makedirs(blob_path, exist_ok=True)
         cache_path = os.path.join(config.STORAGE_PATH, 'image_cache')
-        os.makedirs(cache_path, exist_ok=True)
+
+        # Either path is created if it is merely absent, and anything else
+        # about either abandons the pass. A blob store which cannot be
+        # stat'ed cannot be enumerated either, and the sweep below unlinks
+        # every file it does not find in the active list -- so "I could not
+        # look" must never be allowed to become "there was nothing there",
+        # exactly as for the unreadable active list below. Both paths are
+        # asked before the test, so a second broken path is reported rather
+        # than hidden by the first. Before issue 5285 the os.makedirs()
+        # which created these raised FileExistsError on a dead mount, out of
+        # _maintain_blobs() and out of the daemon, so a dead blob store
+        # crash-looped sf-cleaner and was reported as a traceback about
+        # makedirs.
+        blobs_usable = self._storage_directories.ensure(blob_path)
+        cache_usable = self._storage_directories.ensure(cache_path)
+        if not (blobs_usable and cache_usable):
+            return
 
         # This list is used below as a complement set: any blob file on
         # disk whose uuid is absent from it is deleted. That makes an

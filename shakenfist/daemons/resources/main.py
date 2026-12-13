@@ -36,6 +36,7 @@ from shakenfist.util import concurrency as util_concurrency
 from shakenfist.util import exceptions as util_exceptions
 from shakenfist.util import libvirt as util_libvirt
 from shakenfist.util import network as util_network
+from shakenfist.util import storage as util_storage
 
 
 LOG, _ = logs.setup(__name__)
@@ -209,6 +210,73 @@ def _should_publish_metrics(last_publish: float, last_domains: set[int] | None,
     return now - last_publish >= METRICS_PUBLISH_INTERVAL_SECONDS
 
 
+#: The subdirectories of STORAGE_PATH whose free space this node reports.
+#: '' is STORAGE_PATH itself, published as disk_free_sfroot.
+STORAGE_SUBDIRECTORIES = [
+    '', 'blobs', 'events', 'image_cache', 'instances', 'uploads']
+
+
+def _disk_metrics(storage_directories, storage_path):
+    """The free, total and used space across the paths this node keeps data in.
+
+    A module level function, rather than a stretch of _get_stats(), so that
+    what it does with a path it cannot measure can be tested without standing
+    up a whole statistics sweep.
+
+    A path which is merely absent is created, because otherwise it would not
+    be included in the metrics and things downstream get confused. A path
+    which is something else -- a file left in the way, a filesystem which has
+    stopped answering stat() -- is named in the log once per change by
+    storage_directories and then skipped for as long as the fault lasts, so
+    its disk_free_* key is absent from the publish. Every consumer of those
+    keys reads a missing one as zero free space and places no new work needing
+    that path, which is the right answer for storage we cannot see, and the
+    rest of the node's metrics are still published. Before issue 5285 an
+    os.makedirs() here raised FileExistsError on a dead mount, which abandoned
+    the whole sweep: the node published nothing at all for the last hour of
+    its life, and said why only as a traceback once a second.
+    """
+    metrics = {}
+    fsids = []
+    minimum = -1
+    total = 0
+    used = 0
+
+    log_fields = {}
+    for path in STORAGE_SUBDIRECTORIES:
+        s = storage_directories.statvfs(os.path.join(storage_path, path))
+        if s is None:
+            continue
+        free = s.f_frsize * s.f_bavail
+
+        if s.f_fsid not in fsids:
+            total += s.f_frsize * s.f_blocks
+            used += s.f_frsize * (s.f_blocks - s.f_bfree)
+            if minimum == -1 or free < minimum:
+                minimum = free
+
+        if path == '':
+            path = 'sfroot'
+        metrics['disk_free_%s' % path] = free
+        log_fields[path] = free
+    LOG.with_fields(log_fields).debug('Disk free')
+
+    # Every probed path failed, so there is no measured free space on this
+    # node at all. Zero, not the -1 sentinel: a consumer reads this as a
+    # number of bytes, and the honest answer for storage we cannot see is
+    # none rather than minus one.
+    if minimum == -1:
+        minimum = 0
+
+    metrics.update({
+        'disk_total': total,
+        'disk_free': minimum,
+        'disk_used': used,
+        'disk_reservation_gb': config.NODE_DISK_RESERVATION_GB
+    })
+    return metrics
+
+
 def _audit_reservation_clamps(n, metrics, previous_metrics, memory_total_mb):
     """Emit an audit event when a reservation clamp engages or releases.
 
@@ -325,6 +393,11 @@ class Monitor(daemon.Daemon):
 
         self.last_logged_resources = 0
 
+        # Held across passes, because reporting a broken storage path once
+        # per change instead of once per pass is what the memo inside it is
+        # for (issue 5285).
+        self.storage_directories = util_storage.StorageDirectories()
+
     def _get_stats(self):
         # This periodic sweep can race deletion of this node from the cluster
         # (issue 3591). That is expected, not an error, so suppress the
@@ -432,40 +505,10 @@ class Monitor(daemon.Daemon):
                         pass
             retval.update(ksm_details)
 
-            # Disk info. There could be more than one filesystem here, so we track
-            # all of the paths we're fond of.
-            fsids = []
-            minimum = -1
-            total = 0
-            used = 0
-
-            log_fields = {}
-            for path in ['', 'blobs', 'events', 'image_cache', 'instances', 'uploads']:
-                # We need to make the paths we check if they don't exist, otherwise
-                # they wont be included in the metrics and things get confused.
-                fullpath = os.path.join(config.STORAGE_PATH, path)
-                os.makedirs(fullpath, exist_ok=True)
-                s = os.statvfs(fullpath)
-                free = s.f_frsize * s.f_bavail
-
-                if s.f_fsid not in fsids:
-                    total += s.f_frsize * s.f_blocks
-                    used += s.f_frsize * (s.f_blocks - s.f_bfree)
-                    if minimum == -1 or free < minimum:
-                        minimum = free
-
-                if path == '':
-                    path = 'sfroot'
-                retval['disk_free_%s' % path] = free
-                log_fields[path] = free
-            LOG.with_fields(log_fields).debug('Disk free')
-
-            retval.update({
-                'disk_total': total,
-                'disk_free': minimum,
-                'disk_used': used,
-                'disk_reservation_gb': config.NODE_DISK_RESERVATION_GB
-            })
+            # Disk info. There could be more than one filesystem here, so we
+            # track all of the paths we're fond of.
+            retval.update(_disk_metrics(
+                self.storage_directories, config.STORAGE_PATH))
 
             # NOTE(mikal): these are _counters_ -- that is, like gauges in
             # prometheus the numbers continue to increase forever and aren't
@@ -854,21 +897,13 @@ class Monitor(daemon.Daemon):
                     with util_libvirt.LibvirtConnection() as lc:
                         polled_domains = lc.get_active_domain_ids()
 
-                if _should_publish_metrics(last_metrics, last_domains,
-                                           polled_domains, now,
-                                           settle_pending):
-                    update_metrics()
-                    # Every publish resets the interval, whichever gate caused
-                    # it, so that a change-triggered publish moments before the
-                    # tick suppresses the tick instead of being followed by a
-                    # near-duplicate.
-                    last_metrics = now
-                    # A publish caused by a change asks for one more on the
-                    # next poll, to measure the change once it has settled
-                    # (see _should_publish_metrics). Any other publish, the
-                    # follow-up itself included, asks for nothing more.
-                    settle_pending = (polled_domains is not None
-                                      and polled_domains != last_domains)
+                publish = _should_publish_metrics(
+                    last_metrics, last_domains, polled_domains, now,
+                    settle_pending)
+                # Whether this tick saw a change, decided here while
+                # last_domains still holds the previous observation.
+                domains_changed = (polled_domains is not None
+                                   and polled_domains != last_domains)
 
                 # Only a poll which returned a set updates what we believe is
                 # running. A poll which raised does not reach this line at all
@@ -878,6 +913,26 @@ class Monitor(daemon.Daemon):
                 # against an empty set we invented.
                 if polled_domains is not None:
                     last_domains = polled_domains
+
+                if publish:
+                    # The bookkeeping happens before the publish, not after,
+                    # so that it also happens for a publish which fails. Every
+                    # publish resets the interval, whichever gate caused it, so
+                    # that a change-triggered publish moments before the tick
+                    # suppresses the tick instead of being followed by a
+                    # near-duplicate -- and a publish which raises is a publish
+                    # which was attempted, so it resets the interval too. When
+                    # it did not, a _get_stats() which failed every time left
+                    # this gate permanently open and the loop retried once a
+                    # second for as long as the fault lasted, which is where
+                    # the 3,418 identical tracebacks of issue 5285 came from.
+                    last_metrics = now
+                    # A publish caused by a change asks for one more on the
+                    # next poll, to measure the change once it has settled
+                    # (see _should_publish_metrics). Any other publish, the
+                    # follow-up itself included, asks for nothing more.
+                    settle_pending = domains_changed
+                    update_metrics()
 
                 if time.time() - last_billing > config.USAGE_EVENT_FREQUENCY:
                     emit_billing_statistics()

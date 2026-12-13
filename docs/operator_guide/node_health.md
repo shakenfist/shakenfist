@@ -100,6 +100,27 @@ node still goes `error` and out of scheduling. This is why the blast
 radius follows the dependency lists rather than a blanket "node is bad"
 flag.
 
+Separately from the health verdict, the daemons which *use* a path say
+so in the log when it stops being usable, once when it breaks and once
+when it recovers:
+
+```
+Storage path /srv/shakenfist/blobs is unusable: it is unstatable
+  (Input/output error, errno 5)
+```
+
+The wording tells the cases apart, because they want different
+responses: `unstatable (..., errno 5)` or `errno 19` is the storage
+itself gone (a shut-down filesystem or a device which has left the bus,
+and the errno is what you correlate against the host's kernel log), `a
+regular file where a directory belongs` is something a person or a
+stray process put there, and `a dangling symlink to ...` names the
+target it points at. While a path is unusable, sf-resources omits its
+`disk_free_*` metric — which every consumer reads as no free space, so
+the node is given no new work needing it — and sf-cleaner skips its blob
+sweep entirely rather than mistake a store it cannot read for an empty
+one.
+
 ## Recovery
 
 **A node's resource-health error never clears automatically.** A marginal
