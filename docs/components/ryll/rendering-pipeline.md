@@ -532,7 +532,7 @@ shows that it does not.
   renderer crate cannot push into it. Each channel emits
   `ChannelEvent::Notification` and the host's event drain pushes the
   entry; `NotificationEntry` and `NotificationSource` live in the
-  renderer crate, and the serde derives that `bugreport.rs` relies on
+  renderer crate, and the serde derives that `bugreport/` relies on
   sit on the protocol crate's `ChannelType`, `NotifySeverity` and
   `SpiceVisibility` rather than on shims in `ryll` that would duplicate
   the channel-name table.

@@ -2851,10 +2851,73 @@ arrives, and the reported reproducer would then be the wrong file.
 Fuzzer crashes and differential divergences become `security-audit`
 GitHub issues automatically (`tools/ci/report-fuzz-crash.sh`, called
 from `coverage-fuzz.yml` and `differential-fuzz.yml`). They are fixed
-by hand in interactive sessions. A workflow once attempted the fix
-itself; it was retired after an audit found its safety boundary
-unsound. See `docs/plans/PLAN-fuzz-autofix.md` for the history
-and the reasoning.
+by hand in interactive sessions.
+
+The crash input itself is not in the issue. The `reproducer` field
+`report-fuzz-crash.sh` writes is a `cargo fuzz run` command naming
+`artifacts/<target>/<basename>`, and those bytes exist only in the
+`coverage-fuzz-logs` artifact of the run the `ci_run` field links,
+which `coverage-fuzz.yml` uploads with a 90-day retention. So an issue
+older than 90 days carries a stack trace, a signature and a log
+excerpt, but no input to replay: it has to be fixed from the trace, or
+the crash re-found. There is also no make target that replays a single
+input.
+
+#### Why the fixing is not automated
+
+A scheduled workflow did attempt the fix itself, until September 2026.
+It picked the oldest eligible `security-audit` issue, branched from
+`develop`, handed the issue to Claude Code, and opened a pull request
+if the build and the core tests passed. It was measured and withdrawn,
+and its machinery was deleted; the *reporting* half above is what was
+kept. Four reasons, in the order they weigh:
+
+- **The review was where the value was.** The one pull request the
+  loop produced still needed a full human review round, and that
+  review found both a wrong premise in the generated fix and a live
+  defect the fix had missed. An autonomous fixer earns its keep when
+  its output can be accepted without close reading, and a parser bug
+  found by a fuzzer has to be read closely whoever wrote the fix. The
+  premise is in tension with the domain, independently of any defect
+  in the machinery.
+- **The safety boundary could be rewritten by what it constrained.**
+  The helper that decided what to stage was invoked by relative path
+  out of the checkout the model had just edited, and modifying a
+  tracked file was always permitted, so repairing its particular
+  defects would not have made it a boundary. Two of those defects were
+  measured against the real script: `git add -N` defeated all three of
+  its refusals, because an intent-to-add entry is listed by neither
+  `git diff --cached --diff-filter=A` nor `git ls-files --others`; and
+  nothing in the loop ever inspected `HEAD`, so a commit the model
+  made itself was pushed, and the retry's `reset`/`clean` did not undo
+  it.
+- **The orchestration could not be tested.** A single invocation of
+  the staging helper was well pinned by its own tests, but the
+  cross-attempt sequence -- refuse, read the refusal list, delete
+  those paths, re-snapshot, invoke again -- existed only in workflow
+  YAML, which no test reaches, and that is where two of the three bug
+  classes that actually bit the loop lived.
+- **There was no backlog.** Two open `security-audit` issues at the
+  time, against 30 closed, 29 of them fixed by hand anyway.
+
+The run count is the weakest of the arguments, and is recorded here so
+that it is not leaned on: the loop ran 60 times and produced one pull
+request, but 58 of those runs were made by a version that could not
+have produced one under any circumstances, because it never checked
+out `instar-testdata` and so could never pass its own verification
+step. In the two days it was functional it went one for one. The fair
+statement is that the sample is one, and the three arguments above do
+not depend on it.
+
+Two things the loop did badly are worth knowing before anything of
+this shape is proposed again. Its pull requests said "verified" when
+all that had been verified was that the build and the core tests
+passed -- the reproducer was never executed, for the reason given
+above. And every attempt exhausted its turn budget (31 of 30, 31 of
+30, then 41 of 40), so the commit summary, which the prompt asked for
+last, was never emitted and every message fell back to a generic one.
+Raising the budget did not help; the model did more work and still ran
+out.
 
 ## Differencing oracle cross-check
 
@@ -4330,6 +4393,17 @@ baseline is suspect, diff `profiles/` against `raw/` and check the
 recorded `*_stdout_bytes` in each `.meta.json`, which is what
 `detect-profiles.py`'s `validate_profiles()` now does before it will
 commit anything.
+
+A green suite does not mean the assertions are right either. A test
+suite written alongside a fix can pin the defect as intended: an
+earlier version of the staging helper's suite -- written for the
+automation described under *Fixing fuzzer findings* -- asserted that
+files were dropped, which is exactly the behaviour that turned out to
+be the bug, so the gap was locked in and the suite stayed green
+through it (`ea036dd`). A green run means "matches the current
+assertions", and when the assertions and the code were written
+together it means little more than that. Where a test exists to prove
+a fix, break the fix and watch the test fail.
 
 ```bash
 # Set up test environment

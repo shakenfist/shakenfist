@@ -258,23 +258,30 @@ all.
    re-exports because `pub(super)` from a grandchild of `app`
    does not reach `app::ui`. Nothing here is private across the
    new boundaries, and `git grep -c 'crate::bugreport' --
-   ryll/src` finds 24 references in 17 files besides the module
+   ryll/src` finds 25 references in 18 files besides the module
    itself, so the imports get repointed at the module that owns
-   the type.
+   the type. (Phase 3's survey corrected this from 24 in 17:
+   phase 2 added `ryll/src/testsupport.rs`, which imports
+   `AppSnapshot`, `ChannelSnapshots` and `TrafficBuffers`.)
 
    The `pub use shakenfist_spice_renderer::snapshots::{...}`
    block at the top goes too. It re-exports fifteen names, of
    which exactly one -- `ChannelSnapshots`, in
    `app/connection.rs`, `app/mod.rs`, `auto_snapshot.rs`,
-   `main.rs` and `rdp.rs` -- is used anywhere outside
-   `bugreport.rs`. The other fourteen are re-exported for
+   `main.rs`, `rdp.rs` and `testsupport.rs` -- is used anywhere
+   outside `bugreport.rs`. The other fourteen are re-exported for
    nothing, which is what the `#[allow(unused_imports)]` above
    the block is suppressing, and the block is why
    `docs/diagnostics.md` believes `ChannelSnapshots` lives in
-   ryll. Five imports change; an allow and fourteen dead
+   ryll. Six imports change; an allow and fourteen dead
    re-exports go. (Phase 1's survey corrected this count from
    four: `app/mod.rs`'s `use` is wrapped across three lines and
-   escaped the single-line grep the first count used.)
+   escaped the single-line grep the first count used. Phase
+   3's survey added the sixth, `testsupport.rs`, and checked all
+   fifteen names individually: `streaming_state.rs` imports
+   `DisplaySnapshot` and `StreamSnapshot` straight from the
+   renderer crate, and the two `MainSnapshot` mentions elsewhere
+   are doc comments, so the "exactly one" still holds.)
 
 5. **Pure moves.** Phase 3 is `git mv` plus `use`, `mod` and
    visibility edits and nothing else, so `git blame -C -C`
@@ -292,6 +299,28 @@ gains none.
 
 Line counts are the measured regions above plus the test groups
 they own; they are estimates for review, not a specification.
+Phase 3's survey measured them against the file as phase 2 left
+it and found the code column good to within seven lines on ten
+of eleven rows, and the test column wrong in two places that
+matter: `bugreport/zip.rs` carries 470 lines of test rather than
+~260, because phase 2's characterisation tests and both its
+review rounds landed in that group; and the `Ui*` and input
+tests counted here under `snapshot/mod.rs` call
+`BugReport::assemble`, so they belong to `bugreport/assemble.rs`,
+which carries 561 rather than ~450 while `snapshot/mod.rs`
+carries 51 rather than ~160. The row for
+`bugreport/testsupport.rs` is struck: phase 2 put that module at
+crate level, as `ryll/src/testsupport.rs`, so the split produces
+eleven files rather than twelve. The measured table is in
+`PLAN-bugreport-split-phase-03-modules.md`.
+
+Phase 3's execution corrected one of its own survey's
+measurements: `bugreport/assemble.rs`'s code is 231 lines, not
+the 186 the survey recorded, so the finished file is 836 rather
+than the 747 it predicted. The `~230` estimate in the table
+below was right all along, and the phase's file-size criterion
+had to be corrected because it was derived from the survey's
+figure instead.
 
 | File | Code | Tests |
 |---|---:|---:|
@@ -306,9 +335,8 @@ they own; they are estimates for review, not a specification.
 | `bugreport/assemble.rs` | ~230 | ~450 |
 | `bugreport/zip.rs` -- one writer core plus five entry points | ~200 | ~260 |
 | `bugreport/pedantic.rs` | 81 | - |
-| `bugreport/testsupport.rs` (`#[cfg(test)]`) | - | ~80 |
-| `png.rs` (crate root) -- `encode_png`, `encode_region_png` | 110 | ~340 |
-| `format.rs` (crate root) -- `chrono_now`, `filename_timestamp`, `format_size` | 50 | ~50 |
+| `png.rs` (crate root) -- `encode_png`, `encode_region_png` | 70 | ~152 |
+| `format.rs` (crate root) -- `chrono_now`, `filename_timestamp`, `format_size` | 56 | 29 |
 
 `bugreport/assemble.rs` is the file to watch: its tests are the
 largest group in the file and the fixture module is what keeps
@@ -379,8 +407,8 @@ duplication" -- which is the symptom, not the fix.
 | Phase | Plan | Status | Merged |
 |-------|------|--------|--------|
 | 1. Relocate the renderer's tests | [PLAN-bugreport-split-phase-01-renderer-tests.md](/components/ryll/plans/PLAN-bugreport-split-phase-01-renderer-tests/) | Complete | `297da90` |
-| 2. Collapse the duplication | [PLAN-bugreport-split-phase-02-dedup.md](/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/) | In progress | |
-| 3. Three modules | PLAN-bugreport-split-phase-03-modules.md | Not started | |
+| 2. Collapse the duplication | [PLAN-bugreport-split-phase-02-dedup.md](/components/ryll/plans/PLAN-bugreport-split-phase-02-dedup/) | Complete | `c0aedd8` |
+| 3. Three modules | [PLAN-bugreport-split-phase-03-modules.md](/components/ryll/plans/PLAN-bugreport-split-phase-03-modules/) | In progress | |
 | 4. `ReportSources` | PLAN-bugreport-split-phase-04-sources.md | Not started | |
 | 5. Crate-root helpers | PLAN-bugreport-split-phase-05-helpers.md | Not started | |
 | 6. Push audit | This file, below | Not started | |
@@ -495,16 +523,33 @@ good; high if it raised surprises.
 `ryll/src/traffic/` and `ryll/src/snapshot/`, and split to the
 target layout above, tests moving with the code they test. Drop
 the `pub use shakenfist_spice_renderer::snapshots::{...}` block
-and repoint the five files that import `ChannelSnapshots`
+and repoint the six files that import `ChannelSnapshots`
 through it at the renderer crate. Pure
 moves: `use`, `mod`, visibility and nothing else, so the commits
 are reviewable as moves and `git blame -C -C` follows.
 
-Expected: `bugreport.rs` gone; twelve files -- the target
-layout's rows less the two crate-root helpers phase 5 adds --
-none over roughly 800 lines. `tools/source-size-baseline` loses its
+Expected: `bugreport.rs` gone; eleven files -- the target
+layout's rows less the two crate-root helpers phase 5 adds and
+less the test-support module phase 2 put at crate level -- of
+which `bugreport/zip.rs` lands at about 820 lines,
+`bugreport/assemble.rs` at about 770, and every other is under
+550. `tools/source-size-baseline` loses its
 `ryll/src/bugreport.rs` entry and gains nothing, which
 `tools/source-size-ratchet.py --update` does on its own.
+
+The phase plan takes the choice this section's parent paragraph
+reserves for it -- a further split or a stated reason for
+`bugreport/zip.rs` -- in favour of the stated reason, and
+measures why: one core plus five entry points is 327 lines
+because an entry point has a fixed overhead phase 2 already
+measured, and 470 lines of test is what pinning all five
+writers' entry lists costs. Phase 4 takes about 25 lines back
+off that file. The phase also re-sites the whole-file
+`#![cfg_attr(not(feature = "gui"), allow(dead_code))]` across the
+new modules, using the `--no-default-features --all-targets`
+clippy lane phase 2's review round added to `make lint` to
+decide which modules need it; before that lane existed there was
+nothing to ask.
 
 ### Phase 4: `ReportSources`
 

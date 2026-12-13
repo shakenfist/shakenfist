@@ -407,7 +407,7 @@ point following the baseline template in this document.
    new snapshot type, initialise it in `new()`, and add arms in
    `snapshot_json_for` (both the single-channel match and the `"all"`
    merge used by auto-snapshot reports).
-4. **Wire the bug-report side** in `ryll/src/bugreport.rs` so the
+4. **Wire the bug-report side** in `ryll/src/bugreport/metadata.rs` so the
    appropriate report type's `channel_name()` resolves to the new
    channel and its snapshot lands in the report's channel-state JSON.
 5. **Write a serialiser test** in

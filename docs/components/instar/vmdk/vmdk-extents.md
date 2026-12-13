@@ -321,16 +321,16 @@ instar recognises these VMDK input variants:
   structure rather than descriptor text, so it is bounded on
   purpose (the in-place operations' header probes are the other
   host-side parses, listed in
-  [ARCHITECTURE.md](/components/instar/ARCHITECTURE/#instars-approach)): a
-  fixed-size stack array, `read_exact` so a short file is a failure
-  rather than a partial parse, the VMDK4 magic checked before
-  anything is decoded, a parser that is safe Rust over a slice, and
-  a result that is only ever printed — never an offset or a length
-  the host computes with. Only a regular file is opened, and with
-  `O_NONBLOCK`, so a path the descriptor named cannot block the
-  host. `extent_cluster_size` in `src/vmm/src/chain.rs` is the whole
-  of it. The record of this as a deviation from "all format parsing
-  runs inside the guest" is in
+  [ARCHITECTURE.md](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach)):
+  a fixed-size stack array, `read_exact` so a short file is a failure
+  rather than a partial parse, the VMDK4 magic checked before anything
+  is decoded, a parser that is safe Rust over a slice, and a result
+  that is only ever printed — never an offset or a length the host
+  computes with. Only a regular file is opened, and with `O_NONBLOCK`,
+  so a path the descriptor named cannot block the host.
+  `extent_cluster_size` in `src/vmm/src/chain.rs` is the whole of it.
+  The record of this as a deviation from "all format parsing runs
+  inside the guest" is in
   [security-audits.md](/components/instar/security-audits/#standing-security-properties).
 - **A flat descriptor with `parentFileNameHint=`** is followed as
   a backing chain: the hint is validated against the allowlist

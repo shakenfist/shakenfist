@@ -44,7 +44,9 @@ video stream. WebRTC carries it because it is the one primitive that
 gives low-latency video, low-latency audio and a low-latency return
 path for input (the control datachannel) together. The deployment
 assumed was a trusted LAN or VPN, where host candidates suffice;
-`--web-ice-server` takes STUN or TURN URLs for anything else.
+`--web-ice-server` takes STUN or TURN URLs for anything else, with
+TURN credentials from `--web-turn-user` and
+`--web-turn-credential[-file]`.
 
 ### Why H.264 through openh264, and what was checked first
 
@@ -1004,7 +1006,13 @@ was decided about the flags, and why:
   launch and not at the first `POST /offer`. `--web-ice-server` is
   validated the same way, since an operator reaches for an ICE server
   precisely when host candidates already fail and a silently useless
-  URL looks like WebRTC being broken.
+  URL looks like WebRTC being broken. That is also why a `turn:` or
+  `turns:` URL with no credentials is refused at launch rather than
+  accepted: webrtc-rs returns `ErrNoTurnCredentials` while configuring
+  the peer connection (the W3C rule at
+  <https://www.w3.org/TR/webrtc/#set-the-configuration>, step 11.3.2),
+  so such a URL fails every offer, taking the STUN servers beside it
+  with it. There is no anonymous TURN to degrade to.
 - **An explicit address list overrides policy, not mechanism.**
   `--web-media-addr 127.0.0.1` is honoured, which is the loopback-only
   opt-in, without a fourth flag. `0.0.0.0` is refused with an error

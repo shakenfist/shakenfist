@@ -203,8 +203,8 @@ The one exception is a VMDK descriptor, a text file with no binary header
 for the guest to find: the host reads it, and each sparse extent's header,
 to resolve the extent files and the `parentFileNameHint`
 (`resolve_vmdk_flat_descriptor` in `src/vmm/src/chain.rs`).
-[ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#instars-approach) lists every read the
-host makes before the guest launches.
+[ARCHITECTURE.md](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach)
+lists every read the host makes before the guest launches.
 
 ## Supported Formats
 

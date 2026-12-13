@@ -296,6 +296,19 @@ request and merge group. Both, because instar does not run
 so the hook on its own would only ever stop a commit by someone who
 had run `pre-commit install`.
 
+The same script carries a second pass, over comment blocks, which is
+the enforcement half of `PUSH-AUDIT.md`'s `comment-proportion` block in
+the way this one is of `source-file-size`. instar has not adopted it:
+there is no `tools/comment-block-baseline`, so every run prints a note
+saying how many comment blocks are over fifteen lines -- 299 of them, in
+147 files, when the pass arrived -- and passes. The note is advisory and
+nothing fails on it. Adopting the pass means writing that baseline with
+`python3 -I tools/source-size-ratchet.py --init comments`, which is a
+decision of its own rather than a step that was missed: the file it
+writes is a list of every long comment in the tree, and from then on
+lengthening any of them is a hand edit to a baseline. Comment length is
+the reviewer's call here until that happens.
+
 There is no cap and nothing is ever forced to split. Every tracked
 source file over 1,500 lines is listed in `tools/source-size-baseline`
 with its length. A listed file may stay exactly that long for ever; it
@@ -452,10 +465,19 @@ tools/mermaid-lint.sh            # every tracked markdown file
 tools/mermaid-lint.sh docs/x.md  # just this one
 ```
 
+`tools/mermaid-lint.sh` is a wrapper, not the checker. The checker is
+`tools/mermaid-lint.sh` in `shakenfist/actions`, which the wrapper finds
+in `$SHAKENFIST_ACTIONS`, next to this repository, or at
+`~/src/shakenfist/actions`, and which `mermaid-lint.yml` runs as the
+`shakenfist/actions/mermaid-lint@main` composite action -- so a run here
+and a run in CI are the same code, rather than two copies of it that
+drift. Without a clone of that repository the wrapper exits 1 and names
+the paths it looked in.
+
 Check the exit status directly. Piping the script into `tail` or `grep`
 reports the filter's status, not the script's, and turns every failure
 green. `tools/audit/wave1.sh` runs it as part of the pre-push audit, and
-CI runs the same script from `mermaid-lint.yml` on any pull request that
+CI runs the same checker from `mermaid-lint.yml` on any pull request that
 touches markdown, on any push to `develop` or `main` that does, and on
 demand via `workflow_dispatch`. The lane gates nothing automatically, so
 without the push trigger a commit that lands without a pull request would
@@ -949,6 +971,56 @@ delegates everything else to
 across the Shaken Fist projects.
 
 See `.github/workflows/` for implementation details.
+
+### Capturing a Claude Code run's output
+
+An automation that runs `claude -p` captures
+`--output-format stream-json --verbose` and reads the resulting JSONL
+with `tools/ci/claude-result.sh`, rather than `--output-format text`
+or a plain `--output-format json`. Both of the alternatives were
+measured, at CLI 2.1.238, and both lose output:
+
+- **Plain `json` is written atomically at exit.** A run killed by a
+  job timeout leaves zero bytes on *both* streams, so a failure that
+  ran for hours reports nothing at all, and there is no live output in
+  the CI log while it runs. The line-delimited stream can be piped
+  through `tee`, so the log stays live and a killed run still leaves a
+  usable partial file.
+- **Turn exhaustion carries no text.** When `--max-turns` is hit --
+  the dominant outcome for an unattended run -- `.result` is absent
+  entirely, not null and not empty, `.errors` holds
+  `["Reached maximum number of turns (N)"]`, and stderr is empty, so a
+  fallback to stderr has nothing to fall back to. The assistant text
+  reconstructed from the stream is a superset of what
+  `--output-format text` prints, so a turn-exhausted attempt still
+  reports what Claude actually said.
+
+Two traps in reading the result line:
+
+- **`.subtype` is not an error signal.** An unknown `--model` reports
+  `"subtype": "success"` alongside `"is_error": true` and
+  `"api_error_status": 404`. Gate on `.is_error` and the process exit
+  status, never on `.subtype`.
+- **`.modelUsage` is a map, and not always of one entry.** A subagent
+  on a different model adds a key; a same-model subagent collapses
+  into the existing one; it can also be `{}`. The helper takes the
+  entry with the greatest `.outputTokens`, and reads the model id from
+  `.canonicalModel` *inside* that value rather than from the map key,
+  because the two differ -- for haiku the key carries a date suffix
+  (`claude-haiku-4-5-20251001`) where `.canonicalModel` does not.
+
+The `Co-Authored-By` trailer these automations commit therefore names
+the model the CLI actually resolved to, derived per run. It emits the
+canonical id verbatim -- `Claude claude-opus-5 (1M context)` -- and
+deliberately does not prettify it to the `Claude Opus 5` form that
+human commits here use. Prettifying needs either a lookup table, which
+is the same staleness the derivation exists to remove, or a mechanical
+de-slugging that mangles a dated id. Three automations once carried
+three *different* hardcoded model names, two of them stale, which is
+what the derivation replaced; only the automations use this path, so
+human-authored commits are unaffected. A run whose stream cannot be
+parsed falls back to an unqualified
+`Co-Authored-By: Claude <noreply@anthropic.com>` rather than guessing.
 
 ### Self-hosted runners and Docker
 
@@ -1626,7 +1698,7 @@ Each review item has an `action` field:
 - `.github/workflows/agent-context.yml` - skillsaw lint of `AGENTS.md`, `CLAUDE.md` and `.claude/`, by running the pre-commit hook (PR and push to develop, both path-filtered)
 - `.github/workflows/lint.yml` - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)
 - `.github/workflows/export-repo-config.yml` - nightly export of this repository's GitHub settings for the fleet configuration audit
-- `.github/workflows/mermaid-lint.yml` - renders every mermaid diagram in the repository's markdown and fails on any that does not parse (PR, push to develop, and workflow_dispatch; path-filtered to markdown)
+- `.github/workflows/mermaid-lint.yml` - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared `shakenfist/actions/mermaid-lint@main` composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)
 
 The self-hosted runners have no Docker preinstalled, so any job touching
 `docker` or a container-backed Makefile target needs an "Install Docker"
@@ -1669,7 +1741,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 - `tools/ci/test-check-no-changelog.sh` - Tests for that guard: the root file, a nested one, no extension, another case, and names that only contain the word; the `ci-tooling` CI job runs it
 - `tools/ci/check-no-named-temporary-file.sh` - Fails if a Python file under `tests/` names `NamedTemporaryFile`: a failed `convert`, `dd` or `copy` removes the empty output it created (#849), and on Python 3.10 and 3.11 the stdlib's cleanup then raises, which only the merge queue's older-Python legs see (#959). Tests use `ScratchFile` from `tests/helpers/scratch.py`, the one exempt file. Runs as the `no-named-temporary-file` pre-commit hook and in the `ci-tooling` CI job
 - `tools/ci/test-check-no-named-temporary-file.sh` - Tests for that guard: the refused-convert shape #959 was about, an import by name, a helper module, every hit counted, the exemption holding only for its named file, code outside `tests/` not read, and a git failure exiting 2 rather than reading as clean; the `ci-tooling` CI job runs it
-- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude` is this repository's own, and holds `prototypes/`. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
+- `tools/source-size-ratchet.py` - Fails when a tracked source file over 1,500 lines has grown past its entry in `tools/source-size-baseline`, or has crossed 1,500 with no entry. Copied verbatim from shakenfist/development's `templates/source-size-ratchet/` and not to be edited here; `tools/source-size-exclude` is this repository's own, and holds `prototypes/`. Its comment-block pass is unadopted -- there is no `tools/comment-block-baseline` -- so that half reports a count and passes. Runs as the `source-size-ratchet` pre-commit hook and, because instar does not run `pre-commit run --all-files` in CI, also as a step of `functional-tests.yml`'s `Check paths` job, which every pull request and merge group runs. See "Source file size" above
 - `tools/check-no-capability-claims.py` - Fails, naming the line, if anything in the tree claims instar cannot read or compose a differencing image; five operations compose one, so the claim is false wherever it is made. It reads flattened paragraphs across `src/**/*.rs`, `tests/**/*.py`, `docs/**/*.md`, `tools/**/*.py` and `scripts/**/*.py`, so a sentence wrapped mid-phrase and one inside an assertion message are both caught. `docs/plans/` is exempt: it records what was true when each phase was planned. `--self-test` checks the pattern against the nine forms it must and must not catch, plus that the globs still read the tree from any working directory; the `ci-tooling` CI job runs both
 - `tools/ci/check-stestr-run.sh` - Decides whether a stestr run is a result at all: a worker lost to the subunit >4MB packet-size limit, a worker reported with `N/A` elapsed, a test left at `inprogress` with no elapsed time (a failing `subTest`, which stestr reports in the subunit stream but not in its totals -- named here so the diagnosis does not cost a second run), a missing totals block, a run shorter than its own discovery count, and a selection in which every test skipped all exit 0 with a totals block that reads like a pass. Takes the output file and the discovery count, the count either as a number or as `in-output` to read the `selection contains N tests` line the run printed; the count is mandatory, because the one caller that could omit it did, and a count of zero is refused in either spelling, because a selection that matched nothing clears every floor there is. It expects one run per file and refuses a file holding two totals blocks, because every number it reads is the last one in the file. The `integration-core` and two `integration-convert-*` CI jobs and `tools/test-package-functional.sh` all call it, so every job that runs a stestr selection shares one implementation
 - `tools/ci/test-check-stestr-run.sh` - Tests for that guard against totals blocks in the shape stestr really prints, including that a legitimate run with many skips still passes; the `ci-tooling` CI job runs it
@@ -1681,7 +1753,7 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 - `tools/ci/test_extract_fuzz_corpus.py` - Tests the corpus seed builders in `scripts/extract-fuzz-corpus.py`: that a fixture carrying a hostile locator offset cannot abort the nightly seeding run, that the defect it carries survives the reshape, and that a fixture refused for being over the seed cap is reported rather than counted as an absent file. Run with `python3 -m unittest`; the `ci-tooling` CI job does
 - `tools/ci/check-glibc-floor.sh` - Fails if a built binary needs a glibc above the published floor (`GLIBC_2.31`, Debian 11; see `docs/installation.md`). Takes the binary as its first argument and defaults to `instar`, so each shipped binary needs its own invocation: both call sites check `instar` and then `src/target/release/instar-fetch`, which the packages and the release tarball also carry. Runs immediately after `make instar` in both `build-and-test` and the release workflow. Do not raise the ceiling to make it pass: it means the release image's base moved, and `src/.devcontainer/build/Dockerfile` must stay on `debian:bullseye`
 - `tools/ci/test-check-glibc-floor.sh` - Tests for that check; the `ci-tooling` CI job runs it
-- `tools/ci/claude-result.sh` - Reads the JSONL stream a `claude -p --output-format stream-json --verbose` run leaves behind; `--text` reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), `--trailer` emits the `Assisted-By:`/`Co-Authored-By:` pair naming the model the run actually resolved to. Called from `test-drift-fix.yml`
+- `tools/ci/claude-result.sh` - Reads the JSONL stream a `claude -p --output-format stream-json --verbose` run leaves behind; `--text` reconstructs the assistant text (plus a diagnostic block when the run reported an error or the stream was truncated), `--trailer` emits the `Assisted-By:`/`Co-Authored-By:` pair naming the model the run actually resolved to. Called from `test-drift-fix.yml`. Why the stream format and not `--output-format text` or plain `json`, and why the model id is emitted verbatim, are under "Capturing a Claude Code run's output" above
 - `tools/ci/test-claude-result.sh` - Tests for that helper; the `ci-tooling` CI job runs it
 - `tools/ci/resparsify-testdata.sh` - Restores the sparse holes git and git-lfs fill with zeros, over `downloaded/` and the five whole-disk image extensions only. Reached through `resparsify-prepared-testdata.sh` after `prepare-testdata.sh` in every job that runs the Python suite over the tree (not `coverage-fuzz.yml`, which compares no allocated sizes), and is also fetched over HTTPS and run by private-ci's testdata image build, which makes its one-argument-whole-tree call a cross-repository interface (see "Test Data Location" in `docs/testing.md`). Further optional arguments narrow it to named files or to a `--files-from` list, for a tree that is a copy-on-write overlay of an already-sparse image; `--list-extensions` publishes the extension list so a caller filtering its own list cannot carry a second copy
 - `tools/ci/test-resparsify-testdata.sh` - Tests for that script in private-ci's calling convention, measuring allocated blocks rather than trusting the exit status -- on the files a narrow run did *not* name as well as the ones it did; the `ci-tooling` CI job runs it
@@ -1696,4 +1768,4 @@ step -- see "Self-hosted runners and the GitHub CLI" in
 - `tools/ci/publish-stestr-timing.sh` - Opens or updates the one long-lived timing-refresh pull request when a material move has also persisted: with `--previous`, the measurement must be immaterial against the previous night's, and both must be material against the committed file, which holds back a single contended night (its header records the three-night oscillation that made this necessary). Never pushes to `develop`, assigns nobody unless `TIMING_PR_ASSIGNEE` says so, and the same header records why the pull request it opens needs a maintainer to approve its checks
 - `tools/ci/report-nightly-matrix-failure.sh` - Files or updates the `test-failure` issue for a failed nightly leg, naming the distro and the failing tests, with separate deduplication keys for a failed timing refresh and for timings that could not be refreshed at all
 - `tools/ci/test-seed-stestr-timing.sh`, `tools/ci/test-generate-stestr-timing.sh`, `tools/ci/test_compare_stestr_timing.py`, `tools/ci/test-fetch-previous-stestr-timing.sh`, `tools/ci/test-publish-stestr-timing.sh`, `tools/ci/test-report-nightly-matrix-failure.sh` - Tests for those six; the `ci-tooling` CI job runs them all
-- `tools/mermaid-lint.sh` - Renders every tracked markdown file that contains a mermaid fence, in the upstream mermaid-cli container (see "Diagrams" above); `mermaid-lint.yml` and the push audit's wave 1 both run it
+- `tools/mermaid-lint.sh` - Wrapper that finds a `shakenfist/actions` clone and runs its checker, which renders every tracked markdown file containing a mermaid fence in the upstream mermaid-cli container (see "Diagrams" above); the push audit's wave 1 runs it, and `mermaid-lint.yml` reaches the same checker through the `mermaid-lint` composite action

@@ -783,6 +783,16 @@ python3 scripts/audit-check.py --repo-path ~/src/shakenfist/<repo> \
     --repo-name <repo> --github-org shakenfist
 ```
 
+Fix what you already know will fail before the matrix change rather
+than after it. A repository whose default branch is still `main`
+fails `default-branch-naming`, so onboarding it first files an issue
+on the next weekly run and leaves it open until the run a week later
+closes it -- a week of noise that reads as the audit having broken
+rather than as work waiting. Rename the branch through
+GitHub's rename endpoint rather than creating `develop` and deleting
+`main`: the rename moves the default branch and retargets any open
+pull requests in one operation.
+
 Repository properties that cannot be detected from a clone -- docs-only
 repositories, repositories where Python is incidental -- are declared in
 `REPO_OVERRIDES` in `scripts/audit/repo.py`.

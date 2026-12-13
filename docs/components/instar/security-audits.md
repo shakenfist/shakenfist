@@ -2,8 +2,8 @@
 
 This document records the results of security audits performed on
 instar. For the security model, see
-[ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#security-model); for the CVE analysis, see
-[security.md](/components/instar/security/).
+[ARCHITECTURE.md](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#security-model);
+for the CVE analysis, see [security.md](/components/instar/security/).
 
 ## Reporting Vulnerabilities
 
@@ -235,10 +235,11 @@ These architectural properties are verified during every audit:
    and `bitmap`, which parse the image's header (and for a VHDX its
    region table and metadata) with the guest's format crates, and
    whose results the host does use. They are listed in
-   [ARCHITECTURE.md](/components/instar/../ARCHITECTURE/#instars-approach), and
-   auditing them on host-side terms is
-   [#1085](https://github.com/shakenfist/instar/issues/1085). Everything a
-   command reads *through* an image still parses in the guest.
+   [ARCHITECTURE.md](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md#instars-approach),
+   and auditing them on host-side terms is
+   [#1085](https://github.com/shakenfist/instar/issues/1085).
+   Everything a command reads *through* an image still parses in the
+   guest.
 
 2. **Rust memory safety:** The codebase is written in Rust with
    explicit `unsafe` blocks for hardware access and FFI. All unsafe
@@ -606,8 +607,9 @@ hand-crafted minimal valid inputs for each format.
 - Corpus storage: `instar-testdata/custom/fuzz-corpus/`
 - Crash reporting: automatic GitHub Issue filing with `security-audit` label
 - Fixes: by hand, in interactive sessions. An earlier workflow attempted
-  this automatically; it was retired after an audit found its safety
-  boundary unsound (see `docs/plans/PLAN-fuzz-autofix.md`).
+  this automatically and was withdrawn; why, and where a fuzzer issue's
+  crash input actually lives, are under "Fixing fuzzer findings" in
+  `docs/testing.md`.
 
 ### Findings
 

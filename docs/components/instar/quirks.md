@@ -1633,14 +1633,16 @@ all-zero either way, which is why this has not surfaced as a read
 failure, but the two files are not the same shape and a consumer that
 trusts the directory offsets is reading past what the file reserved.
 
-Fixing it is #1082: the header builder takes the redundant directory's
-offset as a parameter as of
-[PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/) phase 9,
-and the sparse geometry computes every offset, so the change is small —
-but it moves bytes in output already written and wants its own baseline
-regeneration. #1081 adds the missing `monolithicSparse` structure pin,
-without which nothing in CI can compare this subformat at all; the
-measurement above came from a one-off sweep across the static builds.
+Fixing it is #1082: `build_sparse_header` in the `vmdk` crate already
+takes the redundant directory's offset as a parameter, and sets the
+use-redundant-GD flag whenever it is non-zero, while the sparse geometry
+computes every offset — so what is missing is the single-extent create
+path passing a non-zero offset and writing both copies of the grain
+tables, which is a small change. But it moves bytes in output already
+written, so it wants its own baseline regeneration. #1081 adds the
+missing `monolithicSparse` structure pin, without which nothing in CI
+can compare this subformat at all; the measurement above came from a
+one-off sweep across the static builds.
 The region layout and its formula are in
 [vmdk/vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry).
 

@@ -55,7 +55,9 @@ blocking pool. The capture thread (`platform/x11/capture.rs`) reads them
 with MIT-SHM (`platform/x11/shm.rs`) or `GetImage`. The update encoder
 (`server/updates/`) compares the capture with its shadow of what the
 client already shows, merges the changed tiles into at most 32
-rectangles, and encodes each as a `DRAW_COPY`, as JPEG, LZ4 or a bitmap.
+rectangles, cuts a rectangle whose tiles hold different kinds of
+content, and encodes each part as a `DRAW_COPY`, as JPEG, LZ4 or a
+bitmap.
 A `MARK` ends the frame. On the side, the heat map (`updates/heat.rs`)
 watches for an area that keeps changing like a picture, and
 `updates/stream.rs` turns it into an H.264 stream.
@@ -396,11 +398,19 @@ of a rectangle of the shadow.
 
 Choosing a draw's encoding and building its `DRAW_COPY`. Look at the
 classifier constants: each says what measurements on real screens
-showed, and `looks_photographic()` uses LZ4's own ratio as the signal.
-JPEG is sent only if the client leaves compression to the server, the
-rectangle looks photographic, and the JPEG is at most half of what
-lossless would send. `split()` keeps pieces tile-aligned so no tile is
-sent half in one draw. Ryll types: `encode_spice_jpeg`,
+showed, and LZ4's own ratio is the signal. JPEG is sent only if the
+client leaves compression to the server, the content looks
+photographic, and the JPEG is at most half of what lossless would
+send. Which question is asked of what is the thing to read next to
+`split()`: `compresses_poorly()` is asked of each tile, by `parts()`,
+which cuts a rectangle so that no draw holds both kinds of content;
+`big_enough_for_jpeg()` is asked of the draw its tiles merged into;
+and `looks_photographic()` asks both of a whole rectangle, which is
+what a rectangle holding part of a tile gets, its tiles never having
+been judged. A cut over `MAX_PIECE_DRAWS` draws is refused instead,
+and that rectangle goes losslessly; the comment on `parts()` says why
+the two fallbacks differ. `split()` keeps pieces tile-aligned so no
+tile is sent half in one draw. Ryll types: `encode_spice_jpeg`,
 `encode_spice_lz4`, `Bgrx`, `messages::{DrawCopyBuilder, SpiceImage,
 ImageDescriptor, BitmapHeader, ImagePayload, DrawBase, Clip}`,
 `ImageType`.
@@ -780,24 +790,35 @@ map or refuses, so that qemu sends pixels in the message instead, and
 keeps no mapping; `update_map()`, which copies only the rectangle's
 span of each row out of the mapping and converts from that copy; and
 `set_cursor()`, which reports only a change of what is shown, since
-`MouseSet` comes with every pointer move. Then `Lag`, which the
-watchdog asks whether the listener is behind: the share of the last two
-seconds spent copying, counting the copy running now, or one copy
-running for a second. Each screen handler holds a `Busy` guard for its
-whole scope, so that one leaving early cannot leave the listener marked
-busy. `Lag` keeps every running copy, since two connections are served
-for an instant after a re-registration, but `Lag::behind()` and
-`Lag::finished()` count only the registration the record judges, which
-is how a replaced listener's stall stays out of its replacement's
-verdict; `Lag::stuck()` reports such a copy that has still not ended, so
-that the watchdog can go on warning about it without re-registering for
-it. The registration decides which writes land as well as which copies
-count: `Shared::serve_next()` numbers each one, each `Listener` and
+`MouseSet` comes with every pointer move. Each screen handler holds a
+`Busy` guard for its whole scope, so that one leaving early cannot
+leave the listener marked busy in `lag.rs`'s record. The registration
+decides which writes land as well as which copies count:
+`Shared::serve_next()` numbers each one, each `Listener` and
 `MapListener` carries the number it was built for, and
 `Shared::serves()` is asked under the lock every write takes, so a
 `Scanout` the listener qemu outran began cannot take away the screen
 qemu shared with the fresh one. The module's "One registration at a
 time" section has the argument.
+
+### `andris/src/platform/qemu/lag.rs`
+
+The record the watchdog asks whether the listener is behind: the share
+of the last two seconds spent copying, counting the copy running now,
+or one copy running for a second. `Lag` keeps every running copy, since
+two connections are served for an instant after a re-registration, but
+`Lag::behind()` and `Lag::finished()` count only the registration the
+record judges, which is how a replaced listener's stall stays out of
+its replacement's verdict; `Lag::stuck()` reports such a copy that has
+still not ended, so that the watchdog can go on warning about it
+without re-registering for it. Then `Corroboration::judge()`, which
+decides what the watchdog may do about each verdict: a stalled copy at
+once, since a handler that has not returned is proof, and a saturated
+window only when a second window a whole `BEHIND_WINDOW` later is
+saturated too, since saturation says andris is the bottleneck rather
+than that qemu's queue grew. Read the module comment first: it says
+what each threshold means and what no measurement available inside
+andris can settle.
 
 ### `andris/src/platform/qemu/shm.rs`
 

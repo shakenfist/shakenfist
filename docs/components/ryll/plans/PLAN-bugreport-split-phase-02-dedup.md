@@ -475,6 +475,16 @@ feature-coupled tests reached review; see the execution notes.
   `grep -c 'assert_eq!(names'` matches nothing once rustfmt has
   run, and is what this criterion said before step 2a measured
   it.
+
+  **This proxy now returns 4 and the property it stands for is
+  still met.** Phase 3's survey counted six complete entry-list
+  assertions in the merged file, at lines 2,664, 2,684, 2,735,
+  2,786, 3,870 and 4,099. Two of them -- both written in review
+  round 2, after this criterion was last measured -- call
+  `entry_names(&path)` inline instead of binding a `names`
+  local, so the grep misses them. Phase 2 is not reopened; the
+  note is here so the next reader of this criterion does not
+  read 4 as a regression.
 * The five entry points' signatures are unchanged. Compare the
   signature lines themselves rather than a diff, because a diff of
   this file is algorithm-dependent (see below). This prints nothing:

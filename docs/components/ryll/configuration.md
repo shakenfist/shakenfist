@@ -71,7 +71,10 @@ window. The operator guide, including reverse-proxy and TLS setup, is
 | `--web-tls-key <PATH>` | none | PEM-encoded TLS private key. Required with `--web-tls-cert` |
 | `--web-media-addr <ADDR\|IFACE>` | every non-loopback interface address | Local address, or interface name, to bind the WebRTC media (UDP) sockets to. Repeatable. Naming addresses explicitly also overrides the default exclusion of loopback, which is how a loopback-only host is served (`--web-media-addr 127.0.0.1`). The unspecified addresses (`0.0.0.0`, `::`) and zoneless `fe80::/10` are refused at startup: neither can become an ICE candidate a browser will use |
 | `--web-media-port <PORT>` | 0 (ephemeral) | UDP port for the media sockets. Pin it so a firewall rule can name one port instead of the OS's whole ephemeral range. Applies to every bound address; a port already in use fails loudly rather than falling back to an ephemeral one, since a silent fallback would no longer match the firewall rule |
-| `--web-ice-server <URL>` | none | STUN or TURN server URL (`stun:host:port`, `turn:host:port`). Repeatable. Empty by default: ryll assumes browser and host share a LAN, so ICE host candidates are usually enough. The scheme must be `stun:`, `stuns:`, `turn:` or `turns:` and is checked at startup, so a URL with the scheme left off fails the launch rather than producing an ICE server that silently does nothing |
+| `--web-ice-server <URL>` | none | STUN or TURN server URL (`stun:host:port`, `turn:host:port`). Repeatable. Empty by default: ryll assumes browser and host share a LAN, so ICE host candidates are usually enough. The scheme must be `stun:`, `stuns:`, `turn:` or `turns:` and is checked at startup, so a URL with the scheme left off fails the launch rather than producing an ICE server that silently does nothing. A `turn:` or `turns:` URL also needs `--web-turn-user` and a credential, and is refused without them |
+| `--web-turn-user <USERNAME>` | none | Username for every TURN server given with `--web-ice-server`. Needs a credential as well. Refused if no TURN URL was given, since it would do nothing |
+| `--web-turn-credential <CREDENTIAL>` | none | TURN password or token. Requires `--web-turn-user`. Visible to other users of the host in the process list, so prefer `--web-turn-credential-file` |
+| `--web-turn-credential-file <PATH>` | none | Read the TURN credential from this file, keeping it out of the process list. One trailing newline is stripped; an empty file is refused. Requires `--web-turn-user`, and conflicts with `--web-turn-credential` |
 
 ### RDP Mode
 
@@ -86,11 +89,12 @@ clients are served, certificates and running it as a service, is
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--rdp` | false | Run as a SPICE → RDP server. Prints the address, username, password and security mode at launch, and the certificate fingerprint when the certificate is generated. Mutually exclusive with `--web` and `--headless`; `--control-socket` works with it |
+| `--rdp` | false | Run as a SPICE → RDP server. Prints the address, username and security mode at launch, the password when ryll generated it, and the certificate fingerprint when the certificate is generated. Mutually exclusive with `--web` and `--headless`; `--control-socket` works with it |
 | `--rdp-host <ADDR>` | `127.0.0.1` | Bind address for the RDP listener. Use `0.0.0.0` for LAN access |
 | `--rdp-port <PORT>` | 3389, or an ephemeral port if 3389 is taken | TCP port to listen on. The port actually bound is printed at launch. A port given explicitly is used or the launch fails; `0` asks for an ephemeral port |
 | `--rdp-user <NAME>` | `ryll` | Username RDP clients log in with |
-| `--rdp-password <PASSWORD>` | generated | Password RDP clients log in with. When absent, a random password is generated and printed at each launch. A password on the command line is visible to other users of the host in the process list, so prefer the generated one on a shared machine |
+| `--rdp-password <PASSWORD>` | generated | Password RDP clients log in with. When absent, a random password is generated and printed at each launch; a password given here is not printed. A password on the command line is visible to other users of the host in the process list, so prefer the generated one on a shared machine, or `--rdp-password-file` for a service |
+| `--rdp-password-file <PATH>` | none | Read the RDP password from this file instead, keeping it out of the process list. One trailing newline is stripped; an empty file is refused. Requires `--rdp`, and conflicts with `--rdp-password` |
 | `--rdp-security <MODE>` | `tls` | How clients authenticate: `tls` (TLS with the credentials checked by ryll; every client speaks it) or `nla` (CredSSP, which refuses clients that cannot do it) |
 | `--rdp-tls-cert <PATH>` | self-signed, generated at launch | PEM-encoded TLS certificate chain. Requires `--rdp-tls-key` as well |
 | `--rdp-tls-key <PATH>` | none | PEM-encoded TLS private key. Required with `--rdp-tls-cert` |

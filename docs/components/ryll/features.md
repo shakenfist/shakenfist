@@ -151,6 +151,8 @@ Optional flags:
   rule covers it (defaults to ephemeral)
 - `--web-ice-server stun:stun.example.com:3478` — STUN/TURN server
   (repeatable; unnecessary when browser and host share a LAN)
+- `--web-turn-user` with `--web-turn-credential-file` — credentials for
+  a TURN server, which cannot be used without them
 
 See [configuration.md](/components/ryll/configuration/#web-mode) for the full flag
 reference, including what each of these refuses and why.

@@ -13,6 +13,15 @@ channel saturating with bulk writes, one exchanging small
 request/response pairs whose round trips are recorded, and three open
 but quiet. The tool is `tools/quic-bench/`. Measured on 2026-11-12.
 
+These numbers were measured with the `ring` crypto provider. The bench
+moved to `aws-lc-rs` when rustls 0.23.48 deprecated ring's
+`default_provider()`, so a fresh run encrypts with a different library
+and its absolute figures are not comparable with the ones here. The
+verdict below does not turn on that: the gap it rests on is 61.6 ms
+against a run-to-run spread under 1 ms, which is three orders of
+magnitude more than a cipher implementation accounts for. Re-running
+this bench means re-measuring both arms together, as it always did.
+
 ## Summary
 
 | Question | Answer |

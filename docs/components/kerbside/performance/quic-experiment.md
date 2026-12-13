@@ -272,18 +272,25 @@ time it changes.
 
 **Partly measured, and the measured half came out well.** quinn
 0.11.12 built and ran in the proxy's own `kerbside-proxy-dev` Docker
-image, with `default-features = false` and
-`runtime-tokio`, `rustls-ring` and `log` only.
+image, with `default-features = false` and `runtime-tokio`, a rustls
+provider feature and `log` only.
 `tools/quic-bench/Cargo.toml` records why each default feature is off:
-`platform-verifier` is a client trust store a server does not need,
-`bloom` is an amplification defence that would be noise in a bench,
-and rustls' own defaults would pull aws-lc-rs — a second crypto
-provider, built from C and assembly — alongside the ring provider the
-proxy installs process-wide. With those off, nothing in the tree
-builds C or assembly. `runtime-tokio` matches the proxy's tokio
-multi-thread runtime and `rustls-ring` matches the proxy's own
-`rustls` 0.23 with the `ring` feature, so there would be one rustls
-and one provider.
+`platform-verifier` is a client trust store a server does not need and
+`bloom` is an amplification defence that would be noise in a bench.
+`runtime-tokio` matches the proxy's tokio multi-thread runtime, and the
+provider feature matches the proxy's own, so there is one rustls and
+one provider.
+
+When this was measured the provider was `ring` on both sides, and
+nothing in the bench's tree built C or assembly. Both have since
+changed: rustls 0.23.48 deprecated ring's `default_provider()` for
+having no post-quantum key exchange, so the proxy and the bench moved
+to `aws-lc-rs`, which builds from C and assembly. The
+feasibility finding this section records is unaffected — it was about
+quinn building and running in the dev image, not about which cipher
+library it linked — but the "no C in the tree" property is gone, and
+`docs/performance/quic-transport-bench.md` says what the provider
+change means for the recorded numbers.
 
 The half that is **not** measured is the packaging itself. The proxy
 was never built with quinn: there is no QUIC feature in
