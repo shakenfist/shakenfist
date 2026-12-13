@@ -261,3 +261,154 @@ To share an artifact, use the command line client like this:
 To unshare an artifact, do this:
 
 `sf-client artifact unshare ...uuid...`
+
+## When a blob goes missing from a node
+
+A blob file can disappear from a node without anything in the cluster
+being asked to remove it: a disk which lost it, a filesystem which came
+back empty, or a deletion which should not have happened. A running
+instance does not notice, because qemu holds its open file descriptor
+across the unlink, so the guest keeps serving and the loss only becomes
+visible the next time that domain has to start.
+
+`sf-cleaner` looks for this twice over, once every five minutes.
+
+The first question is whether a blob the database says is on this node
+is actually there. A "no" is answered by dropping the location, which
+makes the database honest, and logs:
+
+```
+Blob missing from node  blob=<uuid>
+```
+
+That line on its own is routine. A node which has just had a disk
+replaced produces a lot of them, and nothing is wrong beyond the copies
+that disk was holding.
+
+The second question is the one that matters for a running instance: does
+an instance on this node need a blob which is not here? That question
+has to be asked separately, because dropping the location above also
+takes the blob out of the node's blob list, so nothing would ask about
+it again. There are three answers:
+
+- **A copy exists on another node.** The node asks for it back, as an
+  ordinary `node_blob_op` with the `ensure_local` task, and logs
+  `Re-fetching a blob instances on this node need`. The blob gets an
+  event saying a re-fetch was requested, once per discovery rather than
+  once per pass. The request itself is repeated, because an operation
+  which terminated without fetching anything -- too little disk space on
+  the node, say -- has to be made again, but it is repeated on a backoff
+  which doubles from one pass to one an hour: the other reason an
+  operation terminates without fetching anything is that every remaining
+  copy is on a node which is down, and that does not improve by being
+  asked 288 times a day. A transfer already in flight is not asked for a
+  second time, whether it is a cluster operation or an inline fetch
+  writing its `.partial` file, so a large blob does not accumulate one
+  operation per pass while it arrives. A blob which arrives and goes
+  missing again starts the backoff over.
+
+- **A copy exists, but in a state nothing will replicate.** A blob which
+  is deleted or errored is one `ensure_local()` refuses to copy, so no
+  operation would move it even though other nodes still hold it. This is
+  logged at `error` as `A blob instances on this node need is not in a
+  replicable state`, with the blob's state and the number of other
+  locations, and recorded as an event on the node, the blob and each
+  affected instance. **This is not data loss**: the copies are still
+  there, and restoring the blob's state -- usually by finding out what
+  deleted it while an instance still needed it -- brings the instance
+  back without going to backups.
+
+- **No copy exists anywhere.** The data is gone and nothing in the
+  cluster can bring it back. This is logged at `error`, every pass, as
+  `No copy remains of a blob instances on this node need`, and is
+  recorded as an event on the node (which also names the affected
+  instances), on the blob, and on each affected instance.
+
+Both of the last two write the same event on the affected instances --
+*instance cannot start until its backing blob is restored* -- because the
+instance cannot start either way and the blob's state is not something a
+tenant can act on. That is what a tenant asking "why will my instance not
+boot?" needs to see. Those events are written once per discovery rather
+than once per pass, because an event is durable; the `error` log line is
+the thing that repeats. A blob which moves from the second answer to the
+third -- its last other copy goes too -- is a new discovery and is
+reported again.
+
+The affected instances are not errored or deleted. Every instance error
+state is terminal, so erroring one would make an instance unrecoverable
+the moment an operator restored its blob -- which is the opposite of what
+is wanted. They stay as they are, running if they were running, and fail
+only at their next start.
+
+At that next start `sf-queues`' instance restore checks the backing files
+each disk was created with before it tries, so an absent backing file is
+reported precisely rather than retried. It logs `Not restoring instance,
+its backing files are missing from this node` with the paths and the blob
+uuids, and writes the same fact as an event on the instance. This is the
+one restore failure the daemon treats as permanent: the ordering failure
+it normally sees -- a `br-vxlan-*` bridge which does not exist yet -- goes
+away by itself moments later, and a missing backing file never does.
+
+### A blob which is back but still not startable
+
+Re-fetching the blob is not always enough, and the restore says which
+case it is in. An instance's disks do not have the blob store as their
+backing chain; they have the *transcode* of each backing blob, in
+`$STORAGE_PATH/image_cache/<blob uuid>.qcow2`. The cleaner's blob sweep
+removes a blob's cache entry whenever it removes the blob file, and a
+lost disk takes both, so the usual shape after a disk failure is a blob
+which comes back and a transcode which does not. Nothing rebuilds the
+transcode today -- see
+[issue 5279](https://github.com/shakenfist/shakenfist/issues/5279).
+
+The `transcode_only` field in the log line and the instance's event lists
+exactly the blobs in that position: present in this node's blob store,
+absent from its image cache. Those need you, and the recipe below is what
+they need.
+
+A blob in `blobs` but not in `transcode_only` is missing from the blob
+store as well, which is either a blob the cleaner is fetching back or one
+it has nothing to fetch from -- and the two look identical from the
+restore's point of view, because neither is on disk yet. The blob's own
+events are the discriminator: `sf-client blob events <uuid>` and look for
+`blob missing from a node whose instances need it, re-fetch requested`
+(on its way), `blob needed by an instance here is not in a replicable
+state` (other copies exist but the blob's state stops them moving), or
+`blob lost, no copy remains in the cluster` (restore from backup, or
+accept the loss). A blob with no copy left anywhere is the one case on
+this page where nothing the cluster does will help, so it is worth
+checking rather than assuming the fetch is still in flight.
+
+To put a transcode back by hand, run this on the node hosting the
+instance for each blob the event named, with the same cluster size Shaken
+Fist transcodes with -- a backing file with a different one still works,
+but every instance built on it then differs from the rest of the cluster:
+
+```
+qemu-img convert -t none -o cluster_size=2048K -O qcow2 \
+    $STORAGE_PATH/blobs/<first two characters of uuid>/<blob uuid> \
+    $STORAGE_PATH/image_cache/<blob uuid>.qcow2 -c
+```
+
+`2048K` is `QCOW2_CLUSTER_SIZE` in `shakenfist/constants.py`; check it
+there rather than trusting this page, because the page cannot follow the
+constant.
+
+Where the blob is already qcow2 with that cluster size Shaken Fist hard
+links it rather than converting, which is cheaper and equivalent:
+
+```
+ln $STORAGE_PATH/blobs/<first two characters of uuid>/<blob uuid> \
+    $STORAGE_PATH/image_cache/<blob uuid>.qcow2
+```
+
+Check with `qemu-img info` before choosing. Either way, finish with the
+ownership change Shaken Fist makes on every cache entry it creates
+itself, so that the restored one is not the odd entry out on the node:
+
+```
+chown libvirt-qemu:libvirt-qemu $STORAGE_PATH/image_cache/<blob uuid>.qcow2
+```
+
+The user and group are `LIBVIRT_USER` and `LIBVIRT_GROUP` in the node's
+configuration, and those are their defaults. Then start the instance.

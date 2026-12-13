@@ -227,6 +227,74 @@ def restore_instances():
         _release_placement(instance_uuid, '', 0, 0, 0, node_uuid)
 
 
+def _missing_backing_files(inst):
+    """Return the backing files this instance needs which are not here.
+
+    Each disk records the backing chain it was created with, and that is
+    exactly the list of files libvirt opens behind the instance's own
+    copy on write layer. A disk with no chain -- a blank disk, a cdrom,
+    the flat layer an nvme disk gets -- has nothing here to be absent, so
+    this cannot report a disk whose start does not depend on one.
+    """
+    missing = []
+    for disk in inst.block_devices.get('devices', []):
+        for path in util_libvirt.backing_store_paths(disk.get('backing')):
+            if not os.path.exists(path) and path not in missing:
+                missing.append(path)
+    return missing
+
+
+def _report_unstartable_instance(inst, missing, log_ctx):
+    """Record that an instance cannot start until its backing files return.
+
+    An absent backing file is permanent where the ordering failure of
+    issue 4625 is transient, so it is reported rather than retried:
+    power_on() would spend ten attempts which cannot succeed and then log
+    a warning indistinguishable from every other restore warning. What
+    this writes instead is the thing an operator can act on -- which blobs
+    to restore -- as a durable event on the instance rather than a log
+    line on one hypervisor.
+
+    The backing paths are image cache entries, which are a transcode of a
+    blob rather than the blob itself, so the two halves of the loss are
+    reported separately:
+
+    * the blob is not on this node either, in which case the cleaner's
+      _recover_blobs_instances_need() is already asking for a copy back,
+      repeatedly and on a backoff, and nothing is needed from an operator
+      while a copy exists somewhere;
+
+    * the blob is here and only its image cache entry has gone, which is
+      the usual shape when a disk was lost, because _maintain_blobs()
+      removes both together. Fetching the blob back does not rebuild the
+      transcode and nothing else does either, so this one needs an
+      operator (issue 5279).
+
+    The instance is left powered off rather than errored. Every instance
+    error state is terminal, so erroring it would make a recoverable
+    instance unrecoverable the moment its blob came back -- the opposite
+    of what this is for.
+    """
+    blob_uuids = []
+    transcode_only = []
+    for path in missing:
+        candidate = os.path.basename(path).split('.')[0]
+        if util_general.valid_uuid4(candidate) and candidate not in blob_uuids:
+            blob_uuids.append(candidate)
+            if os.path.exists(Blob.filepath(candidate)):
+                transcode_only.append(candidate)
+
+    log_ctx.with_fields({
+        'paths': missing, 'blobs': blob_uuids,
+        'transcode_only': transcode_only}).error(
+        'Not restoring instance, its backing files are missing from this node')
+    inst.add_event(
+        EVENT_TYPE_AUDIT,
+        'instance cannot start until its backing blobs are restored',
+        extra={'blobs': blob_uuids, 'paths': missing,
+               'transcode_only': transcode_only})
+
+
 def _restore_powered_on_instances(instances):
     """Start the domains of the instances this node was running.
 
@@ -254,6 +322,11 @@ def _restore_powered_on_instances(instances):
     could not start an instance is not evidence that the instance is bad
     -- the restore loop which was removed in favour of autostart would
     have error deleted every instance on the node.
+
+    An absent backing file is the exception to the "try and report what
+    happened" shape, because it is permanent rather than transient. It is
+    checked for before the attempt and reported precisely, instead of
+    being retried ten times and then reported as an ordinary failure.
     """
     for inst in instances:
         log_ctx = LOG.with_fields({'instance': inst.uuid})
@@ -269,6 +342,11 @@ def _restore_powered_on_instances(instances):
                     domain = lc.get_domain_from_sf_uuid(str(inst.uuid))
                     if domain and domain.isActive():
                         continue
+
+                missing = _missing_backing_files(inst)
+                if missing:
+                    _report_unstartable_instance(inst, missing, log_ctx)
+                    continue
 
                 log_ctx.info('Restoring powered on instance')
                 inst.power_on()

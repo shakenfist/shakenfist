@@ -210,6 +210,33 @@ the node count on a permanently small cluster is still reasonable if you
 would rather the target describe what you have, but leaving it at the
 default costs nothing beyond the copies you do not get.
 
+A copy which goes missing from a node -- a disk which lost it, or a
+deletion which should not have happened -- is fetched back if any other
+copy exists, and the only copies Shaken Fist tries this hard for are the
+ones your instances are actually running on. Within a few minutes of the
+copy disappearing, the node notices that an instance it hosts needs a
+blob it does not have, and asks for it again. Your instance does not
+stop: a running guest holds the file open and does not notice it has
+gone, and the copy is usually back long before the guest is next
+restarted.
+
+Fetching the copy back is not always the whole repair. Where the loss was
+a failed disk the hypervisor has usually also lost the prepared form of
+the image your instance boots from, which is rebuilt by your operator
+rather than automatically. Your instance's own events say which case it
+is in, so `sf-client instance events <instance>` is worth reading before
+asking: an instance which says it cannot start until its backing blobs
+are restored is waiting on something, and the event names what.
+
+If no copy is left anywhere, nothing can bring the data back, and Shaken
+Fist says so at once rather than at your next reboot. The blob and every
+affected instance get an event saying the blob is gone, and the instance
+is told, in its own event stream, that it cannot start until that blob is
+restored -- so `sf-client instance events <instance>` is where to look
+for an instance which will not start. See
+[the operator guide](../operator_guide/artifacts.md) for what the
+hypervisor logs at the same moment.
+
 ## Artifact uploads and downloads
 
 Artifacts may also be uploaded and downloaded. This means you can extract a

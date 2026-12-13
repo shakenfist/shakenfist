@@ -13,14 +13,31 @@ from shakenfist import node
 from shakenfist.blob import Blob
 from shakenfist.blob import observe_local_blobs
 from shakenfist.config import config
+from shakenfist.constants import EVENT_TYPE_AUDIT
+from shakenfist.constants import get_object_class
+from shakenfist.constants import NoSuchObject
 from shakenfist.daemons.cleaner import scheduled_tasks
 from shakenfist.daemons import daemon
+from shakenfist.schema.object_types import ObjectType
+from shakenfist.schema.operations import baseclusteroperation as bco_schema
+from shakenfist.schema.operations import node_blob_op as nbo_schema
 from shakenfist.util import caller_identity
 from shakenfist.util import exceptions as util_exceptions
 from shakenfist.util import general as util_general
 
 
 LOG, _ = logs.setup(__name__)
+
+
+# How long to wait before asking for a blob to be fetched back again,
+# doubling from the first value up to the second. The first request is
+# made the moment the gap is found; only the repeats are spaced out, so
+# a blob which can be fetched is fetched as promptly as before and a
+# blob which cannot costs one attempt an hour instead of one every five
+# minutes. The initial value is the find_missing_blobs cadence, so the
+# first repeat is the next pass.
+REFETCH_RETRY_INITIAL = 300
+REFETCH_RETRY_MAX = 3600
 
 
 def _resilient_job(task, job_func, *args):
@@ -50,7 +67,79 @@ def _resilient_job(task, job_func, *args):
     return wrapper
 
 
+def _blob_op_pending_on_node(blob_uuid, node_uuid):
+    """Whether an outstanding cluster operation on this blob targets a node.
+
+    The same best effort lookup the cluster daemon's checksum scheduler
+    uses to avoid duplicate work: an operation can be hard deleted
+    between reading its target row and reading the operation itself, and
+    an absent operation is correctly not a pending one.
+
+    An unreadable list is not an empty one, so a failed read answers
+    "busy" rather than "idle". The cost of being wrong that way is one
+    pass of delay; the cost of the other way is a second transfer of the
+    same blob.
+    """
+    try:
+        targets = mariadb.get_cluster_operation_targets_for_object(
+            ObjectType.BLOB, str(blob_uuid), pending_only=True,
+            raise_on_error=True)
+    except exceptions.DatabaseUnavailable:
+        return True
+
+    for target in targets:
+        try:
+            op_class = get_object_class(target.operation_type)
+        except NoSuchObject:
+            # An operation type this version of the code does not know
+            # cannot be read, and an unreadable row is not evidence of
+            # work under way on this node. That is the same reading this
+            # function already gives an operation which has been hard
+            # deleted. Letting the raise out instead would defer the blob
+            # to the next pass, and to every pass after it for as long as
+            # the target row existed, with no re-fetch and no loss report
+            # -- an indefinite stall visible only as an ignored
+            # exception.
+            continue
+
+        op = op_class.from_db(
+            target.operation_uuid, suppress_failure_audit=True)
+        if not op or not op.is_outstanding():
+            continue
+        if str(getattr(op, 'node_uuid', '')) == node_uuid:
+            return True
+    return False
+
+
 class Monitor(daemon.Daemon):
+    def __init__(self, name):
+        super().__init__(name)
+
+        # Blobs this daemon has already written an event about. The error
+        # and warning logs repeat every pass because they are the loud
+        # channel, but an event is durable, so each is written once per
+        # discovery rather than 288 times a day for as long as the gap
+        # lasts. _reported_unfetchable_blobs maps a blob to which
+        # conclusion was reported about it, not merely that one was, so a
+        # blob which moves between the two -- a deleted blob with peer
+        # copies whose last peer then loses it -- is reported again. All
+        # three memos here are pruned to the blobs this node's instances
+        # still need at the end of every pass, so a blob which is
+        # restored, hard deleted or no longer used by anything here does
+        # not stay for the life of the process.
+        self._reported_unfetchable_blobs = {}
+        self._requested_refetch_blobs = set()
+
+        # Blob uuid to (earliest next request, the interval which
+        # produced it). A re-fetch request has to repeat, because an
+        # operation which terminated without fetching anything leaves the
+        # gap open, but a blob whose only remaining copies are on
+        # unreachable nodes fails every attempt immediately -- so asking
+        # once a pass forever is 288 operations and several hundred blob
+        # events a day, per blob, which is the flooding the memo above
+        # exists to prevent arriving by another route.
+        self._refetch_backoff = {}
+
     def _maintain_blobs(self):
         # Find orphaned and deleted blobs still on disk
         blob_path = os.path.join(config.STORAGE_PATH, 'blobs')
@@ -232,6 +321,247 @@ class Monitor(daemon.Daemon):
                     LOG.with_fields({
                         'blob': blob_uuid}).warning('Blob missing from node')
                     b.drop_node_location(config.NODE_NAME)
+
+        self._recover_blobs_instances_need(n)
+
+    def _recover_blobs_instances_need(self, n):
+        """Ask for a copy of every blob an instance here needs and this node lacks.
+
+        The loop above makes the database honest about what this node
+        holds, and that is all it does. It is also the moment a blob loss
+        becomes final, twice over: dropping the last location leaves
+        nothing to replicate from, and dropping *this* location takes the
+        blob out of n.blobs, so the honest answer is the last thing ever
+        said about it.
+
+        So this asks the other question, which nothing asked: which blobs
+        do the instances on this node need? That question survives the
+        location being dropped, and it is the one with an answer worth
+        acting on. docs/operator_guide/artifacts.md, under "When a blob
+        goes missing from a node", is the single account of how that gap
+        opens on a running cluster and of what each answer means for an
+        operator (issue 5273).
+
+        A copy which still exists on another node is re-fetched through
+        an ordinary node blob operation rather than transferred inline,
+        because a cleaner pass must not block on a multi-gigabyte
+        transfer. A copy which exists nowhere, and a copy which exists but
+        is in a state nothing will replicate, are reported against the
+        node, the blob and every local instance which needs it -- as two
+        separate conclusions, because only the first is data loss -- at
+        error: a warning here is indistinguishable from the hundreds of
+        benign cleaner warnings around it, and an operator who finds out
+        at the next reboot finds out too late to do anything.
+
+        What this restores is the blob store copy, which is not by itself
+        what an instance boots from: the backing chain points at the
+        transcode of the blob in image_cache, and _maintain_blobs()
+        removes both together, so a lost disk takes both. Fetching the
+        blob back does not rebuild the transcode and nothing else does
+        either, which is why the queues daemon's restore reports those two
+        halves separately rather than promising a start (issue 5279).
+
+        One instance walk per pass rather than one per blob, because
+        instance_blob_usage() reads every healthy instance on this node
+        and each of its disks' dependency chains (issues 3502 and 3876).
+
+        Nothing here deletes anything, so a partial read can only
+        under-act. A failed one is still skipped rather than acted on: the
+        answer to "which instances are here" decides whether a blob is
+        worth fetching, and an unreadable answer is not a node with no
+        instances.
+        """
+        node_uuid = str(n.uuid)
+        try:
+            usage = instance.instance_blob_usage(node=node_uuid)
+        except exceptions.DatabaseUnavailable as e:
+            LOG.with_fields({'error': str(e)}).warning(
+                'Could not read which blobs this node\'s instances need, '
+                'skipping blob recovery this pass')
+            return
+
+        for blob_uuid, users in usage.items():
+            self.pet_watchdog()
+            try:
+                self._recover_one_needed_blob(n, node_uuid, blob_uuid, users)
+            except exceptions.DatabaseUnavailable as e:
+                # One unreadable blob does not abandon the rest, and in
+                # particular does not become a "no copy remains" report:
+                # that is the one conclusion here which must never be
+                # drawn from a read that did not happen.
+                LOG.with_fields({'blob': blob_uuid, 'error': str(e)}).warning(
+                    'Could not decide whether a blob needs fetching back, '
+                    'deferring it to the next pass')
+            except Exception as e:
+                # Anything else -- a blob uuid the operation schema
+                # rejects, an eventlog write which fails -- is one blob's
+                # problem, not the pass's. Letting it out of here aborts
+                # the remaining blobs and then the daemon, because
+                # _run_inner()'s caller does not catch it either.
+                util_exceptions.ignore_exception(
+                    'cleaner blob recovery', e)
+
+        # The memos only ever hold blobs this node's instances need, so
+        # a blob which is restored, hard deleted or no longer used by
+        # anything here is forgotten rather than carried for the life of
+        # the daemon.
+        needed = set(usage)
+        self._reported_unfetchable_blobs = {
+            blob_uuid: reported
+            for blob_uuid, reported in self._reported_unfetchable_blobs.items()
+            if blob_uuid in needed}
+        self._requested_refetch_blobs &= needed
+        self._refetch_backoff = {
+            blob_uuid: backoff
+            for blob_uuid, backoff in self._refetch_backoff.items()
+            if blob_uuid in needed}
+
+    def _forget_blob(self, blob_uuid):
+        """This blob is here or on its way, so start its memos over.
+
+        A blob which is lost, restored by an operator and lost again is
+        two discoveries and should be reported twice; the memos only
+        suppress the repeats within one gap. The backoff is reset for the
+        same reason: a blob which arrived and went missing again is a new
+        gap, and asking for it back should not wait out the interval the
+        previous gap had reached.
+        """
+        self._reported_unfetchable_blobs.pop(blob_uuid, None)
+        self._requested_refetch_blobs.discard(blob_uuid)
+        self._refetch_backoff.pop(blob_uuid, None)
+
+    def _recover_one_needed_blob(self, n, node_uuid, blob_uuid, users):
+        """Fetch back one blob this node's instances need, or report it lost."""
+        blob_path = Blob.filepath(blob_uuid)
+        if os.path.exists(blob_path):
+            self._forget_blob(blob_uuid)
+            return
+
+        # A transfer which is under way writes to <uuid>.partial and only
+        # renames it into place at the end, so the final path being absent
+        # is also what an arriving blob looks like. ensure_local() reads
+        # the same sentinel to tell an arriving copy from a stale one, and
+        # not every transfer is a cluster operation this node can see --
+        # an image fetch during instance creation is inline -- so the
+        # pending operation lookup below would not cover this case.
+        if os.path.exists(blob_path + '.partial'):
+            self._forget_blob(blob_uuid)
+            return
+
+        log_ctx = LOG.with_fields({'blob': blob_uuid, 'instances': users})
+        b = Blob.from_db(blob_uuid, suppress_failure_audit=True)
+
+        # A blob which has not finished being registered is arriving, not
+        # lost: instance_blob_usage() reads the uuid off an instance's
+        # disk specification, which can name a blob -- a snapshot still in
+        # flight, say -- before any copy of it exists anywhere. Reporting
+        # that as permanent data loss would put a durable and false "your
+        # instance cannot start" in a tenant's eventlog.
+        if b and b.state.value in (Blob.STATE_INITIAL, Blob.STATE_CREATING):
+            self._forget_blob(blob_uuid)
+            return
+
+        # locations raises rather than answering an empty list when the
+        # read fails, so an empty one here really is no copies left. This
+        # node's own entry is not a copy of anything: the loop above drops
+        # it when the file is gone, but that loop reads n.blobs through
+        # the tolerant get_references_from(), which answers an empty list
+        # for a read which did not happen, so a stale self location can
+        # reach here. Acting on one would enqueue a transfer from this
+        # node to itself -- _attempt_transfer() filters its candidate
+        # sources for inactive nodes, not for the local one -- and would
+        # report a blob as fetchable which is not.
+        peers = [loc for loc in b.locations if loc != n.fqdn] if b else []
+
+        # The state is part of the same question: a blob which is deleted
+        # or errored is one ensure_local() refuses to replicate, so
+        # enqueueing for it would be an operation per pass which cannot do
+        # anything.
+        if peers and b.state.value == Blob.STATE_CREATED:
+            self._reported_unfetchable_blobs.pop(blob_uuid, None)
+            if _blob_op_pending_on_node(blob_uuid, node_uuid):
+                return
+
+            # The request has to repeat, because an operation which
+            # terminated without fetching anything -- too little disk
+            # space, say -- has to be made again or the gap never closes.
+            # It repeats on a backoff rather than every pass, because the
+            # other reason an operation terminates without fetching
+            # anything is that every remaining copy is on a node which is
+            # down, and that one does not get better by being asked 288
+            # times a day.
+            now = time.time()
+            backoff = self._refetch_backoff.get(blob_uuid)
+            if backoff:
+                next_attempt, interval = backoff
+                if now < next_attempt:
+                    return
+                interval = min(interval * 2, REFETCH_RETRY_MAX)
+            else:
+                interval = REFETCH_RETRY_INITIAL
+            self._refetch_backoff[blob_uuid] = (now + interval, interval)
+
+            log_ctx.warning('Re-fetching a blob instances on this node need')
+
+            # The event does not repeat, for the same reason the loss
+            # report does not: it is durable, and one fact repeated for as
+            # long as the gap lasts is the eventlog flooding this memo
+            # exists to prevent.
+            if blob_uuid not in self._requested_refetch_blobs:
+                self._requested_refetch_blobs.add(blob_uuid)
+                b.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'blob missing from a node whose instances need it, '
+                    're-fetch requested')
+            nbo_schema.create_and_enqueue(
+                node_uuid, blob_uuid,
+                [nbo_schema.model_tasks.ensure_local],
+                bco_schema.PRIORITY.background_high_io)
+            return
+
+        # Two conclusions, which need two different things from an
+        # operator and must not be confused with each other. A blob with
+        # copies left but a state which stops them being replicated is not
+        # lost -- restoring the blob's state brings it back, and telling
+        # an operator the data is gone would send them looking for backups
+        # they do not need. Only an empty peer list is data loss.
+        self._requested_refetch_blobs.discard(blob_uuid)
+        if peers:
+            reported = 'unreplicable'
+            message = ('blob needed by an instance here is not in a '
+                       'replicable state')
+            extra = {'blob': blob_uuid, 'instances': users,
+                     'state': b.state.value, 'locations': len(peers)}
+            log_ctx.with_fields({
+                'state': b.state.value, 'locations': len(peers)}).error(
+                'A blob instances on this node need is not in a replicable '
+                'state')
+        else:
+            reported = 'lost'
+            message = 'blob lost, no copy remains in the cluster'
+            extra = {'blob': blob_uuid, 'instances': users}
+            log_ctx.error(
+                'No copy remains of a blob instances on this node need')
+
+        if self._reported_unfetchable_blobs.get(blob_uuid) == reported:
+            return
+        self._reported_unfetchable_blobs[blob_uuid] = reported
+
+        # The node's events are admin only, so they carry the detail. The
+        # blob's are readable by any authenticated caller and the
+        # instance's by its own namespace, so neither names a node or
+        # another tenant's instance.
+        n.add_event(EVENT_TYPE_AUDIT, message, extra=extra)
+        if b:
+            b.add_event(EVENT_TYPE_AUDIT, message)
+        for instance_uuid in users:
+            inst = instance.Instance.from_db(
+                instance_uuid, suppress_failure_audit=True)
+            if inst:
+                inst.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'instance cannot start until its backing blob is '
+                    'restored', extra={'blob': blob_uuid})
 
     def _run_inner(self):
         schedule.every(1).minutes.do(_resilient_job(

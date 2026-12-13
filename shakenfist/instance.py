@@ -2783,25 +2783,18 @@ class Instance(dbowo):
                                         f'Backing blob {backing_uuid} is missing')
                                 backing_uuid = backing_blob.depends_on
 
-                            indent = '      '
-                            disk['backing'] = ''
                             backing_chain.reverse()
                             self.log.with_fields(disk).with_fields({
                                     'backing_chain': backing_chain
                                 }).info('resolved backing chain')
 
-                            for backing_path in backing_chain:
-                                chain = disk['backing']
-                                disk['backing'] = (
-                                    f'{indent}<backingStore type="file">\n'
-                                    f'{indent}  <format type="qcow2"/>\n'
-                                    f'{indent}  <source file="{backing_path}"/>\n'
-                                    f'{indent}  {chain}\n'
-                                    f'{indent}</backingStore>\n'
-                                )
-                                indent += '  '
-
-                            disk['backing'] = disk['backing'].lstrip()
+                            # The reader of this fragment lives beside the
+                            # writer in util_libvirt, because the instance
+                            # restore reads these paths back out of it to
+                            # tell a backing file which is absent from one
+                            # which is merely late.
+                            disk['backing'] = util_libvirt.backing_store_xml(
+                                backing_chain)
 
                     elif not os.path.exists(disk['path']):
                         util_image.create_blank(disk['path'], disk['size'])
