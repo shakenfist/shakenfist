@@ -1705,6 +1705,20 @@ template is a review of every copy. Change it there and re-sync; the
 describes what the script counts, which extensions it reads, and the
 optional `tools/source-size-exclude` for generated or vendored trees.
 
+The same walk also measures comment blocks -- a run of whole-line
+comments with no code between them -- and ratchets them against
+`tools/comment-block-baseline`. That file does not exist here, so the
+check reports how many blocks are over the threshold and passes; the
+comment half is not enforced in this repository, and adopting it would
+be a change of its own. It still matters to a re-sync: the block
+detector matches bytes at the start of a line, so a template change
+which widens or narrows what counts as a comment line moves the numbers
+for files nobody touched. `shakenfist/tests/test_source_size_ratchet.py`
+pins the rules this copy must have -- a `////` ruler continues a block,
+a `///` or `//!` doc comment does not, a shebang is not a comment -- and
+the length pass at its edges, so a re-sync which changes behaviour says
+so in the diff rather than in a baseline.
+
 ## Automated CI Jobs
 
 `functional-tests.yml` carries three jobs which act on the pull request
