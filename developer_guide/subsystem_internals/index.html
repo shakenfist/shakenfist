@@ -16200,6 +16200,18 @@ deleted-node path but errors rather than deletes.</p>
 <p>Node error never clears automatically; <code>sf-ctl clear-node-error</code> is the
 operator recovery path, documented in
 <a href="../../operator_guide/node_health/"><code>node_health.md</code></a>.</p>
+<p>A daemon pass which merely <em>uses</em> one of those paths asks a cheaper
+question, through <code>shakenfist/util/storage.py</code>:
+<code>StorageDirectories.ensure()</code> creates a path which is simply not there
+yet, reports anything else once per change — naming whether it found a
+file in the way, a dangling symlink, or a <code>stat()</code> which refused, and with
+what errno — and answers the caller with a bool rather than an exception.
+sf-resources skips that path's <code>disk_free_*</code> metric and publishes the
+rest; sf-cleaner abandons the blob sweep. That split, provisioning at
+startup and detection afterwards, is the same one <code>PathCheck</code> makes
+between <code>ensure_present()</code> and <code>check()</code>, and the reason for it is in
+<a href="../coding_rules/#makedirsexist_oktrue-is-not-an-existence-check"><code>makedirs(exist_ok=True)</code> is not an existence
+check</a>.</p>
 <p>Two boundaries are worth knowing before extending this.</p>
 <p><strong>The question is asked of a type, not of an object.</strong> "Instance depends
 on <code>blobs</code>" means the blob store on this node is usable, not that a

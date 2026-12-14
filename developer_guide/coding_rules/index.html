@@ -16398,6 +16398,38 @@ nothing now depends on them being remembered.</p>
 only true under test. A <code>conftest</code>, a package <code>__init__</code>, a base class or a
 fixture all qualify. The invoking command line does not, and a guard written
 for one invocation site only covers the sites that are files.</p>
+<h2 id="makedirsexist_oktrue-is-not-an-existence-check"><code>makedirs(exist_ok=True)</code> is not an existence check<a class="headerlink" href="#makedirsexist_oktrue-is-not-an-existence-check" title="Permanent link">&para;</a></h2>
+<p><code>os.makedirs(path, exist_ok=True)</code> is a provisioning call, and it raises
+<code>FileExistsError</code> for the one case it cannot provision: the path exists and
+<code>isdir()</code> says no. Three very different things produce that -- somebody left a
+regular file where a directory belongs, the path is a dangling symlink, or the
+filesystem under it is dead and <code>stat()</code> no longer answers -- and using the
+call as a per-pass existence check reports all three identically, as a
+traceback out of a catch-all handler, once per pass for as long as the fault
+lasts.</p>
+<p>An SSD left the bus under <code>/srv/shakenfist/blobs</code> on sf-1, XFS shut its log
+down, and <code>sf-resources</code> and <code>sf-cleaner</code> logged 3,418 identical tracebacks
+naming <code>makedirs</code> in the following hour: 3,418 of the 3,419 error events the
+whole cluster recorded that night, which buried everything else in the window.
+Neither daemon published anything about the disk, because neither of them knew
+there was one in the message (issue 5285).</p>
+<p>So separate the two jobs, which is what <code>shakenfist/util/storage.py</code> is for.
+<code>describe_path()</code> names which of the states a path is in, including the errno
+<code>stat()</code> refused with, and <code>StorageDirectories.ensure()</code> provisions a path
+which is merely absent, reports anything else <em>once per change</em> rather than
+once per pass, and answers its caller with a bool. A pass which cannot reach
+its storage has a decision to make -- skip the sweep, omit the metric -- and a
+decision is not an exception. The same split already existed one layer up:
+<code>resource_health.PathCheck</code> provisions in <code>ensure_present()</code> at daemon startup
+and only ever detects in <code>check()</code>, precisely so that a later absence is
+unambiguously a fault.</p>
+<p>Two corollaries. A skipped metric must fail closed where it is read -- a
+missing <code>disk_free_blobs</code> is read as no free space, so the node stops being
+given blobs rather than being given them blind. And a sweep which deletes
+what it does not recognise must abandon the pass outright, because "I could
+not look" turning into "there was nothing there" is <a href="#or-is-a-decision-about-what-a-failed-read-means">the same hazard as a
+failed read flattened to an empty
+list</a>.</p>
 <h2 id="an-event-on-a-tenants-object-is-published-to-the-tenant">An event on a tenant's object is published to the tenant<a class="headerlink" href="#an-event-on-a-tenants-object-is-published-to-the-tenant" title="Permanent link">&para;</a></h2>
 <p><code>GET /instance/&lt;ref&gt;/events</code> is gated by <code>requires_instance_ownership</code> and
 nothing else. There is no event-type filter on it, no per-field redaction

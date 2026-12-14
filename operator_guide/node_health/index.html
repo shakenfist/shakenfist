@@ -15546,6 +15546,23 @@ failure, <strong>gated on which object type was affected</strong>:</p>
 node still goes <code>error</code> and out of scheduling. This is why the blast
 radius follows the dependency lists rather than a blanket "node is bad"
 flag.</p>
+<p>Separately from the health verdict, the daemons which <em>use</em> a path say
+so in the log when it stops being usable, once when it breaks and once
+when it recovers:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Storage path /srv/shakenfist/blobs is unusable: it is unstatable
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  (Input/output error, errno 5)
+</code></pre></div>
+<p>The wording tells the cases apart, because they want different
+responses: <code>unstatable (..., errno 5)</code> or <code>errno 19</code> is the storage
+itself gone (a shut-down filesystem or a device which has left the bus,
+and the errno is what you correlate against the host's kernel log), <code>a
+regular file where a directory belongs</code> is something a person or a
+stray process put there, and <code>a dangling symlink to ...</code> names the
+target it points at. While a path is unusable, sf-resources omits its
+<code>disk_free_*</code> metric — which every consumer reads as no free space, so
+the node is given no new work needing it — and sf-cleaner skips its blob
+sweep entirely rather than mistake a store it cannot read for an empty
+one.</p>
 <h2 id="recovery">Recovery<a class="headerlink" href="#recovery" title="Permanent link">&para;</a></h2>
 <p><strong>A node's resource-health error never clears automatically.</strong> A marginal
 disk that flaps in and out of readiness would otherwise flap the node in
@@ -15556,7 +15573,7 @@ looks. Recovery is deliberately an operator action:</p>
    NFS server) and confirm the path is healthy.</li>
 <li>Return the node to service:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sf-ctl clear-node-error --node-name &lt;node&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sf-ctl clear-node-error --node-name &lt;node&gt;
 </code></pre></div>
 <p>(Run without <code>--node-name</code> to clear the local node.) This moves the
    node from <code>error</code> back to <code>created</code>. If the storage is still bad,
