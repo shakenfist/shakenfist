@@ -349,7 +349,7 @@ instar recognises these VMDK input variants:
 
 ## Writing a multi-extent VMDK
 
-**`create` asks for one.** `instar create -o
+**`create` and `convert` ask for one.** `instar create -o
 subformat=twoGbMaxExtentFlat` writes a descriptor plus flat extents
 entirely on the host, with no guest and no extent table, because a flat
 extent's file is its sectors byte for byte. `instar create -o
@@ -358,10 +358,17 @@ described in the rest of this section: the host lays out the extent
 table, opens the extent files as one device, publishes the table, and
 routes each guest write to the extent whose run contains it, and the
 guest resolves each extent from that table and writes its header and
-its two grain directories. `convert -O vmdk` writes no split image at
-all — it accepts monolithicSparse, streamOptimized and monolithicFlat
-and refuses either `twoGbMaxExtent*` by name — and `measure` refuses
-them too. The remaining operations are tracked by
+its two grain directories. `convert -O vmdk --subformat
+twoGbMaxExtentFlat` runs the guest against a Raw target over the same
+concatenated extent store, with the extent table published, so the only
+thing the guest does not write is VMDK metadata, and
+`--subformat twoGbMaxExtentSparse` drives the same extent table with a
+per-extent writer that places grains the way qemu-img does, so the
+output is byte-identical to qemu-img 10.0.13's apart from the
+descriptor's length. Both write the descriptor last, refuse `-c` and
+`--no-create`, and stop at 64 extents; the sparse one also refuses a
+LUKS input. See [convert.md](/components/instar/convert/#split-vmdk-output). `measure`
+refuses both subformats. The remaining operations are tracked by
 [PLAN-multi-extent-vmdk.md](/components/instar/plans/PLAN-multi-extent-vmdk/).
 
 The on-disk layout a sparse extent must have, identical across all 80

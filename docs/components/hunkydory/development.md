@@ -97,9 +97,21 @@ A pull request that has a good reason to take a file past the line, or to
 grow one already listed, adds or raises its entry by hand and says in its
 description why the file should grow rather than split. Shrinking needs no
 edit; `python3 -I tools/source-size-ratchet.py --update` tightens the
-baseline when you want it tidied. The script is a byte-identical copy of
-shakenfist/development's `templates/source-size-ratchet/`, whose README says
-what it counts and why, so change it there rather than here.
+baseline when you want it tidied.
+
+The same script runs a second ratchet over comment blocks: a run of
+line-comment lines with no code between them, longer than 15 lines. Its
+baseline is `tools/comment-block-baseline`, which this repository does not
+have, so that half is note-only: it reports oversize blocks but cannot fail
+CI. To adopt it, run `python3 -I tools/source-size-ratchet.py --init comments`
+and commit the result; from then on neither the count of oversize blocks in
+a file nor its longest block may rise. `--report` lists the oversize blocks
+without judging them, and `--init length` or `--init both` writes the
+length baseline too. Both halves read an optional exclude file
+(`tools/source-size-exclude` and its comment counterpart). The script is a
+byte-identical copy of shakenfist/development's
+`templates/source-size-ratchet/`, whose README says what it counts and why,
+so change it there rather than here.
 
 ## Dependency updates
 

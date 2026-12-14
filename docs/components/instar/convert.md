@@ -92,7 +92,10 @@ The default can also be set via `convert.sparse` in the config file.
 - **qcow2** - QCOW2 v3 output with 16-bit refcounts, configurable cluster
   size (512 bytes to 64KB, default 64KB), optional zlib compression (`-c`)
 - **vmdk** - VMDK monolithicSparse output (default), streamOptimized
-  with `-c`, or monolithicFlat with `--subformat monolithicFlat`.
+  with `-c`, monolithicFlat with `--subformat monolithicFlat`, or a split
+  image with `--subformat twoGbMaxExtentFlat` or
+  `--subformat twoGbMaxExtentSparse` (see
+  [Split VMDK output](#split-vmdk-output)).
   Configurable grain size (4KB-64KB, default 64KB via `--grain-size`)
   for sparse/streamOptimized output.
   A monolithicFlat extent is named the way `qemu-img` names it: the output's
@@ -127,6 +130,39 @@ The default can also be set via `convert.sparse` in the config file.
   subformat '<v>' (supported: 'dynamic', 'fixed')`. This is the layout
   of `qemu-img create -o subformat=fixed,block_state_zero=off`; see the
   "VHDX partial last block" section of [quirks.md](/components/instar/quirks/).
+
+
+### Split VMDK output
+
+`--subformat twoGbMaxExtentFlat` and `--subformat twoGbMaxExtentSparse`
+write a text descriptor at the output path plus one extent file per 2 GiB
+of virtual size, the last covering the remainder. Extents are named as
+`create` names them: `out-f001.vmdk`, `out-f002.vmdk` and so on for flat,
+`out-s001.vmdk` and so on for sparse. Each sparse extent is a VMDK of its
+own with its own header and grain directories. The output is byte-identical
+to qemu-img 10.0.13's, apart from the descriptor's length (below), for
+both subformats; this was checked at 1, 4 and 5 GiB. `measure` still
+refuses both.
+
+- **At most 64 extents, 128 GiB.** The limit is instar's own: the guest's
+  extent table is a fixed 64-entry array, and an image instar could not read
+  back is not output worth writing. qemu-img has no such ceiling. A larger
+  source is refused before any file is created.
+- **Refused:** `-c` (neither subformat compresses), `--no-create` (the
+  extents are paths instar derives from the descriptor's name, as for
+  monolithicFlat above), and, for the sparse subformat only, a LUKS input.
+- **A pre-existing extent file is emptied in place**, not refused and not
+  unlinked: this is what qemu-img does, and it differs from `create`, which
+  refuses (see [create.md](/components/instar/create/#twogbmaxextentflat)). A symlink at a
+  derived extent path is written through, and its target emptied.
+- **The descriptor is written last.** A convert that fails part-way leaves
+  the extents it had written and no descriptor, so what remains cannot be
+  opened as an image. qemu-img writes its descriptor first, so its failed
+  convert leaves a descriptor naming every extent. instar keeps its order
+  deliberately; see
+  [quirks.md](/components/instar/quirks/#vmdk-split-convert-writes-its-descriptor-last).
+- **The descriptor is exactly its text, not padded.** See
+  [quirks.md](/components/instar/quirks/#vmdk-split-convert-does-not-pad-its-descriptor).
 
 ## The size of the output
 

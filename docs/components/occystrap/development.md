@@ -25,7 +25,8 @@ The hooks run:
 - `actionlint` - GitHub Actions workflow validation
 - `shellcheck` - Shell script linting
 - `source-size-ratchet` - Stops a source file that is already over
-  1,500 lines from growing silently (see below)
+  1,500 lines, or a run of comment lines over 15, from growing silently
+  (see below)
 - `check-log-levels` - Enforces max LOG.info() calls per file
 - `tox -eflake8` - Python code style checks
 - `tox -epy3` - Unit tests
@@ -63,6 +64,25 @@ lowers entries and drops files that fell back under the threshold, and
 never raises one. `--init` is for adopting the ratchet, not for
 clearing a failure: run it later and it silently accepts whatever has
 grown since, which is the drift the tool exists to stop.
+
+The same script has a second half, over line-comment blocks: a run of
+more than 15 consecutive full-line comments (`#` and `//`, in
+`.py`, `.sh`, `.bash`, `.yaml`, `.yml`, `.toml`, `.cfg` and the C, JS, Go
+and Rust family; blank lines do not end a run, any other line does).
+Each file's entry in `tools/comment-block-baseline` carries two numbers,
+the total lines in oversize blocks and the longest block, and the
+check fails when either grows. `tools/comment-block-exclude` lists
+paths to skip; it applies to the comment pass alone, so a generated
+tree needs a pattern in both exclude files. Docstrings, `/* */`
+comments and `;` comments in `.cfg` are not measured.
+
+That half is not adopted in this repository yet: while
+`tools/comment-block-baseline` is absent the script prints a note with
+the current block count and enforces nothing, so the note is expected
+output. `python3 -I tools/source-size-ratchet.py --report` lists the
+oversize blocks. `--init comments` adopts the half, `--init length`
+re-adopts only the length ratchet, and a bare `--init` (which means
+`both`) writes both baselines, so it turns the comment half on.
 
 The hook gates commits made by somebody who has pre-commit installed.
 The `Source size ratchet` job in `python-unit-tests.yml` is what gates
@@ -376,7 +396,7 @@ kept that way so that drift is a `diff` rather than a judgement:
 | `.github/workflows/pr-fix-tests.yml` | `templates/test-drift-fix/pr-fix-tests.yml` | `aec16db` |
 | `.github/workflows/mermaid-lint.yml` | `templates/mermaid-lint/mermaid-lint.yml` | `a0dcf84` |
 | `tools/mermaid-lint.sh` | `templates/mermaid-lint/mermaid-lint.sh` | `5279ac3` |
-| `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `756c82e` |
+| `tools/source-size-ratchet.py` | `templates/source-size-ratchet/source-size-ratchet.py` | `fdff717` |
 
 Fix them upstream and re-copy, rather than editing them here: the
 comments they carry are the template's, and the reason the bot trigger
