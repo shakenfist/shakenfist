@@ -13,10 +13,14 @@ from shakenfist.exceptions import BlobFetchFailed
 from shakenfist.exceptions import BlobMissing
 from shakenfist.exceptions import BlobTransferSetupFailed
 from shakenfist.exceptions import HTTPError
+from shakenfist.exceptions import InvalidStateException
+from shakenfist.exceptions import LockException
+from shakenfist.exceptions import LockWaitAbandoned
 from shakenfist.exceptions import TooManyMatches
 from shakenfist import images
 from shakenfist import mariadb
 from shakenfist.instance import Instance
+from shakenfist.namespace import Namespace
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import BaseOperationException
 from shakenfist.util import exceptions as util_exceptions
@@ -82,6 +86,54 @@ class ArtifactFetchOp(BaseClusterOperation):
     @property
     def artifact_uuid(self):
         return self.__artifact_uuid
+
+    def dependant_gone(self) -> Optional[str]:
+        """Why this fetch has nothing left to fetch for, or None.
+
+        An image fetch is the one operation an instance delete
+        deliberately leaves running: the blob is cluster wide, is mostly
+        paid for already, and aborting it only stopped the operation
+        recording its own result (issue 5253). That decision is about a
+        fetch which is *moving bytes*. A fetch which is queued behind
+        another fetch of the same artifact is moving nothing, and
+        whoever holds that lock is putting a version into the very
+        artifact this operation wanted, so waiting on behalf of a
+        deleted instance buys the cluster nothing at all (issue 5286).
+
+        Two things can take the reason away, and both are read live:
+
+        * the instance whose create asked for this image. Anything
+          outside ``HEALTHY_STATES`` is an instance which is on its way
+          out or has already failed -- the predicate is the existing
+          one rather than a second list of states, and ``delete-wait``
+          counts, because the delete has been enqueued.
+        * the namespace the fetch runs for. A namespace cannot be
+          deleted while it has undeleted instances, so this is the
+          coarser of the two and catches a fetch with no instance of its
+          own as well. It matters beyond the wasted wait: ``_image_fetch``
+          below resolves ``owned_from_url_or_new``, which would mint a
+          new artifact in a namespace nobody owns any more (issue 4847).
+
+        Raises rather than answering None if either read fails, as the
+        dependency walk's own ``from_db()`` does: a blip is not evidence
+        that anything has gone.
+        """
+        if self.instance_uuid:
+            inst = Instance.from_db(
+                self.instance_uuid, suppress_failure_audit=True)
+            if inst is None:
+                return f'instance {self.instance_uuid} no longer exists'
+            if inst.state.value not in Instance.HEALTHY_STATES:
+                return (f'instance {self.instance_uuid} is '
+                        f'{inst.state.value}')
+
+        ns = Namespace.from_db(self.namespace, suppress_failure_audit=True)
+        if ns is None:
+            return f'namespace {self.namespace} no longer exists'
+        if ns.state.value not in Namespace.ACTIVE_STATES:
+            return f'namespace {self.namespace} is {ns.state.value}'
+
+        return None
 
     def progress_token(self) -> Optional[str]:
         """This fetch's live transfer progress, or None.
@@ -191,23 +243,86 @@ class ArtifactFetchOp(BaseClusterOperation):
 
         try:
             self.__getattribute__(f'_{task.name}')(inst)
+        except LockWaitAbandoned as e:
+            # The wait for the artifact lock was given up on because this
+            # fetch has nothing left to fetch for -- see dependant_gone().
+            # Nothing was transferred and nothing failed, so neither the
+            # artifact nor the instance is told anything happened to it.
+            self._abandon_fetch(str(e))
+        except LockException as e:
+            # A lock this fetch needed was held by somebody else for the
+            # whole of its timeout -- typically the artifact lock, held
+            # for MAX_IMAGE_TRANSFER_SECONDS by another fetch putting a
+            # version into the same artifact, slowly. That is a capacity
+            # condition rather than a broken fetch, and the holder may
+            # well succeed, so it is retried on the shared budget rather
+            # than erroring the operation and deleting the instance on
+            # the first timeout (issue 5286). The exception names the
+            # lock and how long it waited, so the message does not.
+            msg = f'timed out waiting for a lock: {e}'
+            if not self.defer_with_backoff(reason=msg):
+                self._fail_fetch(inst, msg)
         except Exception as e:
             util_exceptions.ignore_exception('artifact_fetch_op', e)
+            self._fail_fetch(inst, f'failed to fetch image: {e}')
 
-            # A failure here must also drive the instance to an error state.
-            # The dependent instance start operation is aborted by the queue
-            # dispatcher without ever executing, so nothing downstream will --
-            # without this the instance sits in state initial forever
-            # (issue 3494).
-            if inst:
-                inst.enqueue_delete_due_error(f'failed to fetch image: {e}')
+    def _abandon_fetch(self, reason):
+        """End this fetch without blaming it, or anything else, for ending.
 
-            # The op might not be in executing if it has been aborted because
-            # the instance start request which created it has been aborted.
-            if self.state.value == ArtifactFetchOp.STATE_EXECUTING:
-                self.enter_error_state(
-                    ArtifactFetchOp.STATE_ERROR,
-                    f'failed to fetch image: {e}')
+        Abort rather than error, because nothing failed: the work simply
+        stopped being wanted. An operation in error carries a reason a
+        client reads as a fault, and the dependants of an aborted
+        operation are aborted rather than errored too.
+        """
+        self.add_event(
+            EVENT_TYPE_AUDIT, 'abandoning image fetch, as it is no longer '
+            'wanted', extra={'reason': reason})
+        try:
+            self.state = ArtifactFetchOp.STATE_ABORT
+        except InvalidStateException:
+            # Already terminal, which is to say already ended by
+            # somebody else, which is the outcome this wanted anyway.
+            self.add_event(EVENT_TYPE_AUDIT, 'failed to abort operation')
+
+    def _fail_fetch(self, inst, message):
+        """End this fetch in error, and tell the instance it was for.
+
+        Every failure arm in this operation ends here, and differs only
+        in the message it carries.
+
+        The instance is told because the dependent instance start
+        operation is aborted by the queue dispatcher without ever
+        executing, so nothing downstream will -- without this the
+        instance sits in state initial forever (issue 3494). It is not
+        told if it has gone: a fetch which fails after its instance was
+        deleted is a fetch whose failure cost nobody anything.
+        ``enqueue_delete_due_error`` guards only against an instance
+        already in ``deleted``, so without this one in ``delete-wait``
+        was driven to ``delete-wait-error`` and had a second delete
+        enqueued on top of the one already running (issue 5286).
+
+        The op might not be in executing if it has been aborted because
+        the instance start request which created it has been aborted.
+
+        An unreadable database raises out of here rather than guessing,
+        which leaves the work item to the stuck-row reaper. That is what
+        ``enqueue_delete_due_error`` already did with the same outage --
+        it only guards its own enqueue -- so this adds no new way to
+        fail, and a database we cannot read is one we cannot error an
+        instance into either.
+        """
+        if inst:
+            gone = self.dependant_gone()
+            if gone:
+                self.add_event(
+                    EVENT_TYPE_AUDIT,
+                    'not erroring the instance this fetch was for, as it '
+                    'has gone', extra={'reason': gone, 'error': message})
+            else:
+                inst.enqueue_delete_due_error(message)
+
+        if self.state.value == ArtifactFetchOp.STATE_EXECUTING:
+            self.enter_error_state(ArtifactFetchOp.STATE_ERROR, message)
 
     def _image_fetch(self, inst):
         try:
@@ -235,7 +350,8 @@ class ArtifactFetchOp(BaseClusterOperation):
              f'{a.uuid}.'))
 
         try:
-            images.ImageFetchHelper(inst, a).get_image()
+            images.ImageFetchHelper(
+                inst, a, abandon_if=self.dependant_gone).get_image()
             a.add_event(EVENT_TYPE_AUDIT, 'artifact fetch complete')
 
         except (BlobFetchFailed, BlobMissing, BlobTransferSetupFailed) as e:
@@ -263,17 +379,8 @@ class ArtifactFetchOp(BaseClusterOperation):
                                  Artifact.STATE_CREATING]:
                 a.enter_error_state(Artifact.STATE_ERROR, msg)
 
-            if inst:
-                inst.enqueue_delete_due_error(
-                    f'failed to replicate image to target node: {msg}')
-
-            # The op might not be in executing if it has been aborted
-            # because the instance start request which created it has been
-            # aborted.
-            if self.state.value == ArtifactFetchOp.STATE_EXECUTING:
-                self.enter_error_state(
-                    ArtifactFetchOp.STATE_ERROR,
-                    f'failed to replicate image to target node: {msg}')
+            self._fail_fetch(
+                inst, f'failed to replicate image to target node: {msg}')
 
         except (HTTPError, requests.exceptions.RequestException,
                 requests.exceptions.ConnectionError) as e:
@@ -295,13 +402,20 @@ class ArtifactFetchOp(BaseClusterOperation):
             if a.state.value not in [Artifact.STATE_INITIAL,
                                      Artifact.STATE_CREATING]:
                 try:
-                    images.ImageFetchHelper(inst, a).get_image(
-                        cached_only=True)
+                    images.ImageFetchHelper(
+                        inst, a, abandon_if=self.dependant_gone).get_image(
+                            cached_only=True)
                     a.add_event(
                         EVENT_TYPE_AUDIT,
                         'updating image failed, using already cached version',
                         extra={'message': msg})
                     return
+                except LockWaitAbandoned:
+                    # Not a failure of the cached copy: the wait for the
+                    # lock was abandoned because this fetch is no longer
+                    # wanted at all. Recording it as an unusable cache and
+                    # deferring would bury the only interesting fact.
+                    raise
                 except Exception as cache_error:
                     a.add_event(
                         EVENT_TYPE_AUDIT,
@@ -331,14 +445,4 @@ class ArtifactFetchOp(BaseClusterOperation):
                                  Artifact.STATE_CREATING]:
                 a.enter_error_state(Artifact.STATE_ERROR, msg)
 
-            if inst:
-                inst.enqueue_delete_due_error(
-                    f'failed to fetch image: {msg}')
-
-            # The op might not be in executing if it has been aborted
-            # because the instance start request which created it has been
-            # aborted.
-            if self.state.value == ArtifactFetchOp.STATE_EXECUTING:
-                self.enter_error_state(
-                    ArtifactFetchOp.STATE_ERROR,
-                    f'failed to fetch image: {msg}')
+            self._fail_fetch(inst, f'failed to fetch image: {msg}')

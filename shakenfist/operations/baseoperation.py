@@ -1139,6 +1139,45 @@ class BaseClusterOperation(BaseOperation):
         """
         return None
 
+    def dependant_gone(self) -> Optional[str]:
+        """Why this operation has nothing left to run for, or None.
+
+        A ``depends_on`` edge says what this operation waits for; this
+        says who it waits *on behalf of*, and the two fail in opposite
+        directions. The dependency walk notices a dependency which ended
+        badly. Nothing noticed the dependant -- the instance whose
+        create asked for this work -- being deleted while the operation
+        was already running, so an image fetch spent twenty one minutes
+        of a thirty minute lock wait working for an instance which no
+        longer existed, and then took an error path which deletes one
+        (issue 5286).
+
+        None means "still wanted", which is the right answer for an
+        operation with no dependant of its own: most operations target
+        the object they are for, and deleting that object already
+        cancels them (see ``Instance.enqueue_delete``). An operation
+        type which is deliberately *not* cancelled that way overrides
+        this.
+
+        The answer is prose, because it is only ever recorded or
+        compared against None -- the caller does not branch on which
+        dependant went. It reads fresh from the database on every call,
+        since the whole point is that it is asked again during a long
+        wait, and it is asked by:
+
+        * ``ClusterLock.__enter__`` through ``abandon_if``, which ends a
+          wait for a lock somebody else holds rather than running out
+          the clock, and
+        * the operation's own failure arms, which must not drive an
+          instance into error because of a failure which happened after
+          the instance had gone.
+
+        It may raise if the database cannot be read. Each caller decides
+        what that means for it: the lock wait keeps waiting, because it
+        cannot show that the wait is pointless.
+        """
+        return None
+
     def abandon_dependency_wait(self, dep_op: 'BaseClusterOperation') -> None:
         """Abort this operation because a dependency never went terminal.
 

@@ -176,6 +176,50 @@ discarded. The common case is not a write at all: an op the dispatcher
 deferred is already `queued`, and `_state_update()` returns early when the
 state is unchanged.
 
+## The other direction: an operation whose dependant has gone
+
+Everything above is about what an operation waits *for*. The opposite
+question -- whether whoever the operation is working *for* is still
+there -- is not the dispatchers' business, because it is not a question
+about the queue: nothing re-reads it when an operation ends up waiting
+for something other than a dependency.
+
+`BaseClusterOperation.dependant_gone()` is that question, and it
+answers with prose saying what went, or `None` for "still wanted". The
+base implementation returns `None`, which is right for almost every
+operation type: an operation targets the object it is for, and deleting
+that object already cancels the operations targeting it (see
+`Instance.enqueue_delete`). Only a type which is deliberately *not*
+cancelled that way needs to ask.
+
+`ArtifactFetchOp` is the one such type today. An instance delete leaves
+its image fetch running on purpose, because the blob is cluster wide and
+mostly paid for already (issue 5253), and the fetch therefore outlives
+the instance which asked for it. Its `dependant_gone()` reads the
+instance -- anything outside `Instance.HEALTHY_STATES` has gone -- and
+then the namespace the fetch runs for. It is asked in two places:
+
+* `ClusterLock.__enter__`, through the `abandon_if` callback a caller
+  may pass to `get_lock()`. A waiter is asked every
+  `ABANDON_CHECK_INTERVAL` (30) seconds and the wait ends in
+  `LockWaitAbandoned` rather than running out a timeout which, for the
+  artifact lock, is `MAX_IMAGE_TRANSFER_SECONDS`. An exception from the
+  callback keeps the wait going: a failed read is not evidence that
+  anything has gone, and raising would land in the caller's handler for
+  a failed acquisition.
+* The operation's own failure arms, which must not drive an instance
+  into error over a failure which happened after the instance went. The
+  instance object those arms hold was read before the task began and can
+  be half an hour stale, so the decision is made against a fresh read.
+
+Both exist because of issue 5286: a second fetch of the same URL blocked
+on the artifact lock for the full 1800 seconds, nine minutes into which
+its namespace was deleted, and the timeout it eventually raised was
+wired to `enqueue_delete_due_error()` on a dependent instance. A lock
+timeout is now retried on the transient-failure budget instead, since
+whoever holds the lock is fetching a version into the same artifact and
+usually succeeds.
+
 ## Exponential back-off map
 
 The back-off map (`self._defer_delays`, a plain `dict[str, float]`) records the

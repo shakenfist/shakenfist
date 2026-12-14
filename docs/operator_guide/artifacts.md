@@ -162,6 +162,39 @@ something artifacts have of their own; [the database
 internals](../developer_guide/database_internals.md#the-transient-failure-retry-budget-rides-on-the-work-item)
 describe where the counter lives and why.
 
+A fetch which never got as far as the network is retried on the same
+budget. Only one fetch of an artifact runs at a time, and a second one
+waits up to `MAX_IMAGE_TRANSFER_SECONDS` for the first to finish, so a
+two gigabyte image arriving at 289 KB/s is a fetch that times out
+waiting rather than a fetch that failed. That is a capacity condition
+and the holder usually goes on to succeed -- it recorded a
+`timed out waiting for a lock` retry rather than erroring the artifact
+and tearing down the instance on the first timeout, which is what used
+to happen.
+
+## A fetch which is no longer wanted stops waiting
+
+A fetch waiting for another fetch of the same artifact re-reads, once
+every thirty seconds, whether anybody still wants the image: the
+instance whose create asked for it must still be in a state it can boot
+from, and the namespace the fetch runs for must still exist. If either
+of those has gone the wait ends there, with an `abandoning image fetch,
+as it is no longer wanted` audit event naming which one, and the
+operation ends in `abort` rather than `error` -- nothing failed, the
+work simply stopped being wanted.
+
+The wait is the one place this is worth re-checking, because whoever
+holds the lock is putting a version into the very artifact this fetch
+wanted: abandoning the wait costs the cluster nothing. Before this
+existed, a fetch whose namespace was deleted nine minutes into a
+thirty minute wait spent the remaining twenty one minutes waiting on
+behalf of an instance which no longer existed, and then took the
+failure path above -- which deletes a dependent instance.
+
+The same question is asked again if a fetch fails for any reason: an
+instance which has already gone is not driven into error by a fetch
+which failed after it went.
+
 ## Deleting an instance does not cancel its image fetch
 
 Deleting an instance cancels the outstanding cluster operations which
@@ -181,6 +214,14 @@ was the operation recording its own result: an aborted operation is
 hard deleted `CLUSTER_OPERATION_RETENTION` seconds later, which used to
 happen while the transfer was still running, and the completion write
 then had no operation left to write to.
+
+A fetch which has not started moving bytes gives itself up instead, and
+the delete still has nothing to do with it: see [a fetch which is no
+longer wanted stops waiting](#a-fetch-which-is-no-longer-wanted-stops-waiting)
+above. The rationale for leaving a fetch alone -- that the transfer is
+mostly paid for already -- does not describe a fetch still queued behind
+another fetch of the same artifact, and that other fetch is bringing the
+image in regardless.
 
 The delete does not wait for the fetch, which is the one way this differs
 from a snapshot. A fetch touches none of the instance's disks, so there

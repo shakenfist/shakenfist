@@ -339,6 +339,17 @@ class LockException(DatabaseException):
     ...
 
 
+class LockWaitAbandoned(LockException):
+    """Raised when a wait for a cluster lock is given up on because the
+    reason the caller wanted it has gone away -- an image fetch whose
+    instance has been deleted while it queued behind another fetch of
+    the same artifact, say (issue 5286). Distinct from the timeout
+    ``LockException`` because nothing failed: the work is no longer
+    wanted, so a caller which treats a failed acquisition as a failure
+    of the work must not treat this one that way."""
+    ...
+
+
 class LockNotHeld(LockException):
     """Raised when a caller tries to release or refresh a cluster lock
     that the database does not record them as holding -- typically
