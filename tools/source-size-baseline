@@ -12,7 +12,7 @@
 
 1582 shakenfist/blob.py
 1772 shakenfist/config.py
-1552 shakenfist/daemons/cluster/main.py
+1599 shakenfist/daemons/cluster/main.py
 2700 shakenfist/daemons/cluster/scheduled_tasks.py
 7734 shakenfist/daemons/database/main.py
 3203 shakenfist/daemons/sidechannel/main.py

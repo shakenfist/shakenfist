@@ -113,7 +113,7 @@ class DeletedNodeInstanceSweepTestCase(base.ShakenFistTestCase):
             with mock.patch.object(Node, 'add_event') as node_event:
                 self._sweep()
 
-        message = 'deleting instance as hosting node as been deleted'
+        message = 'deleting instance as hosting node has been deleted'
         self.assertIn(message, [c.args[1] for c in inst_event.call_args_list])
         node_calls = [c for c in node_event.call_args_list
                       if c.args[1] == message]

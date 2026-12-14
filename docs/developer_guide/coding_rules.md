@@ -1546,3 +1546,39 @@ can check.
 one which reads an inventory group without also filtering on `reachable`.
 `tools/ci-test-cross-node-reductions.sh` case 5 runs the inventory where the
 first database node is the absent one.
+
+## A per-node queue has exactly one drainer
+
+`{node_uuid}-clusteroperation-{priority}` is drained by the named node's
+queue dispatcher. `{node_uuid}-network-{priority}` is drained by the named
+node's network dispatcher. Nothing else drains either of them, by design --
+`daemons/network/workitem.dispatcher_queue_names()` says so, and the
+partitioned-worker invariant beside it depends on it. So the moment a node
+leaves the cluster, every work item left in a queue it owns has no executor
+and never will, and *nothing* reclaims those items on age: an item nobody
+claimed has no claim for the stuck reaper to expire, the unclaimed reporter
+only reports, and the orphan reaper looks for an operation with no work
+queue row, which this is the exact opposite of.
+
+The only thing which reaps them is sf-cluster's deleted-node cleanup, which
+makes the list of queues it drains a correctness statement rather than
+housekeeping. It has been wrong twice: first keyed by fqdn while the queues
+are keyed by uuid, which drained none of the dead node's work and all of the
+shared `any-*` queues' live work (issue 4655), and then naming only the
+`clusteroperation` family, which left every per-node *network* operation
+behind (issue 5281). The second cost 40 minutes of a CI network being off
+the LAN after its network node role moved, because a queued
+`network_ensure_mesh` which could never run is still a pending operation,
+and
+[the maintain pass's per-network gate](network_dispatcher.md#guard-2-per-network-gating)
+is unconditional -- correctly, because
+[A grace period is not a guard](#a-grace-period-is-not-a-guard). The bound
+belongs on the operation, not on the object waiting for it.
+
+Two rules follow. A new per-node queue family is added to that drain in the
+same commit which introduces it. And what the drain does with an item is
+decided by the item's payload, not by its queue's name: the test which read
+the name was `'-clusteroperation-' in queue_name`, which is false for every
+`-network-` queue, so widening the queue list alone would have dequeued
+those items and left their operations queued against a node which no longer
+exists -- the same freeze, with the work item gone as well.
