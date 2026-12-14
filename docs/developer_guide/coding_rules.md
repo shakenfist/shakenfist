@@ -1337,6 +1337,18 @@ not look" turning into "there was nothing there" is [the same hazard as a
 failed read flattened to an empty
 list](#or-is-a-decision-about-what-a-failed-read-means).
 
+A third: a function which *computes a path* does not provision it either.
+`Blob.filedir()` ran `os.makedirs()` as it built the path, so every caller
+which only wanted to know whether a blob was present created a shard
+directory to ask -- including for a uuid which was never a uuid, because
+`str(None)[0:2]` is `'No'` and `/srv/shakenfist/blobs/No` is what the
+nightly layout check found (issue 5295). The pair is now split the same way
+`util/storage.py` splits it: `filedir()` and `filepath()` answer, and
+`ensure_filedir()` and `ensure_filepath()` provision, with only the write
+sites calling the second pair. A path helper which creates something turns
+every bad lookup into a mark on disk, and makes the one question an operator
+asks -- is this blob here? -- unanswerable without changing the answer.
+
 ## An event on a tenant's object is published to the tenant
 
 `GET /instance/<ref>/events` is gated by `requires_instance_ownership` and
@@ -1582,3 +1594,33 @@ the name was `'-clusteroperation-' in queue_name`, which is false for every
 `-network-` queue, so widening the queue list alone would have dequeued
 those items and left their operations queued against a node which no longer
 exists -- the same freeze, with the work item gone as well.
+
+## A key which is present is not a value which is there
+
+`instance_blob_usage()` asked `if 'blob_uuid' not in d: continue`, reading
+"this disk has no blob" off the shape of the dictionary. Its producer,
+`Instance._populate_block_devices()`, writes `'blob_uuid': d.get('blob_uuid')`
+for every extra disk unconditionally, so a blank data disk -- a disk with a
+size and no image at all -- arrives with the key present and the value
+`None`. The guard passed it, and `None` became a key of the map, with a
+healthy instance's uuid in its list.
+
+Nothing read that key for as long as the map was only ever consulted for a
+blob somebody already had. The cleaner's blob recovery loop then started
+iterating it, and `None` walked the whole function: no file on disk, no
+`.partial`, `Blob.from_db(None)` answering `None`, an empty peer list, and
+so the one branch the function reserves for real data loss. Five running
+instances whose agents were connected were reported as having lost their
+backing blob, with a durable audit event in each tenant's eventlog saying
+the instance could not start (issue 5295).
+
+So read the value, not the key: `if not d.get('blob_uuid')`. Every other
+reader of `block_devices` in `instance.py` already did, which is why this
+was the only one that broke. And where a map is built for someone else to
+walk, say in its docstring what its keys are -- a consumer cannot see a
+producer's `.get()` from the other end of a daemon, and the conclusions it
+draws from a key it was handed are only as good as the promise it was given.
+The general form is the same as
+[Fail closed on a field, not on a formatting accident](#fail-closed-on-a-field-not-on-a-formatting-accident):
+the shape of the data is not the fact, and a check written against the shape
+is answering a different question from the one asked.

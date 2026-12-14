@@ -78,6 +78,10 @@ def upgrade_blob_datastore():
                 else:
                     LOG.info('Moving blob %s from %s to %s'
                              % (blob_uuid, old_blob_path, new_blob_path))
+                    # Provisioned for the blobs which are actually moved,
+                    # rather than for every blob this node has ever been
+                    # recorded as holding.
+                    Blob.ensure_filedir(blob_uuid)
                     os.rename(old_blob_path, new_blob_path)
 
                     if blob_uuid in relocations:

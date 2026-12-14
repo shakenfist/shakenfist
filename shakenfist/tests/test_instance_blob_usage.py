@@ -95,6 +95,46 @@ class InstanceBlobUsageTestCase(base.ShakenFistTestCase):
             usage)
 
     @mock.patch('shakenfist.instance.Instances')
+    def test_a_disk_with_no_blob_is_not_a_blob(self, mock_instances):
+        """A blank data disk must not become a key in the map.
+
+        _populate_block_devices() writes 'blob_uuid': None for every extra
+        disk which has no backing blob, so the key is present and the
+        value is not a blob uuid. A key test let None through, and the
+        cleaner's recovery loop walked it all the way to its data loss
+        branch -- a durable "your instance cannot start" on the eventlog
+        of a running, healthy instance (issue 5295).
+        """
+        mock_instances.return_value = [
+            FakeInstance(INSTANCE_UUID_1, {'devices': [
+                {'blob_uuid': BLOB_OTHER},
+                {'device': 'vdb', 'blob_uuid': None},
+                {'device': 'vdc', 'blob_uuid': ''},
+            ]}),
+        ]
+
+        usage = instance.instance_blob_usage()
+
+        self.assertEqual({BLOB_OTHER: [INSTANCE_UUID_1]}, usage)
+        self.assertNotIn(None, usage)
+
+        # And nothing tried to hydrate a dependency chain for it either,
+        # which is where the N+1 this map exists to avoid would come back.
+        hydrated = [c.args[0] for c in self.mock_blob_from_db.call_args_list]
+        self.assertEqual([BLOB_OTHER], hydrated)
+
+    @mock.patch('shakenfist.instance.Instances')
+    def test_an_instance_with_only_blank_disks_contributes_nothing(
+            self, mock_instances):
+        mock_instances.return_value = [
+            FakeInstance(INSTANCE_UUID_1, {'devices': [
+                {'device': 'vda', 'blob_uuid': None},
+            ]}),
+        ]
+
+        self.assertEqual({}, instance.instance_blob_usage())
+
+    @mock.patch('shakenfist.instance.Instances')
     def test_per_blob_wrapper_matches_map(self, mock_instances):
         mock_instances.return_value = [
             FakeInstance(INSTANCE_UUID_1, {'devices': [

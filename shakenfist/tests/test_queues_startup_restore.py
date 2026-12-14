@@ -332,11 +332,10 @@ class RestoreTellsNotYetFromNeverTestCase(base.ShakenFistTestCase):
     def setUp(self):
         super().setUp()
 
-        # Blob.filepath() creates the blob store's shard directory as a
-        # side effect, which a unit test must not try to do under
-        # /srv/shakenfist. The stand-in answers with a real file for the
-        # blobs this node is meant to be holding and a path which cannot
-        # exist for the rest.
+        # Blob.filepath() answers with a path under /srv/shakenfist, which
+        # on a test host holds nothing. The stand-in answers with a real
+        # file for the blobs this node is meant to be holding and a path
+        # which cannot exist for the rest.
         self.local_blobs = set()
         patch = mock.patch.object(
             startup_tasks.Blob, 'filepath',

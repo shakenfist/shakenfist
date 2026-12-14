@@ -73,6 +73,7 @@ metrics. The headlines:
 - A host pattern does not filter a delegation.
 - A per-node queue has exactly one drainer.
 - `makedirs(exist_ok=True)` is not an existence check.
+- A key which is present is not a value which is there.
 
 ## Things that will bite you
 

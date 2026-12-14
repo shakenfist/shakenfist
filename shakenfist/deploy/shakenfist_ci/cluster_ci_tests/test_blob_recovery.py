@@ -25,6 +25,16 @@ here drops one link and leaves the instance bootable, and getting the
 file back is the whole of what the cleaner can do. The other half, where
 the transcode went too, is not recovered by anything today and so cannot
 be asserted here: see issue 5279.
+
+The instance which needs the blob also carries a blank extra disk, which
+is not decoration. A disk with no backing blob used to reach the recovery
+loop as a blob uuid of None, so the loop reported a running instance as
+having lost its data and created /srv/shakenfist/blobs/No on the way to
+saying so (issue 5295). Both are asserted here rather than in a test of
+their own because the fetch back above is the proof that a recovery pass
+actually ran in the window -- an absence assertion over a pass which never
+happened is vacuously green, and a second ten minute cluster test to buy
+the same proof is not worth the cloud time.
 """
 
 import json
@@ -43,6 +53,15 @@ from shakenfist_ci import base
 RECOVERY_WAIT = 600
 
 BLOB_STORE = '/srv/shakenfist/blobs'
+
+# str(None)[0:2], which is the shard directory a blob uuid of None names.
+# Nothing should ever create it: a shard is the first two characters of a
+# uuid, and no uuid begins 'No'.
+NONE_SHARD_NAME = 'No'
+
+# What the cleaner writes on an instance whose backing blob it believes is
+# gone. Durable, and readable by the instance's own namespace.
+LOSS_MESSAGE = 'instance cannot start until its backing blob is restored'
 
 
 class TestBlobRecovery(base.BaseNamespacedTestCase):
@@ -111,11 +130,15 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
 
         # An instance which needs that blob, because needing it is the
         # whole reason the cleaner asks for it back.
+        # The blank second disk is the issue 5295 subject: it has a size
+        # and no base, so Instance._populate_block_devices() records it
+        # with a blob_uuid of None.
         inst2 = self.create_instance(
             'blob-recovery-user', 1, 1024,
             [{'network_uuid': self.net['uuid']}],
             [{'size': 20, 'base': 'sf://blob/%s' % blob_uuid,
-              'type': 'disk'}],
+              'type': 'disk'},
+             {'size': 1, 'type': 'disk'}],
             None, None)
         self._await_instance_ready(inst2['uuid'])
 
@@ -171,6 +194,11 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
             'instance using it would fail to start at the next reboot'
             % (blob_uuid, victim.get('name'), RECOVERY_WAIT))
 
+        # A recovery pass demonstrably ran in the window above, so the two
+        # absences below are a statement about that pass rather than about
+        # nothing having happened yet.
+        self._assert_no_blank_disk_data_loss(victim, inst2['uuid'])
+
         # And the location record says so again, so the next node to want
         # a copy can find this one.
         for identity in (victim.get('fqdn'), victim.get('name')):
@@ -179,3 +207,40 @@ class TestBlobRecovery(base.BaseNamespacedTestCase):
                 return
         self.fail('Blob %s is on disk on %s but is not recorded there'
                   % (blob_uuid, victim.get('name')))
+
+    def _assert_no_blank_disk_data_loss(self, node, instance_uuid):
+        """A disk with no blob is not a blob whose copies are all gone.
+
+        Two symptoms of one defect, asserted together because they were
+        produced by the same call in the same instant: the report, and the
+        shard directory that computing a path for a uuid of None created
+        (issue 5295).
+        """
+        out, _ = self._node_exec(
+            node,
+            ['find', BLOB_STORE, '-maxdepth', '1', '-name', NONE_SHARD_NAME],
+            sudo=True, check_exit_code=False)
+        found = [line.strip() for line in out.splitlines()
+                 if line.strip().endswith('/%s' % NONE_SHARD_NAME)]
+        self.assertEqual(
+            [], found,
+            '%s/%s exists on %s, so something asked where a blob with no '
+            'uuid would live' % (BLOB_STORE, NONE_SHARD_NAME,
+                                 node.get('name')))
+
+        # Read the instance's own eventlog, which is where a tenant sees
+        # this. An event naming a blob is a real report about a real blob
+        # and is not this defect; one with no blob in it is.
+        # Filtered to audit and read deep, because a booting instance emits
+        # well over a hundred events and an absence assertion over the
+        # default page would pass by not looking far enough.
+        blobless = [
+            e for e in self.system_client.get_instance_events(
+                instance_uuid, event_type='audit', limit=1000)
+            if e.get('message') == LOSS_MESSAGE
+            and (e.get('extra') or {}).get('blob') is None]
+        self.assertEqual(
+            [], blobless,
+            'Instance %s was told its backing blob is gone without being '
+            'told which blob, which is a blank disk reported as data loss'
+            % instance_uuid)

@@ -666,7 +666,7 @@ class ArtifactUploadEndpoint(api_base.Resource):
             if not blob_uuid:
                 # Convert upload to a blob
                 blob_uuid = str(uuid.uuid4())
-                blob_path = Blob.filepath(blob_uuid)
+                blob_path = Blob.ensure_filepath(blob_uuid)
 
                 upload_dir = os.path.join(config.STORAGE_PATH, 'uploads')
                 upload_path = os.path.join(upload_dir, str(u.uuid))

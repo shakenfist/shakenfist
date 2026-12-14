@@ -1293,3 +1293,84 @@ class EnsureLocalReportsReplicationTestCase(base.ShakenFistTestCase):
         b = self._blob(state='initial')
         self.assertIs(False, self._ensure_local(b, lambda p: False))
         b._attempt_transfer.assert_not_called()
+
+
+class BlobPathHelpersTestCase(base.ShakenFistTestCase):
+    """Asking where a blob lives must not create anything.
+
+    filedir() used to run os.makedirs() as it computed the path, so every
+    caller which only wanted to know whether a blob was present left a
+    shard directory behind -- including for a uuid which was never a uuid,
+    because str(None)[0:2] is 'No' and the cleaner's recovery loop asked
+    for one. The empty /srv/shakenfist/blobs/No that produced is what
+    tripped the nightly layout check (issue 5295).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        patch = mock.patch.object(
+            blob, 'config', FakeConfig(STORAGE_PATH=self.tempdir.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _shards(self):
+        blobs = os.path.join(self.tempdir.name, 'blobs')
+        if not os.path.exists(blobs):
+            return []
+        return sorted(os.listdir(blobs))
+
+    def test_filedir_creates_nothing(self):
+        expected = os.path.join(self.tempdir.name, 'blobs', 'ab')
+        self.assertEqual(
+            expected, blob.Blob.filedir('abcdef01-2345-4678-89ab-cdef01234567'))
+        self.assertEqual([], self._shards())
+
+    def test_filepath_creates_nothing(self):
+        blob.Blob.filepath('abcdef01-2345-4678-89ab-cdef01234567')
+        self.assertEqual([], self._shards())
+
+    def test_a_uuid_which_is_not_a_uuid_leaves_no_mark(self):
+        # The None here is what instance_blob_usage() used to hand the
+        # cleaner for a blank data disk.
+        self.assertEqual(
+            os.path.join(self.tempdir.name, 'blobs', 'No', 'None'),
+            blob.Blob.filepath(None))
+        self.assertEqual([], self._shards())
+
+    def test_ensure_filedir_provisions(self):
+        expected = os.path.join(self.tempdir.name, 'blobs', 'ab')
+        self.assertEqual(
+            expected,
+            blob.Blob.ensure_filedir('abcdef01-2345-4678-89ab-cdef01234567'))
+        self.assertTrue(os.path.isdir(expected))
+        self.assertEqual(['ab'], self._shards())
+
+    def test_ensure_filedir_is_idempotent(self):
+        blob.Blob.ensure_filedir('abcdef01-2345-4678-89ab-cdef01234567')
+        blob.Blob.ensure_filedir('abcdef01-2345-4678-89ab-cdef01234567')
+        self.assertEqual(['ab'], self._shards())
+
+    def test_ensure_filepath_provisions_and_names_the_file(self):
+        path = blob.Blob.ensure_filepath(
+            'abcdef01-2345-4678-89ab-cdef01234567')
+        self.assertEqual(
+            os.path.join(self.tempdir.name, 'blobs', 'ab',
+                         'abcdef01-2345-4678-89ab-cdef01234567'),
+            path)
+        self.assertTrue(os.path.isdir(os.path.dirname(path)))
+        self.assertFalse(os.path.exists(path))
+
+    def test_the_two_agree_on_the_path(self):
+        """The provisioning pair must name what the pure pair names.
+
+        Two spellings of the same path is how a writer and a reader come
+        to disagree about where a blob is.
+        """
+        blob_uuid = 'abcdef01-2345-4678-89ab-cdef01234567'
+        self.assertEqual(
+            blob.Blob.filedir(blob_uuid), blob.Blob.ensure_filedir(blob_uuid))
+        self.assertEqual(
+            blob.Blob.filepath(blob_uuid),
+            blob.Blob.ensure_filepath(blob_uuid))

@@ -834,6 +834,12 @@ class Blob(dbowo):
     ) -> None:
         add_event_multi(
             EVENT_TYPE_AUDIT, affected_objects, 'attempting transfer')
+
+        # ensure_local() derived partial_path with filepath(), which does
+        # not create anything, so the shard directory is provisioned here
+        # -- immediately before the write which needs it, and not on the
+        # existence checks which got this far.
+        Blob.ensure_filedir(self.uuid)
         with open(partial_path, 'wb') as f:
             locations = self.locations
             for n in Nodes([], prefilter='inactive'):
@@ -1075,15 +1081,45 @@ class Blob(dbowo):
 
     @staticmethod
     def filedir(blob_uuid: Union[str, uuid.UUID]) -> str:
+        """Where a blob's file lives. Pure: nothing is created here.
+
+        This used to provision the shard directory as it computed the
+        path, so asking where a blob would live left a mark on disk, even
+        for a uuid which was never a uuid (issue 5295, and
+        docs/developer_guide/coding_rules.md). A caller which is about to
+        write uses ensure_filepath().
+        """
         blob_uuid = str(blob_uuid)
-        path = os.path.join(config.STORAGE_PATH, 'blobs', blob_uuid[0:2])
-        os.makedirs(path, exist_ok=True)
-        return path
+        return os.path.join(config.STORAGE_PATH, 'blobs', blob_uuid[0:2])
 
     @staticmethod
     def filepath(blob_uuid: Union[str, uuid.UUID]) -> str:
         blob_uuid = str(blob_uuid)
         return os.path.join(Blob.filedir(blob_uuid), blob_uuid)
+
+    @staticmethod
+    def ensure_filedir(blob_uuid: Union[str, uuid.UUID]) -> str:
+        """filedir(), with the shard directory provisioned.
+
+        For a path about to be written. makedirs() is a provisioning call
+        and is used as one here; a caller asking only whether a blob is
+        present uses filepath().
+        """
+        path = Blob.filedir(blob_uuid)
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    @staticmethod
+    def ensure_filepath(blob_uuid: Union[str, uuid.UUID]) -> str:
+        """filepath(), with the directory it names provisioned.
+
+        Derived from filepath() so the path a writer is handed is the
+        string a reader computes, rather than two expressions which have
+        to agree.
+        """
+        path = Blob.filepath(blob_uuid)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path
 
     def _remove_corrupt_blob(self) -> None:
         blob_path = Blob.filepath(self.uuid)
@@ -1251,7 +1287,7 @@ def snapshot_disk(
 ) -> Optional[Blob]:
     if not os.path.exists(disk['path']):
         return None
-    dest_path = Blob.filepath(blob_uuid)
+    dest_path = Blob.ensure_filepath(blob_uuid)
 
     # Actually make the snapshot
     depends_on = None
@@ -1306,7 +1342,7 @@ def http_fetch(
     else:
         total_size = None
 
-    dest_path = Blob.filepath(b.uuid)
+    dest_path = Blob.ensure_filepath(b.uuid)
 
     # sha512 is what the blob is registered with. The expected
     # algorithm, when there is one, is hashed alongside it in the same
@@ -1434,7 +1470,7 @@ def http_fetch(
 
 def from_memory(content: bytes) -> Blob:
     blob_uuid = str(uuid.uuid4())
-    with open(Blob.filepath(blob_uuid), 'wb') as f:
+    with open(Blob.ensure_filepath(blob_uuid), 'wb') as f:
         f.write(content)
 
     b = Blob.new(blob_uuid, time.time(), time.time())
