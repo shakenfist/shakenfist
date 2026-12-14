@@ -8,6 +8,13 @@ aborted. Worse, the drain list also included the five shared any-* queues,
 so every item waiting there -- live work belonging to other nodes -- was
 dequeued and its operation aborted, once per deleted node (#4655, the
 sf-cluster sibling of #4543 and #4652).
+
+The uuid-keyed drain which replaced it named only the
+{uuid}-clusteroperation-* family, and a node also owns the
+{uuid}-network-* queues a per-node network operation is routed to. Nothing
+but the named node's own dispatcher drains those, so a network_ensure_mesh
+queued to a node which then left the cluster sat queued for good and froze
+the network it targeted (#5281).
 """
 
 import threading
@@ -19,6 +26,7 @@ from shakenfist.daemons.cluster import main as cluster_main
 from shakenfist.node import Node
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import get_node_background_node_queues
+from shakenfist.operations.baseoperation import get_node_network_queues
 from shakenfist.operations.baseoperation import get_node_user_facing_node_queues
 from shakenfist.tests import base
 
@@ -27,6 +35,7 @@ NODE_UUID = '6a3c5a8e-0c8a-4a8f-9d77-6f1f4f0f8d11'
 NODE_FQDN = 'sf-dead.example.com'
 OWN_USER_FACING_QUEUE = f'{NODE_UUID}-clusteroperation-user_facing'
 OWN_BACKGROUND_QUEUE = f'{NODE_UUID}-clusteroperation-background'
+OWN_NETWORK_QUEUE = f'{NODE_UUID}-network-user_facing'
 SHARED_QUEUE = 'any-clusteroperation-user_facing'
 
 
@@ -57,13 +66,13 @@ class DeletedNodeQueueDrainTestCase(base.ShakenFistTestCase):
         self.work_queue = []
         self.dequeue_requests = []
 
-        def enqueue(queue_name, op_uuid):
+        def enqueue(queue_name, op_uuid, operation_type='artifact_fetch_op'):
             self.work_queue.append({
                 'id': len(self.work_queue) + 1,
                 'queue_name': queue_name,
                 'claimed': False,
                 'payload': {
-                    'operation_type': 'artifact_fetch_op',
+                    'operation_type': operation_type,
                     'operation_uuid': op_uuid,
                 },
             })
@@ -118,7 +127,8 @@ class DeletedNodeQueueDrainTestCase(base.ShakenFistTestCase):
         self.node.state = types.SimpleNamespace(value=Node.STATE_DELETED)
 
         op_class = mock.MagicMock()
-        op_class.from_db.side_effect = lambda op_uuid: self.ops.get(op_uuid)
+        op_class.from_db.side_effect = (
+            lambda op_uuid, **kwargs: self.ops.get(op_uuid))
 
         for p in [
                 mock.patch.object(cluster_main, 'mariadb', self.mariadb),
@@ -190,9 +200,41 @@ class DeletedNodeQueueDrainTestCase(base.ShakenFistTestCase):
 
         self.assertNotEqual([], self.dequeue_requests)
         expected = set(get_node_user_facing_node_queues(NODE_UUID) +
-                       get_node_background_node_queues(NODE_UUID))
+                       get_node_background_node_queues(NODE_UUID) +
+                       get_node_network_queues(NODE_UUID))
         for request in self.dequeue_requests:
             self.assertEqual(expected, set(request))
             for queue_name in request:
                 self.assertNotIn(NODE_FQDN, queue_name)
                 self.assertFalse(queue_name.startswith('any-'))
+
+    def test_network_queue_items_are_drained_and_ops_aborted(self):
+        # The {uuid}-network-* family is drained by nothing but the named
+        # node's own sf-net dispatcher, so an operation left in it when the
+        # node goes has no executor: it is unclaimed rather than stuck, and
+        # it has a work_queue row, so neither reaper sees it. It sat queued
+        # for good and froze the network it targeted (#5281).
+        mesh = self.ops['mesh'] = FakeOp(BaseClusterOperation.STATE_QUEUED)
+        self.enqueue(OWN_NETWORK_QUEUE, 'mesh', operation_type='net_op')
+
+        self._run_cleanup()
+
+        self.assertEqual([], self.work_queue)
+        self.assertEqual(BaseClusterOperation.STATE_ABORT, mesh.state.value)
+
+    def test_a_work_item_whose_operation_is_gone_is_resolved(self):
+        # The half-deleted shape #5281 ended in: a work item naming an
+        # operation whose own row has gone. Dereferencing the missing
+        # operation raised an AttributeError out of the whole maintenance
+        # pass, which then re-broke on the same row every pass for as long
+        # as the node row sat deleted.
+        self.enqueue(OWN_NETWORK_QUEUE, 'vanished', operation_type='net_op')
+        self.enqueue(OWN_USER_FACING_QUEUE, 'survivor')
+        survivor = self.ops['survivor'] = FakeOp(
+            BaseClusterOperation.STATE_QUEUED)
+
+        self._run_cleanup()
+
+        self.assertEqual([], self.work_queue)
+        self.assertEqual(BaseClusterOperation.STATE_ABORT,
+                         survivor.state.value)

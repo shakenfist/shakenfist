@@ -564,6 +564,24 @@ already targeting this network (observational ops are ignored). If `True`,
 the network is skipped for this pass: the in-flight op will fix the drift
 when it executes.
 
+The guard is unconditional, and deliberately so --
+[A grace period is not a guard](coding_rules.md#a-grace-period-is-not-a-guard)
+is why it has no timeout. That makes the assumption above load-bearing: an
+operation which can *never* execute freezes its network for as long as it
+exists, with `state: created`, no error message and nothing reporting a
+problem. Two shapes can produce one, and only one of them used to be
+bounded. A state row whose `cluster_operations` row has gone is a phantom,
+which `reconcile_orphaned_objects` deletes on its hourly pass, after which
+the gate reads the target as idle. A work item left in a
+`{node_uuid}-network-{priority}` queue by a node which has left the cluster
+was bounded by nothing at all, because that queue is drained by that node's
+dispatcher and by nothing else: sf-cluster's deleted-node cleanup now drains
+both of a departing node's queue families and aborts their operations, which
+clears this guard and lets the next maintain pass repair the drift (issue
+5281). A node which is merely *missing* keeps its queued work, because it
+may yet come back, so the operator recovery path for a host which is gone
+for good is `sf-client node delete`.
+
 #### Guard 3 — Cooldown
 
 `mariadb.get_recent_terminal_op_states_for_target('network', n.uuid, limit=1)`

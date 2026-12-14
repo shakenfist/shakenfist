@@ -26,6 +26,7 @@ from shakenfist.blob import Blob
 from shakenfist.config import config
 from shakenfist.constants import EVENT_TYPE_AUDIT
 from shakenfist.constants import get_object_class
+from shakenfist.constants import NoSuchObject
 from shakenfist.daemons import daemon
 from shakenfist.daemons.cluster import scheduled_tasks
 from shakenfist import exceptions
@@ -35,6 +36,7 @@ from shakenfist.node import Nodes
 from shakenfist.node import nodes_by_free_disk_descending
 from shakenfist.operations.baseoperation import BaseClusterOperation
 from shakenfist.operations.baseoperation import get_node_background_node_queues
+from shakenfist.operations.baseoperation import get_node_network_queues
 from shakenfist.operations.baseoperation import get_node_user_facing_node_queues
 from shakenfist.schema.object_types import ObjectType
 from shakenfist.upload import remove_abandoned_uploads
@@ -764,9 +766,20 @@ class Monitor(daemon.Daemon):
                 # is the only consumer of the dead node's queues, so a
                 # crash mid-batch just leaves the rows for the next
                 # cluster pass).
+                #
+                # Both of a node's queue families are drained: the
+                # {uuid}-clusteroperation-* ones every node has, and the
+                # {uuid}-network-* ones a per-node network operation is
+                # routed to. Nothing but the named node's own dispatcher
+                # drains either family and no reaper reclaims an unclaimed
+                # item, so work left in one freezes whatever its operation
+                # targets for as long as the operation exists -- see "A
+                # per-node queue has exactly one drainer" in
+                # docs/developer_guide/coding_rules.md (issue 5281).
                 node_queues = (
                     get_node_user_facing_node_queues(str(n.uuid)) +
-                    get_node_background_node_queues(str(n.uuid)))
+                    get_node_background_node_queues(str(n.uuid)) +
+                    get_node_network_queues(str(n.uuid)))
                 while items := mariadb.dequeue_work_items(
                         node_queues, limit=100):
                     self.pet_watchdog()
@@ -779,12 +792,46 @@ class Monitor(daemon.Daemon):
                                 'queue': queue_name
                             })
 
-                        # Cluster operations might have dependencies
-                        if '-clusteroperation-' in queue_name:
-                            op_type = workitem.get('operation_type')
-                            op_uuid = workitem.get('operation_uuid')
-                            op = get_object_class(op_type).from_db(op_uuid)
+                        # Cluster operations might have dependencies.
+                        # Which items carry one is read from the payload
+                        # rather than from the queue's name, which named
+                        # one of the two families and so left the other's
+                        # operations unaborted.
+                        op_type = workitem.get('operation_type')
+                        op_uuid = workitem.get('operation_uuid')
+                        op = None
+                        if op_type and op_uuid:
+                            try:
+                                # The failure audit is suppressed for the
+                                # reason the network dispatcher gives:
+                                # from_db() would write it onto an operation
+                                # which has no row to read it back from.
+                                op = get_object_class(op_type).from_db(
+                                    op_uuid, suppress_failure_audit=True)
+                            except NoSuchObject:
+                                # An operation type this node does not have,
+                                # which a rolling upgrade produces, caught
+                                # for the reason the reaper next door
+                                # catches it: it would unwind the pass.
+                                pass
 
+                        if op is None:
+                            # Nothing left to abort: the operation's own row
+                            # has gone, which is the half-deleted shape
+                            # issue 5281 ended in, and dereferencing it
+                            # raised an AttributeError out of the whole
+                            # maintenance pass, every pass, for as long as
+                            # the node row sat deleted.
+                            LOG.with_fields({
+                                'node': str(n.uuid),
+                                'queue': queue_name,
+                                'job': jobname,
+                                'operation_type': op_type,
+                                'operation_uuid': op_uuid,
+                            }).warning(
+                                'Work item for deleted node names an '
+                                'operation which no longer exists')
+                        else:
                             try:
                                 op.state = BaseClusterOperation.STATE_ABORT
                                 eventlog.add_event_multi(
@@ -831,10 +878,10 @@ class Monitor(daemon.Daemon):
         for i in instance.undeleted_instances_on_node(n):
             self.pet_watchdog()
             n.add_event(
-                EVENT_TYPE_AUDIT, 'deleting instance as hosting node as been deleted',
+                EVENT_TYPE_AUDIT, 'deleting instance as hosting node has been deleted',
                 extra={'instance_uuid': i.uuid})
             i.add_event(
-                EVENT_TYPE_AUDIT, 'deleting instance as hosting node as been deleted')
+                EVENT_TYPE_AUDIT, 'deleting instance as hosting node has been deleted')
 
             # _delete_globally() moves an instance in a *-error
             # transition state to error rather than deleted, because a
