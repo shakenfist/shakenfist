@@ -245,8 +245,13 @@ data is read:
   process.
 - **`404` or `410`**, as *"the source does not exist at the address it was
   asked for"*, and **`401` or `403`** as *"the source refused access, and
-  instar sends no credentials"*. Any other status instar has no use for is
-  reported as a failed read of the source.
+  instar sends no credentials"*. **`429` or `503`**, which are a server
+  saying it is rate-limiting requests or cannot serve them now, are reported
+  as *"the source asked instar to slow down ... so this is a source to read
+  again when it is not"*, straight away and without retrying: the run does not
+  wait out a `Retry-After` header, and mid-read the same answer says the same
+  thing rather than claiming the image changed. Any other status instar has no
+  use for is reported as a failed read of the source.
 - **A source that stalls.** One request is given fifteen seconds and one read
   forty-five, over all its attempts and pauses, so a server that says nothing
   fails inside the bound rather than hanging. A `408` or a `504`, which is a

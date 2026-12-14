@@ -331,7 +331,7 @@ bench (`src/crates/dmg/`). Key
 structures: the koly trailer (shared trailer helpers), the
 XML-plist or resource-fork chunk table, and per-sector chunk
 lookup. Supports zlib, raw, ADC, bzip2, and LZFSE-compressed
-chunks. The read-error model inverts every prior phase's posture:
+chunks. The read-error model inverts the posture of every other format:
 most malformed inputs are refused rather than best-effort parsed.
 DMG is supported at any backing-chain position. `check` still
 refuses DMG (exit 63), but the refusal reports format `"raw"`, not

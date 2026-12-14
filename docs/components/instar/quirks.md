@@ -2906,7 +2906,7 @@ it is future work.
 
 ## snapshot subcommand quirks
 
-### Bare `snapshot FILE` defaults to list mode (D2)
+### Bare `snapshot FILE` defaults to list mode
 
 `qemu-img snapshot` documents `-l` as "the default" — running
 `qemu-img snapshot image.qcow2` without a mode flag lists the
@@ -2917,7 +2917,7 @@ and `run_snapshot` routes an absent mode flag to the real list path
 (`run_snapshot_list`), producing byte-identical output to the
 explicit `-l` form.
 
-### `--force-share` (`-U`) is list-only (D1)
+### `--force-share` (`-U`) is list-only
 
 `qemu-img` refuses `-U` combined with any mutating mode (`-c`, `-d`,
 `-a`) with exit 1 and the message:
@@ -2965,7 +2965,7 @@ via `FLAG_QUIET`, but the guest likewise ignores it for all modes
 implemented so far. The note ("`-q` has no visible effect on
 create") generalises to all four modes.
 
-### Mixed mode flags: clap exits 2, qemu exits 1 (D3)
+### Mixed mode flags: clap exits 2, qemu exits 1
 
 Supplying two or more mode flags (`-c snap -d snap`, `-l -c snap`,
 etc.) is a mutually-exclusive-argument violation under both tools,
@@ -4093,7 +4093,7 @@ future work to report upstream.
 #### Observed Behavior
 
 qemu refuses to open a Parallels image whose `tracks` (sectors per
-cluster) exceeds `INT32_MAX / 513`. The phase plan's initial research
+cluster) exceeds `INT32_MAX / 513`. Initial research
 computed this as 4185446; empirical fixture validation
 found the real boundary is 4186127 — `tracks=4185447` opens cleanly
 and `tracks=4186128` is the smallest value qemu refuses ("Invalid
@@ -4146,8 +4146,8 @@ QCOW2-shaped `compat: 0.10` block; `instar convert` then failed with
 the misleading `Error: "input image has zero virtual size"` — not a
 silent raw read, but wrong info and a wrong error. This document
 previously (incorrectly) listed QCOW1 detection as "Yes" in the
-Format Detection Comparison table; that claim was wrong until this
-phase.
+Format Detection Comparison table; that claim was wrong until QCOW1
+detection was fixed.
 
 A second, latent hazard sat behind the misdetection:
 `chain::ImageFormat::from_str` already mapped `"qcow1"` to a real
@@ -4177,8 +4177,8 @@ refuses version 0 — so instar refuses an image qemu would read as
 raw. Version 99 is not a divergence: both instar and qemu refuse it
 via the QCOW2 driver's own version check. No fixture exists for the
 version-0 case (it is a probe-routing curiosity, not a data-safety
-issue); the pin was verified against the qemu-img matrix during step
-4c.
+issue); the pin was verified against the qemu-img matrix
+when QCOW1 detection was added.
 
 ### Naming: `"qcow"`, Not `"qcow1"` — With `"qcow1"` Kept as an Input Alias
 
@@ -4428,7 +4428,7 @@ qcow`, exit 0) but report virtual size 0, and `convert`/`dd` then
 refuse cleanly on the zero-size input rather than attempting a read
 that the reader would refuse anyway. The behaviour is consistent and
 tested, just a different leniency posture from VDI/Parallels — worth
-calling out explicitly so a future phase doesn't assume all
+calling out explicitly so a future change doesn't assume all
 detect-then-refuse formats behave identically on malformed input.
 
 #### instar Behavior
@@ -4467,8 +4467,8 @@ is cosmetic and not worth chasing — only qemu-img's own error strings
 are pinned as version-stable, per the established policy for
 malformed-fixture messages elsewhere in this document). `map` and
 `measure` stay clean refusals on qcow1 input, fuzzer-gated like the
-VDI/Parallels refusals, tracked as future work rather than this
-phase's scope.
+VDI/Parallels refusals, tracked as future work rather than part of this
+format's current support.
 
 ### Two External-Tool Oddities: qemu's `convert -c` Exit Code and oslo's qcow1→qcow2 Detection
 
@@ -4812,7 +4812,7 @@ disk content.
 
 #### Why This Matters
 
-This is the sharpest illustration in the whole DMG phase of *why*
+This is the sharpest illustration in all of the DMG work of *why*
 instar's detection charter is content-based rather than extension-
 based, for the reason given above — an extension is not a
 security-relevant signal, and two tools disagreeing about what a
@@ -4977,8 +4977,8 @@ own offset-keyed entries.
 
 This is purely an implementation note (no qemu-parity claim is being
 made here), documented because it is a nontrivial memory-budget and
-correctness design that a future consumer of the DMG reader (or a
-sixth format-coverage phase) needs to understand before adding
+correctness design that a future consumer of the DMG reader (or support
+for a further format) needs to understand before adding
 another per-device scratch consumer to the same reserved region.
 
 #### instar Behavior
@@ -5012,8 +5012,8 @@ defect)
 
 #### Observed Behavior
 
-Every prior format-coverage phase (2-5) graduated a detect-only format
-to a full read path. QED does not get one. `instar info` reads QED
+Every other format that began as detect-only (VDI, Parallels, QCOW1
+and DMG) has since graduated to a full read path. QED does not get one. `instar info` reads QED
 correctly (byte-parity with qemu-img, human and JSON); every other
 subcommand refuses it cleanly with a typed message and no file
 modification, verified by byte-hash after every mutating op. The
@@ -5033,7 +5033,7 @@ Three grounded facts justify refusal over a read path:
 
 1. **Nil demand.** QED was a short-lived qcow2 alternative that never
    saw wide deployment; no user demand for reading QED archives has
-   surfaced during five phases of format work.
+   surfaced during the format-coverage work.
 2. **oslo.utils bans QED outright.** `format_inspector.detect_file_format`
    returns a real `QEDInspector`, whose safety check then raises
    `SafetyCheckFailed: ... banned` ("This file format is not
@@ -5113,12 +5113,11 @@ surface, both pre-existing and orthogonal to the DMG read path:
 
 Normalising these would touch shared refusal-message code paths used
 by every other format's equivalent refusals, for a purely cosmetic,
-zero-user-value gain — explicitly out of scope (see the
-phase plan's "Out of scope" section).
+zero-user-value gain — explicitly out of scope.
 
 #### instar Behavior
 
-**Unchanged, pinned as-is with comments** in the step-6a test suites:
+**Unchanged, pinned as-is with comments** in the test suites:
 `resize`/`rebase`'s `"Qed"` spelling and `check`'s 63-vs-1 exit code
 are asserted verbatim, not normalised.
 
@@ -5157,16 +5156,12 @@ is a documentation-accuracy fix, not a functional one.
 
 ## VHD/VHDX differencing: instar refuses where qemu-img silently misreads
 
-Recorded by step 1c of
-[PLAN-differencing-phase-01-pin.md](/components/instar/plans/PLAN-differencing-phase-01-pin/),
-part of [PLAN-differencing.md](/components/instar/plans/PLAN-differencing/). Every command
+Every command
 below was re-run on 2026-09-05 against `qemu-img version 10.0.11 (Debian
 1:10.0.11+ds-0+deb13u1)`, the instar binary built from `d59cc40`, and
 `vhdiinfo 20240509` (Debian's `libvhdi-utils`/`libvhdi1`/`python3-libvhdi`,
-all `20240509-2+b1`, used through the `python3-libvhdi` binding — see
-step 1a of
-[PLAN-differencing-phase-01-pin.md](/components/instar/plans/PLAN-differencing-phase-01-pin/)
-for why there is no `vhdiexport` CLI). The
+all `20240509-2+b1`, used through the `python3-libvhdi` binding,
+because there is no `vhdiexport` CLI). The
 differencing chains read below (`fat-differential.vhd`/`.vhdx` and their
 parents) are Hyper-V produced, from `log2timeline/dfvfs`'s test corpus, not
 generated by this project. Unlike every other divergence in this document,
@@ -5222,7 +5217,7 @@ $ echo $?
 There is no qemu-img write path for either format, so nothing about
 differencing *output* can be cross-validated against qemu the way every
 other instar write path has been. This is why the differencing plan spends
-its whole first phase establishing an external oracle (libvhdi, see below)
+its first effort establishing an external oracle (libvhdi, see below)
 before writing an emitter at all.
 
 #### instar Behavior
@@ -5519,7 +5514,7 @@ predates commit `10ab838`, and its VHDX arm was added by that commit
 using the same message rather than migrated onto the new channel,
 because it already worked and was already tested.
 
-A later phase lifted this refusal for five of those six operations.
+A later change lifted this refusal for five of those six operations.
 Re-run today against the same fixture, with its parent present:
 
 ```
@@ -5593,7 +5588,7 @@ with no output file left behind:
 
 | Op | VHD (differencing) | VHDX (differencing) |
 |----|---------------------|----------------------|
-| info | Succeeds, rc 0, **now reports the parent** as a backing file (decision 4 — `info` composes nothing, so it has no wrong answer to give) | Succeeds, rc 0, now reports the parent (with the "actual path" caveat below) |
+| info | Succeeds, rc 0, **now reports the parent** as a backing file (`info` composes nothing, so it has no wrong answer to give) | Succeeds, rc 0, now reports the parent (with the "actual path" caveat below) |
 | map | Refuses, rc 1, guest error code 3, now reading `"map: source has a backing/parent reference; map reads an image on its own rather than composing a parent into it"` | **Newly** refuses, rc 1, the *same* message and error code — VHDX's old blanket `VhdxState::init` rejection was removed, so `map` needed its own VHDX arm added, using its existing `ERROR_HAS_BACKING` rather than the new channel |
 | check | **Newly refuses**, rc 1: `"check: source is a differencing VHD image whose parent instar cannot yet compose; composition is deferred (see PLAN-differencing.md)"`; the corruption exit code (2) does not apply, since the image is not corrupt | **Changed message and exit code**: same refusal sentence naming VHDX, rc 1 (was rc 2, `"1 errors were found on the image."`) |
 | convert | **Newly refuses**, rc 1, no longer silently composes without the parent; leaves no output file | Refuses, rc 1, now with the named sentence instead of the generic `"convert operation failed"` |
@@ -5617,7 +5612,7 @@ that commit, just for the wrong reason and with the wrong message.
 
 ### The composition rollout: convert, dd, compare, bench and rebase
 
-A later phase taught the operations that read through the guest chain
+A later change taught the operations that read through the guest chain
 walker to compose a differencing source against its parent instead of
 refusing it, using the per-sector composition the VHD and VHDX format
 crates had already gained. `info`, `create -b`, `map`, `measure` and
@@ -5775,7 +5770,7 @@ rather than fixed, because none of them was that change's job to close:
 
 1. **RESOLVED.** `instar info --chain` reported a one-image chain for a
    differencing VHD or VHDX, because `discover_backing_chain` deliberately
-   stopped at such a parent instead of walking it. A later phase gave the
+   stopped at such a parent instead of walking it. A later change gave the
    walk a per-call capability instead: `info --chain`'s reporting walk now
    resolves a differencing parent unconditionally, and five operations —
    `convert`, `dd`, `compare`, `bench` and `rebase` — resolve one too, to

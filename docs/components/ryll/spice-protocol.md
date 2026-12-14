@@ -951,6 +951,11 @@ each is checked where it is **stored into channel state**, not where it
 is eventually used, because by then the check has no way to refuse the
 message that supplied it.
 
+The property gate in `shakenfist-spice-renderer/src/channels/properties.rs`
+exercises every channel's handler with generated messages and catches a bound
+whose breach is observable, but not a refusal that logs and returns `Ok(())`,
+so each refusal below keeps its own unit test.
+
 The rules that follow from that are the same rule in several places:
 
 - **Image geometry** is bounded by the shared caps in [Decode

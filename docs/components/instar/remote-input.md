@@ -107,6 +107,109 @@ sandbox opens the URL twice: `convert`, `dd`, `bench`, `check` and `compare`
 do, and `copy` does not, since it parses nothing. `compare` over two URLs runs
 two fetchers at once.
 
+## What you see while it runs
+
+When stderr is a terminal and debug logging is off, a remote input draws one
+line on stderr, redrawn in place about four times a second:
+
+```
+reading 54.7 MiB from a 256 MiB image at 218.5 MiB/s
+```
+
+and replaces it, when the input is finished with, by a summary that stays:
+
+```
+read 256 MiB from a 256 MiB image in 1.2s at 214.8 MiB/s
+```
+
+Read it as "how much has been asked of the source so far, from an image of
+this size". It is deliberately not a percentage, and the first number is
+routinely larger than the second. The count is the bytes the operation read,
+and an operation reads some of them more than once: a format reader returns
+to its metadata, and a lookup table is served once for each cluster it
+describes, so a conversion of a 20.7 MiB image can read 27.4 MiB. That is the
+display working. The size is the image's size and not a target, because a
+sparse image is read to the end having touched a fraction of it, which a
+percentage would present as a stall. It is also a count of reads rather than
+of bytes on the network: the fetcher answers some reads from its own cache
+with no traffic, and it fetches ahead of others, so the two differ in both
+directions. The rate is averaged over the last three seconds, so a stall
+drags it towards zero; the summary's rate is the average over the whole run.
+
+A command that shows no line is the normal case, not a fault. Nothing is
+drawn when stderr is redirected to a file or a pipe, which is what CI is, so
+captured stderr is byte-identical to a run that never had the feature; nothing
+is drawn under debug logging, because a redraw smears across the debug
+records, which carry the same text as ordinary lines instead; and nothing is
+drawn, and no summary either, for a run that ends before the first redraw
+falls due a quarter of a second in, which is every probe and any input small
+enough to finish in that time. Progress never goes to stdout.
+
+The display follows the fetcher rather than the network, so a `file://` input
+draws it too: the same file named as a plain path is read by instar itself and
+shows nothing, while named as a URL it is read by a fetcher and is counted
+like any other. The counter is a count of what was asked of a source over the
+fetch protocol, and `file://` is that protocol over a local file.
+
+## What a failure says
+
+**A result names the URL you gave; a message does not.** The text on stdout
+that answers a question about one URL -- `info`'s `image:` line, `map`'s extent
+rows, and the `filename` that `check --output json` and `bench --output json`
+print -- repeats the URL exactly as typed, query included, because that is
+what `qemu-img` prints and because a report that names a different string than
+the one you passed is one your tooling cannot match to its request. A failure
+message goes to stderr, which is what gets pasted into a bug report or a CI
+log, and a query is where a signed URL keeps its signature. So a failure names
+the URL with everything after the `?` replaced:
+
+```
+https://images.example.com/disk.qcow2?<redacted>
+```
+
+The scheme, host and path survive, so the message still says which input
+failed. A URL with no query is named unchanged. Nothing about the query
+survives in a message: not its length, not a hash of it. This holds for every
+failure path that names the input, including a mid-read failure in `info` and
+`check`, which name the read that stopped them rather than reporting that no
+result arrived. `create -o backing_file=<URL>` is refused by name, the same
+as `-b`, rather than being reported as a missing local file.
+
+A server asking to be read more slowly is its own sentence. A `429` or `503`,
+at open or in the middle of a read, reports that the source asked instar to
+slow down because it is rate-limiting requests or is temporarily unavailable,
+and that it is a source to read again later. instar does not retry it or
+wait out a `Retry-After` header: a limiter asks for longer than a read has,
+and the next read would meet the same limit.
+
+A server that states a size above the largest signed file offset
+(9223372036854775807 bytes, `i64::MAX`) in `Content-Range` is refused when the
+input is opened, as a reply that is not usable. No object has more bytes than
+an offset can name, so that is a malformed reply and not a large image; it is
+not a limit on how big an image may be.
+
+## Deadlines and retries
+
+These are fixed, not options. One request is given **15 seconds**, start to
+last byte, so a server that says nothing fails inside the bound rather than
+hanging. One read is given **45 seconds** over all its attempts, pauses and
+replacement connections, and that budget is spent once per read: a retry that
+narrows a readahead window draws on what the read has left. A request whose
+connection is lost is retried until the read has made four attempts, with
+pauses of 0.1, 0.4 and 1.6 seconds, each over a replacement connection the
+privileged side makes on request and takes at most 10 seconds to make. A
+request the server does answer is not retried, whatever it answers: a refusal
+is reported as the refusal it is, rather than asked again in the hope of a
+different answer. The privileged side waits 60
+seconds for any reply, which is the 45 plus the 10 with 5 seconds to spare
+for the round trip itself. Past any of these the read fails with a message
+naming what happened, and the run exits non-zero.
+
+There is no deadline on the whole operation, and no cap on the bytes or
+requests a run may use. A local `convert` has neither, and a server that
+answers every block slowly but correctly is indistinguishable from a slow
+disk. The derivation is in [fetch-protocol.md](/components/instar/crates/fetch-protocol/).
+
 ## Two environment variables
 
 | Variable | What it does |

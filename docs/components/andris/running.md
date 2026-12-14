@@ -881,9 +881,24 @@ other resize does.
 
 An area that keeps changing like a video can go to the client as an
 H.264 stream rather than as a JPEG for every frame. Andris starts one
-when a region of the desktop has changed in at least 20 frames within
-two seconds, with no gap over 200 ms between changes, and at least a
-fifth of those changes went out as JPEG, so it looks photographic.
+when the platform has reported changes to a region of the desktop at
+least 20 times within two seconds, with no gap over 200 ms between
+them, and at least a fifth of those changes went out as JPEG, so it
+looks photographic.
+What counts is how often the desktop changed, not how many frames
+andris managed to send. A display channel too slow to send every change
+can still start a stream, and a link that carries only four frames a
+second no longer hides a video playing at thirty.
+Whether a region looks photographic is still decided by what the
+encoder actually sent: a tile that has never been sent counts as not
+photographic until it has been, so a stream starts only once the
+region has gone out as JPEG at least once. A repaint of the same
+pixels does not count as a change under qemu, which compares the
+pixels it receives with what the screen already shows, but does under
+X11, which is told only that a region was damaged and cannot tell a
+repaint from a real change; an application on X11 that keeps
+repainting unchanged pixels over an area last sent as JPEG can
+therefore start a stream.
 The region must be at least 128 pixels each way, and at most 3840 by
 2160, either way round, which is the most the encoder takes; a larger
 one stays on JPEG draws whole, rather than being streamed in part.

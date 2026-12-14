@@ -247,8 +247,8 @@ rather than waiting for a reviewer.
 | 1. Audio geometry and notify text | This file, steps below | Complete | f452676 |
 | 2. Inventory | PLAN-untrusted-value-sweep-phase-02-inventory.md | Complete | 74e1682 |
 | 3. Close the gaps | PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md | Complete | 320fd49 |
-| 4. Gateway validation | PLAN-untrusted-value-sweep-phase-04-gateway-validation.md | In progress | |
-| 5. Regression guards | - | Not started | |
+| 4. Gateway validation | PLAN-untrusted-value-sweep-phase-04-gateway-validation.md | Complete | 50283f61 |
+| 5. Regression guards | PLAN-untrusted-value-sweep-phase-05-regression-guards.md | In progress | |
 | 6. Push audit | - | Not started | |
 
 ### Phase 1: Audio geometry and notify text
@@ -423,12 +423,17 @@ because the SCSI transfer length is renderer state the usbredir
 crate cannot see), and `STREAM_ACTIVATE_REPORT`, which is clamped
 to a named floor rather than refused -- the one place this plan
 departs from its own "refuse, do not clamp" rule, with a bounded
-exception written into `STYLEGUIDE.md`. Note also that only
-`display` and `playback` appear in the control socket's `stats`
-result, so three of the phase's five counters have no `stats`
-object to go in; Phase 3 sends all of them to the bug-report
-snapshot and spends no protocol version, leaving a single bump for
-Phase 5 if its guard needs one.
+exception written into `STYLEGUIDE.md`. Note also that when
+phase 3 ran, only `display` and `playback` appeared in the control
+socket's `stats` result, so three of the phase's five counters had
+no `stats` object to go in; Phase 3 sent all of them to the
+bug-report snapshot and spent no protocol version. The single bump
+it left for Phase 5 is no longer on offer: phase 4 spent it, taking
+`PROTOCOL_VERSION` to `"1.9"`
+(`shakenfist-spice-renderer/src/control/protocol.rs:78`) to add the
+`clipboard` stats object and its `guest_texts_refused`. A guard
+that wants every refusal visible over the socket would be a
+further bump, to 1.10.
 
 ### Phase 4: Gateway validation
 
@@ -467,9 +472,53 @@ The part that makes the convention survive. Settles open questions
 1 and 2 and implements the answer: a handler-level fuzz or
 property target that drives arbitrary message bodies through each
 channel's dispatch rather than through a parser alone, under a
-memory ceiling where the platform allows one, plus whatever
-`shakenfist/development` consistency audit can check the convention
-across the ecosystem's repositories.
+memory ceiling where the platform allows one.
+
+The phase is planned in
+[PLAN-untrusted-value-sweep-phase-05-regression-guards.md](/components/ryll/plans/PLAN-untrusted-value-sweep-phase-05-regression-guards/),
+whose survey found this section's premises sound and thin rather
+than wrong. Three facts it does not mention shape the work, and
+all three were checked against `develop` at `52536c93`:
+
+* **Dispatch is private and not uniform.** `process_messages` is
+  private on all seven channels and `handle_message` is private on
+  the five that have one; `playback` and `inputs` inline the match
+  instead. The only `pub` way in is `run()`. So the phase begins by
+  extracting a `handle_message` for those two, which is its
+  decision 1.
+* **The detached fuzz workspace has no renderer dependency.** It
+  carries `libfuzzer-sys`, `rsa`, the protocol crate and the
+  compression crate's `lz4` feature alone, and its scaffolding
+  (`channels/test_support.rs`) is `#[cfg(test)]`, so nothing
+  outside the renderer's own unit tests can construct a channel.
+  The C builds are *not* the obstacle they look like: every C
+  dependency is behind an optional feature, so a fuzz target can
+  take the renderer with `default-features = false, features =
+  ["harness", "usbredir", "webdav"]` and reach all seven channels
+  with no C toolchain.
+* **The in-tree gate needs no visibility change at all**, because
+  a `#[cfg(test)]` child module already reaches a private method
+  in its own module -- which is how `short_messages_that_end_the_channel`
+  (`channels/display.rs:5001`) drives `handle_message` today.
+
+Open question 2's premise is the one the phase overturns. It asks
+whether `RLIMIT_AS` is portable across the CI matrix; the phase's
+decision 3 answers that `RLIMIT_AS` is the wrong instrument
+whatever its portability, because phase 1's own finding was a
+*zeroed* 8 GiB allocation and lazy zero pages mean RSS and address
+space may never record it. libFuzzer's `-malloc_limit_mb` fails on
+the allocation request itself, so the ceiling lives on the fuzz
+target rather than in a test binary.
+
+The phase also **declines the `shakenfist/development` consistency
+audit** this section used to ask for, and settles open question 5
+instead. The mechanism exists and the un-greppable half has a
+model to follow (`security-sanitization`, which delegates to a
+`PUSH-AUDIT.md` reviewer block), but the convention has exactly
+two possible subjects and the second has not adopted it, so the
+check would file a `consistency` issue against kerbside for work
+nobody has agreed to. The phase files an issue there proposing the
+sweep and records the check as waiting on a second adopter.
 
 ### Phase 6: Push audit
 
@@ -944,8 +993,16 @@ status column in `index.md` to *Complete*.
   on its own and does not need the rest of this plan.
 * Open question 4 (clipboard paste injection) if a design appears
   that does not break multi-line copy.
-* Open question 5: the same sweep in kerbside, which is in the
-  same gateway position for the same messages.
+* Open question 5 is settled by phase 5: kerbside wants the same
+  sweep and should get it as a plan of its own rather than a phase of
+  this one, and kerbside#825 proposes it there. What stays here is the
+  `shakenfist/development` consistency audit this plan's phase 5
+  section used to ask for: the mechanism exists and the un-greppable
+  half of the convention has a model to follow in
+  `security-sanitization`, but a cross-repository check whose only two
+  possible subjects are ryll and kerbside is a lint until a second
+  repository has adopted the convention, and ryll's own lint belongs in
+  ryll. Worth building once kerbside has answered.
 * Per-channel message size caps (#436) are the volume half of the
   same story: this plan bounds what a value *means*, not how often
   it arrives. Phase 2 found several more instances of the same
@@ -977,7 +1034,7 @@ status column in `index.md` to *Complete*.
 * Issue #866's webdav idle-client slots. Phase 3 recorded that
   phase 4 owned the choice; phase 4 declined it as a client-
   lifecycle question with no third party on the far side, so it
-  stays on the issue.
+  stayed on the issue -- which closed on 2026-12-10.
 * A cursor hot spot that falls outside its own shape. Phase 4
   clamps the hot spot of a shape it scales, because scaling would
   otherwise leave it pointing at a pixel that no longer exists, but a

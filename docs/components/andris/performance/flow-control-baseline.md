@@ -690,3 +690,114 @@ left alone:
   probe press draws nothing, so a reader has to open `keydraw.log` to
   tell a link too slow to answer from a rig that never came up. That one
   belongs to the rig, in the kerbside repository, not to andris.
+
+## Phase 3: heat counted at the platform's rate, 2026-12-14
+
+Phase 3 changes what makes a tile hot: changes are counted at the
+platform's rate rather than at the rate the ack window lets frames be
+sent. The claim under test is the loop named above. Phase 1 measured
+`streams_created` of 0 on 150 ms / 2 Mbit busy because sends were spaced
+too far apart for any tile to reach the hot threshold, and the absence of
+a stream kept the sends spaced. This run asks whether a stream now starts
+on that cell, and what keypress-to-draw latency does when it does.
+
+Rows that differ from the *Host and versions* table above; everything
+else there is as before.
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-14, 12:20 to 12:28 AEDT |
+| Host kernel | 6.12.121+deb13-amd64 (the table above says 6.12.118) |
+| andris | `5b56837` (`flow-control-phase-03-heat`), built by `build-andris.sh` from the primary clone with `ANDRIS_REF=5b56837`; the clone's `git rev-parse --short HEAD` reported `5b56837` and the binary reports `andris 0.2.0`. It carries phase 2's byte budget (`4a5489e`) as well as phase 3's change; the 2026-12-13 re-measurement's `22c9f8d` had neither |
+| kerbside, ryll, kerbside-proxy, qemu, guest, mock control plane | as in the table above; the guest, ryll, venv and proxy binaries were the ones the 2026-12-13 re-measurement built |
+
+The invocation mirrors the one on this page, with only the profile and
+repeats changed. `ACTIVITY_DELAY` and `WARMUP` were left at the rig's
+defaults (0 and 5): this page gives no value for helper runs, and the
+2026-12-13 re-measurement used the defaults too. The segfault the
+header comment warns of belongs to spice-server and does not apply to
+andris.
+
+```
+PROFILES='150:2' ACTIVITIES='busy:30:3' \
+DISPLAYS="helper:qemu-system-x86_64:helper:$SCRATCH/guest" \
+CONFIGS='relay:0:0' REPEATS=2 \
+timeout 3h tools/shaped-link/run-matrix.sh
+```
+
+### Figures
+
+Per-repeat figures come from `keydraw.csv` and
+`parse-andris-session.py`; `summarise.py` pools the two repeats. The
+before column is the 2026-12-13 re-measurement at `22c9f8d` (both
+repeats agreed to within 2 ms on ack lag).
+
+| Figure | Before | r1 | r2 |
+|---|---|---|---|
+| `streams_created` | 0 | **1** | **1** |
+| Keypress-to-draw, mean ms (sd) | not recorded (p50 6157) | 188.9 (9.9) | 194.8 (9.6) |
+| Keypress-to-draw p50 / min / max ms | 6157 / - / - | 186 / 174 / 206 | 197 / 177 / 208 |
+| Samples, timeouts | 40, 0 | 40, 0 | 40, 0 |
+| andris `PING` ms | 281-287 | 151.3 | 166.8 |
+| Ack lag ms | 9153-9155 | 184.5 | 195.3 |
+| jpeg / lz4 draws | 758 / 82 | 8 / 53 | 12 / 57 |
+| Server drops | 0 | 7 | 17 |
+| Session s | 380.6 | 46.7 | 46.7 |
+| Display kbit/s | 1948 | 790 | 768 |
+
+Pooled by `summarise.py`: p50 191 ms, p95 206 ms, max 208 ms over 80
+samples, no timeouts, client sRTT 170 ms.
+
+The task brief quoted the baseline as 281-287 ms; that figure is andris's
+own `PING`/`PONG` on this cell, not keypress latency, which was p50
+6157 ms. The two are compared like for like above. The two repeats
+agree to within 6 ms of mean, so there is no disagreement to hide.
+
+### Ack-window figures
+
+| | Before (r1, r2) | r1 | r2 |
+|---|---|---|---|
+| `window waits` (count, ms) | 80, 353137 / 80, 353247 | 0, 0 | 0, 0 |
+| `budget waits` (count, ms) | not counted | 3, 2966 | 4, 3606 |
+| Wait as % of session | 92.8% | 6.4% (budget) | 7.7% (budget) |
+
+The ack window never held the display channel at all here, and the only
+waiting is on phase 2's byte budget: three or four episodes of about
+0.9 s each.
+
+### What this run shows
+
+**A stream started, in both repeats, and keypress-to-draw latency fell
+from seconds to about 190 ms.** That is about 40 ms above the 150 ms the
+link is shaped for, and the ack lag fell from 9.15 s to 0.18-0.20 s.
+The display went from 758 jpeg draws to about 55 lz4 draws, a few jpeg
+draws and a video stream of about 1230 frames, and the mean display
+message dropped from 54.5 KiB to 2.8 KiB.
+
+**This run cannot separate phase 3 from phase 2.** The binary has both,
+and no run isolated either: the only earlier figures for this cell are
+from before the budget existed. What is established is the combination.
+Whether the budget alone would have started a stream is untested, and
+the budget's own design does not obviously cause one, since it paces
+bytes and says nothing about how a tile's heat is counted; but that is
+reasoning, not measurement.
+
+**Server drops are no longer zero.** 7 and 17 drops are the stream's rate
+backoff, which exists only where a stream does. The stream target was
+1081 kbit/s at the end of r1 on a 2 Mbit link, so the backoff is active
+on a link only a little larger than the stream.
+
+**What one cell at two repeats does not support.** This is one link
+profile with one activity on a shared host, and it was the worst cell.
+It says nothing about the other seven, in particular the heavy activity,
+where messages are 150 KiB, or the cells that already had a stream and
+were fast. Two repeats show that they agree with each other, not what
+the distribution is. Session length is 46.7 s here against 380 s before
+only because 40 key presses now take 41 s instead of 380 s, so
+per-session totals are not comparable without dividing by it.
+
+### Anomalies
+
+No `andris-died` or `setup-failed` marker in either case directory.
+`andris.log` has only INFO lines: periodic metrics, the session end and a
+SIGTERM from the rig's own teardown. No warnings, errors or panics.

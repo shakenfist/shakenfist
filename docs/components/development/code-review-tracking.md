@@ -405,11 +405,23 @@ did not write.
 
 8. Teach the repository's build and analysis workflows to ignore
    review-only changes, so a review session (or a bot prune) does
-   not burn a CI run on files no build reads. Apply it to the
-   code-shaped workflows (unit tests, lint, CodeQL, functional
-   lanes) but *not* to content scanners like gitleaks or the
-   bidi/zero-width check: review notes are prose, and prose is a
-   place secrets or Unicode smuggling could land.
+   not burn a CI run on files no build reads. Three classes of
+   check, with three answers:
+
+   * *Code-shaped* -- unit tests, lint, CodeQL, functional lanes:
+     skip review-only changes.
+   * *Content scanners* -- gitleaks, the bidi/zero-width check,
+     anything whose job is to read human-written text: do not skip
+     them. Review notes are prose, and prose is a place secrets or
+     Unicode smuggling could land.
+   * *Whole-tree checks* -- a ratchet or a contract lint that
+     measures the tree rather than the diff: skip review-only
+     changes, but on a filter of their own, for the reason under
+     "Whole-tree checks" below.
+
+   The class is decided by what a check reads, not by how much of
+   the tree it reads: gitleaks walks the whole tree and is still a
+   content scanner, so it gets no filter of any kind.
 
    Skip the review state only: `REVIEWS.md` and the two weAudit
    files. Leave `.vscode/review-scope.toml` out of every pull
@@ -544,6 +556,102 @@ did not write.
      so its change is scanned by the push after it merges rather than
      before. A workflow whose job runs nothing from the pull request
      does not need the clause.
+
+   **Whole-tree checks.** A check that measures the whole tree
+   against a baseline -- the source size ratchet
+   (`templates/source-size-ratchet/`), a runner-label or workflow
+   contract lint -- is deliberately diff-blind: its verdict depends
+   on files the pull request did not touch, so it carries no
+   `files:` pattern as a pre-commit hook and, in the template's job
+   snippet, no path filter as a job either. That reasoning is about
+   `docs/**` rather than about review state. Where the build filter
+   excludes `docs/**`, as CodeQL's above does, it is the wrong
+   output for such a job: a source file under `docs/` does change a
+   ratchet's verdict. A narrower output is the right one, because
+   review state cannot change that verdict at all -- the ratchet
+   measures files by extension, and `.md` and `.json` are in neither
+   its `SOURCE_EXTENSIONS` nor its comment-pass map.
+
+   Where the build filter excludes nothing but the review paths, the
+   output it already has *is* the review-path filter and a second one
+   would be dead weight. This repository is that case: `ci.yml`'s
+   `code` key excludes the three review paths and nothing else,
+   deliberately, because the test suites read the audit specs and the
+   documents whose prose they parse.
+
+   A whole-tree check that backs no required status check needs none
+   of this either. The mechanism is chosen by whether a required
+   check is at stake, not by the class, so such a check takes the
+   trigger-level `paths-ignore` form like any other workflow:
+   `mermaid-lint.yml` here lints every tracked markdown file on every
+   run and drops review state with a `'!REVIEWS.md'` trigger pattern,
+   and is deliberately not a required check so that it can.
+
+   For the required-check case the distinction is not academic.
+   ryll's ratchet job took the whole-tree argument as a reason to
+   consume nothing, so a review-only pull request ran it -- and
+   [ryll#921](https://github.com/shakenfist/ryll/pull/921), five
+   files of review marks, went red on a 3-line overrun in
+   `ryll/src/rdp.rs` that had landed on `develop` the day before.
+   The review session was handed a failure it could not have caused
+   and could not fix on its branch.
+
+   So give `check_paths` a second output over the review paths
+   alone, and gate the whole-tree jobs on that:
+
+   ```yaml
+   outputs:
+     code_changed: ${{ steps.filter.outputs.code || 'true' }}
+     non_review_changed: ${{ steps.filter.outputs.non_review || 'true' }}
+   steps:
+     - uses: dorny/paths-filter@v4
+       id: filter
+       if: github.event_name == 'pull_request'
+       with:
+         predicate-quantifier: 'every'
+         filters: |
+           # The repository's existing code filter, left as it is --
+           # whatever it already excludes beyond the review paths.
+           code:
+             - '**'
+             # ... this repository's own exclusions, such as docs/**
+             - '!REVIEWS.md'
+             - '!.vscode/*.weaudit'
+             - '!.vscode/*.weaudit-shas.json'
+           # New, and excluding the review paths and nothing else, so
+           # that a whole-tree job skips a review-only pull request
+           # and only that.
+           non_review:
+             - '**'
+             - '!REVIEWS.md'
+             - '!.vscode/*.weaudit'
+             - '!.vscode/*.weaudit-shas.json'
+   ```
+
+   Both keys are written as "something outside these paths changed"
+   rather than as "only these paths changed", because
+   `predicate-quantifier` is a property of the step and not of the
+   key: under `every` a file must match every pattern in a key, and
+   no file is both `REVIEWS.md` and a weAudit file, so a positive
+   `review:` key listing them would match nothing and every job
+   would skip. The negative form reads the same way for both keys
+   and shares the one quantifier. Each output falls back through
+   `|| 'true'`, so a filter step that did not run leaves both sets
+   of jobs running.
+
+   Two things to check when gating a job this way. The job's `if:`
+   needs `!cancelled()`, for the reason CodeQL's does above. And the
+   merge gate that collects the job's result must count a skipped
+   dependency as success: ryll's `Can enqueue` does, with
+
+   ```jq
+   map([.value.result == "success", .value.result == "skipped"] | any) | all
+   ```
+
+   where a gate written `map(.value.result == "success") | all` goes
+   red the first time anything legitimately skips -- so adopting this
+   in a repository with the stricter gate means fixing the gate in
+   the same pull request.
 
    Which mechanism a given workflow needs is a property of whether
    it backs a required status check, not of what kind of workflow it

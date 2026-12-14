@@ -293,8 +293,8 @@ provides a modular architecture with:
  the children already classify shared and COW per-write). This needs
  a net-new refcount-**decrement** primitive (`dec_refcount`; v1 only
  ever incremented on allocation), whose underflow maps to
- `WriteError::RefcountInconsistent`. The zero-flag WRITE-target policy
- (decision 6): host == 0 allocates fresh, host != 0 rc 1 overwrites
+ `WriteError::RefcountInconsistent`. The zero-flag WRITE-target policy:
+ host == 0 allocates fresh, host != 0 rc 1 overwrites
  in place clearing the zero bit, host != 0 rc > 1 COWs — qemu never
  frees the old offset. No new `StepKind`. The COW output is proven
  qemu-parity, never byte-identical to qemu (C11). The crate's

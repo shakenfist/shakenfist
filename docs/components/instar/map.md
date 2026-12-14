@@ -352,7 +352,7 @@ sources for the same VHD-unallocated reason.
 ## Future work
 
 - **Backing-chain `depth` composition.** v1 refuses chain sources;
-  the follow-up phase feeds multiple parser iterators into a
+  follow-up work feeds multiple parser iterators into a
   shadowing walker that emits the correct `depth` per extent. The
   protobuf already reserves the field.
 - **Raw `SEEK_HOLE` / `SEEK_DATA` host-side prepass.** Same shape as
