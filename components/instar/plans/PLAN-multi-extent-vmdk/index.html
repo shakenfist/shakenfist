@@ -14033,34 +14033,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15828,13 +15800,13 @@ this table whether it is merged.</p>
 <tr>
 <td>10. Sparse create</td>
 <td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/">PLAN-multi-extent-vmdk-phase-10-sparse-create.md</a></td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>05484d88</td>
 </tr>
 <tr>
 <td>11. convert -O vmdk multi-extent</td>
-<td>PLAN-multi-extent-vmdk-phase-11-convert.md</td>
-<td>Not started</td>
+<td><a href="/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/">PLAN-multi-extent-vmdk-phase-11-convert.md</a></td>
+<td>In progress</td>
 <td></td>
 </tr>
 <tr>
@@ -16159,7 +16131,27 @@ point is forced by the return type, and <code>plan_vmdk</code> keeps refusing th
 subformat -- phase 9's definition-of-done item 12 stays true after this
 phase.</p>
 <p><strong>11. convert -O vmdk multi-extent.</strong> Both subformats as convert
-targets.</p>
+targets. Phase 11's survey corrected this section, which said only
+that: the two subformats are not one piece of work, and reading the row
+as undifferentiated hides which half is cheap. <code>twoGbMaxExtentFlat</code>
+needs no guest change at all, because convert's <code>monolithicFlat</code> path
+already writes a VMDK by overriding the target format to Raw and
+letting the host write the descriptor afterwards -- so it is host-only,
+the same shape as phase 5. <code>twoGbMaxExtentSparse</code> needs a guest writer
+that does not exist in any reusable form: convert's existing sparse
+writer places grain tables <em>after</em> the data at the offsets the data
+left, which is the reverse of the order qemu reserves them in, so
+parity needs a new per-extent writer rather than an adaptation. The
+refusal to lift is a single allowlist arm, not create's four, but the
+guest's <code>ImageFormat::Vmdk4</code> arm runs the monolithicSparse writer
+unconditionally, so lifting the host refusal alone would write a
+monolithicSparse body into the first extent file and exit 0. Convert's
+output device also defaults to a 65536-byte sector where create forces
+512; that is survivable without forcing the sector size, because
+qemu-img has no grain-size option for VMDK and so every extent it
+writes has a metadata region that is a whole number of 65536-byte
+sectors. The phase also settles #1067, the orphan-extent policy, since
+it is what makes orphans reachable.</p>
 <p><strong>12. measure.</strong> <code>measure -O vmdk -o subformat=twoGbMaxExtent*</code>,
 against the phase 1 baselines. Note that 81 safe fixtures have no
 measure baselines at any version (#845); new fixtures must not quietly

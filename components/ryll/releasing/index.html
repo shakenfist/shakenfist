@@ -11774,6 +11774,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#two-lockfiles-move-with-the-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two lockfiles move with the version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#stage-2-tag-the-merged-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14175,34 +14186,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15172,6 +15155,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#two-lockfiles-move-with-the-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two lockfiles move with the version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#stage-2-tag-the-merged-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15529,7 +15523,9 @@ else runs on the host and requires:</p>
   runs <code>cargo metadata</code> to list the workspace crates.</li>
 <li><code>docker</code> — used by <code>make test</code> (and by <code>pre-commit</code> via
   <code>scripts/check-rust.sh</code>) to run the Rust toolchain in the
-  devcontainer.</li>
+  devcontainer. Stage 1's <code>make fuzz-lock</code> also builds the fuzz
+  devcontainer (nightly toolchain plus cargo-fuzz) on first use, which
+  needs network and some minutes.</li>
 <li><code>gh</code> — the GitHub CLI, signed in (<code>gh auth login</code>). Used in
   stage 1 to open the pull request, and in stage 2 to watch the
   release workflow and open the release page on completion.</li>
@@ -15565,7 +15561,10 @@ those lists into the release notes by hand.</p>
 <li>Bump <code>[workspace.package].version</code> and the matching
    <code>version =</code> qualifiers on ryll's path dependencies via
    <code>cargo release version 0.2.0 --workspace --execute
-   --no-confirm</code>, then refresh <code>Cargo.lock</code> with <code>make lock</code>.
+   --no-confirm</code>, then refresh both lockfiles: <code>make lock</code> for
+   the workspace, and <code>make fuzz-lock</code> for the detached fuzz
+   workspace, which <code>make lock</code> does not reach (see
+   <a href="#two-lockfiles-move-with-the-version">Two lockfiles move with the version</a>).
    It refuses to go on if the bump left an untracked file.</li>
 <li>Run <code>pre-commit run --all-files</code> over the bumped tree, and
    the release workflow's own version check
@@ -15587,6 +15586,60 @@ queue like any other change. No release artefacts are produced
 yet — this PR is the audit trail for the version bump itself. The
 queue's CI run on the merged commit is the result the release
 gate later requires, so do not merge it around the queue.</p>
+<h3 id="two-lockfiles-move-with-the-version">Two lockfiles move with the version<a class="headerlink" href="#two-lockfiles-move-with-the-version" title="Permanent link">&para;</a></h3>
+<p>The workspace crates inherit <code>[workspace.package].version</code>, and two
+lockfiles record it:</p>
+<table>
+<thead>
+<tr>
+<th>Lockfile</th>
+<th>Refreshed by</th>
+<th>Resolved by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Cargo.lock</code></td>
+<td><code>make lock</code></td>
+<td>every build, with <code>--locked</code> or <code>--frozen</code></td>
+</tr>
+<tr>
+<td><code>shakenfist-spice-protocol/fuzz/Cargo.lock</code></td>
+<td><code>make fuzz-lock</code></td>
+<td><code>make fuzz-fetch</code>, in the nightly Fuzz lane only</td>
+</tr>
+</tbody>
+</table>
+<p>The fuzz crate detaches from the parent workspace (its <code>[workspace]</code>
+table), so it resolves its own lockfile from the members it depends on
+by path, and <code>make lock</code> does not reach it. A bump that moves the
+members but not that lockfile is accepted by everything a pull request
+runs -- <code>fuzz.yml</code> runs on cron and <code>workflow_dispatch</code>, so no pull
+request resolves it -- and then fails the next nightly at its first
+step, with <code>cargo fetch --locked</code> refusing a lockfile that needs
+updating. The 0.4.0 bump went out that way (<a href="https://github.com/shakenfist/ryll/issues/902">#902</a>).</p>
+<p>Two things keep that from recurring, and the second is the one to rely
+on:</p>
+<ul>
+<li><code>bump_version()</code> in <code>tools/propose-release.sh</code> calls <code>make fuzz-lock</code>
+  after <code>make lock</code>.</li>
+<li><code>tools/check-lockfile-versions.py</code> fails when any lockfile in the tree
+  records a workspace crate at a version its manifest disagrees with.
+  It runs as a pre-commit hook and as a CI step, and because stage 1
+  runs <code>pre-commit run --all-files</code> over the bumped tree before it
+  commits, a release that leaves a lockfile behind cannot reach a pull
+  request.</li>
+</ul>
+<p>It also refuses a lockfile it has no refresh command for, so a new
+detached workspace fails the check until its command is recorded in the
+script's <code>REFRESH</code> table and called from <code>bump_version()</code>. That is the
+gap #902 came through -- not the stale entry, but a lockfile the bump
+did not know about. A unit test pins the other half: every command in
+<code>REFRESH</code> must appear in <code>bump_version()</code>.</p>
+<p>The check covers workspace versions only. A dependency change in
+<code>fuzz/Cargo.toml</code> made without <code>make fuzz-lock</code> is still seen first by
+the nightly, the only lane that runs <code>--locked</code> against the fuzz
+lockfile.</p>
 <h3 id="stage-2-tag-the-merged-commit">Stage 2: tag the merged commit<a class="headerlink" href="#stage-2-tag-the-merged-commit" title="Permanent link">&para;</a></h3>
 <p>After the PR has merged:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>make<span class="w"> </span>tag-release<span class="w"> </span><span class="m">0</span>.2.0

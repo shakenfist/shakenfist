@@ -12840,6 +12840,67 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Items deferred from the push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed-in-the-findings-pull-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed in the findings pull request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declined-with-reasons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declined, with reasons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#to-be-filed-as-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        To be filed as issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recorded-as-not-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recorded as not findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bugs-fixed-during-this-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14232,34 +14293,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15406,6 +15439,67 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#items-deferred-from-the-push-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Items deferred from the push audit
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Items deferred from the push audit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixed-in-the-findings-pull-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed in the findings pull request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declined-with-reasons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declined, with reasons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#to-be-filed-as-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        To be filed as issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recorded-as-not-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recorded as not findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bugs-fixed-during-this-work" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15781,13 +15875,13 @@ rather than waiting for a reviewer.</p>
 <tr>
 <td>5. Regression guards</td>
 <td>PLAN-untrusted-value-sweep-phase-05-regression-guards.md</td>
-<td>In progress</td>
-<td></td>
+<td>Complete</td>
+<td>dfd6d0dd</td>
 </tr>
 <tr>
 <td>6. Push audit</td>
-<td>-</td>
-<td>Not started</td>
+<td>PLAN-untrusted-value-sweep-phase-06-push-audit.md</td>
+<td>In progress</td>
 <td></td>
 </tr>
 </tbody>
@@ -16611,11 +16705,262 @@ status column in <code>index.md</code> to <em>Complete</em>.</p>
   LZ4 counter gap this bullet also used to list was closed by
   phase 3 (<code>9778a5e</code>).</li>
 </ul>
+<h3 id="items-deferred-from-the-push-audit">Items deferred from the push audit<a class="headerlink" href="#items-deferred-from-the-push-audit" title="Permanent link">&para;</a></h3>
+<p>Phase 6 ran <code>PUSH-AUDIT.md</code> over the five phase merges and produced 54
+findings. One, <code>CQ1-7</code>, was withdrawn as invalid and replaced by
+<code>CQ1-7R</code>; the other 53 and <code>CQ1-7R</code> are all disposed of below, two of
+them by recording the declination phase 5 had already written. The
+audit's own record, with the evidence for each, is in
+<a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-06-push-audit/">PLAN-untrusted-value-sweep-phase-06-push-audit.md</a>.</p>
+<p>Findings are <strong>fixed in the findings pull request</strong>, <strong>declined</strong> with a
+reason, or <strong>filed as an issue</strong> because they predate this plan or are
+larger than it. Nothing is left without a decision.</p>
+<h4 id="fixed-in-the-findings-pull-request">Fixed in the findings pull request<a class="headerlink" href="#fixed-in-the-findings-pull-request" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>What</th>
+<th>Why it is fixed rather than declined</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SEC2-10</td>
+<td>Web cursor hot spot unclamped on the unscaled path</td>
+<td>The one live functional defect the audit found, and it defeats a goal phase 4 stated. Three lines in the early return</td>
+</tr>
+<tr>
+<td>DOC1</td>
+<td>Counter preamble contradicted by two of its own bullets</td>
+<td>An operator who trusts it treats an honest server as hostile, and is steered away from ryll's own option where that option is the cause</td>
+</tr>
+<tr>
+<td>FUZZ-DRAIN</td>
+<td>Fuzz target's <code>drain</code> uses <code>try_read</code> and <code>feed</code> never yields</td>
+<td>The same race <code>bc55375c</code> fixed in the in-tree helper. It voids two claims the target's header makes, and costs one <code>yield_now</code> and an awaited read</td>
+</tr>
+<tr>
+<td>CQ2-14</td>
+<td><code>fuzz/Cargo.toml</code> claims the tree "compiles no C at all"</td>
+<td>False, and introduced by this plan: <code>ring</code> builds C via <code>rustls-webpki</code>. The next person deciding whether a fuzz dependency is safe would rely on it</td>
+</tr>
+<tr>
+<td>CQ1-7R</td>
+<td><code>warn_once!</code>'s doc claims lazy message evaluation</td>
+<td>The <code>format!</code> is eager and the registry mutex is taken on every call. The false doc already caused a reviewer in this audit to call a correct guard redundant, and it invites the same error at forty other call sites</td>
+</tr>
+<tr>
+<td>CQ2-17</td>
+<td><code>guest_text</code>'s comment misstates the unit: the text is what <code>CF_UNICODETEXT</code> carries, UTF-16 code units, while <code>limit</code> is compared against UTF-8 <code>len()</code></td>
+<td>A one-line comment correction, on a comment whose whole job is to say which bound applies</td>
+</tr>
+<tr>
+<td>ST1, ST2, ST3</td>
+<td>Three <code>warn_once!</code> keys each cover two or three distinct refusals</td>
+<td>A key that cannot tell two refusals apart silences the second one. Phase 1 set this convention; these three break it</td>
+</tr>
+<tr>
+<td>ST4, ST5</td>
+<td>One key hyphenated against the convention; one key whose message names a different channel</td>
+<td>Cheap, and a key is a diagnostic contract</td>
+</tr>
+<tr>
+<td>SEC1-8</td>
+<td><code>cross_refs_abandoned</code> is the one new counter on wrapping <code>fetch_add</code></td>
+<td>Consistency with the other eight, which all saturate</td>
+</tr>
+<tr>
+<td>CQ2-18, CQ2-19</td>
+<td>A comment overstating where ryll sanitises; an appended paragraph in <code>text.rs</code></td>
+<td>Both are accuracy, not taste</td>
+</tr>
+<tr>
+<td>DOC3</td>
+<td>The playback range restated in four places with no pointer to the constants</td>
+<td>The repository's convention is to point at the constant; a restated number goes stale silently</td>
+</tr>
+</tbody>
+</table>
+<h4 id="declined-with-reasons">Declined, with reasons<a class="headerlink" href="#declined-with-reasons" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>What</th>
+<th>Why declined</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SEC2-14</td>
+<td><code>guest_text</code> measures after converting to CRLF, not before</td>
+<td>Measuring after is the bound, and <code>guest_text</code> says so: what goes to the client is the CRLF form, taken under the same <code>limit</code> as the client's text, so neither direction can offer a paste the other could not carry. Measuring first would let a text of n LF lines be accepted and then sent as <code>limit + n</code> bytes, loosening the bound and breaking the symmetry with <code>client_text</code>, which measures after <code>crlf_to_lf</code> for the same reason. Only <code>CQ2-17</code>, the unit in the comment, is a defect</td>
+</tr>
+<tr>
+<td>TR4</td>
+<td>The property gate cannot see a refusal that returns <code>Ok(())</code></td>
+<td>Already declined in writing by phase 5. Closing it is a change to the gate's scoring, not a fix</td>
+</tr>
+<tr>
+<td>DEC2</td>
+<td>The webdav backpressure drop is unreachable from a generated sequence</td>
+<td>Already declined in writing by phase 5. Needs a hand-built queue-filling test</td>
+</tr>
+<tr>
+<td>SEC1-3</td>
+<td>Taking the webdav write off the channel task grew guest-held buffering about 32-fold</td>
+<td>Bounded, reachable only by a guest that opens 64 clients and stalls them, and honestly documented at the constant. It bought the removal of a real deadlock that wedged <code>PING</code></td>
+</tr>
+<tr>
+<td>SEC1-7</td>
+<td><code>harness</code> is reachable via <code>--all-features</code> or a downstream consumer</td>
+<td>Exposes API surface only, never behaviour, and the manifest already says it is not a public API promise</td>
+</tr>
+<tr>
+<td>SEC1-10</td>
+<td><code>MAX_HEADS</code> does not de-duplicate channel ids</td>
+<td>Deliberate and documented: a four-monitor guest legitimately lists four displays with distinct ids</td>
+</tr>
+<tr>
+<td>ST6</td>
+<td>Two of nine new counters are on the control socket, seven snapshot-only</td>
+<td>A documented design choice, stated on both doc pages</td>
+</tr>
+<tr>
+<td>CQ1-6</td>
+<td>The <code>inputs.rs</code> rename churned about eight test call sites</td>
+<td>This is phase 5's recorded done-criterion failure. The rename was the point of the step; the churn is mechanical and changed no assertion</td>
+</tr>
+<tr>
+<td>CQ1-4, CQ1-5, CQ1-1, CQ1-2, CQ2-13</td>
+<td>Five refactors: splitting <code>properties.rs</code>, a <code>harness_impl!</code> macro, a <code>refuse!</code> macro, a shared <code>decompress_vmc</code>, and the fuzz target's seven identical arms</td>
+<td>All are real and none is a defect. A refactor of working, tested code does not belong in a pull request whose subject is audit findings. Filed as #933 instead, so the next person to touch these files has the analysis</td>
+</tr>
+</tbody>
+</table>
+<h4 id="to-be-filed-as-issues">To be filed as issues<a class="headerlink" href="#to-be-filed-as-issues" title="Permanent link">&para;</a></h4>
+<p>These predate this plan or are larger than it, so they are issues
+rather than findings. All are filed. They are grouped by theme rather
+than one issue per row, which is this repository's own practice for
+push-audit follow-ups (#672 and #656 are the precedents); the <em>Issue</em>
+column gives the issue and, where the issue is a numbered list, the
+item within it. Filing them was a precondition for this plan going
+<em>Complete</em>, and it is met.</p>
+<table>
+<thead>
+<tr>
+<th>id</th>
+<th>Issue</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SEC1-2</td>
+<td>#930.1</td>
+<td>The activate-report window floor is re-fired per frame through a server-chosen <code>MULTI_MEDIA_TIME</code>, so the amplification the floor exists to stop costs one extra inbound message per frame</td>
+</tr>
+<tr>
+<td>SEC1-9 / SEC2-12</td>
+<td>#930.2</td>
+<td>The GLZ wait budget bounds one image, not the aggregate: a stream of images each naming one unsatisfiable reference holds the display task 100 ms apiece, and nothing refuses</td>
+</tr>
+<tr>
+<td>SEC1-1</td>
+<td>#931</td>
+<td>Whether <code>image_cache_cap_bytes</code> should be divided by <code>MAX_HEADS</code> rather than handed whole to each display. The misleading comment is fixed in the findings pull request; changing the cap's meaning is a design question with an operator-visible flag attached</td>
+</tr>
+<tr>
+<td>SEC1-5</td>
+<td>#930.3</td>
+<td>About ten server-driveable plain <code>warn!</code> sites left in <code>usbredir.rs</code> after the <code>warn_once!</code> sweep converted four</td>
+</tr>
+<tr>
+<td>SEC1-4, SEC1-6</td>
+<td>#930.4, #930.5</td>
+<td>A snapshot publish per hostile message on two refusal paths; <code>write_buf</code> appended to before the overshoot check, so one packet permanently inflates its capacity</td>
+</tr>
+<tr>
+<td>SEC2-13</td>
+<td>#930.6</td>
+<td>Sanitised notify text can reach about 192 KiB and the 500-entry store makes about 94 MiB; the sanitiser's doc asks callers to cap the result and no caller does</td>
+</tr>
+<tr>
+<td>SEC2-15, SEC2-16, SEC2-17</td>
+<td>#930.7-9</td>
+<td><code>--verbose</code> is level-based so a dependency logging untrusted text at <code>warn</code> still reaches the terminal unsanitised; <code>"</code>, <code>=</code> and <code>,</code> survive sanitising so <code>log_detail</code>'s field boundaries are forgeable; <code>w * h * 4</code> overflows on a 32-bit target</td>
+</tr>
+<tr>
+<td>TR1</td>
+<td>#932.1</td>
+<td>The Opus gate, the <code>CHANNELS_LIST</code> bound and the <code>START</code> refusal have no live-server test, and no <code>make test-qemu</code> result is recorded for these phases</td>
+</tr>
+<tr>
+<td>TR2, TR3</td>
+<td>#932.2, #932.3</td>
+<td><code>RECENTLY_CLOSED_IDS</code> eviction is untested and no mutant covered it; the 64 MiB decompression cap is tested at zero and cap+1 but never at the cap</td>
+</tr>
+<tr>
+<td>TR6</td>
+<td>#932.5</td>
+<td>The guest-to-client clipboard bound is tested through <code>set_host_text</code> rather than a real guest offer, so the guest-copy path the bound exists for is never driven</td>
+</tr>
+<tr>
+<td>CQ2-10</td>
+<td>#933.5</td>
+<td>Two callers decode lossily and then sanitise, one of them hand-rolling <code>Cow</code> juggling to avoid a double allocation; a <code>sanitise_untrusted_bytes</code> helper in <code>text.rs</code> removes both</td>
+</tr>
+<tr>
+<td>TR5</td>
+<td>#932.4</td>
+<td>Twelve assertions use <code>warn_once_keys().contains</code> against a process-wide set that is never cleared, so they cannot test "once rather than per occurrence" nor attribute a firing to their own test</td>
+</tr>
+<tr>
+<td>TR7, TR8, CQ1-3 + TR9</td>
+<td>#932.6-8</td>
+<td>The liveness property's PING arm is stateless and a synchronous spin only hangs it; the rate bound loosens on a slow runner; the <code>$min_refusing</code> floors count how many opcodes refuse rather than which</td>
+</tr>
+<tr>
+<td>CQ2-16</td>
+<td>#934.5</td>
+<td>Two source-size baseline raises that look like the wrong call, where a test-module split was the obvious seam</td>
+</tr>
+<tr>
+<td>CQ1-8 + ST7, CQ1-9 + ST8, CQ2-15, CQ2-20, CQ1-10</td>
+<td>#934.1-4, #933.7</td>
+<td>Comment proportion and placement across <code>snapshots.rs</code>, <code>webdav.rs</code>, the <code>Makefile</code> and the web cursor, plus a counter living on <code>MemoryClipboard</code> because both sides hold the clipboard</td>
+</tr>
+<tr>
+<td>DOC2</td>
+<td>#934.6</td>
+<td>Four restated caps have no named constant to point at, so the code needs naming before the docs can stop quoting numbers</td>
+</tr>
+</tbody>
+</table>
+<h4 id="recorded-as-not-findings">Recorded as not findings<a class="headerlink" href="#recorded-as-not-findings" title="Permanent link">&para;</a></h4>
+<ul>
+<li><code>ARCHITECTURE.md</code> was reported as changed by 42 lines across the five
+  merges. It is unchanged by all five; the figure came from the
+  date-window diff and belongs to six unrelated commits.</li>
+<li>The fuzz lockfile was reported as newly adding <code>ring</code>. It does not:
+  <code>ring</code> was present before phase 5. What is wrong is the comment, as
+  CQ2-14 records.</li>
+<li>Wave 1's eight long-line hits are none of them this plan's: four are
+  outside the audited files and four predate the plan's first merge.</li>
+</ul>
 <h3 id="bugs-fixed-during-this-work">Bugs fixed during this work<a class="headerlink" href="#bugs-fixed-during-this-work" title="Permanent link">&para;</a></h3>
 <p>The unvalidated <code>PLAYBACK_START</code> geometry and the unsanitised
 <code>SPICE_MSG_NOTIFY</code> text, both in Phase 1 and neither previously
 filed as an issue. Issue #692 was filed by the same review and is
 owned by Phase 4.</p>
+<p>Phase 6's audit found one more, which is fixed in the findings pull
+request rather than on this branch -- <code>SEC2-10</code>, under <em>Items deferred
+from the push audit</em>. The web frontend's cursor hot spot is clamped
+only when the shape is scaled down, so an in-bound shape carries the
+server's raw value to the browser, which draws the pointer away from
+where input lands. Phase 4 clamped the geometry and left the hot spot,
+which is the same finding its own scope statement aimed at.</p>
 <h3 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h3>
 <p>Before executing any step of this plan, please back brief the
 operator as to your understanding of the plan and how the work you

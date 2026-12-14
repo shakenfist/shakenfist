@@ -14158,34 +14158,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -18416,7 +18388,7 @@ deliberately broken emitter is not guarding what its name says it
 guards. See the VHD and VHDX notes in
 <a href="/components/instar/chain-config/#format-specific-notes">chain-config.md</a> for the
 composing path being guarded.</p>
-<p>There are <strong>240 cases</strong>, in twenty-two groups. The prose below
+<p>There are <strong>254 cases</strong>, in twenty-three groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, <code>EXPECTED_CASES</code> and the case count the script itself reports
@@ -18521,8 +18493,12 @@ total, so it is the figure to re-derive if two numbers disagree.</p>
 <td style="text-align: right;">4</td>
 </tr>
 <tr>
+<td>split convert</td>
+<td style="text-align: right;">14</td>
+</tr>
+<tr>
 <td><strong>total</strong></td>
-<td style="text-align: right;"><strong>240</strong></td>
+<td style="text-align: right;"><strong>254</strong></td>
 </tr>
 </tbody>
 </table>
@@ -19064,6 +19040,28 @@ unit test in the <code>create</code> crate, which is where the directories'
 entries are asserted against the geometry the qemu pin corroborates --
 the one property a structural comparison with <code>qemu-img</code> cannot
 check, since the structural parser reads neither directory.</p>
+<p>The final group is <strong>14 split convert cases</strong>, guarding the refusals
+and the sparse writer behind <code>convert -O vmdk --subformat
+twoGbMaxExtentFlat</code> and <code>twoGbMaxExtentSparse</code>. Four remove or loosen the
+64-extent ceiling, which both subformats share: once as the host's own
+unit test, once through each subformat's integration test, and once as
+an off-by-one that admits 65 extents. Two let <code>-c</code> through for each
+subformat, and two misspell a subformat so the allowlist no longer
+admits it.</p>
+<p>Three mutate the straddling-sector rule and name the <code>vmdk</code> crate's own
+unit test, not the integration path. Convert gives the output device the
+smaller of <code>--sector-size</code> and the grain, so the metadata region always
+ends on a device-sector boundary and no convert produces a straddling
+sector; a mutant judged through convert would survive because nothing
+reaches it, which looks the same as a missing test. The three emit the
+sector early (so it is written twice), never write it, and let the first
+grain overwrite the room the metadata tail needs.</p>
+<p>Three guard the table entry for an unallocated grain, which must stay 0:
+the crate's unit test, the same mutation through a rebuilt guest against
+the pinned bytes, and a guest that writes an all-zero grain instead of
+skipping it. A writer that populated every entry reads back correctly and
+differs from qemu-img only in bytes, so the byte comparison is the one
+that matters.</p>
 <p>Most of the reader cases name a test in the <code>qcow2</code> crate and run it
 with the full input-format feature list, because the
 arms are behind <code>vhd-input</code> and <code>vhdx-input</code> and a run without those

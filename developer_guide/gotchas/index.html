@@ -13,10 +13,6 @@
         <link rel="canonical" href="https://shakenfist.com/developer_guide/gotchas/">
       
       
-        <link rel="prev" href="../state_machine/">
-      
-      
-        <link rel="next" href="../updating_docs/">
       
       
         
@@ -13120,20 +13116,18 @@
       
   
   
-    
   
   
-  
     
     
     
     
     
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
         
           
           <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
@@ -13154,7 +13148,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_9">
             <span class="md-nav__icon md-icon"></span>
             
@@ -13859,356 +13853,6 @@
   
 
       </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
-      
-        
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#the-database-load-budget-is-not-a-knob" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The database load budget is not a knob
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-supported-host-operating-systems-are-declared-once" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The supported host operating systems are declared once
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#attribute-updates-use-field-masks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Attribute updates use field masks
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-guarded-update-must-be-the-transactions-first-statement" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A guarded UPDATE must be the transaction's first statement
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#sqlalchemys-values-renders-an-updates-set-clause-in-table-column-order-not-call-order" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SQLAlchemy's values() renders an UPDATE's SET clause in table column order, not call order
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#protobuf-enums-are-generated-not-hand-written" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Protobuf enums are generated, not hand-written
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-new-entry-point-calls-set_caller_identity-before-anything-that-touches-the-database" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A new entry point calls set_caller_identity() before anything that touches the database
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#secret-carrying-fields-are-secretstr" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Secret-carrying fields are SecretStr
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#native-mariadb-enum-columns-freeze-their-value-list-at-create-table-time" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Native MariaDB ENUM columns freeze their value list at CREATE TABLE time
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-long-daemon-pass-that-never-reaches-idle-must-call-pet_watchdog" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A long daemon pass that never reaches idle() must call pet_watchdog()
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-new-on-disk-object-type-declares-its-health_dependencies" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A new on-disk object type declares its health_dependencies
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#in-memory-only-objects-never-touch-the-database" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        In-memory only objects never touch the database
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#request-validation-is-check-only-so-a-handler-reads-the-raw-body" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Request validation is check-only, so a handler reads the raw body
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#an-import-needs-a-declaration-not-a-transitive-pin" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        An import needs a declaration, not a transitive pin
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#events-and-logs-are-different-channels" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Events and logs are different channels
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#capacity-arithmetic-lives-in-three-places-that-must-stay-in-sync" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Capacity arithmetic lives in three places that must stay in sync
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#agent_state-is-written-against-power_state" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        agent_state is written against power_state
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#node-error-never-clears-automatically" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Node error never clears automatically
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-raw-create_instance-in-the-ci-suite-needs-a-raw-create-reason-comment" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A raw create_instance() in the CI suite needs a # raw-create: &lt;reason&gt; comment
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-ci-suite-request-body-names-declared-parameters-only" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A CI suite request body names declared parameters only
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-unit-tests-log-output-is-captured-and-a-test-must-not-add-a-second-log-handler-to-an-already-handled-logger" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A unit test's log output is captured, and a test must not add a second log handler to an already-handled logger
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#a-unit-test-holds-on-to-what-it-allocates-at-its-own-peril" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A unit test holds on to what it allocates at its own peril
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-unit-suite-has-a-cpu-budget-and-slowing-it-down-is-a-line-in-the-diff" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The unit suite has a cpu budget, and slowing it down is a line in the diff
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#an-unlanded-plan-may-already-own-the-code-you-are-changing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        An unlanded plan may already own the code you are changing
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#only-a-commit-whose-merge-queue-run-passed-can-be-released" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Only a commit whose merge queue run passed can be released
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
     </li>
   
 

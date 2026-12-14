@@ -14225,34 +14225,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15507,7 +15479,7 @@ enqueue</code> status check:</p>
 <tr>
 <td><code>shellcheck</code></td>
 <td>self-hosted <code>s</code></td>
-<td><code>tools/run-shellcheck.sh</code>, <code>pre-commit run actionlint</code>, <code>tools/check-fork-guards.py</code> and <code>tools/check-ci-gates.py</code> (see <a href="#the-three-gates">"The three gates"</a>), then <code>tools/audit/test-audit-range.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code>, <code>tools/test-fuzz-targets.sh</code>, <code>tools/test-check-fork-guards.sh</code>, <code>tools/test-check-ci-gates.py</code> and <code>tools/test-docker-pull-retry.sh</code></td>
+<td><code>tools/run-shellcheck.sh</code>, <code>pre-commit run actionlint</code>, <code>tools/check-fork-guards.py</code> and <code>tools/check-ci-gates.py</code> (see <a href="#the-three-gates">"The three gates"</a>), then <code>tools/check-lockfile-versions.py</code> (see <a href="/components/ryll/releasing/#two-lockfiles-move-with-the-version">Two lockfiles move with the version</a>), then <code>tools/test-check-lockfile-versions.py</code>, <code>tools/audit/test-audit-range.sh</code>, <code>tools/test-report-fuzz-failure.sh</code>, <code>tools/test-report-fuzz-run.sh</code>, <code>tools/test-fuzz-targets.sh</code>, <code>tools/test-check-fork-guards.sh</code>, <code>tools/test-check-ci-gates.py</code> and <code>tools/test-docker-pull-retry.sh</code></td>
 </tr>
 <tr>
 <td><code>bidi and zero-width</code></td>

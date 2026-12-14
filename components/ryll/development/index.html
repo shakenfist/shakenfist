@@ -14236,34 +14236,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15900,11 +15872,13 @@ investigation should not have to rediscover:</p>
 <a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>./scripts/check-rust.sh<span class="w"> </span>fix<span class="w">     </span><span class="c1"># Auto-fix mode</span>
 </code></pre></div>
 <p>The hooks need <code>python3</code> with <strong>PyYAML</strong> on the host (Debian:
-<code>python3-yaml</code>). Two hooks are <code>language: system</code> and run the host's
-interpreter rather than an environment pre-commit builds:
-<code>check-fork-guards</code> and <code>ci-gates</code> read <code>.github/workflows/</code> with it,
-and <code>source-size-ratchet</code> is stdlib only. Without PyYAML those two
-fail rather than passing quietly.</p>
+<code>python3-yaml</code>), and <code>lockfile-versions</code> needs Python 3.11 or newer for
+<code>tomllib</code>; it refuses to pass without it. Several hooks are
+<code>language: system</code> and run the host's interpreter rather than an
+environment pre-commit builds: <code>check-fork-guards</code>, <code>ci-gates</code> and
+<code>runner-labels</code> read <code>.github/workflows/</code> with it, so without PyYAML
+they fail rather than passing quietly. <code>source-size-ratchet</code> and
+<code>lockfile-versions</code> are stdlib only.</p>
 <p>The pre-commit hooks run, as <code>.pre-commit-config.yaml</code> defines them:</p>
 <ul>
 <li><strong>rustfmt</strong> and <strong>clippy</strong> - formatting, and linting with warnings
@@ -15926,9 +15900,12 @@ fail rather than passing quietly.</p>
 <li><strong>ci-gates</strong> - that every job in <code>ci.yml</code> is required by one of the
   gates, described under <a href="/components/ryll/ci/#the-three-gates">the three
   gates</a></li>
+<li><strong>lockfile-versions</strong> - that every <code>Cargo.lock</code> records each workspace
+  crate at its manifest version, described in
+  <a href="/components/ryll/releasing/#two-lockfiles-move-with-the-version">docs/releasing.md</a></li>
 <li>Smoke tests for the scripts whose own failure mode is silence, each
   described where its subject is: <code>check-fork-guards-test</code>,
-  <code>ci-gates-test</code>,
+  <code>ci-gates-test</code>, <code>lockfile-versions-test</code>,
   <code>wave0-scan-test</code>, <code>audit-range-test</code>, <code>wave1-style-test</code>,
   <code>fuzz-reporter-test</code>, <code>fuzz-run-report-test</code>, <code>fuzz-targets-test</code>,
   <code>proxmox-smoke-test</code> and <code>rdp-smoke-test</code></li>

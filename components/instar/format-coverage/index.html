@@ -14541,34 +14541,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -16626,8 +16598,8 @@ vhdx</strong> only. qemu-img can additionally <em>create</em> vdi / parallels / 
 qed images; instar refuses those by scope, not by inability (note 15).
 For vmdk, <code>create</code> and convert output write monolithicSparse,
 streamOptimized and monolithicFlat; <code>create</code> also writes both split
-subformats, twoGbMaxExtentFlat and twoGbMaxExtentSparse, which convert
-output refuses by name. For vhdx, <code>create</code> and convert output write
+subformats, twoGbMaxExtentFlat and twoGbMaxExtentSparse, and so does convert
+output (neither with <code>-c</code>; <code>measure</code> refuses both). For vhdx, <code>create</code> and convert output write
 both dynamic and fixed (<code>--subformat fixed</code>). On vmdk, vpc and vhdx,
 <code>-o preallocation</code> accepts <code>off</code>, <code>falloc</code> and <code>full</code> and all three
 write the same image, so the modes are a no-op; <code>metadata</code> is refused.
@@ -16862,7 +16834,7 @@ above.</p>
 <tr>
 <td><strong>vmdk</strong></td>
 <td>Supported</td>
-<td>monolithicSparse (default), streamOptimized with <code>-c</code>, monolithicFlat with <code>--subformat monolithicFlat</code> (also from <code>instar create</code>, written on the host; the extent is named as qemu-img names it), twoGbMaxExtentFlat from <code>instar create</code> only (written on the host, at most 64 extents which is 128 GiB, a limit that is instar's own), twoGbMaxExtentSparse from <code>instar create</code> only (the same 64-extent ceiling; the host cuts the extents and writes the descriptor, the guest writes each extent's header and both grain directories, and the extents are byte-identical to qemu-img 10.0.13's), configurable grain size (4KB-64KB via <code>--grain-size</code>) for sparse/streamOptimized</td>
+<td>monolithicSparse (default), streamOptimized with <code>-c</code>, monolithicFlat with <code>--subformat monolithicFlat</code> (also from <code>instar create</code>, written on the host; the extent is named as qemu-img names it), twoGbMaxExtentFlat from <code>instar create</code> and <code>convert</code> (written on the host, at most 64 extents which is 128 GiB, a limit that is instar's own), twoGbMaxExtentSparse from <code>instar create</code> and <code>convert</code> (the same 64-extent ceiling; the host cuts the extents and writes the descriptor, the guest writes each extent's header and both grain directories, plus the grain tables for <code>convert</code>, and the extents are byte-identical to qemu-img 10.0.13's), configurable grain size (4KB-64KB via <code>--grain-size</code>) for sparse/streamOptimized</td>
 </tr>
 <tr>
 <td><strong>vpc</strong> (VHD)</td>

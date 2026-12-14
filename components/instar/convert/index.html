@@ -5589,6 +5589,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Supported output formats">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#split-vmdk-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split VMDK output
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -13986,34 +14003,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -14885,6 +14874,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Supported output formats">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#split-vmdk-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Split VMDK output
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15050,7 +15056,10 @@ The default can also be set via <code>convert.sparse</code> in the config file.<
 <li><strong>qcow2</strong> - QCOW2 v3 output with 16-bit refcounts, configurable cluster
   size (512 bytes to 64KB, default 64KB), optional zlib compression (<code>-c</code>)</li>
 <li><strong>vmdk</strong> - VMDK monolithicSparse output (default), streamOptimized
-  with <code>-c</code>, or monolithicFlat with <code>--subformat monolithicFlat</code>.
+  with <code>-c</code>, monolithicFlat with <code>--subformat monolithicFlat</code>, or a split
+  image with <code>--subformat twoGbMaxExtentFlat</code> or
+  <code>--subformat twoGbMaxExtentSparse</code> (see
+  <a href="#split-vmdk-output">Split VMDK output</a>).
   Configurable grain size (4KB-64KB, default 64KB via <code>--grain-size</code>)
   for sparse/streamOptimized output.
   A monolithicFlat extent is named the way <code>qemu-img</code> names it: the output's
@@ -15085,6 +15094,37 @@ The default can also be set via <code>convert.sparse</code> in the config file.<
   subformat '&lt;v&gt;' (supported: 'dynamic', 'fixed')</code>. This is the layout
   of <code>qemu-img create -o subformat=fixed,block_state_zero=off</code>; see the
   "VHDX partial last block" section of <a href="/components/instar/quirks/">quirks.md</a>.</li>
+</ul>
+<h3 id="split-vmdk-output">Split VMDK output<a class="headerlink" href="#split-vmdk-output" title="Permanent link">&para;</a></h3>
+<p><code>--subformat twoGbMaxExtentFlat</code> and <code>--subformat twoGbMaxExtentSparse</code>
+write a text descriptor at the output path plus one extent file per 2 GiB
+of virtual size, the last covering the remainder. Extents are named as
+<code>create</code> names them: <code>out-f001.vmdk</code>, <code>out-f002.vmdk</code> and so on for flat,
+<code>out-s001.vmdk</code> and so on for sparse. Each sparse extent is a VMDK of its
+own with its own header and grain directories. The output is byte-identical
+to qemu-img 10.0.13's, apart from the descriptor's length (below), for
+both subformats; this was checked at 1, 4 and 5 GiB. <code>measure</code> still
+refuses both.</p>
+<ul>
+<li><strong>At most 64 extents, 128 GiB.</strong> The limit is instar's own: the guest's
+  extent table is a fixed 64-entry array, and an image instar could not read
+  back is not output worth writing. qemu-img has no such ceiling. A larger
+  source is refused before any file is created.</li>
+<li><strong>Refused:</strong> <code>-c</code> (neither subformat compresses), <code>--no-create</code> (the
+  extents are paths instar derives from the descriptor's name, as for
+  monolithicFlat above), and, for the sparse subformat only, a LUKS input.</li>
+<li><strong>A pre-existing extent file is emptied in place</strong>, not refused and not
+  unlinked: this is what qemu-img does, and it differs from <code>create</code>, which
+  refuses (see <a href="/components/instar/create/#twogbmaxextentflat">create.md</a>). A symlink at a
+  derived extent path is written through, and its target emptied.</li>
+<li><strong>The descriptor is written last.</strong> A convert that fails part-way leaves
+  the extents it had written and no descriptor, so what remains cannot be
+  opened as an image. qemu-img writes its descriptor first, so its failed
+  convert leaves a descriptor naming every extent. instar keeps its order
+  deliberately; see
+  <a href="/components/instar/quirks/#vmdk-split-convert-writes-its-descriptor-last">quirks.md</a>.</li>
+<li><strong>The descriptor is exactly its text, not padded.</strong> See
+  <a href="/components/instar/quirks/#vmdk-split-convert-does-not-pad-its-descriptor">quirks.md</a>.</li>
 </ul>
 <h2 id="the-size-of-the-output">The size of the output<a class="headerlink" href="#the-size-of-the-output" title="Permanent link">&para;</a></h2>
 <p>The output is as big as the source's virtual size. For a structured

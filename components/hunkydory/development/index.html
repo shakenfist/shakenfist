@@ -13975,34 +13975,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15054,9 +15026,20 @@ holds only its header.</p>
 grow one already listed, adds or raises its entry by hand and says in its
 description why the file should grow rather than split. Shrinking needs no
 edit; <code>python3 -I tools/source-size-ratchet.py --update</code> tightens the
-baseline when you want it tidied. The script is a byte-identical copy of
-shakenfist/development's <code>templates/source-size-ratchet/</code>, whose README says
-what it counts and why, so change it there rather than here.</p>
+baseline when you want it tidied.</p>
+<p>The same script runs a second ratchet over comment blocks: a run of
+line-comment lines with no code between them, longer than 15 lines. Its
+baseline is <code>tools/comment-block-baseline</code>, which this repository does not
+have, so that half is note-only: it reports oversize blocks but cannot fail
+CI. To adopt it, run <code>python3 -I tools/source-size-ratchet.py --init comments</code>
+and commit the result; from then on neither the count of oversize blocks in
+a file nor its longest block may rise. <code>--report</code> lists the oversize blocks
+without judging them, and <code>--init length</code> or <code>--init both</code> writes the
+length baseline too. Both halves read an optional exclude file
+(<code>tools/source-size-exclude</code> and its comment counterpart). The script is a
+byte-identical copy of shakenfist/development's
+<code>templates/source-size-ratchet/</code>, whose README says what it counts and why,
+so change it there rather than here.</p>
 <h2 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h2>
 <p>Renovate proposes dependency updates, but no workflow in this repository
 runs it. The fleet runner, <code>.github/workflows/renovate-fleet.yml</code> in

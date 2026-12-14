@@ -14261,34 +14261,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15958,7 +15930,7 @@ descriptor file is the only descriptor text a split image contains.</p>
 <code>measure</code> refuse every descriptor-driven source; see
 <a href="/components/instar/quirks/#vmdk-multi-extent-sources-are-refused">quirks.md</a>.</p>
 <h2 id="writing-a-multi-extent-vmdk">Writing a multi-extent VMDK<a class="headerlink" href="#writing-a-multi-extent-vmdk" title="Permanent link">&para;</a></h2>
-<p><strong><code>create</code> asks for one.</strong> <code>instar create -o
+<p><strong><code>create</code> and <code>convert</code> ask for one.</strong> <code>instar create -o
 subformat=twoGbMaxExtentFlat</code> writes a descriptor plus flat extents
 entirely on the host, with no guest and no extent table, because a flat
 extent's file is its sectors byte for byte. <code>instar create -o
@@ -15967,10 +15939,17 @@ described in the rest of this section: the host lays out the extent
 table, opens the extent files as one device, publishes the table, and
 routes each guest write to the extent whose run contains it, and the
 guest resolves each extent from that table and writes its header and
-its two grain directories. <code>convert -O vmdk</code> writes no split image at
-all — it accepts monolithicSparse, streamOptimized and monolithicFlat
-and refuses either <code>twoGbMaxExtent*</code> by name — and <code>measure</code> refuses
-them too. The remaining operations are tracked by
+its two grain directories. <code>convert -O vmdk --subformat
+twoGbMaxExtentFlat</code> runs the guest against a Raw target over the same
+concatenated extent store, with the extent table published, so the only
+thing the guest does not write is VMDK metadata, and
+<code>--subformat twoGbMaxExtentSparse</code> drives the same extent table with a
+per-extent writer that places grains the way qemu-img does, so the
+output is byte-identical to qemu-img 10.0.13's apart from the
+descriptor's length. Both write the descriptor last, refuse <code>-c</code> and
+<code>--no-create</code>, and stop at 64 extents; the sparse one also refuses a
+LUKS input. See <a href="/components/instar/convert/#split-vmdk-output">convert.md</a>. <code>measure</code>
+refuses both subformats. The remaining operations are tracked by
 <a href="/components/instar/plans/PLAN-multi-extent-vmdk/">PLAN-multi-extent-vmdk.md</a>.</p>
 <p>The on-disk layout a sparse extent must have, identical across all 80
 pinned qemu-img versions, is documented in

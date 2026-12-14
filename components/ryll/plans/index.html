@@ -13955,34 +13955,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15198,9 +15170,9 @@ from archiving a completed phase plan.</p>
 <tr>
 <td>2026-11-05</td>
 <td><a href="/components/ryll/plans/PLAN-untrusted-value-sweep/">Untrusted value and text sweep</a></td>
-<td>Validate every server-chosen wire value where it is stored and sanitise every server-supplied string in its accessor, so the class of bug the parser fuzzers cannot see (a field whose every bit pattern is in range) is closed across all channels rather than one message at a time; plus the gateway rule the RDP frontend needs (issue #692). The inventory came in at 223 rows -- 77 bounded, 134 narrow, 12 open -- so phase 3 closed the seven open rows that were actionable then, and phase 4 closed the four gateway rows it held: the Opus packet and its frame count forwarded to an RDP client or a browser before ryll's own decoder has judged them, the guest-to-client clipboard direction that has no size bound where the other direction does, and the cursor geometry the RDP path clamps and the web path does not. Phase 5 is the guard that makes the convention survive: a handler-level property gate over all seven channels in every push, a nightly fuzz target carrying the allocation ceiling, and a mutation check that re-breaks the fixes phases 1, 3 and 4 landed to prove the guard catches them without their own unit tests</td>
+<td>Validate every server-chosen wire value where it is stored and sanitise every server-supplied string in its accessor, so the class of bug the parser fuzzers cannot see (a field whose every bit pattern is in range) is closed across all channels rather than one message at a time; plus the gateway rule the RDP frontend needs (issue #692). The inventory came in at 223 rows -- 77 bounded, 134 narrow, 12 open -- so phase 3 closed the seven open rows that were actionable then, and phase 4 closed the four gateway rows it held: the Opus packet and its frame count forwarded to an RDP client or a browser before ryll's own decoder has judged them, the guest-to-client clipboard direction that has no size bound where the other direction does, and the cursor geometry the RDP path clamps and the web path does not. Phase 5 landed that guard: a handler-level property gate over all seven channels in every push, a nightly fuzz target carrying the allocation ceiling, and a mutation check that re-broke the fixes phases 1, 3 and 4 landed. It catches four of the six reachable bugs with their own tests disabled, and the two it misses are stated rather than rounded up -- it cannot see a refusal that returns <code>Ok(())</code>, which is phase 1's playback case, and it cannot reach the webdav queue bound from a generated sequence</td>
 <td>In progress</td>
-<td>1. Audio and notify (inline), <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-02-inventory/">2. Inventory</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/">3. Close the gaps</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-04-gateway-validation/">4. Gateway validation</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-05-regression-guards/">5. Regression guards</a>, 6. Push audit</td>
+<td>1. Audio and notify (inline), <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-02-inventory/">2. Inventory</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-03-close-the-gaps/">3. Close the gaps</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-04-gateway-validation/">4. Gateway validation</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-05-regression-guards/">5. Regression guards</a>, <a href="/components/ryll/plans/PLAN-untrusted-value-sweep-phase-06-push-audit/">6. Push audit</a></td>
 </tr>
 <tr>
 <td>2026-11-21</td>

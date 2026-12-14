@@ -14047,34 +14047,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15176,8 +15148,8 @@ shakenfist/development's <code>templates/shared-blocks/</code>.</p>
 block is a run of full-line comments with no code line between them;
 blank lines neither end a block nor count towards it. A line is a
 comment line when, after its indent, it begins with its file's marker
--- <code>#</code> for shell, Python, YAML, TOML and <code>.cfg</code>, <code>//</code> but not <code>///</code> or
-<code>//!</code> for the C family, Go, Rust and the JavaScript family -- and a
+-- <code>#</code> for shell, Python, YAML, TOML and <code>.cfg</code>, <code>//</code> but not a <code>///</code> or
+<code>//!</code> doc comment, though a <code>////</code> ruler is a comment, for the C family, Go, Rust and the JavaScript family -- and a
 first line beginning <code>#!</code> is a shebang rather than a comment. A block
 over 15 lines is oversize.</p>
 <p>So the comment pass reads configuration and workflows that the length

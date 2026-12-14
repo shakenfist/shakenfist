@@ -14080,34 +14080,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/gotchas/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Things that will bite you
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
@@ -15169,7 +15141,8 @@ with:</p>
 <li><code>actionlint</code> - GitHub Actions workflow validation</li>
 <li><code>shellcheck</code> - Shell script linting</li>
 <li><code>source-size-ratchet</code> - Stops a source file that is already over
-  1,500 lines from growing silently (see below)</li>
+  1,500 lines, or a run of comment lines over 15, from growing silently
+  (see below)</li>
 <li><code>check-log-levels</code> - Enforces max LOG.info() calls per file</li>
 <li><code>tox -eflake8</code> - Python code style checks</li>
 <li><code>tox -epy3</code> - Unit tests</li>
@@ -15198,6 +15171,23 @@ Shrinking needs no edit by hand:</p>
 never raises one. <code>--init</code> is for adopting the ratchet, not for
 clearing a failure: run it later and it silently accepts whatever has
 grown since, which is the drift the tool exists to stop.</p>
+<p>The same script has a second half, over line-comment blocks: a run of
+more than 15 consecutive full-line comments (<code>#</code> and <code>//</code>, in
+<code>.py</code>, <code>.sh</code>, <code>.bash</code>, <code>.yaml</code>, <code>.yml</code>, <code>.toml</code>, <code>.cfg</code> and the C, JS, Go
+and Rust family; blank lines do not end a run, any other line does).
+Each file's entry in <code>tools/comment-block-baseline</code> carries two numbers,
+the total lines in oversize blocks and the longest block, and the
+check fails when either grows. <code>tools/comment-block-exclude</code> lists
+paths to skip; it applies to the comment pass alone, so a generated
+tree needs a pattern in both exclude files. Docstrings, <code>/* */</code>
+comments and <code>;</code> comments in <code>.cfg</code> are not measured.</p>
+<p>That half is not adopted in this repository yet: while
+<code>tools/comment-block-baseline</code> is absent the script prints a note with
+the current block count and enforces nothing, so the note is expected
+output. <code>python3 -I tools/source-size-ratchet.py --report</code> lists the
+oversize blocks. <code>--init comments</code> adopts the half, <code>--init length</code>
+re-adopts only the length ratchet, and a bare <code>--init</code> (which means
+<code>both</code>) writes both baselines, so it turns the comment half on.</p>
 <p>The hook gates commits made by somebody who has pre-commit installed.
 The <code>Source size ratchet</code> job in <code>python-unit-tests.yml</code> is what gates
 merges, since CI here runs tox and skillsaw rather than <code>pre-commit run
@@ -15485,7 +15475,7 @@ kept that way so that drift is a <code>diff</code> rather than a judgement:</p>
 <tr>
 <td><code>tools/source-size-ratchet.py</code></td>
 <td><code>templates/source-size-ratchet/source-size-ratchet.py</code></td>
-<td><code>756c82e</code></td>
+<td><code>fdff717</code></td>
 </tr>
 </tbody>
 </table>

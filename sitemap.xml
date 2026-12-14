@@ -1101,6 +1101,10 @@
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
@@ -1978,6 +1982,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-05-regression-guards/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-06-push-audit/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
