@@ -10,31 +10,27 @@
       
       
       
-        <link rel="canonical" href="https://shakenfist.com/components/instar/openstack-announcement-email/">
+        <link rel="canonical" href="https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-09-tests/">
       
       
-        <link rel="prev" href="../snapshot/">
-      
-      
-        <link rel="next" href="../chain-discovery/">
       
       
         
       
       
-      <link rel="icon" href="../../../assets/images/favicon.png">
+      <link rel="icon" href="../../../../assets/images/favicon.png">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
-        <title>Announcement - Shaken Fist</title>
+        <title>HTTP input phase 9: tests and fuzzing - Shaken Fist</title>
       
     
     
-      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      <link rel="stylesheet" href="../../../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+        <link rel="stylesheet" href="../../../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
   
@@ -74,9 +70,9 @@
       
     
     
-      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+      <link rel="stylesheet" href="../../../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -101,7 +97,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#announcement" class="md-skip">
+        <a href="#http-input-phase-9-tests-and-fuzzing" class="md-skip">
           Skip to content
         </a>
       
@@ -117,7 +113,7 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href="../../.." title="Shaken Fist" class="md-header__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
+    <a href="../../../.." title="Shaken Fist" class="md-header__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -137,7 +133,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Announcement
+              HTTP input phase 9: tests and fuzzing
             
           </span>
         </div>
@@ -253,7 +249,7 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href="../../.." title="Shaken Fist" class="md-nav__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
+    <a href="../../../.." title="Shaken Fist" class="md-nav__button md-logo" aria-label="Shaken Fist" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -283,7 +279,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../.." class="md-nav__link">
+      <a href="../../../.." class="md-nav__link">
         
   
   
@@ -310,7 +306,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../manifesto/" class="md-nav__link">
+      <a href="../../../../manifesto/" class="md-nav__link">
         
   
   
@@ -334,20 +330,18 @@
       
   
   
-    
   
   
-  
     
     
     
     
     
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
           <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
@@ -368,7 +362,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3">
             <span class="md-nav__icon md-icon"></span>
             
@@ -386,7 +380,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../overview/" class="md-nav__link">
+      <a href="../../../overview/" class="md-nav__link">
         
   
   
@@ -461,7 +455,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/" class="md-nav__link">
+      <a href="../../../cloudgood/" class="md-nav__link">
         
   
   
@@ -489,7 +483,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/technology-primer/" class="md-nav__link">
+      <a href="../../../cloudgood/technology-primer/" class="md-nav__link">
         
   
   
@@ -517,7 +511,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/fundamentals/" class="md-nav__link">
+      <a href="../../../cloudgood/fundamentals/" class="md-nav__link">
         
   
   
@@ -545,7 +539,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/accounting/" class="md-nav__link">
+      <a href="../../../cloudgood/accounting/" class="md-nav__link">
         
   
   
@@ -573,7 +567,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/virtualization-history/" class="md-nav__link">
+      <a href="../../../cloudgood/virtualization-history/" class="md-nav__link">
         
   
   
@@ -601,7 +595,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/memory-mapped-devices/" class="md-nav__link">
+      <a href="../../../cloudgood/memory-mapped-devices/" class="md-nav__link">
         
   
   
@@ -629,7 +623,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/instance-video/" class="md-nav__link">
+      <a href="../../../cloudgood/instance-video/" class="md-nav__link">
         
   
   
@@ -657,7 +651,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/virtual-networking/" class="md-nav__link">
+      <a href="../../../cloudgood/virtual-networking/" class="md-nav__link">
         
   
   
@@ -685,7 +679,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/networking-shakenfist/" class="md-nav__link">
+      <a href="../../../cloudgood/networking-shakenfist/" class="md-nav__link">
         
   
   
@@ -713,7 +707,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/neutron-linuxbridge/" class="md-nav__link">
+      <a href="../../../cloudgood/neutron-linuxbridge/" class="md-nav__link">
         
   
   
@@ -741,7 +735,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/neutron-legacy/" class="md-nav__link">
+      <a href="../../../cloudgood/neutron-legacy/" class="md-nav__link">
         
   
   
@@ -769,7 +763,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../cloudgood/galera/" class="md-nav__link">
+      <a href="../../../cloudgood/galera/" class="md-nav__link">
         
   
   
@@ -852,7 +846,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../agent-python/" class="md-nav__link">
+      <a href="../../../agent-python/" class="md-nav__link">
         
   
   
@@ -880,7 +874,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../agent-python/developer-guide/" class="md-nav__link">
+      <a href="../../../agent-python/developer-guide/" class="md-nav__link">
         
   
   
@@ -908,7 +902,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../agent-python/protocol/" class="md-nav__link">
+      <a href="../../../agent-python/protocol/" class="md-nav__link">
         
   
   
@@ -991,7 +985,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/" class="md-nav__link">
+      <a href="../../../andris/" class="md-nav__link">
         
   
   
@@ -1019,7 +1013,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/development/" class="md-nav__link">
+      <a href="../../../andris/development/" class="md-nav__link">
         
   
   
@@ -1047,7 +1041,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/performance/" class="md-nav__link">
+      <a href="../../../andris/performance/" class="md-nav__link">
         
   
   
@@ -1075,7 +1069,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/reading-guide/" class="md-nav__link">
+      <a href="../../../andris/reading-guide/" class="md-nav__link">
         
   
   
@@ -1103,7 +1097,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/releasing/" class="md-nav__link">
+      <a href="../../../andris/releasing/" class="md-nav__link">
         
   
   
@@ -1131,7 +1125,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/running/" class="md-nav__link">
+      <a href="../../../andris/running/" class="md-nav__link">
         
   
   
@@ -1159,7 +1153,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/xrdp/" class="md-nav__link">
+      <a href="../../../andris/xrdp/" class="md-nav__link">
         
   
   
@@ -1187,7 +1181,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/own-session/" class="md-nav__link">
+      <a href="../../../andris/own-session/" class="md-nav__link">
         
   
   
@@ -1262,7 +1256,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/performance/flow-control-baseline/" class="md-nav__link">
+      <a href="../../../andris/performance/flow-control-baseline/" class="md-nav__link">
         
   
   
@@ -1345,7 +1339,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/" class="md-nav__link">
+      <a href="../../../andris/plans/" class="md-nav__link">
         
   
   
@@ -1373,7 +1367,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/PLAN-x11-desktop/" class="md-nav__link">
+      <a href="../../../andris/plans/PLAN-x11-desktop/" class="md-nav__link">
         
   
   
@@ -1401,7 +1395,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/PLAN-multi-client/" class="md-nav__link">
+      <a href="../../../andris/plans/PLAN-multi-client/" class="md-nav__link">
         
   
   
@@ -1429,7 +1423,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/PLAN-cross-platform/" class="md-nav__link">
+      <a href="../../../andris/plans/PLAN-cross-platform/" class="md-nav__link">
         
   
   
@@ -1457,7 +1451,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/PLAN-flow-control/" class="md-nav__link">
+      <a href="../../../andris/plans/PLAN-flow-control/" class="md-nav__link">
         
   
   
@@ -1485,7 +1479,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../andris/plans/PLAN-wayland/" class="md-nav__link">
+      <a href="../../../andris/plans/PLAN-wayland/" class="md-nav__link">
         
   
   
@@ -1576,7 +1570,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/" class="md-nav__link">
+      <a href="../../../clingwrap/" class="md-nav__link">
         
   
   
@@ -1604,7 +1598,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/command-types/" class="md-nav__link">
+      <a href="../../../clingwrap/command-types/" class="md-nav__link">
         
   
   
@@ -1632,7 +1626,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/configuration/" class="md-nav__link">
+      <a href="../../../clingwrap/configuration/" class="md-nav__link">
         
   
   
@@ -1660,7 +1654,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/development/" class="md-nav__link">
+      <a href="../../../clingwrap/development/" class="md-nav__link">
         
   
   
@@ -1688,7 +1682,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/examples/" class="md-nav__link">
+      <a href="../../../clingwrap/examples/" class="md-nav__link">
         
   
   
@@ -1716,7 +1710,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../clingwrap/installation/" class="md-nav__link">
+      <a href="../../../clingwrap/installation/" class="md-nav__link">
         
   
   
@@ -1799,7 +1793,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/index.md" class="md-nav__link">
+      <a href="../../../development/index.md" class="md-nav__link">
         
   
   
@@ -1827,7 +1821,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/automated-pr-review/" class="md-nav__link">
+      <a href="../../../development/automated-pr-review/" class="md-nav__link">
         
   
   
@@ -1855,7 +1849,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/ci-review-automation/" class="md-nav__link">
+      <a href="../../../development/ci-review-automation/" class="md-nav__link">
         
   
   
@@ -1883,7 +1877,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/code-review-tracking/" class="md-nav__link">
+      <a href="../../../development/code-review-tracking/" class="md-nav__link">
         
   
   
@@ -1911,7 +1905,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/consistency-audits/" class="md-nav__link">
+      <a href="../../../development/consistency-audits/" class="md-nav__link">
         
   
   
@@ -1939,7 +1933,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/renovate-measurement/" class="md-nav__link">
+      <a href="../../../development/renovate-measurement/" class="md-nav__link">
         
   
   
@@ -1967,7 +1961,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/release-automation/" class="md-nav__link">
+      <a href="../../../development/release-automation/" class="md-nav__link">
         
   
   
@@ -1995,7 +1989,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plan-retirement/" class="md-nav__link">
+      <a href="../../../development/plan-retirement/" class="md-nav__link">
         
   
   
@@ -2023,7 +2017,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/templates/" class="md-nav__link">
+      <a href="../../../development/templates/" class="md-nav__link">
         
   
   
@@ -2098,7 +2092,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/llm-doc-naming/" class="md-nav__link">
+      <a href="../../../development/audits/llm-doc-naming/" class="md-nav__link">
         
   
   
@@ -2126,7 +2120,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/llm-doc-structure/" class="md-nav__link">
+      <a href="../../../development/audits/llm-doc-structure/" class="md-nav__link">
         
   
   
@@ -2154,7 +2148,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/scope-coverage/" class="md-nav__link">
+      <a href="../../../development/audits/scope-coverage/" class="md-nav__link">
         
   
   
@@ -2182,7 +2176,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/bypass-actor-identity/" class="md-nav__link">
+      <a href="../../../development/audits/bypass-actor-identity/" class="md-nav__link">
         
   
   
@@ -2210,7 +2204,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/ci-review-automation/" class="md-nav__link">
+      <a href="../../../development/audits/ci-review-automation/" class="md-nav__link">
         
   
   
@@ -2238,7 +2232,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/cloud-runner-size/" class="md-nav__link">
+      <a href="../../../development/audits/cloud-runner-size/" class="md-nav__link">
         
   
   
@@ -2266,7 +2260,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/console-logging/" class="md-nav__link">
+      <a href="../../../development/audits/console-logging/" class="md-nav__link">
         
   
   
@@ -2294,7 +2288,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/secret-handling/" class="md-nav__link">
+      <a href="../../../development/audits/secret-handling/" class="md-nav__link">
         
   
   
@@ -2322,7 +2316,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/default-branch-naming/" class="md-nav__link">
+      <a href="../../../development/audits/default-branch-naming/" class="md-nav__link">
         
   
   
@@ -2350,7 +2344,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/delete-branch-on-merge/" class="md-nav__link">
+      <a href="../../../development/audits/delete-branch-on-merge/" class="md-nav__link">
         
   
   
@@ -2378,7 +2372,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/unused-declared-dependency/" class="md-nav__link">
+      <a href="../../../development/audits/unused-declared-dependency/" class="md-nav__link">
         
   
   
@@ -2406,7 +2400,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/dependency-name-normalization/" class="md-nav__link">
+      <a href="../../../development/audits/dependency-name-normalization/" class="md-nav__link">
         
   
   
@@ -2434,7 +2428,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/diagram-format/" class="md-nav__link">
+      <a href="../../../development/audits/diagram-format/" class="md-nav__link">
         
   
   
@@ -2462,7 +2456,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/docs-line-references/" class="md-nav__link">
+      <a href="../../../development/audits/docs-line-references/" class="md-nav__link">
         
   
   
@@ -2490,7 +2484,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/eol-distro/" class="md-nav__link">
+      <a href="../../../development/audits/eol-distro/" class="md-nav__link">
         
   
   
@@ -2518,7 +2512,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/eol-producers/" class="md-nav__link">
+      <a href="../../../development/audits/eol-producers/" class="md-nav__link">
         
   
   
@@ -2546,7 +2540,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/expensive-lane-path-filter/" class="md-nav__link">
+      <a href="../../../development/audits/expensive-lane-path-filter/" class="md-nav__link">
         
   
   
@@ -2574,7 +2568,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/export-repo-config/" class="md-nav__link">
+      <a href="../../../development/audits/export-repo-config/" class="md-nav__link">
         
   
   
@@ -2602,7 +2596,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
+      <a href="../../../development/audits/fuzz-nightly-reporting/" class="md-nav__link">
         
   
   
@@ -2630,7 +2624,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/version-file-gitignore/" class="md-nav__link">
+      <a href="../../../development/audits/version-file-gitignore/" class="md-nav__link">
         
   
   
@@ -2658,7 +2652,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/github-security/" class="md-nav__link">
+      <a href="../../../development/audits/github-security/" class="md-nav__link">
         
   
   
@@ -2686,7 +2680,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/security-sanitization/" class="md-nav__link">
+      <a href="../../../development/audits/security-sanitization/" class="md-nav__link">
         
   
   
@@ -2714,7 +2708,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/review-coverage/" class="md-nav__link">
+      <a href="../../../development/audits/review-coverage/" class="md-nav__link">
         
   
   
@@ -2742,7 +2736,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/review-scope-completeness/" class="md-nav__link">
+      <a href="../../../development/audits/review-scope-completeness/" class="md-nav__link">
         
   
   
@@ -2770,7 +2764,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/undeclared-direct-dependency/" class="md-nav__link">
+      <a href="../../../development/audits/undeclared-direct-dependency/" class="md-nav__link">
         
   
   
@@ -2798,7 +2792,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/docs-external-links/" class="md-nav__link">
+      <a href="../../../development/audits/docs-external-links/" class="md-nav__link">
         
   
   
@@ -2826,7 +2820,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/llm-context-lint/" class="md-nav__link">
+      <a href="../../../development/audits/llm-context-lint/" class="md-nav__link">
         
   
   
@@ -2854,7 +2848,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/llm-context-lint-ci/" class="md-nav__link">
+      <a href="../../../development/audits/llm-context-lint-ci/" class="md-nav__link">
         
   
   
@@ -2882,7 +2876,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/llm-tooling/" class="md-nav__link">
+      <a href="../../../development/audits/llm-tooling/" class="md-nav__link">
         
   
   
@@ -2910,7 +2904,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/merge-group-cancellation/" class="md-nav__link">
+      <a href="../../../development/audits/merge-group-cancellation/" class="md-nav__link">
         
   
   
@@ -2938,7 +2932,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/merge-queue-config/" class="md-nav__link">
+      <a href="../../../development/audits/merge-queue-config/" class="md-nav__link">
         
   
   
@@ -2966,7 +2960,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/mermaid-lint-ci/" class="md-nav__link">
+      <a href="../../../development/audits/mermaid-lint-ci/" class="md-nav__link">
         
   
   
@@ -2994,7 +2988,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/moving-ref-source-protection/" class="md-nav__link">
+      <a href="../../../development/audits/moving-ref-source-protection/" class="md-nav__link">
         
   
   
@@ -3022,7 +3016,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/npm-unused-declared-dependency/" class="md-nav__link">
+      <a href="../../../development/audits/npm-unused-declared-dependency/" class="md-nav__link">
         
   
   
@@ -3050,7 +3044,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/npm-undeclared-direct-dependency/" class="md-nav__link">
+      <a href="../../../development/audits/npm-undeclared-direct-dependency/" class="md-nav__link">
         
   
   
@@ -3078,7 +3072,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/pin-indirect-dependencies/" class="md-nav__link">
+      <a href="../../../development/audits/pin-indirect-dependencies/" class="md-nav__link">
         
   
   
@@ -3106,7 +3100,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/npm-pin-indirect-dependencies/" class="md-nav__link">
+      <a href="../../../development/audits/npm-pin-indirect-dependencies/" class="md-nav__link">
         
   
   
@@ -3134,7 +3128,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-history-in-source/" class="md-nav__link">
+      <a href="../../../development/audits/plan-history-in-source/" class="md-nav__link">
         
   
   
@@ -3162,7 +3156,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-index/" class="md-nav__link">
+      <a href="../../../development/audits/plan-index/" class="md-nav__link">
         
   
   
@@ -3190,7 +3184,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-phase-references/" class="md-nav__link">
+      <a href="../../../development/audits/plan-phase-references/" class="md-nav__link">
         
   
   
@@ -3218,7 +3212,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-source-references/" class="md-nav__link">
+      <a href="../../../development/audits/plan-source-references/" class="md-nav__link">
         
   
   
@@ -3246,7 +3240,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-retirement/" class="md-nav__link">
+      <a href="../../../development/audits/plan-retirement/" class="md-nav__link">
         
   
   
@@ -3274,7 +3268,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-template/" class="md-nav__link">
+      <a href="../../../development/audits/plan-template/" class="md-nav__link">
         
   
   
@@ -3302,7 +3296,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/pre-commit-node-version/" class="md-nav__link">
+      <a href="../../../development/audits/pre-commit-node-version/" class="md-nav__link">
         
   
   
@@ -3330,7 +3324,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/push-audit/" class="md-nav__link">
+      <a href="../../../development/audits/push-audit/" class="md-nav__link">
         
   
   
@@ -3358,7 +3352,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-audit-phase/" class="md-nav__link">
+      <a href="../../../development/audits/plan-audit-phase/" class="md-nav__link">
         
   
   
@@ -3386,7 +3380,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/pyproject-usage/" class="md-nav__link">
+      <a href="../../../development/audits/pyproject-usage/" class="md-nav__link">
         
   
   
@@ -3414,7 +3408,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/python-version/" class="md-nav__link">
+      <a href="../../../development/audits/python-version/" class="md-nav__link">
         
   
   
@@ -3442,7 +3436,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/readme-absolute-links/" class="md-nav__link">
+      <a href="../../../development/audits/readme-absolute-links/" class="md-nav__link">
         
   
   
@@ -3470,7 +3464,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/readme-structure/" class="md-nav__link">
+      <a href="../../../development/audits/readme-structure/" class="md-nav__link">
         
   
   
@@ -3498,7 +3492,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/release-artifacts-exclude-plans/" class="md-nav__link">
+      <a href="../../../development/audits/release-artifacts-exclude-plans/" class="md-nav__link">
         
   
   
@@ -3526,7 +3520,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/release-environment-protection/" class="md-nav__link">
+      <a href="../../../development/audits/release-environment-protection/" class="md-nav__link">
         
   
   
@@ -3554,7 +3548,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/release-merge-queue/" class="md-nav__link">
+      <a href="../../../development/audits/release-merge-queue/" class="md-nav__link">
         
   
   
@@ -3582,7 +3576,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/release-process/" class="md-nav__link">
+      <a href="../../../development/audits/release-process/" class="md-nav__link">
         
   
   
@@ -3610,7 +3604,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/renovate/" class="md-nav__link">
+      <a href="../../../development/audits/renovate/" class="md-nav__link">
         
   
   
@@ -3638,7 +3632,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/renovate-lockstep-groups/" class="md-nav__link">
+      <a href="../../../development/audits/renovate-lockstep-groups/" class="md-nav__link">
         
   
   
@@ -3666,7 +3660,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/review-tracking-templates/" class="md-nav__link">
+      <a href="../../../development/audits/review-tracking-templates/" class="md-nav__link">
         
   
   
@@ -3694,7 +3688,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/rust-function-length-lint/" class="md-nav__link">
+      <a href="../../../development/audits/rust-function-length-lint/" class="md-nav__link">
         
   
   
@@ -3722,7 +3716,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/rust-unwrap-lint/" class="md-nav__link">
+      <a href="../../../development/audits/rust-unwrap-lint/" class="md-nav__link">
         
   
   
@@ -3750,7 +3744,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/scheduled-workflow-health/" class="md-nav__link">
+      <a href="../../../development/audits/scheduled-workflow-health/" class="md-nav__link">
         
   
   
@@ -3778,7 +3772,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/reusable-workflow-secrets/" class="md-nav__link">
+      <a href="../../../development/audits/reusable-workflow-secrets/" class="md-nav__link">
         
   
   
@@ -3806,7 +3800,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/security-policy/" class="md-nav__link">
+      <a href="../../../development/audits/security-policy/" class="md-nav__link">
         
   
   
@@ -3834,7 +3828,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/sfui-vendor/" class="md-nav__link">
+      <a href="../../../development/audits/sfui-vendor/" class="md-nav__link">
         
   
   
@@ -3862,7 +3856,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/source-size-ratchet/" class="md-nav__link">
+      <a href="../../../development/audits/source-size-ratchet/" class="md-nav__link">
         
   
   
@@ -3890,7 +3884,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/test-coverage/" class="md-nav__link">
+      <a href="../../../development/audits/test-coverage/" class="md-nav__link">
         
   
   
@@ -3918,7 +3912,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/workflow-standards/" class="md-nav__link">
+      <a href="../../../development/audits/workflow-standards/" class="md-nav__link">
         
   
   
@@ -3946,7 +3940,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/compliance/" class="md-nav__link">
+      <a href="../../../development/audits/compliance/" class="md-nav__link">
         
   
   
@@ -3974,7 +3968,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/" class="md-nav__link">
+      <a href="../../../development/audits/" class="md-nav__link">
         
   
   
@@ -4002,7 +3996,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/audits/plan-shared-blocks/" class="md-nav__link">
+      <a href="../../../development/audits/plan-shared-blocks/" class="md-nav__link">
         
   
   
@@ -4085,7 +4079,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/" class="md-nav__link">
+      <a href="../../../development/plans/" class="md-nav__link">
         
   
   
@@ -4113,7 +4107,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-advisory-ignore-review/" class="md-nav__link">
         
   
   
@@ -4141,7 +4135,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-advisory-triage/" class="md-nav__link">
         
   
   
@@ -4169,7 +4163,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-bot-bypass-identity/" class="md-nav__link">
         
   
   
@@ -4197,7 +4191,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-comment-discipline/" class="md-nav__link">
         
   
   
@@ -4225,7 +4219,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-consistency-audits-v2/" class="md-nav__link">
         
   
   
@@ -4253,7 +4247,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-external-audit-targets/" class="md-nav__link">
         
   
   
@@ -4281,7 +4275,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-plan-references-in-code/" class="md-nav__link">
         
   
   
@@ -4309,7 +4303,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-plan-retirement/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-plan-retirement/" class="md-nav__link">
         
   
   
@@ -4337,7 +4331,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-size-ratchet/" class="md-nav__link">
         
   
   
@@ -4365,7 +4359,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-push-audit-phase/" class="md-nav__link">
         
   
   
@@ -4393,7 +4387,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-typescript-onboarding/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-typescript-onboarding/" class="md-nav__link">
         
   
   
@@ -4421,7 +4415,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-plan-template-blocks/" class="md-nav__link">
         
   
   
@@ -4449,7 +4443,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-audit-compliance-split/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-audit-compliance-split/" class="md-nav__link">
         
   
   
@@ -4477,7 +4471,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-stestr-testtools/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-stestr-testtools/" class="md-nav__link">
         
   
   
@@ -4505,7 +4499,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-image-supply-chain/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-image-supply-chain/" class="md-nav__link">
         
   
   
@@ -4533,7 +4527,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-review-unit-size/" class="md-nav__link">
         
   
   
@@ -4561,7 +4555,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-protect-development-main/" class="md-nav__link">
         
   
   
@@ -4589,7 +4583,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-release-gating/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-release-gating/" class="md-nav__link">
         
   
   
@@ -4617,7 +4611,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-renovate-cadence/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-renovate-cadence/" class="md-nav__link">
         
   
   
@@ -4645,7 +4639,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-renovate-shellcheck-audit/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-renovate-shellcheck-audit/" class="md-nav__link">
         
   
   
@@ -4673,7 +4667,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-coverage/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-review-coverage/" class="md-nav__link">
         
   
   
@@ -4701,7 +4695,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-review-import/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-review-import/" class="md-nav__link">
         
   
   
@@ -4729,7 +4723,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-size-audit/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-size-audit/" class="md-nav__link">
         
   
   
@@ -4757,7 +4751,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-code-review-tracking/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-code-review-tracking/" class="md-nav__link">
         
   
   
@@ -4785,7 +4779,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../development/plans/PLAN-workflow-ref-trust/" class="md-nav__link">
+      <a href="../../../development/plans/PLAN-workflow-ref-trust/" class="md-nav__link">
         
   
   
@@ -4876,7 +4870,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../hunkydory/" class="md-nav__link">
+      <a href="../../../hunkydory/" class="md-nav__link">
         
   
   
@@ -4904,7 +4898,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../hunkydory/development/" class="md-nav__link">
+      <a href="../../../hunkydory/development/" class="md-nav__link">
         
   
   
@@ -4932,7 +4926,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../hunkydory/testing/" class="md-nav__link">
+      <a href="../../../hunkydory/testing/" class="md-nav__link">
         
   
   
@@ -4960,7 +4954,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../hunkydory/ambiguity/" class="md-nav__link">
+      <a href="../../../hunkydory/ambiguity/" class="md-nav__link">
         
   
   
@@ -4988,7 +4982,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../hunkydory/hunk-format/" class="md-nav__link">
+      <a href="../../../hunkydory/hunk-format/" class="md-nav__link">
         
   
   
@@ -5021,20 +5015,18 @@
                 
   
   
-    
   
   
-  
     
     
     
     
     
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8" >
         
           
           <label class="md-nav__link" for="__nav_3_8" id="__nav_3_8_label" tabindex="0">
@@ -5055,7 +5047,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="true">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8">
             <span class="md-nav__icon md-icon"></span>
             
@@ -5073,7 +5065,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../" class="md-nav__link">
+      <a href="../../" class="md-nav__link">
         
   
   
@@ -5101,7 +5093,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../amend/" class="md-nav__link">
+      <a href="../../amend/" class="md-nav__link">
         
   
   
@@ -5129,7 +5121,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../bitmap/" class="md-nav__link">
+      <a href="../../bitmap/" class="md-nav__link">
         
   
   
@@ -5157,7 +5149,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../commit/" class="md-nav__link">
+      <a href="../../commit/" class="md-nav__link">
         
   
   
@@ -5185,7 +5177,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../create/" class="md-nav__link">
+      <a href="../../create/" class="md-nav__link">
         
   
   
@@ -5213,7 +5205,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../dd/" class="md-nav__link">
+      <a href="../../dd/" class="md-nav__link">
         
   
   
@@ -5241,7 +5233,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../map/" class="md-nav__link">
+      <a href="../../map/" class="md-nav__link">
         
   
   
@@ -5269,7 +5261,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../measure/" class="md-nav__link">
+      <a href="../../measure/" class="md-nav__link">
         
   
   
@@ -5297,7 +5289,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../rebase/" class="md-nav__link">
+      <a href="../../rebase/" class="md-nav__link">
         
   
   
@@ -5325,7 +5317,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../resize/" class="md-nav__link">
+      <a href="../../resize/" class="md-nav__link">
         
   
   
@@ -5353,7 +5345,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../snapshot/" class="md-nav__link">
+      <a href="../../snapshot/" class="md-nav__link">
         
   
   
@@ -5378,48 +5370,10 @@
                 
   
   
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
-      
-        
-      
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Announcement
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
   
   
     <li class="md-nav__item">
-      <a href="../chain-discovery/" class="md-nav__link">
+      <a href="../../chain-discovery/" class="md-nav__link">
         
   
   
@@ -5447,7 +5401,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../chain-config/" class="md-nav__link">
+      <a href="../../chain-config/" class="md-nav__link">
         
   
   
@@ -5475,7 +5429,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../check/" class="md-nav__link">
+      <a href="../../check/" class="md-nav__link">
         
   
   
@@ -5503,7 +5457,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../compare/" class="md-nav__link">
+      <a href="../../compare/" class="md-nav__link">
         
   
   
@@ -5531,7 +5485,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../configuration/" class="md-nav__link">
+      <a href="../../configuration/" class="md-nav__link">
         
   
   
@@ -5559,7 +5513,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../convert/" class="md-nav__link">
+      <a href="../../convert/" class="md-nav__link">
         
   
   
@@ -5587,7 +5541,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../development/" class="md-nav__link">
+      <a href="../../development/" class="md-nav__link">
         
   
   
@@ -5615,7 +5569,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../format-detection-safety/" class="md-nav__link">
+      <a href="../../format-detection-safety/" class="md-nav__link">
         
   
   
@@ -5643,7 +5597,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../format-coverage/" class="md-nav__link">
+      <a href="../../format-coverage/" class="md-nav__link">
         
   
   
@@ -5671,7 +5625,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../guest-architecture/" class="md-nav__link">
+      <a href="../../guest-architecture/" class="md-nav__link">
         
   
   
@@ -5699,7 +5653,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../security/" class="md-nav__link">
+      <a href="../../security/" class="md-nav__link">
         
   
   
@@ -5727,7 +5681,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../info/" class="md-nav__link">
+      <a href="../../info/" class="md-nav__link">
         
   
   
@@ -5755,7 +5709,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../installation/" class="md-nav__link">
+      <a href="../../installation/" class="md-nav__link">
         
   
   
@@ -5783,7 +5737,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../bench/" class="md-nav__link">
+      <a href="../../bench/" class="md-nav__link">
         
   
   
@@ -5811,7 +5765,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../testing/" class="md-nav__link">
+      <a href="../../testing/" class="md-nav__link">
         
   
   
@@ -5839,7 +5793,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../format-internals/" class="md-nav__link">
+      <a href="../../format-internals/" class="md-nav__link">
         
   
   
@@ -5867,7 +5821,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../output-formats/" class="md-nav__link">
+      <a href="../../output-formats/" class="md-nav__link">
         
   
   
@@ -5895,7 +5849,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../quirks/" class="md-nav__link">
+      <a href="../../quirks/" class="md-nav__link">
         
   
   
@@ -5923,7 +5877,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../../usage/" class="md-nav__link">
         
   
   
@@ -5951,7 +5905,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../remote-input/" class="md-nav__link">
+      <a href="../../remote-input/" class="md-nav__link">
         
   
   
@@ -5979,7 +5933,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../security-audits/" class="md-nav__link">
+      <a href="../../security-audits/" class="md-nav__link">
         
   
   
@@ -6007,7 +5961,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../technology-primer/" class="md-nav__link">
+      <a href="../../technology-primer/" class="md-nav__link">
         
   
   
@@ -6035,7 +5989,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../rust-rationale/" class="md-nav__link">
+      <a href="../../rust-rationale/" class="md-nav__link">
         
   
   
@@ -6071,10 +6025,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_36" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_35" >
         
           
-          <label class="md-nav__link" for="__nav_3_8_36" id="__nav_3_8_36_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_8_35" id="__nav_3_8_35_label" tabindex="0">
             
   
   
@@ -6092,8 +6046,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_36_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_36">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_35_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_35">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6110,7 +6064,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/" class="md-nav__link">
+      <a href="../../commentary/" class="md-nav__link">
         
   
   
@@ -6138,7 +6092,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/architectural-decisions/" class="md-nav__link">
+      <a href="../../commentary/architectural-decisions/" class="md-nav__link">
         
   
   
@@ -6166,7 +6120,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/reading-order/" class="md-nav__link">
+      <a href="../../commentary/reading-order/" class="md-nav__link">
         
   
   
@@ -6174,6 +6128,117 @@
     
   
     Reading Order
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_36" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_36" id="__nav_3_8_36_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crates
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_36_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_36">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Crates
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../crates/fetch-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fetch Protocol Crate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../crates/guest-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guest Protocol Crate
   
 
     
@@ -6220,7 +6285,7 @@
   <span class="md-ellipsis">
     
   
-    Crates
+    Image Notes
   
 
     
@@ -6236,7 +6301,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Crates
+    Image Notes
   
 
           </label>
@@ -6249,14 +6314,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/fetch-protocol/" class="md-nav__link">
+      <a href="../../image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Fetch Protocol Crate
+    cirros-qcow2 Test Image
   
 
     
@@ -6277,14 +6342,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/guest-protocol/" class="md-nav__link">
+      <a href="../../image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Guest Protocol Crate
+    Image Notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../image_notes/qcow2-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2-v2 Test Image
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../image_notes/virtualpc-vhd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    virtualpc-vhd Test Image
   
 
     
@@ -6331,7 +6452,7 @@
   <span class="md-ellipsis">
     
   
-    Image Notes
+    Plans
   
 
     
@@ -6347,7 +6468,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Image Notes
+    Plans
   
 
           </label>
@@ -6360,14 +6481,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
+      <a href="../" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    cirros-qcow2 Test Image
+    Plans index
   
 
     
@@ -6388,14 +6509,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../image_notes/" class="md-nav__link">
+      <a href="../PLAN-differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Image Notes
+    VHD and VHDX differencing output
   
 
     
@@ -6416,14 +6537,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
+      <a href="../PLAN-bat-population/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qcow2-v2 Test Image
+    Populated BAT output
   
 
     
@@ -6444,14 +6565,42 @@
   
   
     <li class="md-nav__item">
-      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
+      <a href="../PLAN-multi-extent-vmdk/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    virtualpc-vhd Test Image
+    Multi-extent VMDK output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PLAN-http-input/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming image input over HTTP and HTTPS
   
 
     
@@ -6498,7 +6647,7 @@
   <span class="md-ellipsis">
     
   
-    Plans
+    Qcow2
   
 
     
@@ -6514,7 +6663,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Plans
+    Qcow2
   
 
           </label>
@@ -6527,14 +6676,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-compression/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Plans index
+    QCOW2 Compression System
   
 
     
@@ -6555,14 +6704,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-differencing/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-encryption/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VHD and VHDX differencing output
+    QCOW2 Encryption System
   
 
     
@@ -6583,14 +6732,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-bat-population/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-format/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Populated BAT output
+    QCOW2 Format Specification
   
 
     
@@ -6611,14 +6760,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-multi-extent-vmdk/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-implementation-notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Multi-extent VMDK output
+    QCOW2 Implementation Notes
   
 
     
@@ -6639,14 +6788,98 @@
   
   
     <li class="md-nav__item">
-      <a href="../plans/PLAN-http-input/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Streaming image input over HTTP and HTTPS
+    QCOW2 L1/L2 Tables - Address Translation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-refcount/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QCOW2 Reference Counting System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QCOW2 Snapshot System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-write-planner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QCOW2 Write Planner and Executor
   
 
     
@@ -6693,7 +6926,7 @@
   <span class="md-ellipsis">
     
   
-    Prototypes
+    Raw
   
 
     
@@ -6709,7 +6942,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Prototypes
+    Raw
   
 
           </label>
@@ -6722,406 +6955,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../prototypes/building-with-docker/" class="md-nav__link">
+      <a href="../../raw/raw-format/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Building Prototypes with Docker
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/data-transfer-comparison/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Data Transfer Mechanisms: Comparison
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/data-transfer-direct-memory/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Direct Memory I/O for KVM Guests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/kvm/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KVM API and Bare-Metal Guest Setup
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/kvm-hello-world2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KVM Hello World 2 - Using rust-vmm Crates
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/kvm-hello-world/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KVM Hello World Prototype
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/performance-counters/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KVM Performance Counters and Resource Monitoring
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/data-transfer-other/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Other Data Transfer Mechanisms for KVM Guests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/data-transfer-virtio-block/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-block for KVM Guests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/virtio-block/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-Block Prototype
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/virtio-block2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-Block2 Prototype (with Protobuf)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/virtio-block3/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-Block3 Prototype
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/virtio-block4/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-Block4 Prototype
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/virtio-block5/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-Block5 Prototype
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../prototypes/data-transfer-virtio-vsock/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Virtio-vsock for KVM Guests
+    Raw Disk Image Format
   
 
     
@@ -7168,7 +7009,7 @@
   <span class="md-ellipsis">
     
   
-    Qcow2
+    Vmdk
   
 
     
@@ -7184,368 +7025,6 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Qcow2
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Compression System
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Encryption System
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Format Specification
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-implementation-notes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Implementation Notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 L1/L2 Tables - Address Translation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Reference Counting System
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Snapshot System
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Write Planner and Executor
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_42" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_42" id="__nav_3_8_42_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Raw
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_42">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Raw
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../raw/raw-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Raw Disk Image Format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_43" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_43" id="__nav_3_8_43_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Vmdk
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_43_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_43">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
     Vmdk
   
 
@@ -7559,7 +7038,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../../vmdk/vmdk-compression/" class="md-nav__link">
         
   
   
@@ -7587,7 +7066,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-extents/" class="md-nav__link">
+      <a href="../../vmdk/vmdk-extents/" class="md-nav__link">
         
   
   
@@ -7615,7 +7094,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-format/" class="md-nav__link">
+      <a href="../../vmdk/vmdk-format/" class="md-nav__link">
         
   
   
@@ -7643,7 +7122,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-grain-tables/" class="md-nav__link">
+      <a href="../../vmdk/vmdk-grain-tables/" class="md-nav__link">
         
   
   
@@ -7734,7 +7213,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/" class="md-nav__link">
+      <a href="../../../kerbside/" class="md-nav__link">
         
   
   
@@ -7762,7 +7241,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/configuration/" class="md-nav__link">
+      <a href="../../../kerbside/configuration/" class="md-nav__link">
         
   
   
@@ -7790,7 +7269,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/console-sources/" class="md-nav__link">
+      <a href="../../../kerbside/console-sources/" class="md-nav__link">
         
   
   
@@ -7818,7 +7297,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/schema/" class="md-nav__link">
+      <a href="../../../kerbside/schema/" class="md-nav__link">
         
   
   
@@ -7846,7 +7325,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/development/" class="md-nav__link">
+      <a href="../../../kerbside/development/" class="md-nav__link">
         
   
   
@@ -7874,7 +7353,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/installation/" class="md-nav__link">
+      <a href="../../../kerbside/installation/" class="md-nav__link">
         
   
   
@@ -7902,7 +7381,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/proxy-architecture/" class="md-nav__link">
+      <a href="../../../kerbside/proxy-architecture/" class="md-nav__link">
         
   
   
@@ -7930,7 +7409,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/network-ports/" class="md-nav__link">
+      <a href="../../../kerbside/network-ports/" class="md-nav__link">
         
   
   
@@ -7958,7 +7437,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/testing/" class="md-nav__link">
+      <a href="../../../kerbside/testing/" class="md-nav__link">
         
   
   
@@ -7986,7 +7465,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/direct-qemu-harness/" class="md-nav__link">
+      <a href="../../../kerbside/direct-qemu-harness/" class="md-nav__link">
         
   
   
@@ -8061,7 +7540,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/deployment/manual/" class="md-nav__link">
+      <a href="../../../kerbside/deployment/manual/" class="md-nav__link">
         
   
   
@@ -8089,7 +7568,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/deployment/ansible/" class="md-nav__link">
+      <a href="../../../kerbside/deployment/ansible/" class="md-nav__link">
         
   
   
@@ -8117,7 +7596,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/deployment/kolla-ansible/" class="md-nav__link">
+      <a href="../../../kerbside/deployment/kolla-ansible/" class="md-nav__link">
         
   
   
@@ -8145,7 +7624,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/deployment/containers/" class="md-nav__link">
+      <a href="../../../kerbside/deployment/containers/" class="md-nav__link">
         
   
   
@@ -8228,7 +7707,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/quic-experiment/" class="md-nav__link">
+      <a href="../../../kerbside/performance/quic-experiment/" class="md-nav__link">
         
   
   
@@ -8256,7 +7735,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/dbus-helper-measurements/" class="md-nav__link">
+      <a href="../../../kerbside/performance/dbus-helper-measurements/" class="md-nav__link">
         
   
   
@@ -8284,7 +7763,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/dbus-display-spike/" class="md-nav__link">
+      <a href="../../../kerbside/performance/dbus-display-spike/" class="md-nav__link">
         
   
   
@@ -8312,7 +7791,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/proxy-backpressure/" class="md-nav__link">
+      <a href="../../../kerbside/performance/proxy-backpressure/" class="md-nav__link">
         
   
   
@@ -8340,7 +7819,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/quic-transport-bench/" class="md-nav__link">
+      <a href="../../../kerbside/performance/quic-transport-bench/" class="md-nav__link">
         
   
   
@@ -8368,7 +7847,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/spice-server-patches/" class="md-nav__link">
+      <a href="../../../kerbside/performance/spice-server-patches/" class="md-nav__link">
         
   
   
@@ -8396,7 +7875,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/ack-window/" class="md-nav__link">
+      <a href="../../../kerbside/performance/ack-window/" class="md-nav__link">
         
   
   
@@ -8424,7 +7903,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/streaming-rebaseline/" class="md-nav__link">
+      <a href="../../../kerbside/performance/streaming-rebaseline/" class="md-nav__link">
         
   
   
@@ -8452,7 +7931,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/transcoding-switching/" class="md-nav__link">
+      <a href="../../../kerbside/performance/transcoding-switching/" class="md-nav__link">
         
   
   
@@ -8480,7 +7959,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/transcoding-measurements/" class="md-nav__link">
+      <a href="../../../kerbside/performance/transcoding-measurements/" class="md-nav__link">
         
   
   
@@ -8508,7 +7987,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/transcoding-spike/" class="md-nav__link">
+      <a href="../../../kerbside/performance/transcoding-spike/" class="md-nav__link">
         
   
   
@@ -8583,7 +8062,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/performance/dbus-helper/summary/" class="md-nav__link">
+      <a href="../../../kerbside/performance/dbus-helper/summary/" class="md-nav__link">
         
   
   
@@ -8674,7 +8153,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/" class="md-nav__link">
+      <a href="../../../kerbside/plans/" class="md-nav__link">
         
   
   
@@ -8702,7 +8181,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit/" class="md-nav__link">
         
   
   
@@ -8730,7 +8209,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-01-blocks-and-stamp/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-01-blocks-and-stamp/" class="md-nav__link">
         
   
   
@@ -8758,7 +8237,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-02-retire-addresser/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-02-retire-addresser/" class="md-nav__link">
         
   
   
@@ -8786,7 +8265,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-03-skillsaw-detection/" class="md-nav__link">
         
   
   
@@ -8814,7 +8293,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-04-review-coverage/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-04-review-coverage/" class="md-nav__link">
         
   
   
@@ -8842,7 +8321,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-consistency-audit-phase-05-diagram-discipline/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-consistency-audit-phase-05-diagram-discipline/" class="md-nav__link">
         
   
   
@@ -8870,7 +8349,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options/" class="md-nav__link">
         
   
   
@@ -8898,7 +8377,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-01-survey-and-scaffolding/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-01-survey-and-scaffolding/" class="md-nav__link">
         
   
   
@@ -8926,7 +8405,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-02-manual/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-02-manual/" class="md-nav__link">
         
   
   
@@ -8954,7 +8433,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-03-openstack/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-03-openstack/" class="md-nav__link">
         
   
   
@@ -8982,7 +8461,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-04-containers/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-04-containers/" class="md-nav__link">
         
   
   
@@ -9010,7 +8489,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-05-ansible/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-05-ansible/" class="md-nav__link">
         
   
   
@@ -9038,7 +8517,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-06-installation/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-06-installation/" class="md-nav__link">
         
   
   
@@ -9066,7 +8545,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-deployment-options-phase-07-push-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-deployment-options-phase-07-push-audit/" class="md-nav__link">
         
   
   
@@ -9094,7 +8573,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-01-shaken-fist/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-01-shaken-fist/" class="md-nav__link">
         
   
   
@@ -9122,7 +8601,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-01-proxy-backpressure/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-01-proxy-backpressure/" class="md-nav__link">
         
   
   
@@ -9150,7 +8629,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-02-openstack/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-02-openstack/" class="md-nav__link">
         
   
   
@@ -9178,7 +8657,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-03-standalone/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-03-standalone/" class="md-nav__link">
         
   
   
@@ -9206,7 +8685,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-03-transcoding/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-03-transcoding/" class="md-nav__link">
         
   
   
@@ -9234,7 +8713,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-04-multi-cloud/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-04-multi-cloud/" class="md-nav__link">
         
   
   
@@ -9262,7 +8741,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-04-dbus-spike/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-04-dbus-spike/" class="md-nav__link">
         
   
   
@@ -9290,7 +8769,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-05-spice-server/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-05-spice-server/" class="md-nav__link">
         
   
   
@@ -9318,7 +8797,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-05-index-slimdown/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-05-index-slimdown/" class="md-nav__link">
         
   
   
@@ -9346,7 +8825,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-07-quic-experiments/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-07-quic-experiments/" class="md-nav__link">
         
   
   
@@ -9374,7 +8853,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source/" class="md-nav__link">
         
   
   
@@ -9402,7 +8881,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-01b-ci-substrate/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-01b-ci-substrate/" class="md-nav__link">
         
   
   
@@ -9430,7 +8909,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-02-ryll-connect/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-02-ryll-connect/" class="md-nav__link">
         
   
   
@@ -9458,7 +8937,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-03a-connect-time-minting/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-03a-connect-time-minting/" class="md-nav__link">
         
   
   
@@ -9486,7 +8965,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-03b-tunnel-transport/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-03b-tunnel-transport/" class="md-nav__link">
         
   
   
@@ -9514,7 +8993,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-04-source-driver/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-04-source-driver/" class="md-nav__link">
         
   
   
@@ -9542,7 +9021,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-05-ci-lane/" class="md-nav__link">
         
   
   
@@ -9570,7 +9049,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-06-use-case-page/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-06-use-case-page/" class="md-nav__link">
         
   
   
@@ -9598,7 +9077,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-proxmox-source-phase-07-push-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-proxmox-source-phase-07-push-audit/" class="md-nav__link">
         
   
   
@@ -9626,7 +9105,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-rdp-gateway/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-rdp-gateway/" class="md-nav__link">
         
   
   
@@ -9654,7 +9133,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-direct-console-admin/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-direct-console-admin/" class="md-nav__link">
         
   
   
@@ -9682,7 +9161,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-06-push-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-06-push-audit/" class="md-nav__link">
         
   
   
@@ -9710,7 +9189,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance-phase-09-push-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance-phase-09-push-audit/" class="md-nav__link">
         
   
   
@@ -9738,7 +9217,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-spice-performance/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-spice-performance/" class="md-nav__link">
         
   
   
@@ -9766,7 +9245,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs/" class="md-nav__link">
         
   
   
@@ -9794,7 +9273,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/plans/PLAN-use-case-docs-phase-06-push-audit/" class="md-nav__link">
+      <a href="../../../kerbside/plans/PLAN-use-case-docs-phase-06-push-audit/" class="md-nav__link">
         
   
   
@@ -9877,7 +9356,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/protocol-overview/" class="md-nav__link">
+      <a href="../../../kerbside/spice/protocol-overview/" class="md-nav__link">
         
   
   
@@ -9905,7 +9384,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/spice-link-protocol/" class="md-nav__link">
+      <a href="../../../kerbside/spice/spice-link-protocol/" class="md-nav__link">
         
   
   
@@ -9933,7 +9412,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/capabilities/" class="md-nav__link">
+      <a href="../../../kerbside/spice/capabilities/" class="md-nav__link">
         
   
   
@@ -9961,7 +9440,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/channel-protocols/" class="md-nav__link">
+      <a href="../../../kerbside/spice/channel-protocols/" class="md-nav__link">
         
   
   
@@ -9989,7 +9468,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/compression-protocols/" class="md-nav__link">
+      <a href="../../../kerbside/spice/compression-protocols/" class="md-nav__link">
         
   
   
@@ -10017,7 +9496,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/scancodes/" class="md-nav__link">
+      <a href="../../../kerbside/spice/scancodes/" class="md-nav__link">
         
   
   
@@ -10045,7 +9524,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/vd-agent-protocol/" class="md-nav__link">
+      <a href="../../../kerbside/spice/vd-agent-protocol/" class="md-nav__link">
         
   
   
@@ -10073,7 +9552,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/usb-redirection/" class="md-nav__link">
+      <a href="../../../kerbside/spice/usb-redirection/" class="md-nav__link">
         
   
   
@@ -10101,7 +9580,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/spice/console-vv-extensions/" class="md-nav__link">
+      <a href="../../../kerbside/spice/console-vv-extensions/" class="md-nav__link">
         
   
   
@@ -10184,7 +9663,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/standalone/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/standalone/" class="md-nav__link">
         
   
   
@@ -10212,7 +9691,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/shakenfist/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/shakenfist/" class="md-nav__link">
         
   
   
@@ -10240,7 +9719,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/openstack/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/openstack/" class="md-nav__link">
         
   
   
@@ -10268,7 +9747,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/ovirt/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/ovirt/" class="md-nav__link">
         
   
   
@@ -10296,7 +9775,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/proxmox/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/proxmox/" class="md-nav__link">
         
   
   
@@ -10324,7 +9803,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/multi-cloud/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/multi-cloud/" class="md-nav__link">
         
   
   
@@ -10352,7 +9831,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../kerbside/use-cases/placement/" class="md-nav__link">
+      <a href="../../../kerbside/use-cases/placement/" class="md-nav__link">
         
   
   
@@ -10443,7 +9922,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/" class="md-nav__link">
+      <a href="../../../occystrap/" class="md-nav__link">
         
   
   
@@ -10471,7 +9950,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/command-reference/" class="md-nav__link">
+      <a href="../../../occystrap/command-reference/" class="md-nav__link">
         
   
   
@@ -10499,7 +9978,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/development/" class="md-nav__link">
+      <a href="../../../occystrap/development/" class="md-nav__link">
         
   
   
@@ -10527,7 +10006,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/docker-tarball-formats/" class="md-nav__link">
+      <a href="../../../occystrap/docker-tarball-formats/" class="md-nav__link">
         
   
   
@@ -10555,7 +10034,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/internals/" class="md-nav__link">
+      <a href="../../../occystrap/internals/" class="md-nav__link">
         
   
   
@@ -10583,7 +10062,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/installation/" class="md-nav__link">
+      <a href="../../../occystrap/installation/" class="md-nav__link">
         
   
   
@@ -10611,7 +10090,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/performance/" class="md-nav__link">
+      <a href="../../../occystrap/performance/" class="md-nav__link">
         
   
   
@@ -10639,7 +10118,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/pipeline/" class="md-nav__link">
+      <a href="../../../occystrap/pipeline/" class="md-nav__link">
         
   
   
@@ -10667,7 +10146,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/tar-format-selection/" class="md-nav__link">
+      <a href="../../../occystrap/tar-format-selection/" class="md-nav__link">
         
   
   
@@ -10695,7 +10174,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/use-cases/" class="md-nav__link">
+      <a href="../../../occystrap/use-cases/" class="md-nav__link">
         
   
   
@@ -10770,7 +10249,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/" class="md-nav__link">
+      <a href="../../../occystrap/plans/" class="md-nav__link">
         
   
   
@@ -10798,7 +10277,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-structured-logging/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-structured-logging/" class="md-nav__link">
         
   
   
@@ -10826,7 +10305,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-info-check/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-info-check/" class="md-nav__link">
         
   
   
@@ -10854,7 +10333,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed/" class="md-nav__link">
         
   
   
@@ -10882,7 +10361,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-compatibility/" class="md-nav__link">
         
   
   
@@ -10910,7 +10389,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search-phase-01-api-client/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-01-api-client/" class="md-nav__link">
         
   
   
@@ -10938,7 +10417,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed-phase-01-httpx/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed-phase-01-httpx/" class="md-nav__link">
         
   
   
@@ -10966,7 +10445,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-01-freshness/" class="md-nav__link">
         
   
   
@@ -10994,7 +10473,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-01-framework/" class="md-nav__link">
         
   
   
@@ -11022,7 +10501,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed-phase-02-parallel-resolution/" class="md-nav__link">
         
   
   
@@ -11050,7 +10529,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-02-functional-tests/" class="md-nav__link">
         
   
   
@@ -11078,7 +10557,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-02-uri-and-input/" class="md-nav__link">
         
   
   
@@ -11106,7 +10585,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-post-write-verification-phase-02-tar-docker/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-02-tar-docker/" class="md-nav__link">
         
   
   
@@ -11134,7 +10613,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed-phase-03-multi-image-concurrency/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed-phase-03-multi-image-concurrency/" class="md-nav__link">
         
   
   
@@ -11162,7 +10641,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search-phase-03-commands/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-03-commands/" class="md-nav__link">
         
   
   
@@ -11190,7 +10669,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future-phase-03-push-audit/" class="md-nav__link">
         
   
   
@@ -11218,7 +10697,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-03-registry/" class="md-nav__link">
         
   
   
@@ -11246,7 +10725,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-post-write-verification-phase-04-docs-tests/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-post-write-verification-phase-04-docs-tests/" class="md-nav__link">
         
   
   
@@ -11274,7 +10753,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search-phase-04-tests-docs/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-04-tests-docs/" class="md-nav__link">
         
   
   
@@ -11302,7 +10781,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed-phase-04-parallel-output-io/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed-phase-04-parallel-output-io/" class="md-nav__link">
         
   
   
@@ -11330,7 +10809,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-make-the-speed-phase-05-benchmarking/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-make-the-speed-phase-05-benchmarking/" class="md-nav__link">
         
   
   
@@ -11358,7 +10837,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search-phase-05-since-filter/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search-phase-05-since-filter/" class="md-nav__link">
         
   
   
@@ -11386,7 +10865,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-workflow-refactor/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-workflow-refactor/" class="md-nav__link">
         
   
   
@@ -11414,7 +10893,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-post-write-verification/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-post-write-verification/" class="md-nav__link">
         
   
   
@@ -11442,7 +10921,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-quay-label-search/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-quay-label-search/" class="md-nav__link">
         
   
   
@@ -11470,7 +10949,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-registry-proxy/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy/" class="md-nav__link">
         
   
   
@@ -11498,7 +10977,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-registry-proxy-future/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-registry-proxy-future/" class="md-nav__link">
         
   
   
@@ -11526,7 +11005,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../occystrap/plans/PLAN-static-registry/" class="md-nav__link">
+      <a href="../../../occystrap/plans/PLAN-static-registry/" class="md-nav__link">
         
   
   
@@ -11617,7 +11096,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/" class="md-nav__link">
+      <a href="../../../ryll/" class="md-nav__link">
         
   
   
@@ -11645,7 +11124,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/portability/" class="md-nav__link">
+      <a href="../../../ryll/portability/" class="md-nav__link">
         
   
   
@@ -11673,7 +11152,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/development-macos/" class="md-nav__link">
+      <a href="../../../ryll/development-macos/" class="md-nav__link">
         
   
   
@@ -11701,7 +11180,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/channel-diagnostics-audit/" class="md-nav__link">
+      <a href="../../../ryll/channel-diagnostics-audit/" class="md-nav__link">
         
   
   
@@ -11729,7 +11208,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/configuration/" class="md-nav__link">
+      <a href="../../../ryll/configuration/" class="md-nav__link">
         
   
   
@@ -11757,7 +11236,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/ci/" class="md-nav__link">
+      <a href="../../../ryll/ci/" class="md-nav__link">
         
   
   
@@ -11785,7 +11264,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/control-socket-protocol/" class="md-nav__link">
+      <a href="../../../ryll/control-socket-protocol/" class="md-nav__link">
         
   
   
@@ -11813,7 +11292,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/development/" class="md-nav__link">
+      <a href="../../../ryll/development/" class="md-nav__link">
         
   
   
@@ -11841,7 +11320,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/device-redirection/" class="md-nav__link">
+      <a href="../../../ryll/device-redirection/" class="md-nav__link">
         
   
   
@@ -11869,7 +11348,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/diagnostics/" class="md-nav__link">
+      <a href="../../../ryll/diagnostics/" class="md-nav__link">
         
   
   
@@ -11897,7 +11376,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/extending/" class="md-nav__link">
+      <a href="../../../ryll/extending/" class="md-nav__link">
         
   
   
@@ -11925,7 +11404,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/features/" class="md-nav__link">
+      <a href="../../../ryll/features/" class="md-nav__link">
         
   
   
@@ -11953,7 +11432,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/installation/" class="md-nav__link">
+      <a href="../../../ryll/installation/" class="md-nav__link">
         
   
   
@@ -11981,7 +11460,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/design-decisions/" class="md-nav__link">
+      <a href="../../../ryll/design-decisions/" class="md-nav__link">
         
   
   
@@ -12009,7 +11488,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/libvirt-spice-recommendations/" class="md-nav__link">
+      <a href="../../../ryll/libvirt-spice-recommendations/" class="md-nav__link">
         
   
   
@@ -12037,7 +11516,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/macos-metrics-verification/" class="md-nav__link">
+      <a href="../../../ryll/macos-metrics-verification/" class="md-nav__link">
         
   
   
@@ -12065,7 +11544,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/multi-mode-parity/" class="md-nav__link">
+      <a href="../../../ryll/multi-mode-parity/" class="md-nav__link">
         
   
   
@@ -12093,7 +11572,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/rdp-mode-internals/" class="md-nav__link">
+      <a href="../../../ryll/rdp-mode-internals/" class="md-nav__link">
         
   
   
@@ -12121,7 +11600,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/releasing/" class="md-nav__link">
+      <a href="../../../ryll/releasing/" class="md-nav__link">
         
   
   
@@ -12149,7 +11628,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/rendering-pipeline/" class="md-nav__link">
+      <a href="../../../ryll/rendering-pipeline/" class="md-nav__link">
         
   
   
@@ -12177,7 +11656,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/kasm-workspace/" class="md-nav__link">
+      <a href="../../../ryll/kasm-workspace/" class="md-nav__link">
         
   
   
@@ -12205,7 +11684,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/rdp-frontend/" class="md-nav__link">
+      <a href="../../../ryll/rdp-frontend/" class="md-nav__link">
         
   
   
@@ -12233,7 +11712,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/web-frontend/" class="md-nav__link">
+      <a href="../../../ryll/web-frontend/" class="md-nav__link">
         
   
   
@@ -12261,7 +11740,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/session-lifecycle/" class="md-nav__link">
+      <a href="../../../ryll/session-lifecycle/" class="md-nav__link">
         
   
   
@@ -12289,7 +11768,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/spice-protocol/" class="md-nav__link">
+      <a href="../../../ryll/spice-protocol/" class="md-nav__link">
         
   
   
@@ -12317,7 +11796,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/troubleshooting/" class="md-nav__link">
+      <a href="../../../ryll/troubleshooting/" class="md-nav__link">
         
   
   
@@ -12345,7 +11824,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/web-mode-internals/" class="md-nav__link">
+      <a href="../../../ryll/web-mode-internals/" class="md-nav__link">
         
   
   
@@ -12420,7 +11899,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/" class="md-nav__link">
+      <a href="../../../ryll/plans/" class="md-nav__link">
         
   
   
@@ -12448,7 +11927,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-remaining-issues/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-remaining-issues/" class="md-nav__link">
         
   
   
@@ -12476,7 +11955,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-display-iteration-followups/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-display-iteration-followups/" class="md-nav__link">
         
   
   
@@ -12504,7 +11983,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-pr20-followup/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-pr20-followup/" class="md-nav__link">
         
   
   
@@ -12532,7 +12011,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-pr23-followup/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-pr23-followup/" class="md-nav__link">
         
   
   
@@ -12560,7 +12039,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-supply-chain-scanning/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-supply-chain-scanning/" class="md-nav__link">
         
   
   
@@ -12588,7 +12067,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-supply-chain-followups/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-supply-chain-followups/" class="md-nav__link">
         
   
   
@@ -12616,7 +12095,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-android-apk/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-android-apk/" class="md-nav__link">
         
   
   
@@ -12644,7 +12123,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-macbook-bugreport-fixes/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-macbook-bugreport-fixes/" class="md-nav__link">
         
   
   
@@ -12672,7 +12151,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-connection-properties/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-connection-properties/" class="md-nav__link">
         
   
   
@@ -12700,7 +12179,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-opus-decoder/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-opus-decoder/" class="md-nav__link">
         
   
   
@@ -12728,7 +12207,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-crate-release/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-crate-release/" class="md-nav__link">
         
   
   
@@ -12756,7 +12235,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-ci-platform-matrix/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-ci-platform-matrix/" class="md-nav__link">
         
   
   
@@ -12784,7 +12263,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-stream-caps-and-flap/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-stream-caps-and-flap/" class="md-nav__link">
         
   
   
@@ -12812,7 +12291,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-streaming-test-automation/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-streaming-test-automation/" class="md-nav__link">
         
   
   
@@ -12840,7 +12319,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/OPEN-QUESTIONS/" class="md-nav__link">
+      <a href="../../../ryll/plans/OPEN-QUESTIONS/" class="md-nav__link">
         
   
   
@@ -12868,7 +12347,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-self-hosted-runners/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-self-hosted-runners/" class="md-nav__link">
         
   
   
@@ -12896,7 +12375,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-main-event-drops/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-main-event-drops/" class="md-nav__link">
         
   
   
@@ -12924,7 +12403,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-decoder-hardening/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-decoder-hardening/" class="md-nav__link">
         
   
   
@@ -12952,7 +12431,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-app-split/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-app-split/" class="md-nav__link">
         
   
   
@@ -12980,7 +12459,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-rdp-frontend/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-rdp-frontend/" class="md-nav__link">
         
   
   
@@ -13008,7 +12487,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-untrusted-value-sweep/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-untrusted-value-sweep/" class="md-nav__link">
         
   
   
@@ -13036,7 +12515,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-crate-boundaries/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-crate-boundaries/" class="md-nav__link">
         
   
   
@@ -13064,7 +12543,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-bugreport-split/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-bugreport-split/" class="md-nav__link">
         
   
   
@@ -13092,7 +12571,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
+      <a href="../../../ryll/plans/PLAN-pr739-followup/" class="md-nav__link">
         
   
   
@@ -13143,7 +12622,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../features/" class="md-nav__link">
+      <a href="../../../../features/" class="md-nav__link">
         
   
   
@@ -13170,7 +12649,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../glossary/" class="md-nav__link">
+      <a href="../../../../glossary/" class="md-nav__link">
         
   
   
@@ -13244,7 +12723,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../release_notes/v07-v08/" class="md-nav__link">
+      <a href="../../../../release_notes/v07-v08/" class="md-nav__link">
         
   
   
@@ -13279,7 +12758,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../community/" class="md-nav__link">
+      <a href="../../../../community/" class="md-nav__link">
         
   
   
@@ -13353,7 +12832,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/usage/" class="md-nav__link">
+      <a href="../../../../user_guide/usage/" class="md-nav__link">
         
   
   
@@ -13381,7 +12860,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/authentication/" class="md-nav__link">
+      <a href="../../../../user_guide/authentication/" class="md-nav__link">
         
   
   
@@ -13409,7 +12888,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/ansible/" class="md-nav__link">
+      <a href="../../../../user_guide/ansible/" class="md-nav__link">
         
   
   
@@ -13437,7 +12916,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/artifacts/" class="md-nav__link">
+      <a href="../../../../user_guide/artifacts/" class="md-nav__link">
         
   
   
@@ -13465,7 +12944,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/affinity/" class="md-nav__link">
+      <a href="../../../../user_guide/affinity/" class="md-nav__link">
         
   
   
@@ -13493,7 +12972,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/placement/" class="md-nav__link">
+      <a href="../../../../user_guide/placement/" class="md-nav__link">
         
   
   
@@ -13521,7 +13000,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/consoles/" class="md-nav__link">
+      <a href="../../../../user_guide/consoles/" class="md-nav__link">
         
   
   
@@ -13549,7 +13028,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/events/" class="md-nav__link">
+      <a href="../../../../user_guide/events/" class="md-nav__link">
         
   
   
@@ -13577,7 +13056,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/objects/" class="md-nav__link">
+      <a href="../../../../user_guide/objects/" class="md-nav__link">
         
   
   
@@ -13605,7 +13084,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../user_guide/metadata/" class="md-nav__link">
+      <a href="../../../../user_guide/metadata/" class="md-nav__link">
         
   
   
@@ -13734,7 +13213,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/admin/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/admin/" class="md-nav__link">
         
   
   
@@ -13762,7 +13241,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/agentoperations/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/agentoperations/" class="md-nav__link">
         
   
   
@@ -13790,7 +13269,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/artifacts/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/artifacts/" class="md-nav__link">
         
   
   
@@ -13818,7 +13297,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/authentication/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/authentication/" class="md-nav__link">
         
   
   
@@ -13846,7 +13325,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/blob_checksums/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/blob_checksums/" class="md-nav__link">
         
   
   
@@ -13874,7 +13353,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/blobs/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/blobs/" class="md-nav__link">
         
   
   
@@ -13902,7 +13381,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/clusteroperations/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/clusteroperations/" class="md-nav__link">
         
   
   
@@ -13930,7 +13409,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/instances/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/instances/" class="md-nav__link">
         
   
   
@@ -13958,7 +13437,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/label/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/label/" class="md-nav__link">
         
   
   
@@ -13986,7 +13465,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/networks/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/networks/" class="md-nav__link">
         
   
   
@@ -14014,7 +13493,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/interfaces/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/interfaces/" class="md-nav__link">
         
   
   
@@ -14042,7 +13521,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/nodes/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/nodes/" class="md-nav__link">
         
   
   
@@ -14070,7 +13549,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/api_reference/upload/" class="md-nav__link">
+      <a href="../../../../developer_guide/api_reference/upload/" class="md-nav__link">
         
   
   
@@ -14106,7 +13585,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/agent_operations/" class="md-nav__link">
+      <a href="../../../../developer_guide/agent_operations/" class="md-nav__link">
         
   
   
@@ -14134,7 +13613,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/agent_protocol/" class="md-nav__link">
+      <a href="../../../../developer_guide/agent_protocol/" class="md-nav__link">
         
   
   
@@ -14162,7 +13641,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/authentication/" class="md-nav__link">
+      <a href="../../../../developer_guide/authentication/" class="md-nav__link">
         
   
   
@@ -14190,7 +13669,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/ci_api_coverage/" class="md-nav__link">
+      <a href="../../../../developer_guide/ci_api_coverage/" class="md-nav__link">
         
   
   
@@ -14218,7 +13697,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/mypy/" class="md-nav__link">
+      <a href="../../../../developer_guide/mypy/" class="md-nav__link">
         
   
   
@@ -14246,7 +13725,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/grpc-stub-regeneration/" class="md-nav__link">
+      <a href="../../../../developer_guide/grpc-stub-regeneration/" class="md-nav__link">
         
   
   
@@ -14274,7 +13753,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/network_dispatcher/" class="md-nav__link">
+      <a href="../../../../developer_guide/network_dispatcher/" class="md-nav__link">
         
   
   
@@ -14302,7 +13781,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/release_process/" class="md-nav__link">
+      <a href="../../../../developer_guide/release_process/" class="md-nav__link">
         
   
   
@@ -14330,7 +13809,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/standards/" class="md-nav__link">
+      <a href="../../../../developer_guide/standards/" class="md-nav__link">
         
   
   
@@ -14358,7 +13837,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/state_machine/" class="md-nav__link">
+      <a href="../../../../developer_guide/state_machine/" class="md-nav__link">
         
   
   
@@ -14386,7 +13865,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/updating_docs/" class="md-nav__link">
+      <a href="../../../../developer_guide/updating_docs/" class="md-nav__link">
         
   
   
@@ -14414,7 +13893,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../developer_guide/workflow/" class="md-nav__link">
+      <a href="../../../../developer_guide/workflow/" class="md-nav__link">
         
   
   
@@ -14496,7 +13975,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../plans/" class="md-nav__link">
+      <a href="../../../../plans/" class="md-nav__link">
         
   
   
@@ -14524,7 +14003,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../plans/api-query-batching-roadmap/" class="md-nav__link">
+      <a href="../../../../plans/api-query-batching-roadmap/" class="md-nav__link">
         
   
   
@@ -14552,7 +14031,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../plans/blob-storage-roadmap/" class="md-nav__link">
+      <a href="../../../../plans/blob-storage-roadmap/" class="md-nav__link">
         
   
   
@@ -14634,7 +14113,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/installation/" class="md-nav__link">
+      <a href="../../../../operator_guide/installation/" class="md-nav__link">
         
   
   
@@ -14662,7 +14141,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/agent_operations/" class="md-nav__link">
+      <a href="../../../../operator_guide/agent_operations/" class="md-nav__link">
         
   
   
@@ -14690,7 +14169,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/artifacts/" class="md-nav__link">
+      <a href="../../../../operator_guide/artifacts/" class="md-nav__link">
         
   
   
@@ -14718,7 +14197,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/authentication/" class="md-nav__link">
+      <a href="../../../../operator_guide/authentication/" class="md-nav__link">
         
   
   
@@ -14746,7 +14225,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/capacity_refusals/" class="md-nav__link">
+      <a href="../../../../operator_guide/capacity_refusals/" class="md-nav__link">
         
   
   
@@ -14774,7 +14253,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/credential_rotation/" class="md-nav__link">
+      <a href="../../../../operator_guide/credential_rotation/" class="md-nav__link">
         
   
   
@@ -14802,7 +14281,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/database/" class="md-nav__link">
+      <a href="../../../../operator_guide/database/" class="md-nav__link">
         
   
   
@@ -14830,7 +14309,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/events/" class="md-nav__link">
+      <a href="../../../../operator_guide/events/" class="md-nav__link">
         
   
   
@@ -14858,7 +14337,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/exception_tracking/" class="md-nav__link">
+      <a href="../../../../operator_guide/exception_tracking/" class="md-nav__link">
         
   
   
@@ -14886,7 +14365,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/kerbside/" class="md-nav__link">
+      <a href="../../../../operator_guide/kerbside/" class="md-nav__link">
         
   
   
@@ -14914,7 +14393,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/load_balancing/" class="md-nav__link">
+      <a href="../../../../operator_guide/load_balancing/" class="md-nav__link">
         
   
   
@@ -14942,7 +14421,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/locks/" class="md-nav__link">
+      <a href="../../../../operator_guide/locks/" class="md-nav__link">
         
   
   
@@ -14970,7 +14449,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/logging/" class="md-nav__link">
+      <a href="../../../../operator_guide/logging/" class="md-nav__link">
         
   
   
@@ -14998,7 +14477,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/networking/overview/" class="md-nav__link">
+      <a href="../../../../operator_guide/networking/overview/" class="md-nav__link">
         
   
   
@@ -15026,7 +14505,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/node_health/" class="md-nav__link">
+      <a href="../../../../operator_guide/node_health/" class="md-nav__link">
         
   
   
@@ -15054,7 +14533,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/power_states/" class="md-nav__link">
+      <a href="../../../../operator_guide/power_states/" class="md-nav__link">
         
   
   
@@ -15082,7 +14561,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/python_versions/" class="md-nav__link">
+      <a href="../../../../operator_guide/python_versions/" class="md-nav__link">
         
   
   
@@ -15110,7 +14589,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/scheduler/" class="md-nav__link">
+      <a href="../../../../operator_guide/scheduler/" class="md-nav__link">
         
   
   
@@ -15138,7 +14617,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/threads/" class="md-nav__link">
+      <a href="../../../../operator_guide/threads/" class="md-nav__link">
         
   
   
@@ -15166,7 +14645,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/upgrades/" class="md-nav__link">
+      <a href="../../../../operator_guide/upgrades/" class="md-nav__link">
         
   
   
@@ -15194,7 +14673,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../operator_guide/vdi_console_tokens/" class="md-nav__link">
+      <a href="../../../../operator_guide/vdi_console_tokens/" class="md-nav__link">
         
   
   
@@ -15242,6 +14721,229 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#status-in-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status: In progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planning-effort" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planning effort
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-survey-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the survey found
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What the survey found">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-integration-fixture-shipped-in-phase-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The integration fixture shipped in phase 5
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#all-five-named-faults-are-injected-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        All five named faults are injected today
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-framing-parser-fuzz-target-shipped-in-phase-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The framing-parser fuzz target shipped in phase 2
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-procpidfd-reads-shipped-in-phase-4-and-the-premise-that" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The /proc/&lt;pid&gt;/fd reads shipped in phase 4, and the premise that
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-actual-gap-every-confinement-test-runs-in-the-false-positive-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The actual gap: every confinement test runs in the false-positive direction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-only-new-untrusted-parse-in-the-privileged-process-is-false" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        "The only new untrusted parse in the privileged process" is false
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-fixture-cannot-vary-behaviour-per-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The fixture cannot vary behaviour per request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-phase-8-and-earlier-phases-pushed-into-this-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What phase 8 and earlier phases pushed into this one
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#corrections-made-at-source-in-this-phases-planning-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corrections made at source in this phase's planning commit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nothing-else-was-wrong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nothing else was wrong
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risks-and-mitigations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks and mitigations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#definition-of-done" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Definition of done
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#back-brief" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back brief
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -15261,128 +14963,530 @@
   
 
 
-<h1 id="announcement">Announcement<a class="headerlink" href="#announcement" title="Permanent link">&para;</a></h1>
-<p>The following is the email I propose to send to the openstack-discuss
-mailing list when I am ready to publicly announce instar:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Subject: Is there a safer way to handle untrusted disk images
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>than qemu-img?
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>For a while now I've been wondering if there's a safer way to
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>handle untrusted disk images in various clouds. They're a frequent
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>cause of security vulnerability announcements, largely because
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>qemu is a fairly complicated code base where the block device
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>handling is entangled into the larger product, qemu also implements
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>a variety of features clouds don't even want, and poorly
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>intentioned people can spend as much time as they want crafting
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>custom images to find interesting edge conditions in the
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>implementation. I am not convinced that the current strategy of
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>closing gaps as they're found is really paying off.
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>Recent examples of such `qemu-img` related vulnerabilities
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>include:
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>* CVE-2026-24708 (OSSA-2026-002)
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>* CVE-2024-44082 (OSSA-2024-003)
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>* CVE-2024-4467 (OSSA-2024-002)
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>* CVE-2024-32498 (OSSA-2024-001)
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>* CVE-2022-47951 (OSSA-2023-002)
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>I toyed with the idea of a "stripped down" `qemu-img` which could
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>simply not have the features which cause these vulnerabilities,
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>but the complexity of the qemu codebase makes this approach
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>painful, while also not presenting any of the other opportunities
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>of a greenfields approach like memory safety and a tight sandbox.
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>So what might a safer approach look like? My answer is to try and
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>offload the processing of untrusted data to the virtual machine
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>implementation in silicon -- it has strong separation guarantees
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>and it can be orchestrated so that there is simply no access to
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>anything not required for the strict processing of the image. So
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>for example no access to a file system, a network, and so forth.
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>Specifically, what if processing this untrusted and potentially
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>malicious data was done as a KVM guest with a custom virtual
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>machine manager (VMM)?
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>So I wrote it, and by "I wrote it" I mean Claude Code mostly
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>wrote it. Instar is a from scratch rethink of how to handle
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>untrusted image data as well as an opportunity for me to become
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>more familiar with code generation LLMs. All data processing
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>happens in a custom KVM guest which does not run an operating
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>system or have any access to system resources apart from those
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>provided to it by the custom VMM which orchestrates it. The best
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>way to think of this guest is as an embedded system running on a
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>virtual CPU. This is similar in approach to how AWS Nitro
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>Enclaves work in terms of prior art, whilst also being the
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>opposite in intent: Nitro protects sensitive data *from* the
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>cloud; instar protects the cloud *from* malicious data. To be
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>clear, `instar info` doesn't detect or block malicious images -
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>it processes them safely and reports what it finds. The security
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>comes from containment, not detection. It is then up to the
-<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>caller to decide how to handle what is reported.
-<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>
-<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>Instar currently requires Linux with KVM support on x86-64. Early
-<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>benchmarks suggest performance overhead from the KVM sandbox is
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>modest - in the noise for metadata operations like `info`.
-<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>
-<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>Images are provided to this guest as block devices using the
-<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>virtio-block protocol, but it should be noted that while the
-<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>guest and the VMM are using that protocol, the Linux kernel is
-<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>not involved. Instar is implemented in rust because bare metal
-<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>golang turned out to be a bit hard, and because the existing
-<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>rust VMM crates are actually quite good and used by projects
-<a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>like Firecracker already. You can read more about the technology
-<a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>choices and concepts behind instar in painful detail at
-<a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>https://github.com/shakenfist/instar/blob/main/docs/technology-primer.md
-<a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>
-<a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>The primary use case I'm targeting is validating untrusted images
-<a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>at upload time (e.g., in Glance), though the same approach could
-<a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a>apply anywhere qemu-img is invoked on user-supplied data.
-<a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>
-<a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a>The current goal of Instar is to be command line compatible with
-<a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>qemu-img (especially `qemu-img info` and `qemu-img convert`),
-<a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>but I also wonder about opportunities to get out of the game of
-<a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>parsing command output. Whilst Instar can certainly emit JSON
-<a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>formatted output, there are other options as well like running
-<a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a>it as a persistent daemon which services requests it receives
-<a id="__codelineno-0-81" name="__codelineno-0-81" href="#__codelineno-0-81"></a>over a unix domain socket. I've played that game with other code
-<a id="__codelineno-0-82" name="__codelineno-0-82" href="#__codelineno-0-82"></a>recently and find protobufs to be a reasonable protocol for such
-<a id="__codelineno-0-83" name="__codelineno-0-83" href="#__codelineno-0-83"></a>things. I don't know how OpenStack feels about protobufs however.
-<a id="__codelineno-0-84" name="__codelineno-0-84" href="#__codelineno-0-84"></a>
-<a id="__codelineno-0-85" name="__codelineno-0-85" href="#__codelineno-0-85"></a>By "command line compatible", I mean that my current goal is to
-<a id="__codelineno-0-86" name="__codelineno-0-86" href="#__codelineno-0-86"></a>provide a version of `instar info` and `instar convert` that is
-<a id="__codelineno-0-87" name="__codelineno-0-87" href="#__codelineno-0-87"></a>byte for byte identical to the output of the same `qemu-img info`
-<a id="__codelineno-0-88" name="__codelineno-0-88" href="#__codelineno-0-88"></a>or `qemu-img convert` command. This has some interesting edge cases
-<a id="__codelineno-0-89" name="__codelineno-0-89" href="#__codelineno-0-89"></a>in as much as `qemu-img` has changed its output format at least
-<a id="__codelineno-0-90" name="__codelineno-0-90" href="#__codelineno-0-90"></a>once since 2020. Additionally, I suspect I've found at least one
-<a id="__codelineno-0-91" name="__codelineno-0-91" href="#__codelineno-0-91"></a>`qemu-img` bug in this process. Instar resolves these issues by
-<a id="__codelineno-0-92" name="__codelineno-0-92" href="#__codelineno-0-92"></a>having a test suite of sample images, recording the `qemu-img`
-<a id="__codelineno-0-93" name="__codelineno-0-93" href="#__codelineno-0-93"></a>output for those images, and then generating a database of the
-<a id="__codelineno-0-94" name="__codelineno-0-94" href="#__codelineno-0-94"></a>different output formats. When you run `instar info` on your
-<a id="__codelineno-0-95" name="__codelineno-0-95" href="#__codelineno-0-95"></a>machine, instar attempts to detect the version of `qemu-img` you
-<a id="__codelineno-0-96" name="__codelineno-0-96" href="#__codelineno-0-96"></a>have installed, and will match its output format. The interesting
-<a id="__codelineno-0-97" name="__codelineno-0-97" href="#__codelineno-0-97"></a>little edge cases I've found along the way are documented at
-<a id="__codelineno-0-98" name="__codelineno-0-98" href="#__codelineno-0-98"></a>https://github.com/shakenfist/instar/blob/main/docs/quirks.md,
-<a id="__codelineno-0-99" name="__codelineno-0-99" href="#__codelineno-0-99"></a>and the output formats the `qemu-img info` produces are
-<a id="__codelineno-0-100" name="__codelineno-0-100" href="#__codelineno-0-100"></a>documented at
-<a id="__codelineno-0-101" name="__codelineno-0-101" href="#__codelineno-0-101"></a>https://github.com/shakenfist/instar/blob/main/docs/output-formats.md.
-<a id="__codelineno-0-102" name="__codelineno-0-102" href="#__codelineno-0-102"></a>
-<a id="__codelineno-0-103" name="__codelineno-0-103" href="#__codelineno-0-103"></a>At the moment I'd describe Instar as a "vigorous prototype". It
-<a id="__codelineno-0-104" name="__codelineno-0-104" href="#__codelineno-0-104"></a>implements `qemu-img info` and most of `qemu-img convert`, but
-<a id="__codelineno-0-105" name="__codelineno-0-105" href="#__codelineno-0-105"></a>does not yet know how to resize, rebase, snapshot, and so forth.
-<a id="__codelineno-0-106" name="__codelineno-0-106" href="#__codelineno-0-106"></a>I'd be interested in whether other people think this is an
-<a id="__codelineno-0-107" name="__codelineno-0-107" href="#__codelineno-0-107"></a>interesting idea or not, although honestly it was just kind of
-<a id="__codelineno-0-108" name="__codelineno-0-108" href="#__codelineno-0-108"></a>fun to build over the summer holidays. I'd particularly welcome
-<a id="__codelineno-0-109" name="__codelineno-0-109" href="#__codelineno-0-109"></a>feedback on whether this approach would be useful for your
-<a id="__codelineno-0-110" name="__codelineno-0-110" href="#__codelineno-0-110"></a>deployment, images that produce unexpected results, and thoughts
-<a id="__codelineno-0-111" name="__codelineno-0-111" href="#__codelineno-0-111"></a>on the daemon / protobuf interface idea.
-<a id="__codelineno-0-112" name="__codelineno-0-112" href="#__codelineno-0-112"></a>
-<a id="__codelineno-0-113" name="__codelineno-0-113" href="#__codelineno-0-113"></a>Instar is licensed under Apache 2.0. The code and extensive notes
-<a id="__codelineno-0-114" name="__codelineno-0-114" href="#__codelineno-0-114"></a>are at https://github.com/shakenfist/instar/. Bug reports,
-<a id="__codelineno-0-115" name="__codelineno-0-115" href="#__codelineno-0-115"></a>examples of images which didn't work as expected, and pull
-<a id="__codelineno-0-116" name="__codelineno-0-116" href="#__codelineno-0-116"></a>requests should all go there please.
-<a id="__codelineno-0-117" name="__codelineno-0-117" href="#__codelineno-0-117"></a>
-<a id="__codelineno-0-118" name="__codelineno-0-118" href="#__codelineno-0-118"></a>Michael
-</code></pre></div>
+<h1 id="http-input-phase-9-tests-and-fuzzing">HTTP input phase 9: tests and fuzzing<a class="headerlink" href="#http-input-phase-9-tests-and-fuzzing" title="Permanent link">&para;</a></h1>
+<h2 id="status-in-progress">Status: In progress<a class="headerlink" href="#status-in-progress" title="Permanent link">&para;</a></h2>
+<h2 id="planning-effort">Planning effort<a class="headerlink" href="#planning-effort" title="Permanent link">&para;</a></h2>
+<p>High. The master plan's section for this phase was six lines
+(<code>PLAN-http-input.md:1238-1243</code>) and named four things. The survey found
+three of them already shipped -- by phases 2, 4 and 5 -- and the fourth,
+a claim about what the privileged process parses, is false. So the phase
+had to be re-scoped before it could be planned, and what remains is the
+security-load-bearing half rather than the scaffolding: every claim this
+plan makes about what the sandbox <em>prevents</em> is untested today, and
+proving one requires a process that deliberately violates a policy, which
+is a shape this repository has nowhere else.</p>
+<h2 id="scope">Scope<a class="headerlink" href="#scope" title="Permanent link">&para;</a></h2>
+<p><strong>In scope.</strong></p>
+<ul>
+<li>Tests that prove the confinement <strong>denies</strong> what it claims to deny -- a
+  forbidden syscall killed, a forbidden path refused -- against the real
+  policy code rather than a copy of it.</li>
+<li><code>cargo-fuzz</code> targets for the two parses in the <strong>privileged</strong> process
+  that the master plan said did not exist: the URL parser and the
+  resolved-address classifier.</li>
+<li>A fixture that can vary its behaviour per request, which is what
+  reaching <code>compare</code>'s untested "no result received" arm needs, and the
+  faults that only become expressible once it can.</li>
+<li>The <code>subTest</code> reporting decision the master plan deferred to this phase.</li>
+<li>Correcting the master plan's phase 9 section at source, so the next
+  reader does not re-plan a phase that has mostly shipped.</li>
+</ul>
+<p><strong>Out of scope.</strong></p>
+<ul>
+<li><strong>Building the integration HTTP fixture, the five named faults, the
+  <code>/proc/&lt;pid&gt;/fd</code> reads and the framing-parser fuzz target.</strong> All four
+  shipped in earlier phases. See <em>What the survey found</em>; the phase 9
+  section is corrected in this phase's planning commit rather than left
+  to mislead.</li>
+<li><strong>Fuzzing the fetcher-side header parsers</strong> (<code>src/fetch/src/remote/headers.rs:35</code>,
+  the <code>Content-Range</code>, <code>ETag</code> and <code>Last-Modified</code> parses). They read bytes
+  an attacker chooses, which is exactly why they are in the confined half:
+  the partition's justification is that a compromise there degrades to
+  instar's baseline assumption that its input bytes are hostile. Fuzzing
+  them is worth doing one day and is recorded in Future work; it is not
+  what makes this phase's security argument checkable. See decision 5.</li>
+<li><strong>A whole-operation wall-clock deadline, and total byte or request
+  caps.</strong> Phase 8 declined all three with reasons
+  (<code>PLAN-http-input-phase-08-failures.md:300-309</code>). A rig that can stall
+  and fail repeatedly makes it tempting to reopen that by accident; this
+  phase does not.</li>
+<li><strong>Mid-body continuation</strong>, <strong>HTTP/2</strong>, and <strong>deliberately split
+  headers</strong> (the fixture omits the last on purpose,
+  <code>tests/helpers/range_server.py:100-114</code>).</li>
+<li><strong><code>docs/security.md</code>'s partition section, <code>ARCHITECTURE.md</code> and the
+  README's documentation links</strong> -- phase 10's, and this phase does not
+  pre-empt them. A test that proves a confinement claim does change what
+  phase 10 is entitled to assert, so this phase records which claims are
+  now evidenced; it does not write that page.</li>
+<li><strong>Chain fetcher reuse</strong> (phase 11), which wants this phase's rig and
+  phase 6's replay harness before it can show it saves anything
+  (<code>PLAN-http-input-phase-07-scope.md:398-403</code>).</li>
+</ul>
+<h2 id="what-the-survey-found">What the survey found<a class="headerlink" href="#what-the-survey-found" title="Permanent link">&para;</a></h2>
+<p>The headline: <strong>three of the four things this phase was told to build
+already exist, and the fourth's justification is wrong.</strong> The rig is not
+the work. The work is that nothing in the tree proves the sandbox stops
+anything.</p>
+<h3 id="the-integration-fixture-shipped-in-phase-5">The integration fixture shipped in phase 5<a class="headerlink" href="#the-integration-fixture-shipped-in-phase-5" title="Permanent link">&para;</a></h3>
+<p><code>tests/helpers/range_server.py</code> (516 lines) is a <code>RangeServer</code> over
+<code>ThreadingHTTPServer</code>, bound to loopback on a kernel-chosen port. It
+serves ranged 206 replies with <code>If-Range</code> handling against an <code>ETag</code>,
+serves over TLS with a minted chain, counts requests, and records
+<code>(start, end, If-Range)</code> per read. <code>fetch_environment(allow_loopback=True)</code>
+at <code>:499-513</code> sets <code>INSTAR_FETCH_ALLOW_LOOPBACK=1</code>, the variable
+<code>src/vmm/src/fetch/address.rs:361</code> reads. Phase 5's own plan said "the
+full rig is phase 9" (<code>PLAN-http-input-phase-05-http.md:69,394</code>); most of
+it arrived with the fixture instead.</p>
+<h3 id="all-five-named-faults-are-injected-today">All five named faults are injected today<a class="headerlink" href="#all-five-named-faults-are-injected-today" title="Permanent link">&para;</a></h3>
+<p>The master plan names no-range, truncation, an <code>ETag</code> change mid-transfer,
+429 and a stall. Each has an integration behaviour and a test, across
+phases 5 and 8. The thirteen <code>BEHAVIOUR_*</code> constants are at
+<code>tests/helpers/range_server.py:40-80</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Fault</th>
+<th>Behaviour</th>
+<th>Integration test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no-range</td>
+<td><code>BEHAVIOUR_IGNORE_RANGE</code> (<code>:43</code>)</td>
+<td><code>tests/test_info_http.py:482-492</code>, asserting the refusal names <code>--spool</code></td>
+</tr>
+<tr>
+<td>truncation</td>
+<td><code>BEHAVIOUR_SHORT_BODY</code> (<code>:55</code>), <code>_PAST_METADATA</code> (<code>:62</code>)</td>
+<td><code>test_info_http.py:566,721-736</code>; <code>test_remote_redaction.py:294,331-363</code></td>
+</tr>
+<tr>
+<td><code>ETag</code> change mid-transfer</td>
+<td><code>BEHAVIOUR_CHANGE_ETAG</code> (<code>:48</code>), flipping after the one-byte probe</td>
+<td><code>test_info_http.py:545</code></td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>BEHAVIOUR_RATE_LIMITED</code> (<code>:73</code>), <code>_UNAVAILABLE</code> (<code>:74</code>), <code>_PAST_PROBE</code> (<code>:80</code>)</td>
+<td><code>test_info_http.py:651</code> at open, <code>:690,702</code> mid-read</td>
+</tr>
+<tr>
+<td>stall</td>
+<td><code>BEHAVIOUR_STALL</code> (<code>:64</code>)</td>
+<td><code>test_info_http.py:590</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each also has a Rust-level analogue against a mock, in
+<code>src/fetch/src/remote/tests.rs</code> and <code>src/fetch/tests/remote_source.rs</code>.
+Nothing in the master plan's list is unfaulted.</p>
+<h3 id="the-framing-parser-fuzz-target-shipped-in-phase-2">The framing-parser fuzz target shipped in phase 2<a class="headerlink" href="#the-framing-parser-fuzz-target-shipped-in-phase-2" title="Permanent link">&para;</a></h3>
+<p><code>src/fuzz/fuzz_targets/fuzz_fetch_protocol.rs</code>, registered at
+<code>src/fuzz/Cargo.toml:319-320</code> and in the nightly list at
+<code>.github/workflows/coverage-fuzz.yml:241</code>. It feeds arbitrary bytes to
+every decoder, to <code>negotiate_block_size</code>, <code>Status::from_u32</code>,
+<code>Scheme::from_u32</code>, <code>expect_fd_count</code> and <code>accepted_block_size</code>. The
+master plan already records the move out of this phase
+(<code>PLAN-http-input.md:649-651</code>), and the phase 9 sentence was never
+updated to match.</p>
+<h3 id="the-procpidfd-reads-shipped-in-phase-4-and-the-premise-that">The <code>/proc/&lt;pid&gt;/fd</code> reads shipped in phase 4, and the premise that<a class="headerlink" href="#the-procpidfd-reads-shipped-in-phase-4-and-the-premise-that" title="Permanent link">&para;</a></h3>
+<p>would have blocked them is moot</p>
+<p>Phase 4 declined <code>PR_SET_DUMPABLE 0</code>, with the reasoning at
+<code>src/vmm/src/fetch/spawn.rs:313-319</code>: it is not a boundary, because a
+process of the same uid can attach to instar itself just as easily, and
+it would cost the parent the diagnostics. So the parent can read
+<code>/proc/&lt;pid&gt;</code> of its child, and four tests in <code>src/vmm/src/fetch/mod.rs</code>
+do: <code>:893</code> asserts the exact descriptor set
+<code>{0, 1, 2, CHILD_SOCKET_FD, CHILD_FILE_FD}</code>, <code>:944</code> reads <code>limits</code> for
+<code>RLIMIT_NPROC</code> and <code>RLIMIT_CORE</code>, <code>:970</code> reads <code>status</code> for
+<code>no_new_privs</code>, and <code>:998</code> covers the <code>SIGSYS</code> report note. Three more in
+<code>src/fetch/tests/remote_source.rs</code> observe from the fetcher's side
+(<code>:313</code>, <code>:383</code>, <code>:815</code>), gated by <code>INSTAR_REQUIRE_LANDLOCK</code> and
+<code>INSTAR_REQUIRE_SECCOMP</code> so a kernel without the feature fails rather
+than skips.</p>
+<h3 id="the-actual-gap-every-confinement-test-runs-in-the-false-positive-direction">The actual gap: every confinement test runs in the false-positive direction<a class="headerlink" href="#the-actual-gap-every-confinement-test-runs-in-the-false-positive-direction" title="Permanent link">&para;</a></h3>
+<p>This is the finding that reshapes the phase. Of the two end-to-end
+confinement tests, <code>src/fetch/tests/end_to_end.rs:740</code>
+(<code>a_fetcher_confined_as_instar_confines_it_serves_every_byte_and_exits_zero</code>)
+and <code>:766</code>
+(<code>a_confined_fetcher_refuses_what_it_should_and_is_not_killed_for_it</code>),
+<strong>both ask whether the policy lets the fetcher do its job.</strong> The second
+is about protocol refusals, not sandbox denials: it proves the fetcher can
+refuse a bad request and exit cleanly <em>under</em> the policy. The <code>/proc</code>
+tests above assert policy <em>state</em> -- which descriptors are open, what the
+rlimits say, that <code>Seccomp</code> and <code>NoNewPrivs</code> are set -- not policy
+<em>effect</em>.</p>
+<p>Greps for <code>EACCES</code>, <code>SIGSYS</code>, <code>EPERM</code> and signal assertions across
+<code>src/fetch/tests/</code> and <code>src/vmm/src/fetch/mod.rs</code> find no test that
+attempts something the policy forbids and asserts it was stopped. So:</p>
+<ul>
+<li>the deny-all Landlock ruleset is never shown to deny a path;</li>
+<li>the eleven-syscall allowlist is never shown to kill on a twelfth;</li>
+<li><code>RLIMIT_NPROC 0</code> is never shown to prevent a fork.</li>
+</ul>
+<p>Each of those is a claim this plan's security argument rests on, and each
+is asserted from the policy's description rather than from its behaviour.
+A policy that was accidentally permissive -- a filter installed in the
+wrong order, a ruleset whose handled-access mask dropped a bit, an
+allowlist with one entry too many -- would pass every test in the tree
+today.</p>
+<h3 id="the-only-new-untrusted-parse-in-the-privileged-process-is-false">"The only new untrusted parse in the privileged process" is false<a class="headerlink" href="#the-only-new-untrusted-parse-in-the-privileged-process-is-false" title="Permanent link">&para;</a></h3>
+<p>The master plan's justification for the framing-parser fuzz target says it
+is the only new untrusted parse on the privileged side. Two others are:</p>
+<ul>
+<li><code>parse_http_url</code> (<code>src/vmm/src/fetch/url.rs:234</code>, 714 lines in the file)
+  parses user-supplied URL text -- userinfo, host, port, target, ASCII and
+  control characters. User-influenced rather than attacker-influenced, and
+  pure, which makes it cheap to fuzz.</li>
+<li>The resolved-address classifier (<code>src/vmm/src/fetch/address.rs</code>, 815
+  lines) classifies <strong>DNS answers</strong>, which an attacker does choose. It is
+  the loopback, link-local and RFC1918 deny that phase 5 made a boundary
+  rather than advice, by having the privileged side resolve, police, pin
+  and connect. A classifier that mis-parses an address is a hole in that
+  boundary.</li>
+</ul>
+<p>Neither has a fuzz target: <code>src/fuzz/Cargo.toml</code> references nothing under
+<code>src/vmm/src/fetch/</code>. The part of the premise that <em>is</em> right is that the
+privileged side never parses HTTP response headers -- those are in the
+confined half at <code>src/fetch/src/remote/headers.rs:35</code>, and the only
+HTTP-looking text under <code>src/vmm/src/fetch/</code> is a test fixture.</p>
+<h3 id="the-fixture-cannot-vary-behaviour-per-request">The fixture cannot vary behaviour per request<a class="headerlink" href="#the-fixture-cannot-vary-behaviour-per-request" title="Permanent link">&para;</a></h3>
+<p><code>RangeServer</code>'s behaviour is fixed for the server's lifetime, with one
+special case: the <code>_PAST_PROBE</code> and <code>_PAST_METADATA</code> variants key on the
+probe range <code>(0, 0)</code>. So it cannot express "the eighth read fails", "one
+stall among otherwise good reads", a 416, or a <code>Content-Range</code> that
+disagrees with itself. That is why <code>compare</code>'s "no result received" arm is
+untested: reaching it needs a server that fails only after N requests
+(<code>PLAN-http-input.md:1222-1226</code>).</p>
+<h3 id="what-phase-8-and-earlier-phases-pushed-into-this-one">What phase 8 and earlier phases pushed into this one<a class="headerlink" href="#what-phase-8-and-earlier-phases-pushed-into-this-one" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>compare</code>'s generic, untested "no result received" arm
+  (<code>PLAN-http-input.md:1222-1226</code>;
+  <code>PLAN-http-input-phase-08-failures.md:590-600</code>), called "a real
+  remaining gap" and "a candidate issue".</li>
+<li>The <code>subTest</code> decision (<code>PLAN-http-input.md:2001-2011</code>). Found while
+  proving a mutation in phase 4: every test in <code>TestInfoFileUrl</code> loops
+  fixtures inside <code>with self.subTest(...)</code>, and when one subtest fails the
+  test's own result never arrives. The mutated run reported
+  <code>Ran: 7, Passed: 3, Failed: 1</code> with three workers at <code>N/A</code>, and the one
+  test alone under <code>--concurrency 1</code> reported that no tests ran, although
+  every subtest failure printed in full. <code>tools/ci/check-stestr-run.sh</code> is
+  what refuses that. The master plan says phase 9 should decide whether
+  the loop stays a <code>subTest</code>. There are seven such loops in
+  <code>tests/test_info_http.py</code> and one in <code>tests/test_scope_http.py</code>.</li>
+<li>The fault-injection rig as a dependency of phase 11
+  (<code>PLAN-http-input-phase-07-scope.md:398-403</code>).</li>
+</ul>
+<h3 id="corrections-made-at-source-in-this-phases-planning-commit">Corrections made at source in this phase's planning commit<a class="headerlink" href="#corrections-made-at-source-in-this-phases-planning-commit" title="Permanent link">&para;</a></h3>
+<p>The master plan's phase 9 section is rewritten to say what shipped where,
+so it no longer asks for four things that mostly exist, and its claim
+about the only untrusted privileged parse is corrected. <code>docs/plans/index.md</code>'s
+row gains the same, in the running narrative style it already uses. One
+stale fact from phase 8 is fixed in the same commit: the row says
+<code>src/fetch/src/remote/tests.rs</code> "sits exactly at the source-size
+ratchet's 1500-line threshold", which was true when written and is not now
+-- the file is 1,628 lines with a baseline entry to match
+(<code>tools/source-size-baseline:28</code>). Later steps must not redo any of this.</p>
+<h3 id="nothing-else-was-wrong">Nothing else was wrong<a class="headerlink" href="#nothing-else-was-wrong" title="Permanent link">&para;</a></h3>
+<p>Every other factual claim in the phase 9 section checked out, and the
+infrastructure the step briefs rely on is as the earlier phases left it.</p>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<p><strong>1. The phase keeps its slot and changes its content.</strong> With three of
+four items shipped, the cheap conclusion is that phase 9 is nearly done
+and should be collapsed into phase 10. That is wrong, and the reason is
+the shape of what shipped: the parts that exist are the <em>scaffolding</em> --
+a server that can lie, a target that can be fuzzed, a way to read
+<code>/proc</code>. The part that does not exist is any evidence for what the
+sandbox prevents. This plan's whole justification for putting a TLS
+stack, a header parser and a redirect follower in a second process is
+that the second process is confined; the tests show only that the
+confinement does not get in the way. A phase that closes that is worth
+more than the one that was scheduled.</p>
+<p><strong>2. The denial tests run against the real policy, in a fresh process,
+driven by a purpose-built helper binary.</strong> Four shapes were considered.</p>
+<ul>
+<li><em>Assert harder on policy state</em> -- read the installed filter back and
+  compare it to the allowlist. This is what the tree already does, one
+  level down, and it still never executes the policy. Declined.</li>
+<li><em>Have <code>instar-fetch</code> itself attempt the forbidden thing under a hidden
+  flag.</em> Declined outright: it puts code whose purpose is to violate the
+  policy inside the binary that holds the policy, in the untrusted half
+  of the partition. The sandbox's value is that this binary contains no
+  such path.</li>
+<li><em>Fork inside the test harness and apply the policy in the child.</em>
+  Tempting, because <code>Policy::apply</code> (<code>src/fetch/src/confine.rs:672</code>) is
+  right there. Declined: the test harness is multi-threaded, and
+  <code>apply</code> allocates and takes locks, which is precisely what a forked
+  child of a threaded process may not do. It would work until it
+  deadlocked on someone else's machine.</li>
+<li><strong>Chosen:</strong> a second <code>[[bin]]</code> in the <code>instar-fetch</code> package that
+  includes the real <code>confine</code> module, applies the policy named in its
+  argv, attempts the one forbidden operation named in its argv, and
+  exits. The driving integration test spawns it with
+  <code>env!("CARGO_BIN_EXE_&lt;name&gt;")</code> -- the pattern <code>end_to_end.rs:186</code> and
+  <code>remote_source.rs:248</code> already use -- and asserts on the wait status:
+  <code>SIGSYS</code> for a syscall the allowlist kills, <code>EACCES</code> for a path
+  Landlock refuses, the fork failing for <code>RLIMIT_NPROC 0</code>. The policy
+  under test is the shipped source, compiled from the same file, in a
+  single-threaded process that reached it by <code>exec</code> exactly as the
+  fetcher does.</li>
+</ul>
+<p><strong>3. The helper is always built, never feature-gated.</strong> A
+<code>required-features</code> gate would mean <code>make test-rust</code> had to pass the
+feature, and a test that needs a flag to run is a test that silently does
+not. This repository has been bitten by that shape more than once -- a
+missing oracle producing a green run that asserted nothing. The cost is a
+test-only binary in the package; the step must <em>verify</em> it is excluded
+from the packaging manifests rather than assume it, because those
+manifests have been wrong about a source tree before. The denial tests
+themselves follow the existing <code>INSTAR_REQUIRE_LANDLOCK</code> /
+<code>INSTAR_REQUIRE_SECCOMP</code> convention, so a kernel without the feature
+fails the run instead of skipping it quietly.</p>
+<p><strong>4. Fuzz the address classifier as well as the URL parser, and treat the
+classifier as the more important of the two.</strong> The URL parser reads what
+the user typed; the classifier reads what DNS answered, which an attacker
+picks. Since phase 5 made the privileged side resolve and police,
+the classifier <em>is</em> the boundary that keeps a fetcher off the loopback
+interface and off RFC1918. A target for it is the highest-value new fuzz
+target in this phase, and the master plan's claim that no such parse
+exists is the reason it has none.</p>
+<p><strong>5. The fetcher-side header parsers stay unfuzzed, and that is a
+position rather than an omission.</strong> They read attacker-chosen bytes,
+which sounds like the strongest case in the tree for a fuzz target. The
+reason they are out of scope is the partition: they run with a deny-all
+Landlock ruleset, an eleven-syscall allowlist holding no <code>socket</code>,
+<code>connect</code> or <code>open</code>, <code>RLIMIT_NPROC 0</code>, and none of the user's authority.
+A memory-safety bug there buys an attacker a process that can already
+only read bytes they sent. Fuzzing them is cheap and worth doing; it is
+recorded in Future work with this reasoning, so that a later reader can
+disagree with the ranking rather than guess at it. <strong>This is the decision
+a reviewer is most likely to contest</strong>, and the contest is legitimate: if
+decision 2's denial tests were to fail, this ranking would invert on the
+spot, because it is the confinement that makes the fetcher's bugs cheap.
+Steps 9a and 9d are therefore ordered so that the denial result is known
+before this plan's Future work entry is written.</p>
+<p><strong>6. <code>TestInfoFileUrl</code>'s fixture loops become one test per fixture.</strong> The
+master plan asks this phase to decide. The <code>subTest</code> form loses the
+test's result when a subtest fails, so a regression is red as a truncated
+run rather than as a named failure, and the only thing that refuses it is
+a run-integrity script. A generated test per fixture names the failing
+fixture in the result stream, which is what a reader of a CI log needs.
+The cost is churn in tests three phases old and a longer test list; the
+benefit is that the next mutation run reports what broke. Scoped to the
+remote-input suites this plan owns -- seven loops in
+<code>tests/test_info_http.py</code>, one in <code>tests/test_scope_http.py</code> -- and not
+swept across the repository, which is a separate change with a separate
+argument.</p>
+<p><strong>7. The fixture gains per-request behaviour, not a scripting language.</strong>
+The need is "fail after N requests" and "one bad read among good ones".
+A behaviour that is a sequence consumed per request covers both, keeps
+the existing fixed-behaviour constructor working unchanged, and adds no
+DSL for a future test to misuse. The probe-keyed special cases
+(<code>_PAST_PROBE</code>, <code>_PAST_METADATA</code>) stay as they are; they express
+something a sequence cannot, because the probe's position is not fixed.</p>
+<p><strong>8. <code>compare</code>'s arm is tested here, not filed as an issue.</strong> Phase 8
+called it a candidate issue because it could not reach it. This phase
+builds the thing that reaches it, so filing an issue would be filing a
+ticket against work in the same pull request.</p>
+<h2 id="steps">Steps<a class="headerlink" href="#steps" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Effort</th>
+<th>Model</th>
+<th>Isolation</th>
+<th>Brief for sub-agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>9a</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td><strong>Prove the confinement denies what it claims to deny.</strong> Read decision 2 of this plan before starting; its shape is chosen and the three rejected alternatives are rejected for reasons, so do not substitute one of them. Today every confinement test runs in the false-positive direction: <code>src/fetch/tests/end_to_end.rs:740</code> proves a confined fetcher serves every byte and exits zero, <code>:766</code> proves it can refuse a protocol request without being killed, and the four tests at <code>src/vmm/src/fetch/mod.rs:893,944,970,998</code> assert policy <em>state</em> read out of <code>/proc/&lt;pid&gt;/{fd,limits,status}</code>. Nothing asserts that the policy stops anything: greps for <code>EACCES</code>, <code>SIGSYS</code> and <code>EPERM</code> across <code>src/fetch/tests/</code> and <code>src/vmm/src/fetch/mod.rs</code> find no such assertion. Add a second <code>[[bin]]</code> to the <code>instar-fetch</code> package -- the package is a binary crate with no <code>[lib]</code>, so share the policy by <code>#[path = "../confine.rs"] mod confine;</code> or equivalent, never by copying it; a test against a copied policy is a test of the copy. The helper takes the layer list in the form <code>Policy::parse</code> accepts (<code>src/fetch/src/confine.rs:634</code>, and see <code>layers_instar_would_name</code> at <code>end_to_end.rs:642</code> for how a test picks layers the running kernel actually has), applies it with <code>Policy::apply</code> (<code>:672</code>), then attempts exactly one forbidden operation named by its second argument and exits. Cover at least: an <code>openat</code> of a path that exists and is readable without the policy, expecting Landlock to refuse it; a syscall outside the eleven-entry allowlist, expecting <code>SECCOMP_RET_KILL_PROCESS</code>; and a <code>fork</code>, expecting <code>RLIMIT_NPROC 0</code> to refuse it. Pick the out-of-allowlist syscall by reading the allowlist rather than guessing, and choose one with no side effect if it were permitted. The driving test goes in <code>src/fetch/tests/</code> and spawns the helper with <code>env!("CARGO_BIN_EXE_&lt;name&gt;")</code>, the pattern at <code>end_to_end.rs:186</code> and <code>remote_source.rs:248</code>; it asserts on the wait status -- killed by <code>SIGSYS</code> for the syscall case, a non-zero exit carrying <code>EACCES</code> for the path case -- and the failure message must name which layer was expected to stop what, so a future reader of a red CI log knows which claim broke. Gate the tests on <code>INSTAR_REQUIRE_LANDLOCK</code> / <code>INSTAR_REQUIRE_SECCOMP</code> the way <code>src/fetch/tests/remote_source.rs:313,815</code> already do, so a kernel without the feature fails rather than skips. Per decision 3 the helper is <strong>not</strong> feature-gated: verify, by reading the packaging manifests and saying what you read, that a test-only binary in this package is not shipped -- do not assume it, because these manifests have been wrong about a source tree before. <strong>Report the results as measurements</strong>, including any attempt the policy did <em>not</em> stop: a surprise here is the most valuable thing this phase can produce and must not be smoothed over into a passing test. Commit subject: "Prove the fetcher's sandbox refuses what it must."</td>
+</tr>
+<tr>
+<td>9b</td>
+<td>high</td>
+<td>opus</td>
+<td>none</td>
+<td><strong>Fuzz the two privileged-side parses the master plan said did not exist.</strong> The master plan justified its framing-parser target by calling it "the only new untrusted parse in the privileged process"; that is false, and this step closes the gap. Add two <code>cargo-fuzz</code> targets. The first covers <code>parse_http_url</code> (<code>src/vmm/src/fetch/url.rs:234</code>, <code>pub fn parse_http_url(scheme: Scheme, rest: &amp;str) -&gt; Result&lt;RemoteTarget, String&gt;</code>); feed it arbitrary bytes as the <code>rest</code> argument across both <code>Scheme</code> values, and where it returns <code>Ok</code>, assert the invariants a <code>RemoteTarget</code> is supposed to carry -- read the type and its accessors in that file, and round-trip through <code>RemoteTarget::url()</code> where that is meaningful. The second, and the more important of the two per decision 4, covers the resolved-address classifier in <code>src/vmm/src/fetch/address.rs</code> (815 lines): it classifies DNS answers, which an attacker chooses, and it is the loopback, link-local and RFC1918 deny that phase 5 made a boundary by having the privileged side resolve, police, pin and connect. Read the module and fuzz the classification entry points over arbitrary address bytes and families; the property to assert is the one that matters -- that an address the classifier accepts is never one of the denied classes -- rather than merely that it does not panic. Note <code>INSTAR_FETCH_ALLOW_LOOPBACK</code> (<code>address.rs:361</code>) deliberately relaxes the loopback rule, so a fuzz target must either not set it or account for it; say which you chose. Register both in <code>src/fuzz/Cargo.toml</code> next to <code>fuzz_fetch_protocol</code> (<code>:319-320</code>) <strong>and</strong> in the nightly target list at <code>.github/workflows/coverage-fuzz.yml:241</code> -- a target registered in only one of the two is a target that never runs, and the budgets come from <code>tools/ci/fuzz-tier.sh</code>. Do not add a target for <code>src/fetch/src/remote/headers.rs</code>: decision 5 declines it with reasoning. Run each new target locally for a bounded time under <code>timeout</code> and report the iteration counts and any crash; file a crash you find as an issue rather than fixing an unrelated parser in this phase, and say in the execution notes what you ran. Commit subject: "Fuzz the URL and address parses instar runs itself."</td>
+</tr>
+<tr>
+<td>9c</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td><strong>Let the fixture vary its behaviour per request, then reach <code>compare</code>'s untested arm.</strong> <code>tests/helpers/range_server.py</code> (516 lines) fixes its behaviour for the server's lifetime; the thirteen <code>BEHAVIOUR_*</code> constants are at <code>:40-80</code>, and only <code>BEHAVIOUR_RATE_LIMITED_PAST_PROBE</code> (<code>:80</code>) and <code>BEHAVIOUR_SHORT_BODY_PAST_METADATA</code> (<code>:62</code>) vary at all, by keying on the probe range <code>(0, 0)</code>. Per decision 7, add the ability to give a <strong>sequence</strong> of behaviours consumed one per request, leaving the existing fixed-behaviour constructor working exactly as it does -- every current caller must be untouched, and <code>tests/test_info_http.py</code>, <code>test_scope_http.py</code>, <code>test_remote_progress.py</code> and <code>test_remote_redaction.py</code> all use it. Do not add a scripting language or a callback DSL; a list consumed per request is the whole feature. The server already counts requests (<code>requests</code>, <code>:385</code>) and records <code>(start, end, If-Range)</code> per read (<code>conditions</code>, <code>:389</code>), so the bookkeeping exists. Then use it for the thing phase 8 could not test: <code>compare</code>'s "no result received" arm, which <code>PLAN-http-input.md:1222-1226</code> records as the last of the three left generic and untested, and which needs a server that fails only after N requests. Write that test, assert the message names the I/O failure rather than being generic, and assert the signed-query redaction holds on that path too -- the pattern is in <code>tests/test_remote_redaction.py</code>, which drives a URL carrying <code>?sig=SUPERSECRET</code> and asserts the secret is absent. While the machinery is new and cheap, add the faults the fixture previously could not express, each with a test: a 416 reply, a <code>Content-Range</code> whose parts disagree with each other, and a stall partway through a body rather than at its start. Use <code>fetch_environment(allow_loopback=True)</code> (<code>:499-513</code>) as every existing test does. Run the affected classes with <code>stestr</code> and classify the run with <code>tools/ci/check-stestr-run.sh</code>, never by reading the totals block -- it prints <code>Failed: 0</code> for a run that lost a worker. Commit subject: "Fail a fetch only after the eighth read."</td>
+</tr>
+<tr>
+<td>9d</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td><strong>Replace the <code>subTest</code> fixture loops with one test per fixture.</strong> <code>PLAN-http-input.md:2001-2011</code> records the defect and defers the decision here; decision 6 of this plan settles it. Every test in <code>TestInfoFileUrl</code> loops fixtures inside <code>with self.subTest(...)</code>, and when a subtest fails the test's own result never arrives: the mutated run that found this reported <code>Ran: 7, Passed: 3, Failed: 1</code> with three workers at <code>N/A</code>, and the one test alone under <code>--concurrency 1</code> reported that no tests ran, although every subtest failure printed in full. Convert the loops to a generated test per fixture, so a failure names the fixture in the result stream. There are seven <code>subTest</code> loops in <code>tests/test_info_http.py</code> and one in <code>tests/test_scope_http.py</code>; <strong>those are the only ones in scope</strong> -- do not sweep the rest of the repository, which is a separate change with its own argument. Generate the methods rather than writing them out by hand where the fixture list is data, following whatever generation pattern already exists in <code>tests/</code> if there is one, and keep each generated name derived from the fixture so the name is stable across runs and reorderings. Python style for this repository: single quotes except docstrings, never triple-single quotes, wrap at 120 columns, no trailing whitespace. Verify the change does what it is for by making one fixture fail on purpose, running the class, and confirming the run now names that fixture and reports a correct test count -- restore from a copy afterwards, never with <code>git checkout</code> of a directory, and paste the before-and-after run lines into the execution notes. Classify every run with <code>tools/ci/check-stestr-run.sh</code>. Commit subject: "Name the fixture that failed."</td>
+</tr>
+<tr>
+<td>9e</td>
+<td>medium</td>
+<td>sonnet</td>
+<td>none</td>
+<td><strong>Fold this phase's findings back into the master plan.</strong> Add to <code>docs/plans/PLAN-http-input.md</code>'s phase 9 section what the implementation discovered that this plan did not predict, in the style of the phase 5 to 8 sections, which each carry what the phase did and which premises changed. <strong>The survey's corrections are already made</strong> in this phase's planning commit: the phase 9 section already records that the fixture, the five faults, the <code>/proc/&lt;pid&gt;/fd</code> reads and the framing-parser fuzz target shipped in phases 2, 4 and 5, already corrects the claim that the framing parser is the only untrusted parse in the privileged process, and <code>docs/plans/index.md</code>'s row already carries the same plus the corrected line count for <code>src/fetch/src/remote/tests.rs</code>. Do not redo any of that. Leave the landed phase plans' own copies alone, including phase 4's and phase 5's statements about what phase 9 would build: those are each phase's record of what was true when written, and phase 7 set the precedent of not rewriting a landed plan's lineage. Write this plan's Future work entry for fuzzing the fetcher-side header parsers (<code>src/fetch/src/remote/headers.rs:35</code>) <strong>after</strong> reading step 9a's result, per decision 5: if the denial tests found the sandbox weaker than claimed, the ranking that put those parsers out of scope inverts, and the entry must say so rather than repeat decision 5 unchanged. Record which of <code>docs/security.md</code>'s eventual partition claims are now evidenced by a test and which are still asserted, as a list phase 10 can use -- but do <strong>not</strong> edit <code>docs/security.md</code> or <code>ARCHITECTURE.md</code>, which are phase 10's. Do not set this phase's Execution status or <code>Merged</code> cell: phase 10's first commit closes it out. Commit subject: "Record what phase 9 found."</td>
+</tr>
+</tbody>
+</table>
+<p>Steps 9a and 9b are independent of each other and of 9c and 9d, and none
+of them writes to a file another touches, so they may run in parallel.
+9e runs last and alone, because decision 5 makes its Future work entry
+depend on 9a's result.</p>
+<h2 id="risks-and-mitigations">Risks and mitigations<a class="headerlink" href="#risks-and-mitigations" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A denial test that passes for the wrong reason is worse than no
+  test.</strong> A helper that fails to apply the policy at all, or that dies
+  of something other than the denial, produces a non-zero status and a
+  green test. Mitigation: step 9a's brief requires the assertion to be
+  on the <em>specific</em> failure -- killed by <code>SIGSYS</code>, or <code>EACCES</code> from the
+  refused path -- and not merely on a non-zero exit; and the helper has a
+  control mode, run with no layers, that must succeed at the same
+  operation. The management session runs the helper by hand in both modes
+  and pastes both outcomes into the execution notes rather than trusting
+  the step's report.</li>
+<li><strong>The policy under test could drift from the policy shipped.</strong> The
+  whole value of these tests is that they exercise the real thing.
+  Mitigation: the brief forbids copying <code>confine.rs</code> and requires a
+  <code>#[path]</code> include or equivalent; the management session checks the
+  helper's source for a second definition of any policy constant before
+  committing.</li>
+<li><strong>A test-only binary could reach a package.</strong> Mitigation: decision 3
+  accepts the binary deliberately rather than feature-gating it, and the
+  brief requires the packaging manifests to be read and quoted. The
+  management session re-reads them itself; this repository's manifests
+  have failed to track a source tree before.</li>
+<li><strong>Step 9b's fuzz targets could be registered in one place and not the
+  other</strong>, which produces a target that is never run and a plan that
+  believes it is covered. Mitigation: the brief names both
+  <code>src/fuzz/Cargo.toml</code> and <code>.github/workflows/coverage-fuzz.yml:241</code>,
+  and the definition of done greps for each new target's name in both
+  files.</li>
+<li><strong>Step 9d's conversion could quietly reduce coverage</strong>, by generating
+  fewer tests than there were fixtures. Mitigation: the done criterion
+  counts the fixtures before and after and requires the numbers to match;
+  and the brief requires a deliberate failure to be injected and the run
+  output pasted, so the improvement is measured rather than asserted.</li>
+<li><strong>A new fault in step 9c could make an existing test flaky</strong> rather
+  than add a new one, because the per-request sequence changes how the
+  fixture is constructed. Mitigation: the brief requires every existing
+  caller to be untouched and the fixed-behaviour constructor to keep its
+  behaviour; the definition of done runs the four remote suites and
+  classifies the run with the integrity script.</li>
+<li><strong><code>src/fetch/src/remote/tests.rs</code> is 1,628 lines, over the
+  source-size ratchet's 1,500-line threshold</strong>
+  (<code>tools/source-size-ratchet.py</code>), carried by a baseline entry at
+  <code>tools/source-size-baseline:28</code>. Mitigation: no step in this phase
+  adds to that file -- new Rust tests go in <code>src/fetch/tests/</code>, new
+  Python in <code>tests/</code> -- and raising a baseline entry is a deliberate
+  hand edit, so a step that needs one must say so rather than do it
+  silently.</li>
+<li><strong>Other sessions are live in this repository.</strong> Worktrees exist for
+  <code>multi-extent-vmdk-phase-11-convert</code>, <code>consistency-fixes-2026-12-12</code>
+  and <code>retire-plans-2026-12-12</code>, and the last of those edits
+  <code>docs/plans/index.md</code>. Mitigation: expect a conflict in the index row
+  and rebase rather than reapply; the close-out commit is deliberately
+  separate and small so re-resolving it is cheap.</li>
+</ul>
+<h2 id="definition-of-done">Definition of done<a class="headerlink" href="#definition-of-done" title="Permanent link">&para;</a></h2>
+<ol>
+<li>A test attempts an <code>openat</code> of a readable path under the Landlock
+   layer and asserts it was refused with <code>EACCES</code>. Falsifiable: removing
+   the Landlock layer from the helper's argv makes that test fail, and
+   the execution notes quote both runs.</li>
+<li>A test attempts a syscall outside the allowlist and asserts the
+   process was killed by <code>SIGSYS</code>. Falsifiable: the assertion names the
+   signal, not merely a non-zero status; and the control run with no
+   layers completes the same syscall successfully.</li>
+<li>A test attempts a <code>fork</code> and asserts <code>RLIMIT_NPROC 0</code> refused it.</li>
+<li>The policy the helper applies is the shipped source. Falsifiable:
+   <code>grep</code> finds exactly one definition of each policy constant and one
+   <code>Policy::apply</code> in <code>src/fetch/</code>, and the helper's source contains
+   neither a copy of <code>confine.rs</code> nor a redefinition of a layer name.</li>
+<li>The denial tests fail, rather than skip, on a kernel that has the
+   feature: <code>INSTAR_REQUIRE_LANDLOCK=1 INSTAR_REQUIRE_SECCOMP=1</code> is set
+   for the run recorded in the execution notes, and the notes say which
+   kernel it was.</li>
+<li>A test-only binary is not packaged. Falsifiable: the packaging
+   manifests are quoted in the execution notes, and the quote shows
+   either that they enumerate binaries and do not name this one, or that
+   they do not enumerate binaries at all.</li>
+<li>Two new fuzz targets exist, one for <code>parse_http_url</code> and one for the
+   address classifier. Falsifiable: each target's name appears in both
+   <code>src/fuzz/Cargo.toml</code> and <code>.github/workflows/coverage-fuzz.yml</code>, and
+   the greps are quoted.</li>
+<li>The address-classifier target asserts a property, not just the absence
+   of a panic. Falsifiable: its source contains an assertion that an
+   accepted address is not in a denied class, quoted in the notes.</li>
+<li>Each new fuzz target has been run locally under <code>timeout</code> and its
+   iteration count is recorded. A crash is filed as an issue, with the
+   number in the notes.</li>
+<li><code>compare</code> reporting a mid-read failure names the I/O error rather
+    than saying no result was received, proven by a test that fails the
+    server only after N requests. Falsifiable: the test exists, and the
+    string "no result received" does not appear in its expected output.</li>
+<li>That test also asserts a signed query is redacted on <code>compare</code>'s
+    failure path: it drives a URL carrying <code>?sig=SUPERSECRET</code> and asserts
+    <code>SUPERSECRET</code> is absent from the output.</li>
+<li>The fixture serves a 416, a self-contradictory <code>Content-Range</code>, and a
+    stall partway through a body, each with a test.</li>
+<li>Every existing caller of <code>RangeServer</code> is unchanged. Falsifiable:
+    <code>git diff</code> over <code>tests/</code> shows no edit to a <code>RangeServer(...)</code>
+    construction outside the new tests.</li>
+<li>No <code>subTest</code> loop remains in <code>tests/test_info_http.py</code> or
+    <code>tests/test_scope_http.py</code>. Falsifiable: <code>grep -c subTest</code> returns 0
+    for both.</li>
+<li>The conversion did not lose a fixture: the count of generated tests
+    equals the count of fixtures the loops covered, and both numbers are
+    in the notes.</li>
+<li>A deliberately failed fixture is named in the run output. Falsifiable:
+    the before-and-after <code>stestr</code> lines are pasted in the execution
+    notes, and the after line names the fixture and reports a correct
+    test count.</li>
+<li>Every <code>stestr</code> run reported in this phase is classified by
+    <code>tools/ci/check-stestr-run.sh</code>, not by its totals block, and the
+    classification is quoted.</li>
+<li><code>make test-rust</code> passes, <code>make instar</code> builds, <code>make lint</code> is clean
+    and <code>pre-commit run --all-files</code> passes, each quoted with its exit
+    status. <code>make test-ci</code> and <code>make test-integration</code> are <strong>not</strong> run on
+    this host.</li>
+<li>No landed code or documentation outside <code>docs/plans/</code> cites a plan,
+    phase or step. Falsifiable:
+    <code>git diff origin/develop...HEAD -- src/ docs/ tests/ tools/ ':!docs/plans'</code>
+    over added lines, grepped for <code>PLAN-</code>, <code>[Pp]hase [0-9]</code> and
+    <code>step 9[a-e]</code>, prints nothing.</li>
+<li>No file under <code>docs/</code> outside <code>docs/plans/</code> gains a <code>file.rs:123</code>
+    style reference, which the <code>docs-line-references</code> pre-commit hook
+    forbids.</li>
+</ol>
+<h2 id="back-brief">Back brief<a class="headerlink" href="#back-brief" title="Permanent link">&para;</a></h2>
+<p>Before any step runs, back brief the operator on the understanding of
+this plan. Two points need an answer first, because both are cheap to
+propose and expensive to redo:</p>
+<ol>
+<li><strong>Decision 2's helper-binary shape.</strong> A second <code>[[bin]]</code> in the
+   <code>instar-fetch</code> package, always built, that applies the real policy and
+   then deliberately violates it. The alternatives and why each was
+   rejected are in decision 2; the one worth re-examining is whether a
+   binary whose purpose is to violate the sandbox should live in that
+   package at all, given the package is the untrusted half.</li>
+<li><strong>Decision 6's scope.</strong> Converting eight <code>subTest</code> loops is churn in
+   tests three phases old, for a reporting improvement rather than a
+   correctness one. It is in scope because the master plan put the
+   decision here; whether it is worth doing now, or worth recording as a
+   decision and deferring, is the operator's call.</li>
+</ol>
+<p>Steps 9a and 9b can then run in parallel with 9c and 9d; 9e runs last,
+because decision 5 makes its Future work entry depend on what 9a found.</p>
 
 
 
@@ -15403,7 +15507,7 @@ mailing list when I am ready to publicly announce instar:</p>
 
 
 <p class="md-content__report-issue">
-  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/instar/openstack-announcement-email.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/instar/openstack-announcement-email.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/instar/openstack-announcement-email/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
+  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/instar/plans/PLAN-http-input-phase-09-tests.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/instar/plans/PLAN-http-input-phase-09-tests.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/instar/plans/PLAN-http-input-phase-09-tests/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
     📝 Report an issue with this page
   </a>
 </p>
@@ -15444,10 +15548,10 @@ mailing list when I am ready to publicly announce instar:</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "features": [], "search": "../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      <script src="../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

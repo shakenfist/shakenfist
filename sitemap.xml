@@ -97,6 +97,10 @@
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control-phase-03-heat/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/andris/plans/PLAN-flow-control/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
@@ -773,10 +777,6 @@
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/openstack-announcement-email/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/output-formats/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
@@ -1049,6 +1049,14 @@
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-08-failures/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input-phase-09-tests/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-http-input/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
@@ -1094,66 +1102,6 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/plans/PLAN-multi-extent-vmdk/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/building-with-docker/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/data-transfer-comparison/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/data-transfer-direct-memory/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/data-transfer-other/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/data-transfer-virtio-block/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/data-transfer-virtio-vsock/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/kvm-hello-world/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/kvm-hello-world2/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/kvm/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/performance-counters/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/virtio-block/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/virtio-block2/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/virtio-block3/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/virtio-block4/</loc>
-         <lastmod>2026-12-14</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/prototypes/virtio-block5/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
@@ -2026,6 +1974,10 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-04-gateway-validation/</loc>
+         <lastmod>2026-12-14</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/ryll/plans/PLAN-untrusted-value-sweep-phase-05-regression-guards/</loc>
          <lastmod>2026-12-14</lastmod>
     </url>
     <url>
