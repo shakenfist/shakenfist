@@ -16117,6 +16117,38 @@ can check.</p>
 one which reads an inventory group without also filtering on <code>reachable</code>.
 <code>tools/ci-test-cross-node-reductions.sh</code> case 5 runs the inventory where the
 first database node is the absent one.</p>
+<h2 id="a-per-node-queue-has-exactly-one-drainer">A per-node queue has exactly one drainer<a class="headerlink" href="#a-per-node-queue-has-exactly-one-drainer" title="Permanent link">&para;</a></h2>
+<p><code>{node_uuid}-clusteroperation-{priority}</code> is drained by the named node's
+queue dispatcher. <code>{node_uuid}-network-{priority}</code> is drained by the named
+node's network dispatcher. Nothing else drains either of them, by design --
+<code>daemons/network/workitem.dispatcher_queue_names()</code> says so, and the
+partitioned-worker invariant beside it depends on it. So the moment a node
+leaves the cluster, every work item left in a queue it owns has no executor
+and never will, and <em>nothing</em> reclaims those items on age: an item nobody
+claimed has no claim for the stuck reaper to expire, the unclaimed reporter
+only reports, and the orphan reaper looks for an operation with no work
+queue row, which this is the exact opposite of.</p>
+<p>The only thing which reaps them is sf-cluster's deleted-node cleanup, which
+makes the list of queues it drains a correctness statement rather than
+housekeeping. It has been wrong twice: first keyed by fqdn while the queues
+are keyed by uuid, which drained none of the dead node's work and all of the
+shared <code>any-*</code> queues' live work (issue 4655), and then naming only the
+<code>clusteroperation</code> family, which left every per-node <em>network</em> operation
+behind (issue 5281). The second cost 40 minutes of a CI network being off
+the LAN after its network node role moved, because a queued
+<code>network_ensure_mesh</code> which could never run is still a pending operation,
+and
+<a href="../network_dispatcher/#guard-2-per-network-gating">the maintain pass's per-network gate</a>
+is unconditional -- correctly, because
+<a href="#a-grace-period-is-not-a-guard">A grace period is not a guard</a>. The bound
+belongs on the operation, not on the object waiting for it.</p>
+<p>Two rules follow. A new per-node queue family is added to that drain in the
+same commit which introduces it. And what the drain does with an item is
+decided by the item's payload, not by its queue's name: the test which read
+the name was <code>'-clusteroperation-' in queue_name</code>, which is false for every
+<code>-network-</code> queue, so widening the queue list alone would have dequeued
+those items and left their operations queued against a node which no longer
+exists -- the same freeze, with the work item gone as well.</p>
 
 
 

@@ -16498,6 +16498,23 @@ returns <code>True</code> if any in-flight op (<code>queued</code>, <code>prefli
 already targeting this network (observational ops are ignored). If <code>True</code>,
 the network is skipped for this pass: the in-flight op will fix the drift
 when it executes.</p>
+<p>The guard is unconditional, and deliberately so --
+<a href="../coding_rules/#a-grace-period-is-not-a-guard">A grace period is not a guard</a>
+is why it has no timeout. That makes the assumption above load-bearing: an
+operation which can <em>never</em> execute freezes its network for as long as it
+exists, with <code>state: created</code>, no error message and nothing reporting a
+problem. Two shapes can produce one, and only one of them used to be
+bounded. A state row whose <code>cluster_operations</code> row has gone is a phantom,
+which <code>reconcile_orphaned_objects</code> deletes on its hourly pass, after which
+the gate reads the target as idle. A work item left in a
+<code>{node_uuid}-network-{priority}</code> queue by a node which has left the cluster
+was bounded by nothing at all, because that queue is drained by that node's
+dispatcher and by nothing else: sf-cluster's deleted-node cleanup now drains
+both of a departing node's queue families and aborts their operations, which
+clears this guard and lets the next maintain pass repair the drift (issue
+5281). A node which is merely <em>missing</em> keeps its queued work, because it
+may yet come back, so the operator recovery path for a host which is gone
+for good is <code>sf-client node delete</code>.</p>
 <h4 id="guard-3-cooldown">Guard 3 — Cooldown<a class="headerlink" href="#guard-3-cooldown" title="Permanent link">&para;</a></h4>
 <p><code>mariadb.get_recent_terminal_op_states_for_target('network', n.uuid, limit=1)</code>
 returns the most recent terminal op for the network as a
