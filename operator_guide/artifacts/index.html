@@ -14296,6 +14296,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-fetch-which-is-no-longer-wanted-stops-waiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A fetch which is no longer wanted stops waiting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-an-instance-does-not-cancel-its-image-fetch" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14936,6 +14947,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-fetch-which-is-no-longer-wanted-stops-waiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A fetch which is no longer wanted stops waiting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-an-instance-does-not-cancel-its-image-fetch" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15159,6 +15181,34 @@ only if that cached copy is unusable too.</p>
 something artifacts have of their own; <a href="../../developer_guide/database_internals/#the-transient-failure-retry-budget-rides-on-the-work-item">the database
 internals</a>
 describe where the counter lives and why.</p>
+<p>A fetch which never got as far as the network is retried on the same
+budget. Only one fetch of an artifact runs at a time, and a second one
+waits up to <code>MAX_IMAGE_TRANSFER_SECONDS</code> for the first to finish, so a
+two gigabyte image arriving at 289 KB/s is a fetch that times out
+waiting rather than a fetch that failed. That is a capacity condition
+and the holder usually goes on to succeed -- it recorded a
+<code>timed out waiting for a lock</code> retry rather than erroring the artifact
+and tearing down the instance on the first timeout, which is what used
+to happen.</p>
+<h2 id="a-fetch-which-is-no-longer-wanted-stops-waiting">A fetch which is no longer wanted stops waiting<a class="headerlink" href="#a-fetch-which-is-no-longer-wanted-stops-waiting" title="Permanent link">&para;</a></h2>
+<p>A fetch waiting for another fetch of the same artifact re-reads, once
+every thirty seconds, whether anybody still wants the image: the
+instance whose create asked for it must still be in a state it can boot
+from, and the namespace the fetch runs for must still exist. If either
+of those has gone the wait ends there, with an <code>abandoning image fetch,
+as it is no longer wanted</code> audit event naming which one, and the
+operation ends in <code>abort</code> rather than <code>error</code> -- nothing failed, the
+work simply stopped being wanted.</p>
+<p>The wait is the one place this is worth re-checking, because whoever
+holds the lock is putting a version into the very artifact this fetch
+wanted: abandoning the wait costs the cluster nothing. Before this
+existed, a fetch whose namespace was deleted nine minutes into a
+thirty minute wait spent the remaining twenty one minutes waiting on
+behalf of an instance which no longer existed, and then took the
+failure path above -- which deletes a dependent instance.</p>
+<p>The same question is asked again if a fetch fails for any reason: an
+instance which has already gone is not driven into error by a fetch
+which failed after it went.</p>
 <h2 id="deleting-an-instance-does-not-cancel-its-image-fetch">Deleting an instance does not cancel its image fetch<a class="headerlink" href="#deleting-an-instance-does-not-cancel-its-image-fetch" title="Permanent link">&para;</a></h2>
 <p>Deleting an instance cancels the outstanding cluster operations which
 target it, so that none of them runs on against an instance which is
@@ -15176,6 +15226,13 @@ was the operation recording its own result: an aborted operation is
 hard deleted <code>CLUSTER_OPERATION_RETENTION</code> seconds later, which used to
 happen while the transfer was still running, and the completion write
 then had no operation left to write to.</p>
+<p>A fetch which has not started moving bytes gives itself up instead, and
+the delete still has nothing to do with it: see <a href="#a-fetch-which-is-no-longer-wanted-stops-waiting">a fetch which is no
+longer wanted stops waiting</a>
+above. The rationale for leaving a fetch alone -- that the transfer is
+mostly paid for already -- does not describe a fetch still queued behind
+another fetch of the same artifact, and that other fetch is bringing the
+image in regardless.</p>
 <p>The delete does not wait for the fetch, which is the one way this differs
 from a snapshot. A fetch touches none of the instance's disks, so there
 is nothing for a delete to overtake by running first, and waiting would

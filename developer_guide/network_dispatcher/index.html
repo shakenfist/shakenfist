@@ -13852,6 +13852,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-other-direction-an-operation-whose-dependant-has-gone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The other direction: an operation whose dependant has gone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exponential-back-off-map" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -15380,6 +15391,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-other-direction-an-operation-whose-dependant-has-gone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The other direction: an operation whose dependant has gone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exponential-back-off-map" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -16072,6 +16094,46 @@ on a dependency does not leave behind a work item which exists only to be
 discarded. The common case is not a write at all: an op the dispatcher
 deferred is already <code>queued</code>, and <code>_state_update()</code> returns early when the
 state is unchanged.</p>
+<h2 id="the-other-direction-an-operation-whose-dependant-has-gone">The other direction: an operation whose dependant has gone<a class="headerlink" href="#the-other-direction-an-operation-whose-dependant-has-gone" title="Permanent link">&para;</a></h2>
+<p>Everything above is about what an operation waits <em>for</em>. The opposite
+question -- whether whoever the operation is working <em>for</em> is still
+there -- is not the dispatchers' business, because it is not a question
+about the queue: nothing re-reads it when an operation ends up waiting
+for something other than a dependency.</p>
+<p><code>BaseClusterOperation.dependant_gone()</code> is that question, and it
+answers with prose saying what went, or <code>None</code> for "still wanted". The
+base implementation returns <code>None</code>, which is right for almost every
+operation type: an operation targets the object it is for, and deleting
+that object already cancels the operations targeting it (see
+<code>Instance.enqueue_delete</code>). Only a type which is deliberately <em>not</em>
+cancelled that way needs to ask.</p>
+<p><code>ArtifactFetchOp</code> is the one such type today. An instance delete leaves
+its image fetch running on purpose, because the blob is cluster wide and
+mostly paid for already (issue 5253), and the fetch therefore outlives
+the instance which asked for it. Its <code>dependant_gone()</code> reads the
+instance -- anything outside <code>Instance.HEALTHY_STATES</code> has gone -- and
+then the namespace the fetch runs for. It is asked in two places:</p>
+<ul>
+<li><code>ClusterLock.__enter__</code>, through the <code>abandon_if</code> callback a caller
+  may pass to <code>get_lock()</code>. A waiter is asked every
+  <code>ABANDON_CHECK_INTERVAL</code> (30) seconds and the wait ends in
+  <code>LockWaitAbandoned</code> rather than running out a timeout which, for the
+  artifact lock, is <code>MAX_IMAGE_TRANSFER_SECONDS</code>. An exception from the
+  callback keeps the wait going: a failed read is not evidence that
+  anything has gone, and raising would land in the caller's handler for
+  a failed acquisition.</li>
+<li>The operation's own failure arms, which must not drive an instance
+  into error over a failure which happened after the instance went. The
+  instance object those arms hold was read before the task began and can
+  be half an hour stale, so the decision is made against a fresh read.</li>
+</ul>
+<p>Both exist because of issue 5286: a second fetch of the same URL blocked
+on the artifact lock for the full 1800 seconds, nine minutes into which
+its namespace was deleted, and the timeout it eventually raised was
+wired to <code>enqueue_delete_due_error()</code> on a dependent instance. A lock
+timeout is now retried on the transient-failure budget instead, since
+whoever holds the lock is fetching a version into the same artifact and
+usually succeeds.</p>
 <h2 id="exponential-back-off-map">Exponential back-off map<a class="headerlink" href="#exponential-back-off-map" title="Permanent link">&para;</a></h2>
 <p>The back-off map (<code>self._defer_delays</code>, a plain <code>dict[str, float]</code>) records the
 next defer delay for each op UUID. Constants:</p>
