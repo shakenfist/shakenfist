@@ -391,9 +391,13 @@ def _fetch_remote_checksum(checksum_url):
 
 
 class ImageFetchHelper:
-    def __init__(self, inst, artifact):
+    def __init__(self, inst, artifact, abandon_if=None):
         self.instance = inst
         self.artifact = artifact
+        # Asked during the wait for the artifact lock below, and only
+        # then: it answers why this fetch is no longer wanted. See
+        # ClusterLock.__enter__ and BaseClusterOperation.dependant_gone.
+        self.abandon_if = abandon_if
 
         self.objects = [self.artifact]
         if self.instance:
@@ -401,8 +405,15 @@ class ImageFetchHelper:
 
     def get_image(self, cached_only=False):
         fetched_blobs = []
+        # The wait for this lock is the longest wait in the system: the
+        # holder may be pulling two gigabytes from a slow mirror, and
+        # MAX_IMAGE_TRANSFER_SECONDS is how long we will wait behind it.
+        # Whoever holds it is putting a version into this same artifact,
+        # so a caller whose own reason to fetch has gone gains nothing by
+        # staying (issue 5286).
         with self.artifact.get_lock(timeout=config.MAX_IMAGE_TRANSFER_SECONDS,
-                                    op='get image'):
+                                    op='get image',
+                                    abandon_if=self.abandon_if):
             # Transfer the requested image, in its original format, from either
             # within the cluster (if we have it cached), or from the source. This
             # means that even if we have a cached post transcode version of the image

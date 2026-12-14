@@ -10,6 +10,10 @@ from shakenfist.exceptions import BlobFetchFailed
 from shakenfist.exceptions import BlobMissing
 from shakenfist.exceptions import BlobTransferSetupFailed
 from shakenfist.exceptions import HTTPError
+from shakenfist.exceptions import LockException
+from shakenfist.exceptions import LockWaitAbandoned
+from shakenfist.instance import Instance
+from shakenfist.namespace import Namespace
 from shakenfist.schema.operations.artifact_fetch_op import create_and_enqueue
 from shakenfist.schema.operations.artifact_fetch_op import current_version
 from shakenfist.schema.operations.artifact_fetch_op import model
@@ -260,9 +264,10 @@ class ArtifactFetchOpFailureScaffold(base.ShakenFistTestCase):
         self.mock_mariadb.setup()
         self.mock_mariadb.create_namespace('system', 'key1', 'systemkey')
 
-    def _make_op(self, defer_count=0, instance_uuid=None):
+    def _make_op(self, defer_count=0, instance_uuid=None,
+                 namespace='system'):
         _, op_uuid = create_and_enqueue(
-            'system', self.URL, instance_uuid, [model_tasks.image_fetch],
+            namespace, self.URL, instance_uuid, [model_tasks.image_fetch],
             PRIORITY.user_facing)
         afo = ArtifactFetchOp.from_db(op_uuid)
         afo.state = ArtifactFetchOp.STATE_EXECUTING
@@ -354,6 +359,10 @@ class ArtifactFetchOpBlobReplicationFailureTestCase(
         # telling the instance, which is how issue 3494's instance was
         # abandoned in state initial.
         inst = mock.MagicMock()
+        # A fetch only errors an instance which is still there to be
+        # errored, so a mocked one has to say which state it is in
+        # (issue 5286).
+        inst.state.value = Instance.STATE_CREATING
         afo = self._make_op(instance_uuid=str(uuid4()))
 
         with mock.patch.object(
@@ -372,6 +381,7 @@ class ArtifactFetchOpBlobReplicationFailureTestCase(
         # must not be forced to error (an invalid transition), and the
         # abort must survive the failure.
         inst = mock.MagicMock()
+        inst.state.value = Instance.STATE_CREATING
         afo = self._make_op(instance_uuid=str(uuid4()))
         afo.state = ArtifactFetchOp.STATE_ABORT
 
@@ -384,6 +394,176 @@ class ArtifactFetchOpBlobReplicationFailureTestCase(
             afo.dispatch_task(model_tasks.image_fetch)
 
         self.assertEqual('abort', afo.state.value)
+
+
+class ArtifactFetchOpDependantGoneTestCase(ArtifactFetchOpFailureScaffold):
+    """What a fetch answers when it is asked if it is still wanted.
+
+    Issue 5286: nothing re-read the instance or the namespace during a
+    thirty minute wait for the artifact lock, so a fetch spent twenty
+    one minutes of it working for an instance which had already been
+    deleted with its namespace.
+    """
+
+    def _instance(self, state):
+        return self.mock_mariadb.create_instance(
+            'an-instance', namespace='system', set_state=state)
+
+    def test_a_healthy_instance_is_still_wanted(self):
+        inst = self._instance(Instance.STATE_CREATING)
+        afo = self._make_op(instance_uuid=str(inst.uuid))
+
+        self.assertIsNone(afo.dependant_gone())
+
+    def test_a_deleted_instance_has_gone(self):
+        inst = self._instance(Instance.STATE_DELETED)
+        afo = self._make_op(instance_uuid=str(inst.uuid))
+
+        self.assertIn('is deleted', afo.dependant_gone())
+
+    def test_an_instance_being_deleted_has_gone(self):
+        # The delete has been enqueued, which is enough: nothing is going
+        # to boot this instance from the image when the fetch lands.
+        inst = self._instance(Instance.STATE_DELETE_WAIT)
+        afo = self._make_op(instance_uuid=str(inst.uuid))
+
+        self.assertIn('is delete-wait', afo.dependant_gone())
+
+    def test_an_errored_instance_has_gone(self):
+        inst = self._instance(Instance.STATE_CREATING_ERROR)
+        afo = self._make_op(instance_uuid=str(inst.uuid))
+
+        self.assertIn('is creating-error', afo.dependant_gone())
+
+    def test_a_hard_deleted_instance_has_gone(self):
+        afo = self._make_op(instance_uuid=str(uuid4()))
+
+        self.assertIn('no longer exists', afo.dependant_gone())
+
+    def test_a_fetch_with_no_instance_is_still_wanted(self):
+        # The artifact API route enqueues a fetch with no instance at
+        # all, and its namespace is the only thing which can take its
+        # reason to exist away.
+        afo = self._make_op()
+
+        self.assertIsNone(afo.dependant_gone())
+
+    def test_a_deleted_namespace_has_gone(self):
+        # The coarser of the two checks, and the one which fired in the
+        # episode: a namespace cannot be deleted while it still has
+        # undeleted instances.
+        self.mock_mariadb.create_namespace('tenant', 'key1', 'tenantkey')
+        afo = self._make_op(namespace='tenant')
+        Namespace.from_db('tenant').state = Namespace.STATE_DELETED
+
+        self.assertIn('is deleted', afo.dependant_gone())
+
+    def test_a_missing_namespace_has_gone(self):
+        afo = self._make_op(namespace='never-existed')
+
+        self.assertIn('no longer exists', afo.dependant_gone())
+
+
+class ArtifactFetchOpLockWaitTestCase(ArtifactFetchOpFailureScaffold):
+    """A fetch which could not get the artifact lock.
+
+    Issue 5286: the lock wait's only outcome was a timeout, and the
+    timeout's only outcome was the error arm -- which deletes the
+    dependent instance. The holder's fetch in the reported episode went
+    on to complete normally, so the deletion was the cost of waiting
+    behind a slow mirror and nothing else.
+    """
+
+    def _dispatch_with(self, afo, exc, inst=None):
+        with mock.patch.object(
+                ArtifactFetchOp, '_image_fetch', side_effect=exc), \
+            mock.patch(
+                'shakenfist.operations.artifact_fetch_op.Instance.from_db',
+                return_value=inst):
+            afo.dispatch_task(model_tasks.image_fetch)
+
+    def _live_instance(self):
+        inst = mock.MagicMock()
+        inst.state.value = Instance.STATE_CREATING
+        return inst
+
+    def test_an_abandoned_wait_aborts_and_spares_the_instance(self):
+        inst = self._live_instance()
+        afo = self._make_op(instance_uuid=str(uuid4()))
+
+        self._dispatch_with(
+            afo, LockWaitAbandoned(
+                'Abandoned wait for lock a1 after 30.00 seconds: instance '
+                'x is deleted'),
+            inst=inst)
+
+        # Abort, not error: nothing failed, the work stopped being
+        # wanted. And nothing is told the instance failed, because the
+        # instance going is why the wait ended.
+        self.assertEqual('abort', afo.state.value)
+        inst.enqueue_delete_due_error.assert_not_called()
+        self.assertIsNone(self.mock_mariadb.get_work_queue_payload(self.QUEUE))
+
+    def test_a_lock_timeout_retries_rather_than_erroring(self):
+        inst = self._live_instance()
+        afo = self._make_op(instance_uuid=str(uuid4()))
+
+        self._dispatch_with(
+            afo, LockException(
+                'Cannot acquire lock a1, timed out after 1800.00 seconds'),
+            inst=inst)
+
+        payload = self.mock_mariadb.get_work_queue_payload(self.QUEUE)
+        self.assertEqual(1, payload['defer_count'])
+        self.assertEqual('queued', afo.state.value)
+        inst.enqueue_delete_due_error.assert_not_called()
+
+    def test_an_exhausted_lock_timeout_errors_the_instance_and_op(self):
+        # The floor this fix does not lower: a fetch which cannot get the
+        # lock for the whole of its retry budget has genuinely failed to
+        # start the instance, and leaving the instance in initial forever
+        # is issue 3494.
+        inst = self._live_instance()
+        afo = self._make_op(defer_count=3, instance_uuid=str(uuid4()))
+
+        self._dispatch_with(
+            afo, LockException(
+                'Cannot acquire lock a1, timed out after 1800.00 seconds'),
+            inst=inst)
+
+        inst.enqueue_delete_due_error.assert_called_once()
+        self.assertIn(
+            'timed out waiting for a lock',
+            inst.enqueue_delete_due_error.call_args.args[0])
+        self.assertEqual('error', afo.state.value)
+
+    def test_a_failure_after_the_instance_has_gone_spares_it(self):
+        # Any failure arm, not just the lock ones: ``inst`` was read
+        # before the fetch began and may be half an hour stale, so the
+        # decision to error it is made against a fresh read.
+        inst = mock.MagicMock()
+        inst.state.value = Instance.STATE_DELETED
+        afo = self._make_op(instance_uuid=str(uuid4()))
+
+        self._dispatch_with(afo, Exception('boom'), inst=inst)
+
+        inst.enqueue_delete_due_error.assert_not_called()
+        # The operation itself still errors: it did fail.
+        self.assertEqual('error', afo.state.value)
+
+    def test_the_lock_wait_is_handed_the_dependant_check(self):
+        # The plumbing, which is the half of the fix a unit test of the
+        # failure arms cannot see: a fetch tells the lock how to ask
+        # whether it is still wanted.
+        afo = self._make_op()
+
+        with mock.patch(
+                'shakenfist.operations.artifact_fetch_op.images') as images:
+            afo._image_fetch(None)
+
+        self.assertEqual(
+            afo.dependant_gone,
+            images.ImageFetchHelper.call_args.kwargs['abandon_if'])
 
 
 class ArtifactFetchOpUpstreamFailureTestCase(ArtifactFetchOpFailureScaffold):

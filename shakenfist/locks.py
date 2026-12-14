@@ -45,11 +45,17 @@ REFRESH_RETRY = 2
 # 30s ``TimeoutStopSec``. Keep this short and accept that pathological
 # cases will leave a daemon thread to die when the process exits.
 REFRESH_JOIN_TIMEOUT = 2
+# How often a waiter re-asks its ``abandon_if`` callback whether the
+# reason it wants this lock still exists. The wait loop spins at half a
+# second and the callback reads the database, so it is not asked every
+# pass: a long wait costs one read a minute at this cadence, against a
+# timeout which can be MAX_IMAGE_TRANSFER_SECONDS.
+ABANDON_CHECK_INTERVAL = 30
 
 
 class ClusterLock:
     def __init__(self, objecttype, subtype, name,
-                 timeout=120, log_ctx=LOG, op=None):
+                 timeout=120, log_ctx=LOG, op=None, abandon_if=None):
         self.objecttype = objecttype
         self.subtype = subtype
         self.objectname = name
@@ -58,6 +64,9 @@ class ClusterLock:
         self.timeout = timeout
         self.operation = op
         self.lockid = util_random.random_id()
+        # An optional callable answering why this caller no longer needs
+        # the lock, or None if it still does. See __enter__.
+        self.abandon_if = abandon_if
 
         self.node = config.NODE_NAME
         self.pid = os.getpid()
@@ -112,7 +121,32 @@ class ClusterLock:
         return True
 
     def __enter__(self):
+        """Acquire the lock, waiting up to ``timeout`` seconds for it.
+
+        A caller which passes ``abandon_if`` is asked, every
+        ABANDON_CHECK_INTERVAL seconds of waiting, whether it still
+        needs the lock: the callback answers with why it does not, and
+        the wait ends in ``LockWaitAbandoned`` rather than running out
+        the clock and failing as though the lock were at fault. An
+        image fetch whose instance was deleted nine minutes into a
+        thirty minute wait spent the remaining twenty one minutes
+        waiting on behalf of an instance which no longer existed, and
+        then took a failure path which deletes one (issue 5286).
+
+        The callback is not asked before the first acquisition attempt,
+        because the overwhelmingly common case is a lock which is free,
+        and a caller which has only just decided to take a lock has only
+        just decided it wants it.
+
+        An exception from the callback is logged and the wait continues.
+        The callback is an optimisation -- it ends a wait which has
+        become pointless -- and a database blip must neither end a wait
+        which is still doing something nor raise out of __enter__, where
+        the caller's handler for a failed acquisition may be the
+        destructive one this exists to avoid.
+        """
         start_time = time.time()
+        last_abandon_check = start_time
         while time.time() - start_time < self.timeout:
             try:
                 if self.acquire():
@@ -122,6 +156,26 @@ class ClusterLock:
                 # holding the lock yet; keep trying until our timeout.
                 self.log_ctx.info(
                     'Database unavailable while acquiring lock, will retry')
+
+            if (self.abandon_if is not None and
+                    time.time() - last_abandon_check >= ABANDON_CHECK_INTERVAL):
+                last_abandon_check = time.time()
+                try:
+                    reason = self.abandon_if()
+                except Exception as e:
+                    reason = None
+                    self.log_ctx.info(
+                        f'Could not check whether to keep waiting for lock: {e}')
+                if reason:
+                    waited = round(time.time() - start_time, 2)
+                    self.log_ctx.with_fields({
+                        'duration': waited,
+                        'reason': reason
+                        }).info('Abandoned wait for lock')
+                    raise exceptions.LockWaitAbandoned(
+                        'Abandoned wait for lock %s after %.02f seconds: %s'
+                        % (self.name, waited, reason))
+
             time.sleep(0.5)
 
         try:

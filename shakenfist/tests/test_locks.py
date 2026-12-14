@@ -118,3 +118,87 @@ class ClusterLockRefreshTestCase(base.ShakenFistTestCase):
                     _wait_for(lambda: call_count['n'] >= 3)
                     self.assertFalse(lock.lost_event.is_set())
         lock.release()
+
+
+class ClusterLockAbandonWaitTestCase(base.ShakenFistTestCase):
+    """A waiter can be asked whether it still wants the lock.
+
+    Issue 5286: a second image fetch of the same URL blocked on the
+    artifact lock for the whole of MAX_IMAGE_TRANSFER_SECONDS, nine
+    minutes into which its instance was deleted, and then raised a
+    timeout which the fetch's error arm answered by deleting an
+    instance.
+    """
+
+    def _make_lock(self, abandon_if, timeout=120):
+        return locks.ClusterLock(
+            'artifact', None, 'an-artifact', op='Test', timeout=timeout,
+            log_ctx=mock.MagicMock(), abandon_if=abandon_if)
+
+    @mock.patch('shakenfist.locks.mariadb.acquire_cluster_lock',
+                return_value=False)
+    def test_wait_is_abandoned_when_the_reason_has_gone(self, mock_acquire):
+        with mock.patch.object(locks, 'ABANDON_CHECK_INTERVAL', new=0):
+            lock = self._make_lock(lambda: 'instance 123 is deleted')
+            e = self.assertRaises(
+                exceptions.LockWaitAbandoned, lock.__enter__)
+
+        # The reason is carried in the message, because it is the only
+        # record an operator gets of why the wait stopped early.
+        self.assertIn('instance 123 is deleted', str(e))
+        # And it is abandonment rather than a timeout, even though
+        # LockWaitAbandoned is a LockException: a caller which treats a
+        # timeout as a failure of the work must be able to tell them
+        # apart.
+        self.assertIsInstance(e, exceptions.LockException)
+
+    @mock.patch('shakenfist.locks.mariadb.acquire_cluster_lock',
+                return_value=True)
+    @mock.patch('shakenfist.locks.mariadb.release_cluster_lock',
+                return_value=True)
+    @mock.patch('shakenfist.locks.mariadb.refresh_cluster_lock',
+                return_value=True)
+    def test_an_uncontended_lock_never_asks(
+            self, mock_refresh, mock_release, mock_acquire):
+        # The common case is a lock which is free, and the callback
+        # reads the database. A caller which has just decided it wants a
+        # lock has just decided it wants it.
+        asked = []
+
+        with mock.patch.object(locks, 'ABANDON_CHECK_INTERVAL', new=0):
+            lock = self._make_lock(lambda: asked.append(True) or 'gone')
+            with lock:
+                pass
+
+        self.assertEqual([], asked)
+
+    @mock.patch('shakenfist.locks.mariadb.get_cluster_lock_holder',
+                return_value={'holder': None})
+    @mock.patch('shakenfist.locks.mariadb.acquire_cluster_lock',
+                return_value=False)
+    def test_an_unreadable_check_keeps_waiting(self, mock_acquire, mock_get):
+        # A database blip is not evidence that anything has gone, and
+        # raising here would land in the caller's handler for a failed
+        # acquisition -- which is the destructive one this exists to
+        # avoid.
+        def explode():
+            raise exceptions.DatabaseUnavailable('no database today')
+
+        with mock.patch.object(locks, 'ABANDON_CHECK_INTERVAL', new=0):
+            lock = self._make_lock(explode, timeout=0.1)
+            e = self.assertRaises(exceptions.LockException, lock.__enter__)
+
+        self.assertNotIsInstance(e, exceptions.LockWaitAbandoned)
+        self.assertIn('timed out', str(e))
+
+    @mock.patch('shakenfist.locks.mariadb.get_cluster_lock_holder',
+                return_value={'holder': None})
+    @mock.patch('shakenfist.locks.mariadb.acquire_cluster_lock',
+                return_value=False)
+    def test_a_waiter_which_is_still_wanted_times_out(
+            self, mock_acquire, mock_get):
+        with mock.patch.object(locks, 'ABANDON_CHECK_INTERVAL', new=0):
+            lock = self._make_lock(lambda: None, timeout=0.1)
+            e = self.assertRaises(exceptions.LockException, lock.__enter__)
+
+        self.assertNotIsInstance(e, exceptions.LockWaitAbandoned)

@@ -666,7 +666,14 @@ class DatabaseBackedObject:
                 })
 
     def get_lock(self, subtype=None, op=None, global_scope=True,
-                 timeout=60, node_timeout=None):
+                 timeout=60, node_timeout=None, abandon_if=None):
+        # abandon_if is a cluster lock's wait-abandonment callback (see
+        # ClusterLock.__enter__). It is accepted and ignored on the two
+        # scopes which cannot honour it: an in-memory object does not
+        # lock at all, and a node lock's wait is not the long one -- the
+        # wait a caller needs to be able to abandon is the one which can
+        # last MAX_IMAGE_TRANSFER_SECONDS.
+
         # There is no point locking in-memory objects
         if self.in_memory_only:
             return NoopLock()
@@ -683,7 +690,7 @@ class DatabaseBackedObject:
 
         return locks.ClusterLock(
             self.object_type, subtype, str(self.uuid), log_ctx=self.log, op=op,
-            timeout=timeout)
+            timeout=timeout, abandon_if=abandon_if)
 
     def get_lock_attr(self, name, op, global_scope=True, timeout=10):
         # There is no point locking in-memory objects
