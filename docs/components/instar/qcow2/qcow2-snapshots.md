@@ -362,7 +362,7 @@ repairable flag warnings, never a dangling reference. Because
 delete writes no timestamps, the post-delete image is
 byte-identical to qemu's given byte-identical inputs (modulo
 freed-cluster contents and the file tail — docs/quirks.md). The
-surviving-L2 write-back was added post-phase-13: the
+surviving-L2 write-back was added later: the
 differential fuzzer caught a deleted-snapshot L2 shared with a
 surviving snapshot landing with stale COPIED-clear entries
 (safe — a spurious COW at worst — but not byte-identical).

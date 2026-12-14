@@ -497,9 +497,10 @@ happen.
     request, whereas this peer is untrusted and killable, so a fetcher
     that accepts a request and never answers would otherwise hang the
     privileged process for ever and defeat the partition. Sixty seconds
-    is a placeholder rather than a policy; deadlines and caps are phase
-    8's subject, and it should set this from the same policy as the
-    rest.
+    is settled rather than deferred: deadlines and caps are phase 8's
+    subject, and it set this from the same policy as the rest, keeping
+    the value and deriving it from the read budget and the connect
+    timeout beneath it.
 12. **Step 2d's tests live in `src/fetch/tests/`, not in
     `src/crates/fetch-protocol/tests/`** as note 2 said. Both are Rust
     integration tests, so note 2's substance stands -- no Python module, no

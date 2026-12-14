@@ -426,7 +426,7 @@ surfaces totalling 114 tests:
 
 **Cross-version baseline matrix (`TestResizeBaselineMatrix`):**
 - Per-`(target, case)` factory diffs `instar create → instar resize`
-  output against the phase-10 `qemu-img info` JSON baseline.
+  output against the pinned `qemu-img info` JSON baseline.
 - ~22 active cases for qcow2 + raw; ~20 skipped (vmdk/vhd/vhdx where
   qemu rejects, `-no-shrink` rejection cases that surface 6 covers,
   and `KNOWN_RESIZE_DIVERGENCES` carry-forwards).
@@ -2376,7 +2376,7 @@ parser set, that a declined key stays distinguishable from an absent
 one, and that linkage comparison is case-insensitive.
 
 Both targets exist because a measurement, not a guess, showed the
-gap: before this phase `VhdParentInfo::parse`,
+gap: before these tests `VhdParentInfo::parse`,
 `VhdParentLocatorTable::parse`, `VhdParentLocator::parse`,
 `locator_defect`, `preferred_locator`, `decode_name`,
 `parse_parent_locator` and its nine helpers were all at 0.00% region
@@ -3217,7 +3217,7 @@ refusal test for that operation in `tests/test_differencing.py`
 (`TestDifferencingMapStillRefuses`, and `TestDifferencingRefusal`'s
 `measure` and `check` tests), which already iterates every differencing
 fixture rather than one. These six exist so that a later change lifting
-one of these three operations' refusals — the way this phase lifted
+one of these three operations' refusals — the way the composition rollout lifted
 `convert`, `dd`, `compare`, `bench` and `rebase` — cannot happen by
 accident: removing a guard here must fail a named test before it can
 land.
@@ -3824,7 +3824,7 @@ own.
 `tools/check-no-capability-claims.py` is a related but separate tool,
 not one of the three above: it fails, naming the line, if anything in
 the tree says instar cannot read or compose a differencing image — a
-claim that was true when earlier phases wrote it and became false once
+claim that was true when it was written and became false once
 five operations learned to compose one. It runs in the `ci-tooling`
 job, with its `--self-test` beside it; until #663 it ran nowhere, and
 the only evidence the convention held was a one-off `exit 0` recorded
@@ -3843,7 +3843,7 @@ prose rather than comments alone. Expect it to flag a docs page or a
 test message, not only a `//` comment.
 
 One tree is excluded on purpose: `docs/plans/` records what was true
-when each phase was planned and prescribes the sweeps that made it
+when each plan was written and prescribes the sweeps that made it
 false. Editing it to satisfy the script would falsify a record.
 
 Build trees are excluded for a duller reason: `src/target/` and
@@ -4029,8 +4029,8 @@ structure or contents the tests need to be exactly known:
   and VHDX differencing chains (parent, aligned and mixed children, a
   third differencing level over one child per format, and each
   chain's intended composed raw image) via Python struct packing
-  against the structure pin in
-  `docs/plans/PLAN-differencing-phase-01-pin.md`; and six adversarial
+  against the published VHD and VHDX
+  structure layouts; and six adversarial
   parent-locator VHDs (absolute path, relative traversal, UNC, URL,
   an over-long unterminated parent name, and mutually conflicting
   locator entries) that are structurally valid and hostile only in a

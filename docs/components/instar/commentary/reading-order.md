@@ -16,7 +16,7 @@ background knowledge assumed below.
 
 ## Step 1: The Host Side (VMM)
 
-All files in this phase are under `src/vmm/src/`.
+All files in this step are under `src/vmm/src/`.
 
 ### Step 1: `main.rs` -- The entry point
 

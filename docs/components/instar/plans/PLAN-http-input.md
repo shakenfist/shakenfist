@@ -591,12 +591,13 @@ there is a confined process to put it in.
 | 4. Confinement | [PLAN-http-input-phase-04-confinement.md](/components/instar/plans/PLAN-http-input-phase-04-confinement/) | Complete | ea619ceb |
 | 5. HTTP backend | [PLAN-http-input-phase-05-http.md](/components/instar/plans/PLAN-http-input-phase-05-http/) | Complete | ebad6a89 |
 | 6. Cache and prefetch | [PLAN-http-input-phase-06-prefetch.md](/components/instar/plans/PLAN-http-input-phase-06-prefetch/) | Complete | 4e579ebd, df33a60a |
-| 7. Operation scope and the refusal policy | [PLAN-http-input-phase-07-scope.md](/components/instar/plans/PLAN-http-input-phase-07-scope/) | In progress | |
-| 8. Failure semantics and UX | PLAN-http-input-phase-08-failures.md | Not started | |
-| 9. Tests and fuzzing | PLAN-http-input-phase-09-tests.md | Not started | |
+| 7. Operation scope and the refusal policy | [PLAN-http-input-phase-07-scope.md](/components/instar/plans/PLAN-http-input-phase-07-scope/) | Complete | 6f47a250 |
+| 8. Failure semantics and UX | [PLAN-http-input-phase-08-failures.md](/components/instar/plans/PLAN-http-input-phase-08-failures/) | Complete | 1159aa5a |
+| 9. Tests and fuzzing | [PLAN-http-input-phase-09-tests.md](/components/instar/plans/PLAN-http-input-phase-09-tests/) | In progress | |
 | 10. Documentation and threat model | PLAN-http-input-phase-10-docs.md | Not started | |
 | 11. Chain fetcher reuse | PLAN-http-input-phase-11-reuse.md | Not started | |
-| 12. Push audit | - | Not started | |
+| 12. Whole-body sources and `--spool` | PLAN-http-input-phase-12-spool.md | Not started | |
+| 13. Push audit | - | Not started | |
 
 A `Merged` cell naming more than one commit means the phase landed in
 more than one pull request, and the push audit reads every commit it
@@ -1060,16 +1061,232 @@ The `std::process::exit` obstacle is cleared: the fetcher is reaped on every
 `check` and `compare` path, measured by sampling `/proc` rather than
 asserted.
 
-**8. Failure semantics and UX.** Progress reporting, deadlines and
-caps, the `--spool` fallback, resumption, and error messages that
-report a failure without echoing a signed URL.
+**8. Failure semantics and UX.** Progress reporting, error messages
+that report a failure without echoing a signed URL, and the wording of
+a failure that arrives mid-read.
 
-**9. Tests and fuzzing.** An integration HTTP fixture; a
-fault-injecting server covering no-range, truncation, an `ETag`
-change mid-transfer, 429 and a stall; a confinement test that reads
-`/proc/<pid>/fd` and asserts the sandbox denies what it should; and
-a `cargo-fuzz` target for the framing parser, which is the only new
-untrusted parse in the privileged process.
+Planned 2026-12-12. This section listed five things, and its survey
+found three of them already shipped, by phases 2, 5 and 6 rather than
+by this one. The corrections are made here so that a later reader does
+not plan work that exists.
+
+*Deadlines and caps are largely done.* The protocol client carries a
+60 s whole-call `DEFAULT_REPLY_TIMEOUT`
+(`src/crates/fetch-protocol/src/client.rs:95`) with a 1 ms floor; the
+fetcher's `Limits::PRODUCTION` (`src/fetch/src/remote.rs:125`) is a
+15 s attempt, a 45 s operation and three retries with backoff; the
+privileged side holds a 10 s `CONNECT_TIMEOUT` and a 30 s unanswered
+budget (`src/vmm/src/fetch/connect.rs:49`, `:68`); and the caps on
+headers, buffers, block size, host length and request target are all
+in place. Phase 6 added a 32 MiB cache bound and a 16-block window.
+What is left is not "add deadlines" but three residuals: the per-read
+deadline hole filed as #1072, the absence of any handling for 429 and
+503 (`refusal_at_open`, `remote.rs:228-244`, maps neither, so a 429 at
+open is an unexplained status and a 429 mid-read is reported as "the
+source changed"), and the value of the 60 s reply timeout, which
+phase 2 recorded as a placeholder for this phase to settle
+(`PLAN-http-input-phase-02-protocol.md:493`).
+
+*Resumption is done in the sense that matters.* A lost connection
+reconnects to the pinned address and the whole ranged request is
+retried, up to three times (`exchange`, `remote.rs:357-404`), and a
+truncated body is one of the conditions that triggers it. The pin
+itself -- a strong `ETag`, else `Last-Modified` -- is captured at open
+and revalidated on every read with `If-Range`, and a contradiction is
+`SourceChanged`. What is absent is mid-body continuation, re-requesting
+from the byte the body stopped at rather than from the start of the
+block, and that is an optimisation of a 64 KiB retry rather than a
+failure semantic.
+
+*`--spool` is not a flag, and it is not this phase.* The fetcher holds
+no `open` syscall and a deny-all Landlock ruleset, so it cannot write a
+spool file; and `refusal_at_open` rejects a `200` outright, so there is
+no path on which a whole body is even read. Spooling therefore needs a
+new sequential-stream mode in the fetcher, a protocol status for it,
+and a privileged-side writer with its own size, disk-full and
+temp-file-safety story. The operator split it out on 2026-12-12 as
+**phase 12**, with the push audit moved to 13, on the same reasoning
+that put chain reuse at 11: appending costs no renumbering, and the
+promise already shipped in `client.rs:143` ("reading a source whole
+needs `--spool`, which instar does not have yet") stays honest while
+it waits.
+
+*Progress is absent for a remote input, and nearly absent for a local
+one.* The guest's call-table progress reaches the host and is rendered
+by `format_message` (`src/vmm/src/main.rs:2685-2712`), but every caller
+passes it to `debug!`, so it is `--verbose`-only; there is no byte
+counter anywhere on the remote read path
+(`src/vmm/src/backing.rs:609-610` forwards straight to the client), and
+the fetcher's own reporting is failure-only and bounded to one line per
+class. A 10 GiB remote input is about 164,000 serialised round trips
+and prints nothing at all. The operator decided on 2026-12-12 that
+progress is default-on only when stderr is a terminal, so that piped
+and CI output stays byte-identical.
+
+*The signed-URL item is the sharpest, and it is real.* No redaction
+helper exists anywhere in the tree. The fetcher side is already clean
+-- its diagnostics are fixed sentences, it discards `ureq` error text,
+it never forwards a redirect `Location`, and the URL reaches it over
+the socket rather than in argv, which `spawn.rs:258-275` does on
+purpose -- and the privileged side's connect and resolve errors use
+`RemoteTarget::origin()`, which omits the target. But `origin()` omits
+it for length, not for secrecy (`fetch/url.rs:110-113`), and
+`fetch::input_display` (`fetch/input.rs:63-68`) returns the whole URL,
+query included, to about a dozen error sites in `main.rs`, including
+every mid-read I/O failure. `create -o backing_file=<URL>` echoes the
+typed URL twice in a path-shaped message, because `-o` is merged into
+`args.backing` after the scope gate has already run.
+
+*What it did.* A signed URL's query is now redacted at the source rather than
+at each site: `input_display` itself returns the redacted form and
+`input_display_unredacted` is the longer, deliberate name for the whole URL, so
+that the next error site added to `main.rs` leaks only if somebody types the
+long name on an error path. The scope module learned about `-o`, so `create -o
+backing_file=<URL>` is refused by the existing `-b` sentence at the gate and
+`main.rs` is untouched. `info` and `check` now name the recorded read failure
+where they used to say "no result received from guest", which narrows but does
+not close #1041: a remote read that fails mid-transfer has an error to name,
+and a zero-length local file has none, so it still reports the generic sentence
+and exits 1 where `qemu-img` exits 63. Reaching that exit needs the guest to
+send a check result saying it detected no format, not a reworded host arm. A
+remote input shows a progress line on stderr when stderr is a terminal and
+nothing otherwise, so piped and CI output is byte-identical, and the same text
+goes to `debug!` on a verbose run. A read now has one budget, charging time and
+retry count across every attempt, which fixes #1072; 429 and 503 have a status
+of their own; and the capacity a server may advertise is bounded. The
+user-facing account is in `docs/remote-input.md`.
+
+Seven things changed the plan's own premises, and are recorded where they
+bite:
+
+* **Redaction is a split, not a rule.** A result echoes the URL including its
+  query and a message does not. There are four stdout sites, not the two the
+  plan counted: `info`'s `image:` line and `map`'s rows are `qemu-img` parity,
+  and the `filename` member that `check --output json` and `bench --output json`
+  each emit is instar's own field, whose whole job is to identify the subject.
+  A user piping JSON into a log should know which they are holding. Five of the
+  error sites the plan listed ("error discovering backing chain") cannot carry a
+  URL at all, because they are reachable only for a local path, and three leaks
+  the plan did not list were found and closed, one of them `run_info`'s verbose
+  line printing the argument exactly as typed.
+* **429 and 503 needed a new wire status, which is the riskiest thing the phase
+  did.** `Overloaded = 14` had no spare value to take, so
+  `RESERVED_STATUS_FIRST` and `LAST` both moved, and both protocol ends changed
+  in one commit, because a VMM and a fetcher built from different trees would
+  otherwise disagree on the wire. Reusing `Network`, `Timeout` or `IoError` was
+  rejected because each is already true of its own case. Before this a mid-read
+  429 was reported as "the source changed", which blames the image for the
+  server's rate limiting.
+* **`Retry-After` is deliberately not honoured.** A limiter asks for tens of
+  seconds to minutes and a read has tens of seconds, so clamping the value to
+  the budget is exactly what makes honouring it worthless, and the next read
+  meets the same limit anyway; the remedy is to read later, which is the
+  user's call.
+* **Fixing #1072 is what made the 60 s reply timeout derivable.** A read's
+  budget restarted per attempt, so one read could spend about 75 s on four
+  connections against a 60 s reply promise, which is why phase 2 had left the
+  figure as a placeholder. With one budget per read the figure is 45 s plus the
+  privileged side's 10 s connect timeout, leaving 5 s for the round trip, and
+  a test asserts it. The first version of that assertion compared against a
+  local copy of the connect timeout, which goes on agreeing with itself after
+  the original moves, so the constant moved into `fetch-protocol` beside
+  `MAX_UNANSWERED_CONNECTIONS` and the assertion reads the real one.
+* **Progress has no percentage, and the reason is a measurement.** A streaming
+  read pulls only the bytes the image's metadata asks for, so the denominator
+  could only be the image's capacity, and the bytes read routinely exceed it:
+  a cirros convert read 27.4 MiB from a 20.7 MiB image, because a format
+  reader re-reads its metadata. A percentage would have passed 100, and "of a"
+  read as "out of" was wrong for the same reason, so the line says "reading
+  54.7 MiB from a 256 MiB image". The number is protocol reads and not wire
+  bytes, since nothing in the protocol carries a received-byte count; the
+  fetcher's cache makes the count run ahead of the wire and its readahead makes
+  the wire run ahead of the count. No progress is drawn for any run that ends
+  before the first 250 ms redraw falls due, which is every probe and also any
+  input small enough to finish in that time.
+* **A bound on the advertised size was needed, and the step measured why.**
+  A `Content-Range` total of 2^60 was believed and reported as a one-exbibyte
+  image that converts for ever. A total within 511 bytes of `u64::MAX` was
+  reported as "virtual size: 0 B", because `sector_rounded_length` rounds with
+  `div_ceil(512) * 512` and the multiply wraps in a release build. The bound is
+  `MAX_SOURCE_LEN = i64::MAX`, refused as an unusable reply with no new status.
+  The local path never had this problem, because a file length comes from the
+  filesystem and cannot exceed a signed offset; the remote path was the first
+  caller whose length was not filesystem-derived. Hardening
+  `sector_rounded_length` itself is a separate small fix, not reachable today.
+* **Carrying more in an error forced two `clippy::large_enum_variant`
+  boxings**, `ImageInput::Standalone` and `Storage::Remote`, taken in preference
+  to suppressing the lint. Step 8d's boxing was eight bytes over the threshold;
+  8e's was checked as a difference between variants, 183 bytes before and 207
+  after.
+
+Two smaller things are worth keeping. The reason a user saw for a truncated
+remote body was the poisoned-connection message rather than the root cause,
+because the client marked itself failed before each send; `FetchClient.failed`
+became `failure: Option<String>`, and the root cause had also been thrown away
+earlier by `reads_as_vmdk_descriptor`, which asked its question with the error
+discarded. And `compare`'s "no result received" arm is still generic and
+untested, now the only one of the three left that way: reaching it needs a
+server that fails only after N requests, which is phase 9's fault-injection
+rig. Step 8g's row told it to extend a `qemu-img` usage analysis with this
+feature; the session countermanded that after reading the file, which is a
+parity requirement list for machine-readable progress, and this progress
+deliberately carries no percentage. Two documentation claims were tightened
+against the code in review: a retry follows a broken connection only, and a
+timeout, a TLS failure or any status the server did answer is returned as it
+is.
+
+`src/fetch/src/remote/tests.rs` now sits at exactly the source-size ratchet's
+1500-line threshold, so the next addition to it must either be paid for within
+the file or justified in `tools/source-size-baseline`.
+
+**9. Tests and fuzzing.** This section asked, until the phase was
+planned, for an integration HTTP fixture; a fault-injecting server
+covering no-range, truncation, an `ETag` change mid-transfer, 429 and a
+stall; a confinement test that reads `/proc/<pid>/fd` and asserts the
+sandbox denies what it should; and a `cargo-fuzz` target for the framing
+parser, "which is the only new untrusted parse in the privileged
+process". The phase 9 survey found three of those four shipped in earlier
+phases, and the fourth's justification false.
+
+What shipped, and where. The fixture is `tests/helpers/range_server.py`,
+built in phase 5, whose own plan said the full rig would be phase 9; it
+serves ranged replies with `If-Range` handling, serves over TLS with a
+minted chain, counts requests and records the range and condition of each
+read. All five named faults are injected by it today, across phases 5 and
+8, each with an integration test, and each with a Rust-level analogue
+against a mock. The `/proc/<pid>/fd` reads arrived in phase 4, which
+declined `PR_SET_DUMPABLE 0` and so left the child's `/proc` readable by
+its parent on purpose: four tests assert the exact descriptor set, the
+rlimits, and that `no_new_privs` and `Seccomp` are set. The framing
+parser's fuzz target arrived in phase 2, as this plan already records
+where it discusses the protocol, and it is registered in the nightly
+coverage-fuzz list.
+
+What did not ship is the half those tests do not reach. Every
+confinement test in the tree runs in the false-positive direction -- it
+asks whether the policy lets the fetcher do its job, and the `/proc`
+tests assert policy state rather than policy effect. Nothing attempts
+something the policy forbids and asserts it was stopped, so the deny-all
+Landlock ruleset is never shown to deny a path, the eleven-syscall
+allowlist is never shown to kill on a twelfth, and `RLIMIT_NPROC 0` is
+never shown to prevent a fork. A policy that was accidentally permissive
+would pass every test here. That is phase 9's centre.
+
+And the framing parser is **not** the only new untrusted parse in the
+privileged process. `parse_http_url` parses the URL text a user supplies,
+and the resolved-address classifier parses DNS answers, which an attacker
+chooses -- it is the loopback, link-local and RFC1918 deny that phase 5
+turned from advice into a boundary by having the privileged side resolve,
+police, pin and connect. Neither had a fuzz target. The part of the claim
+that holds is that the privileged side never parses HTTP response
+headers: those are in the confined half, which is the point of the
+partition.
+
+The phase therefore covers the denial tests, fuzz targets for those two
+privileged parses, a fixture that can vary its behaviour per request --
+which is what reaching `compare`'s untested "no result received" arm
+needs -- and the `subTest` reporting decision recorded in Future work
+below.
 
 **10. Documentation and threat model.** `docs/remote-input.md`, which
 phase 7 created once nine more operations accepted a URL and there was
@@ -1100,6 +1317,37 @@ performance feature, which phase 6 already declined once for the same
 reason. What a second open actually costs is a TLS handshake, the pin
 and a cold cache, not the single ranged GET that `HttpSource::open`
 issues, so the phase should measure before it builds.
+
+**12. Whole-body sources and `--spool`.** Split out of phase 8 on
+2026-12-12 and appended for the same reason phase 11 was: the push
+audit is referred to by number nowhere, so appending renumbers nothing.
+Open question 6 resolved on 2026-11-18 that a server which cannot serve
+a byte range is refused by name, "with `--spool` as an explicit opt-in
+that says what it is doing and where it is writing", and phase 5
+shipped the refusal with that promise in its text. Honouring it is not
+a flag. Three things have to be built underneath it.
+
+The fetcher cannot write a file: phase 4 gave it a deny-all Landlock
+ruleset and a syscall allowlist with no `open`, and widening either for
+this would undo a confinement boundary for a convenience feature, which
+phases 4 and 6 have each declined once already. So the bytes come back
+over the protocol and the privileged side writes them, which gives that
+side a new job it has never had -- creating a file whose size a remote
+server dictates -- and with it a size cap, a disk-full path, a cleanup
+path and `O_EXCL`-and-no-symlink temp-file handling. Second,
+`refusal_at_open` (`src/fetch/src/remote.rs:228-244`) refuses a `200`
+outright, so there is no code path on which a whole body is read at
+all; a sequential-only source is a new mode with its own `Status`.
+Third, the client's reads are random-access by construction, so a
+sequential source has to be drained to a file before the guest starts
+rather than served through the same seam.
+
+Phase 8's survey found the promise is load-bearing in three places --
+`client.rs:143`, `docs/info.md:233` and
+`tests/test_info_http.py:482-500`, which asserts `--spool` appears in
+stderr -- so the alternative to building it is reversing open question
+6 and rewording all three. The operator chose on 2026-12-12 to build
+it, later.
 
 !!! note "In this project"
 

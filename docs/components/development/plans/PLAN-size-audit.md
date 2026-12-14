@@ -151,6 +151,31 @@ because `develop` had raised `shakenfist/instance.py` and
 pull request that touches the database layer touches that one
 entry.
 
+**A clean merge is the worse case**, added 2026-12-13 from
+shakenfist/ryll#923. The baseline and the file it measures are
+merged independently, so they can come out of a merge disagreeing
+with no conflict to force a recount. `ryll/src/rdp.rs` was 1,460
+lines and unlisted at the merge base (`52536c93`); `develop` grew
+it to 1,593 and added that entry in the pull request that did it,
+while the branch of ryll#919 added three `use` lines to the same
+file, whose own module split had taken it to 1,463 and so off the
+list, leaving that branch no entry to raise. The merge
+(`97593d12`) applied both diffs correctly and kept `develop`'s
+added entry, which left the file at 1,596 against a baseline of
+1,593. Nothing conflicted, so nobody counted again, and `develop`
+has failed its own ratchet from that commit onwards; ryll#923
+raises the entry to 1,596.
+
+So the conflict #5212 hit is the case that works: it stops a human
+and makes them recount. Where the entries merge cleanly the
+failure lands on whoever opens the next pull request -- here
+ryll#922, which changes nothing in `rdp.rs` -- and the ratchet
+reports it against their branch, where it reads as their problem.
+This is also the sharpest argument for measuring absolute size
+rather than growth, as *Ordering* below does: an accepted list
+holds a reason and no number, so there is nothing for a merge to
+leave stale.
+
 **The fleet.** From the compliance page (`docs/audits/compliance.md`,
 section `source-size-ratchet`) and the contents API:
 

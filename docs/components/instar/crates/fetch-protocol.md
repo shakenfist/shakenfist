@@ -186,11 +186,13 @@ the host, from a number.
 | 11 | Timeout | The source did not answer inside the time it was given |
 | 12 | NotPinnable | The source offers nothing to pin it to, so it is refused when it is opened |
 | 13 | Redirected | The source answered with a redirect, which is never followed, so it is refused when it is opened |
+| 14 | Overloaded | The source asked to be asked again later: it is rate-limiting requests (`429`) or is temporarily unable to serve them (`503`) |
 
 Values 6 to 11 were reserved, in that order, for a fetcher that speaks to
-something further away than a file, and all six are now defined. 12 and 13
-were defined after them, without having been reserved first, because two
-further things a remote source can do turned out to need a sentence each.
+something further away than a file, and all six are now defined. 12, 13
+and 14 were defined after them, without having been reserved first, because
+three further things a remote source can do turned out to need a sentence
+each.
 
 **The reserved range is now empty**: there is nothing between the last
 defined status and the first value a peer may not send. The two
@@ -200,7 +202,7 @@ enum, and the test that walks the range keeps working whether it is empty or
 not. Adding a status is a deliberate change to three things: the enum, its
 decode, and the sentence the privileged side renders from the number.
 
-Eight of the fourteen describe a remote source, and **none of them carries
+Nine of the fifteen describe a remote source, and **none of them carries
 anything the source said**. A server's status line, its reason phrase, its
 headers and its body all stop at the fetcher; what crosses the socket is one
 of these numbers.
@@ -212,6 +214,15 @@ one sentence for both:
   declining something it does not implement; the first is the fetcher working
   and the *source* being unable to do what reading an image a block at a time
   requires.
+- `Overloaded` against `SourceChanged`, `Timeout` and `Network`. Every read
+  after the opening probe is conditional on the validator the probe pinned,
+  and a `429` mid-read used to be reported as `SourceChanged`, which told a
+  user their image had been replaced when a server had only declined to be
+  read that fast. Here the source answered promptly and said "not now", which
+  is neither a silence (`Timeout`) nor a failed connection (`Network`). A
+  `Retry-After` header is not honoured: the delay a limiter asks for is longer
+  than the time a read has, and the next read would meet the same limit, so
+  the answer is returned at once for the user to read again later.
 - `Redirected` against `NotPinnable`. Both are refused at open and they have
   nothing else in common. `Redirected` had been `Unsupported`, which it
   shared with a version mismatch and an unknown opcode, so nothing told the
@@ -221,9 +232,11 @@ The client maps each non-Ok status to an `io::ErrorKind` chosen by this crate:
 BadRequest and OutOfRange to `InvalidInput`, Unsupported, RangeUnsupported,
 NotPinnable and Redirected to `Unsupported`, ShortRead to `UnexpectedEof`,
 IoError and SourceChanged to `Other`, NotFound to `NotFound`, Forbidden to
-`PermissionDenied`, Network to `ConnectionAborted`, and Timeout to
-`TimedOut`. A reply that cannot be decoded, or that names an unknown status
-or id, is `InvalidData`.
+`PermissionDenied`, Network to `ConnectionAborted`, Timeout to `TimedOut`,
+and Overloaded to `Other`, because nothing above the client acts on it and
+none of the kinds that describe this side's own sockets would be true of a
+reply the source sent promptly. A reply that cannot be decoded, or that
+names an unknown status or id, is `InvalidData`.
 
 ## Opening a Remote Source
 
@@ -279,6 +292,16 @@ and are always the same build, so the version is a tripwire rather than a
 compatibility surface, and bumping it is cheap: it went from 1 to 2 when the
 open exchange was added, and a version-1 peer is refused on the existing
 mismatch path. The magic is checked on both init messages and on OpenRequest.
+
+**The capacity is bounded where it crosses into the privileged process.** A
+figure above `MAX_SOURCE_CAPACITY`, which is `i64::MAX`, refuses the init:
+nothing with more bytes than a file offset can name is a source, and a
+capacity near `u64::MAX` wraps to zero when the privileged side rounds it up
+to a whole sector, so an unreadable source would be reported as an empty
+image. The fetcher applies the same bound to the size a server states in a
+`Content-Range`, which is where the better message comes from, but the
+fetcher is the untrusted half of the partition: a bound only it applied would
+bound a hostile server and not a hostile fetcher.
 
 **What a side can offer comes from the socket buffer the kernel actually
 granted, not from a constant or a sysctl.** Creating a socket pair asks the
@@ -772,15 +795,52 @@ narrowing happens once, so it cannot become a retry loop.
 
 Only a timeout narrows, and only a fetch that asked for more than one block.
 Any other failure, such as a changed source or an unusable reply, is returned
-as it is. The retry is also declined when the failed fetch already used so
-much of the read's 45 seconds that a second request would run past it, and the
-read then reports the timeout it has. The retry is a fresh exchange with its
-own connection allowance, so one read that narrows can ask for up to eight
-replacement connections against the privileged side's limit of four, and its
-time is bounded by a full 45 seconds of its own, not by what is left of the
-first request's; #1072 tracks both. The cost is stated plainly: one slow
+as it is. The retry is also declined when the failed fetch already used
+so much of the read's 45 seconds that a second request would run past it, and
+the read then reports the timeout it has. The retry draws on the same budget
+as the fetch it follows: one read has one 45-second deadline and one
+allowance of connection attempts, charged across every call into the source
+that answering it takes, so a read that narrows cannot reach the second
+request with a fresh 45 seconds or a fresh four connections. A read that
+fails keeps what it spent, because the failed read is the one the cache asks
+again. The cost is stated plainly: one slow
 patch disables the readahead for the remainder of the source, so a read that
 would have taken about 260 requests can take about 4,000.
+
+### How the reply timeout is derived
+
+The privileged side waits **60 seconds** for a reply (`DEFAULT_REPLY_TIMEOUT`
+in the client). The figure is not a round number chosen to be generous; it is
+what the fetcher's own limits leave. One request is given 45 seconds over all
+its attempts, pauses and replacement connections (`Limits::PRODUCTION`'s
+`operation`), and it stops starting new work once that is spent. The longest
+thing it can then still be waiting for is one replacement connection, which
+the privileged side spends at most 10 seconds making (`CONNECT_TIMEOUT`).
+45 plus 10 is 55, and the remaining 5 seconds of the 60 cover the request
+reaching the fetcher and the reply coming back.
+
+That sum holds only because the budget is charged against the request and not
+against each call into the source, of which one request can take several: the
+cache narrows a window it could not get, and a request that crosses a cached
+block's boundary comes back short for the serving loop to finish. A budget per
+call would let one request spend 45 seconds for each call it took, and overrun
+the timeout with nothing wrong at either end. The fetcher's serving loop is
+what says where a request ended, through `Source::answered`, and it says so
+only for a request it answered: a request that failed keeps its budget,
+because the privileged side may ask for those bytes again.
+
+`CONNECT_TIMEOUT` lives in this crate beside `MAX_UNANSWERED_CONNECTIONS`, and
+the fetcher asserts the relation against it in a unit test, so one bound
+cannot move and leave the other a comment.
+
+The same limits give the per-attempt figures: one attempt is allowed 15
+seconds, and a request whose connection breaks is retried up to three times
+(one attempt, then a retry for each further connection the protocol allows),
+pausing 0.1, 0.4 and 1.6 seconds, with every retry still inside the request's
+45 seconds. Only a broken connection is retried. A timeout, a TLS failure and
+any status the server actually answered with are returned as they are, since
+asking the same question again over a connection that is working would get
+the same answer.
 
 ### What it does for a reader
 

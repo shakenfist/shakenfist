@@ -192,6 +192,7 @@ dependency still builds the full client:
 | `h264-decode` | H.264 stream decode; without it the display channel does not advertise H.264 |
 | `mozjpeg` | SIMD JPEG decode (vendored libjpeg-turbo); without it JPEG falls back to the platform or pure-Rust decoder |
 | `digest-decode` | Visual-digest QR detection (default-off) |
+| `harness` | Test scaffolding (default-off): see [The `harness` feature](#the-harness-feature) |
 
 The slim renderer is built with
 `cargo build -p shakenfist-spice-renderer --no-default-features`,
@@ -200,6 +201,22 @@ guards it, and `make lint` runs it: clippy with no default features,
 clippy with each feature on its own (both with warnings denied), and a
 check that the slim dependency tree contains none of the crates the
 features gate.
+
+### The `harness` feature
+
+`harness` makes `channels::test_support` a `pub mod` and gives each
+channel a `HarnessDispatch` impl plus a constructor that wires it to a
+loopback socket, so a message can be pushed through a channel's handler
+without a SPICE server. It exists for `tests/handler_allocation.rs` and
+for the `fuzz_handler_dispatch` fuzz target, which lives in another
+crate. It is off by default, ryll does not enable it, and it is not an
+API promise: the renderer is published, so anything the feature exports
+may change in a patch release.
+
+`make test` passes `shakenfist-spice-renderer/harness` for that reason:
+cargo skips a test target whose `required-features` are off without
+saying so, so without the flag `handler_allocation` would never run and
+nothing would report that.
 
 ## Workspace dependency convention
 
@@ -701,6 +718,32 @@ Beyond `make test`, a few tests are worth knowing about individually:
   exact cross-run candidate-count equality is coupled to host interface
   churn (docker/veth appearing, IPv6 temporary addresses rotating). Run
   it on a quiet host when touching the ICE gathering signal.
+
+- **Handler property gate**
+  (`shakenfist-spice-renderer/src/channels/properties.rs`) drives each
+  of the seven channels' message handlers with generated
+  `(msg_type, payload)` pairs and checks that none panics, that the
+  channel still answers a `PING` afterwards, and that the same messages
+  survive the real framing and read loop. It also holds a section of
+  properties for individual bounds (the channel list, the stream
+  report window, mass-storage writes, the GLZ deadline, the WebDAV
+  queue). It runs as part of `make test`; its tests are named
+  `channels::properties::*`. The `handler_allocation` integration test
+  beside it counts allocations with a `#[global_allocator]`, which is
+  why it is a separate binary.
+
+  A case builds a channel, which binds a loopback listener, so the
+  budget is set by cost: `PROPTEST_CASES` is 64 per generated-input
+  property and `HEAVY_PROPTEST_CASES` is 16 for properties whose case
+  drives a whole message sequence or a real server. A single handler
+  call or read loop that takes longer than `TEST_TIMEOUT` (30 seconds)
+  fails, and the liveness property waits `PEER_QUIET_TIMEOUT` (5
+  seconds) for a reply before giving up. Wider input search belongs to
+  the nightly fuzz lane, not to a larger case count.
+
+  The gate sees a refusal only when its breach is observable; a refusal
+  that logs and returns `Ok(())` passes every property. See "Server-chosen
+  values" in `STYLEGUIDE.md`.
 
 Integration testing against real traffic needs a SPICE server;
 `make test-qemu` starts one locally. Headless mode is what CI uses for

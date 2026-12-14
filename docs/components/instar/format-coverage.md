@@ -78,7 +78,7 @@ consolidated op × format matrix that the per-op tables further down
 provide the detail behind.
 
 The underlying evidence for every divergence recorded here lives in the six
-`docs/quirks.md` "Format-coverage phase" sections:
+`docs/quirks.md` format-coverage sections:
 [Parallels, Bochs, cloop and DMG detection](/components/instar/quirks/#parallels-bochs-cloop-and-dmg-detection)
 (detection, the #444 detect-only refusal, DMG raw pass-through in the in-place
 ops),
@@ -965,7 +965,7 @@ qcow2-luks).
     superseded by qcow2 but not formally deprecated by qemu) as
     read-only input, including backing chains and compressed
     clusters (`src/crates/qcow1/`).
-    This phase also **fixed a pre-existing detection defect**: real
+    This work also **fixed a pre-existing detection defect**: real
     QCOW1 images were misdetected as QCOW2 because
     `detect_format_from_header` checked only the shared `QFI\xfb`
     magic and never consulted the version field, yielding garbage
@@ -1011,7 +1011,7 @@ qcow2-luks).
     DMG (Apple UDIF) as read-only input, via a new `src/crates/dmg/`
     crate wired into the qcow2 crate's chain reader
     (`src/crates/dmg/`). The reader parses the koly
-    trailer (reusing the phase-1 shared trailer helpers), then the
+    trailer (reusing the shared trailer helpers), then the
     chunk table from EITHER the XML-plist path (a byte-for-byte port
     of glib's lenient string-scanning base64 decoder — invalid
     characters are skipped, never erroring) OR the old resource-fork
@@ -1022,7 +1022,7 @@ qcow2-luks).
     naming the code, rather than qemu's drop-then-EIO shape. The
     koly `SectorCount` always wins for virtual size, even when it
     exceeds mish coverage.
-    **The read-error model inverts every prior phase's posture**: a
+    **The read-error model inverts the posture of every other format**: a
     sector covered by no chunk (a gap, a dropped/refused chunk, or
     the koly-vs-mish tail), a truncated raw span, or truncated
     compressed data is a read ERROR, matching qemu exactly — never
@@ -1041,7 +1041,7 @@ qcow2-luks).
     staging (4096 sectors / 2 MiB): a qemu-legal chunk beyond these
     caps gets a typed refusal, a documented capacity divergence
     pinned by `dmg-overcap-chunk` (qemu converts it; instar refuses).
-    Detection remains the phase-1 content-based koly-trailer scan,
+    Detection remains the content-based koly-trailer scan,
     strictly stronger than qemu-img's `.dmg`-extension-only probe —
     an extensionless valid DMG converts as its raw container bytes
     under qemu but as the real decoded disk under instar, a pinned
@@ -1051,9 +1051,9 @@ qcow2-luks).
     — because check never runs the koly probe — names the format
     "raw", not "dmg", unlike every other refused format in this
     table. `map`, `measure`, and `resize` are unaffected by this
-    phase: they still pass DMG through as raw (the phase-1 divergence
+    change: they still pass DMG through as raw (the divergence
     recorded above), since their probe paths never see the trailer;
-    the master-plan future-work bullet stays open. The typed guest-
+    the future-work item stays open. The typed guest-
     side refusal strings (e.g. "dmg: unsupported chunk codec …") are
     debug output, not user-facing. A caller sees the host's own
     wrapper, which now reports where the read stopped rather than
@@ -1084,7 +1084,7 @@ qcow2-luks).
     plus oslo.utils' own explicit ban (`SafetyCheckFailed: ... banned`
     from a real `QEDInspector`) — a stronger ecosystem statement than
     the "oslo simply has no inspector" case that justified reading
-    VDI/Parallels/QCOW1/DMG. This phase also **corrected a stale
+    VDI/Parallels/QCOW1/DMG. This work also **corrected a stale
     documentation claim**: QED is NOT formally deprecated by qemu (no
     `deprecated.rst` entry, no runtime warning, `qemu-img create -f
     qed` still works on 10.2.0) — qemu-img reads, writes, checks,
@@ -1098,7 +1098,7 @@ qcow2-luks).
     the qemu-img-{human,json} trees were kept — they back `info`'s 14
     active `test_info_safe` scenarios and are the raw source of truth
     profiles regenerate from.
-    Revisit criteria are recorded in the phase plan: a real user
+    Revisit criteria: a real user
     request to read QED, or QED images surfacing in a served workload.
     See [docs/quirks.md](/components/instar/quirks/#qed-read-refusal-as-policy)
     for the full per-op divergence table and cosmetic-inconsistency
@@ -1160,7 +1160,7 @@ above.
 | Format | dmg-simple | dmg | raw | oslo has no DMG inspector; falls back to RawFileInspector |
 | Format | qcow1-data and other safe qcow1 fixtures | qcow | qcow2 | oslo has no qcow1 inspector; magic-only detection (`QFI\xfb`) routes qcow1 through the qcow2 inspector — virtual size agrees (the size u64 field sits at the same offset 24 in both formats) |
 | Vsize | qcow1-odd-size | 1048576 | 1048577 | oslo reads the header size u64 field verbatim; qemu/instar truncate down to `total_sectors*512` (see the QCOW1 Images fixture table) |
-| Format | dmg-mixed, dmg-multipart, dmg-rsrc-fork, dmg-gap | dmg | raw | Same rule as dmg-simple: oslo has no DMG inspector and falls back to RawFileInspector on all four new phase-5 safe fixtures (vsize also diverges the same way as dmg-simple's, per `KNOWN_VSIZE_DIVERGENCES` in `test_oslo_crossval.py` — recorded, not runtime-asserted, since the format divergence skips the vsize test first) |
+| Format | dmg-mixed, dmg-multipart, dmg-rsrc-fork, dmg-gap | dmg | raw | Same rule as dmg-simple: oslo has no DMG inspector and falls back to RawFileInspector on all four of these safe fixtures (vsize also diverges the same way as dmg-simple's, per `KNOWN_VSIZE_DIVERGENCES` in `test_oslo_crossval.py` — recorded, not runtime-asserted, since the format divergence skips the vsize test first) |
 
 ### CI Integration
 

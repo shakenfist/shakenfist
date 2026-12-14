@@ -7,7 +7,7 @@ refcount structures, and writing metadata back in a crash-safe order.
 
 This is a **current-state implementation-notes** document: it describes
 how the code works today, keyed to the crate API. It is not a changelog;
-the phase-by-phase history lives in the plan files cited in the
+the history of how it was built is linked from the
 [provenance footnote](#provenance). For the read-side format details this
 document builds on, see [qcow2-format.md](/components/instar/qcow2/qcow2-format/),
 [qcow2-l1l2-tables.md](/components/instar/qcow2/qcow2-l1l2-tables/),
@@ -200,7 +200,7 @@ still refuse as `UnknownL2Entry`.
 ## Allocate-on-write
 
 When classification calls for a fresh cluster, the planner emits in
-decision-7 order:
+this order:
 
 1. **L2 table first.** If the covering L1 slot is empty, allocate a fresh
    L2 cluster, emit `ZeroRegion` to zero its window slot, then
@@ -467,7 +467,7 @@ refcount-1.
 ## Provenance
 
 This document is the maintained reference for the write infrastructure.
-The plan that built it has been retired: its phase-by-phase history, the
+The plan that built it has been retired: its history, the
 raw empirical pins behind these decisions and its defect register are
 frozen in history, linked from the retired row for "qcow2 write
 infrastructure" in [the plans index](/components/instar/plans/index/). Source:

@@ -380,6 +380,23 @@ glob over `fuzz_targets/`, because it is what `cargo fuzz build
 module dropped in the directory, and would miss a `[[bin]]` whose
 `path` points elsewhere.
 
+`fuzz_handler_dispatch` is the one target that is not a parser: it
+drives all seven channels' message handlers through the renderer's
+`harness` feature. It is the expensive build in the lane because it
+links the whole renderer, with `usbredir` and `webdav` on, where the
+parser targets link only the protocol crate.
+
+The shared `fuzz-smoke-%` rule runs every target with two libFuzzer
+limits, `-rss_limit_mb=4096` and `-malloc_limit_mb=1024`. The malloc
+limit is the one that matters: it fails on the allocation *request*, so
+a server-chosen length reaching a multi-gigabyte `vec!` aborts even
+though Linux overcommits and the pages are never touched, which an RSS
+ceiling cannot see. The 1 GiB figure leaves room for the largest
+allocation the tree permits on purpose, one decoded image at the pixel
+cap. The RSS limit is raised from libFuzzer's default as a backstop
+against a leak, since the handler target can legitimately hold a full
+surface set.
+
 The extraction lives in `tools/fuzz-targets.sh` rather than
 inline in the workflow. It decides which targets get fuzzed at
 all, which makes its failure mode silence — a target it drops is
@@ -1163,20 +1180,55 @@ thing to look at if you see queue churn.
 
 Changes that touch only the code-review artefacts —
 `REVIEWS.md`, `.vscode/*.weaudit` and `.vscode/*.weaudit-shas.json`
-— cannot affect the build, so the `check_paths` job skips every
-tier job for them. Both gates
-still pass, because their jq counts a skipped dependency as
-success, so such a pull request goes through the queue without
-running a single build.
+— cannot affect the build, so `check_paths` skips every tier job
+and every lint for them. Both gates still pass, because their jq
+counts a skipped dependency as success, so such a pull request
+goes through the queue without running a single build.
+
+Only the content scanners still run: `gitleaks`, `bidi-check` and
+`skillsaw` consume no filter at all, because review notes are
+prose, and a secret, a smuggled character or an instruction
+planted for an agent to load lands in prose as easily as in code.
+
+`check_paths` publishes two outputs, and which one a job consumes
+— or whether it consumes either — is decided by what the job
+reads:
+
+| Output | False when | Consumed by |
+|--------|-----------|-------------|
+| `code_changed` | the change is only `docs/**` or review state | the tier jobs and the lints that read source: `lint`, `build-linux`, `check-windows`, `build`, `cargo-audit`, `cargo-deny`, `shellcheck`, `offline-mount` |
+| `non_review_changed` | the change is only review state | the whole-tree checks: `source-size-ratchet`, `runner-labels` |
+| neither | — | the content scanners: `gitleaks`, `bidi-check`, `skillsaw` |
+
+The whole-tree checks need the second output rather than the
+first. They measure the tree against a baseline instead of
+reading the diff, so their verdict turns on files the pull
+request did not touch — including, for the ratchet, any `.sh` or
+`.py` added under `docs/`, which `code_changed` would have
+skipped. Review state is the one thing that cannot move them: the
+ratchet measures files by extension, and neither `.md` nor
+`.json` is in its `SOURCE_EXTENSIONS` or its comment-pass map. A
+new job belongs in one of these three classes, and what it reads
+decides which — not how much of the tree it reads.
+
+That distinction was learned the hard way. Before it existed the
+ratchet consumed no filter, on the whole-tree argument, and
+[#921](https://github.com/shakenfist/ryll/pull/921) — five files
+of review marks — went red on a three-line overrun in
+`ryll/src/rdp.rs` that had landed on `develop` the day before.
 
 `check_paths` uses `dorny/paths-filter` with
 `predicate-quantifier: 'every'`. That matters: with the default
 quantifier a file matches if it matches *any* pattern, so `'**'`
 would match everything and silently defeat the `!REVIEWS.md`
-exclusions. Keep its skip list in sync with the `.vscode`
-whitelist in `.gitignore` and with `codeql-analysis.yml`, which
-alone also skips `.vscode/review-scope.toml` because CodeQL does
-not read it.
+exclusions. It is also why both outputs are spelled as negatives
+— "something outside these paths changed" — since the quantifier
+belongs to the step and not to a filter key, and under `every` a
+positive key listing `REVIEWS.md` and the weaudit files would
+match nothing at all. Keep the skip lists in sync with the
+`.vscode` whitelist in `.gitignore` and with
+`codeql-analysis.yml`, which alone also skips
+`.vscode/review-scope.toml` because CodeQL does not read it.
 
 ## Retesting
 
