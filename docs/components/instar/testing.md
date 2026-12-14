@@ -3034,7 +3034,7 @@ guards. See the VHD and VHDX notes in
 [chain-config.md](/components/instar/chain-config/#format-specific-notes) for the
 composing path being guarded.
 
-There are **240 cases**, in twenty-two groups. The prose below
+There are **254 cases**, in twenty-three groups. The prose below
 describes each group, with sub-totals nested inside the larger ones; this
 table is the flat version, so the sum can be checked in one pass. The
 headline, `EXPECTED_CASES` and the case count the script itself reports
@@ -3067,7 +3067,8 @@ total, so it is the figure to re-derive if two numbers disagree.
 | output locate and verify | 16 |
 | multi-extent output, host side | 24 |
 | split sparse create | 4 |
-| **total** | **240** |
+| split convert | 14 |
+| **total** | **254** |
 
 Forty-seven cover the writer. Twenty-four mutate a library crate
 (`create`, `vhd`, `vhdx`) and are caught by a Rust unit or round-trip
@@ -3644,6 +3645,31 @@ unit test in the `create` crate, which is where the directories'
 entries are asserted against the geometry the qemu pin corroborates --
 the one property a structural comparison with `qemu-img` cannot
 check, since the structural parser reads neither directory.
+
+The final group is **14 split convert cases**, guarding the refusals
+and the sparse writer behind `convert -O vmdk --subformat
+twoGbMaxExtentFlat` and `twoGbMaxExtentSparse`. Four remove or loosen the
+64-extent ceiling, which both subformats share: once as the host's own
+unit test, once through each subformat's integration test, and once as
+an off-by-one that admits 65 extents. Two let `-c` through for each
+subformat, and two misspell a subformat so the allowlist no longer
+admits it.
+
+Three mutate the straddling-sector rule and name the `vmdk` crate's own
+unit test, not the integration path. Convert gives the output device the
+smaller of `--sector-size` and the grain, so the metadata region always
+ends on a device-sector boundary and no convert produces a straddling
+sector; a mutant judged through convert would survive because nothing
+reaches it, which looks the same as a missing test. The three emit the
+sector early (so it is written twice), never write it, and let the first
+grain overwrite the room the metadata tail needs.
+
+Three guard the table entry for an unallocated grain, which must stay 0:
+the crate's unit test, the same mutation through a rebuilt guest against
+the pinned bytes, and a guest that writes an all-zero grain instead of
+skipping it. A writer that populated every entry reads back correctly and
+differs from qemu-img only in bytes, so the byte comparison is the one
+that matters.
 
 Most of the reader cases name a test in the `qcow2` crate and run it
 with the full input-format feature list, because the

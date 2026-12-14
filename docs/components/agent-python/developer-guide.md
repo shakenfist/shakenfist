@@ -117,8 +117,9 @@ that is gone or back under the threshold, is noted and passes, so a
 shrink is never a two-step dance. Run `python3 -I
 tools/source-size-ratchet.py --update` when you want the baseline
 tightened; it lowers entries and drops files, and never raises or adds
-one. `--init` is for adoption only -- run later it silently accepts
-whatever has grown since, which is the drift the tool exists to stop.
+one. `--init length` is for adoption only -- run later it silently
+accepts whatever has grown since, which is the drift the tool exists
+to stop. A bare `--init` writes both baselines, so use the named form.
 
 Not every long file is a review unit. The tool itself skips the
 generated shapes that are nobody's review unit anywhere -- protobuf
@@ -138,6 +139,16 @@ The baseline here is currently empty: no source file in this
 repository is over the threshold, and the file is kept with its header
 so the first one to cross the line finds the mechanism documented
 where it will be edited.
+
+The tool also ratchets line-comment blocks longer than 15 lines, as a
+total and a longest block per file, against `tools/comment-block-baseline`
+with exclusions in `tools/comment-block-exclude`. That half is not
+adopted here: while the baseline file is absent, comment blocks are
+noted in the output ("comment blocks are not enforced here") and never
+fail the run. Creating the baseline -- `--init comments` or a bare
+`--init` -- is the act of adopting it, and belongs in its own pull
+request with a reviewed baseline. `--report` lists every oversize
+block, longest first, and reads no baseline.
 
 The script comes from `templates/source-size-ratchet/` in
 shakenfist/development and is byte-identical to the copy there, which

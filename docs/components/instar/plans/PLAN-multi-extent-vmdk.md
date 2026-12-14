@@ -731,8 +731,8 @@ this table whether it is merged.
 | 7. Guest-side output extent resolution | [PLAN-multi-extent-vmdk-phase-07-core.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-07-core/) | Complete | b675416a |
 | 8. VMM: extent lifecycle and safety | [PLAN-multi-extent-vmdk-phase-08-vmm.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-08-vmm/) | Complete | 12ec80d5 |
 | 9. Streaming grain tables | [PLAN-multi-extent-vmdk-phase-09-grain-tables.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-09-grain-tables/) | Complete | 05455088 |
-| 10. Sparse create | [PLAN-multi-extent-vmdk-phase-10-sparse-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/) | In progress | |
-| 11. convert -O vmdk multi-extent | PLAN-multi-extent-vmdk-phase-11-convert.md | Not started | |
+| 10. Sparse create | [PLAN-multi-extent-vmdk-phase-10-sparse-create.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-10-sparse-create/) | Complete | 05484d88 |
+| 11. convert -O vmdk multi-extent | [PLAN-multi-extent-vmdk-phase-11-convert.md](/components/instar/plans/PLAN-multi-extent-vmdk-phase-11-convert/) | In progress | |
 | 12. measure | PLAN-multi-extent-vmdk-phase-12-measure.md | Not started | |
 | 13. check and resize | PLAN-multi-extent-vmdk-phase-13-check-resize.md | Not started | |
 | 14. Baselines across the version matrix | PLAN-multi-extent-vmdk-phase-14-baselines.md | Not started | |
@@ -1043,7 +1043,27 @@ subformat -- phase 9's definition-of-done item 12 stays true after this
 phase.
 
 **11. convert -O vmdk multi-extent.** Both subformats as convert
-targets.
+targets. Phase 11's survey corrected this section, which said only
+that: the two subformats are not one piece of work, and reading the row
+as undifferentiated hides which half is cheap. `twoGbMaxExtentFlat`
+needs no guest change at all, because convert's `monolithicFlat` path
+already writes a VMDK by overriding the target format to Raw and
+letting the host write the descriptor afterwards -- so it is host-only,
+the same shape as phase 5. `twoGbMaxExtentSparse` needs a guest writer
+that does not exist in any reusable form: convert's existing sparse
+writer places grain tables *after* the data at the offsets the data
+left, which is the reverse of the order qemu reserves them in, so
+parity needs a new per-extent writer rather than an adaptation. The
+refusal to lift is a single allowlist arm, not create's four, but the
+guest's `ImageFormat::Vmdk4` arm runs the monolithicSparse writer
+unconditionally, so lifting the host refusal alone would write a
+monolithicSparse body into the first extent file and exit 0. Convert's
+output device also defaults to a 65536-byte sector where create forces
+512; that is survivable without forcing the sector size, because
+qemu-img has no grain-size option for VMDK and so every extent it
+writes has a metadata region that is a whole number of 65536-byte
+sectors. The phase also settles #1067, the orphan-extent policy, since
+it is what makes orphans reachable.
 
 **12. measure.** `measure -O vmdk -o subformat=twoGbMaxExtent*`,
 against the phase 1 baselines. Note that 81 safe fixtures have no

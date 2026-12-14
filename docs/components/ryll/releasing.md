@@ -202,7 +202,9 @@ else runs on the host and requires:
   runs `cargo metadata` to list the workspace crates.
 - `docker` — used by `make test` (and by `pre-commit` via
   `scripts/check-rust.sh`) to run the Rust toolchain in the
-  devcontainer.
+  devcontainer. Stage 1's `make fuzz-lock` also builds the fuzz
+  devcontainer (nightly toolchain plus cargo-fuzz) on first use, which
+  needs network and some minutes.
 - `gh` — the GitHub CLI, signed in (`gh auth login`). Used in
   stage 1 to open the pull request, and in stage 2 to watch the
   release workflow and open the release page on completion.
@@ -245,7 +247,10 @@ The script will:
 6. Bump `[workspace.package].version` and the matching
    `version =` qualifiers on ryll's path dependencies via
    `cargo release version 0.2.0 --workspace --execute
-   --no-confirm`, then refresh `Cargo.lock` with `make lock`.
+   --no-confirm`, then refresh both lockfiles: `make lock` for
+   the workspace, and `make fuzz-lock` for the detached fuzz
+   workspace, which `make lock` does not reach (see
+   [Two lockfiles move with the version](#two-lockfiles-move-with-the-version)).
    It refuses to go on if the bump left an untracked file.
 7. Run `pre-commit run --all-files` over the bumped tree, and
    the release workflow's own version check
@@ -268,6 +273,49 @@ queue like any other change. No release artefacts are produced
 yet — this PR is the audit trail for the version bump itself. The
 queue's CI run on the merged commit is the result the release
 gate later requires, so do not merge it around the queue.
+
+### Two lockfiles move with the version
+
+The workspace crates inherit `[workspace.package].version`, and two
+lockfiles record it:
+
+| Lockfile | Refreshed by | Resolved by |
+|---|---|---|
+| `Cargo.lock` | `make lock` | every build, with `--locked` or `--frozen` |
+| `shakenfist-spice-protocol/fuzz/Cargo.lock` | `make fuzz-lock` | `make fuzz-fetch`, in the nightly Fuzz lane only |
+
+The fuzz crate detaches from the parent workspace (its `[workspace]`
+table), so it resolves its own lockfile from the members it depends on
+by path, and `make lock` does not reach it. A bump that moves the
+members but not that lockfile is accepted by everything a pull request
+runs -- `fuzz.yml` runs on cron and `workflow_dispatch`, so no pull
+request resolves it -- and then fails the next nightly at its first
+step, with `cargo fetch --locked` refusing a lockfile that needs
+updating. The 0.4.0 bump went out that way ([#902](https://github.com/shakenfist/ryll/issues/902)).
+
+Two things keep that from recurring, and the second is the one to rely
+on:
+
+- `bump_version()` in `tools/propose-release.sh` calls `make fuzz-lock`
+  after `make lock`.
+- `tools/check-lockfile-versions.py` fails when any lockfile in the tree
+  records a workspace crate at a version its manifest disagrees with.
+  It runs as a pre-commit hook and as a CI step, and because stage 1
+  runs `pre-commit run --all-files` over the bumped tree before it
+  commits, a release that leaves a lockfile behind cannot reach a pull
+  request.
+
+It also refuses a lockfile it has no refresh command for, so a new
+detached workspace fails the check until its command is recorded in the
+script's `REFRESH` table and called from `bump_version()`. That is the
+gap #902 came through -- not the stale entry, but a lockfile the bump
+did not know about. A unit test pins the other half: every command in
+`REFRESH` must appear in `bump_version()`.
+
+The check covers workspace versions only. A dependency change in
+`fuzz/Cargo.toml` made without `make fuzz-lock` is still seen first by
+the nightly, the only lane that runs `--locked` against the fuzz
+lockfile.
 
 ### Stage 2: tag the merged commit
 

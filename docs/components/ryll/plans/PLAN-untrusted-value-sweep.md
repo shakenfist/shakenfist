@@ -248,8 +248,8 @@ rather than waiting for a reviewer.
 | 2. Inventory | PLAN-untrusted-value-sweep-phase-02-inventory.md | Complete | 74e1682 |
 | 3. Close the gaps | PLAN-untrusted-value-sweep-phase-03-close-the-gaps.md | Complete | 320fd49 |
 | 4. Gateway validation | PLAN-untrusted-value-sweep-phase-04-gateway-validation.md | Complete | 50283f61 |
-| 5. Regression guards | PLAN-untrusted-value-sweep-phase-05-regression-guards.md | In progress | |
-| 6. Push audit | - | Not started | |
+| 5. Regression guards | PLAN-untrusted-value-sweep-phase-05-regression-guards.md | Complete | dfd6d0dd |
+| 6. Push audit | PLAN-untrusted-value-sweep-phase-06-push-audit.md | In progress | |
 
 ### Phase 1: Audio geometry and notify text
 
@@ -1052,12 +1052,103 @@ status column in `index.md` to *Complete*.
   LZ4 counter gap this bullet also used to list was closed by
   phase 3 (`9778a5e`).
 
+### Items deferred from the push audit
+
+Phase 6 ran `PUSH-AUDIT.md` over the five phase merges and produced 54
+findings. One, `CQ1-7`, was withdrawn as invalid and replaced by
+`CQ1-7R`; the other 53 and `CQ1-7R` are all disposed of below, two of
+them by recording the declination phase 5 had already written. The
+audit's own record, with the evidence for each, is in
+[PLAN-untrusted-value-sweep-phase-06-push-audit.md](/components/ryll/plans/PLAN-untrusted-value-sweep-phase-06-push-audit/).
+
+Findings are **fixed in the findings pull request**, **declined** with a
+reason, or **filed as an issue** because they predate this plan or are
+larger than it. Nothing is left without a decision.
+
+#### Fixed in the findings pull request
+
+| id | What | Why it is fixed rather than declined |
+|----|------|--------------------------------------|
+| SEC2-10 | Web cursor hot spot unclamped on the unscaled path | The one live functional defect the audit found, and it defeats a goal phase 4 stated. Three lines in the early return |
+| DOC1 | Counter preamble contradicted by two of its own bullets | An operator who trusts it treats an honest server as hostile, and is steered away from ryll's own option where that option is the cause |
+| FUZZ-DRAIN | Fuzz target's `drain` uses `try_read` and `feed` never yields | The same race `bc55375c` fixed in the in-tree helper. It voids two claims the target's header makes, and costs one `yield_now` and an awaited read |
+| CQ2-14 | `fuzz/Cargo.toml` claims the tree "compiles no C at all" | False, and introduced by this plan: `ring` builds C via `rustls-webpki`. The next person deciding whether a fuzz dependency is safe would rely on it |
+| CQ1-7R | `warn_once!`'s doc claims lazy message evaluation | The `format!` is eager and the registry mutex is taken on every call. The false doc already caused a reviewer in this audit to call a correct guard redundant, and it invites the same error at forty other call sites |
+| CQ2-17 | `guest_text`'s comment misstates the unit: the text is what `CF_UNICODETEXT` carries, UTF-16 code units, while `limit` is compared against UTF-8 `len()` | A one-line comment correction, on a comment whose whole job is to say which bound applies |
+| ST1, ST2, ST3 | Three `warn_once!` keys each cover two or three distinct refusals | A key that cannot tell two refusals apart silences the second one. Phase 1 set this convention; these three break it |
+| ST4, ST5 | One key hyphenated against the convention; one key whose message names a different channel | Cheap, and a key is a diagnostic contract |
+| SEC1-8 | `cross_refs_abandoned` is the one new counter on wrapping `fetch_add` | Consistency with the other eight, which all saturate |
+| CQ2-18, CQ2-19 | A comment overstating where ryll sanitises; an appended paragraph in `text.rs` | Both are accuracy, not taste |
+| DOC3 | The playback range restated in four places with no pointer to the constants | The repository's convention is to point at the constant; a restated number goes stale silently |
+
+#### Declined, with reasons
+
+| id | What | Why declined |
+|----|------|--------------|
+| SEC2-14 | `guest_text` measures after converting to CRLF, not before | Measuring after is the bound, and `guest_text` says so: what goes to the client is the CRLF form, taken under the same `limit` as the client's text, so neither direction can offer a paste the other could not carry. Measuring first would let a text of n LF lines be accepted and then sent as `limit + n` bytes, loosening the bound and breaking the symmetry with `client_text`, which measures after `crlf_to_lf` for the same reason. Only `CQ2-17`, the unit in the comment, is a defect |
+| TR4 | The property gate cannot see a refusal that returns `Ok(())` | Already declined in writing by phase 5. Closing it is a change to the gate's scoring, not a fix |
+| DEC2 | The webdav backpressure drop is unreachable from a generated sequence | Already declined in writing by phase 5. Needs a hand-built queue-filling test |
+| SEC1-3 | Taking the webdav write off the channel task grew guest-held buffering about 32-fold | Bounded, reachable only by a guest that opens 64 clients and stalls them, and honestly documented at the constant. It bought the removal of a real deadlock that wedged `PING` |
+| SEC1-7 | `harness` is reachable via `--all-features` or a downstream consumer | Exposes API surface only, never behaviour, and the manifest already says it is not a public API promise |
+| SEC1-10 | `MAX_HEADS` does not de-duplicate channel ids | Deliberate and documented: a four-monitor guest legitimately lists four displays with distinct ids |
+| ST6 | Two of nine new counters are on the control socket, seven snapshot-only | A documented design choice, stated on both doc pages |
+| CQ1-6 | The `inputs.rs` rename churned about eight test call sites | This is phase 5's recorded done-criterion failure. The rename was the point of the step; the churn is mechanical and changed no assertion |
+| CQ1-4, CQ1-5, CQ1-1, CQ1-2, CQ2-13 | Five refactors: splitting `properties.rs`, a `harness_impl!` macro, a `refuse!` macro, a shared `decompress_vmc`, and the fuzz target's seven identical arms | All are real and none is a defect. A refactor of working, tested code does not belong in a pull request whose subject is audit findings. Filed as #933 instead, so the next person to touch these files has the analysis |
+
+#### To be filed as issues
+
+These predate this plan or are larger than it, so they are issues
+rather than findings. All are filed. They are grouped by theme rather
+than one issue per row, which is this repository's own practice for
+push-audit follow-ups (#672 and #656 are the precedents); the *Issue*
+column gives the issue and, where the issue is a numbered list, the
+item within it. Filing them was a precondition for this plan going
+*Complete*, and it is met.
+
+| id | Issue | What |
+|----|-------|------|
+| SEC1-2 | #930.1 | The activate-report window floor is re-fired per frame through a server-chosen `MULTI_MEDIA_TIME`, so the amplification the floor exists to stop costs one extra inbound message per frame |
+| SEC1-9 / SEC2-12 | #930.2 | The GLZ wait budget bounds one image, not the aggregate: a stream of images each naming one unsatisfiable reference holds the display task 100 ms apiece, and nothing refuses |
+| SEC1-1 | #931 | Whether `image_cache_cap_bytes` should be divided by `MAX_HEADS` rather than handed whole to each display. The misleading comment is fixed in the findings pull request; changing the cap's meaning is a design question with an operator-visible flag attached |
+| SEC1-5 | #930.3 | About ten server-driveable plain `warn!` sites left in `usbredir.rs` after the `warn_once!` sweep converted four |
+| SEC1-4, SEC1-6 | #930.4, #930.5 | A snapshot publish per hostile message on two refusal paths; `write_buf` appended to before the overshoot check, so one packet permanently inflates its capacity |
+| SEC2-13 | #930.6 | Sanitised notify text can reach about 192 KiB and the 500-entry store makes about 94 MiB; the sanitiser's doc asks callers to cap the result and no caller does |
+| SEC2-15, SEC2-16, SEC2-17 | #930.7-9 | `--verbose` is level-based so a dependency logging untrusted text at `warn` still reaches the terminal unsanitised; `"`, `=` and `,` survive sanitising so `log_detail`'s field boundaries are forgeable; `w * h * 4` overflows on a 32-bit target |
+| TR1 | #932.1 | The Opus gate, the `CHANNELS_LIST` bound and the `START` refusal have no live-server test, and no `make test-qemu` result is recorded for these phases |
+| TR2, TR3 | #932.2, #932.3 | `RECENTLY_CLOSED_IDS` eviction is untested and no mutant covered it; the 64 MiB decompression cap is tested at zero and cap+1 but never at the cap |
+| TR6 | #932.5 | The guest-to-client clipboard bound is tested through `set_host_text` rather than a real guest offer, so the guest-copy path the bound exists for is never driven |
+| CQ2-10 | #933.5 | Two callers decode lossily and then sanitise, one of them hand-rolling `Cow` juggling to avoid a double allocation; a `sanitise_untrusted_bytes` helper in `text.rs` removes both |
+| TR5 | #932.4 | Twelve assertions use `warn_once_keys().contains` against a process-wide set that is never cleared, so they cannot test "once rather than per occurrence" nor attribute a firing to their own test |
+| TR7, TR8, CQ1-3 + TR9 | #932.6-8 | The liveness property's PING arm is stateless and a synchronous spin only hangs it; the rate bound loosens on a slow runner; the `$min_refusing` floors count how many opcodes refuse rather than which |
+| CQ2-16 | #934.5 | Two source-size baseline raises that look like the wrong call, where a test-module split was the obvious seam |
+| CQ1-8 + ST7, CQ1-9 + ST8, CQ2-15, CQ2-20, CQ1-10 | #934.1-4, #933.7 | Comment proportion and placement across `snapshots.rs`, `webdav.rs`, the `Makefile` and the web cursor, plus a counter living on `MemoryClipboard` because both sides hold the clipboard |
+| DOC2 | #934.6 | Four restated caps have no named constant to point at, so the code needs naming before the docs can stop quoting numbers |
+
+#### Recorded as not findings
+
+- `ARCHITECTURE.md` was reported as changed by 42 lines across the five
+  merges. It is unchanged by all five; the figure came from the
+  date-window diff and belongs to six unrelated commits.
+- The fuzz lockfile was reported as newly adding `ring`. It does not:
+  `ring` was present before phase 5. What is wrong is the comment, as
+  CQ2-14 records.
+- Wave 1's eight long-line hits are none of them this plan's: four are
+  outside the audited files and four predate the plan's first merge.
+
 ### Bugs fixed during this work
 
 The unvalidated `PLAYBACK_START` geometry and the unsanitised
 `SPICE_MSG_NOTIFY` text, both in Phase 1 and neither previously
 filed as an issue. Issue #692 was filed by the same review and is
 owned by Phase 4.
+
+Phase 6's audit found one more, which is fixed in the findings pull
+request rather than on this branch -- `SEC2-10`, under *Items deferred
+from the push audit*. The web frontend's cursor hot spot is clamped
+only when the shape is scaled down, so an in-bound shape carries the
+server's raw value to the browser, which draws the pointer away from
+where input lands. Phase 4 clamped the geometry and left the hot spot,
+which is the same finding its own scope statement aimed at.
 
 ### Back brief
 

@@ -521,7 +521,6 @@ nav:
         - "Release process": developer_guide/release_process.md
         - "Standards": developer_guide/standards.md
         - "State machine": developer_guide/state_machine.md
-        - "Things that will bite you": developer_guide/gotchas.md
         - "Updating docs": developer_guide/updating_docs.md
         - "Workflow": developer_guide/workflow.md
     - Plans:

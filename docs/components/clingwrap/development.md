@@ -109,8 +109,8 @@ The same script, in the same read, ratchets comment blocks. A comment
 block is a run of full-line comments with no code line between them;
 blank lines neither end a block nor count towards it. A line is a
 comment line when, after its indent, it begins with its file's marker
--- `#` for shell, Python, YAML, TOML and `.cfg`, `//` but not `///` or
-`//!` for the C family, Go, Rust and the JavaScript family -- and a
+-- `#` for shell, Python, YAML, TOML and `.cfg`, `//` but not a `///` or
+`//!` doc comment, though a `////` ruler is a comment, for the C family, Go, Rust and the JavaScript family -- and a
 first line beginning `#!` is a shebang rather than a comment. A block
 over 15 lines is oversize.
 

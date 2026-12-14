@@ -1598,8 +1598,10 @@ happens before any file is opened, so a refused create leaves even the
 descriptor untouched; the descriptor itself is still overwritten by a
 create that proceeds, because that is the path the user typed. The cost
 is that re-running a failed create in the same directory needs the
-extent files removed by hand. See
-[create.md](/components/instar/create/#twogbmaxextentflat).
+extent files removed by hand. `convert` to either split subformat does
+not refuse: it empties a pre-existing extent in place, as qemu-img
+does, and writes through a symlink at a derived extent path, emptying
+its target, where `create` refuses it. See [create.md](/components/instar/create/#twogbmaxextentflat).
 
 ### VMDK split flat create stops at 64 extents (128 GiB)
 
@@ -1612,8 +1614,43 @@ back is not output worth writing, which is why this is a refusal rather
 than a warning. The read side has the same ceiling, from the same array:
 a descriptor declaring more extents than the table holds is refused on
 input with `VMDK descriptor '...' declares N extents, more than the 64
-the guest's extent table holds; refusing to read part of the image`. See
-[create.md](/components/instar/create/#twogbmaxextentflat).
+the guest's extent table holds; refusing to read part of the image`.
+`convert` to either split subformat stops at the same ceiling, for the
+same reason. See [create.md](/components/instar/create/#twogbmaxextentflat).
+
+### VMDK split convert writes its descriptor last
+
+`convert -O vmdk --subformat twoGbMaxExtentFlat` and `twoGbMaxExtentSparse`
+write every extent first and the descriptor after the last one has been
+written and finalised. qemu-img does the opposite: a fifth of a second into
+a dense 5 GiB convert it had already created every extent and written a
+complete descriptor naming all of them, and the data took the rest of the
+run. So a convert that fails or is killed part-way leaves, from qemu-img, a
+descriptor and every extent, none of them unlinked, and from instar, extents
+and no descriptor. instar's order is deliberate: a descriptor is what makes the
+files an image that reads, so one written last cannot name extents that were
+never completed. Do not reorder it to match qemu-img.
+
+qemu-img's failure path is also worse than a different order. When an extent
+cannot be created or extended it aborts on an assertion in its error
+handling (`util/error.c`, `*errp == NULL`) rather than reporting an error,
+measured at 7.2.0, 9.2.4, 10.0.7 and 10.0.13. A write that fails once data is
+flowing fails cleanly, with `File too large` under an `RLIMIT_FSIZE`. A real
+`ENOSPC` could not be measured. See [convert.md](/components/instar/convert/#split-vmdk-output).
+
+### VMDK split convert does not pad its descriptor
+
+qemu-img's convert writes the split descriptor as `round_up(text, 512)` bytes
+when the convert wrote any data and as exactly the text when it did not: a
+1 GiB empty source gives 349 bytes in a 349-byte file, and the same source
+with one data block gives 349 bytes in a 512-byte file. It also formats the
+CID with `%x`, so one descriptor in sixteen has a seven-digit CID and is one
+byte shorter. instar writes the descriptor as exactly its text in every case.
+Matching qemu-img would mean choosing a file's length by whether the input
+contained a non-zero byte. Everything else in the descriptor, and every byte
+of every extent, is identical. `create` does not diverge: instar and qemu-img
+both write 412 bytes unpadded. A test comparing descriptors must compare the
+text up to its first NUL, never the file's length.
 
 ### VMDK `monolithicSparse` omits the redundant grain directory and both copies of the grain tables
 

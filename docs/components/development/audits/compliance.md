@@ -26,7 +26,7 @@ many manual runs came before it. See
 does.
 
 <!-- consistency-audit:begin -->
-*Generated 2026-12-08T18:05:42.792894+00:00 from `scripts/audit-check.py`; do not edit.*
+*Generated 2026-12-14T07:20:08.815072+00:00 from `scripts/audit-check.py`; do not edit.*
 
 ## bypass-actor-identity
 
@@ -44,6 +44,8 @@ Criterion: [bypass-actor-identity.md](/components/development/audits/bypass-acto
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -53,10 +55,13 @@ Criterion: [bypass-actor-identity.md](/components/development/audits/bypass-acto
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -76,6 +81,8 @@ Criterion: [ci-review-automation.md](/components/development/audits/ci-review-au
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -85,10 +92,13 @@ Criterion: [ci-review-automation.md](/components/development/audits/ci-review-au
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -98,7 +108,7 @@ Criterion: [cloud-runner-size.md](/components/development/audits/cloud-runner-si
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#297 |
+| actions | compliant | - |
 | agent-python | N/A | - |
 | andris | N/A | - |
 | client-python | N/A | - |
@@ -108,26 +118,26 @@ Criterion: [cloud-runner-size.md](/components/development/audits/cloud-runner-si
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
-| kerbside | non-compliant | shakenfist/kerbside#810 |
+| kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
-
-Details for non-compliant projects:
-
-- **actions** (Status): 1 cloud-building job(s) on a plain runner size: proxmox-substrate.yml:substrate (calls deploy-proxmox-on-shakenfist on "m"). A runner is claimed for the largest job pending in its (label, size) combination, so a job which builds a nested cloud sets the claim of every small job sharing its combination, and a large claim is refused on capacity far more often than a small one. Use "s-cloud" for a cloud on one node and "s-cluster" for a multi-node cluster; both have the same footprint as "s", so this changes which pool the job joins rather than the runner it gets. A job whose runner genuinely needs more marks the line "audit-ok: cloud-runner-size" with the reason
-- **kerbside** (Status): 1 cloud-building job(s) on a plain runner size: proxmox-functional.yml:proxmox (calls deploy-proxmox-on-shakenfist on "l"). A runner is claimed for the largest job pending in its (label, size) combination, so a job which builds a nested cloud sets the claim of every small job sharing its combination, and a large claim is refused on capacity far more often than a small one. Use "s-cloud" for a cloud on one node and "s-cluster" for a multi-node cluster; both have the same footprint as "s", so this changes which pool the job joins rather than the runner it gets. A job whose runner genuinely needs more marks the line "audit-ok: cloud-runner-size" with the reason
 
 ## console-logging
 
@@ -145,6 +155,8 @@ Criterion: [console-logging.md](/components/development/audits/console-logging/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -154,10 +166,13 @@ Criterion: [console-logging.md](/components/development/audits/console-logging/)
 | library-utilities | N/A | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -177,6 +192,8 @@ Criterion: [default-branch-naming.md](/components/development/audits/default-bra
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -186,10 +203,13 @@ Criterion: [default-branch-naming.md](/components/development/audits/default-bra
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -209,6 +229,8 @@ Criterion: [delete-branch-on-merge.md](/components/development/audits/delete-bra
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -218,10 +240,13 @@ Criterion: [delete-branch-on-merge.md](/components/development/audits/delete-bra
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -241,6 +266,8 @@ Criterion: [dependency-name-normalization.md](/components/development/audits/dep
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -250,10 +277,13 @@ Criterion: [dependency-name-normalization.md](/components/development/audits/dep
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -273,6 +303,8 @@ Criterion: [diagram-format.md](/components/development/audits/diagram-format/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -282,10 +314,13 @@ Criterion: [diagram-format.md](/components/development/audits/diagram-format/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -305,6 +340,8 @@ Criterion: [docs-external-links.md](/components/development/audits/docs-external
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -314,16 +351,20 @@ Criterion: [docs-external-links.md](/components/development/audits/docs-external
 | library-utilities | compliant | - |
 | occystrap | non-compliant | shakenfist/occystrap#233 |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
-| uncalibrated-sextant | compliant | - |
+| uefi-latency-guest | N/A | - |
+| uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#56 |
 | visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
 - **occystrap** (Status): 2 relative link(s) in docs/ that do not resolve to a file inside docs/ (use absolute https://github.com/... URLs, which survive the docs site import): docs/plans/PLAN-registry-proxy-future-phase-03-push-audit.md -> ../../PUSH-AUDIT.md, docs/plans/PLAN-registry-proxy-future.md -> ../../PUSH-AUDIT.md
+- **uncalibrated-sextant** (Status): 1 relative link(s) in docs/ that do not resolve to a file inside docs/ (use absolute https://github.com/... URLs, which survive the docs site import): docs/build-pipeline.md -> ../ARCHITECTURE.md
 
 ## docs-line-references
 
@@ -341,6 +382,8 @@ Criterion: [docs-line-references.md](/components/development/audits/docs-line-re
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -350,10 +393,13 @@ Criterion: [docs-line-references.md](/components/development/audits/docs-line-re
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -373,6 +419,8 @@ Criterion: [eol-distro.md](/components/development/audits/eol-distro/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | compliant | - |
 | instar | compliant | - |
@@ -382,10 +430,13 @@ Criterion: [eol-distro.md](/components/development/audits/eol-distro/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -405,6 +456,8 @@ Criterion: [eol-producers.md](/components/development/audits/eol-producers/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -414,10 +467,13 @@ Criterion: [eol-producers.md](/components/development/audits/eol-producers/)
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | compliant | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -437,6 +493,8 @@ Criterion: [expensive-lane-path-filter.md](/components/development/audits/expens
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -446,10 +504,13 @@ Criterion: [expensive-lane-path-filter.md](/components/development/audits/expens
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -469,6 +530,8 @@ Criterion: [export-repo-config.md](/components/development/audits/export-repo-co
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -478,10 +541,13 @@ Criterion: [export-repo-config.md](/components/development/audits/export-repo-co
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -501,6 +567,8 @@ Criterion: [fuzz-nightly-reporting.md](/components/development/audits/fuzz-night
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -510,10 +578,13 @@ Criterion: [fuzz-nightly-reporting.md](/components/development/audits/fuzz-night
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -533,6 +604,8 @@ Criterion: [github-security.md](/components/development/audits/github-security/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -542,10 +615,13 @@ Criterion: [github-security.md](/components/development/audits/github-security/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -565,6 +641,8 @@ Criterion: [llm-context-lint-ci.md](/components/development/audits/llm-context-l
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -574,10 +652,13 @@ Criterion: [llm-context-lint-ci.md](/components/development/audits/llm-context-l
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -597,6 +678,8 @@ Criterion: [llm-context-lint.md](/components/development/audits/llm-context-lint
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -606,10 +689,13 @@ Criterion: [llm-context-lint.md](/components/development/audits/llm-context-lint
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -629,6 +715,8 @@ Criterion: [llm-doc-naming.md](/components/development/audits/llm-doc-naming/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -638,10 +726,13 @@ Criterion: [llm-doc-naming.md](/components/development/audits/llm-doc-naming/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -661,6 +752,8 @@ Criterion: [llm-doc-structure.md](/components/development/audits/llm-doc-structu
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -670,16 +763,20 @@ Criterion: [llm-doc-structure.md](/components/development/audits/llm-doc-structu
 | library-utilities | compliant | - |
 | occystrap | non-compliant | shakenfist/occystrap#232 |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
-| shakenfist | compliant | - |
+| shakenfist | non-compliant | shakenfist/shakenfist#5290 |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
 - **occystrap** (Status): AGENTS.md is 305 lines / 1945 words (limits: 300 lines, 2500 words); move detail into docs/ and leave a summary and a link
+- **shakenfist** (Status): AGENTS.md is 307 lines / 2347 words (limits: 300 lines, 2500 words); move detail into docs/ and leave a summary and a link
 
 ## llm-tooling
 
@@ -697,6 +794,8 @@ Criterion: [llm-tooling.md](/components/development/audits/llm-tooling/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -706,10 +805,13 @@ Criterion: [llm-tooling.md](/components/development/audits/llm-tooling/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -729,6 +831,8 @@ Criterion: [merge-group-cancellation.md](/components/development/audits/merge-gr
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -738,10 +842,13 @@ Criterion: [merge-group-cancellation.md](/components/development/audits/merge-gr
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -761,6 +868,8 @@ Criterion: [merge-queue-config.md](/components/development/audits/merge-queue-co
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -770,10 +879,13 @@ Criterion: [merge-queue-config.md](/components/development/audits/merge-queue-co
 | library-utilities | compliant | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -783,7 +895,7 @@ Criterion: [mermaid-lint-ci.md](/components/development/audits/mermaid-lint-ci/)
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#296 |
+| actions | compliant | - |
 | agent-python | N/A | - |
 | andris | N/A | - |
 | client-python | N/A | - |
@@ -793,31 +905,31 @@ Criterion: [mermaid-lint-ci.md](/components/development/audits/mermaid-lint-ci/)
 | cloudgood | non-compliant | shakenfist/cloudgood#42 |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1054 |
-| kerbside | non-compliant | shakenfist/kerbside#806 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | non-compliant | shakenfist/occystrap#234 |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#879 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | N/A | - |
-| shakenfist | non-compliant | shakenfist/shakenfist#5217 |
+| shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **actions** (Status): mermaid diagrams are not linted: no CI workflow calls shakenfist/actions/mermaid-lint@main (copy templates/mermaid-lint/ from the development repository)
 - **cloudgood** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
-- **instar** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
-- **kerbside** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
 - **occystrap** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
-- **ryll** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
-- **shakenfist** (Status): mermaid diagrams are linted by a local copy of tools/mermaid-lint.sh, in mermaid-lint.yml, rather than by the shared checker: replace that step with "uses: shakenfist/actions/mermaid-lint@main" (copy templates/mermaid-lint/ from the development repository)
 
 ## moving-ref-source-protection
 
@@ -835,6 +947,8 @@ Criterion: [moving-ref-source-protection.md](/components/development/audits/movi
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -844,10 +958,13 @@ Criterion: [moving-ref-source-protection.md](/components/development/audits/movi
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -867,6 +984,8 @@ Criterion: [npm-pin-indirect-dependencies.md](/components/development/audits/npm
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -876,10 +995,13 @@ Criterion: [npm-pin-indirect-dependencies.md](/components/development/audits/npm
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -899,6 +1021,8 @@ Criterion: [npm-undeclared-direct-dependency.md](/components/development/audits/
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -908,10 +1032,13 @@ Criterion: [npm-undeclared-direct-dependency.md](/components/development/audits/
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -931,6 +1058,8 @@ Criterion: [npm-unused-declared-dependency.md](/components/development/audits/np
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -940,10 +1069,13 @@ Criterion: [npm-unused-declared-dependency.md](/components/development/audits/np
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -963,6 +1095,8 @@ Criterion: [pin-indirect-dependencies.md](/components/development/audits/pin-ind
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -972,10 +1106,13 @@ Criterion: [pin-indirect-dependencies.md](/components/development/audits/pin-ind
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -995,6 +1132,8 @@ Criterion: [plan-audit-phase.md](/components/development/audits/plan-audit-phase
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1004,10 +1143,13 @@ Criterion: [plan-audit-phase.md](/components/development/audits/plan-audit-phase
 | library-utilities | compliant | - |
 | occystrap | non-compliant | shakenfist/occystrap#235 |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
@@ -1031,26 +1173,32 @@ Criterion: [plan-history-in-source.md](/components/development/audits/plan-histo
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
-| kerbside | compliant | - |
+| kerbside | non-compliant | shakenfist/kerbside#827 |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#880 |
+| reproducables | N/A | - |
+| ryll | non-compliant | shakenfist/ryll#936 |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
 - **client-python-k3s** (Status): 64 plan history reference(s) in source, in 15 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
-- **ryll** (Status): 1 plan history reference(s) in source, in 1 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
+- **kerbside** (Status): 1 plan history reference(s) in source, in 1 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
+- **ryll** (Status): 2 plan history reference(s) in source, in 2 file(s) (write the reason the code is this way instead of citing the plan step that produced it)
 
 ## plan-index
 
@@ -1068,6 +1216,8 @@ Criterion: [plan-index.md](/components/development/audits/plan-index/)
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1077,10 +1227,13 @@ Criterion: [plan-index.md](/components/development/audits/plan-index/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | compliant | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
@@ -1092,7 +1245,7 @@ Criterion: [plan-phase-references.md](/components/development/audits/plan-phase-
 |---------|--------|--------|
 | actions | compliant | - |
 | agent-python | compliant | - |
-| andris | compliant | - |
+| andris | non-compliant | shakenfist/andris#175 |
 | client-python | compliant | - |
 | client-python-k3s | compliant | - |
 | client-python-ova | compliant | - |
@@ -1100,6 +1253,8 @@ Criterion: [plan-phase-references.md](/components/development/audits/plan-phase-
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1109,12 +1264,19 @@ Criterion: [plan-phase-references.md](/components/development/audits/plan-phase-
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | compliant | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
+
+Details for non-compliant projects:
+
+- **andris** (Status): 10 plan phase reference(s) in documentation (describe the current behaviour, or link the master plan in docs/plans/ instead of citing a phase number): docs/performance/flow-control-baseline.md:608, docs/performance/flow-control-baseline.md:612, docs/performance/flow-control-baseline.md:650, docs/performance/flow-control-baseline.md:652, docs/performance/flow-control-baseline.md:694, docs/performance/flow-control-baseline.md:696, docs/performance/flow-control-baseline.md:698, docs/performance/flow-control-baseline.md:711, docs/performance/flow-control-baseline.md:765, docs/performance/flow-control-baseline.md:777
 
 ## plan-retirement
 
@@ -1130,34 +1292,35 @@ Criterion: [plan-retirement.md](/components/development/audits/plan-retirement/)
 | client-python-ova | compliant | - |
 | clingwrap | N/A | - |
 | cloudgood | N/A | - |
-| development | non-compliant | shakenfist/development#533 |
+| development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#160 |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1057 |
-| kerbside | non-compliant | shakenfist/kerbside#789 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
 | library-utilities | non-compliant | shakenfist/library-utilities#111 |
-| occystrap | compliant | - |
+| occystrap | non-compliant | shakenfist/occystrap#241 |
 | private-ci | compliant | - |
-| ryll | non-compliant | shakenfist/ryll#840 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | compliant | - |
-| shakenfist | non-compliant | shakenfist/shakenfist#5220 |
+| shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 96 days), PLAN-vdi-console-tokens.md (Complete, at least 96 days); 1 terminal plan(s) not yet eligible
-- **development** (Status): 1 plan(s) terminal for more than 90 days: PLAN-scope-coverage.md (Complete, at least 91 days); 14 terminal plan(s) not yet eligible; 3 row(s) already retired: PLAN-audit-scripts-restructure.md, PLAN-consistency.md, PLAN-llm-doc-structure.md
+- **client-python** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines-phase-06-client.md (Complete, at least 102 days), PLAN-vdi-console-tokens.md (Complete, at least 102 days); 1 terminal plan(s) not yet eligible
 - **divergulent** (Status): 4 plan(s) terminal for more than 90 days: PLAN-initial.md (Complete, at least 95 days), PLAN-patch-classification.md (Complete, at least 95 days), PLAN-prompt-injection-screening.md (Complete, at least 95 days), PLAN-published-cache.md (Complete, at least 95 days); 3 row(s) already retired: PLAN-faster-full-run.md, PLAN-full-machine-run.md, PLAN-generated-marking.md
-- **instar** (Status): 1 plan(s) terminal for more than 90 days: PLAN-fuzz-autofix.md (Complete, at least 93 days); 5 terminal plan(s) not yet eligible; 25 row(s) already retired: PLAN-375-guest-idt.md, PLAN-amend.md, PLAN-audit.md, PLAN-bench-refcount-growth.md, PLAN-bench.md (+20 more)
-- **kerbside** (Status): 1 plan(s) terminal for more than 90 days: PLAN-proxy-dev-releases.md (Complete, at least 96 days); 5 terminal plan(s) not yet eligible; 7 row(s) already retired: PLAN-demo-install.md, PLAN-host-subject.md, PLAN-kerbside-vdi-tokens.md, PLAN-rust-proxy.md, PLAN-sfui-conversion.md (+2 more); 1 row(s) naming a plan in another repository: line 35
-- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 96 days)
-- **ryll** (Status): 1 plan(s) terminal for more than 90 days: PLAN-idle-cpu-and-latency.md (Complete, at least 100 days); 2 terminal plan(s) not yet eligible; 26 row(s) already retired: PLAN-bug-reports.md, PLAN-bugreport-trigger-snapshot.md, PLAN-capture.md, PLAN-crate-extraction.md, PLAN-cursor-rendering.md (+21 more); 13 plan(s) in 1 table(s) with no Status column, which can never become eligible: OPEN-QUESTIONS.md, PLAN-crate-release.md, PLAN-display-iteration-followups.md, PLAN-macbook-bugreport-fixes.md, PLAN-main-event-drops.md (+8 more)
-- **shakenfist** (Status): 2 plan(s) terminal for more than 90 days: PLAN-agent-operation-deadlines.md (Complete, at least 90 days), PLAN-kerbside-vdi-tokens.md (Complete, at least 90 days); 12 terminal plan(s) not yet eligible; 17 row(s) already retired: PLAN-artifact-fetch-retry-with-backoff.md, PLAN-attribute-field-masks.md, PLAN-auth-federation.md, PLAN-byo-mariadb.md, PLAN-ci-node-exec-assertions.md (+12 more)
+- **library-utilities** (Status): 1 plan(s) terminal for more than 90 days: PLAN-loki.md (Superseded, at least 102 days)
+- **occystrap** (Status): 7 plan(s) terminal for more than 90 days: PLAN-info-check.md (Complete, at least 94 days), PLAN-make-the-speed.md (Complete, at least 94 days), PLAN-post-write-verification.md (Complete, at least 94 days), PLAN-quay-label-search.md (Complete, at least 94 days), PLAN-registry-proxy.md (Complete, at least 94 days) (+2 more); 1 terminal plan(s) not yet eligible
 
 ## plan-shared-blocks
 
@@ -1175,28 +1338,30 @@ Criterion: [plan-shared-blocks.md](/components/development/audits/plan-shared-bl
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1058 |
-| kerbside | non-compliant | shakenfist/kerbside#809 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#883 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
 - **client-python-k3s** (Status): PLAN-airgap-install.md carries plan-file-conventions v2 (v3 current); PLAN-airgap-install.md carries plan-push-audit-phase v3 (v5 current); PLAN-airgap-install.md carries plan-phase-landing v1 (v2 current). Copy each verbatim from templates/shared-blocks/ in the development repository.
-- **instar** (Status): PLAN-multi-extent-vmdk.md carries plan-file-conventions v2 (v3 current); PLAN-multi-extent-vmdk.md carries plan-push-audit-phase v4 (v5 current); PLAN-http-input.md carries plan-file-conventions v2 (v3 current); PLAN-http-input.md carries plan-push-audit-phase v4 (v5 current); PLAN-http-input.md carries plan-phase-landing v1 (v2 current). Copy each verbatim from templates/shared-blocks/ in the development repository.
-- **kerbside** (Status): PLAN-spice-performance.md carries plan-push-audit-phase v4 (v5 current). Copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository.
-- **ryll** (Status): PLAN-kasm-registry.md carries plan-file-conventions v2 (v3 current); PLAN-untrusted-value-sweep.md carries plan-file-conventions v2 (v3 current); PLAN-untrusted-value-sweep.md carries plan-push-audit-phase v4 (v5 current); PLAN-untrusted-value-sweep.md carries plan-phase-landing v1 (v2 current); PLAN-crate-boundaries.md carries plan-file-conventions v2 (v3 current) (+5 more). Copy each verbatim from templates/shared-blocks/ in the development repository.
 
 ## plan-source-references
 
@@ -1214,6 +1379,8 @@ Criterion: [plan-source-references.md](/components/development/audits/plan-sourc
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1223,10 +1390,13 @@ Criterion: [plan-source-references.md](/components/development/audits/plan-sourc
 | library-utilities | N/A | - |
 | occystrap | compliant | - |
 | private-ci | compliant | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
@@ -1238,7 +1408,7 @@ Criterion: [plan-template.md](/components/development/audits/plan-template/)
 |---------|--------|--------|
 | actions | N/A | - |
 | agent-python | N/A | - |
-| andris | non-compliant | shakenfist/andris#143 |
+| andris | compliant | - |
 | client-python | N/A | - |
 | client-python-k3s | non-compliant | shakenfist/client-python-k3s#157 |
 | client-python-ova | compliant | - |
@@ -1246,33 +1416,33 @@ Criterion: [plan-template.md](/components/development/audits/plan-template/)
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#166 |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1056 |
-| kerbside | non-compliant | shakenfist/kerbside#808 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | non-compliant | shakenfist/kerbside-patches#2184 |
 | library-utilities | N/A | - |
 | occystrap | non-compliant | shakenfist/occystrap#237 |
 | private-ci | compliant | - |
-| ryll | non-compliant | shakenfist/ryll#882 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | N/A | - |
-| shakenfist | non-compliant | shakenfist/shakenfist#5219 |
+| shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **andris** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
 - **client-python-k3s** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v3 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
 - **divergulent** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
-- **instar** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
-- **kerbside** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
 - **kerbside-patches** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
 - **occystrap** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
-- **ryll** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
-- **shakenfist** (Status): shared block plan-file-conventions is stale (v2 embedded, v3 current; copy it verbatim from templates/shared-blocks/plan-file-conventions.md in the development repository); shared block plan-push-audit-phase is stale (v4 embedded, v5 current; copy it verbatim from templates/shared-blocks/plan-push-audit-phase.md in the development repository); shared block plan-phase-landing is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/plan-phase-landing.md in the development repository)
 
 ## pre-commit-node-version
 
@@ -1290,6 +1460,8 @@ Criterion: [pre-commit-node-version.md](/components/development/audits/pre-commi
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1299,10 +1471,13 @@ Criterion: [pre-commit-node-version.md](/components/development/audits/pre-commi
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1314,7 +1489,7 @@ Criterion: [push-audit.md](/components/development/audits/push-audit/)
 |---------|--------|--------|
 | actions | compliant | - |
 | agent-python | N/A | - |
-| andris | non-compliant | shakenfist/andris#142 |
+| andris | compliant | - |
 | client-python | N/A | - |
 | client-python-k3s | non-compliant | shakenfist/client-python-k3s#175 |
 | client-python-ova | N/A | - |
@@ -1322,34 +1497,34 @@ Criterion: [push-audit.md](/components/development/audits/push-audit/)
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#157 |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | non-compliant | shakenfist/hunkydory#187 |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1055 |
-| kerbside | non-compliant | shakenfist/kerbside#807 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | non-compliant | shakenfist/occystrap#236 |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#881 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | non-compliant | shakenfist/sfui#91 |
-| shakenfist | non-compliant | shakenfist/shakenfist#5218 |
+| shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | non-compliant | shakenfist/teneral#29 |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#52 |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **andris** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 - **client-python-k3s** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository); shared block source-file-size is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/source-file-size.md in the development repository)
 - **divergulent** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository); shared block source-file-size is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/source-file-size.md in the development repository)
 - **hunkydory** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **instar** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **kerbside** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 - **occystrap** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **ryll** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 - **sfui** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
-- **shakenfist** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 - **teneral** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 - **uncalibrated-sextant** (Status): shared block comment-proportion is stale (v1 embedded, v2 current; copy it verbatim from templates/shared-blocks/comment-proportion.md in the development repository)
 
@@ -1369,6 +1544,8 @@ Criterion: [pyproject-usage.md](/components/development/audits/pyproject-usage/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | non-compliant | shakenfist/hunkydory#188 |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1378,10 +1555,13 @@ Criterion: [pyproject-usage.md](/components/development/audits/pyproject-usage/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1405,6 +1585,8 @@ Criterion: [python-version.md](/components/development/audits/python-version/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1414,10 +1596,13 @@ Criterion: [python-version.md](/components/development/audits/python-version/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1437,21 +1622,30 @@ Criterion: [readme-absolute-links.md](/components/development/audits/readme-abso
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
-| instar | compliant | - |
+| instar | non-compliant | shakenfist/instar#1105 |
 | kerbside | compliant | - |
 | kerbside-client | compliant | - |
 | kerbside-patches | compliant | - |
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
+
+Details for non-compliant projects:
+
+- **instar** (Status): 31 relative link target(s) in README.md (use absolute URLs so the README renders off the repo landing page): .claude/skills, AGENTS.md, ARCHITECTURE.md, ARCHITECTURE.md#instars-approach, SECURITY.md, docs/amend.md, docs/bench.md, docs/bitmap.md, docs/check.md, docs/commentary/index.md (+21 more)
 
 ## readme-structure
 
@@ -1469,6 +1663,8 @@ Criterion: [readme-structure.md](/components/development/audits/readme-structure
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1478,10 +1674,13 @@ Criterion: [readme-structure.md](/components/development/audits/readme-structure
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1501,6 +1700,8 @@ Criterion: [release-artifacts-exclude-plans.md](/components/development/audits/r
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1510,10 +1711,13 @@ Criterion: [release-artifacts-exclude-plans.md](/components/development/audits/r
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1537,6 +1741,8 @@ Criterion: [release-environment-protection.md](/components/development/audits/re
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1546,10 +1752,13 @@ Criterion: [release-environment-protection.md](/components/development/audits/re
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1569,6 +1778,8 @@ Criterion: [release-merge-queue.md](/components/development/audits/release-merge
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1578,10 +1789,13 @@ Criterion: [release-merge-queue.md](/components/development/audits/release-merge
 | library-utilities | compliant | - |
 | occystrap | non-compliant | shakenfist/occystrap#182 |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | non-compliant | shakenfist/teneral#17 |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1606,6 +1820,8 @@ Criterion: [release-process.md](/components/development/audits/release-process/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1615,10 +1831,13 @@ Criterion: [release-process.md](/components/development/audits/release-process/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1638,6 +1857,8 @@ Criterion: [renovate-lockstep-groups.md](/components/development/audits/renovate
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1647,10 +1868,13 @@ Criterion: [renovate-lockstep-groups.md](/components/development/audits/renovate
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1670,6 +1894,8 @@ Criterion: [renovate.md](/components/development/audits/renovate/)
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1679,10 +1905,13 @@ Criterion: [renovate.md](/components/development/audits/renovate/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1702,6 +1931,8 @@ Criterion: [reusable-workflow-secrets.md](/components/development/audits/reusabl
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1711,10 +1942,13 @@ Criterion: [reusable-workflow-secrets.md](/components/development/audits/reusabl
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1724,7 +1958,7 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#275 |
+| actions | compliant | - |
 | agent-python | N/A | - |
 | andris | non-compliant | shakenfist/andris#58 |
 | client-python | N/A | - |
@@ -1734,6 +1968,8 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 | cloudgood | N/A | - |
 | development | non-compliant | shakenfist/development#449 |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1743,21 +1979,23 @@ Criterion: [review-coverage.md](/components/development/audits/review-coverage/)
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | non-compliant | shakenfist/ryll#841 |
 | sfui | non-compliant | shakenfist/sfui#42 |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | non-compliant | shakenfist/teneral#12 |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **actions** (Status): 142 of 190 in-scope files reviewed at HEAD (3 imported from shakenfist/development); 48 need review (threshold 5)
-- **andris** (Status): 9 of 145 in-scope files reviewed at HEAD (9 imported from shakenfist/development); 136 need review (threshold 5)
-- **development** (Status): 256 of 277 in-scope files reviewed at HEAD; 21 need review (threshold 5)
-- **kerbside** (Status): 124 of 389 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 265 need review (threshold 5)
+- **andris** (Status): 9 of 155 in-scope files reviewed at HEAD (9 imported from shakenfist/development); 146 need review (threshold 5)
+- **development** (Status): 275 of 283 in-scope files reviewed at HEAD; 8 need review (threshold 5)
+- **kerbside** (Status): 135 of 390 in-scope files reviewed at HEAD (6 imported from shakenfist/development); 255 need review (threshold 5)
 - **kerbside-client** (Status): 8 of 37 in-scope files reviewed at HEAD (8 imported from shakenfist/development); 29 need review (threshold 5)
-- **ryll** (Status): 195 of 330 in-scope files reviewed at HEAD (3 imported from shakenfist/development); 135 need review (threshold 5)
+- **ryll** (Status): 289 of 358 in-scope files reviewed at HEAD (4 imported from shakenfist/development); 69 need review (threshold 5)
 - **sfui** (Status): 6 of 50 in-scope files reviewed at HEAD (6 imported from shakenfist/development); 44 need review (threshold 5)
 - **teneral** (Status): 12 of 257 in-scope files reviewed at HEAD (12 imported from shakenfist/development); 245 need review (threshold 5)
 
@@ -1767,7 +2005,7 @@ Criterion: [review-scope-completeness.md](/components/development/audits/review-
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#298 |
+| actions | compliant | - |
 | agent-python | N/A | - |
 | andris | compliant | - |
 | client-python | N/A | - |
@@ -1777,6 +2015,8 @@ Criterion: [review-scope-completeness.md](/components/development/audits/review-
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1786,16 +2026,15 @@ Criterion: [review-scope-completeness.md](/components/development/audits/review-
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
-
-Details for non-compliant projects:
-
-- **actions** (Status): 1 tracked file(s) are out of review scope only because no include pattern in .vscode/review-scope.toml names them
 
 ## review-tracking-templates
 
@@ -1813,6 +2052,8 @@ Criterion: [review-tracking-templates.md](/components/development/audits/review-
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1822,10 +2063,13 @@ Criterion: [review-tracking-templates.md](/components/development/audits/review-
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1845,6 +2089,8 @@ Criterion: [rust-function-length-lint.md](/components/development/audits/rust-fu
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1854,10 +2100,13 @@ Criterion: [rust-function-length-lint.md](/components/development/audits/rust-fu
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1877,6 +2126,8 @@ Criterion: [rust-unwrap-lint.md](/components/development/audits/rust-unwrap-lint
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1886,10 +2137,13 @@ Criterion: [rust-unwrap-lint.md](/components/development/audits/rust-unwrap-lint
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1909,6 +2163,8 @@ Criterion: [scheduled-workflow-health.md](/components/development/audits/schedul
 | cloudgood | compliant | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1918,10 +2174,13 @@ Criterion: [scheduled-workflow-health.md](/components/development/audits/schedul
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1941,6 +2200,8 @@ Criterion: [scope-coverage.md](/components/development/audits/scope-coverage/)
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -1950,10 +2211,13 @@ Criterion: [scope-coverage.md](/components/development/audits/scope-coverage/)
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -1973,6 +2237,8 @@ Criterion: [secret-handling.md](/components/development/audits/secret-handling/)
 | cloudgood | N/A | - |
 | development | compliant | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | compliant | - |
 | images | N/A | - |
 | instar | compliant | - |
@@ -1982,10 +2248,13 @@ Criterion: [secret-handling.md](/components/development/audits/secret-handling/)
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | compliant | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | compliant | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | compliant | - |
 | visual-digest-rust | compliant | - |
 
@@ -1995,55 +2264,58 @@ Criterion: [security-policy.md](/components/development/audits/security-policy/)
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | non-compliant | shakenfist/actions#310 |
+| actions | compliant | - |
 | agent-python | non-compliant | shakenfist/agent-python#173 |
-| andris | non-compliant | shakenfist/andris#148 |
-| client-python | non-compliant | shakenfist/client-python#481 |
+| andris | compliant | - |
+| client-python | compliant | - |
 | client-python-k3s | non-compliant | shakenfist/client-python-k3s#188 |
 | client-python-ova | non-compliant | shakenfist/client-python-ova#75 |
-| clingwrap | non-compliant | shakenfist/clingwrap#171 |
+| clingwrap | compliant | - |
 | cloudgood | non-compliant | shakenfist/cloudgood#44 |
-| development | non-compliant | shakenfist/development#534 |
+| development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#167 |
+| divergulent-reviews | non-compliant | shakenfist/divergulent-reviews#2 |
+| homebrew-tap | non-compliant | shakenfist/homebrew-tap#1 |
 | hunkydory | non-compliant | shakenfist/hunkydory#189 |
-| images | N/A | - |
+| images | non-compliant | shakenfist/images#81 |
 | instar | compliant | - |
-| kerbside | non-compliant | shakenfist/kerbside#814 |
+| kerbside | compliant | - |
 | kerbside-client | non-compliant | shakenfist/kerbside-client#51 |
 | kerbside-patches | non-compliant | shakenfist/kerbside-patches#2188 |
 | library-utilities | non-compliant | shakenfist/library-utilities#113 |
 | occystrap | non-compliant | shakenfist/occystrap#239 |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#891 |
+| reproducables | non-compliant | shakenfist/reproducables#1 |
+| ryll | compliant | - |
 | sfui | non-compliant | shakenfist/sfui#93 |
 | shakenfist | compliant | - |
+| sonobouy | non-compliant | shakenfist/sonobouy#1 |
 | teneral | non-compliant | shakenfist/teneral#32 |
+| uefi-latency-guest | non-compliant | shakenfist/uefi-latency-guest#1 |
 | uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#54 |
-| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#94 |
+| visual-digest-rust | compliant | - |
 
 Details for non-compliant projects:
 
-- **actions** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **agent-python** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **andris** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **client-python** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **client-python-k3s** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **client-python-ova** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **clingwrap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **cloudgood** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **development** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **divergulent** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **divergulent-reviews** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **homebrew-tap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **hunkydory** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **kerbside** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **images** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **kerbside-client** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **kerbside-patches** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **library-utilities** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **occystrap** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **ryll** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **reproducables** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **sfui** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **sonobouy** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **teneral** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
+- **uefi-latency-guest** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 - **uncalibrated-sextant** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
-- **visual-digest-rust** (Status): No SECURITY.md: copy templates/security-policy/SECURITY.md, with {{REPO}} replaced by the repository name
 
 ## security-sanitization
 
@@ -2061,25 +2333,26 @@ Criterion: [security-sanitization.md](/components/development/audits/security-sa
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1059 |
+| instar | N/A | - |
 | kerbside | N/A | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
-
-Details for non-compliant projects:
-
-- **instar** (Status): 1 of 1 HTTP request handler class(es) do not sanitize header values: tests/helpers/range_server.py:75 (_Handler): does not inherit SafeHeaderMixin, so send_header() passes CR and LF straight through
 
 ## sfui-vendor
 
@@ -2097,27 +2370,30 @@ Criterion: [sfui-vendor.md](/components/development/audits/sfui-vendor/)
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
-| kerbside | non-compliant | shakenfist/kerbside#811 |
+| kerbside | compliant | - |
 | kerbside-client | N/A | - |
 | kerbside-patches | N/A | - |
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | non-compliant | shakenfist/private-ci#343 |
-| ryll | non-compliant | shakenfist/ryll#884 |
+| reproducables | N/A | - |
+| ryll | compliant | - |
 | sfui | N/A | - |
 | shakenfist | N/A | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
 Details for non-compliant projects:
 
-- **kerbside** (Status): kerbside/api/static/sfui: 6 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
 - **private-ci** (Status): conductor/static/sfui: 6 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
-- **ryll** (Status): ryll/src/web/assets/sfui: 6 commit(s) behind canonical; re-run tools/vendor.sh from an up to date sfui checkout
 
 ## source-size-ratchet
 
@@ -2125,34 +2401,40 @@ Criterion: [source-size-ratchet.md](/components/development/audits/source-size-r
 
 | Project | Status | Issue |
 |---------|--------|--------|
-| actions | compliant | - |
+| actions | non-compliant | shakenfist/actions#319 |
 | agent-python | non-compliant | shakenfist/agent-python#172 |
-| andris | non-compliant | shakenfist/andris#144 |
-| client-python | non-compliant | shakenfist/client-python#480 |
+| andris | non-compliant | shakenfist/andris#176 |
+| client-python | non-compliant | shakenfist/client-python#484 |
 | client-python-k3s | non-compliant | shakenfist/client-python-k3s#184 |
 | client-python-ova | non-compliant | shakenfist/client-python-ova#74 |
-| clingwrap | non-compliant | shakenfist/clingwrap#170 |
+| clingwrap | non-compliant | shakenfist/clingwrap#173 |
 | cloudgood | non-compliant | shakenfist/cloudgood#43 |
 | development | compliant | - |
 | divergulent | non-compliant | shakenfist/divergulent#163 |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | non-compliant | shakenfist/hunkydory#182 |
 | images | N/A | - |
-| instar | non-compliant | shakenfist/instar#1060 |
-| kerbside | non-compliant | shakenfist/kerbside#812 |
+| instar | compliant | - |
+| kerbside | compliant | - |
 | kerbside-client | non-compliant | shakenfist/kerbside-client#50 |
 | kerbside-patches | non-compliant | shakenfist/kerbside-patches#2165 |
 | library-utilities | non-compliant | shakenfist/library-utilities#112 |
 | occystrap | non-compliant | shakenfist/occystrap#238 |
 | private-ci | N/A | - |
-| ryll | non-compliant | shakenfist/ryll#885 |
+| reproducables | N/A | - |
+| ryll | non-compliant | shakenfist/ryll#937 |
 | sfui | non-compliant | shakenfist/sfui#92 |
-| shakenfist | non-compliant | shakenfist/shakenfist#5222 |
+| shakenfist | non-compliant | shakenfist/shakenfist#5291 |
+| sonobouy | N/A | - |
 | teneral | non-compliant | shakenfist/teneral#30 |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | non-compliant | shakenfist/uncalibrated-sextant#53 |
-| visual-digest-rust | compliant | - |
+| visual-digest-rust | non-compliant | shakenfist/visual-digest-rust#98 |
 
 Details for non-compliant projects:
 
+- **actions** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **agent-python** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **andris** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **client-python** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
@@ -2162,8 +2444,6 @@ Details for non-compliant projects:
 - **cloudgood** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **divergulent** (Status): tools/source-size-ratchet.py is missing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **hunkydory** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **instar** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
-- **kerbside** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **kerbside-client** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **kerbside-patches** (Status): tools/source-size-ratchet.py is missing; .pre-commit-config.yaml does not invoke tools/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **library-utilities** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
@@ -2173,6 +2453,7 @@ Details for non-compliant projects:
 - **shakenfist** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **teneral** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 - **uncalibrated-sextant** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
+- **visual-digest-rust** (Status): tools/source-size-ratchet.py differs from templates/source-size-ratchet/source-size-ratchet.py. Adopt the ratchet from templates/source-size-ratchet/ in shakenfist/development: copy the script byte for byte, merge its hook stanza into .pre-commit-config.yaml, and give CI a lane that reaches it
 
 ## undeclared-direct-dependency
 
@@ -2190,6 +2471,8 @@ Criterion: [undeclared-direct-dependency.md](/components/development/audits/unde
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | N/A | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -2199,10 +2482,13 @@ Criterion: [undeclared-direct-dependency.md](/components/development/audits/unde
 | library-utilities | N/A | - |
 | occystrap | N/A | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -2222,6 +2508,8 @@ Criterion: [unused-declared-dependency.md](/components/development/audits/unused
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -2231,10 +2519,13 @@ Criterion: [unused-declared-dependency.md](/components/development/audits/unused
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -2254,6 +2545,8 @@ Criterion: [version-file-gitignore.md](/components/development/audits/version-fi
 | cloudgood | N/A | - |
 | development | N/A | - |
 | divergulent | compliant | - |
+| divergulent-reviews | N/A | - |
+| homebrew-tap | N/A | - |
 | hunkydory | N/A | - |
 | images | N/A | - |
 | instar | N/A | - |
@@ -2263,10 +2556,13 @@ Criterion: [version-file-gitignore.md](/components/development/audits/version-fi
 | library-utilities | compliant | - |
 | occystrap | compliant | - |
 | private-ci | N/A | - |
+| reproducables | N/A | - |
 | ryll | N/A | - |
 | sfui | N/A | - |
 | shakenfist | compliant | - |
+| sonobouy | N/A | - |
 | teneral | N/A | - |
+| uefi-latency-guest | N/A | - |
 | uncalibrated-sextant | N/A | - |
 | visual-digest-rust | N/A | - |
 
@@ -2286,6 +2582,8 @@ Criterion: [workflow-standards.md](/components/development/audits/workflow-stand
 | cloudgood | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
 | development | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | compliant | N/A | - |
 | divergulent | compliant | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
+| divergulent-reviews | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
+| homebrew-tap | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
 | hunkydory | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | compliant | N/A | - |
 | images | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
 | instar | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
@@ -2295,10 +2593,13 @@ Criterion: [workflow-standards.md](/components/development/audits/workflow-stand
 | library-utilities | compliant | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
 | occystrap | compliant | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
 | private-ci | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
+| reproducables | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
 | ryll | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | compliant | N/A | - |
 | sfui | N/A | compliant | compliant | compliant | compliant | compliant | compliant | compliant | compliant | compliant | - |
 | shakenfist | compliant | compliant | compliant | compliant | compliant | compliant | compliant | compliant | N/A | N/A | - |
+| sonobouy | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
 | teneral | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | compliant | compliant | - |
+| uefi-latency-guest | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | N/A | - |
 | uncalibrated-sextant | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
 | visual-digest-rust | N/A | compliant | compliant | compliant | compliant | compliant | N/A | compliant | N/A | N/A | - |
 
