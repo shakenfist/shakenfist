@@ -678,7 +678,7 @@ class GetFileCommand(AgentCommandHandler):
         self.job._agent_path_for_get = cmd['path']
         self.job._blob_uuid = str(uuid4())
         self.job._blob_partial_file = open(
-            blob.Blob.filepath(self.job._blob_uuid) + '.partial', 'wb')
+            blob.Blob.ensure_filepath(self.job._blob_uuid) + '.partial', 'wb')
         self.job._stat_result = None
 
         return [

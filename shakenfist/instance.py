@@ -3816,7 +3816,7 @@ class Instance(dbowo):
             if disk['type'] == 'nvram':
                 # These are small and don't use qemu-img to capture, so just
                 # do them now.
-                dest_path = blob.Blob.filepath(blob_uuid)
+                dest_path = blob.Blob.ensure_filepath(blob_uuid)
                 shutil.copyfile(disk['path'], dest_path)
 
                 st = os.stat(dest_path)
@@ -3877,7 +3877,7 @@ class Instance(dbowo):
                     namespace=self.namespace))
 
             blob_uuid = str(uuid4())
-            dest_path = blob.Blob.filepath(blob_uuid)
+            dest_path = blob.Blob.ensure_filepath(blob_uuid)
             shutil.copyfile(console_path, dest_path)
 
             b = blob.Blob.new(blob_uuid, time.time(), time.time())
@@ -4088,7 +4088,7 @@ class Instance(dbowo):
 
     def get_screenshot(self):
         blob_uuid = str(uuid4())
-        dest_path = blob.Blob.filepath(blob_uuid)
+        dest_path = blob.Blob.ensure_filepath(blob_uuid)
 
         with util_libvirt.LibvirtConnection() as lc:
             lc.get_screenshot(self.uuid, dest_path + '.partial')
@@ -4281,6 +4281,10 @@ def instance_blob_usage(node=None):
     instance_usage_for_blob_uuid() per blob: the per-blob form repeats
     the instance walk, and its per-disk block_devices and dependency
     chain reads, for every single blob (issues 3502 and 3876).
+
+    Every key is a blob an instance actually names. A disk with no
+    backing blob contributes nothing, so a caller may treat each key as a
+    blob uuid without re-checking it.
     """
     filters = []
     if node:
@@ -4295,14 +4299,22 @@ def instance_blob_usage(node=None):
         inst_uuid = str(inst.uuid)
         in_use: set[str] = set()
         for d in inst.block_devices.get('devices', []):
-            if 'blob_uuid' not in d:
+            # The key being present is not the same question as there being
+            # a blob. _populate_block_devices() writes 'blob_uuid': None for
+            # every extra disk which has no backing blob -- a blank data disk
+            # is the common case -- so a key test here let None into the map
+            # as though it were a blob uuid. The cleaner's recovery loop then
+            # walked it to its data loss branch and told a tenant a running
+            # instance had lost its backing blob (issue 5295).
+            disk_blob_uuid = d.get('blob_uuid')
+            if not disk_blob_uuid:
                 continue
 
             # This blob is in direct use...
-            in_use.add(d['blob_uuid'])
+            in_use.add(disk_blob_uuid)
 
             # ...and so is everything in its dependency chain.
-            in_use.update(_blob_dependency_chain(d['blob_uuid'], chains))
+            in_use.update(_blob_dependency_chain(disk_blob_uuid, chains))
 
         for blob_uuid in in_use:
             usage[blob_uuid].append(inst_uuid)

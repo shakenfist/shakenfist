@@ -123,7 +123,7 @@ class ImageCacheOp(BaseClusterOperation):
     def _archive_transcode(self, b):
         try:
             transcode_blob_uuid = str(uuid4())
-            transcode_blob_path = Blob.filepath(transcode_blob_uuid)
+            transcode_blob_path = Blob.ensure_filepath(transcode_blob_uuid)
             util_general.link_or_copy(self.cache_path, transcode_blob_path)
             st = os.stat(transcode_blob_path)
 
