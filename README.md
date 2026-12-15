@@ -52,3 +52,10 @@ common development tasks:
 
 These skills are loaded automatically when using Claude Code within this
 repository.
+
+## Commercial support and sponsorship
+
+Paid support for Shaken Fist, commercial development and sponsorship are
+arranged with its maintainer, Michael Still: see
+[Work with us](https://mach33labs.com/work-with-us/). Bug reports and
+questions are welcome in the issue tracker either way.
