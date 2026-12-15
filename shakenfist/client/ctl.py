@@ -136,8 +136,14 @@ sf_config.verify_config(skip_auth_seed=True)
 config = sf_config.config
 
 # These imports _must_ occur after the extra config setup has run.
+#
+# ctl_operations holds the "operation" command group, renamed on import
+# because "operation" is also a loop variable in database_load(). Click
+# takes the group's CLI name from its own name=, so the alias is not
+# visible to anybody running sf-ctl.
 from shakenfist import exceptions                          # noqa
 from shakenfist import mariadb                             # noqa
+from shakenfist.client.ctl_operations import operation as operation_group  # noqa
 from shakenfist.constants import EVENT_TYPE_AUDIT          # noqa
 from shakenfist.external_api import scopes as api_scopes   # noqa
 from shakenfist.namespace import Namespace                 # noqa
@@ -1001,3 +1007,4 @@ cli.add_command(stop)
 cli.add_command(gateway_health)
 cli.add_command(namespace_key_health)
 cli.add_command(database_load)
+cli.add_command(operation_group)
