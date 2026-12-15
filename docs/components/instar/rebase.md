@@ -74,10 +74,8 @@ version (verified by the cross-version baseline matrix in
 `instar-testdata/expected-outputs/rebase-info-json/` and
 exercised by
 `tests/test_rebase.py:TestRebaseBaselineMatrix`). For vmdk —
-which `qemu-img rebase` rejects with `Image format driver does
-not support rebase` on every shipped version — the post-rebase
-state is verified by `tests/test_rebase.py`'s vmdk smoke and
-the qemu-img info readback (`TestRebaseSuccessPaths`).
+which `qemu-img rebase` rejects on every shipped version — see
+[qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx](#qemu-img-600-to-1020-cannot-rebase-vmdk--vhd--vhdx).
 
 ## Output format
 
@@ -87,7 +85,8 @@ Human (default):
 Image rebased.
 ```
 
-(matches `qemu-img rebase` byte-for-byte.) When `-b ""` is
+(matches `qemu-img rebase` byte-for-byte; the string is
+trailing-newline-terminated.) When `-b ""` is
 supplied:
 
 ```
@@ -247,172 +246,343 @@ not be composed
 
 ## Known divergences from `qemu-img rebase`
 
-- **A Windows-convention `-b` is refused.** `C:\images\base.qcow2`,
- `C:/images/base.qcow2` and `\\server\share\base.qcow2` are refused
- before the overlay is touched, where `qemu-img rebase` records them
- and leaves the failure to whoever opens the image next. Deliberately
- stricter: chain discovery refuses such a reference when it reads one
- back, so recording it would author a chain neither tool can walk.
- See "`-b` (new backing) semantics" above; `create -b` refuses the
- same spellings.
-- **Long-path relocation is rejected.** Long new-backing paths
- that don't fit the overlay's existing header slot are
- refused with `ERROR_BACKING_PATH_TOO_LONG` (the planner's
- in-place rewrite path is bounded by the existing slot size).
- qemu-img silently relocates the path string to a fresh
- cluster and updates the header offset. Lifting the gap is a
- master-plan TODO; for now the picker in the differential
- fuzzer matches the backing-name length to the overlay's
- existing slot.
-- **Safe-mode rebase for vmdk is not yet supported.** instar
- rejects with `ERROR_UNSUPPORTED_FORMAT`. qemu-img also
- rejects vmdk rebase entirely (there is no upstream vmdk
- rebase at all). The vmdk smoke tests use unsafe mode.
-- **Safe-mode rebase copy-on-writes snapshot-bearing
- overlays.** Since issue #421 was resolved,
- safe mode (including safe-mode detach) no longer refuses
- an overlay with internal snapshots — it succeeds by
- copying. Where the safe-mode allocator would previously
- have mutated a snapshot-shared active L2 in place and
- under-counted refcounts (`refcount=1 reference=2`,
- enabling data loss via a later `snapshot -d`, issue
- #421), it now COWs the shared L2 (copy `T → T'`, repoint
- the L1, `rc(T')=1`, `rc(T)`−1; the shared write path is
- documented in
- [qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/)).
- The load-bearing
- subtlety is the **snapshot-view semantic**: matching
- qemu's contract, safe-mode rebase covers the active view
- only, so after the rebase a snapshot's unallocated ranges
- **read through the new backing** rather than staying at
- their pre-rebase content — instar reproduces this
- read-through-new-backing semantic exactly. The
- correctness bar is qemu-parity (`qemu-img check` clean +
- active-view `qemu-img compare` + a snapshot read-back
- oracle whose expected value is the snapshot resolved
- against the new backing), not image-byte identity. `-u`
- is unchanged (it only rewrites the header
- backing-pointer region, which is never snapshot-shared)
- and stays parity-tested against qemu-img. **Known
- limitation:** COW growth is coarsely sized at
- `2 × overlay_cluster_count` (rebase writes into unowned
- clusters); the over-provisioned refblocks are
- check-clean, and a tighter bound is recorded follow-up
- work.
-- **Overlays with extended L2 entries or unknown/compression
- feature bits are refused.** Since the migration of
- safe mode onto `crates/qcow2-write`, safe-mode rebase
- (including safe detach) refuses with error 15: ``the
- overlay uses features instar rebase does not support
- (extended L2 entries, or unknown/compression feature
- bits). Use -u for a metadata-only rebase or fall back to
- `qemu-img rebase` ``. The extended-L2 refusal replaces a
- silent-corruption defect (the walk misread 16-byte
- extended-L2 entries as 8-byte); the zstd/unknown-bit
- refusal is spec-mandated and narrows shapes that
- previously rebased correctly (the bit is inert without
- compressed clusters). `-u` stays allowed. qemu-img builds
- with the matching feature support proceed.
-- **Overlays with inconsistent metadata are refused.**
- Safe-mode rebase refuses with error 16: ``the overlay's
- metadata is inconsistent (refcounts, table flags or
- layout); refusing to write into it. Run `qemu-img check`
- on the overlay, or fall back to `qemu-img rebase` ``.
- This covers a sparse (holed) refcount table — a
- stock-producible, check-clean shape that rebase silently
- misallocated previously (the rebase sibling of
- commit's issue #428) — plus reserved bits and
- classification inconsistencies. The sparse-table refusal
- fires before any mutation and is byte-idempotent;
- qemu-img rebases the same shape check-clean.
-- **Overlays whose backing-path slot is not where the
- format says it should be are refused.** The header's
- `backing_file_offset` and `backing_file_size` describe
- where the existing backing name is stored, and rewriting
- the backing name in place writes to that slot. The slot
- must lie wholly within the overlay's first cluster and
- must start after the fixed header; a slot that runs past
- the end of the first cluster or of the file, that
- overlaps the header instar rewrites itself, or whose end
- overflows 64 bits is refused with
- `ERROR_HEADER_MISMATCH` (issue #485) instead of becoming
- a write at an offset the header picked. This is the same
- rule qemu-img applies when opening an image, so no image
- qemu-img will open is refused for this reason. A detach
- is exempt, because it zeroes the header pointer without
- writing to the slot at all.
-- **vmdk overlays whose descriptor slot lies outside the
- file are refused.** The vmdk binary header's
- `desc_offset_sectors` / `desc_size_sectors` say where
- the descriptor text lives, and a rebase rewrites it in
- place. A slot that ends past the overlay's end-of-file,
- or whose end overflows 64 bits, is refused with
- `ERROR_HEADER_MISMATCH` — the vmdk counterpart of the
- qcow2 rule above.
-- **Deep-allocation safe rebases refuse on refcount
- exhaustion.** v1 never appends refblocks, so a safe
- rebase that needs more cluster allocations than the
- overlay's existing refcount blocks can hold refuses with
- `ERROR_REFCOUNT_EXHAUSTED` where qemu-img completes.
- (Before the fix for issue #422 these shapes
- could hang instead of refusing — a staged-L2 lookup went
- stale after arena growth and the guest spun in its panic
- handler; fixed, with staging reordered so the growable
- L2 arena can no longer clobber refblock staging. The
- migration then retired the growable arena and its
- staging-count caps outright: existing L2 tables are
- windowed with `min(256, 2 MiB / cluster_size)` slots and
- safe eviction, and refblocks stage at
- `min(2048, 3 MiB / cluster_size)`, so overlays that
- previously refused `ERROR_SCRATCH_TOO_SMALL` at staging
- time on populated-L2 count alone now rebase.)
- Retiring the exhaustion ceiling is the master plan's
- refcount-growth generalization.
-- **Beyond-EOV tail bytes of copied clusters are zeros.**
- When the old backing chain is larger than the overlay's
- virtual size, a copied tail cluster's bytes beyond
- end-of-virtual-size are zero-filled where `qemu-img
- rebase` carries the old chain's bytes into the raw file.
- Virtual content is identical — bytes past EOV are not
- virtual content — and this is the only raw-level
- divergence sanctioned by the migration proof.
-- **Cross-cluster-size rebase is rejected.** If the new
- backing's qcow2 cluster size differs from the overlay's,
- safe-mode rebase refuses with
- `ERROR_NEW_BACKING_INCOMPATIBLE`. qemu-img silently
- succeeds but the resulting overlay has inconsistent
- metadata; the master plan tracks this as a future
- hardening item.
-- **A chain member rebase cannot read is refused by its own
- reason.** Safe mode reads the old and new chains through the
- guest's chain reader, which serves qcow2, raw, VHD and VHDX
- members; a chain holding any other format -- a VMDK backing
- file, say, which `qemu-img rebase` reads -- is refused before
- anything is read or written, with a message naming the formats
- it can read. That includes an overlay with internal snapshots,
- where a safe rebase grows the refcount structures before it
- copies anything: the chain is checked first, so the refused
- overlay is byte-for-byte what it was. It used to be refused inside the per-cluster reader,
- which could only report that a read had failed, and that
- surfaced as `ERROR_PARSE_FAILED`: "the overlay's header could
- not be parsed", about an overlay that parses perfectly well.
-- **External-data-file qcow2 overlays are refused.** Rebase
- refuses any overlay with the `INCOMPAT_EXTERNAL_DATA`
- feature bit set; that's the qcow2 v3 external data file
- feature, which is incompatible with backing chains.
- qemu-img refuses for the same reason.
-- **LUKS-encrypted overlays / backings are refused.**
- Lifting the gap depends on the matching LUKS plumbing
- on the convert side (master-plan Future work).
-- **`--object OBJDEF` and `--image-opts` are not
- implemented.** Rejected at the host CLI surface; the
- qemu-img features they unlock require complex
- plumbing not in scope for v1.
-- **Cross-version baseline matrix scope.** The recorded
- baselines cover qcow2 only — qemu-img rebase rejects
- vmdk / vhd / vhdx with "Operation not supported" on
- every shipped version, so there is no cross-tool diff
- to record for those targets.
+This section records the measured parity findings and migration notes alongside the divergences.
+
+### Unsafe (`-u`) is byte-equivalent across qemu-img versions
+
+The post-rebase `qemu-img info --output=json` for `instar
+rebase -u` matches `qemu-img rebase -u` byte-for-byte across
+qemu-img 6.0.0 through 10.2.0 after the
+`KNOWN_REBASE_DIVERGENCES` whitelist
+(`tests/helpers/info_json.py`). Cross-version coverage:
+`tests/test_rebase.py:TestRebaseBaselineMatrix`.
+
+### qemu-img 6.0.0 to 10.2.0 cannot rebase vmdk / vhd / vhdx
+
+`qemu-img rebase -f vpc|vmdk|vhdx ...` rejects with
+`qemu-img: Image format driver does not support rebase` on
+every version 6.0.0 through 10.2.0. instar rebase
+unsafe-mode supports vmdk monolithicSparse; the
+post-rebase descriptor records the new
+`parentFileNameHint` via the cross-tool comparison in
+`TestRebaseSuccessPaths` (the vmdk smoke in
+`tests/test_rebase.py` plus the qemu-img info readback).
+
+The cross-version baselines cover qcow2 only: there is nothing
+to record for the instar-only targets. qemu-img rebase rejects
+vmdk / vhd / vhdx with "Operation not supported" on every
+shipped version, so there is no cross-tool diff to record for
+those targets.
+
+### Safe-mode rebase for vmdk is not yet supported
+
+instar's safe-mode planner refuses vmdk with
+`ERROR_UNSUPPORTED_FORMAT`; qemu-img refuses vmdk rebase
+entirely (there is no upstream vmdk rebase at all). The vmdk
+smoke tests use unsafe mode. Lifting the gap (cluster
+comparison loop + descriptor rewrite atomicity for vmdk grain
+tables) is tracked in the [Future work](#future-work) list.
+
+### A Windows-convention `-b` is refused
+
+`C:\images\base.qcow2`, `C:/images/base.qcow2` and
+`\\server\share\base.qcow2` are refused before the overlay is
+touched, where `qemu-img rebase` records them and leaves the
+failure to whoever opens the image next. Deliberately stricter:
+chain discovery refuses such a reference when it reads one back,
+so recording it would author a chain neither tool can walk. See
+[`-b` (new backing) semantics](#-b-new-backing-semantics);
+`create -b` refuses the same spellings.
+
+### Long-path relocation is rejected
+
+If the new backing-file path is longer than the overlay's
+existing slot (qcow2 `backing_file_size` field), instar
+refuses with `ERROR_BACKING_PATH_TOO_LONG` (the planner's
+in-place rewrite path is bounded by the existing slot size).
+qemu-img silently relocates the path string to a fresh cluster and
+updates the header offset. Lifting the gap (planner +
+guest scratch budget for the appended path cluster) is
+tracked in the [Future work](#future-work) list; until then,
+keep the new backing path's length ≤ the overlay's
+existing slot. The picker in the differential fuzzer matches the
+backing-name length to the overlay's existing slot.
+
+### Cross-cluster-size rebase is rejected
+
+Safe-mode rebase requires the old and new backings to
+share a cluster size (the new backing's qcow2 cluster size must
+equal the overlay's). If they differ, instar refuses with
+`ERROR_NEW_BACKING_INCOMPATIBLE`. qemu-img silently
+succeeds but the resulting overlay has inconsistent
+metadata; refusing it is tracked as future
+hardening work. Use unsafe-mode rebase (`-u`) when the
+caller knows the new backing's data is bit-identical to
+the old.
+
+### Safe-mode rebase copy-on-writes snapshot-bearing overlays
+
+Since copy-on-write landed (issue #421 resolved),
+safe-mode rebase (including safe-mode detach) of an overlay that
+carries internal snapshots no longer refuses — it succeeds by
+copying. Where the safe-mode allocator would previously
+have mutated a snapshot-shared active L2 table in place and
+under-counted refcounts (`refcount=1 reference=2` on the newly-allocated
+clusters, enabling data loss via a later `snapshot -d`,
+issue #421), it now COWs the shared L2 (copy `T → T'`,
+repoint the L1, `rc(T')=1`, `rc(T)`−1) so no live cluster is
+ever left with a refcount below its reference count. The shared
+write path is documented in
+[qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/).
+
+The load-bearing subtlety is the **snapshot-view semantic**,
+matching qemu's contract exactly: `qemu-img rebase` covers
+the **active view only** and leaves internal snapshots
+untouched, so after the rebase a snapshot's unallocated
+ranges silently **read through the NEW backing** rather than
+staying at their pre-rebase content. instar reproduces that
+read-through-new-backing semantic; the snapshot read-back
+oracle asserts each snapshot resolves to qemu's result for
+the same op, not to a frozen pre-rebase baseline. The proof
+is qemu-parity — `qemu-img check` clean + active-view
+`qemu-img compare`-identical to a qemu twin + the snapshot
+read-back oracle — never image-byte identity (qemu's own COW
+placement is nondeterministic at 512-byte clusters). See
+`tests/test_rebase.py:TestRebaseSnapshotGate`,
+`tests/test_cow_cross_version.py` and the cross-cutting
+[Copy-on-write for snapshot-bearing qcow2
+images](/components/instar/quirks/image-structure/#copy-on-write-for-snapshot-bearing-qcow2-images)
+section.
+
+Unsafe (`-u`) rebase is unchanged: it only rewrites the
+header backing-pointer region, which is never
+snapshot-shared, and stays parity-tested against qemu-img.
+
+**Growth sizing (known limitation).** rebase's COW gates
+refcount growth on `nb_snapshots > 0` and sizes it at
+`2 × overlay_cluster_count` — coarser than commit's
+allocated-cluster bound, because rebase writes into clusters
+it does not own and cannot cheaply bound the allocation
+ahead of the walk. The over-provisioned refblocks are
+check-clean (they carry the #433 materialization fix), so
+this is a sizing conservatism, not a correctness gap; a
+tighter bound is recorded follow-up work.
+
+### Overlays with extended L2 entries or unknown/compression feature bits are refused
+
+Since rebase's migration onto `crates/qcow2-write`,
+safe-mode rebase (including safe detach) refuses an overlay
+whose header carries the extended-L2 incompatible bit, the
+zstd compression-type bit, or any unknown
+incompatible-features bit (`RebaseResult` error 15): ``the
+overlay uses features instar rebase does not support
+(extended L2 entries, or unknown/compression feature bits).
+Use -u for a metadata-only rebase or fall back to `qemu-img
+rebase` ``. qemu-img builds with the matching feature support
+proceed.
+
+The extended-L2 half is a live-defect fix: previously
+the safe-mode walk misread the 16-byte extended-L2 entries
+as 8-byte classic entries and silently corrupted the
+overlay's virtual content — exit 0, damage visible only on
+read-back (issue
+[#431](https://github.com/shakenfist/instar/issues/431)). The
+zstd/unknown-bit half is spec-mandated (the qcow2 spec
+requires refusing unknown incompatible bits) and is a
+narrowing: the zstd bit is inert when the image contains no
+compressed clusters, so such images rebased correctly
+previously and now refuse — the same posture as
+commit's error 16. The refusal fires before any staging or
+mutation; `-u` metadata-only rebase only rewrites
+header/path bytes and stays allowed.
+
+### Overlays with inconsistent metadata are refused
+
+Safe-mode rebase refuses overlays whose metadata is
+inconsistent as a write substrate (`RebaseResult` error
+16): ``the overlay's metadata is inconsistent (refcounts,
+table flags or layout); refusing to write into it. Run
+`qemu-img check` on the overlay, or fall back to `qemu-img
+rebase` ``. This covers a sparse (holed) refcount table,
+reserved bits in refcount-table/L1/L2 entries, and
+qcow2-write classification refusals (snapshot-shared or
+refcount-inconsistent clusters on an image whose header
+says it has no snapshots).
+
+The sparse-refcount-table shape matters, exactly as it did
+for commit's backing side
+([#428](https://github.com/shakenfist/instar/issues/428)):
+it is stock-producible (a discard history followed by
+`qemu-img resize --shrink` frees all-zero refblocks below
+still-populated ones), passes `qemu-img check` cleanly, and
+previously rebase's staging compacted the nonzero table
+entries and indexed them as if dense — silently writing
+refcounts into the wrong refblocks (1092 check errors plus
+32 leaked clusters at exit 0 in the probe that found it;
+the overlay-side rebase sibling of #428; issue
+[#430](https://github.com/shakenfist/instar/issues/430)). qemu-img
+rebases the same shape check-clean. The
+refusal fires at staging time, before any mutation, and is
+byte-idempotent
+(`tests/test_rebase.py:TestRebaseOverlayClassification`).
+
+### Overlays whose backing-path slot is not where the format says it should be are refused
+
+The header's `backing_file_offset` and `backing_file_size`
+describe where the existing backing name is stored, and
+rewriting the backing name in place writes to that slot. The
+slot must lie wholly within the overlay's first cluster and
+must start after the fixed header; a slot that runs past the
+end of the first cluster or of the file, that overlaps the
+header instar rewrites itself, or whose end overflows 64 bits
+is refused with `ERROR_HEADER_MISMATCH` (issue #485) instead
+of becoming a write at an offset the header picked. This is
+the same rule qemu-img applies when opening an image, so no
+image qemu-img will open is refused for this reason. A detach
+is exempt, because it zeroes the header pointer without
+writing to the slot at all.
+
+### vmdk overlays whose descriptor slot lies outside the file are refused
+
+The vmdk binary header's `desc_offset_sectors` /
+`desc_size_sectors` say where the descriptor text lives, and a
+rebase rewrites it in place. A slot that ends past the
+overlay's end-of-file, or whose end overflows 64 bits, is
+refused with `ERROR_HEADER_MISMATCH` — the vmdk counterpart of
+the qcow2 rule above.
+
+### Overlay staging capacity widened by the write-infrastructure migration
+
+The migrated safe mode retires the stage-everything model
+for existing L2 tables (and with it the growable L2 arena
+and its count caps — the #422 hazard class of the arena
+clobbering refblock staging is gone by construction).
+Overlays whose populated-L2 count previously refused
+`ERROR_SCRATCH_TOO_SMALL` at staging time — even when
+nothing needed copying — now rebase: the probe exemplar
+(cs=512, 64 MiB overlay, 512 populated L2 tables, identical
+chains) refused previously and now succeeds check-clean
+with qemu-img parity. The L2 window is
+`min(256, 2 MiB / cluster_size)` slots with reachable (and
+safe) eviction; refblock staging is byte-capacity-driven at
+`min(2048, 3 MiB / cluster_size)` refblocks (formerly a
+joint 4 MiB bump arena shared with L2 staging); the
+refcount table stages as a bounded prefix (the planner
+reads only the entries covering the staged refblocks), so
+large-cluster refcount tables no longer bound the run. The
+remaining ceiling is refcount exhaustion (`RebaseResult`
+error 10 — v1 never appends new refblocks); retiring it
+needs refcount growth, which is future work.
+
+### Deep-allocation safe rebase refuses on refcount exhaustion instead of hanging
+
+Issue #422's apparent 512-byte-cluster livelock was a guest
+panic spinning in the panic handler (the staged-L2 lookup slice
+went stale after arena growth; the growth arena could also
+clobber the refblock staging regions). Safe-mode rebases
+that allocate deeply no longer hang: staging was reordered so
+the growable L2 arena can no longer clobber refblock staging
+(the migration then retired the arena outright; see the
+previous section), and shapes that exceed the
+overlay's existing refcount-block capacity now terminate
+promptly with `ERROR_REFCOUNT_EXHAUSTED`: ``the overlay's
+refcount blocks are full; v1 doesn't append new ones. Fall back
+to -u or use `qemu-img rebase` `` — qemu-img completes these (it
+grows the refcount table; v1 never appends refblocks). Retiring
+that capacity ceiling needs refcount growth, which is future
+work. Note the exhaustion refusal is not
+byte-idempotent (semantically-inert data clusters are written
+before the guest refuses; the image stays check-clean); making
+envelope refusals mutation-free is folded into the ordering
+contract.
+
+### Beyond-EOV tail bytes of copied clusters are zeros
+
+When the old backing chain is LARGER than the overlay's
+virtual size and the tail cluster diverges, safe-mode
+rebase copies the tail cluster with bytes beyond
+end-of-virtual-size zero-filled. Both the pre-migration instar
+and `qemu-img rebase` instead carry the old chain's
+beyond-EOV bytes into the overlay's raw file. Virtual
+content is identical either way (bytes past EOV are not
+virtual content, and no tool reads them back); this is the
+one sanctioned raw-level divergence from the migration
+proof (the only non-byte-identical
+row in the 69-combo matrix, isolated to this shape by its
+byte-identical plain-unaligned twin).
+
+### Compressed chain members still refuse where qemu succeeds
+
+A compressed cluster in an old-chain member surfaces
+`ERROR_PARSE_FAILED` (error 12) mid-loop — the rebase
+binary does not enable the decompress feature — where
+`qemu-img rebase` succeeds. Pre-existing divergence,
+unchanged by the migration (lifting it means
+enabling decompression in the rebase binary, a size and
+scope question tracked as future work). Compressed entries
+in the OVERLAY itself are skipped, before and subsequently: the skip probe treats any non-zero L2 entry as
+mapped.
+
+### A chain member rebase cannot read is refused by its own reason
+
+Safe mode reads the old and new chains through the
+guest's chain reader, which serves qcow2, raw, VHD and VHDX
+members; a chain holding any other format -- a VMDK backing
+file, say, which `qemu-img rebase` reads -- is refused before
+anything is read or written, with a message naming the formats
+it can read. That includes an overlay with internal snapshots,
+where a safe rebase grows the refcount structures before it
+copies anything: the chain is checked first, so the refused
+overlay is byte-for-byte what it was. It used to be refused inside the per-cluster reader,
+which could only report that a read had failed, and that
+surfaced as `ERROR_PARSE_FAILED`: "the overlay's header could
+not be parsed", about an overlay that parses perfectly well.
+
+### The chain reader honours the zero flag on classic L2 entries (fixed)
+
+Historically `cluster_lookup`'s classic (non-extended-L2)
+arm in `crates/qcow2` ignored bit 0 (`QCOW_OFLAG_ZERO`) of
+v3 standard L2 entries, so a zero-flag cluster (e.g. from
+`qemu-io write -z`) in a chain member read as fall-through
+to the backing (`host_offset == 0`) or as stale data bytes
+(`host_offset != 0`) instead of zeros — silent active-view
+corruption. Blast radius: every consumer of the chain
+reader — rebase, convert, compare and bench. Pre-existing
+`crates/qcow2` defect
+([#432](https://github.com/shakenfist/instar/issues/432)), found
+while migrating rebase onto the shared write crate and deliberately
+left out of that migration's scope.
+
+**Fixed** separately, fix-first (the standalone read-path
+fix landed before any COW work): `cluster_lookup` now
+returns a dedicated `ClusterLookup::Zero` verdict whenever
+bit 0 is set on a classic entry — for both `host_offset ==
+0` and `host_offset != 0` — and `read_chain_virtual_cluster`
+zero-fills that cluster without falling through to a backing
+layer or reading the host offset. The map subcommand's
+sibling classifier `classify_qcow2_l2_standard` was fixed in
+the same change (see [qcow2 v3 standard-L2 `QCOW_OFLAG_ZERO`
+honoured (fixed)](/components/instar/map/#qcow2-v3-standard-l2-qcow_oflag_zero-honoured-fixed)).
+Differential matrices no longer need to
+avoid `write -z` seeds.
+
+### External-data-file qcow2 overlays are refused
+
+Rebase refuses any overlay with the `INCOMPAT_EXTERNAL_DATA`
+feature bit set; that's the qcow2 v3 external data file
+feature, which is incompatible with backing chains.
+qemu-img refuses for the same reason.
+
+### LUKS-encrypted overlays / backings are refused
+
+Lifting the gap depends on the matching LUKS plumbing
+on the convert side, which is future work.
+
+### `--object OBJDEF` and `--image-opts` are not implemented
+
+Rejected at the host CLI surface; the
+qemu-img features they unlock require complex
+plumbing not in scope for v1.
 
 ## Future work
 

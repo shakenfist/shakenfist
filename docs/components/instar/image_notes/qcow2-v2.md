@@ -34,7 +34,7 @@ actual file is 196,616 bytes.
 sectors for the "file length" field. Uses `max(actual_size, calculated)` to
 handle files where actual content extends beyond the L1 table.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#qcow2-disk_size-calculation)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#qcow2-disk_size-calculation)
 
 ### 2. Block-Rounded Disk Size
 
@@ -49,7 +49,7 @@ actual file is 196,616 bytes.
 **Implementation:** instar rounds file size up to 4096-byte blocks for the
 "disk size" field.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#block-rounded-disk-size)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#block-rounded-disk-size)
 
 ### 3. Banker's Rounding for Values >= 100
 
@@ -65,7 +65,7 @@ actual file is 196,616 bytes.
 **Implementation:** instar uses banker's rounding (round half to even) for all
 magnitude ranges to match qemu-img's observed behavior.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#human-readable-size-formatting)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#human-readable-size-formatting)
 
 ## Test Value
 

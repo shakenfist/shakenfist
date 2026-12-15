@@ -404,7 +404,7 @@ Two correctness models apply, by phase of the write path:
   8.2.0, 9.2.0 and 10.2.0, plus the differential fuzzer's
   snapshot-bearing `commit`/`rebase`/`bench` fixtures, which carry the
   same oracle at scale; see the
-  ["Copy-on-write for snapshot-bearing qcow2 images"](/components/instar/quirks/)
+  ["Copy-on-write for snapshot-bearing qcow2 images"](/components/instar/quirks/image-structure/)
   section of the quirks doc.
 
   **The read-back oracle is not redundant with the other two, and must

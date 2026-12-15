@@ -35,7 +35,8 @@ before it starts anything. Which operations and arguments those are is in
 what is refused, and what the disk size column reports — is in
 [info.md](/components/instar/info/), and what the two environment variables do is in
 [remote-input.md](/components/instar/remote-input/#two-environment-variables); how the suite exercises it
-is "Remote inputs" in [testing.md](/components/instar/testing/).
+is "Remote inputs" in
+[testing/harness.md](/components/instar/testing/harness/#remote-inputs-test_info_httppy).
 
 ## Location
 

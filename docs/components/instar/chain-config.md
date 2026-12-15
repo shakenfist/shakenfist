@@ -203,7 +203,7 @@ but whose extents together do not.
 | 6 | `Vhdx` | VHDX |
 | 7 | `Qcow1` | QCOW version 1 — full read support (convert/compare/dd/bench) |
 | 8 | `Vdi` | VDI (VirtualBox) — full read support (convert/compare/dd/bench) |
-| 9 | `Qed` | QED (read-refused by policy, not because qemu deprecates it — see `docs/quirks.md` "QED read-refusal as policy") |
+| 9 | `Qed` | QED (read-refused by policy, not because qemu deprecates it — see `docs/quirks/detection.md` "QED read-refusal as policy") |
 | 10 | `Iso` | ISO 9660 |
 | 11 | `Luks` | LUKS encrypted container |
 | 12 | `VmdkDescriptor` | VMDK descriptor file (text; content lives in one or more separate extent files, named by the extent table) |

@@ -229,73 +229,95 @@ nav:
             - "The hunk header format": components/hunkydory/hunk-format.md
         - Instar:
             - "Introduction": components/instar/index.md
-            - "`instar amend` — change qcow2 image options in place": components/instar/amend.md
-            - "`instar bitmap` — manage qcow2 persistent dirty bitmaps": components/instar/bitmap.md
-            - "`instar commit` — merge an overlay's data into its backing": components/instar/commit.md
-            - "`instar create` — create a new empty disk image": components/instar/create.md
-            - "`instar dd` — windowed block copy": components/instar/dd.md
-            - "`instar map` — emit the allocation map of a disk image": components/instar/map.md
-            - "`instar measure` — predict file size for a target format": components/instar/measure.md
-            - "`instar rebase` — change an overlay's backing-file reference": components/instar/rebase.md
-            - "`instar resize` — change a disk image's virtual size": components/instar/resize.md
-            - "`instar snapshot` — manage internal qcow2 snapshots": components/instar/snapshot.md
-            - "Backing Chain Discovery": components/instar/chain-discovery.md
-            - "Chain Config Protocol": components/instar/chain-config.md
-            - "Check": components/instar/check.md
-            - "Compare": components/instar/compare.md
-            - "Configuration Guide": components/instar/configuration.md
-            - "Convert": components/instar/convert.md
-            - "Development": components/instar/development.md
-            - "Format Auto-Detection Safety in Instar": components/instar/format-detection-safety.md
-            - "Format Detection and Safety Check Coverage": components/instar/format-coverage.md
-            - "Guest and VMM architecture": components/instar/guest-architecture.md
-            - "Image Handling and qemu-img Security Vulnerabilities": components/instar/security.md
-            - "Info": components/instar/info.md
             - "Installation": components/instar/installation.md
-            - "instar bench — benchmark the sandboxed I/O path": components/instar/bench.md
-            - "Integration Test Suite": components/instar/testing.md
-            - "Per-format implementation notes": components/instar/format-internals.md
-            - "qemu-img Output Formats": components/instar/output-formats.md
-            - "qemu-img Quirks": components/instar/quirks.md
-            - "qemu-img Usage Analysis": components/instar/usage.md
+            - "Configuration": components/instar/configuration.md
             - "Remote input": components/instar/remote-input.md
-            - "Security Audits": components/instar/security-audits.md
-            - "Technology Primer": components/instar/technology-primer.md
-            - "Why Rust for Instar": components/instar/rust-rationale.md
-            - Commentary:
-                - "Instar Commentary": components/instar/commentary/index.md
-                - "Architectural Decisions": components/instar/commentary/architectural-decisions.md
-                - "Reading Order": components/instar/commentary/reading-order.md
-            - Crates:
-                - "Fetch Protocol Crate": components/instar/crates/fetch-protocol.md
-                - "Guest Protocol Crate": components/instar/crates/guest-protocol.md
-            - Image Notes:
-                - "cirros-qcow2 Test Image": components/instar/image_notes/cirros-qcow2.md
-                - "Image Notes": components/instar/image_notes/README.md
-                - "qcow2-v2 Test Image": components/instar/image_notes/qcow2-v2.md
-                - "virtualpc-vhd Test Image": components/instar/image_notes/virtualpc-vhd.md
+            - "instar info": components/instar/info.md
+            - "Backing chains (instar info --chain)": components/instar/chain-discovery.md
+            - "instar check": components/instar/check.md
+            - "instar compare": components/instar/compare.md
+            - "instar convert": components/instar/convert.md
+            - "instar dd": components/instar/dd.md
+            - "instar measure": components/instar/measure.md
+            - "instar create": components/instar/create.md
+            - "instar resize": components/instar/resize.md
+            - "instar rebase": components/instar/rebase.md
+            - "instar commit": components/instar/commit.md
+            - "instar map": components/instar/map.md
+            - "instar snapshot": components/instar/snapshot.md
+            - "instar amend": components/instar/amend.md
+            - "instar bitmap": components/instar/bitmap.md
+            - "instar bench": components/instar/bench.md
+            - "Output formats and qemu-img versions": components/instar/output-formats.md
+            - "Differences from qemu-img": components/instar/quirks.md
+            - "Format coverage": components/instar/format-coverage.md
+            - "Security model": components/instar/security.md
+            - "Security audits": components/instar/security-audits.md
+            - "How platforms use qemu-img": components/instar/platform-usage.md
+            - "Technology primer": components/instar/technology-primer.md
+            - "Development": components/instar/development.md
+            - "Testing": components/instar/testing.md
+            - "Guest and VMM architecture": components/instar/guest-architecture.md
+            - "Chain config protocol": components/instar/chain-config.md
+            - "Per-format implementation notes": components/instar/format-internals.md
+            - "Commentary":
+                - "Introduction to the commentary": components/instar/commentary/index.md
+                - "Reading order": components/instar/commentary/reading-order.md
+                - "Architectural decisions": components/instar/commentary/architectural-decisions.md
+            - "Crates":
+                - "guest-protocol": components/instar/crates/guest-protocol.md
+                - "fetch-protocol": components/instar/crates/fetch-protocol.md
+            - "Development, in detail":
+                - "Building, containers and toolchains": components/instar/development/building.md
+                - "Code conventions and checks": components/instar/development/conventions.md
+                - "CI and GitHub automation": components/instar/development/ci.md
+                - "Releases": components/instar/development/releases.md
+            - "Test image notes":
+                - "About these notes": components/instar/image_notes/README.md
+                - "cirros-qcow2": components/instar/image_notes/cirros-qcow2.md
+                - "qcow2-v2": components/instar/image_notes/qcow2-v2.md
+                - "virtualpc-vhd": components/instar/image_notes/virtualpc-vhd.md
             - Plans:
                 - "Plans index": components/instar/plans/index.md
                 - "VHD and VHDX differencing output": components/instar/plans/PLAN-differencing.md
                 - "Populated BAT output": components/instar/plans/PLAN-bat-population.md
                 - "Multi-extent VMDK output": components/instar/plans/PLAN-multi-extent-vmdk.md
                 - "Streaming image input over HTTP and HTTPS": components/instar/plans/PLAN-http-input.md
-            - Qcow2:
-                - "QCOW2 Compression System": components/instar/qcow2/qcow2-compression.md
-                - "QCOW2 Encryption System": components/instar/qcow2/qcow2-encryption.md
-                - "QCOW2 Format Specification": components/instar/qcow2/qcow2-format.md
-                - "QCOW2 Implementation Notes": components/instar/qcow2/qcow2-implementation-notes.md
-                - "QCOW2 L1/L2 Tables - Address Translation": components/instar/qcow2/qcow2-l1l2-tables.md
-                - "QCOW2 Reference Counting System": components/instar/qcow2/qcow2-refcount.md
-                - "QCOW2 Snapshot System": components/instar/qcow2/qcow2-snapshots.md
-                - "QCOW2 Write Planner and Executor": components/instar/qcow2/qcow2-write-planner.md
-            - Raw:
-                - "Raw Disk Image Format": components/instar/raw/raw-format.md
-            - Vmdk:
-                - "VMDK Compression and StreamOptimized Format": components/instar/vmdk/vmdk-compression.md
-                - "VMDK Extent Types and Descriptor Format": components/instar/vmdk/vmdk-extents.md
-                - "VMDK Format Specification": components/instar/vmdk/vmdk-format.md
-                - "VMDK Grain Directory and Grain Tables": components/instar/vmdk/vmdk-grain-tables.md
+                - "Cutting the merge queue's critical path": components/instar/plans/PLAN-543-merge-queue-path.md
+                - "Backing-path resolution oracle": components/instar/plans/PLAN-611-backing-path-oracle.md
+                - "One subcluster classification for qcow2": components/instar/plans/PLAN-654-subcluster-classification.md
+            - "qcow2 format":
+                - "Format specification": components/instar/qcow2/qcow2-format.md
+                - "L1 and L2 tables": components/instar/qcow2/qcow2-l1l2-tables.md
+                - "Reference counting": components/instar/qcow2/qcow2-refcount.md
+                - "Snapshots": components/instar/qcow2/qcow2-snapshots.md
+                - "Compression": components/instar/qcow2/qcow2-compression.md
+                - "Encryption": components/instar/qcow2/qcow2-encryption.md
+                - "Write planner and executor": components/instar/qcow2/qcow2-write-planner.md
+            - "Differences from qemu-img, in detail":
+                - "Sizes and output": components/instar/quirks/output.md
+                - "Format detection": components/instar/quirks/detection.md
+                - "Block tables and copy-on-write": components/instar/quirks/image-structure.md
+                - "VHD and VHDX differencing images": components/instar/quirks/differencing.md
+                - "VDI": components/instar/quirks/vdi.md
+                - "Parallels": components/instar/quirks/parallels.md
+                - "QCOW1": components/instar/quirks/qcow1.md
+                - "DMG": components/instar/quirks/dmg.md
+            - "raw format":
+                - "Raw disk images": components/instar/raw/raw-format.md
+            - "Testing, in detail":
+                - "The test harness and test categories": components/instar/testing/harness.md
+                - "Running the tests, and CI": components/instar/testing/running.md
+                - "Test images and test data": components/instar/testing/test-images.md
+                - "qemu-img versions and baselines": components/instar/testing/qemu-versions.md
+                - "Differential fuzzing": components/instar/testing/differential-fuzzing.md
+                - "Coverage-guided fuzzing": components/instar/testing/coverage-fuzzing.md
+                - "Differencing oracles and mutation harness": components/instar/testing/differencing.md
+            - "VMDK format":
+                - "Format specification": components/instar/vmdk/vmdk-format.md
+                - "Extents and descriptors": components/instar/vmdk/vmdk-extents.md
+                - "Grain tables": components/instar/vmdk/vmdk-grain-tables.md
+                - "Compression and streamOptimized": components/instar/vmdk/vmdk-compression.md
         - Kerbside:
             - "Introduction": components/kerbside/index.md
             - "Configuring Kerbside": components/kerbside/configuration.md

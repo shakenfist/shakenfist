@@ -12,8 +12,9 @@ the **backing** as the output device (RW) and the **overlay**
 as input slot 0 (RW, so the guest can run the overlay-clear
 pass via `write_input_sector(0, ...)`). The backing's own
 ancestor chain occupies input slots [1..N) read-only (v1
-doesn't consult them, but the slots are populated for
-forward compatibility).
+doesn't consult them, but the slots are populated so a future
+"skip when chain provides this data" mode can plug in without
+an ABI change).
 
 ## Synopsis
 
@@ -122,13 +123,8 @@ and `commit-backing-info-json/`, exercised by
 `tests/test_commit.py:TestCommitBaselineMatrix`).
 
 For vmdk, the implicit-`-b` resolution path is gated by a
-pre-existing gap in the host info operation — it doesn't yet
-expose vmdk monolithicSparse's `parentFileNameHint` via the
-`backing_file` field. The host's `-b`-against-recorded-parent
-check therefore refuses every vmdk commit without an
-explicit `-b`. The smoke + matrix + round-trip vmdk
-cases all pass an explicit `-b base.vmdk`; once the info-side
-gap lifts, the implicit form will work too.
+pre-existing gap in the host info operation; see [vmdk implicit-`-b`
+is blocked by a host info gap](#vmdk-implicit--b-is-blocked-by-a-host-info-gap).
 
 ## Output format
 
@@ -138,7 +134,8 @@ Human (default):
 Image committed.
 ```
 
-(matches `qemu-img commit` byte-for-byte.) JSON
+(matches `qemu-img commit` byte-for-byte; the string is
+trailing-newline-terminated.) JSON
 (`--output=json`):
 
 ```json
@@ -178,8 +175,8 @@ that crash recovery is straightforward:
    "the overlay reads as empty against the new backing".
    This pass is **skipped when the overlay itself carries
    internal snapshots** (zeroing shared active metadata in
-   place would corrupt them — see Known divergences): the
-   overlay is left byte-unchanged, its snapshots preserved,
+   place would corrupt them — see [Snapshot-bearing images copy-on-write](#snapshot-bearing-images-copy-on-write-backing-preserved)):
+   the overlay is left byte-unchanged, its snapshots preserved,
    and the committed clusters read identically through the
    new backing.
 
@@ -243,148 +240,271 @@ base for the zeroed range, not for the bytes it holds.
 
 ## Known divergences from `qemu-img commit`
 
-- **A zero-flag overlay cluster commits as an allocated cluster of
- zeros**, where qemu records a zero-flag entry with nothing
- allocated for it. Content-identical, visible in `qemu-img map` and
- in the base's size; see "What a zero-flag overlay cluster commits"
- above for why and what lifting it needs.
-- **`-d` (drop overlay after commit) not yet supported.**
- qemu-img deletes the overlay file after a successful
- commit when `-d` is set. instar leaves the overlay in
- place (now zero-allocated and reading as empty against
- the new backing). The user can `rm` it manually.
-- **`-p` (progress bar) not yet supported.** instar
- reports cluster counts in the JSON envelope but does
- not emit a live progress bar.
-- **`-r` (rate limit) not yet supported.** Commits run
- at full I/O speed.
-- **`-t` (cache mode) not yet supported.** instar's
- backing-store layer doesn't expose cache-mode knobs.
-- **Intermediate-image commit not yet supported.** When
- `-b BASE` names a backing that's two or more layers
- below the overlay (e.g. `overlay → intermediate → base`,
- `-b base.qcow2`), instar refuses with a clear "commit
- through an intermediate layer is not yet supported"
- message. qemu-img walks the chain and merges every
- layer between the overlay and BASE into BASE. Lifting
- the gap requires the chain-walking helper from
- rebase's chain walk to be promoted to a shared crate.
-- **vmdk implicit-`-b` blocked.** The host pre-check
- refuses every vmdk commit without explicit `-b`
- because the host info operation doesn't currently
- expose vmdk monolithicSparse's `parentFileNameHint`
- via `backing_file`. Tracked as
- [#1007](https://github.com/shakenfist/instar/issues/1007).
-- **Snapshot-bearing images copy-on-write (backing
- snapshots preserved).** Since issues #420 and #423 were
- resolved, commit no longer refuses images with internal
- snapshots — it copies the shared clusters instead (the
- shared allocate-on-write and copy-on-write machinery is
- documented in
- [qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/)).
- Where
- the per-cluster loop previously blind-overwrote a
- snapshot-shared backing cluster, commit now COWs it (copy
- `D → D'`, repoint the L2, `rc(D')=1`, `rc(D)`−1; the old
- cluster is never freed), so every pre-existing backing
- snapshot is preserved bit-identically — matching qemu,
- which COWs and preserves. When the **overlay** has
- internal snapshots the post-commit overlay-clear pass is
- skipped (zeroing shared active metadata in place was the
- #423 corruption): the overlay is left byte-unchanged with
- its snapshots preserved, and its active view stays
- `qemu-img compare`-identical to qemu. The correctness bar
- is qemu-parity (`qemu-img check` clean + active-view
- compare + a snapshot read-back oracle asserting each
- backing snapshot equals its pre-commit content), not
- image-byte identity. **Known limitation:** because the
- clear pass is skipped, a snapshot-bearing overlay is not
- byte-emptied the way a snapshot-free overlay is — the
- committed clusters stay mapped in the overlay's active L2
- (reading identically through the new backing) rather than
- zeroed. Full byte-emptying parity would need an
- overlay-side COW-clear primitive (recorded follow-up).
-- **Backings with unknown or compression feature bits
- refused.** Since commit's migration onto
- `crates/qcow2-write`, a backing whose header carries the
- zstd compression-type bit or any unknown
- incompatible-features bit refuses (error 16): ``the
- backing file uses features instar commit does not
- support (unknown or compression feature bits). Fall
- back to `qemu-img commit` ``. Spec-mandated (commit
- previously proceeded illegally); fires before any
- staging or mutation. qemu-img builds with zstd support
- proceed on the zstd shape.
-- **Backings with inconsistent metadata refused.** A
- sparse (holed) refcount table, reserved bits in
- refcount-table/L1/L2 entries, or snapshot-shared /
- refcount-inconsistent clusters on a header that claims
- no snapshots refuse (error 17): ``the backing file's
- metadata is inconsistent (refcounts, table flags or
- layout); refusing to write into it. Run `qemu-img
- check` on the backing, or fall back to `qemu-img
- commit` ``. The sparse-table refusal fires at staging
- time, before any mutation; previously that shape —
- stock-producible and check-clean — was silently
- corrupted (see docs/quirks.md). qemu-img proceeds
- check-clean on it.
-- **External data files refused.** A qcow2 overlay or
- backing with the external-data-file feature refuses before
- any byte changes, and the message names the image that
- owns the data file: ``qcow2 overlays with the
- external-data-file feature cannot be committed`` (error 3)
- for the overlay, ``the backing file uses the qcow2
- external-data-file feature; instar cannot commit into it.
- Fall back to `qemu-img commit` `` (error 18) for the
- backing. qemu-img commits both shapes.
-- **Compressed backing clusters refused.** A committed
- extent landing on a compressed backing L2 entry refuses
- with the existing `ERROR_UNSUPPORTED_FORMAT` (the code
- the overlay side has always used for compressed
- entries). qemu-img allocates a fresh uncompressed
- cluster instead; previously instar silently
- destroyed every stream packed in the shared host
- cluster (see docs/quirks.md).
-- **Refcount exhaustion refused instead of grown.**
- Commits that need more free clusters than the backing's
- existing refcount blocks provide refuse (error 11);
- qemu-img grows the refcount table and completes. v1
- never appends refblocks; retiring the ceiling is the
- refcount-growth generalization, tracked as
- [#1004](https://github.com/shakenfist/instar/issues/1004).
- Backing staging
- capacity itself is byte-driven now:
- `min(2048, 3 MiB / cluster_size)` staged refblocks
- (formerly a flat 32) and a windowed backing-L2 model
- with no total-count refusal, so strictly more images
- reach a successful commit. Overlay-side staging caps
- are unchanged.
-- **Cluster-size mismatch refused.** If the overlay and
- backing have different qcow2 cluster sizes, the host
- pre-check refuses with `commit between mismatched
- cluster sizes is not yet supported`. qemu-img silently
- succeeds but with limited efficiency. Lifting the gap
- needs the planner to support cluster-size adapters.
-- **Cross-format commit refused.** qcow2 → qcow2 and
- vmdk → vmdk only. Cross-format commit (e.g. qcow2
- overlay onto a vmdk backing) is refused with
- `ERROR_UNSUPPORTED_FORMAT`. Lifting needs planner
- extensions plus a cluster-size translation layer.
-- **`-f raw` overlays refused.** Raw files don't have
- a backing chain — there's nothing to commit. qemu-img
- refuses for the same reason; the error message is
- slightly different.
-- **LUKS-encrypted overlays / backings refused.** Same
- reason as rebase; deferred to convert-side LUKS
- plumbing.
-- **Large cluster sizes refused.** The commit guest
- binary's `OVERLAY_RT_LIMIT` and `BACKING_RT_LIMIT`
- scratch regions are sized at `MAX_SECTOR_SIZE`
- (64 KiB), so a single-cluster refcount table for any
- `cluster_size > 64 KiB` overflows the budget and
- returns `ERROR_SCRATCH_TOO_SMALL`. Lifting the bound
- is a master-plan TODO; the differential fuzzer picker
- caps `cluster_size` at 64 KiB to match.
+This section records the measured parity findings and migration notes alongside the divergences.
+
+### A zero-flag overlay cluster commits as an allocated cluster of zeros
+
+qemu records a zero-flag entry with nothing allocated for the
+cluster; instar commits an allocated cluster of zeros.
+Content-identical, visible in `qemu-img map` and in the base's
+size; see [What a zero-flag overlay cluster
+commits](#what-a-zero-flag-overlay-cluster-commits) for why and
+what lifting it needs.
+
+### Implicit `-b` matches the overlay's recorded parent
+
+Matches `qemu-img commit`'s implicit-`-b` semantics, and v1
+supports only the overlay's immediate parent. The behaviour,
+including the `commit through an intermediate layer is not yet
+supported` refusal for a `-b BASE` that is not the recorded
+parent, is described under [`-b` resolution](#-b-resolution).
+
+### Intermediate-image commit not yet supported
+
+When `-b BASE` names a backing that's two or more layers
+below the overlay (e.g. `overlay → intermediate → base`,
+`-b base.qcow2`), instar refuses with a clear "commit
+through an intermediate layer is not yet supported"
+message. qemu-img walks the chain and merges every
+layer between the overlay and BASE into BASE. Lifting
+the gap requires the chain-walking helper from
+rebase's chain walk to be promoted to a shared crate.
+
+### qemu-img cannot commit vhd / vhdx / raw
+
+qemu-img commit accepts qcow2 and vmdk monolithicSparse —
+the only formats with backing-chain support — and
+refuses every other format. instar matches that surface. In
+particular, `-f raw` overlays are refused: raw files don't have
+a backing chain, so there's nothing to commit. qemu-img
+refuses for the same reason; the error message is
+slightly different.
+
+### vmdk implicit-`-b` is blocked by a host info gap
+
+The host info operation doesn't currently surface vmdk
+monolithicSparse's `parentFileNameHint` via the
+`backing_file` field, so the host's `-b`-against-
+recorded-parent check refuses every vmdk commit without
+an explicit `-b`. The smoke, matrix and round-trip vmdk
+cases all pass an explicit `-b base.vmdk`. Tracked as
+[#1007](https://github.com/shakenfist/instar/issues/1007); once
+the info-side gap lifts, the implicit form will work too.
+
+### Cluster-size mismatch is refused up-front
+
+If the overlay and backing have different qcow2 cluster
+sizes, the host pre-check refuses with `commit between
+mismatched cluster sizes is not yet supported`. qemu-img
+silently succeeds with limited efficiency. Lifting the
+gap requires cluster-size adapters in the planner's
+per-cluster loop.
+
+### Cross-format commit is refused
+
+qcow2 → qcow2 and vmdk → vmdk only. Cross-format commit
+(e.g. qcow2 overlay onto a vmdk backing) is refused with
+`ERROR_UNSUPPORTED_FORMAT`. Lifting needs planner
+extensions plus a cluster-size translation layer.
+
+### Snapshot-bearing images copy-on-write (backing preserved)
+
+Since copy-on-write landed (issues #420 and #423
+resolved), `instar commit` succeeds on snapshot-bearing
+images by copying instead of refusing. The earlier interim
+refusal gates (backing-side error 14, overlay-side error 15)
+are lifted. The shared allocate-on-write and copy-on-write
+machinery is documented in
+[qcow2/qcow2-write-planner.md](/components/instar/qcow2/qcow2-write-planner/).
+
+- **Backing side** (was issue #420): where the per-cluster
+  loop previously blind-overwrote snapshot-shared backing
+  clusters, commit now COWs them (copy the shared data
+  cluster `D → D'`, repoint the L2, `rc(D')=1`, `rc(D)`−1;
+  `D` is never freed because the snapshot still holds it).
+  Every pre-existing backing snapshot is **preserved
+  bit-identically** — its read-back after the commit equals
+  its pre-commit content, matching qemu, which COWs and
+  preserves on every version tested.
+- **Overlay side** (was issue #423): the post-commit
+  overlay-clear pass — which zeroes the overlay's active L2
+  and refcount entries in place — is **skipped when the
+  overlay has internal snapshots**, because zeroing shared
+  active metadata in place is exactly the corruption #423
+  described. The overlay is left byte-unchanged, its
+  snapshots preserved, and its active view stays
+  `qemu-img compare`-identical to qemu (the committed
+  clusters now resolve identically through the new backing).
+
+The proof is qemu-parity, never image-byte identity:
+`qemu-img check` clean + active-view compare-identical to a
+qemu twin + the snapshot read-back oracle asserting each
+backing snapshot equals its pre-commit content. See
+`tests/test_commit.py:TestCommitSnapshotGate` and
+`tests/test_cow_cross_version.py`.
+
+**Known limitation (documented non-emptying).** Because the
+overlay-clear pass is skipped for snapshot-bearing overlays,
+the overlay is not byte-emptied the way a snapshot-free
+commit empties it — the committed clusters remain mapped in
+the overlay's active L2 (reading identically through the new
+backing) rather than being zeroed out. Full byte-emptying
+parity would need an overlay-side COW-clear primitive that
+copies the shared active metadata before zeroing it; that is
+recorded follow-up work. The active view and every snapshot
+are correct either way.
+
+### Backings with unknown or compression feature bits are refused
+
+Since commit's migration onto `crates/qcow2-write`,
+commit refuses a backing whose header carries the zstd
+compression-type bit or any unknown incompatible-features
+bit (`CommitResult` error 16): ``the backing file uses
+features instar commit does not support (unknown or
+compression feature bits). Fall back to `qemu-img
+commit` ``. The qcow2 spec mandates refusing unknown
+incompatible bits; commit previously proceeded in
+violation of the spec. The refusal fires before any
+staging or mutation. qemu-img builds with zstd support
+proceed on the zstd shape; instar defers zstd to the
+compressed-write future work.
+
+### External data files are refused
+
+A qcow2 overlay or backing with the external-data-file feature
+refuses before any byte changes, and the message names the image
+that owns the data file: ``qcow2 overlays with the
+external-data-file feature cannot be committed`` (error 3) for
+the overlay, ``the backing file uses the qcow2
+external-data-file feature; instar cannot commit into it. Fall
+back to `qemu-img commit` `` (error 18) for the backing.
+qemu-img commits both shapes.
+
+### Compressed backing clusters are refused
+
+Commit refuses when the committed extent lands on a
+compressed L2 entry in the backing, using the existing
+`ERROR_UNSUPPORTED_FORMAT` code (the same code the
+overlay side has always used for compressed entries).
+Before this shape was silently corrupted: the
+per-cluster loop masked the compressed entry's offset and
+overwrote it in place, destroying the deflate streams of
+every virtual cluster packed into that host cluster —
+exit 0, `qemu-img check` clean, damage visible only on
+read-back (issue
+[#427](https://github.com/shakenfist/instar/issues/427)). qemu-img
+handles the same shape correctly: it allocates a fresh uncompressed
+cluster and leaves the other packed streams intact. The
+refusal is a classification refusal: clusters committed
+earlier in the same run remain written (unreferenced
+scaffolding, metadata never flushed, check-clean — the
+same posture as the refcount-exhaustion refusal).
+
+### Backings with inconsistent metadata are refused
+
+Commit refuses backings whose metadata is inconsistent as
+a write substrate (`CommitResult` error 17): ``the backing
+file's metadata is inconsistent (refcounts, table flags or
+layout); refusing to write into it. Run `qemu-img check`
+on the backing, or fall back to `qemu-img commit` ``.
+This covers a sparse (holed) refcount table, reserved bits
+in refcount-table/L1/L2 entries, and snapshot-shared or
+refcount-inconsistent clusters on an image whose header
+says it has no snapshots.
+
+The sparse-refcount-table shape matters: it is producible
+with stock qemu-img operations (a discard history followed
+by `qemu-img resize --shrink` frees all-zero refblocks
+below still-populated ones) and passes `qemu-img check`
+cleanly, and previously instar's staging compacted the
+nonzero table entries and indexed them as if dense —
+silently writing refcounts into the wrong refblocks (2654
+check errors in the probe that found it; issue
+[#428](https://github.com/shakenfist/instar/issues/428)). qemu-img
+commits into the same shape check-clean. The sparse-table
+refusal fires at staging time, before any mutation; the
+other error-17 shapes are classification refusals with the
+same scaffolding posture as the compressed-cluster refusal
+above.
+
+### Backing staging capacity widened by the write-infrastructure migration
+
+The migrated backing side stages refblocks by byte
+capacity — `min(2048, 3 MiB / cluster_size)` refblocks,
+strictly wider than the old 32-refblock cap on every
+cluster size — and replaces the old stage-everything
+backing-L2 cap (`min(256, 2 MiB / cluster_size)` tables)
+with a windowed model of the same slot count that has no
+total-count refusal at all. Strictly more images succeed;
+backing shapes that previously refused
+`ERROR_SCRATCH_TOO_SMALL` (e.g. a cs=512 backing with more
+than 32 populated refcount-table entries) now commit with
+qemu-img info/check parity. Overlay-side staging caps are
+unchanged, so overlay-bound shapes refuse exactly as
+before. The remaining backing-side ceiling is refcount
+exhaustion (`CommitResult` error 11 — v1 never appends new
+refblocks); retiring it needs refcount growth,
+which is future work.
+
+### Refcount exhaustion is refused instead of grown
+
+Commits that need more free clusters than the backing's
+existing refcount blocks provide refuse (error 11);
+qemu-img grows the refcount table and completes. v1
+never appends refblocks; retiring the ceiling is the
+refcount-growth generalization, tracked as
+[#1004](https://github.com/shakenfist/instar/issues/1004).
+See the previous section for the byte-driven staging capacity
+that precedes this ceiling.
+
+### Unaligned virtual sizes commit cleanly
+
+Images whose `virtual_size` is not a multiple of the
+cluster size commit byte-identically to qemu-img's
+observed tail behaviour, including when the backing has
+its own backing file. The final (tail) cluster's write is
+clamped to `virtual_size` and classifies as full coverage
+in `crates/qcow2-write` — bytes beyond end-of-virtual-size
+are not virtual content, so the beyond-EOV zero-fill is
+the correct pre-image regardless of backing. Probed
+empirically: tail bytes past EOV are zeros
+under both tools on stock fixtures, and the proof matrix's
+unaligned combo passed byte-identical with zero fallbacks
+to virtual-content comparison.
+
+### `cluster_size > 64 KiB` overflows the commit scratch budget
+
+The commit guest binary's `OVERLAY_RT_LIMIT` and
+`BACKING_RT_LIMIT` scratch regions are sized at
+`MAX_SECTOR_SIZE` (64 KiB), so a single-cluster refcount
+table for any `cluster_size > 64 KiB` overflows the
+budget and returns `ERROR_SCRATCH_TOO_SMALL`. The
+differential fuzzer picker
+(`scripts/differential-fuzz.py:_commit_option_picker`)
+caps `cluster_size` at 64 KiB to match; lifting the
+guest-side limit is future work.
+
+### `-d` / `-p` / `-r` / `-t` are not implemented
+
+qemu-img commit's `-d` (drop overlay after commit), `-p`
+(progress bar), `-r` (rate limit), and `-t` (cache mode)
+flags are not implemented in instar v1. All four are tracked
+in the [Future work](#future-work) list.
+
+- **`-d`**: qemu-img deletes the overlay file after a
+  successful commit when `-d` is set. instar leaves the overlay
+  in place (now zero-allocated and reading as empty against the
+  new backing). The user can manually `rm` it after a successful
+  commit.
+- **`-p`**: instar reports cluster counts in the JSON envelope
+  but does not emit a live progress bar.
+- **`-r`**: commits run at full I/O speed.
+- **`-t`**: instar's backing-store layer doesn't expose
+  cache-mode knobs.
+
+### LUKS-encrypted overlays / backings are refused
+
+Same reason as rebase; deferred to convert-side LUKS plumbing.
 
 ## Future work
 

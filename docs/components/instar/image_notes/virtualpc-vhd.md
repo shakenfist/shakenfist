@@ -33,7 +33,7 @@ calculation to ensure compatibility with Virtual PC.
 and uses CHS calculation for "vpc " and "qemu" creators, falling back to
 disk_size for all others.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#vhd-virtual-size-calculation)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#vhd-virtual-size-calculation)
 
 ### 2. Banker's Rounding for File Length
 
@@ -48,7 +48,7 @@ file that's 262,656 / 1024 = 256.5 KiB exactly.
 **Implementation:** instar uses banker's rounding for human-readable size
 formatting to match qemu-img output.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#human-readable-size-formatting)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#human-readable-size-formatting)
 
 ## Test Value
 

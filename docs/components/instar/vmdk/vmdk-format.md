@@ -193,7 +193,7 @@ says, and its file ends at the `overhead` the formula gives. The
 single-extent writer behind `monolithicSparse` and `streamOptimized`
 does not — it writes neither the redundant directory nor any grain
 tables, which is a divergence a user can hit today
-([quirks.md](/components/instar/quirks/#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables),
+([create.md](/components/instar/create/#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables),
 #1082).
 
 ### Directory entries
@@ -245,7 +245,7 @@ accepts one. An image at a non-default grain is not therefore
 instar-only: qemu-img 10.0.13 reports the grain as the image's cluster
 size, checks it clean and converts it. That is one version and not the
 80 the pins cover; see
-[quirks.md](/components/instar/quirks/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result).
+[create.md](/components/instar/create/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result).
 
 ## Multi-extent output: resolving a position in the guest
 

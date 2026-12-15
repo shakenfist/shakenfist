@@ -57,7 +57,7 @@ to the nearest byte, halves upwards.
 
 A hexadecimal size is accepted, without a multiplier suffix after it:
 `+0x1000` adds 4096 bytes, and `+0x10M` is refused. See
-[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line)
+[docs/quirks/output.md § The size grammar on the command line](/components/instar/quirks/output/#the-size-grammar-on-the-command-line)
 for the full grammar and the places it differs from qemu-img.
 
 A VHD resize is relative to the size the footer declares, which for a
@@ -68,7 +68,7 @@ creator-application rule `info`, `map` and `measure` apply resolves a
 `+1M` grows from a size that is not shown anywhere. `qemu-img` refuses
 to resize a VPC image at all, so there is no oracle either way; the
 reasoning is in
-[docs/quirks.md § VHD Virtual Size Calculation](/components/instar/quirks/#vhd-virtual-size-calculation).
+[docs/quirks/output.md § VHD Virtual Size Calculation](/components/instar/quirks/output/#vhd-virtual-size-calculation).
 
 The resolved size must be a whole sector for every format but raw --
 512 bytes for qcow2, vmdk and vhd, and a VHDX's own logical sector
@@ -93,7 +93,7 @@ pair of the two defaults -- a create has no data to lose, so rounding
 is a courtesy, whereas rounding a resize down would silently discard
 what lies past the rounded size and rounding it up would hand back a
 disk bigger than the one asked for. See the VHDX and VHD create-rounding
-entries in [quirks.md](/components/instar/quirks/) for the rounding `create` applies.
+entries in [quirks/output.md](/components/instar/quirks/output/) for the rounding `create` applies.
 
 A subtractive end-spec implies shrink, but `--shrink` must still be
 passed explicitly — it documents the user's intent to discard data
@@ -125,9 +125,10 @@ resize rebuilds the whole header cluster, so the guest reads the
 overlay's backing reference out of the image -- the path bytes and
 the backing-format record -- and the rebuild writes both back. A
 reference that cannot fit the rebuilt header cluster is refused by
-name rather than silently dropped; see the resize section of
-[quirks.md](/components/instar/quirks/) for that case and for what happens to an
-overlay that records no backing format.
+name rather than silently dropped; see
+[qcow2 overlays with a backing file carry it through the rebuild](#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild)
+for that case and for what happens to an overlay that records no
+backing format.
 
 **A qcow2 shrink keeps the size it was given.** The header records
 the requested size, not a cluster-aligned version of it, as qemu does:
@@ -151,13 +152,10 @@ zero-check covers.
 **Image-size ceiling.** qcow2 grow is bounded only by what the
 filesystem can hold — the targeted refcount-block pre-pass keeps the
 guest's metadata staging budget O(1) blocks regardless of image size.
-Tested end-to-end through 1 TiB → 2 TiB in under 200 ms
-(`tests/test_resize.py:TestResizeLargeImages`). qcow2 shrink retains
-the older "stage every non-zero refcount block" pre-pass and so
-retains a per-cluster-size ceiling (~128 GiB at the default 64 KiB
-cluster); lifting it is the next follow-up in the Future-work section
-below. Raw / vmdk / vpc / vhdx have no analogous metadata-staging step
-and are bounded only by filesystem capacity.
+qcow2 shrink retains the older "stage every non-zero refcount block"
+pre-pass and so retains a per-cluster-size ceiling. The figures, and
+the test that covers the 1 TiB → 2 TiB grow, are under
+[qcow2 grow has no image-size ceiling; qcow2 shrink does](#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does).
 
 Two things about that pre-pass are deliberate, and both are easy to
 undo by accident. The grow flavour is decided from the header's scalar
@@ -191,7 +189,9 @@ Human (default):
 Image resized.
 ```
 
-(matches `qemu-img resize` byte-for-byte.) JSON (`--output=json`):
+(matches `qemu-img resize` byte-for-byte; see
+[the divergence entry](#image-resized-output-matches-qemu-byte-for-byte).)
+JSON (`--output=json`):
 
 ```json
 {
@@ -276,7 +276,8 @@ For `falloc` and `full`, instar preallocates only the **newly-added
 file region** (`[file_size_before, file_size_after)`), not the entire
 data region of the new virtual size. qemu-img preallocates the
 entire data region. This is a deliberate divergence — see
-`docs/quirks.md` and Future work.
+[Preallocation covers only the appended file region](#preallocation-covers-only-the-appended-file-region)
+and Future work.
 
 ## If a resize is interrupted
 
@@ -358,6 +359,8 @@ compat=0.10` is the way to get a v2 image out of instar today.
 
 ## Known divergences from `qemu-img resize`
 
+This section records the measured parity findings and migration notes alongside the divergences.
+
 - **A qcow2 encrypted other than with LUKS is refused**, grow and
  shrink alike, with `refusing to resize a qcow2 encrypted other than
  with LUKS` (`ResizeResult::ERROR_ENCRYPTED_UNSUPPORTED`). Legacy
@@ -400,32 +403,6 @@ compat=0.10` is the way to get a v2 image out of instar today.
  above. instar fails with `refusing to shrink past compressed
  clusters, which resize cannot free; convert the image without
  compression first`.
-- **vmdk / vpc / vhdx supported by instar only**. `qemu-img resize`
- rejects every version of these formats with `Image format driver
- does not support resize`. instar resizes all three (vhdx only when
- dynamic: fixed and differencing images are refused); the baseline
- matrix has no qemu side to diff against, so coverage is via the
- internal consistency suite (`TestResizeConsistency`).
-- **Sparse-format data-region preallocation**. For grow with
- `falloc`/`full`, instar preallocates only the appended file
- region; qemu preallocates the entire data region. Documented in
- `docs/quirks.md`. Full parity queued under Future work.
-- **`--preallocation=falloc|full` + `--shrink`**. qemu silently
- accepts and discards the flag; instar rejects with a clear
- message. Deliberate divergence for user clarity.
-- **`--preallocation=metadata` on raw**. qemu accepts and no-ops;
- instar rejects with `--preallocation=metadata is not supported
- for raw`. Same rationale.
-- **qcow2 `--preallocation=metadata`**. The qcow2 grow planner
- rejects with `preallocation mode not supported by this format`;
- qemu supports it. Queued under Future work as the
- `Preallocation::Metadata` planner gap.
-- **VHD CHS-rounded virtual_size carry-forward**. VHD's legacy
- geometry rounds virtual_size up to the next CHS-aligned multiple;
- qemu rounds during create, instar emits exact bytes (documented
- under `## create subcommand quirks`). The divergence persists
- through resize — the resize planner preserves whatever the create
- writer chose.
 - **qcow2 images carrying persistent dirty bitmaps**. instar
  **refuses** to resize them, because resizing rebuilds the header
  cluster and would drop the qcow2 bitmaps extension (and its
@@ -471,6 +448,177 @@ The canonical resize-side divergence whitelist is
 `KNOWN_RESIZE_DIVERGENCES` at the top of `tests/test_resize.py`.
 The create-side carry-forwards are listed in
 `tests/test_create.py:KNOWN_WRITER_DIVERGENCES`.
+
+### Raw `resize` runs entirely host-side
+
+`instar resize -f raw` opens the file `O_RDWR`, calls
+`ftruncate(new_virtual_size)`, and optionally applies
+`posix_fallocate` (`--preallocation falloc`) or zero-fills via
+`fallocate(FALLOC_FL_ZERO_RANGE)` with a `pwrite` fallback
+(`--preallocation full`) over the newly-added byte range.
+No KVM guest is launched — raw has no metadata to mutate.
+Every other target format runs `resize.bin` in the sandbox.
+Same shortcut and rationale as
+[`create`](/components/instar/create/#raw-create-runs-entirely-host-side).
+
+### qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx
+
+`qemu-img resize -f vpc|vmdk|vhdx ...` rejects with
+`qemu-img: Image format driver does not support resize` on
+every qemu-img version from 6.0.0 through 10.2.0 (which the
+matrix exercises). instar resizes all three, except a fixed or a
+differencing VHDX, which it refuses too (see
+[Future work](#future-work)). The baselines record qemu's rejection
+verbatim, both as documentation of the cross-tool gap and as a
+tripwire for the day qemu adds support. With no qemu side to diff
+against, the `TestResizeConsistency` suite covers vmdk/vhd/vhdx via
+an `instar create → resize → info → check` round-trip rather than a
+cross-tool diff. If `vmdkinfo` / `vhdiinfo` (libyal) ever gain resize
+support, the differential surface gets a third axis.
+
+### Preallocation covers only the appended file region
+
+For `--preallocation=falloc|full` on grow, instar preallocates
+only `[file_size_before, file_size_after)` — the bytes the
+planner physically appended past the pre-resize EOF.
+`qemu-img resize` preallocates the entire data region of the
+new virtual size (i.e. every cluster / block the resized
+image's metadata can address). Both behaviours satisfy the
+"reserve disk blocks" intent, but they're not identical: a
+qemu-resized 1 GiB qcow2 with `--preallocation=full` writes
+~1 GiB of zeros to disk; an instar-resized one writes only
+the new L1 region. This is a deliberate divergence — closing
+it requires per-format walk-and-populate logic comparable to
+a `dd if=/dev/zero` over the data region. Queued under
+[Future work](#future-work), as full parity.
+
+### `--preallocation=falloc|full` + `--shrink` is rejected
+
+instar rejects the combination outright with
+`resize: --preallocation=<mode> is meaningless when shrinking`.
+qemu silently accepts the combination and discards the
+preallocation flag (the shrink still happens; the prealloc is
+a no-op). The deliberate divergence makes the user's
+intent explicit when they pass conflicting flags. The
+`TestResizeErrorPaths` pins the rejection message.
+
+### `--preallocation=metadata` on raw is rejected
+
+instar rejects with `resize: --preallocation=metadata is not
+supported for raw`. qemu accepts the flag and silently
+no-ops (raw has no metadata to populate, so the operation
+degrades to a plain `ftruncate`). Same rationale as the
+shrink-+-prealloc rejection: explicit-reject for clarity.
+
+### qcow2 `--preallocation=metadata` is rejected by the planner
+
+The qcow2 grow planner returns
+`ResizeError::PreallocationUnsupported` for `metadata` mode
+(`resize: guest reported error 8: preallocation mode not
+supported by this format`). qemu supports it. The planner gap
+(the `Preallocation::Metadata` case) was deferred; the integration
+matrix carries it in `KNOWN_RESIZE_DIVERGENCES` and the differential
+fuzz picker filters the case so it doesn't show up as a finding.
+Closing the gap requires the same `Qcow2Layout` extension
+work that ships in create's metadata mode, adapted for the
+grow path. Future work.
+
+### VHD CHS-rounded `virtual_size` carries forward through resize
+
+The create-time CHS-rounding divergence (qemu rounds
+virtual_size up to the next CHS-aligned multiple; instar
+emits exact bytes — see
+[VHD `virtual_size` diverges from qemu-img by CHS rounding](/components/instar/create/#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding))
+persists across resize. The resize planner preserves whatever
+the create writer chose, so an `instar create -f vpc` →
+`instar resize -f vpc` round-trip stays internally
+consistent; an `instar resize` against a qemu-created VHD
+preserves the qemu CHS-rounded size in the output. The
+`TestResizeConsistency` for vhd uses a `>= expected_final_size`
+assertion (rather than equality) to accommodate any future
+CHS-rounding alignment in the resize writer.
+
+### `Image resized.` output matches qemu byte-for-byte
+
+`instar resize` emits the literal string `Image resized.`
+(followed by a newline) on success in human mode — identical
+to qemu-img's output. `-q` suppresses it. `--output=json`
+swaps in a structured envelope (filename, format, action,
+old/new virtual size, new file size) and ignores `-q`.
+
+### qcow2 overlays with a backing file carry it through the rebuild
+
+`instar resize` of a backed qcow2 overlay used to be rejected
+up-front, because the resize rebuilds the whole header cluster
+and the guest handed the planner no backing reference: the
+rewritten header would have carried `backing_file_offset = 0`
+and the overlay would have lost its parent, every unallocated
+cluster then reading as zeros. The guest now reads the
+reference out of the image -- the path bytes the header points
+at, and the `EXT_BACKING_FORMAT` record from the first sector --
+and the rebuild writes both back, so a grow or a shrink leaves
+the chain as it was (#1009).
+
+Two things follow from where those bytes have to go. The path
+shares the rebuilt header cluster with the extensions, so a
+reference that cannot fit one cluster is refused with its own
+reason rather than as a scratch-buffer failure; no image
+`qemu-img` writes can reach that, since qemu puts the path in
+the header cluster and refuses to record one that does not fit.
+And an overlay that records no backing format keeps recording
+none: a reader with no record probes the backing, while one
+with a wrong record opens it with the wrong driver and refuses
+the overlay, so nothing is invented.
+
+A v2 (`compat=0.10`) overlay keeps its reference too, but
+`build_header` writes a v3 header, so the resized image comes
+out `compat=1.1` where `qemu-img resize` leaves it at 0.10.
+That upgrade is not specific to a backed image -- an unbacked
+v2 qcow2 is upgraded by a resize the same way. Only a v2 image
+from another writer reaches it, because `instar create` ignores
+`-o compat=0.10` as well; the create-time half is recorded in
+`tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES`, and neither
+half has an issue of its own yet.
+
+### Same file is exposed as input device 0 and output device 1
+
+The resize guest binary reads via `read_output_sector` and writes via
+`write_output_sector`, both
+dispatching to the output device at MMIO slot 1. The core
+init unconditionally probes input device 0; the host
+satisfies the probe with a 1-sector tempfile stub that the
+resize op never reads, then attaches the real read-write
+output backing at slot 1. Mirrors the same pattern
+`run_create_nonraw` uses for the same reason. The first
+integration run surfaced this contract: an earlier
+revision attached the output at slot 0, which broke the
+guest's `init stage=probe device=output address=0x10001000`
+walk. Caught and fixed during development.
+
+### qcow2 grow has no image-size ceiling; qcow2 shrink does
+
+qcow2 *grow* is bounded only by what the filesystem can hold —
+the guest's targeted pre-pass stages a small bounded set of
+refcount blocks (≤ 16), the ones the chosen grow flavour will touch,
+regardless of image size. Tested end-to-end through 1 TiB → 2 TiB in
+163 ms (also given as under 200 ms;
+`tests/test_resize.py:TestResizeLargeImages`).
+
+qcow2 *shrink* still uses the older "stage every non-zero
+refcount block" pre-pass and so retains a per-cluster-size
+ceiling: 4 MiB of `EXISTING_STATE` divided by `cluster_size`
+gives the maximum number of refcount blocks stage-able, each
+covering `cluster_size² / 2` bytes of file. At the default
+64 KiB cluster the ceiling is ~128 GiB; at 4 KiB it's ~8 GiB;
+at 1 MiB it's ~512 TiB (no practical limit). Lifting it
+requires a two-phase shrink pre-pass that walks the L2 tables
+first to identify which clusters are discarded, then stages
+only the refcount blocks containing those clusters; tracked as
+[#1010](https://github.com/shakenfist/instar/issues/1010).
+
+Raw / vmdk / vpc / vhdx grow and shrink have no analogous
+metadata-staging step and are bounded only by filesystem
+capacity.
 
 ## Future work
 
@@ -538,15 +686,10 @@ The create-side carry-forwards are listed in
  cluster_size with even modest virtual sizes overflows the
  scratch buffer (`image too large for the resize scratch
  buffer`). The picker filters the combination today.
-- Targeted shrink-side refcount-block pre-pass. The
- per-cluster-size image-size ceiling is already lifted for qcow2
- *grow*, by staging only the refcount blocks the chosen flavour
- will touch. Shrink retains the old "stage every non-zero
- block" pre-pass and so retains the ceiling (~128 GiB at the
- default 64 KiB cluster). Lifting it requires a two-phase
- shrink pre-pass: walk L2 tables first to identify which
- clusters will be discarded, then stage only the refcount
- blocks containing those clusters.
+- Targeted shrink-side refcount-block pre-pass, to lift the
+ shrink ceiling described under
+ [qcow2 grow has no image-size ceiling; qcow2 shrink does](#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does)
+ ([#1010](https://github.com/shakenfist/instar/issues/1010)).
 - Planner-side defensive checks for inconsistent host inputs (partially addressed by the
  vmdk `checked_mul`). The VHDX planner can return
  `Ok(plan { total_file_size: 0 })` when the host passes

@@ -94,7 +94,7 @@ The qcow2 crate exposes two parser variants:
   `convert` (whose `--snapshot` resolver, `find_snapshot`, runs
   qemu's two-full-pass ID-then-name match over the parsed table
   before switching to the found snapshot's L1 — see
-  docs/quirks.md's convert section, including the bounded
+  docs/convert.md, including the bounded
   16-entry lookup residual). Behaviour is byte-identical to
   the pre-streaming implementation; the bounded variant is now
   a thin wrapper over `for_each_snapshot_entry` that stops once
@@ -310,7 +310,7 @@ ever restored.
 
 `instar snapshot -d` finds the target by **name only, first
 match in table order** (qemu 10's `bdrv_snapshot_find` — see
-docs/quirks.md), stages BOTH chains (the deleted snapshot's
+docs/snapshot.md), stages BOTH chains (the deleted snapshot's
 L1 + L2 set for the decrement walk; the active L1 + L2 set for
 the COPIED refresh), then writes back in three `fsync`-separated
 groups, mirroring `qcow2_snapshot_delete`:
@@ -361,7 +361,7 @@ refcounts too *high* and/or stale COPIED flags — leaks and
 repairable flag warnings, never a dangling reference. Because
 delete writes no timestamps, the post-delete image is
 byte-identical to qemu's given byte-identical inputs (modulo
-freed-cluster contents and the file tail — docs/quirks.md). The
+freed-cluster contents and the file tail — docs/snapshot.md). The
 surviving-L2 write-back was added later: the
 differential fuzzer caught a deleted-snapshot L2 shared with a
 surviving snapshot landing with stale COPIED-clear entries
@@ -371,10 +371,10 @@ surviving snapshot landing with stale COPIED-clear entries
 
 `instar snapshot -a` finds the target by **ID first, then name —
 two full passes** (qemu's `find_snapshot_by_id_or_name`; see
-docs/quirks.md for the `-d` / `-a` asymmetry), refuses geometry
+docs/snapshot.md for the `-d` / `-a` asymmetry), refuses geometry
 mismatches (a stored `disk_size` differing from the current
 virtual size, or a snapshot L1 larger than the active L1 — qemu
-truncates / grows respectively; docs/quirks.md), stages BOTH
+truncates / grows respectively; docs/snapshot.md), stages BOTH
 chains (the target snapshot's L1 + L2 set; the old active L1 +
 L2 set), then writes back in three `fsync`-separated groups,
 mirroring `qcow2_snapshot_goto`. Apply rewrites the **active L1
@@ -432,7 +432,7 @@ bytes are identical. Because apply writes no timestamps, no
 snapshot-table bytes and no header bytes, post-apply images are
 byte-identical to qemu's given byte-identical inputs across
 every scenario, including diverged applies (modulo freed-cluster
-contents and the file tail — docs/quirks.md).
+contents and the file tail — docs/snapshot.md).
 
 ## Snapshot L1 Table
 

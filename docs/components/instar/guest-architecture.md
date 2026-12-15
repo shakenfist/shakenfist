@@ -4,75 +4,24 @@ How instar actually parses a disk image: a host-side virtual machine
 monitor drives a purpose-built bare-metal guest, and the parsers run
 inside that guest where a malicious image cannot reach the host.
 
-This page covers the approaches considered, the design that was chosen,
-the guest's structure, its call table, and its memory map. See
+This page covers why the guest is bare metal, the guest's structure, its
+call table, and its memory map. See
 [Architecture](https://github.com/shakenfist/instar/blob/develop/ARCHITECTURE.md) for how it fits the rest of the tool,
 and [prototypes/](https://github.com/shakenfist/instar/tree/develop/prototypes) for the experiments that led here.
 
-## Prototype Approaches
+## Why a bare-metal guest
 
-## Approach A: Minimal Linux Guest
+Three designs were considered for the sandbox: a minimal Linux guest,
+a unikernel, and a custom bare-metal program with no operating system.
+instar uses the third. The reasoning, and why the other two were
+rejected, is
+[Decision 1](/components/instar/commentary/architectural-decisions/#decision-1-bare-metal-guest-not-a-unikernel-or-linux-vm)
+of the architectural decisions. The experiments that led to it are in the
+repository's [prototypes/](https://github.com/shakenfist/instar/tree/develop/prototypes)
+directory, each with a README.
 
-Use a tiny Linux distribution (like Alpine or a custom initramfs) running
-inside KVM. The guest runs a conversion daemon that communicates with the
-host via virtio-vsock.
+## Current implementation
 
-Pros:
-- Can reuse existing libraries (e.g., qemu-img inside the guest)
-- Familiar debugging environment
-- Flexible
-
-Cons:
-- Larger attack surface (full Linux kernel)
-- Higher memory/CPU overhead
-- Boot time latency
-
-## Approach B: Unikernel
-
-Build a unikernel that only contains the conversion logic. No separate
-kernel/userspace distinction.
-
-Pros:
-- Minimal attack surface
-- Fast boot times
-- Lower resource usage
-
-Cons:
-- More complex development
-- Limited library ecosystem
-- Harder to debug
-
-## Approach C: Custom Bare-Metal (Active)
-
-Write a minimal bare-metal program that runs directly under KVM with no OS.
-Just enough code to handle virtio communication and format conversion.
-
-**This is the approach being actively explored.**
-
-Pros:
-- Absolute minimum attack surface
-- Fastest possible boot/execution
-- Complete control
-
-Cons:
-- Significant development effort
-- Must implement everything from scratch
-- No existing tooling
-
-**Progress:**
-- [helloworld](https://github.com/shakenfist/instar/tree/develop/prototypes/helloworld) - Minimal KVM VMM with serial output
-- [helloworld2](https://github.com/shakenfist/instar/tree/develop/prototypes/helloworld2) - Uses vm-memory crate for safer memory
-- [virtio-block](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block) - Virtio-block device emulation with file copy
-- [virtio-block2](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block2) - Adds guest-protocol (protobuf) integration
-- [virtio-block3](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block3) - Adds configurable sector sizes
-- [virtio-block4](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block4) - Adds performance statistics tracking
-- [virtio-block5](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block5) - Adds ioeventfd optimization
-- [virtio-block6](https://github.com/shakenfist/instar/tree/develop/prototypes/virtio-block6) - Adds sparse/dynamic output file support
-- [pluggable](https://github.com/shakenfist/instar/tree/develop/prototypes/pluggable) - Modular operations architecture
-- [pluggable2](https://github.com/shakenfist/instar/tree/develop/prototypes/pluggable2) - Separate binary loading for operations
-- [info](https://github.com/shakenfist/instar/tree/develop/prototypes/info) - Image format detection (qemu-img info equivalent)
-
-**Current Implementation:**
 The `info` prototype has been promoted to the main implementation in `src/`. This
 provides a modular architecture with:
 - **vmm/** - Host-side virtual machine monitor
@@ -462,8 +411,7 @@ provides a modular architecture with:
  from whichever image in the chain owns it; `create -b` itself
  refuses to build a new overlay on a differencing backing file,
  and `map`, `measure` and `check` still refuse a differencing
- source outright — see the "VHD/VHDX differencing" section of
- [quirks.md](/components/instar/quirks/) for the per-op record. The host CLI
+ source outright — see the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the per-op record. The host CLI
  (`run_create` in `src/vmm/src/main.rs`, wired) handles
  the raw target entirely host-side via open + ftruncate +
  optional posix_fallocate; for every other format it opens the
@@ -642,7 +590,7 @@ provides a modular architecture with:
  fuzz corpus that reaches such sizes is capped by virtual size
  rather than by changing the design. Human and JSON output match
  `qemu-img map` byte-for-byte modulo the divergences
- documented in `docs/quirks.md` (raw `SEEK_HOLE` not
+ documented in `docs/map.md` (raw `SEEK_HOLE` not
  implemented, qcow2 compressed clusters reported as
  `compressed: false`, VHDX partially-present treated as data,
  no backing-chain depth in v1). BrokenPipe on stdout (user
@@ -678,7 +626,7 @@ provides a modular architecture with:
  point each (create/delete: the 12-byte header write at offset
  60; apply: the raw L1 overwrite). Delete matches by name only;
  apply and `convert --snapshot` match ID-then-name in two full
- passes (qemu's asymmetry — docs/quirks.md). Uniform feature
+ passes (qemu's asymmetry — docs/snapshot.md). Uniform feature
  gates refuse `refcount_bits != 16`, compressed clusters,
  encryption, external data files, bitmaps, and dirty images;
  v1 caps the table at 16 snapshots and never grows the

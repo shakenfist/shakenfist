@@ -274,7 +274,7 @@ The offset is the virtual offset of the cluster the entry describes.
 Exit 1; as on any other failure, the extents before the refused entry
 stay on stdout. `measure` refuses the same entries, and the reading
 operations refuse them when a read reaches one. See
-[docs/quirks.md § Invalid qcow2 subcluster entries are refused, as in qemu-img](/components/instar/quirks/#invalid-qcow2-subcluster-entries-are-refused-as-in-qemu-img).
+[docs/quirks/image-structure.md § Invalid qcow2 subcluster entries are refused, as in qemu-img](/components/instar/quirks/image-structure/#invalid-qcow2-subcluster-entries-are-refused-as-in-qemu-img).
 
 ## An extent in an unrecognised state is refused
 
@@ -292,62 +292,198 @@ must check the exit status before parsing.
 
 ## Known divergences from qemu-img
 
-Each entry is documented in [quirks.md](/components/instar/quirks/) with the
-rationale and the future-work pointer.
+The divergences from `qemu-img map` are below (with the parity findings measured alongside them), each with its rationale
+and future-work pointer. The canonical list of integration-test cases
+skipped due to them is `KNOWN_MAP_DIVERGENCES` in `tests/test_map.py`.
 
-- **Raw source sparseness is not detected** — instar reports raw
-  as one fully-allocated extent (plus the zero tail of a final
-  partial sector, which qemu-img also emits); `qemu-img map` walks
-  `SEEK_HOLE`.
-  See [docs/quirks.md § Raw source sparseness is not detected](/components/instar/quirks/#raw-source-sparseness-is-not-detected).
-- **VHD unallocated blocks are reported as `present: false`** —
-  instar reports `present=false, zero=true, data=false` (faithful
-  to BAT `0xFFFFFFFF`); qemu-img reports
-  `present=true, zero=true, data=false`. Tool authors comparing
-  the two binaries should prefer `data` and `zero` over `present`
-  for backwards-compatible behaviour. See
-  [docs/quirks.md § VHD unallocated blocks are reported as `present: false`](/components/instar/quirks/#vhd-unallocated-blocks-are-reported-as-present-false).
-- **VHDX `PARTIALLY_PRESENT` blocks are reported as `data: true`**
-  — instar treats them as fully present; qemu-img walks the
-  per-sector bitmap and emits per-sector extents. See
-  [docs/quirks.md § VHDX `PAYLOAD_BLOCK_PARTIALLY_PRESENT` is reported as `data: true`](/components/instar/quirks/#vhdx-payload_block_partially_present-is-reported-as-data-true).
-- **VHDX blocks in a zero state are reported as `zero: true`** —
-  with `block_state_zero=on`, qemu-img's default, every payload BAT
-  entry is `PAYLOAD_BLOCK_ZERO`; instar reads the BAT and reports
-  `zero: true, data: false`, where qemu-img does not and reports
-  `data: true`. Both describe the same block, one by content and one
-  by layout. Where the blocks hold real data the two agree, and
-  instar additionally reports the payload block's offset in the file,
-  which qemu-img omits from the extent. See
-  [docs/quirks.md § VHDX blocks in a zero state are reported as `zero: true`](/components/instar/quirks/#vhdx-blocks-in-a-zero-state-are-reported-as-zero-true).
-- **VMDK multi-extent sources are refused** — descriptor-driven
-  (monolithicFlat, 2GbMaxExtent…) sources fail host-side via
-  `peek_is_vmdk_descriptor`. Use `qemu-img map` as the workaround.
-  See [docs/quirks.md § VMDK multi-extent sources are refused](/components/instar/quirks/#vmdk-multi-extent-sources-are-refused).
-- **qcow2 compressed clusters report `compressed: false`** —
-  instar's renderer always emits `false`; qemu-img emits `true`
-  for compressed-cluster extents. The `file_offset` field for
-  compressed clusters also does not have the nb_sectors-1 bits
-  stripped. See
-  [docs/quirks.md § qcow2 compressed clusters report `compressed: false`](/components/instar/quirks/#qcow2-compressed-clusters-report-compressed-false).
-- **Backing-chain `depth` is always 0 in v1** — instar refuses
-  sources with a backing pointer; qemu-img walks the chain. Tracked
-  as [#641](https://github.com/shakenfist/instar/issues/641). See
-  [docs/quirks.md § Backing-chain `depth` is always 0 in v1](/components/instar/quirks/#backing-chain-depth-is-always-0-in-v1).
-- **`--image-opts` is rejected** — qemu-img's descriptor-based
-  source specification (`map --image-opts driver=qcow2,...`) is
-  not supported. Use the positional `<INPUT>` argument instead.
-  See [docs/quirks.md § `--image-opts` is rejected](/components/instar/quirks/#--image-opts-is-rejected).
-- **Window filter is byte-level, not cluster-aligned** —
-  `--start-offset=N` in instar clips at byte N; qemu-img clamps to
-  the cluster boundary covering N. Functionally equivalent for
-  downstream consumers that care about byte ranges. See
-  [docs/quirks.md § Window filter is byte-level, not cluster-aligned](/components/instar/quirks/#window-filter-is-byte-level-not-cluster-aligned).
+### Raw source sparseness is not detected
 
-The canonical list of integration-test cases skipped due to these
-divergences is `KNOWN_MAP_DIVERGENCES` in `tests/test_map.py`. The differential fuzzer's `MAP_FIELD_SKIPS` in
-`scripts/differential-fuzz.py` skips the `present` field on vpc
-sources for the same VHD-unallocated reason.
+`qemu-img map` calls `lseek(SEEK_HOLE)` / `lseek(SEEK_DATA)`
+on the underlying file for raw sources and reports the
+sparse vs. dense regions as separate extents
+(`present: true, zero: true, data: false` for the sparse
+runs). instar's no_std raw walker has no syscall surface
+inside the guest and reports one fully-allocated `data:
+true` extent covering the file's own bytes -- plus, where
+the file's length is not a whole sector, the padding to the
+virtual size as a zero extent, which qemu-img reports too
+(#907). A host-side `SEEK_HOLE` pre-pass that feeds an
+extent list through `MapConfig` is tracked as future work.
+
+### VHD unallocated blocks are reported as `present: false`
+
+`qemu-img map` reports a dynamic VHD's unallocated BAT entries
+(`0xFFFFFFFF`) as `present: true, zero: true, data: false` —
+the same `ZeroAllocated` convention it applies to raw sparse
+runs. instar's vhd walker reports them as `present: false,
+zero: true, data: false` (`Hole`), faithful to the on-disk
+BAT marker. Functionally equivalent for downstream consumers
+that care only about which bytes contain data; visually
+different in the `present` field. Tool authors comparing the two
+binaries should prefer `data` and `zero` over `present` for
+backwards-compatible behaviour. The `KNOWN_MAP_DIVERGENCES` (`hyperv-dynamic-vhd`,
+`virtualpc-vhd`) and the differential fuzzer
+(`MAP_FIELD_SKIPS` in `scripts/differential-fuzz.py`)
+both skip the `present` field on vpc sources for this
+reason.
+
+### VHDX `PAYLOAD_BLOCK_PARTIALLY_PRESENT` is reported as `data: true`
+
+`qemu-img map` walks the per-sector bitmap for partially-
+present VHDX blocks and emits per-sector extents. instar's vhdx walker treats `PARTIALLY_PRESENT` as fully
+present (same posture as `scan_allocation`) and reports
+the entire block as one `data: true` extent. The
+per-sector-bitmap walk is tracked as future work.
+
+### VHDX blocks in a zero state are reported as `zero: true`
+
+`qemu-img create -f vhdx -o block_state_zero=on` (the default)
+leaves every payload BAT entry in `PAYLOAD_BLOCK_ZERO`, which
+the VHDX specification says reads as zeros. instar's walker
+reads the BAT and reports such an extent `zero: true, data:
+false`; `qemu-img map --output=json` does not consult the BAT
+state and reports the same extent as `data: true`. Both
+statements are true of the same block — instar describes what
+the block contains, qemu-img describes that the file has space
+for it — so neither is being corrected. It is a `fixed`
+subformat image where this is most visible, because the blocks
+are there in full and still read as zeros.
+
+Where the blocks genuinely hold data (`block_state_zero=off`
+with content written into them) the two walkers agree that the
+extent is data, and instar additionally reports the payload
+block's offset in the file, which qemu-img leaves out of the
+extent.
+
+Both shapes are recorded in `KNOWN_MAP_DIVERGENCES`
+(`vhdx-fixed-16M`, `vhdx-fixed-17M`,
+`vhdx-dynamic-131041M-block-1M` for the first;
+`vhdx-fixed-16M-bsz-off-data`, `vhdx-fixed-17M-bsz-off-data`
+for the second), for `json` only: `qemu-img map` without
+`--output=json` exits non-zero on these files ("File contains
+external, encrypted or compressed clusters").
+
+### VMDK multi-extent sources are refused
+
+**This applies to `map` and `measure` only.** `qemu-img map`
+reads the VMDK descriptor and walks the multi-extent layout.
+instar's `map` and `measure` refuse a descriptor-driven source
+(monolithicFlat or either `twoGbMaxExtent` subformat) in a
+host-side pre-check, `peek_is_vmdk_descriptor`, before launching
+the guest, pointing the user at `qemu-img` as the workaround. The
+refusal is policy, not inability: the guest reads a descriptor
+through the chain config's extent table for the commands that do
+support it, and what these two would need is the walk each of them
+uses instead -- `map`'s allocation walk and `measure`'s source
+scanner -- neither of which has been taught that table. The
+message names the descriptor rather than a subformat, because
+every descriptor-driven source is refused. Other commands do read
+these images:
+`info`, `check`, `compare` and `convert` attach the descriptor
+and its extents as one device and read through the extent table
+in the chain config.
+
+### VMDK extents instar refuses and qemu-img reads
+
+This concerns the commands that read a descriptor, not `map`; see
+[the `convert` divergence](/components/instar/convert/#vmdk-extents-instar-refuses-and-qemu-img-reads).
+
+### qcow2 v3 standard-L2 `QCOW_OFLAG_ZERO` honoured (fixed)
+
+**No divergence from qemu-img.** In qcow2 v3 (compat=1.1) images that
+use *standard* L2 tables (8-byte entries, not extended L2), the
+`QCOW_OFLAG_ZERO` bit (bit 0) on an L2 entry makes the cluster
+`QCOW2_CLUSTER_ZERO_PLAIN` when `host_offset == 0` and
+`QCOW2_CLUSTER_ZERO_ALLOC` when it is not. `qemu-img map` reports both
+as `present: true, zero: true, data: false`, and prints an `"offset"`
+for `ZERO_ALLOC` only (measured on qemu-img 10.0.13 with `qemu-io
+write -z`).
+
+instar's `classify_qcow2_l2_standard` takes the cluster type from the
+same `subcluster_type()` classifier the read path uses, so it reports
+a zero-flag entry as `zero` without a host offset and as `zero-at`,
+carrying the `"offset"`, with one. The chain reader's `cluster_lookup`
+returns `ClusterLookup::Zero` for both and zero-fills the cluster.
+Extended-L2 zero bits go through the same classifier and map the same
+way, and a subcluster with neither bitmap bit set in a cluster with a
+host offset maps as `hole-at`, also carrying the `"offset"`, as
+`qemu-img map` reports it. With an external data file, cluster 0
+maps as data at offset 0.
+
+`measure` does not count zero-flag clusters as allocated, matching
+`qemu-img measure`.
+
+### qcow2 compressed clusters report `compressed: false`
+
+`qemu-img map` emits `compressed: true` for extents that
+back compressed-cluster L2 entries. instar's qcow2
+walker classifies compressed clusters as `Data` with the
+compressed-payload file offset, but does not carry the
+compressed bit through the FFI / protobuf path. The renderer emits `compressed: false` for every extent
+unconditionally. Extending `MapExtentRecord` and
+`MapExtentMessage` with a `compressed: bool` field is
+tracked as future work; once landed, the differential
+fuzzer will catch any remaining divergence on
+compressed-cluster sources. The `file_offset` field for compressed
+clusters also does not have the nb_sectors-1 bits stripped.
+
+### Backing-chain `depth` is always 0 in v1
+
+`qemu-img map` walks the backing chain when present and
+emits a non-zero `depth` field in JSON output for extents
+that resolve through a parent image. instar's walkers report the active layer only and refuse sources
+that carry a backing/parent reference (qcow2
+`backing_file_offset != 0`, vhd `disk_type ==
+DISK_TYPE_DIFFERENCING`, vhdx `has_parent`). Chain
+composition is tracked as a follow-up in
+this page's [future-work list](#future-work), and by
+[#641](https://github.com/shakenfist/instar/issues/641). Today the
+`depth` JSON field is always `0`.
+
+### `--image-opts` is rejected
+
+`qemu-img map --image-opts driver=qcow2,file.filename=...`
+accepts a descriptor-based source specification. instar does
+not support this form and errors out before launching the
+guest. Use the positional `FILENAME` argument instead.
+
+### Window filter is byte-level, not cluster-aligned
+
+`qemu-img map --start-offset=N --max-length=M` silently
+clamps `--start-offset` to a cluster boundary on output
+(the extent containing the offset is emitted in full
+starting from the cluster boundary). instar's
+`clip_to_window` operates at the byte level, which can
+produce a leading partial extent that qemu-img would not.
+Functionally equivalent for downstream consumers that
+care about byte ranges; visually different in human
+output.
+
+### Trailing newline after JSON `]`
+
+`qemu-img map --output=json` emits a single trailing
+newline after the closing `]`. instar matches this
+byte-for-byte. (An earlier draft of this page
+incorrectly stated "no trailing newline" based on a
+misread of `cat -A` output — `cat -A` places the `$`
+end-of-line marker *before* each newline, including the
+trailing one, which made the trailing newline easy to
+miss in spot-check verification. The full baseline
+sweep surfaced the discrepancy and corrected the
+renderer.)
+
+### Partial output on guest failure
+
+The renderer writes the human header (or the JSON `[`)
+before any `MapExtentMessage` arrives. If the guest fails
+to start, or reports an error code mid-stream, the user
+sees a partial table or an unclosed JSON array on stdout
+plus a clear stderr message and a non-zero exit code.
+JSON consumers should always check the process exit code
+before parsing stdout. The trade-off keeps the streaming
+path clean — the alternative (buffer everything host-side
+until the success path is known) defeats the streaming
+memory bound.
 
 ## Future work
 

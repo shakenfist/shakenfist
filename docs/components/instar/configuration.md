@@ -333,6 +333,6 @@ Never use `--unsafe-quirks` when:
 ## Related Documentation
 
 - [quirks.md](/components/instar/quirks/) - Detailed quirk documentation and classification
-- [format-detection-safety.md](/components/instar/format-detection-safety/) - Security model
+- [security.md](/components/instar/security/) - Security model
 - [chain-discovery.md](/components/instar/chain-discovery/) - Backing chain discovery
 - [output-formats.md](/components/instar/output-formats/) - Output format details

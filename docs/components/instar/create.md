@@ -63,7 +63,7 @@ rounding upwards. The resulting byte count is then rounded **up** to a
 raw file gets: `create -f raw x 1025` writes 1536 bytes, as `qemu-img
 create` does for every format. A hexadecimal `SIZE` is accepted (`0x10` is 16 bytes),
 without a multiplier suffix after it; see
-[the size grammar](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+[the size grammar](/components/instar/quirks/output/#the-size-grammar-on-the-command-line).
 `SIZE` is required unless `-b BACKING` is given, in
 which case it defaults to the backing file's virtual size. A monolithicFlat,
 twoGbMaxExtentFlat or twoGbMaxExtentSparse VMDK
@@ -170,14 +170,11 @@ Honoured:
 
 Accepted and ignored: `adapter_type`, `hwversion`, `toolsversion`.
 
-Note: qemu-img has no grain size option for vmdk at any subformat; `-o help`
-lists none and `-o grain_size=` is an invalid parameter. `--grain-size`, and
-`-o grain_size`, are instar's own extension, accepted for the sparse
-subformats and refused for both flat ones, which matches qemu-img's outcome.
-Because qemu-img cannot be asked for a non-default grain, there is no
-oracle for one and no parity to break; what has been measured is that
-such an image is still one qemu-img reads. See
-[quirks.md](/components/instar/quirks/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result).
+Note: `grain_size` is instar's own extension, accepted for the sparse
+subformats and refused for both flat ones, and qemu-img has no grain size
+option at any subformat, so a non-default grain has no oracle. See
+[VMDK `grain_size` is instar's own option, and qemu-img can only read the result](#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result)
+for what was measured instead.
 
 #### monolithicFlat
 
@@ -199,7 +196,8 @@ exist.
 The extent is sparse under every preallocation mode. qemu-img only
 truncates it too, so `falloc` and `full` write what `off` writes. The
 descriptor is the one `instar convert` writes, without qemu's DDB lines
-and with a constant CID (see [quirks.md](/components/instar/quirks/#vmdk-descriptors-omit-qemus-ddb-lines)).
+and with a constant CID (see
+[VMDK descriptors omit qemu's DDB lines](#vmdk-descriptors-omit-qemus-ddb-lines)).
 
 Refused, before either file is opened:
 
@@ -216,7 +214,7 @@ qemu-img refuses the first, third and last too ("Flat image can't have
 backing file", "Flat image can't enable zeroed grain", "Unsupported
 preallocation mode: metadata"); it has no grain size option at all. It
 writes any extent name verbatim (see
-[quirks.md](/components/instar/quirks/#vmdk-flat-extent-names-must-fit-the-descriptor)). On
+[VMDK flat extent names must fit the descriptor](#vmdk-flat-extent-names-must-fit-the-descriptor)). On
 the metadata refusal qemu-img leaves a zero-byte descriptor behind;
 instar leaves nothing. If a failure happens after a file has been opened
 (the extent's name is taken by a directory, or the extent cannot be
@@ -246,7 +244,7 @@ the one qemu-img 6.2.0 and later writes, including its disk database lines,
 apart from the `CID`: qemu-img writes a random value there and instar writes
 a constant one, so its output is reproducible. Builds from 6.0.0 to 6.1.1
 differ by a single line — they write no `ddb.toolsVersion` and instar does;
-see [quirks.md](/components/instar/quirks/).
+see [VMDK descriptors omit qemu's DDB lines](#vmdk-descriptors-omit-qemus-ddb-lines).
 
 Every extent is synced before the descriptor is created, so a `create` that
 fails part-way leaves extent files with no descriptor, never a descriptor
@@ -260,9 +258,9 @@ Refused, before any file is opened:
 
 | Request | Why |
 |---|---|
-| a `SIZE` needing more than 64 extents (over 128 GiB) | The limit is instar's own and qemu-img has none (it has been measured writing 1000 extents at 2000 GiB and 16384 at 32 TiB). The guest's extent table is a fixed 64-entry array, so instar could not read such an image back, and an image instar cannot read is not output worth writing. 128 GiB exactly is accepted. |
+| a `SIZE` needing more than 64 extents (over 128 GiB) | The limit is instar's own and qemu-img has none; the guest's extent table is a fixed 64-entry array. 128 GiB exactly is accepted. See [VMDK split flat create stops at 64 extents (128 GiB)](#vmdk-split-flat-create-stops-at-64-extents-128-gib). |
 | a zero `SIZE` | A descriptor with no extent lines is one instar cannot read. |
-| a derived extent that already exists | See below. |
+| a derived extent that already exists | See below, and [VMDK split flat create refuses a pre-existing extent](#vmdk-split-flat-create-refuses-a-pre-existing-extent). |
 | `-b` or `-o backing_file`, no `SIZE`, `-o zeroed_grain=on`, `--grain-size` or `-o grain_size`, `preallocation=metadata` | As for monolithicFlat, with the message naming twoGbMaxExtentFlat. |
 | an extent name holding `"`, CR or LF | As for monolithicFlat. |
 
@@ -274,10 +272,10 @@ typed, while `out-f001.vmdk` and its siblings are paths instar derived, and
 truncating files nobody named is not done silently.
 
 The refusal is a deliberate divergence from qemu-img, which truncates a
-pre-existing extent in place and succeeds. It is not unambiguously better,
-and it has a cost: a user re-running a failed create in the same directory
-has to remove the extent files themselves, where qemu-img would have
-overwritten them.
+pre-existing extent in place and succeeds. It is not unambiguously better;
+the measurement, the exact message and the cost (a re-run of a failed
+create needs the extent files removed by hand) are under
+[VMDK split flat create refuses a pre-existing extent](#vmdk-split-flat-create-refuses-a-pre-existing-extent).
 
 On success, `--output json` reports the descriptor as `filename`, its length
 as both `metadata_bytes_written` and `file_size_after`, and
@@ -386,8 +384,7 @@ Honoured:
   *child*, though, is necessarily dynamic: `subformat=fixed` with a
   backing file is refused ("invalid option for target format"),
   because a fixed VHD has no dynamic header to record a parent in.
-  See [Backing-file semantics](#backing-file-semantics) below and the
-  "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/).
+  See [Backing-file semantics](#backing-file-semantics) below and the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page.
 
 - `preallocation` (off|falloc|full; `falloc` and `full` are no-ops, `metadata` is refused)
 
@@ -399,7 +396,8 @@ Accepted but no size effect:
 Honoured:
 - `size`, at most 64 TiB (70368744177664 bytes), the largest VHDX
   qemu-img creates. A larger size is refused before the output file is
-  opened, so nothing is left behind (qemu-img leaves an empty file):
+  opened, so nothing is left behind (qemu-img leaves an empty file; see
+  [A VHDX is at most 64 TiB, and its size is a multiple of 512](#a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512)):
 
   ```
   $ instar create -f vhdx big.vhdx 65T
@@ -411,11 +409,13 @@ Honoured:
   A size that is not a multiple of 512 is rounded up to one, as qemu-img
   does, because `VirtualDiskSize` must be a multiple of the logical
   sector size: `1073741825` records `1073742336`, and the `Created:`
-  line reports the recorded size.
+  line reports the recorded size (the entry above covers both).
 - `block_size` (1 MiB..256 MiB power of two). Unset, it is qemu-img's
-  default for the size: 8 MiB up to 1 GiB, 16 MiB up to 100 GiB, 32 MiB
-  up to 32 TiB, then 64 MiB. The `Created:` line's `unit_size` reports
-  the block size the image records.
+  default for the size, which rises from 8 MiB to 64 MiB (the table is
+  under
+  [vhdx default `block_size` scales with the size, as qemu-img's does](#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does)).
+  The `Created:` line's `unit_size` reports the block size the image
+  records.
 - `preallocation` (off|falloc|full; `falloc` and `full` are no-ops, `metadata` is refused)
 - `subformat` (dynamic|fixed). A fixed image sets the
   `LeaveBlocksAllocated` file parameter and has a BAT entry for every
@@ -441,8 +441,7 @@ Honoured:
   bytes, measured) and says "The image size is too large for file
   format 'vhdx'". At some sizes qemu-img writes a fixed image it
   cannot open again, and instar writes the same one; see the
-  [VHDX partial last block](/components/instar/quirks/#vhdx-partial-last-block-past-the-first-chunk) entry
-  in quirks.md.
+  [VHDX partial last block](/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk) entry.
 - `block_state_zero` (on|off, default on), which picks the state of a
   fixed image's BAT entries as above. Any other value is refused:
   `create: bad value 'bogus' for -o key 'block_state_zero' (expected on/off)`.
@@ -455,11 +454,11 @@ Honoured:
   `DataWriteGuid`. The parent must itself be a VHDX, checked the same
   way as vpc above: detection decides, and a mismatch (or a
   contradicting `-F`) is refused with `ERROR_PARENT_FORMAT_MISMATCH`.
-  See [Backing-file semantics](#backing-file-semantics) below and the
-  "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/).
+  See [Backing-file semantics](#backing-file-semantics) below and the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page.
 
 Accepted but no size effect:
-- `log_size`
+- `log_size`, which qemu-img honours; see
+  [vhdx `log_size` is accept-ignored; qemu-img writes the log it is asked for](#vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for)
 
 ### raw
 
@@ -485,7 +484,7 @@ relative path is normalised into the Hyper-V convention before being
 written there (`/` becomes `\`, prefixed `.\`), while a POSIX-absolute
 path is kept verbatim under the Windows-defined locator key, because
 no honest Windows-style rendering of an absolute POSIX path exists.
-See the "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/) for
+See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for
 the rationale and the resulting path-length limits. The host resolves
 the path **relative to the new image's directory** when opening the
 backing file, so the resulting reference is portable across moves of
@@ -504,7 +503,8 @@ convention locator a vpc or vhdx child records for its parent is a
 rendering instar does itself, described above.
 
 A backing file requires either `-F FMT` (explicit format hint) or `-u`
-(unsafe; skip the accessibility check). `-u` is **not** a shorthand for
+(unsafe; skip the accessibility check); newer qemu-img versions enforce
+the same rule. `-u` is **not** a shorthand for
 `-F raw` — it asserts nothing about the format at all. See
 [`-u` is not `-F raw`](#-u-is-not--f-raw) below, which is the difference
 that decides how a fixed VHD parent is sized. The hint is used as the
@@ -569,7 +569,7 @@ under `-F qcow2`. Those bytes have to earn the promotion in any case:
 the fallback verifies the footer's checksum, so a planted cookie no
 longer makes a file a VHD parent, and no identity field is copied out
 of it (see
-[A `conectix` block is not a VHD footer on its own](/components/instar/quirks/#a-conectix-block-is-not-a-vhd-footer-on-its-own)).
+[A `conectix` block is not a VHD footer on its own](#a-conectix-block-is-not-a-vhd-footer-on-its-own)).
 `-u` asserts nothing about the
 format (it only says "do not fail if the backing file is
 inaccessible"), so the fallback still applies: `create -f qcow2 -b
@@ -600,8 +600,7 @@ instar does not, so a parent qemu-img made as `64M` declares
 67,125,248 bytes and `-b parent.vhd ... 64M` is a mismatch.
 
 Two rules apply to the **parent path** a vpc or vhdx child records,
-both covered in full in the "VHD/VHDX differencing" section of
-[quirks.md](/components/instar/quirks/):
+both covered in full in the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page:
 
 - A relative path containing a literal backslash is refused with
   `ERROR_PARENT_PATH_NOT_REPRESENTABLE`. The locator holds a Windows
@@ -632,8 +631,7 @@ differencing VHD or VHDX against its parent elsewhere in instar, so an
 overlay created outside instar on such a base — with `qemu-img rebase -u`,
 for example — is readable through those operations today; this refusal is
 `create`'s own restriction on what it will build, not a statement that
-instar cannot read the result. See the "VHD/VHDX differencing" section
-of [quirks.md](/components/instar/quirks/).
+instar cannot read the result. See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page.
 
 ## Preallocation modes
 
@@ -658,7 +656,10 @@ file protocol that creates the image file (`raw_co_create_opts()` in
 `block/file-posix.c`), which preallocates the empty file before the driver
 writes anything. The committed `tests/golden/qemu-create-pins.json` records,
 for all 80 qemu-img builds from 6.0.0, that `falloc` and `full` images equal
-the `off` image in content and in allocated blocks. `metadata` is refused
+the `off` image in content and in allocated blocks. The host always tells
+the guest `off` for these formats, so the result does not depend on the
+guest ignoring the preallocation bits. `instar measure` takes the same
+modes and refuses `metadata` the same way. `metadata` is refused
 ("Unsupported preallocation mode: metadata", from `handle_aiocb_truncate()`
 in `block/file-posix.c`), and instar refuses it too, with
 `create: preallocation=metadata is not supported for FORMAT`. By contrast,
@@ -714,7 +715,7 @@ it can be left out of. (`convert` learned the same thing from
 A create that wrote its image and then could not flush it removes the
 output, where a conversion keeps it: the two subcommands' rules differ
 on that case and both are deliberate -- see "A flush that fails" in
-[quirks.md](/components/instar/quirks/).
+[quirks/output.md](/components/instar/quirks/output/).
 
 The multi-file VMDK subformats say more about which files they remove,
 under [monolithicFlat](#monolithicflat),
@@ -724,23 +725,23 @@ under [monolithicFlat](#monolithicflat),
 ## Known divergences from `qemu-img create`
 
 The cross-version baseline matrix passes for the bulk of supported
-options, but four categories of writer divergence are documented and
+options, but several categories of writer divergence are documented and
 tracked as future work. The canonical list (with per-case rationale)
-for the first three is `KNOWN_WRITER_DIVERGENCES` in
-`tests/test_create.py`; the fourth has no entry there because there is
-no baseline to skip — qemu-img cannot produce the output at all.
+for the first three bullets is `KNOWN_WRITER_DIVERGENCES` in
+`tests/test_create.py`; the Windows-convention and differencing bullets
+have no entry there because there is no baseline to skip — qemu-img
+cannot produce the output at all. The subsections after the list carry
+the detail of each divergence, and of several not listed here.
 
 - **VHD `virtual_size`**: qemu-img rounds up to the next CHS-aligned
-  multiple (legacy VHD geometry); instar emits exact bytes. The
-  divergence is typically < 256 KiB. Both files are valid VHDs; the
-  difference surfaces only in `qemu-img info`'s `virtual-size` field.
-- **qcow2 `compat=0.10`**: the writer always emits `compat=1.1`.
-  qemu-img honours both.
+  multiple, instar emits exact bytes; see
+  [VHD `virtual_size` diverges from qemu-img by CHS rounding](#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding).
+- **qcow2 `compat=0.10`**: the writer always emits `compat=1.1`, where
+  qemu-img honours both; see
+  [qcow2 `compat=0.10` is silently upgraded to `1.1`](#qcow2-compat010-is-silently-upgraded-to-11).
 - **qcow2 `compression_type=zstd`**: the writer records `zlib` in the
-  header regardless. qemu-img switches over to the zstd cluster
-  encoder when zstd is requested. The cluster data itself is empty in
-  a fresh image so the field-only divergence has no functional
-  impact, but `qemu-img info` reports the discrepancy.
+  header regardless; see
+  [qcow2 `compression_type=zstd` is accept-ignored](#qcow2-compression_typezstd-is-accept-ignored).
 - **A Windows-convention `-b` is refused**: `C:\images\base.qcow2`,
   `C:/images/base.qcow2` and `\\server\share\base.qcow2` are refused
   before any output file is opened, where `qemu-img create` writes
@@ -751,13 +752,499 @@ no baseline to skip — qemu-img cannot produce the output at all.
   differencing VHD or VHDX (`-b` with `-f vpc` / `-f vhdx`); qemu-img
   refuses to create either ("Backing file not supported for file
   format 'vpc'" / `'vhdx'`), so this is an instar-only capability with
-  no qemu-img oracle to compare against. See the "VHD/VHDX
-  differencing" section of [quirks.md](/components/instar/quirks/).
+  no qemu-img oracle to compare against. See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page.
 
 All `-o refcount_bits=` widths (1/2/4/8/16/32/64) are now written
 correctly: `build_header` derives `refcount_order` from `refcount_bits`
 and sub-byte widths pack LSB-first, so the produced files round-trip
 through `instar check` and match `qemu-img` (instar #365).
+
+### Raw `create` runs entirely host-side
+
+`instar create -f raw` opens the output file with
+`O_CREAT|O_TRUNC|O_RDWR`, calls `ftruncate(virtual_size)`, and
+optionally applies `posix_fallocate` (`--preallocation falloc`)
+or zero-fills via `fallocate(FALLOC_FL_ZERO_RANGE)` with a
+`pwrite` fallback (`--preallocation full`). No KVM guest is
+launched — raw has no metadata to emit, so the single-code-path
+principle yields to a pure host-side shortcut. Every other target
+format runs `create.bin` in the sandbox, and
+[`resize`](/components/instar/resize/#raw-resize-runs-entirely-host-side) takes the same
+shortcut for the same reason.
+
+### VMDK descriptors omit qemu's DDB lines
+
+A VMDK descriptor written by `qemu-img create` ends with a Disk Data Base:
+`ddb.virtualHWVersion`, `ddb.geometry.cylinders`, `.heads` and `.sectors`,
+`ddb.adapterType`, and from qemu 6.2.0 `ddb.toolsVersion`
+(`tests/golden/qemu-create-pins.json` has the two groups either side of that
+boundary). instar's descriptors stop at the `#DDB` comment for
+monolithicFlat (from `create` and `convert`), for monolithicSparse and for
+streamOptimized. The two split subformats are the exceptions, and the only
+ones: `create -f vmdk -o subformat=twoGbMaxExtentFlat` and `-o
+subformat=twoGbMaxExtentSparse` each write a descriptor carrying the whole
+`ddb.*` block in the form qemu 6.2.0 and later writes it, matching the pin
+byte for byte apart from the CID. Retrofitting those lines to the other
+subformats is #964. Either way `-o adapter_type`, `hwversion` and
+`toolsversion` are accepted and change nothing — the split descriptor's
+`ddb.*` values are constants too, not the values you pass. `qemu-img info`
+reports the same image either way: the tests compare its JSON for instar's
+and qemu's monolithicFlat images, ignoring only the CID and allocation.
+
+Every instar VMDK also carries the constant `CID=fffffffe` where qemu
+writes a random one. That is the same missing identity source as the
+all-zero VHD unique id (#566).
+
+### VMDK flat extent names must fit the descriptor
+
+A flat VMDK descriptor names each of its extents on a line of text, as
+`RW <sectors> FLAT "<name>" 0`. qemu-img writes the name verbatim
+(measured with qemu-img 10.0.13): a `"`, CR or LF in the output's
+basename ends the quoted string or the line, so the descriptor names a
+different file or gains lines of its own, and a non-UTF-8 name is
+written as raw bytes. instar refuses the quote, CR and LF in `create`
+and `convert`, before any file is opened, with `<op>: vmdk <subformat>
+cannot record the extent name "..." in its descriptor` — naming
+monolithicFlat or twoGbMaxExtentFlat, whichever was asked for. Under
+twoGbMaxExtentFlat every extent name is derived from `FILENAME` by
+inserting `-fNNN` before the last `.`, so a refused name is one the
+output's own basename produced. It never sees a
+non-UTF-8 name: its command line takes only UTF-8 arguments, and exits 2
+with `invalid UTF-8 was detected in one or more arguments`. Its
+descriptor reader requires UTF-8 too, so such an image could not be read
+back.
+
+### VMDK split flat create refuses a pre-existing extent
+
+`create -f vmdk -o subformat=twoGbMaxExtentFlat` derives its extent
+paths from `FILENAME` rather than being given them, and refuses to
+overwrite one that already exists: `create: the vmdk
+twoGbMaxExtentFlat extent '...' already exists; instar derived that
+path rather than being given it and will not overwrite it, so nothing
+has been written`. qemu-img truncates such a file in place and
+succeeds — measured across all 80 static builds, where the planted
+file comes back at the extent's length rather than its own, which is
+what tells truncate-in-place from unlink-and-recreate. The refusal
+happens before any file is opened, so a refused create leaves even the
+descriptor untouched; the descriptor itself is still overwritten by a
+create that proceeds, because that is the path the user typed. The cost
+is that re-running a failed create in the same directory needs the
+extent files removed by hand. `convert` to either split subformat does
+not refuse: it empties a pre-existing extent in place, as qemu-img
+does, and writes through a symlink at a derived extent path, emptying
+its target, where `create` refuses it. See
+[twoGbMaxExtentFlat](#twogbmaxextentflat).
+
+### VMDK split flat create stops at 64 extents (128 GiB)
+
+The guest's extent table is a fixed 64-entry array, so instar refuses a
+twoGbMaxExtentFlat `SIZE` needing more than 64 extents of 2 GiB —
+anything over 128 GiB — and says that the limit is its own rather than
+qemu's. qemu-img has no such ceiling: it has been measured writing 1000
+extents at 2000 GiB and 16384 at 32 TiB. An image instar could not read
+back is not output worth writing, which is why this is a refusal rather
+than a warning. The read side has the same ceiling, from the same array:
+a descriptor declaring more extents than the table holds is refused on
+input with `VMDK descriptor '...' declares N extents, more than the 64
+the guest's extent table holds; refusing to read part of the image`.
+`convert` to either split subformat stops at the same ceiling, for the
+same reason. See [twoGbMaxExtentFlat](#twogbmaxextentflat).
+
+### VMDK `monolithicSparse` omits the redundant grain directory and both copies of the grain tables
+
+`qemu-img create -f vmdk` writes a sparse extent with four metadata
+regions before any grain data: a redundant grain directory, that
+directory's grain tables, the primary grain directory, and its grain
+tables. The header says so — `flags` is 3, valid-newline together with
+use-redundant-GD, and `rgd_offset` is sector 21 — and both copies of the
+grain tables are present and zero-filled, with `overhead` reserving room
+for all four regions. Measured on all 80 static qemu-img builds, 6.0.0
+through 10.2.0, which write the same layout with the same 64 KiB grain.
+
+`instar create -f vmdk` (and `convert -O vmdk`, whose default subformat
+is the same) writes `flags` 1, `rgd_offset` 0 — no redundant directory —
+and allocates no grain tables for either copy. So its primary grain
+directory addresses tables that were never written, and its `overhead`
+reserves no room for them. A fresh image's grain tables would read as
+all-zero either way, which is why this has not surfaced as a read
+failure, but the two files are not the same shape and a consumer that
+trusts the directory offsets is reading past what the file reserved.
+
+This is about the single-extent writer only, and it is the one sparse
+writer instar has that diverges. Every extent of a
+`create -f vmdk -o subformat=twoGbMaxExtentSparse` image carries
+`flags` 3, a redundant directory at sector 21 and an `overhead` with
+room for all four regions, and is byte for byte the extent `qemu-img`
+writes. Neither qemu-img nor instar writes the grain table *regions*
+out: they are holes in both writers' output, so the parity is on
+allocation as well as on content, and that is why there is no entry
+here for the regions instar's split sparse writer leaves unwritten.
+
+Fixing it is #1082: `build_sparse_header` in the `vmdk` crate already
+takes the redundant directory's offset as a parameter, and sets the
+use-redundant-GD flag whenever it is non-zero, while the sparse geometry
+computes every offset — so what is missing is the single-extent create
+path passing a non-zero offset and writing both copies of the grain
+tables, which is a small change. But it moves bytes in output already
+written, so it wants its own baseline regeneration. #1081 adds the
+missing `monolithicSparse` structure pin, without which nothing in CI
+can compare this subformat at all; the measurement above came from a
+one-off sweep across the static builds.
+The region layout and its formula are in
+[vmdk/vmdk-format.md](/components/instar/vmdk/vmdk-format/#sparse-extent-geometry).
+
+### VMDK `grain_size` is instar's own option, and qemu-img can only read the result
+
+`qemu-img create -f vmdk` has no grain or cluster size option at any
+subformat: `-o help` lists none and `-o grain_size=` is an invalid
+parameter. `--grain-size`, and `-o grain_size`, are instar's own
+extension, accepted for every sparse subformat — monolithicSparse,
+streamOptimized and twoGbMaxExtentSparse — as a power of two from
+4 KiB to 64 KiB, and refused for both flat subformats, which have no
+grains — the same outcome as qemu-img, which has no such option to
+accept. So this is not a
+divergence in output: at the only grain qemu-img can be asked for, the
+default 64 KiB, instar writes what qemu-img writes. It is an option
+qemu-img has no equivalent for, and the consequence worth knowing is
+that **an image at any other grain has no oracle at all**, so nothing
+in the pin set or the baseline matrix compares it.
+
+What has been measured instead is that such an image is not
+instar-only. `qemu-img` 10.0.13 opens a split-sparse image instar
+created with `-o grain_size=4096`, reports `cluster_size: 4096` and the
+5 GiB it was created with, reports no errors from `qemu-img check`, and
+converts it to a raw byte-identical to the raw of qemu's own
+64 KiB-grain image of the same size. On images of the same shape built
+by hand before instar could write one, the same version also took
+`qemu-io` writes across an extent boundary and read the patterns back
+with `check` still clean, and grains of 8192, 16384 and 32768 behaved
+as 4096 did.
+
+That is **one qemu-img version**, not the 80 builds
+(6.0.0 through 10.2.0) the create pins cover, and it could not be
+otherwise: a pin records what qemu-img writes, and qemu-img cannot be
+asked to write the image a pin would compare against. Treat a
+non-default grain as measured against the qemu-img that was tested and
+unmeasured against the rest. The 64 KiB default needs none of this
+caveat.
+
+### VHD `virtual_size` diverges from qemu-img by CHS rounding
+
+`qemu-img create -f vpc` rounds the requested `virtual_size` up to the next
+CHS-aligned multiple (legacy VHD geometry layout); `instar create -f vpc`
+emits exact bytes. The divergence is typically < 256 KiB across the
+supported size range. Both files are valid VHDs — the difference surfaces
+only in the `virtual-size` field reported by `qemu-img info`. The
+`tests/test_create.py::KNOWN_WRITER_DIVERGENCES` skips every affected case;
+closing this gap is documented future work.
+
+### qcow2 `compat=0.10` is silently upgraded to `1.1`
+
+The writer hardcodes `compat=1.1` in the header. qemu-img
+honours `compat=0.10` for compatibility with pre-3.0 qemu
+releases. instar always emits the v3 header. Future work.
+
+### qcow2 `compression_type=zstd` is accept-ignored
+
+The `-o compression_type=zstd` option is accepted at parse
+time but the header records `zlib` regardless. A fresh image
+has no compressed cluster data so the field-only divergence
+has no functional impact — the discrepancy only surfaces in
+`qemu-img info`'s `format-specific.data.compression-type`
+field. Future work: drop the accept-ignore and emit the zstd
+header bit so a subsequent convert / write into the image can
+emit zstd-compressed clusters. qemu-img switches over to the zstd
+cluster encoder when zstd is requested.
+
+### vhdx default `block_size` scales with the size, as qemu-img's does
+
+With no `-o block_size` (or `--block-size`), `instar create -f vhdx`,
+`convert -O vhdx`, `dd -O vhdx` and `measure -O vhdx` choose the block
+size qemu-img does, from the virtual size rounded up to 512 bytes, each
+threshold a strict `>` (`vhdx_co_create`, qemu 7.0.0 `block/vhdx.c`):
+
+| Virtual size | Block size |
+|--------------|------------|
+| up to 1 GiB | 8 MiB |
+| above 1 GiB, up to 100 GiB | 16 MiB |
+| above 100 GiB, up to 32 TiB | 32 MiB |
+| above 32 TiB, up to the 64 TiB limit | 64 MiB |
+
+`tests/golden/qemu-create-pins.json` records each side of every threshold
+on all 80 pinned qemu-img builds (6.0.0 to 10.2.0), and every build
+agrees. instar used 32 MiB at every size until #645, so a VHDX it wrote
+then has larger blocks than qemu-img would give it below 100 GiB, and
+smaller ones above 32 TiB. Both are valid; only `qemu-img info`'s
+`cluster-size` shows the difference. `measure -O vhdx` of a source image
+chooses from the source's virtual size, as `convert` does.
+
+### A VHDX is at most 64 TiB, and its size is a multiple of 512
+
+qemu-img creates no VHDX larger than 64 TiB (70368744177664 bytes):
+`vhdx_co_create` (qemu 7.0.0, `block/vhdx.c`) refuses a larger size with
+"Image size too large; max of 64TB", a strict `>`, so 64 TiB itself is
+accepted. instar applies the same limit to every VHDX it writes, in
+`create`, `convert`, `dd`, `measure -O vhdx` and `resize`. Where the
+host knows the size it refuses with `<op>: virtual size N exceeds the
+VHDX maximum of 64 TiB (70368744177664 bytes)` before it opens or creates
+the output; a size learnt only in the guest (a `create -b` that takes
+its size from the parent, a source `measure` reads) is refused there,
+by the shared VHDX layout, before anything is written.
+
+The one difference is what a refusal leaves behind. qemu-img creates the
+output file before the VHDX driver checks the size, so a refused
+`create` leaves a zero-length file (measured with qemu-img 10.0.13, and
+with the 6.0.0 and 10.2.0 static builds); instar leaves nothing, whether
+the host refuses or, for `create -b`, the guest does. `convert` and `dd`
+also check the size in the guest, after the host has created the output,
+but from a size no larger than the one the host has already accepted, so
+that check refuses nothing from the command line; were it to, it would
+leave the empty output, as any convert the guest fails does (#849).
+
+The limit is a rule for creating an image, not for opening one: qemu
+does not check it on open, and nor do instar's readers. `info`, `check`
+and `measure -O qcow2` read a VHDX that claims more than 64 TiB, and
+`convert` to another format does not refuse one.
+
+qemu-img also rounds a requested size up to a multiple of 512
+(`vhdx_co_create_opts`, "Silently round up sizes"), because
+`VirtualDiskSize` must be a multiple of the logical sector size. instar
+does the same in `create` (`1073741825` records `1073742336`) and sizes
+`measure -O vhdx` from the rounded size, which is what `convert` and
+`dd` already declared. The thresholds of the limit and of qemu's
+default block size are all multiples of 512, so rounding never changes
+which side of one a size falls.
+
+### vhdx `log_size` is accept-ignored; qemu-img writes the log it is asked for
+
+`instar create -f vhdx -o log_size=N` accepts the key and ignores the
+value: the arm for it in `parse_create_o_options` neither stores nor
+parses what it is given. The writer's log is a constant, `LOG_LENGTH`
+in the vhdx crate, fixed at 1 MiB, and `BAT_OFFSET` is `LOG_OFFSET`
+plus it, so every VHDX instar writes carries qemu's default log size
+whatever `-o` asked for.
+
+qemu-img honours the option. Measured with the pinned static build of
+qemu-img 10.2.0 at a 16 MiB and a 4 GiB virtual size — the two sides of
+the 8 MiB / 16 MiB default block-size boundary, so the result is not an
+artefact of one geometry — and re-run on all 80 pinned builds from
+6.0.0 to 10.2.0, which agree with it:
+
+```
+$ qemu-img create -f vhdx default.vhdx 16M
+Formatting 'default.vhdx', fmt=vhdx size=16777216 log_size=1048576 block_size=0
+$ qemu-img create -f vhdx -o log_size=2M two.vhdx 16M
+Formatting 'two.vhdx', fmt=vhdx size=16777216 log_size=2097152 block_size=0
+```
+
+Structurally compared with `tests/helpers/vhdx_structure.py`, three
+fields move and only these three:
+
+| Field | default | `log_size=2M` | `log_size=4M` |
+|-------|---------|---------------|---------------|
+| header `LogLength` | 1048576 | 2097152 | 4194304 |
+| `bat` region offset, in both region tables | 2097152 | 3145728 | 5242880 |
+| `metadata` region offset, in both region tables | 3145728 | 4194304 | 6291456 |
+| file length | 8388608 | 9437184 | 11534336 |
+
+The header's `LogOffset` stays at 1 MiB, both regions keep their 1 MiB
+lengths, the metadata items keep their offsets, and every BAT entry is
+unchanged: the log grows in place and pushes what follows it along.
+`vhdx_create_new_headers` writes the requested size into the header's
+`log_length`, and the new region table places the BAT at
+`ROUND_UP(VHDX_HEADER_SECTION_END + log_size, MiB)` (qemu 7.0.0
+`block/vhdx.c`). The 4 GiB virtual size gives the same four numbers.
+
+Two values a user will try:
+
+* **A value that is not a multiple of 1 MiB is rounded up, not
+  refused.** `-o log_size=524288` and `-o log_size=1000000` both record
+  `LogLength` 1048576 and produce a file structurally identical to the
+  default; `-o log_size=1536K` and `-o log_size=1572864` both record
+  2097152. `vhdx_co_create_opts` rounds the option up to a whole MiB
+  before the validity check sees it.
+* **`log_size=0` is refused, and leaves a zero-length file behind**, as
+  a size over the 64 TiB limit does:
+
+```
+$ qemu-img create -f vhdx -o log_size=0 zero.vhdx 16M; echo "exit $?"; stat -c %s zero.vhdx
+Formatting 'zero.vhdx', fmt=vhdx size=16777216 log_size=0 block_size=0
+qemu-img: zero.vhdx: Log size must be a multiple of 1 MB
+exit 1
+0
+```
+
+The message names the multiple rather than the floor because the
+rounding has already happened: zero rounds up to zero, which is then
+below the 1 MiB minimum. `-o log_size=5G` is refused too, with "Log
+size must be smaller than 4 GB", and also leaves the empty file; a
+non-numeric value is refused by option parsing before the file is
+created, with "Parameter 'log_size' expects a non-negative number below
+2^64". Every one of the 80 pinned builds refuses the first two
+identically (measured; the quoted text is 10.2.0's).
+
+For a user: instar accepts every value qemu-img accepts, and the ones
+it refuses as well, and writes the same default-log image for all of
+them. An instar image created with `-o log_size=2M` is therefore not
+the image qemu-img creates with it — at a 16 MiB virtual size it is
+1 MiB shorter and its BAT and metadata regions sit 1 MiB earlier — and
+`instar create -f vhdx -o log_size=0` succeeds where qemu-img exits 1.
+Both images are valid, `qemu-img check` passes on each, and no reader
+sees a difference in the data; only the region offsets and the declared
+log length differ. `convert` is outside this entry: it parses no `-o`
+at all and takes `--subformat`, so there is no way to ask it for a log
+size. `measure -O vhdx` accept-ignores the key as well, and that one
+has no qemu-img counterpart to diverge from — qemu-img cannot measure
+VHDX on any pinned build ("Block driver 'vhdx' does not support size
+measurement", measured on all 80) — and instar's measured numbers match
+instar's own writer, which always uses the 1 MiB log. Honouring
+`log_size` is future work.
+
+### dynamic vhdx `block_state_zero=off` is accepted and ignored; qemu-img writes a different BAT
+
+A fixed image is the documented case, in [convert.md](/components/instar/convert/) and
+in
+[VHDX partial last block](/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk).
+This entry is the dynamic one, where the option looks like a no-op and
+is one for instar only.
+
+`instar create -f vhdx -o subformat=dynamic,block_state_zero=off` is
+accepted: `parse_create_o_options` parses the value for both
+subformats, deliberately, because qemu-img refuses a non-boolean for
+both, and only a fixed create reads the result — the fully-present
+create flag is set only when `is_vhdx_fixed_create` holds. A dynamic
+image instar writes therefore has every payload BAT entry in
+`PAYLOAD_BLOCK_ZERO` whichever way the option is set, or if it is
+absent.
+
+qemu-img does not ignore it on a dynamic image. Measured with the
+pinned static build of qemu-img 10.2.0, at a 16 MiB and a 4 GiB virtual
+size; `stat -c %b` is the 512-byte blocks the filesystem has allocated:
+
+```
+$ qemu-img create -f vhdx -o subformat=dynamic on.vhdx 16M
+$ qemu-img create -f vhdx -o subformat=dynamic,block_state_zero=on explicit-on.vhdx 16M
+$ qemu-img create -f vhdx -o subformat=dynamic,block_state_zero=off off.vhdx 16M
+$ stat -c '%n %s %b' on.vhdx explicit-on.vhdx off.vhdx
+on.vhdx 8388608 2472
+explicit-on.vhdx 8388608 2472
+off.vhdx 8388608 424
+```
+
+Structurally compared with `tests/helpers/vhdx_structure.py`, the
+option absent and `=on` are identical, and `=off` differs in exactly
+one field:
+
+```
+bat run 0: 2 x payload ZERO from entry 0, offset 0 stride 0
+        != 2 x payload NOT_PRESENT from entry 0, offset 0 stride 0
+```
+
+Every payload BAT entry is `PAYLOAD_BLOCK_NOT_PRESENT` (state 0)
+instead of `PAYLOAD_BLOCK_ZERO` (state 2). The file length, the log,
+both region tables, the metadata items, the block size and the BAT
+entry count are all unchanged. The 4 GiB virtual size shows the same
+one difference over its 256 payload entries. All 80 pinned builds from
+6.0.0 to 10.2.0 produce the same three allocation figures for these
+three commands, so this is not version-dependent.
+
+Nothing a reader of the contents sees changes: both images convert to
+16 MiB of zeros (`qemu-img convert -O raw` of each, compared against
+`/dev/zero`, measured on 10.2.0), both pass `qemu-img check`, and
+`qemu-img map --output=json` calls the whole disk one `data: true`
+extent either way — it does not consult the BAT state, which is the
+divergence recorded for
+[VHDX zero-state blocks in `map`](/components/instar/map/#vhdx-blocks-in-a-zero-state-are-reported-as-zero-true).
+What changes is how much of the file is allocated, because an all-zero
+BAT region stays a hole: `qemu-img info` reports `disk size: 1.21 MiB`
+for the zero-state image and `212 KiB` for the not-present one, on the
+ext4 filesystem these were measured on. instar's reader tells the two
+apart as well: `classify_vhdx_bat_entry` reports a `ZERO` block as a
+zero-but-allocated extent and a `NOT_PRESENT` block as a hole.
+
+For a user: this is a divergence, not a shared no-op. Asking instar for
+a dynamic VHDX with `block_state_zero=off` gets an image whose payload
+BAT entries are zero-state where qemu-img's are not-present. The two
+read identically and both are valid, so nothing downstream breaks, but
+they are neither byte-equal nor structurally equal, and instar's
+allocates the BAT region where qemu-img's leaves it sparse. `convert`
+is outside this entry: it parses no `-o`, and its `--subformat dynamic`
+has no block-state switch. `measure -O vhdx` accept-ignores
+`block_state_zero` for either subformat, which changes no measured
+number — a fixed target is dense either way, and qemu-img cannot
+measure VHDX at all. Writing not-present entries for a dynamic
+`block_state_zero=off` is future work.
+
+### A `conectix` block is not a VHD footer on its own
+
+A VHD footer is identified by its `conectix` cookie and by its own
+checksum: the one's complement of its other 508 bytes, stored at footer
+offset 64. instar verifies both wherever it is about to *act* on a
+footer's fields — chain reads, `info`, `resize`, and the last-sector
+probe that promotes an apparently-raw file to vpc — because the cookie
+is eight bytes of payload that any file can hold by accident or by
+design, while the checksum is the only field in a footer that constrains
+the rest of it.
+
+The two probes differ, as qemu's do. A cookie at offset 0 makes a file a
+VHD by probe whatever its checksum says, and the reader then refuses it:
+calling it raw instead would not be a refusal but a verdict every
+operation acts on. (Measured, on an earlier revision that did exactly
+that: `convert` of such a dynamic VHD exited 0 and wrote the VHD's own
+footer, dynamic header and BAT out as disk content.) The last-sector
+probe verifies before promoting, because a fixed VHD keeps no copy at
+offset 0 and a planted tail is the only evidence there is.
+
+Consequences, measured against qemu-img 10.0.13 and libvhdi 20240509:
+
+| Image | instar | qemu-img | libvhdi |
+|---|---|---|---|
+| dynamic VHD, footer copy at 0 fails its checksum | refused ("Incorrect header checksum") | refused ("Incorrect header checksum") | sound |
+| differencing VHD, footer copy at 0 fails its checksum | refused ("Incorrect header checksum") | cannot read differencing VHD | sound |
+| fixed VHD, trailing footer fails its checksum | reported as `unknown`, i.e. not a VHD | reported as `raw` | sound |
+| a raw file whose last sector begins with `conectix` | stays raw | stays raw | — |
+| dynamic VHD, *trailing* footer fails its checksum (copy at 0 is sound) | opens | opens | sound |
+| differencing VHD, *trailing* footer fails its checksum (copy at 0 is sound) | opens | cannot read differencing VHD | sound |
+
+A VHD whose footer copy at offset 0 carries the cookie and a bad
+checksum is refused rather than read from the trailing footer instead.
+The fallback to the tail exists for a fixed VHD, which keeps no copy at
+offset 0 at all; using it for a *bad* copy would open an image qemu will
+not touch, with the image's two footers disagreeing about its geometry.
+
+Every operation says so in qemu's words. The refusal is raised by name
+from the reader, so `info`, `map`, `measure` and `convert` all print
+`Could not open 'X': Incorrect header checksum`, as qemu-img does for
+each of them. `map` used to say `source format unrecognised` and
+`measure` `source image is unsupported format` -- for an image whose
+format was recognised and then refused.
+
+`check` is the exception, and deliberately: it parses a footer without
+verifying it, so that it can decode a corrupt one and report
+`VHD footer checksum mismatch` as a finding. A reader that refuses the
+image cannot tell the user what is wrong with it.
+
+libvhdi disagrees with both: `vhdiinfo` reports a VHD whose footer
+checksum is wrong as a sound disk, whichever footer it is. For a footer
+qemu-img does read, qemu-img is the one instar follows. For a
+differencing VHD neither oracle backs the refusal: qemu-img cannot read
+one at all, and libvhdi, instar's oracle for differencing VHD, reads the
+bad copy as sound. instar refuses it anyway, for the same reason as the
+dynamic case: the copy at offset 0 is where every field a reader acts
+on comes from, including the parent identity, and a differencing child
+is the one image where those fields choose which *other* file is read.
+`TestVhdFooterCopyChecksum` in `tests/test_differencing.py` pins all of
+it.
+
+### VHD fixed subformat carries footer-only metadata
+
+`instar create -f vpc -o subformat=fixed FILENAME SIZE` produces a file of
+`SIZE + 512` bytes — zero data plus a 512-byte footer at end-of-file. The
+footer is the only metadata. `qemu-img info` without an explicit `-f` flag
+auto-detects the file as `format=raw` because the leading bytes carry no
+magic; pass `-f vpc` explicitly to surface the vhd format. This is qemu's
+native behaviour and not a bug in either tool. The baselines were recorded
+without `-f`, so the matrix comparison naturally agrees on both sides.
 
 ## Future work
 
@@ -778,7 +1265,7 @@ through `instar check` and match `qemu-img` (instar #365).
   guest success, so a guest crash mid-emission doesn't leave a
   partial file.
 - Refactor convert to call into `crates/create/` for the metadata
-  emission step (master-plan future-work item).
+  emission step.
 
 For the per-format metadata layouts implemented today, see
 `src/crates/create/src/lib.rs` (the `plan_qcow2` / `plan_vmdk` /
@@ -815,7 +1302,7 @@ instar create -f vpc -o subformat=fixed disk.vhd 16M
 Create a 1 GiB vhdx. With no `block_size` it gets qemu-img's default
 for the size, 8 MiB here; the default rises to 16 MiB above 1 GiB,
 32 MiB above 100 GiB and 64 MiB above 32 TiB (see
-[quirks.md](/components/instar/quirks/#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does)):
+[vhdx default `block_size` scales with the size, as qemu-img's does](#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does)):
 
 ```
 instar create -f vhdx disk.vhdx 1G

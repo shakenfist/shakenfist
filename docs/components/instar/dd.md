@@ -78,7 +78,7 @@ fraction that is not a whole number of bytes rounds to the nearest
 byte, halves upwards. A hexadecimal value is accepted, without a
 multiplier suffix after it: `bs=0x1000` is 4096 and `bs=0x10M` is
 refused. See
-[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line)
+[docs/quirks/output.md § The size grammar on the command line](/components/instar/quirks/output/#the-size-grammar-on-the-command-line)
 for the full grammar and the places it differs from qemu-img.
 
 Tokens without an `=` separator or with an unrecognised key are
@@ -359,5 +359,5 @@ cannot be resolved — the file is missing, or outside the backing file
 allowlist — is refused the same way, during chain discovery rather than
 by the guest.
 
-See the "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/) for the
+See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the
 per-operation record.

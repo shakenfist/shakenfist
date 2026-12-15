@@ -40,6 +40,10 @@ For QCOW2 images, check validates:
   including correct handling of compressed cluster host ranges
 - Cluster sizes from 512B to 2MB (cluster_bits 9-21)
 - Dirty/corrupt incompatible feature flags
+- External data files: data clusters are bounds-checked against the
+  data file's length (when one was provided), and overlap and refcount
+  validation is skipped for them, because those track the metadata
+  file only
 
 ## QCOW2 repair
 
@@ -187,7 +191,7 @@ For VHDX images, check validates:
   part is measured from the block's position in the virtual disk, so
   `check` accepts some fixed images `qemu-img check` calls truncated;
   see "VHDX partial last block past the first chunk" in
-  [quirks.md](/components/instar/quirks/).
+  [quirks/image-structure.md](/components/instar/quirks/image-structure/).
 - A payload block naming file offset zero, or a byte range
   overlapping any region the image's own region table declares (the
   BAT region, the metadata region, or one this build does not
@@ -255,8 +259,7 @@ Two things about that are worth knowing if you script against `check`:
   corruption, still writes a JSON object.
 
 `convert`, `dd`, `compare`, `bench` and `rebase` do compose a
-differencing source against its parent; see the "VHD/VHDX differencing"
-section of [quirks.md](/components/instar/quirks/) for the per-operation record.
+differencing source against its parent; see the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the per-operation record.
 
 This refusal is deliberate, not merely unimplemented: `check` validates
 one image's structure, and a differencing child's own structure is

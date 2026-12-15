@@ -1,0 +1,584 @@
+# Development: CI and GitHub automation
+
+The GitHub Actions workflows, bot commands, self-hosted runners, the
+merge queue, dependency updates and automated review. Part of
+[development](/components/instar/development/).
+
+## GitHub automation
+
+This project uses Claude Code-powered GitHub automation for PR management.
+
+### Bot commands
+
+Comment on a PR with these commands (requires write access):
+
+| Command | Description |
+|---------|-------------|
+| `@shakenfist-bot please re-review` | Request a fresh automated code review |
+| `@shakenfist-bot please retest` | Re-run functional tests without pushing a new commit |
+| `@shakenfist-bot please attempt to fix` | Attempt to fix failing tests |
+
+### GitHub issues
+
+The automated reviewer creates GitHub issues for actionable items (fix/document).
+These issues are linked in the review comment with "Closes #N" syntax, so they're
+automatically closed when the PR merges.
+
+### Workflows
+
+- **Automated Review**: same-repository PRs automatically receive code review
+  after CI passes, and GitHub issues are created for actionable items
+- **Test Fixing**: On-demand test failure resolution via PR comment
+
+Pull requests from forks are not reviewed automatically. The reviewer runs
+Claude Code with `--dangerously-skip-permissions` on a runner holding a token
+with `pull-requests: write`, and the PR diff it reads is untrusted input, so a
+prompt injection in a fork's diff could reach a write-capable token. Fork
+contributions are reviewed by a human instead; asking a maintainer to push the
+branch to this repository will get it the automated review as well.
+
+The reviewer itself is not defined here. `automated_reviewer` in
+`.github/workflows/functional-tests.yml` is a thin caller which names this
+project's test jobs in its `needs:` list -- the "CI passed" gate -- and
+delegates everything else to
+`shakenfist/actions/.github/workflows/pr-auto-review.yml`, which is shared
+across the Shaken Fist projects.
+
+See `.github/workflows/` for implementation details.
+
+### Capturing a Claude Code run's output
+
+An automation that runs `claude -p` captures
+`--output-format stream-json --verbose` and reads the resulting JSONL
+with `tools/ci/claude-result.sh`, rather than `--output-format text`
+or a plain `--output-format json`. Both of the alternatives were
+measured, at CLI 2.1.238, and both lose output:
+
+- **Plain `json` is written atomically at exit.** A run killed by a
+  job timeout leaves zero bytes on *both* streams, so a failure that
+  ran for hours reports nothing at all, and there is no live output in
+  the CI log while it runs. The line-delimited stream can be piped
+  through `tee`, so the log stays live and a killed run still leaves a
+  usable partial file.
+- **Turn exhaustion carries no text.** When `--max-turns` is hit --
+  the dominant outcome for an unattended run -- `.result` is absent
+  entirely, not null and not empty, `.errors` holds
+  `["Reached maximum number of turns (N)"]`, and stderr is empty, so a
+  fallback to stderr has nothing to fall back to. The assistant text
+  reconstructed from the stream is a superset of what
+  `--output-format text` prints, so a turn-exhausted attempt still
+  reports what Claude actually said.
+
+Two traps in reading the result line:
+
+- **`.subtype` is not an error signal.** An unknown `--model` reports
+  `"subtype": "success"` alongside `"is_error": true` and
+  `"api_error_status": 404`. Gate on `.is_error` and the process exit
+  status, never on `.subtype`.
+- **`.modelUsage` is a map, and not always of one entry.** A subagent
+  on a different model adds a key; a same-model subagent collapses
+  into the existing one; it can also be `{}`. The helper takes the
+  entry with the greatest `.outputTokens`, and reads the model id from
+  `.canonicalModel` *inside* that value rather than from the map key,
+  because the two differ -- for haiku the key carries a date suffix
+  (`claude-haiku-4-5-20251001`) where `.canonicalModel` does not.
+
+The `Co-Authored-By` trailer these automations commit therefore names
+the model the CLI actually resolved to, derived per run. It emits the
+canonical id verbatim -- `Claude claude-opus-5 (1M context)` -- and
+deliberately does not prettify it to the `Claude Opus 5` form that
+human commits here use. Prettifying needs either a lookup table, which
+is the same staleness the derivation exists to remove, or a mechanical
+de-slugging that mangles a dated id. Three automations once carried
+three *different* hardcoded model names, two of them stale, which is
+what the derivation replaced; only the automations use this path, so
+human-authored commits are unaffected. A run whose stream cannot be
+parsed falls back to an unqualified
+`Co-Authored-By: Claude <noreply@anthropic.com>` rather than guessing.
+
+### Self-hosted runners and Docker
+
+Almost every job in this repository runs on the self-hosted runner pool
+(`[self-hosted, debian-13, ...]`), and those runners do **not** ship
+Docker. Since instar is built and tested inside the devcontainer image,
+any job that runs `docker`, `make instar`, `make test-rust`, `make lint`
+or any other container-backed Makefile target must install it first. Do
+not paste an apt block into the workflow -- call the shared installer,
+after the checkout step that puts it on disk:
+
+```yaml
+    env:
+      DOCKER_BUILDKIT: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Docker
+        run: tools/ci/install-docker.sh
+```
+
+Anything else the job needs from the same apt run is passed as an
+argument, which saves a second `apt-get update`:
+`tools/ci/install-docker.sh qemu-utils`.
+
+Omitting the step does not fail at job start -- it fails part way through
+with `docker: command not found`, whenever the first container command is
+reached.
+
+The installer exists because the apt block it replaced was pasted into
+fourteen steps across six workflows, and the paste is what broke when the
+fleet moved to `debian-13`. On bookworm, `docker.io` shipped one package
+that was client, daemon and builder; on trixie it is the daemon only, and
+the other two live in separate `docker-cli` and `docker-buildx` packages
+that `docker.io` merely *Recommends* -- which the runners do not install.
+Each omission has its own failure, and both arrive seconds after a step
+named "Install Docker" reported success:
+
+- Without `docker-cli` there is no `/usr/bin/docker` at all, and four
+  jobs failed with `docker: not found`.
+- Without `docker-buildx` the client is present but cannot build. Every
+  job here sets `DOCKER_BUILDKIT: 1`, and the docker 26 client
+  implements `docker build` under BuildKit by delegating to the buildx
+  plugin, so the build refuses to run -- "BuildKit is enabled but the
+  buildx component is missing or broken" -- rather than falling back to
+  the legacy builder.
+
+Neither package exists before trixie, so the installer requires a
+`debian-13` runner.
+
+The one exception is `mermaid-lint.yml`, which runs on
+`[self-hosted, vm, debian-13-docker, s]`. That is the fleet image that
+ships `docker.io`, so it needs no install step -- but the label has to be
+listed in `.github/actionlint.yaml` or actionlint rejects the workflow.
+
+### apt and its locks
+
+A runner can still be running its own apt job (`apt-daily`, or an
+unattended upgrade) when a job's first step arrives, and by default
+`apt-get` does not wait for a held lock -- it fails at once. That failed
+`integration-convert-vhd` on a PR that never touched it, with `Could
+not get lock /var/lib/dpkg/lock-frontend`.
+
+So every host-side `apt-get` in CI goes through `tools/ci/apt-get.sh`,
+and so should any new one -- in a workflow step and in an installer
+script alike:
+
+```yaml
+      - name: Install gitleaks
+        run: |
+          tools/ci/apt-get.sh update
+          tools/ci/apt-get.sh install -y gitleaks
+```
+
+Passing `-o DPkg::Lock::Timeout=300` yourself is not the same thing.
+Measured against apt 3.0.3, the version on the `debian-13` runners, that
+option makes apt wait for the dpkg frontend lock and nothing else: the
+lists lock that `update` takes and the archives lock that `install`
+takes to download both still fail at once, and those are the two locks
+`apt-daily` itself holds. The wrapper passes the option and also retries
+any command that failed on a held lock, inside one five-minute deadline
+-- far longer than the competing job takes, and short enough that a
+genuinely wedged apt still fails the step. `tools/ci/test-apt-get.sh`
+checks the retry logic against a fake `apt-get`.
+
+`apt-get` run inside a fresh container needs none of this, since nothing
+else in the container is running apt, and calls it directly.
+
+### Distro mirrors and dnf
+
+The container legs have the mirror-image problem, and it is not about
+locks. Installing a package resolves its dependencies against the
+distro's repositories -- a local `.rpm` included, since its `Requires`
+have to come from somewhere -- so those legs depend on a third party's
+metadata being self-consistent at the moment they run. A point release's
+repodata rotation breaks that: a `repomd.xml` served from a stale mirror
+or edge cache names `primary` and `filelists` files the mirrors have
+already deleted, every mirror answers 404, and dnf stops before it has
+looked at the package at all:
+
+```
+  - Status code: 404 for https://.../9.9/AppStream/x86_64/os/repodata/
+      8dad4ae7...-primary.xml.gz
+Error: Failed to download metadata for repo 'appstream': ... Cannot
+download, all mirrors were already tried without success
+```
+
+Nothing in this repository is wrong when that happens, and it is
+expensive to be told so: the matrix legs are the last to run, so a 404
+in one of them can cost most of a day of queue wait before the ejected
+pull request can go back.
+
+So every dnf that resolves against a distro repository goes through
+`tools/ci/dnf.sh`, which retries that failure with a `clean metadata` in
+between -- so the retry cannot be answered from the copy that just
+failed -- inside one five-minute deadline. The deadline is checked
+between attempts, so it bounds when the last retry starts rather than
+when the wrapper returns: an attempt against wedged mirrors is not cut
+short, and can run past it. Any other failure, an unknown package or an
+unsatisfied dependency, is returned at once: that is an answer about the
+package, and retrying it would only make a clear failure slow.
+`tools/ci/test-dnf.sh` checks all of that against a fake dnf, including
+that the wrapper adds nothing to the arguments it is given -- and fails
+on any dnf in `tools/` or the workflows that does not go through the
+wrapper, unless its line ends in `# direct dnf: <reason>`.
+
+A rotation deletes packages as well as repodata, and a deleted package
+is retried too -- but not on the mirror line. librepo reports running
+out of mirrors as "all mirrors were already tried", which is how a
+metadata failure ends, while a payload that has spent its allowance of
+mirror failures ends in the bare transfer error (`Status code: 404 for
+...`), naming no mirrors. So the wrapper also matches the wordings dnf
+wraps a failed payload in: `Error downloading packages:` from dnf4 and
+`Failed to download packages` from dnf5. That is deliberately broad --
+a repository with `skip_if_unavailable` turns an unreachable mirror into
+a warning and carries on, so an unrelated failure in the same run can
+carry a matching line and be retried for the whole deadline. One wasted
+deadline on a failure that would have failed anyway is the cheaper
+mistake; `tools/ci/test-dnf.sh` pins that trade rather than leaving it
+to a comment.
+
+Two things follow for callers. The wrapper merges dnf's stderr into its
+stdout, because that is what it matches on, so a caller that captures
+the wrapper's stdout captures dnf's diagnostics with it -- group an
+`||` chain before redirecting it (`{ a || b; } >/dev/null 2>&1`), since
+a redirection on a list binds to its last command alone. And where a
+fallback arm exists at all, give it a short `DNF_RETRY_TIMEOUT` so that
+the waiting is paid once per install rather than once per arm.
+
+It has four callers:
+
+- `tools/test-package-install.sh` and `tools/probe-qemu-versions.sh` run
+  dnf inside a container, where the wrapper has to be mounted to be
+  callable; that is what `-v "$REPO_ROOT/tools/ci/dnf.sh:/dnf.sh:ro"`
+  is for.
+- `tools/test-package-functional.sh` already mounts the repository at
+  `/workspace` and calls it from there. dnf loads every enabled
+  repository's metadata on its first transaction, so later calls reuse
+  that, but they still download packages from the mirrors, which a
+  rotation deletes too. So every dnf in the leg goes through the
+  wrapper, the best-effort installs ending in `|| true` included: losing
+  the newer interpreters to a 404 fails the leg later at the Python
+  check, with a message that hides the mirror, and losing
+  `qemu-storage-daemon` skips the bitmap oracle tests without a word.
+- `tools/validate-published-release.sh`, the manual release check, finds
+  the wrapper relative to itself, so it only has it when run from a
+  clone. "From a clone" means the script's own resolved directory is
+  the enclosing tree's `tools/`, not merely that something exists at
+  `tools/ci/dnf.sh`: a lone copy run from `/tmp/foo/` would otherwise
+  resolve the probe to `/tmp/tools/ci/dnf.sh` and run whatever a local
+  user had left there with `sudo` already primed. The check compares
+  `realpath`-derived names rather than inodes, because `test -ef`
+  follows a symlink planted at `/tmp/tools/validate-published-release.sh`
+  back to the real file and passes. A lone copy falls back to plain dnf
+  and prints a note saying so, because there a mirror mid-rotation looks
+  like a broken artifact.
+
+The wrapper needs bash, `mktemp`, `tee` and `grep` wherever it runs,
+which every image in the matrix has.
+
+The deb arms of the same container legs carry the same third-party risk
+-- a Debian or Ubuntu mirror caught mid-push fails with `Hash Sum
+mismatch`, or a 404 for a `Packages` file its `InRelease` still names --
+and still call `apt-get` directly. That is deliberate for now, to keep
+this wrapper about dnf, and is tracked in
+[#955](https://github.com/shakenfist/instar/issues/955).
+
+### Self-hosted runners and the GitHub CLI
+
+The same applies to `gh`: the `[self-hosted, debian-13, ...]` runners do
+not ship it either, so any job that files an issue, opens a PR or
+otherwise calls the GitHub CLI must install it first. Do not paste an
+apt block into the workflow -- call the shared installer, which is a
+no-op when `gh` is already present:
+
+```yaml
+      - name: Install GitHub CLI on host
+        run: tools/ci/install-gh-cli.sh
+```
+
+The `[self-hosted, claude-code]` and `[self-hosted, static]` runners do
+have `gh` preinstalled, which is why the Claude Code workflows and the
+comment-triggered bot workflows call it directly. The `static` case is
+load-bearing rather than incidental: `shakenfist/actions`'
+`pr-bot-trigger` composite action -- the first step of every
+`@shakenfist-bot please ...` workflow across the fleet -- is built
+entirely on `gh api` and `gh pr comment`, so if those runners lacked
+`gh` no bot trigger anywhere would work. Instar's own
+`pr-address-comments.yml` run 24368074053 (2026-04-13) has that step
+passing on a `static` runner.
+
+So the rule is per runner label, not per workflow: add the installer
+step on `debian-13` (and any new pool that turns out to lack `gh`), and
+leave the `claude-code` and `static` jobs alone.
+
+This one bites late rather than early. The `gh` call is usually the last
+thing a job does -- open the PR, file the issue -- so the job burns its
+full runtime, succeeds at the real work, and then dies on
+`gh: command not found`. That is exactly what happened to
+`rust-nightly-bump` on 2026-08-24: it validated `nightly-2026-08-24`,
+committed it and pushed the branch, then failed the run without opening
+the PR. Worse, an `if: failure()` error-reporting step that calls `gh`
+silently swallows the report of the original failure when `gh` is
+missing.
+
+### Merge queue and the `develop` ruleset
+
+`develop` is gated by a repository **ruleset** named "Develop branch"
+(not classic branch protection — the whole Shaken Fist fleet uses
+rulesets). It requires merges to go through GitHub's merge queue, which
+is what runs the seven-distro package matrix; see
+[running the tests](/components/instar/testing/running/) for what runs on a pull request versus in the
+queue.
+
+The configuration is recorded here so it can be recreated if the
+repository ever is. It mirrors `shakenfist/shakenfist`'s ruleset of the
+same name:
+
+| Setting | Value |
+|---------|-------|
+| Ruleset | "Develop branch", id `20783686` (created 2026-08-12) |
+| Target | `refs/heads/develop` |
+| Enforcement | active |
+| Bypass | team `shakenfist/sf-can-skip-merge-queue`, mode `always` |
+| Rules | `deletion`, `non_fast_forward`, `merge_queue`, `pull_request`, `required_status_checks` |
+| Required checks | `Can enqueue` and `Can merge` (GitHub Actions, integration 15368) |
+| Queue grouping | `ALLGREEN`, `max_entries_to_build: 1`, `max_entries_to_merge: 5` |
+| Queue merge method | `MERGE`, min 1 entry, 5 minute wait |
+| Check timeout | 360 minutes |
+| Required approvals | 0 (`dismiss_stale_reviews_on_push: true`) |
+
+**`Can merge` was added second, and the gap between the two was not
+theoretical.** `Can merge` only runs on `merge_group` events, so until
+a real merge group had executed GitHub had never seen that check
+context — and requiring a context that has never reported blocks every
+merge, on a branch that had no protection to fall back to. The ruleset
+therefore shipped on 2026-08-12 requiring `Can enqueue` alone, and
+`Can merge` was added on 2026-08-15 once the queue had made the context
+exist.
+
+In between, two PRs merged through the queue **without the matrix
+gating them**, because a job that is *skipped* reports success while a
+job that never runs reports nothing at all. `Can enqueue` carries an
+`if` test that excludes `merge_group`, so inside a merge group it skips,
+reports success, and satisfies the only required check. Both merges
+followed the same clock: `Can enqueue` skipped, and GitHub merged the
+entry thirty one seconds later with the seven-distro matrix still
+running. #496's matrix then took until 14:10Z to finish, and was green.
+#493's was not — Rocky 9 went red seventeen minutes after that PR had
+already merged, Ubuntu 22.04 and Debian 12 followed, and the `Can
+merge` aggregate reported `failure` seventy five minutes post-merge.
+The regression it was reporting (the release image's glibc floor) sat
+on `develop` until #496 fixed it.
+
+If you are recreating this repository, add both contexts up front only
+if you can also arrange for a merge group to have run; otherwise
+reproduce the two-step order above. To add a required context to a live
+ruleset, transform the exported object rather than PUTting the `GET`
+response back unchanged — the response carries fields that are not part
+of the update schema (`id`, `_links`, and `"parameters": null` on the
+rules that take no parameters):
+
+```bash
+gh api repos/shakenfist/instar/rulesets/20783686 | jq '{
+  name, target, enforcement, conditions,
+  bypass_actors: [.bypass_actors[] | {actor_id, actor_type, bypass_mode}],
+  rules: [.rules[]
+    | if .type == "required_status_checks"
+      then .parameters.required_status_checks
+             += [{context: "Can merge", integration_id: 15368}]
+      else . end
+    | if .parameters == null then {type: .type} else . end]}' > ruleset.json
+gh api -X PUT repos/shakenfist/instar/rulesets/20783686 --input ruleset.json
+```
+
+Read it back and diff it against the intent afterwards; dropping
+`bypass_actors` from the payload silently removes the bypass.
+
+Two other settings deserve explanation:
+
+- **`max_entries_to_build: 1`** bounds the cost of the matrix. Only one
+  merge group builds at a time, so the seven-wide fan-out is seven
+  on-demand runners for one PR, not seven per queued PR.
+- **The required checks are the two aggregate jobs, never the individual
+  matrix entries.** Entry names change whenever the distro list does,
+  and a required check whose name no longer exists blocks every merge
+  permanently. `can_enqueue` aggregates the pull-request jobs;
+  `can_merge` aggregates the merge-queue jobs. Both use `always()` plus
+  an event test so they always report, because a required check that
+  never reports leaves the queue waiting forever.
+
+To inspect or recreate it:
+
+```bash
+gh api repos/shakenfist/instar/rulesets --jq '.[] | "\(.id) \(.name) \(.enforcement)"'
+gh api repos/shakenfist/instar/rulesets/<id>
+```
+
+`.github/exported-config/` carries the nightly export of the live
+ruleset state, which is the machine-readable companion to the table
+above; the export proposes its updates as pull requests rather than
+committing directly.
+
+### Differential fuzzing
+
+On-demand differential fuzzing compares instar against qemu-img on randomly
+generated images to find behavioral divergences:
+
+```bash
+# Run locally (requires instar binary and qemu-img)
+python3 scripts/differential-fuzz.py \
+    --instar src/target/release/instar \
+    --iterations 100 \
+    --seed 42
+
+# Trigger via GitHub Actions (workflow_dispatch)
+gh workflow run differential-fuzz.yml \
+    -f iterations=1000 \
+    -f seed=42
+```
+
+The fuzzer generates random images (varying format, size, cluster size,
+compression, data patterns), runs chains of operations (info, check, convert)
+against both tools, and reports divergences with full reproduction details.
+
+When libyal tools are available (`vmdkinfo`, `vhdiinfo`, `qcowinfo`), the
+fuzzer also cross-checks instar output against these independent forensic-grade
+parsers. This provides a third opinion for QCOW2 (alongside qemu-img) and
+fills the gap for VMDK/VHD/VHDX where qemu-img check is unavailable.
+
+See `scripts/differential-fuzz.py` for implementation details.
+
+### Coverage-guided fuzzing
+
+Coverage-guided fuzzing uses `cargo-fuzz` (libFuzzer) to exercise the
+parser crates directly without the VMM/KVM stack:
+
+```bash
+# Inside the instar-build container:
+cd src/fuzz
+cargo fuzz run fuzz_qcow2_header -- -max_total_time=60
+```
+
+45 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
+VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
+L1/L2 lookup, refcount traversal, and decompression, plus the
+create / resize / rebase / commit planners, the qcow2 check-repair
+planners (`fuzz_check_repair`), the map extent walkers, the
+snapshot table parser (`fuzz_snapshot_parse`), the snapshot
+refcount mutators (`fuzz_snapshot_refcount`), the dd window math
+(`fuzz_dd_window`), CHS geometry rounding
+(`fuzz_chs_rounded_size`), windowed read primitives
+(`fuzz_dd_read`), and the qcow2-write planner (`fuzz_qcow2_write`,
+which drives the write/copy-on-write planner through the crate's
+`sim` harness asserting the `max_rc < 3` COW invariant oracle, and
+`fuzz_qcow2_write_growth`). Seed the corpus from `instar-testdata`:
+
+```bash
+python3 scripts/extract-fuzz-corpus.py --testdata /path/to/instar-testdata
+```
+
+A whole-image seed above `MAX_SEED_SIZE` (4 MiB) is refused, which
+matters for the fixtures curated to be hostile input: a manifest
+fixture a few kilobytes over the cap used to be absent from every
+untruncated target while the manifest, the documentation and the
+nightly run all looked healthy. The run now names those fixtures,
+nearest the cap first, in two groups -- the ones a compact-seed
+builder reshaped, which are in a target in the shape it consumes,
+and the ones in no target at all, which is the gap worth acting on.
+The fix for one of those is a compact seed in the shape the target
+reads (`extract_snapshot_parse_seed` and `extract_vhd_parent_seed`
+are the examples), not a larger cap: most of what the report names
+is hundreds of megabytes, and a corpus of those slows every job
+that reads it.
+
+The CI workflow runs nightly at 04:00 UTC. Crashes are minimized and
+filed as GitHub Issues with the `security-audit` label immediately.
+See `src/fuzz/` for target implementations.
+
+## Dependency updates
+
+No workflow here runs Renovate. It runs centrally, from
+`shakenfist/development`'s fleet runner, over every repository in the
+organisation, and `renovate.json` extends that repository's
+`renovate-fleet` preset. The preset holds the policy shared across the
+fleet: the schedule (Saturdays, Sydney time, with majors and the
+grouped "CI tooling" pull request on the first of the month), the
+3-day `minimumReleaseAge`, automerge off, the pre-commit manager, SHA
+pins for third-party actions, the dependency dashboard and the
+assignee. [The Renovate audit](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
+describes the runner, its cadence and the preset's contents.
+
+`renovate.json` keeps only what is instar's own: the bullseye freeze on
+the release image's base (see [Do not bump the release image's
+base](/components/instar/development/building/#do-not-bump-the-release-images-base)), the crate groups, and the `customManagers` entry for the cargo
+tool pins, which `tools/ci/check-devcontainer-pins.sh` cross-checks
+against both Dockerfiles. Local `packageRules` are applied after the
+preset's, so they win where the two overlap.
+
+Do not add a `.github/workflows/renovate.yml` back: two Renovate
+instances over one repository race on branch creation. If updates seem
+to have stopped, the dependency dashboard issue shows when Renovate
+last saw this repository, and the fleet runner's run history in
+`shakenfist/development` shows why.
+
+## How automated review works
+
+The review job lives in the shared workflow
+`shakenfist/actions/.github/workflows/pr-auto-review.yml`, not in this
+repository. `automated_reviewer` in `functional-tests.yml` is only the caller:
+its `needs:` list names this project's test jobs, which is what gates the
+review on CI passing. The runner, the timeout, the bot-commit check and the
+fork restriction all live in the shared workflow.
+
+Reviews run on same-repository pull requests only. The reviewer runs Claude
+Code with `--dangerously-skip-permissions` while holding a token with
+`pull-requests: write` and `issues: write`, and the PR diff is untrusted
+input, so a fork PR is skipped rather than reviewed. Fork PRs get a skipped
+job, not a failing one.
+
+The automated reviewer outputs structured JSON. The shared workflow validates
+it, creates GitHub issues for actionable items (action=fix or action=document),
+and posts a human-readable rendering as a PR comment with the raw JSON embedded
+in a collapsed `<details>` section. The schema and the renderer live in
+`shakenfist/actions` alongside the reviewer.
+
+The review comment includes links to the created issues with "Closes #N" syntax,
+so issues are automatically closed when the PR merges.
+
+Each review item has an `action` field:
+- `fix` - Must be fixed before merging (creates an issue)
+- `document` - Documentation should be added (creates an issue)
+- `consider` - Optional improvement (reviewer suggestion)
+- `none` - Informational observation only
+
+## Workflow Files
+
+- `.github/workflows/functional-tests.yml` - Main CI, and the caller for the
+  shared automated review workflow
+  (`shakenfist/actions/.github/workflows/pr-auto-review.yml`)
+- `.github/workflows/release.yml` - Release workflow, on a `v*` tag: the CI gate, the version check, the build, then Sigstore-signed tags and GitHub Releases with pre-compiled binaries (see [Releases](/components/instar/development/releases/))
+- `.github/workflows/pr-re-review.yml` - Manual re-review trigger
+- `.github/workflows/pr-retest.yml` - Manual retest trigger via bot command
+- `.github/workflows/pr-fix-tests.yml` - Test failure fixing
+- `.github/workflows/test-drift-fix.yml` - Scheduled/on-demand test maintenance
+- `.github/workflows/differential-fuzz.yml` - On-demand differential fuzzing (instar vs qemu-img + libyal)
+- `.github/workflows/coverage-fuzz.yml` - Coverage-guided fuzzing of parser crates (nightly + PR)
+- `.github/workflows/nightly-matrix.yml` - The nightly half of the distro matrix: the six heavy VHD conversion tests on all seven distros, plus a full-suite leg that measures `tests/stestr-timing.txt` and a separate job, holding the only write scopes in the workflow and running no tests, that publishes the refresh. Files an issue when a leg fails, when the refresh fails, and when there was no measurement to refresh from (see "The nightly matrix's timing refresh and failure reporting" in `docs/testing/running.md`)
+- `.github/workflows/rust-nightly-bump.yml` - Weekly devcontainer Rust nightly pin bump (see [Toolchain pinning](/components/instar/development/building/#toolchain-pinning))
+- `.github/workflows/codeql-analysis.yml` - CodeQL static analysis (push/PR to develop, plus weekly cron)
+- `.github/workflows/supply-chain.yml` - gitleaks secret scanning on debian-13 (PR/push, plus weekly cron)
+- `.github/workflows/agent-context.yml` - skillsaw lint of `AGENTS.md`, `CLAUDE.md` and `.claude/`, by running the pre-commit hook (PR and push to develop, both path-filtered)
+- `.github/workflows/lint.yml` - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)
+- `.github/workflows/export-repo-config.yml` - nightly export of this repository's GitHub settings for the fleet configuration audit
+- `.github/workflows/mermaid-lint.yml` - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared `shakenfist/actions/mermaid-lint@main` composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)
+
+The self-hosted runners have no Docker preinstalled, so any job touching
+`docker` or a container-backed Makefile target needs an "Install Docker"
+step -- see
+[Self-hosted runners and Docker](#self-hosted-runners-and-docker).
+
+The `debian-13` runners have no `gh` preinstalled either, so any job on
+those that calls the GitHub CLI needs a `tools/ci/install-gh-cli.sh`
+step -- see
+[Self-hosted runners and the GitHub CLI](#self-hosted-runners-and-the-github-cli).

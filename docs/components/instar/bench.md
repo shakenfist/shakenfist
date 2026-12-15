@@ -81,7 +81,7 @@ reported by `instar bench --help`.
 The three `<SIZE>` options take qemu-img's full size grammar, including
 a hexadecimal value without a multiplier suffix after it (`-s 0x1000` is
 4096 bytes); see
-[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+[docs/quirks/output.md § The size grammar on the command line](/components/instar/quirks/output/#the-size-grammar-on-the-command-line).
 
 ## What the number means
 
@@ -284,15 +284,10 @@ and repaired cleanly by `qemu-img check`), and **never** a dangling
 L2 pointer into unallocated space. This is the same benign artifact
 class a `qemu-img bench -w` crash produces.
 
-**Durability / fsync posture.** bench's image is input slot 0
-opened read-write, so `fsync_input(0)` genuinely syncs. The
-executor's own flushes are disabled; instead bench issues exactly
-one `fsync_input(0)` per `--flush-interval` cadence point, after
-that epoch's write-back, and none at end-of-bracket or for
-`--flush-interval 0`. The `--output json` `flushes-issued` field
-counts those cadence points only — never the 1-2 fsyncs setup-time
-refcount growth issues. This preserves bench's pre-migration fsync
-count exactly.
+**Durability / fsync posture.** bench issues exactly one
+`fsync_input(0)` per `--flush-interval` cadence point and preserves its
+pre-migration fsync count; see
+[Flush and durability posture](#flush-and-durability-posture-fsync-census-preserved).
 
 ### Overlay COW correctness
 
@@ -427,7 +422,9 @@ rounding drift against the value instar itself reports.
 
 ## Known divergences from `qemu-img bench`
 
-Each entry below is recorded in the `KNOWN_BENCH_DIVERGENCES`
+This section records the measured parity findings and changes against pre-migration instar alongside the divergences.
+
+Each entry in the list below is recorded in the `KNOWN_BENCH_DIVERGENCES`
 registry in [`tests/test_bench.py`](https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py), named
 by its registry key, so a cross-validation mismatch that is *not*
 registered there is treated as a real regression.
@@ -473,6 +470,116 @@ registered there is treated as a real regression.
  other recognisable signature) is refused as an unsupported format
  — instar's security posture requires a recognisable signature
  before a file is treated as raw; `qemu-img` benches it happily.
+
+The qcow2 `-w` path's migration onto the shared write crate (see
+[Write tests](#write-tests--w)) also changed `-w` behaviour. The read
+path, raw `-w`, and the vmdk/vhd/vhdx read support are untouched, and the
+subsections below record what changed. bench's own oracle is `qemu-img
+compare` + `qemu-img check` (not byte identity), so unlike commit and
+rebase the migration deliberately relaxes byte parity for allocating
+schedules; the rest is behaviour-preserving.
+
+### Allocating writes no longer produce byte-identical images
+
+For a `-w` schedule that allocates (a write to an unallocated
+cluster), the post-run qcow2 image is **not** byte-identical to
+what pre-migration bench produced, nor to `qemu-img bench -w`.
+Pre-migration bench allocated the data cluster first and a
+fresh L2 table second; the shared planner allocates the L2
+table first (its proven order, shared with commit and rebase).
+Under the single linear allocation cursor the two host offsets
+swap for every fresh-L2 write, so the physical layout differs.
+The images are still equivalent: `qemu-img compare` reports
+identical virtual content and `qemu-img check` is clean. This
+is sound because bench's `-w` oracle has always been
+compare + check, never a byte hash — bench was never a
+byte-parity consumer. Overwrite-only schedules allocate
+nothing, so their output stays byte-identical across the
+migration.
+
+### New refusal code 9 for classification-inconsistent images
+
+The migration appends one wire code,
+`BenchResult::ERROR_IMAGE_INCONSISTENT = 9`, rendered as
+`bench: image metadata is inconsistent`. It carries the
+planner's classification refusals that had no existing bench
+rendering:
+unknown/reserved L1 or L2 entry bit patterns, refcount
+inconsistencies, refcount-coverage gaps, and a staged-regions
+mismatch. `RefcountExhausted` keeps `ERROR_ALLOC_EXHAUSTED = 8`
+(``image too large for in-place bench write``); a mid-run
+compressed cluster keeps the gate-2 `ERROR_WRITE_UNSUPPORTED`
+rendering; snapshot-shared clusters keep the gate-7 rendering
+(bench's defensive posture — the image is already gated on
+`nb_snapshots > 0` at setup). These refusals are narrower than
+pre-migration bench, which blind-allocated over exotic entries.
+
+### The contiguity gate keeps `ERROR_PARSE_FAILED` (code 3)
+
+The staging-time refcount-table contiguity gate (a sparse /
+holed refcount table refuses before any mutation) keeps
+returning bench's existing `ERROR_PARSE_FAILED = 3`, not the
+new code 9. It refuses identically to pre-migration bench, so
+the pure-refactor bar wins over cosmetically unifying it with
+commit's (error 17) and rebase's (error 16) equivalents. The
+refusal is pre-mutation and byte-idempotent.
+
+### Zero-flag L2 entries: target-side refused, backing-side fixed
+
+A qcow2 v3 zero-flag (`QCOW_OFLAG_ZERO`) on the L2 entry bench
+is about to overwrite refuses with code 9 (Variant A) —
+pre-migration bench blind-allocated over it and chain-filled a
+pre-image the reader mis-handled. A zero flag in a **backing**
+cluster reached through the COW read (Variant B) was mis-filled
+when the migration began: a read-path defect in `crates/qcow2`'s
+`cluster_lookup`
+([#432](https://github.com/shakenfist/instar/issues/432)).
+
+**Fixed** fix-first (the standalone read-path fix landed
+before the COW work): `cluster_lookup` now returns
+`ClusterLookup::Zero` for a classic zero-flag entry and the
+chain reader zero-fills it, so Variant B no longer corrupts.
+Variant A's code-9 refusal is unchanged.
+
+### Flush and durability posture (fsync census preserved)
+
+The migration preserves bench's fsync census exactly, with no
+change to the shared crate. All `plan_flush` calls run through
+a fsync-DISABLED `CallTableIo` (`CallTableIo::new(ct, false)`),
+so the executor never fsyncs; at each count-based
+`--flush-interval` cadence point the op drives a full flush
+epoch and then issues exactly one `fsync_input(0)` itself, after that epoch's
+write-back — as pre-migration bench did, and none at end-of-bracket or
+for `--flush-interval 0`. `flushes-issued` (`--output json`)
+counts cadence points only, never growth fsyncs; it is zero at
+end-of-bracket and for `--flush-interval 0`. Setup-time
+refcount growth keeps its own 1-2 fsyncs (1 in-place, 2 on a
+refcount-table relocation), which are not counted in
+`flushes-issued`. Because bench's image is input slot 0 opened
+RW, `fsync_input(0)` genuinely syncs here (unlike commit and
+rebase, whose output-device writes have no fsync primitive and
+rely on ordering alone). Timing character inside the bracket
+is not comparable across versions by design.
+
+### Refcount growth materializes over-provisioned refblocks (#433)
+
+Setup-time growth now marks every newly provisioned refcount
+block dirty before its eager flush, so every block the
+refcount table points at is materialized on disk. Before the
+fix (landed just before the migration,
+[#433](https://github.com/shakenfist/instar/issues/433)), an
+overwrite-dominant schedule that crossed the growth threshold
+provisioned refblocks and wrote their table pointers but
+allocated nothing to dirty them, so `flush_dirty_refblocks`
+(which writes only dirty blocks) never materialized them and
+the refcount table dangled past EOF — silent (exit 0),
+`qemu-img check`-dirty on a check-clean input. The fix restores
+qemu's every-RT-referenced-block-is-allocated invariant and
+rides the existing growth fsync, so the census is unchanged.
+One growth-side write was relocated by the migration: the
+relocating old-refcount-table free is now persisted inside
+growth (an extra byte-range write, no extra fsync), because the
+crate's `plan_flush` writes back only its own dirty state.
 
 ## Examples
 
@@ -597,9 +704,8 @@ provides the qcow2 `-w` allocate-on-write planner (executed through
 For the guest operation, see
 [`src/operations/bench/`](https://github.com/shakenfist/instar/tree/develop/src/operations/bench). For the
 divergence registry, see `KNOWN_BENCH_DIVERGENCES` at the top of
-[`tests/test_bench.py`](https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py). See also
-[usage.md](/components/instar/usage/). For the qcow2-write migration quirks, see
-[quirks.md](/components/instar/quirks/).
+[`tests/test_bench.py`](https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py). For the qcow2-write migration quirks, see
+[Known divergences](#known-divergences-from-qemu-img-bench).
 
 ## Differencing images
 
@@ -624,5 +730,5 @@ and exits 1. A parent reference that cannot be resolved — the file is
 missing, or outside the backing file allowlist — is refused the same
 way, during chain discovery.
 
-See the "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/) for the
+See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the
 per-operation record.
