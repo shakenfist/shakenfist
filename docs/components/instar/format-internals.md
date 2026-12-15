@@ -288,7 +288,7 @@ zero-fill rather than error, matching qemu's lack of length
 validation. `check` still refuses VDI (exit 63); `map`, `measure`,
 and `resize` are unchanged refusals. See
 [docs/format-coverage.md](/components/instar/format-coverage/) and
-[docs/quirks.md](/components/instar/quirks/) for the full parity and quirks
+[docs/quirks/vdi.md](/components/instar/quirks/vdi/) for the full parity and quirks
 detail.
 
 ## parallels
@@ -304,7 +304,7 @@ zeros; `ext_off != 0` is refused at init (a deliberate divergence —
 instar does not parse the format extension). `check` still refuses
 Parallels (exit 63); `map`, `measure`, and `resize` are unchanged
 refusals. See [docs/format-coverage.md](/components/instar/format-coverage/)
-and [docs/quirks.md](/components/instar/quirks/) for the full parity and
+and [docs/quirks/parallels.md](/components/instar/quirks/parallels/) for the full parity and
 quirks detail.
 
 ## qcow1 (qcow)
@@ -321,7 +321,7 @@ QCOW1 (exit 63) — genuine parity, since qemu's own qcow driver also
 refuses checks. `map` and `measure` stay refusals (a deliberate
 divergence; qemu supports both on qcow1). See
 [docs/format-coverage.md](/components/instar/format-coverage/) and
-[docs/quirks.md](/components/instar/quirks/) for the full parity and quirks
+[docs/quirks/qcow1.md](/components/instar/quirks/qcow1/) for the full parity and quirks
 detail.
 
 ## dmg
@@ -330,13 +330,14 @@ Apple UDIF disk image. Read-only input for convert / compare / dd /
 bench (`src/crates/dmg/`). Key
 structures: the koly trailer (shared trailer helpers), the
 XML-plist or resource-fork chunk table, and per-sector chunk
-lookup. Supports zlib, raw, ADC, bzip2, and LZFSE-compressed
-chunks. The read-error model inverts the posture of every other format:
+lookup. Supports zlib, raw, zero and ignore chunks; ADC, bzip2,
+LZFSE and zstd get a typed refusal (see `docs/quirks/dmg.md`).
+The read-error model inverts the posture of every other format:
 most malformed inputs are refused rather than best-effort parsed.
 DMG is supported at any backing-chain position. `check` still
 refuses DMG (exit 63), but the refusal reports format `"raw"`, not
 `"dmg"`, matching qemu-img's passthrough divergence. See
 [docs/format-coverage.md](/components/instar/format-coverage/) and
-[docs/quirks.md](/components/instar/quirks/) for the full parity and quirks
+[docs/quirks/dmg.md](/components/instar/quirks/dmg/) for the full parity and quirks
 detail.
 

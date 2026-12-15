@@ -476,8 +476,7 @@ differencing source against its parent; `measure` and `check` still
 refuse one outright, like `map`. `instar info` composes no sector data
 either way, so it has no wrong answer to give regardless of which of
 those applies, and it is what a user reaches for when an operation that
-does refuse declines to read the image. See the "VHD/VHDX differencing"
-section of [quirks.md](/components/instar/quirks/) for the full per-op record.
+does refuse declines to read the image. See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the full per-op record.
 
 `backing-filename-format` reports `vpc` or `vhdx` to match the child,
 not the `qcow2` that field defaults to when no backing format is
@@ -532,8 +531,7 @@ reports `parent.vhdx` and resolves correctly. A *relative* reference
 already in Windows convention, such as a VHD parent name of
 `..\parent.vhd`, is still joined onto the image directory without
 being normalised. The full account, including which locator key `info`
-prefers and why the relative case is rendered back, is the "VHD/VHDX
-differencing" section of [quirks.md](/components/instar/quirks/).
+prefers and why the relative case is rendered back, is the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page.
 
 This holds for a qcow2 or VMDK backing reference too, and `info` and
 the reading operations agree about it. A name such as

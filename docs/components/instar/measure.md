@@ -80,7 +80,8 @@ after the last field — these match qemu-img exactly.
 For qcow2 v3 sources targeting qcow2, instar emits an additional `bitmaps`
 field (count of persistent qcow2 bitmaps the conversion would preserve,
 currently always 0). qemu-img has the same rule. The gate uses a 4+4 byte
-peek of magic and version; see `docs/quirks.md` for details.
+peek of magic and version; see
+[`bitmaps` field emission rule](#bitmaps-field-emission-rule).
 
 ## `-o key=value,...` reference
 
@@ -170,16 +171,20 @@ answers: `--size 1025` is 1536 and `--size 1` is 512.
 `--size` takes qemu-img's full size grammar, including a hexadecimal
 value without a multiplier suffix after it (`--size 0x10` is 16 bytes);
 see
-[docs/quirks.md § The size grammar on the command line](/components/instar/quirks/#the-size-grammar-on-the-command-line).
+[docs/quirks/output.md § The size grammar on the command line](/components/instar/quirks/output/#the-size-grammar-on-the-command-line).
 The largest accepted size is `i64::MAX`, as `qemu-img measure`'s is;
 above that instar refuses with a message naming the limit.
 
 ## Known divergences from qemu-img
 
 For raw and qcow2 targets, instar measure matches qemu-img exactly on the
-cross-version baseline matrix. A handful of source-image cases exhibit small
-numeric divergences because instar's parser scanners are simpler than
-qemu-img's:
+cross-version baseline matrix. The divergences are the source-image scanner
+cases below and the refused options and extreme sizes after them.
+
+### Known scanner divergences from qemu-img
+
+A handful of source-image cases exhibit small numeric divergences because
+instar's parser scanners are simpler than qemu-img's:
 
 - **Raw sources with on-disk sparse extents**: instar over-reports `required`
   because the raw scanner does not use `SEEK_HOLE`/`SEEK_DATA`. qemu-img does.
@@ -206,12 +211,13 @@ qemu-img's:
   `block_state_zero` that decides what its BAT says. Written with
   `block_state_zero=on`, qemu-img's default, every payload entry is `ZERO`
   however dense the file is, so instar counts none of them and reports the
-  bare target-metadata floor — 327680 against qemu-img's 17104896 for a
-  16 MiB fixed VHDX measured to qcow2. Written with `block_state_zero=off`
-  and content in the blocks, the entries are `FULLY_PRESENT` and the two
-  agree. (This is about measuring a fixed VHDX as the *source*; measuring
-  one as the *target*, `-O vhdx -o subformat=fixed` above, is unaffected by
-  `block_state_zero`.)
+  bare target-metadata floor — 327680 against qemu-img's 17104896
+  (which is also its `fully allocated`) for a 16 MiB fixed VHDX
+  (`vhdx-fixed-16M`) measured to a qcow2 target against qemu-img 10.0.
+  Written with `block_state_zero=off` and content in the blocks, the
+  entries are `FULLY_PRESENT` and the two agree. (This is about measuring
+  a fixed VHDX as the *source*; measuring one as the *target*,
+  `-O vhdx -o subformat=fixed` above, is unaffected by `block_state_zero`.)
 - **VMDK descriptor sources are refused**: a source whose VMDK is a text
   descriptor — `monolithicFlat`, or either `twoGbMaxExtent` subformat —
   is refused in a host-side pre-check before the guest starts, with
@@ -219,13 +225,89 @@ qemu-img's:
   convert -f / qemu-img instead)`. `qemu-img measure` reads these images,
   so it is the workaround. The refusal is policy rather than inability:
   `info`, `check`, `compare` and `convert` read the same images. See
-  [quirks.md](/components/instar/quirks/#vmdk-multi-extent-sources-are-refused).
+  [map.md](/components/instar/map/#vmdk-multi-extent-sources-are-refused).
 - **VMDK multi-extent source layouts**: instar's extent map propagation
   differs from qemu-img for some non-trivial layouts.
 
 The canonical list of test cases skipped due to these divergences is
 `KNOWN_SOURCE_SCANNER_DIVERGENCES` in `tests/test_measure.py`. Each entry
 names the divergence category.
+
+### `--image-opts` is rejected
+
+`qemu-img measure --image-opts driver=qcow2,file.filename=...`
+accepts a descriptor-based source specification. instar does
+not support this form and errors out with a clear message.
+Use the positional `INPUT` argument or `--size SIZE` instead.
+
+### `-o help` is rejected
+
+`qemu-img measure -o help -O qcow2` prints the available
+options for the target format. instar errors out with a
+clear message. Use `instar measure --help` for the available
+individual flags; the [`-o key=value,...` reference](#-o-keyvalue-reference)
+above lists the `-o` keys per target.
+
+### `bitmaps` field emission rule
+
+For `--output=json` with `-O qcow2` and a qcow2 v3 source
+image, instar emits a leading `"bitmaps": 0` field (and the
+equivalent `bitmaps size: 0` trailing line in human output).
+This matches qemu-img's behaviour exactly:
+
+- target = qcow2 AND source = qcow2 v3 (compat=1.1): emit
+  the field.
+- target = qcow2 AND source = qcow2 v2 (compat=0.10): omit.
+- target = qcow2 AND `--size SIZE` mode: omit.
+- target ≠ qcow2: omit.
+
+instar's gate is a 4+4 byte peek of the source's first
+sector (magic + version field). See `src/vmm/src/chain.rs`
+for the helper `peek_is_qcow2_v3`.
+
+### `--size` has qemu-img's ceiling, and the top 511 bytes of it are unanswerable
+
+`qemu-img measure` refuses a `--size` above `i64::MAX` --
+`Invalid image size specified. Must be between 0 and
+9223372036854775807.` -- and so does instar, with its own wording,
+matching `create`'s ceiling message.
+
+Below that ceiling the two agree except at the very top. `-O raw`
+rounds the size up to a 512-byte sector (qemu's `raw_measure` does the
+same), so every size from `2^63 - 511` to `i64::MAX` rounds to exactly
+`2^63`. instar's `MeasureOutput` carries a summability invariant --
+`required + fully_allocated` must fit in a `u64`, which
+`fuzz_measure_calc` checks and which fifteen issues were filed against
+-- and two values of `2^63` sum to `2^64`, so those 511 sizes answer an
+overflow error where qemu-img answers `required size:
+9223372036854775808` (measured against qemu-img 10.0.13).
+
+This is a chosen failure mode rather than an oversight: before the
+#903 rounding those sizes answered the unrounded size, which was
+simply the wrong number, and an error for an absurd input is better
+than a wrong answer for one. Pinned by
+`raw_measure_near_the_i64_ceiling_chooses_its_failure_mode`.
+
+### Convert-vs-measure size bounds for vmdk / vpc / vhdx
+
+For target formats qemu-img cannot measure, the bound that
+`instar measure` predicts must accommodate the convert
+writer's actual output size. The relationship is:
+
+- `instar convert -O <fmt>` output ≤
+  `fully_allocated + max(1 MiB, fully_allocated / 16)`.
+- The lower bound (`actual >= required`) is permissive:
+  instar's parser scanners can over-report `allocated_bytes`
+  and convert's zero-skipping can produce strictly less than
+  `required`. That is not a bug.
+
+The cushion absorbs the convert writer's per-block sector
+alignment slack — each allocated block and metadata region
+is padded to the output sector size (default 64 KiB), so the
+cumulative overhead scales with block count.
+`scripts/differential-fuzz.py::op_measure` and the round-
+trip tests in `tests/test_measure.py::TestMeasureRoundTrip`
+both use this same bound.
 
 ## Malformed block tables
 
@@ -325,8 +407,7 @@ it leaves to its parent could not be composed
 
 `instar info` is the exception — it reports the parent as a backing file
 instead of refusing. `convert`, `dd`, `compare`, `bench` and `rebase` do
-compose a differencing source against its parent; see the "VHD/VHDX
-differencing" section of [quirks.md](/components/instar/quirks/) for the per-operation
+compose a differencing source against its parent; see the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the per-operation
 record.
 
 This refusal is deliberate, not merely unimplemented: `measure` reports

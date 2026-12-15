@@ -306,6 +306,14 @@ The chain discovery infrastructure is used by the following operations:
 
 ## Known limitations
 
+### Only the top image of a chain may have an external data file
+
+A qcow2 backing image that has an external data file is refused by name
+("external data files are only supported on the top image of a chain")
+by every operation that reads the chain (#806). qemu-img reads such a
+chain, so this is a deliberate divergence. `instar info --chain` still
+lists it, since reporting a chain reads no data from it.
+
 ### A differencing VHD or VHDX parent is resolved only by the operations that read it
 
 `discover_backing_chain` takes two things that together decide what it
@@ -465,6 +473,5 @@ it refuses regardless of whether `--chain` walked anything. `commit` and
 considered, for an unrelated reason: neither operation supports those
 formats as the file being acted on at all (`commit` and `rebase` are
 qcow2 and VMDK only) — so that refusal is not a differencing refusal and
-would stand even for a VHD with no parent. See the "VHD/VHDX
-differencing" section of [quirks.md](/components/instar/quirks/) for the full per-op
+would stand even for a VHD with no parent. See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the full per-op
 record.

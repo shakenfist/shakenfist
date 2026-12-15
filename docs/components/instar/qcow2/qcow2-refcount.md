@@ -303,7 +303,7 @@ where both tiers refuse):
 
 The safe (`leaks`) tier is deliberately narrower than `qemu-img check -r
 leaks`, which also trims over-counts; see
-[../quirks.md](/components/instar/quirks/#check---repairleaks-scope-vs-qemu-img-check--r-leaks).
+[../quirks/image-structure.md](/components/instar/quirks/image-structure/#check---repairleaks-scope-vs-qemu-img-check--r-leaks).
 
 ## Refcount Metadata Sizing
 

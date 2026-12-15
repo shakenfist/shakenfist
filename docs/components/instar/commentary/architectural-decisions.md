@@ -434,3 +434,102 @@ plain convert -- and the writers carry a `read_start` offset that is
 always zero for convert. That is the accepted price of one copy of the
 format writers. The escape hatch (extract the writers, then give `dd`
 its own binary) stays available and is deliberately unexercised.
+
+---
+
+## Decision 13: Rust, for the VMM and the guest
+
+**The choice:** Both halves of instar -- the host-side VMM and the
+bare-metal guest that parses images -- are written in Rust. Four
+properties decided it together: memory safety without a runtime, the
+ability to run with no operating system beneath it, an existing VMM
+component ecosystem, and native performance with no garbage collector.
+
+**Why memory safety matters here.** instar parses untrusted disk images,
+and memory corruption bugs have been found in QEMU's image format
+drivers, for example (descriptions from each NVD record):
+
+| CVE | Affected | Description |
+|-----|----------|-------------|
+| [CVE-2014-0144](https://nvd.nist.gov/vuln/detail/CVE-2014-0144) | QEMU before 2.0.0 | Block drivers for CLOOP, QCOW2 version 2 and other formats: "potential memory corruptions, integer/buffer overflows or crash caused by missing input validations" |
+| [CVE-2014-0222](https://nvd.nist.gov/vuln/detail/CVE-2014-0222) | QEMU before 1.7.2 | Integer overflow in `qcow_open` (QCOW version 1) via a large L2 table |
+| [CVE-2014-0223](https://nvd.nist.gov/vuln/detail/CVE-2014-0223) | QEMU before 1.7.2 | Integer overflow in `qcow_open` (QCOW version 1) via a large image size, "which triggers a buffer overflow or out-of-bounds read" |
+
+[security.md](/components/instar/security/) lists more image-handling CVEs. Safe Rust
+rules out whole classes of these vulnerabilities:
+
+| Vulnerability Class | C/C++ | Rust |
+|---------------------|-------|------|
+| Buffer overflows | Not prevented by the language | Bounds-checked (panics, does not corrupt memory) |
+| Use-after-free | Not prevented by the language | Compile-time prevented |
+| Double-free | Not prevented by the language | Compile-time prevented |
+| Null pointer dereference | Not prevented by the language | Option type prevents |
+| Data races | Not prevented by the language | Compile-time prevented |
+| Integer overflow | Undefined (signed) or wraps (unsigned) | Checked (debug) / defined (release) |
+
+The sandbox (Decision 1) contains a parser bug; memory safety makes one
+less likely in the first place. The two are independent layers.
+
+**Why the guest rules most languages out.** The guest has no operating
+system (Decision 1), so its language must compile to bare metal, control
+memory layout, reach hardware directly and need no runtime:
+
+| Language | `no_std` Support | Notes |
+|----------|------------------|-------|
+| **Rust** | Native | First-class `#![no_std]`, `core` library |
+| C | Native | Requires manual memory safety discipline |
+| C++ | With effort | Exceptions, RTTI problematic |
+| **Go** | Not with the standard toolchain | Runtime required (GC, scheduler, goroutines) |
+| Python | Not possible | Interpreter required |
+| Java | Not possible | JVM required |
+| Zig | Native | Pre-1.0 (0.17.1, November 2026) |
+
+The Go FAQ ([go.dev/doc/faq](https://go.dev/doc/faq), "Does Go have a
+runtime?") says the runtime "is part of every Go program" and "implements
+garbage collection, concurrency, stack management, and other critical
+features of the Go language". With the standard toolchain, whose `GOOS`
+targets are operating systems, that runtime expects an OS beneath it: the
+garbage collector needs OS threads and memory management, the goroutine
+scheduler needs OS primitives such as futexes and signals, and runtime
+initialisation assumes an OS environment. Go could serve for the VMM, but
+not for the guest that actually processes disk images.
+
+**Why the VMM is Rust too.** The
+[rust-vmm](https://github.com/rust-vmm/community) project provides
+virtualization components used by Firecracker (AWS Lambda and Fargate),
+crosvm (ChromeOS) and Cloud Hypervisor. The VMM uses `kvm-ioctls`,
+`kvm-bindings`, `vm-memory`, `virtio-queue`, `virtio-bindings` and
+`vmm-sys-util` (`src/vmm/Cargo.toml`); the guest uses none of them, and
+its virtio driver is instar's own. One language for both halves also lets
+the two share crates, such as `crates/guest-protocol`.
+
+**Why not a garbage-collected language.** Rust compiles to native code
+with no garbage collector, so a conversion of a 100 GB image has no
+collection pauses in its I/O path; abstractions such as iterator chains
+compile away rather than costing at run time.
+
+**The alternatives considered:**
+
+- **C:** mature, bare-metal capable and gives full control, but memory
+  safety is left to the programmer, and it has no VMM component
+  ecosystem. Rust provides C's capabilities with memory safety.
+- **C++:** RAII and zero-overhead abstractions, but bare-metal support
+  varies (exceptions and RTTI are problematic there) and memory safety is
+  still manual. Rust's ownership model is simpler and safer than RAII.
+- **Go:** memory safe, with a good standard library and fast compilation,
+  but its runtime needs an OS, its collector pauses I/O, and it has no
+  rust-vmm equivalent. Usable for the VMM only.
+- **Zig:** optional memory safety, bare-metal capable, good C interop,
+  but pre-1.0 (the latest release is 0.17.1, of 2 November 2026, per
+  [ziglang.org/download](https://ziglang.org/download/)), with a smaller
+  ecosystem and no VMM crate ecosystem.
+
+**The cost:** Rust's bare-metal story needs a nightly toolchain for the
+guest (see [building](/components/instar/development/building/#toolchain-pinning)), and
+`unsafe` is unavoidable where the guest touches MMIO and the call table;
+[security-audits.md](/components/instar/security-audits/) records how that `unsafe`
+code is audited.
+
+Further reading: [The Rust Programming Language](https://doc.rust-lang.org/book/),
+the [Rust Embedded Book](https://docs.rust-embedded.org/book/), and
+[Firecracker](https://firecracker-microvm.github.io/).

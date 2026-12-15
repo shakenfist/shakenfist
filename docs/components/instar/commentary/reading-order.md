@@ -426,7 +426,7 @@ against `qemu-img` output to verify drop-in compatibility.
 ### Step 12: `src/fuzz/` -- Coverage-guided fuzzing
 
 **What you will find:** A `cargo-fuzz` (libFuzzer) project whose fuzz
-targets (listed in [testing.md](/components/instar/testing/#fuzz-targets)) exercise the
+targets (listed in [testing/coverage-fuzzing.md](/components/instar/testing/coverage-fuzzing/#fuzz-targets)) exercise the
 `no_std` parser crates directly, without the
 VMM/KVM stack. The harness module (`src/lib.rs`) provides a mock
 `CallTable` backed by thread-local fuzzer input. Fuzz targets are split

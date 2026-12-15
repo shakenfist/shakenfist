@@ -80,7 +80,8 @@ fails the conversion: an unreadable sector is not evidence that the
 payload is flat, and converting it as though it were would write the
 inner image's encrypted-then-decrypted bytes out under the target
 format's name at exit 0.
-Individual snapshots can be extracted with `--snapshot <name-or-id>`.
+Individual snapshots can be extracted with `--snapshot <name-or-id>`; see
+[the divergence below](#--snapshot-resolves-id-then-name-over-a-bounded-16-entry-table).
 
 By default, convert produces sparse output by skipping zero-filled clusters
 (matching `qemu-img convert` behavior). Use `--no-skip-zeros` for dense output.
@@ -105,7 +106,7 @@ The default can also be set via `convert.sparse` in the config file.
   `out-flat`, `a.b.c` gives `a.b-flat.c`, and `.hid` gives `-flat.hid`.
   An extent name that holds `"`, CR or LF is refused before anything is
   written (see
-  [quirks.md](/components/instar/quirks/#vmdk-flat-extent-names-must-fit-the-descriptor)).
+  [create.md](/components/instar/create/#vmdk-flat-extent-names-must-fit-the-descriptor)).
 - **vpc** - VHD dynamic output, configurable block size (512KB+,
   default 2MB via `--block-size`)
 - **vhdx** - VHDX dynamic (default) or fixed (`--subformat fixed`)
@@ -128,8 +129,7 @@ The default can also be set via `convert.sparse` in the config file.
   supported with VMDK (-O vmdk) or VHDX (-O vhdx) output`, and a VHDX
   subformat other than `dynamic` or `fixed` with `unsupported VHDX
   subformat '<v>' (supported: 'dynamic', 'fixed')`. This is the layout
-  of `qemu-img create -o subformat=fixed,block_state_zero=off`; see the
-  "VHDX partial last block" section of [quirks.md](/components/instar/quirks/).
+  of `qemu-img create -o subformat=fixed,block_state_zero=off`; see the [VHDX partial last block](/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk) entry.
 
 
 ### Split VMDK output
@@ -160,9 +160,9 @@ refuses both.
   opened as an image. qemu-img writes its descriptor first, so its failed
   convert leaves a descriptor naming every extent. instar keeps its order
   deliberately; see
-  [quirks.md](/components/instar/quirks/#vmdk-split-convert-writes-its-descriptor-last).
+  [VMDK split convert writes its descriptor last](#vmdk-split-convert-writes-its-descriptor-last).
 - **The descriptor is exactly its text, not padded.** See
-  [quirks.md](/components/instar/quirks/#vmdk-split-convert-does-not-pad-its-descriptor).
+  [VMDK split convert does not pad its descriptor](#vmdk-split-convert-does-not-pad-its-descriptor).
 
 ## The size of the output
 
@@ -411,7 +411,7 @@ nothing was able to confirm it -- so the bytes are worth more to the
 caller than a removal would be. The exit status is what says not to
 trust the file yet. `create` answers the same failure the other way,
 because its own rule is about files it made rather than bytes it wrote;
-see "A flush that fails" in [quirks.md](/components/instar/quirks/), which states both.
+see "A flush that fails" in [quirks/output.md](/components/instar/quirks/output/), which states both.
 
 `instar copy` follows the same rule.
 
@@ -419,6 +419,119 @@ Three cases produce an output that is sized up front rather than grown
 as it is written, and such a file is never empty and so is always kept:
 `dd`, `convert -S 0` or `--preallocation` on a raw target, and
 `copy --preallocate-output`.
+
+## Known divergences from `qemu-img convert`
+
+### `--snapshot` resolves ID-then-name over a bounded 16-entry table
+
+`instar convert --snapshot ARG` resolves `ARG` with the same
+two-full-pass matcher as `qemu-img convert -l` (qemu's
+`find_snapshot_by_id_or_name`, shared with `snapshot -a`): one
+full pass over the snapshot table comparing **IDs**, then — only
+if no ID matched — a second full pass comparing **names**. A
+later entry matching by ID beats an earlier entry matching by
+name; see the
+[`snapshot -a` matcher-asymmetry table](/components/instar/snapshot/#matcher-semantics--d-and--a-are-asymmetric)
+for the collision example. (instar once returned the first per-entry
+id-or-name hit, which picked the wrong snapshot on ID/name-collision
+images.)
+
+**Residual divergence**: the lookup walks the bounded in-memory
+table from `parse_snapshot_table`, which caps at 16 entries
+(`MAX_SNAPSHOTS`). A snapshot stored beyond the first 16 table
+entries is reported not-found by `instar convert --snapshot`
+where `qemu-img convert -l` finds it. This is the same v1
+16-snapshot cap family as the snapshot subcommand's create cap
+(see "16-snapshot cap" under
+[v1 limits](/components/instar/snapshot/#v1-limits) in the snapshot page); raising
+it is future work.
+
+### VMDK split convert writes its descriptor last
+
+`convert -O vmdk --subformat twoGbMaxExtentFlat` and `twoGbMaxExtentSparse`
+write every extent first and the descriptor after the last one has been
+written and finalised. qemu-img does the opposite: a fifth of a second into
+a dense 5 GiB convert it had already created every extent and written a
+complete descriptor naming all of them, and the data took the rest of the
+run. So a convert that fails or is killed part-way leaves, from qemu-img, a
+descriptor and every extent, none of them unlinked, and from instar, extents
+and no descriptor. instar's order is deliberate: a descriptor is what makes the
+files an image that reads, so one written last cannot name extents that were
+never completed. Do not reorder it to match qemu-img.
+
+qemu-img's failure path is also worse than a different order. When an extent
+cannot be created or extended it aborts on an assertion in its error
+handling (`util/error.c`, `*errp == NULL`) rather than reporting an error,
+measured at 7.2.0, 9.2.4, 10.0.7 and 10.0.13. A write that fails once data is
+flowing fails cleanly, with `File too large` under an `RLIMIT_FSIZE`. A real
+`ENOSPC` could not be measured. See [Split VMDK output](#split-vmdk-output).
+
+### VMDK split convert does not pad its descriptor
+
+qemu-img's convert writes the split descriptor as `round_up(text, 512)` bytes
+when the convert wrote any data and as exactly the text when it did not: a
+1 GiB empty source gives 349 bytes in a 349-byte file, and the same source
+with one data block gives 349 bytes in a 512-byte file. It also formats the
+CID with `%x`, so one descriptor in sixteen has a seven-digit CID and is one
+byte shorter. instar writes the descriptor as exactly its text in every case.
+Matching qemu-img would mean choosing a file's length by whether the input
+contained a non-zero byte. Everything else in the descriptor, and every byte
+of every extent, is identical. `create` does not diverge: instar and qemu-img
+both write 412 bytes unpadded. A test comparing descriptors must compare the
+text up to its first NUL, never the file's length.
+
+### VMDK extents instar refuses and qemu-img reads
+
+**Divergence.** The commands that do read a descriptor --
+`info`, `check`, `compare` and `convert` -- refuse five shapes of
+extent that `qemu-img` opens. Each is a refusal on a well-formed
+image rather than a parse failure, so the whole image is refused,
+not the extent. Three are caught on the host as the descriptor
+resolves, and name the descriptor, the extent's index and the
+bound:
+
+- **A kind other than `FLAT` or `SPARSE`.** `ZERO`, `VMFS` and
+  `VMFSSPARSE` are refused with "extent *N* has kind *K*; only
+  FLAT and SPARSE extents are supported". `FLAT` and `SPARSE` are
+  the kinds the chain config's extent table can describe: `ZERO`
+  has no file to attach, and the VMFS kinds name a layout on a
+  VMware filesystem rather than a file.
+- **A non-zero start offset.** An extent line whose optional
+  trailing sector offset is not 0 is refused with "extent *N* has
+  non-zero offset (*S* sectors); only offset-0 extents are
+  supported". qemu-img reads the extent from that offset inside
+  the file.
+- **More than 64 extents.** A descriptor declaring more extents
+  than `MAX_CHAIN_EXTENTS` is refused with "declares more than
+  the 64 extents a descriptor may have". The bound is instar's
+  own -- it is the size of the extent table the guest reads --
+  and qemu-img has none. It is not the sixteen-device-slot ceiling
+  of #934, which no longer applies to extents at all: a
+  descriptor's extents share its one device.
+
+The other two are caught in the guest as the extent's own header
+is read, so the operation fails rather than printing a message
+about the extent:
+
+- **A compressed sparse extent**, one whose header carries
+  `FLAG_COMPRESSED`. qemu-img decompresses these; instar's
+  descriptor reader does not reach its compressed-grain path from
+  an extent.
+- **A sparse extent whose header capacity is not the span the
+  descriptor line declares.** qemu takes the span from the
+  extent's own header and ignores the descriptor line; the host
+  has only the line, and writes it into the extent table. Where
+  the two differ every later extent sits at a different virtual
+  offset for qemu than in instar's table, so the image is refused
+  rather than read in a layout qemu does not see. qemu writes the
+  same number in both places when it creates a split image, so
+  this never fires on a qemu-created one.
+
+A sparse extent whose header cannot be read, carries no VMDK4
+magic, or declares a zero grain size is refused the same way;
+`info` reports no cluster size for it rather than guessing, which
+is as close as a description of the descriptor can come to
+qemu-img's refusal to open the image at all.
 
 ## Differencing images
 
@@ -445,5 +558,5 @@ that cannot be resolved — the file is missing, or outside the backing
 file allowlist — discovery fails before any guest device is attached and
 `convert` reports that instead, again leaving no output file.
 
-See the "VHD/VHDX differencing" section of [quirks.md](/components/instar/quirks/) for the
+See the [VHD and VHDX differencing](/components/instar/quirks/differencing/) page for the
 per-operation record.

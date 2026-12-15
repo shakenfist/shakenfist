@@ -34,7 +34,7 @@ project.
 get 1 decimal place precision. Combined with `floor()` for >= 100 values,
 this matches qemu-img's observed behavior across all magnitudes.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#human-readable-size-formatting)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#human-readable-size-formatting)
 
 ### 2. max(actual, calculated) for File Length
 
@@ -54,7 +54,7 @@ beyond the L1 table. qemu-img reports `max(actual_file_size, L1_table_end)`.
 file length field, where `info.actual_size` is the L1 table calculation from
 the guest and `file_size` is the actual filesystem size from the VMM.
 
-**Documentation:** [docs/quirks.md](/components/instar/quirks/#qcow2-disk_size-calculation)
+**Documentation:** [docs/quirks/output.md](/components/instar/quirks/output/#qcow2-disk_size-calculation)
 
 ## Test Value
 
