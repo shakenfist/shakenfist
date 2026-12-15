@@ -749,10 +749,6 @@
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/format-detection-safety/</loc>
-         <lastmod>2026-12-15</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/format-internals/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
@@ -781,6 +777,10 @@
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/platform-usage/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/quirks/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
@@ -794,10 +794,6 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/resize/</loc>
-         <lastmod>2026-12-15</lastmod>
-    </url>
-    <url>
-         <loc>https://shakenfist.com/components/instar/rust-rationale/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
@@ -821,10 +817,6 @@
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/usage/</loc>
-         <lastmod>2026-12-15</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/commentary/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
@@ -842,6 +834,22 @@
     </url>
     <url>
          <loc>https://shakenfist.com/components/instar/crates/guest-protocol/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/development/building/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/development/ci/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/development/conventions/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/development/releases/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
@@ -1121,10 +1129,6 @@
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
-         <loc>https://shakenfist.com/components/instar/qcow2/qcow2-implementation-notes/</loc>
-         <lastmod>2026-12-15</lastmod>
-    </url>
-    <url>
          <loc>https://shakenfist.com/components/instar/qcow2/qcow2-l1l2-tables/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
@@ -1141,7 +1145,67 @@
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>
+         <loc>https://shakenfist.com/components/instar/quirks/detection/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/differencing/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/dmg/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/image-structure/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/output/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/parallels/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/qcow1/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/quirks/vdi/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
          <loc>https://shakenfist.com/components/instar/raw/raw-format/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/coverage-fuzzing/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/differencing/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/differential-fuzzing/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/harness/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/qemu-versions/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/running/</loc>
+         <lastmod>2026-12-15</lastmod>
+    </url>
+    <url>
+         <loc>https://shakenfist.com/components/instar/testing/test-images/</loc>
          <lastmod>2026-12-15</lastmod>
     </url>
     <url>

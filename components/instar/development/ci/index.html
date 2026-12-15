@@ -10,13 +10,13 @@
       
       
       
-        <link rel="canonical" href="https://shakenfist.com/components/instar/qcow2/qcow2-implementation-notes/">
+        <link rel="canonical" href="https://shakenfist.com/components/instar/development/ci/">
       
       
-        <link rel="prev" href="../qcow2-format/">
+        <link rel="prev" href="../conventions/">
       
       
-        <link rel="next" href="../qcow2-l1l2-tables/">
+        <link rel="next" href="../releases/">
       
       
         
@@ -27,7 +27,7 @@
     
     
       
-        <title>QCOW2 Implementation Notes - Shaken Fist</title>
+        <title>CI and GitHub automation - Shaken Fist</title>
       
     
     
@@ -101,7 +101,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#qcow2-implementation-notes" class="md-skip">
+        <a href="#development-ci-and-github-automation" class="md-skip">
           Skip to content
         </a>
       
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              QCOW2 Implementation Notes
+              CI and GitHub automation
             
           </span>
         </div>
@@ -5101,622 +5101,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../amend/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar amend` — change qcow2 image options in place
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar bitmap` — manage qcow2 persistent dirty bitmaps
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../commit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar commit` — merge an overlay's data into its backing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../create/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar create` — create a new empty disk image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../dd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar dd` — windowed block copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../map/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar map` — emit the allocation map of a disk image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../measure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar measure` — predict file size for a target format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../rebase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar rebase` — change an overlay's backing-file reference
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../resize/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar resize` — change a disk image's virtual size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../snapshot/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar snapshot` — manage internal qcow2 snapshots
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../chain-discovery/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Backing Chain Discovery
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../chain-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Chain Config Protocol
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../check/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Check
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../compare/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Compare
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../configuration/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Configuration Guide
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../convert/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Convert
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../development/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../format-detection-safety/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Auto-Detection Safety in Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../format-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Detection and Safety Check Coverage
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../guest-architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guest and VMM architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../security/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Handling and qemu-img Security Vulnerabilities
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../info/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Info
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../installation/" class="md-nav__link">
         
   
@@ -5745,154 +5129,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../bench/" class="md-nav__link">
+      <a href="../../configuration/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    instar bench — benchmark the sandboxed I/O path
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Integration Test Suite
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../format-internals/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Per-format implementation notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../output-formats/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qemu-img Output Formats
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../quirks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qemu-img Quirks
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../usage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qemu-img Usage Analysis
+    Configuration
   
 
     
@@ -5941,6 +5185,566 @@
   
   
     <li class="md-nav__item">
+      <a href="../../info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar info
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../chain-discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing chains (instar info --chain)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar compare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../convert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar convert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../dd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar dd
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../measure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar measure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../create/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar create
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../resize/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar resize
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rebase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar rebase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar commit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar map
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../snapshot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar snapshot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar amend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../bitmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar bitmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar bench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../output-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output formats and qemu-img versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differences from qemu-img
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../format-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../security-audits/" class="md-nav__link">
         
   
@@ -5948,7 +5752,35 @@
   <span class="md-ellipsis">
     
   
-    Security Audits
+    Security audits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../platform-usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How platforms use qemu-img
   
 
     
@@ -5976,7 +5808,7 @@
   <span class="md-ellipsis">
     
   
-    Technology Primer
+    Technology primer
   
 
     
@@ -5997,14 +5829,126 @@
   
   
     <li class="md-nav__item">
-      <a href="../../rust-rationale/" class="md-nav__link">
+      <a href="../" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Why Rust for Instar
+    Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guest-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guest and VMM architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../chain-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chain config protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../format-internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Per-format implementation notes
   
 
     
@@ -6033,10 +5977,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_35" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_33" >
         
           
-          <label class="md-nav__link" for="__nav_3_8_35" id="__nav_3_8_35_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_8_33" id="__nav_3_8_33_label" tabindex="0">
             
   
   
@@ -6054,8 +5998,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_35_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_35">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_33_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_33">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6079,35 +6023,7 @@
   <span class="md-ellipsis">
     
   
-    Instar Commentary
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../commentary/architectural-decisions/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architectural Decisions
+    Introduction to the commentary
   
 
     
@@ -6135,7 +6051,478 @@
   <span class="md-ellipsis">
     
   
-    Reading Order
+    Reading order
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../commentary/architectural-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architectural decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crates
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_34">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Crates
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../crates/guest-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    guest-protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../crates/fetch-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    fetch-protocol
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_35" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_35" id="__nav_3_8_35_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development, in detail
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_35_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_8_35">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development, in detail
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building, containers and toolchains
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code conventions and checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI and GitHub automation
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI and GitHub automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#github-automation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GitHub automation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="GitHub automation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bot-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bot commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#github-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GitHub issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#capturing-a-claude-code-runs-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capturing a Claude Code run's output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#self-hosted-runners-and-docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Self-hosted runners and Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apt-and-its-locks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apt and its locks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#distro-mirrors-and-dnf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distro mirrors and dnf
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#self-hosted-runners-and-the-github-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Self-hosted runners and the GitHub CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#merge-queue-and-the-develop-ruleset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge queue and the develop ruleset
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
   
 
     
@@ -6182,7 +6569,7 @@
   <span class="md-ellipsis">
     
   
-    Crates
+    Test image notes
   
 
     
@@ -6198,7 +6585,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Crates
+    Test image notes
   
 
           </label>
@@ -6211,14 +6598,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../crates/fetch-protocol/" class="md-nav__link">
+      <a href="../../image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Fetch Protocol Crate
+    About these notes
   
 
     
@@ -6239,14 +6626,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../../crates/guest-protocol/" class="md-nav__link">
+      <a href="../../image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Guest Protocol Crate
+    cirros-qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../image_notes/qcow2-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2-v2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../image_notes/virtualpc-vhd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    virtualpc-vhd
   
 
     
@@ -6293,7 +6736,7 @@
   <span class="md-ellipsis">
     
   
-    Image Notes
+    Plans
   
 
     
@@ -6306,173 +6749,6 @@
         
         <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_37_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8_37">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Image Notes
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../image_notes/cirros-qcow2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    cirros-qcow2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../image_notes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../image_notes/qcow2-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qcow2-v2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../image_notes/virtualpc-vhd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    virtualpc-vhd Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plans
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6622,6 +6898,90 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-543-merge-queue-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cutting the merge queue's critical path
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing-path resolution oracle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/PLAN-654-subcluster-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One subcluster classification for qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6634,30 +6994,28 @@
                 
   
   
-    
   
   
-  
     
     
     
     
     
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_39" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
         
           
-          <label class="md-nav__link" for="__nav_3_8_39" id="__nav_3_8_39_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-    Qcow2
+    qcow2 format
   
 
     
@@ -6668,12 +7026,12 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_39_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3_8_39">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_38">
             <span class="md-nav__icon md-icon"></span>
             
   
-    Qcow2
+    qcow2 format
   
 
           </label>
@@ -6686,14 +7044,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-compression/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-format/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Compression System
+    Format specification
   
 
     
@@ -6714,14 +7072,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-encryption/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Encryption System
+    L1 and L2 tables
   
 
     
@@ -6742,14 +7100,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-format/" class="md-nav__link">
+      <a href="../../qcow2/qcow2-refcount/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Format Specification
+    Reference counting
   
 
     
@@ -6767,26 +7125,148 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
     
   
+    Snapshots
+  
+
+    
+  </span>
   
   
-    <li class="md-nav__item md-nav__item--active">
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-encryption/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Encryption
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../qcow2/qcow2-write-planner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write planner and executor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
       
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
       
         
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_39" >
+        
           
+          <label class="md-nav__link" for="__nav_3_8_39" id="__nav_3_8_39_label" tabindex="0">
+            
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Implementation Notes
+    Differences from qemu-img, in detail
   
 
     
@@ -6794,270 +7274,19 @@
   
   
 
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
+            <span class="md-nav__icon md-icon"></span>
+          </label>
         
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_39_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_39">
+            <span class="md-nav__icon md-icon"></span>
+            
   
-  
-  <span class="md-ellipsis">
-    
-  
-    QCOW2 Implementation Notes
+    Differences from qemu-img, in detail
   
 
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#byte-order" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Byte Order
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#version-differences" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Version Differences
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Version Differences">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#version-2-legacy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Version 2 (Legacy)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#version-3-current" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Version 3 (Current)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#cluster-alignment-validation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cluster Alignment Validation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reserved-bits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Reserved Bits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#zero-vs-unallocated-clusters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Zero vs Unallocated Clusters
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#backing-file-chain" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Backing File Chain
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#header-extension-parsing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Header Extension Parsing
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#l2-table-caching" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        L2 Table Caching
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#compressed-cluster-handling" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Compressed Cluster Handling
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#error-handling" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handling
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#consistency-checking" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consistency Checking
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#qemu-implementation-limits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        qemu Implementation Limits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#external-references" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        External References
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="External References">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#qemu-source-code" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        qemu Source Code
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#other-implementations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Other Implementations
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#tools" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Tools
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#articles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Articles
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
-    </li>
-  
-
-              
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
             
               
                 
@@ -7066,14 +7295,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-l1l2-tables/" class="md-nav__link">
+      <a href="../../quirks/output/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 L1/L2 Tables - Address Translation
+    Sizes and output
   
 
     
@@ -7094,14 +7323,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-refcount/" class="md-nav__link">
+      <a href="../../quirks/detection/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Reference Counting System
+    Format detection
   
 
     
@@ -7122,14 +7351,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-snapshots/" class="md-nav__link">
+      <a href="../../quirks/image-structure/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Snapshot System
+    Block tables and copy-on-write
   
 
     
@@ -7150,14 +7379,126 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2-write-planner/" class="md-nav__link">
+      <a href="../../quirks/differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Write Planner and Executor
+    VHD and VHDX differencing images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quirks/vdi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VDI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quirks/parallels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Parallels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quirks/qcow1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QCOW1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quirks/dmg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DMG
   
 
     
@@ -7204,7 +7545,7 @@
   <span class="md-ellipsis">
     
   
-    Raw
+    raw format
   
 
     
@@ -7220,7 +7561,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Raw
+    raw format
   
 
           </label>
@@ -7240,7 +7581,7 @@
   <span class="md-ellipsis">
     
   
-    Raw Disk Image Format
+    Raw disk images
   
 
     
@@ -7287,7 +7628,7 @@
   <span class="md-ellipsis">
     
   
-    Vmdk
+    Testing, in detail
   
 
     
@@ -7303,7 +7644,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Vmdk
+    Testing, in detail
   
 
           </label>
@@ -7316,14 +7657,265 @@
   
   
     <li class="md-nav__item">
-      <a href="../../vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../../testing/harness/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VMDK Compression and StreamOptimized Format
+    The test harness and test categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the tests, and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/test-images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test images and test data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/qemu-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qemu-img versions and baselines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/differential-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differential fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/coverage-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coverage-guided fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differencing oracles and mutation harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_42" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_42" id="__nav_3_8_42_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VMDK format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_42">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    VMDK format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../vmdk/vmdk-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
   
 
     
@@ -7351,35 +7943,7 @@
   <span class="md-ellipsis">
     
   
-    VMDK Extent Types and Descriptor Format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../vmdk/vmdk-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    VMDK Format Specification
+    Extents and descriptors
   
 
     
@@ -7407,7 +7971,35 @@
   <span class="md-ellipsis">
     
   
-    VMDK Grain Directory and Grain Tables
+    Grain tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../vmdk/vmdk-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression and streamOptimized
   
 
     
@@ -15006,33 +15598,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#byte-order" class="md-nav__link">
+  <a href="#github-automation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Byte Order
+        GitHub automation
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#version-differences" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Version Differences
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Version Differences">
+    <nav class="md-nav" aria-label="GitHub automation">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#version-2-legacy" class="md-nav__link">
+  <a href="#bot-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Version 2 (Legacy)
+        Bot commands
       
     </span>
   </a>
@@ -15040,148 +15621,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#version-3-current" class="md-nav__link">
+  <a href="#github-issues" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Version 3 (Current)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#cluster-alignment-validation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Cluster Alignment Validation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reserved-bits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Reserved Bits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#zero-vs-unallocated-clusters" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Zero vs Unallocated Clusters
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#backing-file-chain" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Backing File Chain
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#header-extension-parsing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Header Extension Parsing
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#l2-table-caching" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        L2 Table Caching
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#compressed-cluster-handling" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Compressed Cluster Handling
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#error-handling" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Error Handling
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#consistency-checking" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Consistency Checking
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#qemu-implementation-limits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        qemu Implementation Limits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#external-references" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        External References
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="External References">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#qemu-source-code" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        qemu Source Code
+        GitHub issues
       
     </span>
   </a>
@@ -15189,10 +15632,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#other-implementations" class="md-nav__link">
+  <a href="#workflows" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Other Implementations
+        Workflows
       
     </span>
   </a>
@@ -15200,10 +15643,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#tools" class="md-nav__link">
+  <a href="#capturing-a-claude-code-runs-output" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Tools
+        Capturing a Claude Code run's output
       
     </span>
   </a>
@@ -15211,10 +15654,54 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#articles" class="md-nav__link">
+  <a href="#self-hosted-runners-and-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Articles
+        Self-hosted runners and Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apt-and-its-locks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apt and its locks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#distro-mirrors-and-dnf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distro mirrors and dnf
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#self-hosted-runners-and-the-github-cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Self-hosted runners and the GitHub CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#merge-queue-and-the-develop-ruleset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge queue and the develop ruleset
       
     </span>
   </a>
@@ -15247,334 +15734,558 @@
   
 
 
-<h1 id="qcow2-implementation-notes">QCOW2 Implementation Notes<a class="headerlink" href="#qcow2-implementation-notes" title="Permanent link">&para;</a></h1>
-<p>Practical guidance for implementing a qcow2 parser or converter, including
-common pitfalls and best practices.</p>
-<h2 id="byte-order">Byte Order<a class="headerlink" href="#byte-order" title="Permanent link">&para;</a></h2>
-<p><strong>All multi-byte integers in qcow2 are Big Endian.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1">// Reading a 64-bit field</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kt">uint64_t</span><span class="w"> </span><span class="nf">read_be64</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">uint8_t</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">56</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">48</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">40</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">24</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">16</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="mi">8</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">           </span><span class="p">((</span><span class="kt">uint64_t</span><span class="p">)</span><span class="n">buf</span><span class="p">[</span><span class="mi">7</span><span class="p">]);</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">}</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1">// Or use standard functions</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;arpa/inet.h&gt;</span><span class="w">  </span><span class="c1">// ntohl, etc.</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;endian.h&gt;</span><span class="w">     </span><span class="c1">// be64toh, etc.</span>
-</code></pre></div>
-<h2 id="version-differences">Version Differences<a class="headerlink" href="#version-differences" title="Permanent link">&para;</a></h2>
-<h3 id="version-2-legacy">Version 2 (Legacy)<a class="headerlink" href="#version-2-legacy" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Header is exactly 72 bytes</li>
-<li>No feature flags</li>
-<li>16-bit refcounts only (order = 4)</li>
-<li>No extended L2 entries</li>
-<li>No compression type field (always zlib)</li>
-</ul>
-<h3 id="version-3-current">Version 3 (Current)<a class="headerlink" href="#version-3-current" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Header is at least 104 bytes (check <code>header_length</code>)</li>
-<li>Feature flags present</li>
-<li>Variable refcount widths</li>
-<li>Extended L2 entries possible</li>
-<li>Compression type in header</li>
-</ul>
-<p><strong>Always check version before accessing v3-only fields.</strong></p>
-<h2 id="cluster-alignment-validation">Cluster Alignment Validation<a class="headerlink" href="#cluster-alignment-validation" title="Permanent link">&para;</a></h2>
-<p>Critical offsets must be cluster-aligned:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kt">bool</span><span class="w"> </span><span class="nf">is_cluster_aligned</span><span class="p">(</span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">offset</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">cluster_bits</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">cluster_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1ULL</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">cluster_bits</span><span class="p">;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">offset</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="p">(</span><span class="n">cluster_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">}</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1">// Validate on read:</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">is_cluster_aligned</span><span class="p">(</span><span class="n">l1_table_offset</span><span class="p">,</span><span class="w"> </span><span class="n">cluster_bits</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">ERROR_INVALID_L1_OFFSET</span><span class="p">;</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">}</span>
-</code></pre></div>
-<p>Validate alignment for:
-- L1 table offset
-- L2 table offsets (in L1 entries)
-- Refcount table offset
-- Refcount block offsets
-- Snapshot table offset
-- LUKS header offset (if encrypted)</p>
-<h2 id="reserved-bits">Reserved Bits<a class="headerlink" href="#reserved-bits" title="Permanent link">&para;</a></h2>
-<p><strong>Reject images with non-zero reserved bits.</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l1_entry</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">L1E_RESERVED_MASK</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">ERROR_RESERVED_BITS_SET</span><span class="p">;</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">}</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l2_entry</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">L2E_STD_RESERVED_MASK</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">ERROR_RESERVED_BITS_SET</span><span class="p">;</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">}</span>
-</code></pre></div>
-<p>This catches:
-- Corrupted images
-- Future format extensions you don't understand</p>
-<h2 id="zero-vs-unallocated-clusters">Zero vs Unallocated Clusters<a class="headerlink" href="#zero-vs-unallocated-clusters" title="Permanent link">&para;</a></h2>
-<p>These are semantically different:</p>
+<h1 id="development-ci-and-github-automation">Development: CI and GitHub automation<a class="headerlink" href="#development-ci-and-github-automation" title="Permanent link">&para;</a></h1>
+<p>The GitHub Actions workflows, bot commands, self-hosted runners, the
+merge queue, dependency updates and automated review. Part of
+<a href="/components/instar/development/">development</a>.</p>
+<h2 id="github-automation">GitHub automation<a class="headerlink" href="#github-automation" title="Permanent link">&para;</a></h2>
+<p>This project uses Claude Code-powered GitHub automation for PR management.</p>
+<h3 id="bot-commands">Bot commands<a class="headerlink" href="#bot-commands" title="Permanent link">&para;</a></h3>
+<p>Comment on a PR with these commands (requires write access):</p>
 <table>
 <thead>
 <tr>
-<th>Condition</th>
-<th>Meaning</th>
+<th>Command</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>L2 entry = 0</td>
-<td>Unallocated: read from backing file</td>
+<td><code>@shakenfist-bot please re-review</code></td>
+<td>Request a fresh automated code review</td>
 </tr>
 <tr>
-<td>L2 entry with ZERO flag, offset = 0</td>
-<td>Reads as zeros (no backing)</td>
+<td><code>@shakenfist-bot please retest</code></td>
+<td>Re-run functional tests without pushing a new commit</td>
 </tr>
 <tr>
-<td>L2 entry with ZERO flag, offset != 0</td>
-<td>Allocated but reads as zeros</td>
+<td><code>@shakenfist-bot please attempt to fix</code></td>
+<td>Attempt to fix failing tests</td>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l2_entry</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="c1">// Unallocated - check backing file</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">backing_file</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">read_from_backing</span><span class="p">(</span><span class="n">backing_file</span><span class="p">,</span><span class="w"> </span><span class="n">guest_offset</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">        </span><span class="n">memset</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l2_entry</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">QCOW_OFLAG_ZERO</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="c1">// Explicitly zero</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="n">memset</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">}</span>
+<h3 id="github-issues">GitHub issues<a class="headerlink" href="#github-issues" title="Permanent link">&para;</a></h3>
+<p>The automated reviewer creates GitHub issues for actionable items (fix/document).
+These issues are linked in the review comment with "Closes #N" syntax, so they're
+automatically closed when the PR merges.</p>
+<h3 id="workflows">Workflows<a class="headerlink" href="#workflows" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Automated Review</strong>: same-repository PRs automatically receive code review
+  after CI passes, and GitHub issues are created for actionable items</li>
+<li><strong>Test Fixing</strong>: On-demand test failure resolution via PR comment</li>
+</ul>
+<p>Pull requests from forks are not reviewed automatically. The reviewer runs
+Claude Code with <code>--dangerously-skip-permissions</code> on a runner holding a token
+with <code>pull-requests: write</code>, and the PR diff it reads is untrusted input, so a
+prompt injection in a fork's diff could reach a write-capable token. Fork
+contributions are reviewed by a human instead; asking a maintainer to push the
+branch to this repository will get it the automated review as well.</p>
+<p>The reviewer itself is not defined here. <code>automated_reviewer</code> in
+<code>.github/workflows/functional-tests.yml</code> is a thin caller which names this
+project's test jobs in its <code>needs:</code> list -- the "CI passed" gate -- and
+delegates everything else to
+<code>shakenfist/actions/.github/workflows/pr-auto-review.yml</code>, which is shared
+across the Shaken Fist projects.</p>
+<p>See <code>.github/workflows/</code> for implementation details.</p>
+<h3 id="capturing-a-claude-code-runs-output">Capturing a Claude Code run's output<a class="headerlink" href="#capturing-a-claude-code-runs-output" title="Permanent link">&para;</a></h3>
+<p>An automation that runs <code>claude -p</code> captures
+<code>--output-format stream-json --verbose</code> and reads the resulting JSONL
+with <code>tools/ci/claude-result.sh</code>, rather than <code>--output-format text</code>
+or a plain <code>--output-format json</code>. Both of the alternatives were
+measured, at CLI 2.1.238, and both lose output:</p>
+<ul>
+<li><strong>Plain <code>json</code> is written atomically at exit.</strong> A run killed by a
+  job timeout leaves zero bytes on <em>both</em> streams, so a failure that
+  ran for hours reports nothing at all, and there is no live output in
+  the CI log while it runs. The line-delimited stream can be piped
+  through <code>tee</code>, so the log stays live and a killed run still leaves a
+  usable partial file.</li>
+<li><strong>Turn exhaustion carries no text.</strong> When <code>--max-turns</code> is hit --
+  the dominant outcome for an unattended run -- <code>.result</code> is absent
+  entirely, not null and not empty, <code>.errors</code> holds
+  <code>["Reached maximum number of turns (N)"]</code>, and stderr is empty, so a
+  fallback to stderr has nothing to fall back to. The assistant text
+  reconstructed from the stream is a superset of what
+  <code>--output-format text</code> prints, so a turn-exhausted attempt still
+  reports what Claude actually said.</li>
+</ul>
+<p>Two traps in reading the result line:</p>
+<ul>
+<li><strong><code>.subtype</code> is not an error signal.</strong> An unknown <code>--model</code> reports
+  <code>"subtype": "success"</code> alongside <code>"is_error": true</code> and
+  <code>"api_error_status": 404</code>. Gate on <code>.is_error</code> and the process exit
+  status, never on <code>.subtype</code>.</li>
+<li><strong><code>.modelUsage</code> is a map, and not always of one entry.</strong> A subagent
+  on a different model adds a key; a same-model subagent collapses
+  into the existing one; it can also be <code>{}</code>. The helper takes the
+  entry with the greatest <code>.outputTokens</code>, and reads the model id from
+  <code>.canonicalModel</code> <em>inside</em> that value rather than from the map key,
+  because the two differ -- for haiku the key carries a date suffix
+  (<code>claude-haiku-4-5-20251001</code>) where <code>.canonicalModel</code> does not.</li>
+</ul>
+<p>The <code>Co-Authored-By</code> trailer these automations commit therefore names
+the model the CLI actually resolved to, derived per run. It emits the
+canonical id verbatim -- <code>Claude claude-opus-5 (1M context)</code> -- and
+deliberately does not prettify it to the <code>Claude Opus 5</code> form that
+human commits here use. Prettifying needs either a lookup table, which
+is the same staleness the derivation exists to remove, or a mechanical
+de-slugging that mangles a dated id. Three automations once carried
+three <em>different</em> hardcoded model names, two of them stale, which is
+what the derivation replaced; only the automations use this path, so
+human-authored commits are unaffected. A run whose stream cannot be
+parsed falls back to an unqualified
+<code>Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;</code> rather than guessing.</p>
+<h3 id="self-hosted-runners-and-docker">Self-hosted runners and Docker<a class="headerlink" href="#self-hosted-runners-and-docker" title="Permanent link">&para;</a></h3>
+<p>Almost every job in this repository runs on the self-hosted runner pool
+(<code>[self-hosted, debian-13, ...]</code>), and those runners do <strong>not</strong> ship
+Docker. Since instar is built and tested inside the devcontainer image,
+any job that runs <code>docker</code>, <code>make instar</code>, <code>make test-rust</code>, <code>make lint</code>
+or any other container-backed Makefile target must install it first. Do
+not paste an apt block into the workflow -- call the shared installer,
+after the checkout step that puts it on disk:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="w">    </span><span class="nt">env</span><span class="p">:</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">      </span><span class="nt">DOCKER_BUILDKIT</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">steps</span><span class="p">:</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Checkout</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">        </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v7</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install Docker</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools/ci/install-docker.sh</span>
 </code></pre></div>
-<h2 id="backing-file-chain">Backing File Chain<a class="headerlink" href="#backing-file-chain" title="Permanent link">&para;</a></h2>
-<p>Backing files can chain arbitrarily deep:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>image.qcow2 --&gt; base.qcow2 --&gt; golden.qcow2 --&gt; raw.img
+<p>Anything else the job needs from the same apt run is passed as an
+argument, which saves a second <code>apt-get update</code>:
+<code>tools/ci/install-docker.sh qemu-utils</code>.</p>
+<p>Omitting the step does not fail at job start -- it fails part way through
+with <code>docker: command not found</code>, whenever the first container command is
+reached.</p>
+<p>The installer exists because the apt block it replaced was pasted into
+fourteen steps across six workflows, and the paste is what broke when the
+fleet moved to <code>debian-13</code>. On bookworm, <code>docker.io</code> shipped one package
+that was client, daemon and builder; on trixie it is the daemon only, and
+the other two live in separate <code>docker-cli</code> and <code>docker-buildx</code> packages
+that <code>docker.io</code> merely <em>Recommends</em> -- which the runners do not install.
+Each omission has its own failure, and both arrive seconds after a step
+named "Install Docker" reported success:</p>
+<ul>
+<li>Without <code>docker-cli</code> there is no <code>/usr/bin/docker</code> at all, and four
+  jobs failed with <code>docker: not found</code>.</li>
+<li>Without <code>docker-buildx</code> the client is present but cannot build. Every
+  job here sets <code>DOCKER_BUILDKIT: 1</code>, and the docker 26 client
+  implements <code>docker build</code> under BuildKit by delegating to the buildx
+  plugin, so the build refuses to run -- "BuildKit is enabled but the
+  buildx component is missing or broken" -- rather than falling back to
+  the legacy builder.</li>
+</ul>
+<p>Neither package exists before trixie, so the installer requires a
+<code>debian-13</code> runner.</p>
+<p>The one exception is <code>mermaid-lint.yml</code>, which runs on
+<code>[self-hosted, vm, debian-13-docker, s]</code>. That is the fleet image that
+ships <code>docker.io</code>, so it needs no install step -- but the label has to be
+listed in <code>.github/actionlint.yaml</code> or actionlint rejects the workflow.</p>
+<h3 id="apt-and-its-locks">apt and its locks<a class="headerlink" href="#apt-and-its-locks" title="Permanent link">&para;</a></h3>
+<p>A runner can still be running its own apt job (<code>apt-daily</code>, or an
+unattended upgrade) when a job's first step arrives, and by default
+<code>apt-get</code> does not wait for a held lock -- it fails at once. That failed
+<code>integration-convert-vhd</code> on a PR that never touched it, with <code>Could
+not get lock /var/lib/dpkg/lock-frontend</code>.</p>
+<p>So every host-side <code>apt-get</code> in CI goes through <code>tools/ci/apt-get.sh</code>,
+and so should any new one -- in a workflow step and in an installer
+script alike:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install gitleaks</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh update</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">          </span><span class="no">tools/ci/apt-get.sh install -y gitleaks</span>
 </code></pre></div>
-<p>Resolution algorithm:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">read_cluster</span><span class="p">(</span><span class="n">QCow2Image</span><span class="w"> </span><span class="o">*</span><span class="n">img</span><span class="p">,</span><span class="w"> </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">offset</span><span class="p">,</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">l2_entry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_l2_entry</span><span class="p">(</span><span class="n">img</span><span class="p">,</span><span class="w"> </span><span class="n">offset</span><span class="p">);</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">l2_entry</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">        </span><span class="c1">// Unallocated - recurse to backing</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">backing</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="n">read_cluster</span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">backing</span><span class="p">,</span><span class="w"> </span><span class="n">offset</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">);</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">        </span><span class="p">}</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">        </span><span class="n">memset</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">cluster_size</span><span class="p">);</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">    </span><span class="c1">// Read from this image</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">read_data_cluster</span><span class="p">(</span><span class="n">img</span><span class="p">,</span><span class="w"> </span><span class="n">l2_entry</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="p">);</span>
-<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="p">}</span>
-</code></pre></div></p>
-<p><strong>Prevent infinite loops</strong> - track chain depth or detect cycles.</p>
-<h2 id="header-extension-parsing">Header Extension Parsing<a class="headerlink" href="#header-extension-parsing" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">parse_header_extensions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">uint8_t</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">len</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="kt">size_t</span><span class="w"> </span><span class="n">offset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">header_length</span><span class="p">;</span><span class="w">  </span><span class="c1">// Start after header</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">offset</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">len</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">        </span><span class="kt">uint32_t</span><span class="w"> </span><span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">read_be32</span><span class="p">(</span><span class="n">buf</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">offset</span><span class="p">);</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">        </span><span class="kt">uint32_t</span><span class="w"> </span><span class="n">length</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">read_be32</span><span class="p">(</span><span class="n">buf</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">offset</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span><span class="p">);</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">type</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">            </span><span class="k">break</span><span class="p">;</span><span class="w">  </span><span class="c1">// End marker</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">        </span><span class="p">}</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">        </span><span class="c1">// Process extension based on type</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">        </span><span class="k">switch</span><span class="w"> </span><span class="p">(</span><span class="n">type</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="mh">0xe2792aca</span><span class="p">:</span><span class="w">  </span><span class="c1">// Backing format</span>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="w">            </span><span class="c1">// ...</span>
-<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="w">            </span><span class="k">break</span><span class="p">;</span>
-<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="mh">0x0537be77</span><span class="p">:</span><span class="w">  </span><span class="c1">// Crypto header</span>
-<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="w">            </span><span class="c1">// ...</span>
-<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="w">            </span><span class="k">break</span><span class="p">;</span>
-<a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a><span class="w">        </span><span class="c1">// Unknown extensions: skip</span>
-<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a><span class="w">        </span><span class="p">}</span>
-<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>
-<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a><span class="w">        </span><span class="c1">// Advance to next (8-byte aligned)</span>
-<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a><span class="w">        </span><span class="n">offset</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">((</span><span class="n">length</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">7</span><span class="p">)</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="o">~</span><span class="mi">7</span><span class="p">);</span>
-<a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>
-<a id="__codelineno-6-27" name="__codelineno-6-27" href="#__codelineno-6-27"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-6-28" name="__codelineno-6-28" href="#__codelineno-6-28"></a><span class="p">}</span>
+<p>Passing <code>-o DPkg::Lock::Timeout=300</code> yourself is not the same thing.
+Measured against apt 3.0.3, the version on the <code>debian-13</code> runners, that
+option makes apt wait for the dpkg frontend lock and nothing else: the
+lists lock that <code>update</code> takes and the archives lock that <code>install</code>
+takes to download both still fail at once, and those are the two locks
+<code>apt-daily</code> itself holds. The wrapper passes the option and also retries
+any command that failed on a held lock, inside one five-minute deadline
+-- far longer than the competing job takes, and short enough that a
+genuinely wedged apt still fails the step. <code>tools/ci/test-apt-get.sh</code>
+checks the retry logic against a fake <code>apt-get</code>.</p>
+<p><code>apt-get</code> run inside a fresh container needs none of this, since nothing
+else in the container is running apt, and calls it directly.</p>
+<h3 id="distro-mirrors-and-dnf">Distro mirrors and dnf<a class="headerlink" href="#distro-mirrors-and-dnf" title="Permanent link">&para;</a></h3>
+<p>The container legs have the mirror-image problem, and it is not about
+locks. Installing a package resolves its dependencies against the
+distro's repositories -- a local <code>.rpm</code> included, since its <code>Requires</code>
+have to come from somewhere -- so those legs depend on a third party's
+metadata being self-consistent at the moment they run. A point release's
+repodata rotation breaks that: a <code>repomd.xml</code> served from a stale mirror
+or edge cache names <code>primary</code> and <code>filelists</code> files the mirrors have
+already deleted, every mirror answers 404, and dnf stops before it has
+looked at the package at all:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>  - Status code: 404 for https://.../9.9/AppStream/x86_64/os/repodata/
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>      8dad4ae7...-primary.xml.gz
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>Error: Failed to download metadata for repo 'appstream': ... Cannot
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>download, all mirrors were already tried without success
 </code></pre></div>
-<h2 id="l2-table-caching">L2 Table Caching<a class="headerlink" href="#l2-table-caching" title="Permanent link">&para;</a></h2>
-<p>L2 tables should be cached for performance:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">typedef</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">L2Cache</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">l1_index</span><span class="p">;</span><span class="w">      </span><span class="c1">// Which L1 entry this covers</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="o">*</span><span class="n">entries</span><span class="p">;</span><span class="w">      </span><span class="c1">// Cached L2 entries</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="kt">bool</span><span class="w"> </span><span class="n">dirty</span><span class="p">;</span><span class="w">             </span><span class="c1">// Modified since load</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">}</span><span class="w"> </span><span class="n">L2Cache</span><span class="p">;</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="c1">// Simple LRU cache</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="cp">#define L2_CACHE_SIZE 16</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="n">L2Cache</span><span class="w"> </span><span class="n">l2_cache</span><span class="p">[</span><span class="n">L2_CACHE_SIZE</span><span class="p">];</span>
+<p>Nothing in this repository is wrong when that happens, and it is
+expensive to be told so: the matrix legs are the last to run, so a 404
+in one of them can cost most of a day of queue wait before the ejected
+pull request can go back.</p>
+<p>So every dnf that resolves against a distro repository goes through
+<code>tools/ci/dnf.sh</code>, which retries that failure with a <code>clean metadata</code> in
+between -- so the retry cannot be answered from the copy that just
+failed -- inside one five-minute deadline. The deadline is checked
+between attempts, so it bounds when the last retry starts rather than
+when the wrapper returns: an attempt against wedged mirrors is not cut
+short, and can run past it. Any other failure, an unknown package or an
+unsatisfied dependency, is returned at once: that is an answer about the
+package, and retrying it would only make a clear failure slow.
+<code>tools/ci/test-dnf.sh</code> checks all of that against a fake dnf, including
+that the wrapper adds nothing to the arguments it is given -- and fails
+on any dnf in <code>tools/</code> or the workflows that does not go through the
+wrapper, unless its line ends in <code># direct dnf: &lt;reason&gt;</code>.</p>
+<p>A rotation deletes packages as well as repodata, and a deleted package
+is retried too -- but not on the mirror line. librepo reports running
+out of mirrors as "all mirrors were already tried", which is how a
+metadata failure ends, while a payload that has spent its allowance of
+mirror failures ends in the bare transfer error (<code>Status code: 404 for
+...</code>), naming no mirrors. So the wrapper also matches the wordings dnf
+wraps a failed payload in: <code>Error downloading packages:</code> from dnf4 and
+<code>Failed to download packages</code> from dnf5. That is deliberately broad --
+a repository with <code>skip_if_unavailable</code> turns an unreachable mirror into
+a warning and carries on, so an unrelated failure in the same run can
+carry a matching line and be retried for the whole deadline. One wasted
+deadline on a failure that would have failed anyway is the cheaper
+mistake; <code>tools/ci/test-dnf.sh</code> pins that trade rather than leaving it
+to a comment.</p>
+<p>Two things follow for callers. The wrapper merges dnf's stderr into its
+stdout, because that is what it matches on, so a caller that captures
+the wrapper's stdout captures dnf's diagnostics with it -- group an
+<code>||</code> chain before redirecting it (<code>{ a || b; } &gt;/dev/null 2&gt;&amp;1</code>), since
+a redirection on a list binds to its last command alone. And where a
+fallback arm exists at all, give it a short <code>DNF_RETRY_TIMEOUT</code> so that
+the waiting is paid once per install rather than once per arm.</p>
+<p>It has four callers:</p>
+<ul>
+<li><code>tools/test-package-install.sh</code> and <code>tools/probe-qemu-versions.sh</code> run
+  dnf inside a container, where the wrapper has to be mounted to be
+  callable; that is what <code>-v "$REPO_ROOT/tools/ci/dnf.sh:/dnf.sh:ro"</code>
+  is for.</li>
+<li><code>tools/test-package-functional.sh</code> already mounts the repository at
+  <code>/workspace</code> and calls it from there. dnf loads every enabled
+  repository's metadata on its first transaction, so later calls reuse
+  that, but they still download packages from the mirrors, which a
+  rotation deletes too. So every dnf in the leg goes through the
+  wrapper, the best-effort installs ending in <code>|| true</code> included: losing
+  the newer interpreters to a 404 fails the leg later at the Python
+  check, with a message that hides the mirror, and losing
+  <code>qemu-storage-daemon</code> skips the bitmap oracle tests without a word.</li>
+<li><code>tools/validate-published-release.sh</code>, the manual release check, finds
+  the wrapper relative to itself, so it only has it when run from a
+  clone. "From a clone" means the script's own resolved directory is
+  the enclosing tree's <code>tools/</code>, not merely that something exists at
+  <code>tools/ci/dnf.sh</code>: a lone copy run from <code>/tmp/foo/</code> would otherwise
+  resolve the probe to <code>/tmp/tools/ci/dnf.sh</code> and run whatever a local
+  user had left there with <code>sudo</code> already primed. The check compares
+  <code>realpath</code>-derived names rather than inodes, because <code>test -ef</code>
+  follows a symlink planted at <code>/tmp/tools/validate-published-release.sh</code>
+  back to the real file and passes. A lone copy falls back to plain dnf
+  and prints a note saying so, because there a mirror mid-rotation looks
+  like a broken artifact.</li>
+</ul>
+<p>The wrapper needs bash, <code>mktemp</code>, <code>tee</code> and <code>grep</code> wherever it runs,
+which every image in the matrix has.</p>
+<p>The deb arms of the same container legs carry the same third-party risk
+-- a Debian or Ubuntu mirror caught mid-push fails with <code>Hash Sum
+mismatch</code>, or a 404 for a <code>Packages</code> file its <code>InRelease</code> still names --
+and still call <code>apt-get</code> directly. That is deliberate for now, to keep
+this wrapper about dnf, and is tracked in
+<a href="https://github.com/shakenfist/instar/issues/955">#955</a>.</p>
+<h3 id="self-hosted-runners-and-the-github-cli">Self-hosted runners and the GitHub CLI<a class="headerlink" href="#self-hosted-runners-and-the-github-cli" title="Permanent link">&para;</a></h3>
+<p>The same applies to <code>gh</code>: the <code>[self-hosted, debian-13, ...]</code> runners do
+not ship it either, so any job that files an issue, opens a PR or
+otherwise calls the GitHub CLI must install it first. Do not paste an
+apt block into the workflow -- call the shared installer, which is a
+no-op when <code>gh</code> is already present:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Install GitHub CLI on host</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">        </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tools/ci/install-gh-cli.sh</span>
 </code></pre></div>
-<p>Cache invalidation needed when:
-- Switching to different image
-- After writes that modify L2 tables</p>
-<h2 id="compressed-cluster-handling">Compressed Cluster Handling<a class="headerlink" href="#compressed-cluster-handling" title="Permanent link">&para;</a></h2>
-<p>Decompression requires full cluster buffer:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">read_compressed_cluster</span><span class="p">(</span><span class="n">QCow2Image</span><span class="w"> </span><span class="o">*</span><span class="n">img</span><span class="p">,</span><span class="w"> </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">l2_entry</span><span class="p">,</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">                            </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">guest_offset</span><span class="p">,</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">len</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">coffset</span><span class="p">;</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">csize</span><span class="p">;</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="n">parse_compressed_entry</span><span class="p">(</span><span class="n">l2_entry</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">coffset</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">csize</span><span class="p">);</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">    </span><span class="c1">// Read compressed data</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="kt">uint8_t</span><span class="w"> </span><span class="o">*</span><span class="n">compressed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">csize</span><span class="p">);</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="n">pread</span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">fd</span><span class="p">,</span><span class="w"> </span><span class="n">compressed</span><span class="p">,</span><span class="w"> </span><span class="n">csize</span><span class="p">,</span><span class="w"> </span><span class="n">coffset</span><span class="p">);</span>
-<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
-<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">    </span><span class="c1">// Decompress to full cluster</span>
-<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">    </span><span class="kt">uint8_t</span><span class="w"> </span><span class="o">*</span><span class="n">decompressed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">cluster_size</span><span class="p">);</span>
-<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">    </span><span class="n">decompress</span><span class="p">(</span><span class="n">compressed</span><span class="p">,</span><span class="w"> </span><span class="n">csize</span><span class="p">,</span><span class="w"> </span><span class="n">decompressed</span><span class="p">,</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">cluster_size</span><span class="p">);</span>
-<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>
-<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">    </span><span class="c1">// Copy requested range</span>
-<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">    </span><span class="kt">size_t</span><span class="w"> </span><span class="n">in_cluster</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">guest_offset</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">cluster_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">);</span>
-<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">    </span><span class="n">memcpy</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">decompressed</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">in_cluster</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
-<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>
-<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">    </span><span class="n">free</span><span class="p">(</span><span class="n">compressed</span><span class="p">);</span>
-<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">    </span><span class="n">free</span><span class="p">(</span><span class="n">decompressed</span><span class="p">);</span>
-<a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a><span class="p">}</span>
-</code></pre></div>
-<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Permanent link">&para;</a></h2>
-<p>Robust parsing should handle:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">typedef</span><span class="w"> </span><span class="k">enum</span><span class="w"> </span><span class="n">QCow2Error</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="n">QCOW2_OK</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="n">QCOW2_ERR_INVALID_MAGIC</span><span class="p">,</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">    </span><span class="n">QCOW2_ERR_UNSUPPORTED_VERSION</span><span class="p">,</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">    </span><span class="n">QCOW2_ERR_UNKNOWN_FEATURE</span><span class="p">,</span><span class="w">      </span><span class="c1">// Incompatible feature set</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">    </span><span class="n">QCOW2_ERR_CORRUPT</span><span class="p">,</span><span class="w">              </span><span class="c1">// CORRUPT flag set</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">    </span><span class="n">QCOW2_ERR_INVALID_CLUSTER_BITS</span><span class="p">,</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span><span class="n">QCOW2_ERR_INVALID_REFCOUNT_ORDER</span><span class="p">,</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">    </span><span class="n">QCOW2_ERR_MISALIGNED_OFFSET</span><span class="p">,</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="n">QCOW2_ERR_RESERVED_BITS</span><span class="p">,</span>
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="n">QCOW2_ERR_IO_ERROR</span><span class="p">,</span>
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">    </span><span class="n">QCOW2_ERR_DECOMPRESSION</span><span class="p">,</span>
-<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">    </span><span class="n">QCOW2_ERR_DECRYPTION</span><span class="p">,</span>
-<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="p">}</span><span class="w"> </span><span class="n">QCow2Error</span><span class="p">;</span>
-</code></pre></div>
-<h2 id="consistency-checking">Consistency Checking<a class="headerlink" href="#consistency-checking" title="Permanent link">&para;</a></h2>
-<p>Validate on open:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">validate_qcow2</span><span class="p">(</span><span class="n">QCow2Image</span><span class="w"> </span><span class="o">*</span><span class="n">img</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="c1">// Check magic</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">magic</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">QCOW_MAGIC</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_INVALID_MAGIC</span><span class="p">;</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">    </span><span class="c1">// Check version</span>
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">version</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">version</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_UNSUPPORTED_VERSION</span><span class="p">;</span>
-<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>
-<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="w">    </span><span class="c1">// Check incompatible features</span>
-<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">unknown</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">incompatible_features</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="o">~</span><span class="n">KNOWN_INCOMPAT</span><span class="p">;</span>
-<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_UNKNOWN_FEATURE</span><span class="p">;</span>
-<a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a>
-<a id="__codelineno-10-18" name="__codelineno-10-18" href="#__codelineno-10-18"></a><span class="w">    </span><span class="c1">// Check corrupt flag</span>
-<a id="__codelineno-10-19" name="__codelineno-10-19" href="#__codelineno-10-19"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">incompatible_features</span><span class="w"> </span><span class="o">&amp;</span><span class="w"> </span><span class="n">QCOW2_INCOMPAT_CORRUPT</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-20" name="__codelineno-10-20" href="#__codelineno-10-20"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_CORRUPT</span><span class="p">;</span>
-<a id="__codelineno-10-21" name="__codelineno-10-21" href="#__codelineno-10-21"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-22" name="__codelineno-10-22" href="#__codelineno-10-22"></a>
-<a id="__codelineno-10-23" name="__codelineno-10-23" href="#__codelineno-10-23"></a><span class="w">    </span><span class="c1">// Validate cluster_bits</span>
-<a id="__codelineno-10-24" name="__codelineno-10-24" href="#__codelineno-10-24"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">cluster_bits</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">9</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">cluster_bits</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">21</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-25" name="__codelineno-10-25" href="#__codelineno-10-25"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_INVALID_CLUSTER_BITS</span><span class="p">;</span>
-<a id="__codelineno-10-26" name="__codelineno-10-26" href="#__codelineno-10-26"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-27" name="__codelineno-10-27" href="#__codelineno-10-27"></a>
-<a id="__codelineno-10-28" name="__codelineno-10-28" href="#__codelineno-10-28"></a><span class="w">    </span><span class="c1">// Validate refcount_order (v3 only)</span>
-<a id="__codelineno-10-29" name="__codelineno-10-29" href="#__codelineno-10-29"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">version</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">img</span><span class="o">-&gt;</span><span class="n">header</span><span class="p">.</span><span class="n">refcount_order</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">6</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-10-30" name="__codelineno-10-30" href="#__codelineno-10-30"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_ERR_INVALID_REFCOUNT_ORDER</span><span class="p">;</span>
-<a id="__codelineno-10-31" name="__codelineno-10-31" href="#__codelineno-10-31"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-10-32" name="__codelineno-10-32" href="#__codelineno-10-32"></a>
-<a id="__codelineno-10-33" name="__codelineno-10-33" href="#__codelineno-10-33"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">QCOW2_OK</span><span class="p">;</span>
-<a id="__codelineno-10-34" name="__codelineno-10-34" href="#__codelineno-10-34"></a><span class="p">}</span>
-</code></pre></div>
-<h2 id="qemu-implementation-limits">qemu Implementation Limits<a class="headerlink" href="#qemu-implementation-limits" title="Permanent link">&para;</a></h2>
-<p>These are qemu-specific but useful guidelines:</p>
+<p>The <code>[self-hosted, claude-code]</code> and <code>[self-hosted, static]</code> runners do
+have <code>gh</code> preinstalled, which is why the Claude Code workflows and the
+comment-triggered bot workflows call it directly. The <code>static</code> case is
+load-bearing rather than incidental: <code>shakenfist/actions</code>'
+<code>pr-bot-trigger</code> composite action -- the first step of every
+<code>@shakenfist-bot please ...</code> workflow across the fleet -- is built
+entirely on <code>gh api</code> and <code>gh pr comment</code>, so if those runners lacked
+<code>gh</code> no bot trigger anywhere would work. Instar's own
+<code>pr-address-comments.yml</code> run 24368074053 (2026-04-13) has that step
+passing on a <code>static</code> runner.</p>
+<p>So the rule is per runner label, not per workflow: add the installer
+step on <code>debian-13</code> (and any new pool that turns out to lack <code>gh</code>), and
+leave the <code>claude-code</code> and <code>static</code> jobs alone.</p>
+<p>This one bites late rather than early. The <code>gh</code> call is usually the last
+thing a job does -- open the PR, file the issue -- so the job burns its
+full runtime, succeeds at the real work, and then dies on
+<code>gh: command not found</code>. That is exactly what happened to
+<code>rust-nightly-bump</code> on 2026-08-24: it validated <code>nightly-2026-08-24</code>,
+committed it and pushed the branch, then failed the run without opening
+the PR. Worse, an <code>if: failure()</code> error-reporting step that calls <code>gh</code>
+silently swallows the report of the original failure when <code>gh</code> is
+missing.</p>
+<h3 id="merge-queue-and-the-develop-ruleset">Merge queue and the <code>develop</code> ruleset<a class="headerlink" href="#merge-queue-and-the-develop-ruleset" title="Permanent link">&para;</a></h3>
+<p><code>develop</code> is gated by a repository <strong>ruleset</strong> named "Develop branch"
+(not classic branch protection — the whole Shaken Fist fleet uses
+rulesets). It requires merges to go through GitHub's merge queue, which
+is what runs the seven-distro package matrix; see
+<a href="/components/instar/testing/running/">running the tests</a> for what runs on a pull request versus in the
+queue.</p>
+<p>The configuration is recorded here so it can be recreated if the
+repository ever is. It mirrors <code>shakenfist/shakenfist</code>'s ruleset of the
+same name:</p>
 <table>
 <thead>
 <tr>
-<th>Limit</th>
+<th>Setting</th>
 <th>Value</th>
-<th>Notes</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Max L1 table</td>
-<td>32 MB</td>
-<td>~2 PB addressable</td>
+<td>Ruleset</td>
+<td>"Develop branch", id <code>20783686</code> (created 2026-08-12)</td>
 </tr>
 <tr>
-<td>Max refcount table</td>
-<td>8 MB</td>
-<td>~2 PB clusters</td>
+<td>Target</td>
+<td><code>refs/heads/develop</code></td>
 </tr>
 <tr>
-<td>Max cluster size</td>
-<td>2 MB</td>
-<td>cluster_bits &lt;= 21</td>
+<td>Enforcement</td>
+<td>active</td>
 </tr>
 <tr>
-<td>Max backing file name</td>
-<td>1023 bytes</td>
-<td></td>
+<td>Bypass</td>
+<td>team <code>shakenfist/sf-can-skip-merge-queue</code>, mode <code>always</code></td>
 </tr>
 <tr>
-<td>Max snapshots</td>
-<td>65536</td>
-<td></td>
+<td>Rules</td>
+<td><code>deletion</code>, <code>non_fast_forward</code>, <code>merge_queue</code>, <code>pull_request</code>, <code>required_status_checks</code></td>
 </tr>
 <tr>
-<td>Max bitmaps</td>
-<td>65535</td>
-<td></td>
+<td>Required checks</td>
+<td><code>Can enqueue</code> and <code>Can merge</code> (GitHub Actions, integration 15368)</td>
+</tr>
+<tr>
+<td>Queue grouping</td>
+<td><code>ALLGREEN</code>, <code>max_entries_to_build: 1</code>, <code>max_entries_to_merge: 5</code></td>
+</tr>
+<tr>
+<td>Queue merge method</td>
+<td><code>MERGE</code>, min 1 entry, 5 minute wait</td>
+</tr>
+<tr>
+<td>Check timeout</td>
+<td>360 minutes</td>
+</tr>
+<tr>
+<td>Required approvals</td>
+<td>0 (<code>dismiss_stale_reviews_on_push: true</code>)</td>
 </tr>
 </tbody>
 </table>
-<h2 id="external-references">External References<a class="headerlink" href="#external-references" title="Permanent link">&para;</a></h2>
-<h3 id="qemu-source-code">qemu Source Code<a class="headerlink" href="#qemu-source-code" title="Permanent link">&para;</a></h3>
+<p><strong><code>Can merge</code> was added second, and the gap between the two was not
+theoretical.</strong> <code>Can merge</code> only runs on <code>merge_group</code> events, so until
+a real merge group had executed GitHub had never seen that check
+context — and requiring a context that has never reported blocks every
+merge, on a branch that had no protection to fall back to. The ruleset
+therefore shipped on 2026-08-12 requiring <code>Can enqueue</code> alone, and
+<code>Can merge</code> was added on 2026-08-15 once the queue had made the context
+exist.</p>
+<p>In between, two PRs merged through the queue <strong>without the matrix
+gating them</strong>, because a job that is <em>skipped</em> reports success while a
+job that never runs reports nothing at all. <code>Can enqueue</code> carries an
+<code>if</code> test that excludes <code>merge_group</code>, so inside a merge group it skips,
+reports success, and satisfies the only required check. Both merges
+followed the same clock: <code>Can enqueue</code> skipped, and GitHub merged the
+entry thirty one seconds later with the seven-distro matrix still
+running. #496's matrix then took until 14:10Z to finish, and was green.</p>
+<h1 id="493s-was-not-rocky-9-went-red-seventeen-minutes-after-that-pr-had">493's was not — Rocky 9 went red seventeen minutes after that PR had<a class="headerlink" href="#493s-was-not-rocky-9-went-red-seventeen-minutes-after-that-pr-had" title="Permanent link">&para;</a></h1>
+<p>already merged, Ubuntu 22.04 and Debian 12 followed, and the <code>Can
+merge</code> aggregate reported <code>failure</code> seventy five minutes post-merge.
+The regression it was reporting (the release image's glibc floor) sat
+on <code>develop</code> until #496 fixed it.</p>
+<p>If you are recreating this repository, add both contexts up front only
+if you can also arrange for a merge group to have run; otherwise
+reproduce the two-step order above. To add a required context to a live
+ruleset, transform the exported object rather than PUTting the <code>GET</code>
+response back unchanged — the response carries fields that are not part
+of the update schema (<code>id</code>, <code>_links</code>, and <code>"parameters": null</code> on the
+rules that take no parameters):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="s1">  name, target, enforcement, conditions,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="s1">  bypass_actors: [.bypass_actors[] | {actor_id, actor_type, bypass_mode}],</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="s1">  rules: [.rules[]</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="s1">    | if .type == "required_status_checks"</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="s1">      then .parameters.required_status_checks</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="s1">             += [{context: "Can merge", integration_id: 15368}]</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="s1">      else . end</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="s1">    | if .parameters == null then {type: .type} else . end]}'</span><span class="w"> </span>&gt;<span class="w"> </span>ruleset.json
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span>repos/shakenfist/instar/rulesets/20783686<span class="w"> </span>--input<span class="w"> </span>ruleset.json
+</code></pre></div>
+<p>Read it back and diff it against the intent afterwards; dropping
+<code>bypass_actors</code> from the payload silently removes the bypass.</p>
+<p>Two other settings deserve explanation:</p>
 <ul>
-<li><code>block/qcow2.h</code> - Structure definitions</li>
-<li><code>block/qcow2.c</code> - Core implementation</li>
-<li><code>block/qcow2-cluster.c</code> - Cluster operations</li>
-<li><code>block/qcow2-refcount.c</code> - Reference counting</li>
-<li><code>block/qcow2-snapshot.c</code> - Snapshot handling</li>
-<li><code>docs/interop/qcow2.txt</code> - Official specification</li>
+<li><strong><code>max_entries_to_build: 1</code></strong> bounds the cost of the matrix. Only one
+  merge group builds at a time, so the seven-wide fan-out is seven
+  on-demand runners for one PR, not seven per queued PR.</li>
+<li><strong>The required checks are the two aggregate jobs, never the individual
+  matrix entries.</strong> Entry names change whenever the distro list does,
+  and a required check whose name no longer exists blocks every merge
+  permanently. <code>can_enqueue</code> aggregates the pull-request jobs;
+  <code>can_merge</code> aggregates the merge-queue jobs. Both use <code>always()</code> plus
+  an event test so they always report, because a required check that
+  never reports leaves the queue waiting forever.</li>
 </ul>
-<h3 id="other-implementations">Other Implementations<a class="headerlink" href="#other-implementations" title="Permanent link">&para;</a></h3>
+<p>To inspect or recreate it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets<span class="w"> </span>--jq<span class="w"> </span><span class="s1">'.[] | "\(.id) \(.name) \(.enforcement)"'</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/shakenfist/instar/rulesets/&lt;id&gt;
+</code></pre></div>
+<p><code>.github/exported-config/</code> carries the nightly export of the live
+ruleset state, which is the machine-readable companion to the table
+above; the export proposes its updates as pull requests rather than
+committing directly.</p>
+<h3 id="differential-fuzzing">Differential fuzzing<a class="headerlink" href="#differential-fuzzing" title="Permanent link">&para;</a></h3>
+<p>On-demand differential fuzzing compares instar against qemu-img on randomly
+generated images to find behavioral divergences:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Run locally (requires instar binary and qemu-img)</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>python3<span class="w"> </span>scripts/differential-fuzz.py<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span>--instar<span class="w"> </span>src/target/release/instar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span>--iterations<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span>--seed<span class="w"> </span><span class="m">42</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="c1"># Trigger via GitHub Actions (workflow_dispatch)</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>differential-fuzz.yml<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">iterations</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">    </span>-f<span class="w"> </span><span class="nv">seed</span><span class="o">=</span><span class="m">42</span>
+</code></pre></div>
+<p>The fuzzer generates random images (varying format, size, cluster size,
+compression, data patterns), runs chains of operations (info, check, convert)
+against both tools, and reports divergences with full reproduction details.</p>
+<p>When libyal tools are available (<code>vmdkinfo</code>, <code>vhdiinfo</code>, <code>qcowinfo</code>), the
+fuzzer also cross-checks instar output against these independent forensic-grade
+parsers. This provides a third opinion for QCOW2 (alongside qemu-img) and
+fills the gap for VMDK/VHD/VHDX where qemu-img check is unavailable.</p>
+<p>See <code>scripts/differential-fuzz.py</code> for implementation details.</p>
+<h3 id="coverage-guided-fuzzing">Coverage-guided fuzzing<a class="headerlink" href="#coverage-guided-fuzzing" title="Permanent link">&para;</a></h3>
+<p>Coverage-guided fuzzing uses <code>cargo-fuzz</code> (libFuzzer) to exercise the
+parser crates directly without the VMM/KVM stack:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Inside the instar-build container:</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>src/fuzz
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>cargo<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>fuzz_qcow2_header<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
+</code></pre></div>
+<p>45 fuzz targets cover all parser crates (QCOW2, VMDK, VHD, VHDX,
+VDI, Parallels, QCOW1, DMG, RAW, LUKS) including header parsing,
+L1/L2 lookup, refcount traversal, and decompression, plus the
+create / resize / rebase / commit planners, the qcow2 check-repair
+planners (<code>fuzz_check_repair</code>), the map extent walkers, the
+snapshot table parser (<code>fuzz_snapshot_parse</code>), the snapshot
+refcount mutators (<code>fuzz_snapshot_refcount</code>), the dd window math
+(<code>fuzz_dd_window</code>), CHS geometry rounding
+(<code>fuzz_chs_rounded_size</code>), windowed read primitives
+(<code>fuzz_dd_read</code>), and the qcow2-write planner (<code>fuzz_qcow2_write</code>,
+which drives the write/copy-on-write planner through the crate's
+<code>sim</code> harness asserting the <code>max_rc &lt; 3</code> COW invariant oracle, and
+<code>fuzz_qcow2_write_growth</code>). Seed the corpus from <code>instar-testdata</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>python3<span class="w"> </span>scripts/extract-fuzz-corpus.py<span class="w"> </span>--testdata<span class="w"> </span>/path/to/instar-testdata
+</code></pre></div>
+<p>A whole-image seed above <code>MAX_SEED_SIZE</code> (4 MiB) is refused, which
+matters for the fixtures curated to be hostile input: a manifest
+fixture a few kilobytes over the cap used to be absent from every
+untruncated target while the manifest, the documentation and the
+nightly run all looked healthy. The run now names those fixtures,
+nearest the cap first, in two groups -- the ones a compact-seed
+builder reshaped, which are in a target in the shape it consumes,
+and the ones in no target at all, which is the gap worth acting on.
+The fix for one of those is a compact seed in the shape the target
+reads (<code>extract_snapshot_parse_seed</code> and <code>extract_vhd_parent_seed</code>
+are the examples), not a larger cap: most of what the report names
+is hundreds of megabytes, and a corpus of those slows every job
+that reads it.</p>
+<p>The CI workflow runs nightly at 04:00 UTC. Crashes are minimized and
+filed as GitHub Issues with the <code>security-audit</code> label immediately.
+See <code>src/fuzz/</code> for target implementations.</p>
+<h2 id="dependency-updates">Dependency updates<a class="headerlink" href="#dependency-updates" title="Permanent link">&para;</a></h2>
+<p>No workflow here runs Renovate. It runs centrally, from
+<code>shakenfist/development</code>'s fleet runner, over every repository in the
+organisation, and <code>renovate.json</code> extends that repository's
+<code>renovate-fleet</code> preset. The preset holds the policy shared across the
+fleet: the schedule (Saturdays, Sydney time, with majors and the
+grouped "CI tooling" pull request on the first of the month), the
+3-day <code>minimumReleaseAge</code>, automerge off, the pre-commit manager, SHA
+pins for third-party actions, the dependency dashboard and the
+assignee. <a href="https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md">The Renovate audit</a>
+describes the runner, its cadence and the preset's contents.</p>
+<p><code>renovate.json</code> keeps only what is instar's own: the bullseye freeze on
+the release image's base (see <a href="/components/instar/development/building/#do-not-bump-the-release-images-base">Do not bump the release image's
+base</a>), the crate groups, and the <code>customManagers</code> entry for the cargo
+tool pins, which <code>tools/ci/check-devcontainer-pins.sh</code> cross-checks
+against both Dockerfiles. Local <code>packageRules</code> are applied after the
+preset's, so they win where the two overlap.</p>
+<p>Do not add a <code>.github/workflows/renovate.yml</code> back: two Renovate
+instances over one repository race on branch creation. If updates seem
+to have stopped, the dependency dashboard issue shows when Renovate
+last saw this repository, and the fleet runner's run history in
+<code>shakenfist/development</code> shows why.</p>
+<h2 id="how-automated-review-works">How automated review works<a class="headerlink" href="#how-automated-review-works" title="Permanent link">&para;</a></h2>
+<p>The review job lives in the shared workflow
+<code>shakenfist/actions/.github/workflows/pr-auto-review.yml</code>, not in this
+repository. <code>automated_reviewer</code> in <code>functional-tests.yml</code> is only the caller:
+its <code>needs:</code> list names this project's test jobs, which is what gates the
+review on CI passing. The runner, the timeout, the bot-commit check and the
+fork restriction all live in the shared workflow.</p>
+<p>Reviews run on same-repository pull requests only. The reviewer runs Claude
+Code with <code>--dangerously-skip-permissions</code> while holding a token with
+<code>pull-requests: write</code> and <code>issues: write</code>, and the PR diff is untrusted
+input, so a fork PR is skipped rather than reviewed. Fork PRs get a skipped
+job, not a failing one.</p>
+<p>The automated reviewer outputs structured JSON. The shared workflow validates
+it, creates GitHub issues for actionable items (action=fix or action=document),
+and posts a human-readable rendering as a PR comment with the raw JSON embedded
+in a collapsed <code>&lt;details&gt;</code> section. The schema and the renderer live in
+<code>shakenfist/actions</code> alongside the reviewer.</p>
+<p>The review comment includes links to the created issues with "Closes #N" syntax,
+so issues are automatically closed when the PR merges.</p>
+<p>Each review item has an <code>action</code> field:
+- <code>fix</code> - Must be fixed before merging (creates an issue)
+- <code>document</code> - Documentation should be added (creates an issue)
+- <code>consider</code> - Optional improvement (reviewer suggestion)
+- <code>none</code> - Informational observation only</p>
+<h2 id="workflow-files">Workflow Files<a class="headerlink" href="#workflow-files" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>qcow2-rs</strong> (Rust): <a href="https://github.com/panda-re/qcow-rs">https://github.com/panda-re/qcow-rs</a></li>
-<li><strong>go-qcow2</strong> (Go): <a href="https://github.com/zchee/go-qcow2">https://github.com/zchee/go-qcow2</a></li>
-<li><strong>ocaml-qcow</strong> (OCaml): <a href="https://github.com/mirage/ocaml-qcow">https://github.com/mirage/ocaml-qcow</a></li>
-<li><strong>qcow2-parser</strong> (Python): <a href="https://github.com/nirs/qcow2-parser">https://github.com/nirs/qcow2-parser</a></li>
+<li><code>.github/workflows/functional-tests.yml</code> - Main CI, and the caller for the
+  shared automated review workflow
+  (<code>shakenfist/actions/.github/workflows/pr-auto-review.yml</code>)</li>
+<li><code>.github/workflows/release.yml</code> - Release workflow, on a <code>v*</code> tag: the CI gate, the version check, the build, then Sigstore-signed tags and GitHub Releases with pre-compiled binaries (see <a href="/components/instar/development/releases/">Releases</a>)</li>
+<li><code>.github/workflows/pr-re-review.yml</code> - Manual re-review trigger</li>
+<li><code>.github/workflows/pr-retest.yml</code> - Manual retest trigger via bot command</li>
+<li><code>.github/workflows/pr-fix-tests.yml</code> - Test failure fixing</li>
+<li><code>.github/workflows/test-drift-fix.yml</code> - Scheduled/on-demand test maintenance</li>
+<li><code>.github/workflows/differential-fuzz.yml</code> - On-demand differential fuzzing (instar vs qemu-img + libyal)</li>
+<li><code>.github/workflows/coverage-fuzz.yml</code> - Coverage-guided fuzzing of parser crates (nightly + PR)</li>
+<li><code>.github/workflows/nightly-matrix.yml</code> - The nightly half of the distro matrix: the six heavy VHD conversion tests on all seven distros, plus a full-suite leg that measures <code>tests/stestr-timing.txt</code> and a separate job, holding the only write scopes in the workflow and running no tests, that publishes the refresh. Files an issue when a leg fails, when the refresh fails, and when there was no measurement to refresh from (see "The nightly matrix's timing refresh and failure reporting" in <code>docs/testing/running.md</code>)</li>
+<li><code>.github/workflows/rust-nightly-bump.yml</code> - Weekly devcontainer Rust nightly pin bump (see <a href="/components/instar/development/building/#toolchain-pinning">Toolchain pinning</a>)</li>
+<li><code>.github/workflows/codeql-analysis.yml</code> - CodeQL static analysis (push/PR to develop, plus weekly cron)</li>
+<li><code>.github/workflows/supply-chain.yml</code> - gitleaks secret scanning on debian-13 (PR/push, plus weekly cron)</li>
+<li><code>.github/workflows/agent-context.yml</code> - skillsaw lint of <code>AGENTS.md</code>, <code>CLAUDE.md</code> and <code>.claude/</code>, by running the pre-commit hook (PR and push to develop, both path-filtered)</li>
+<li><code>.github/workflows/lint.yml</code> - rustfmt and clippy in the containerised toolchain (PR, path-filtered to the Rust tree)</li>
+<li><code>.github/workflows/export-repo-config.yml</code> - nightly export of this repository's GitHub settings for the fleet configuration audit</li>
+<li><code>.github/workflows/mermaid-lint.yml</code> - renders every mermaid diagram in the repository's markdown and fails on any that does not parse, by calling the shared <code>shakenfist/actions/mermaid-lint@main</code> composite action over this checkout (PR, push to develop, and workflow_dispatch; path-filtered to markdown)</li>
 </ul>
-<h3 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h3>
-<ul>
-<li><code>qemu-img info</code> - Display image information</li>
-<li><code>qemu-img check</code> - Validate image consistency</li>
-<li><code>qemu-img convert</code> - Convert between formats</li>
-<li><code>qemu-img snapshot</code> - Manage snapshots</li>
-</ul>
-<h3 id="articles">Articles<a class="headerlink" href="#articles" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Subcluster allocation: <a href="https://blogs.igalia.com/berto/2020/12/03/subcluster-allocation-for-qcow2-images/">https://blogs.igalia.com/berto/2020/12/03/subcluster-allocation-for-qcow2-images/</a></li>
-<li>Metadata checks: <a href="https://blogs.igalia.com/berto/2017/02/08/qemu-and-the-qcow2-metadata-checks/">https://blogs.igalia.com/berto/2017/02/08/qemu-and-the-qcow2-metadata-checks/</a></li>
-<li>L2 cache tuning: <a href="https://www.ibm.com/blog/how-to-tune-qemu-l2-cache-size-and-qcow2-cluster-size/">https://www.ibm.com/blog/how-to-tune-qemu-l2-cache-size-and-qcow2-cluster-size/</a></li>
-</ul>
+<p>The self-hosted runners have no Docker preinstalled, so any job touching
+<code>docker</code> or a container-backed Makefile target needs an "Install Docker"
+step -- see
+<a href="#self-hosted-runners-and-docker">Self-hosted runners and Docker</a>.</p>
+<p>The <code>debian-13</code> runners have no <code>gh</code> preinstalled either, so any job on
+those that calls the GitHub CLI needs a <code>tools/ci/install-gh-cli.sh</code>
+step -- see
+<a href="#self-hosted-runners-and-the-github-cli">Self-hosted runners and the GitHub CLI</a>.</p>
 
 
 
@@ -15595,7 +16306,7 @@ common pitfalls and best practices.</p>
 
 
 <p class="md-content__report-issue">
-  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/instar/qcow2/qcow2-implementation-notes.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/instar/qcow2/qcow2-implementation-notes.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/instar/qcow2/qcow2-implementation-notes/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
+  <a href="https://github.com/shakenfist/shakenfist/issues/new?title=Docs%20issue%3A%20components/instar/development/ci.md&body=%2A%2ASource%20file%3A%2A%2A%20%60components/instar/development/ci.md%60%0A%2A%2APage%20URL%3A%2A%2A%20https%3A//shakenfist.com/components/instar/development/ci/%0A%0A%2A%2ADescribe%20the%20issue%3A%2A%2A%0A&labels=documentation" target="_blank" rel="noopener">
     📝 Report an issue with this page
   </a>
 </p>

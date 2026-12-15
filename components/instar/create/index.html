@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/create/">
       
       
-        <link rel="prev" href="../commit/">
+        <link rel="prev" href="../measure/">
       
       
-        <link rel="next" href="../dd/">
+        <link rel="next" href="../resize/">
       
       
         
@@ -27,7 +27,7 @@
     
     
       
-        <title>`instar create` — create a new empty disk image - Shaken Fist</title>
+        <title>instar create - Shaken Fist</title>
       
     
     
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              `instar create` — create a new empty disk image
+              instar create
             
           </span>
         </div>
@@ -5101,14 +5101,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../amend/" class="md-nav__link">
+      <a href="../installation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar amend` — change qcow2 image options in place
+    Installation
   
 
     
@@ -5129,14 +5129,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../bitmap/" class="md-nav__link">
+      <a href="../configuration/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar bitmap` — manage qcow2 persistent dirty bitmaps
+    Configuration
   
 
     
@@ -5157,14 +5157,210 @@
   
   
     <li class="md-nav__item">
-      <a href="../commit/" class="md-nav__link">
+      <a href="../remote-input/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar commit` — merge an overlay's data into its backing
+    Remote input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar info
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chain-discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing chains (instar info --chain)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar compare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../convert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar convert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar dd
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../measure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar measure
   
 
     
@@ -5201,7 +5397,7 @@
   <span class="md-ellipsis">
     
   
-    `instar create` — create a new empty disk image
+    instar create
   
 
     
@@ -5219,7 +5415,7 @@
   <span class="md-ellipsis">
     
   
-    `instar create` — create a new empty disk image
+    instar create
   
 
     
@@ -5447,6 +5643,188 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img create">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#raw-create-runs-entirely-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Raw create runs entirely host-side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-descriptors-omit-qemus-ddb-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK descriptors omit qemu's DDB lines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-flat-extent-names-must-fit-the-descriptor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK flat extent names must fit the descriptor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create refuses a pre-existing extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create stops at 64 extents (128 GiB)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK monolithicSparse omits the redundant grain directory and both copies of the grain tables
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK grain_size is instar's own option, and qemu-img can only read the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD virtual_size diverges from qemu-img by CHS rounding
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-compat010-is-silently-upgraded-to-11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 compat=0.10 is silently upgraded to 1.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-compression_typezstd-is-accept-ignored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 compression_type=zstd is accept-ignored
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vhdx default block_size scales with the size, as qemu-img's does
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A VHDX is at most 64 TiB, and its size is a multiple of 512
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vhdx log_size is accept-ignored; qemu-img writes the log it is asked for
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dynamic vhdx block_state_zero=off is accepted and ignored; qemu-img writes a different BAT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-conectix-block-is-not-a-vhd-footer-on-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A conectix block is not a VHD footer on its own
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-fixed-subformat-carries-footer-only-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD fixed subformat carries footer-only metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5487,70 +5865,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../dd/" class="md-nav__link">
+      <a href="../resize/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar dd` — windowed block copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../map/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar map` — emit the allocation map of a disk image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../measure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar measure` — predict file size for a target format
+    instar resize
   
 
     
@@ -5578,7 +5900,7 @@
   <span class="md-ellipsis">
     
   
-    `instar rebase` — change an overlay's backing-file reference
+    instar rebase
   
 
     
@@ -5599,14 +5921,42 @@
   
   
     <li class="md-nav__item">
-      <a href="../resize/" class="md-nav__link">
+      <a href="../commit/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar resize` — change a disk image's virtual size
+    instar commit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar map
   
 
     
@@ -5634,7 +5984,7 @@
   <span class="md-ellipsis">
     
   
-    `instar snapshot` — manage internal qcow2 snapshots
+    instar snapshot
   
 
     
@@ -5655,14 +6005,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../chain-discovery/" class="md-nav__link">
+      <a href="../amend/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Backing Chain Discovery
+    instar amend
   
 
     
@@ -5683,14 +6033,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../chain-config/" class="md-nav__link">
+      <a href="../bitmap/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Chain Config Protocol
+    instar bitmap
   
 
     
@@ -5711,14 +6061,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../check/" class="md-nav__link">
+      <a href="../bench/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Check
+    instar bench
   
 
     
@@ -5739,14 +6089,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compare/" class="md-nav__link">
+      <a href="../output-formats/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Compare
+    Output formats and qemu-img versions
   
 
     
@@ -5767,14 +6117,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../configuration/" class="md-nav__link">
+      <a href="../quirks/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Configuration Guide
+    Differences from qemu-img
   
 
     
@@ -5795,14 +6145,126 @@
   
   
     <li class="md-nav__item">
-      <a href="../convert/" class="md-nav__link">
+      <a href="../format-coverage/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Convert
+    Format coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-audits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security audits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../platform-usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How platforms use qemu-img
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../technology-primer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Technology primer
   
 
     
@@ -5851,42 +6313,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../format-detection-safety/" class="md-nav__link">
+      <a href="../testing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Format Auto-Detection Safety in Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../format-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Detection and Safety Check Coverage
+    Testing
   
 
     
@@ -5935,126 +6369,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../security/" class="md-nav__link">
+      <a href="../chain-config/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Image Handling and qemu-img Security Vulnerabilities
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../info/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Info
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../installation/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Installation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench — benchmark the sandboxed I/O path
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Integration Test Suite
+    Chain config protocol
   
 
     
@@ -6102,15 +6424,62 @@
   
   
   
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_33" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_33" id="__nav_3_8_33_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commentary
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_33_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_33">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commentary
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../output-formats/" class="md-nav__link">
+      <a href="../commentary/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Output Formats
+    Introduction to the commentary
   
 
     
@@ -6131,14 +6500,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../quirks/" class="md-nav__link">
+      <a href="../commentary/reading-order/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Quirks
+    Reading order
   
 
     
@@ -6159,14 +6528,97 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../commentary/architectural-decisions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Usage Analysis
+    Architectural decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crates
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_34">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Crates
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crates/guest-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    guest-protocol
   
 
     
@@ -6187,14 +6639,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../remote-input/" class="md-nav__link">
+      <a href="../crates/fetch-protocol/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Remote input
+    fetch-protocol
   
 
     
@@ -6208,85 +6660,9 @@
 
               
             
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security-audits/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security Audits
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technology-primer/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Technology Primer
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../rust-rationale/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Why Rust for Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -6317,7 +6693,7 @@
   <span class="md-ellipsis">
     
   
-    Commentary
+    Development, in detail
   
 
     
@@ -6333,7 +6709,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Commentary
+    Development, in detail
   
 
           </label>
@@ -6346,14 +6722,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/" class="md-nav__link">
+      <a href="../development/building/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Instar Commentary
+    Building, containers and toolchains
   
 
     
@@ -6374,14 +6750,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/architectural-decisions/" class="md-nav__link">
+      <a href="../development/conventions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architectural Decisions
+    Code conventions and checks
   
 
     
@@ -6402,14 +6778,42 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/reading-order/" class="md-nav__link">
+      <a href="../development/ci/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Reading Order
+    CI and GitHub automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
   
 
     
@@ -6456,7 +6860,7 @@
   <span class="md-ellipsis">
     
   
-    Crates
+    Test image notes
   
 
     
@@ -6472,7 +6876,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Crates
+    Test image notes
   
 
           </label>
@@ -6485,14 +6889,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/fetch-protocol/" class="md-nav__link">
+      <a href="../image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Fetch Protocol Crate
+    About these notes
   
 
     
@@ -6513,14 +6917,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/guest-protocol/" class="md-nav__link">
+      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Guest Protocol Crate
+    cirros-qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2-v2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    virtualpc-vhd
   
 
     
@@ -6567,7 +7027,7 @@
   <span class="md-ellipsis">
     
   
-    Image Notes
+    Plans
   
 
     
@@ -6580,173 +7040,6 @@
         
         <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_37_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8_37">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Image Notes
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    cirros-qcow2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qcow2-v2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    virtualpc-vhd Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plans
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6896,6 +7189,341 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-543-merge-queue-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cutting the merge queue's critical path
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing-path resolution oracle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-654-subcluster-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One subcluster classification for qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2 format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_38">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    qcow2 format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    L1 and L2 tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference counting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Encryption
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write planner and executor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6929,7 +7557,7 @@
   <span class="md-ellipsis">
     
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
     
@@ -6945,7 +7573,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
           </label>
@@ -6958,14 +7586,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+      <a href="../quirks/output/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Compression System
+    Sizes and output
   
 
     
@@ -6986,14 +7614,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+      <a href="../quirks/detection/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Encryption System
+    Format detection
   
 
     
@@ -7014,14 +7642,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+      <a href="../quirks/image-structure/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Format Specification
+    Block tables and copy-on-write
   
 
     
@@ -7042,14 +7670,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-implementation-notes/" class="md-nav__link">
+      <a href="../quirks/differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Implementation Notes
+    VHD and VHDX differencing images
   
 
     
@@ -7070,14 +7698,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+      <a href="../quirks/vdi/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 L1/L2 Tables - Address Translation
+    VDI
   
 
     
@@ -7098,14 +7726,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+      <a href="../quirks/parallels/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Reference Counting System
+    Parallels
   
 
     
@@ -7126,14 +7754,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+      <a href="../quirks/qcow1/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Snapshot System
+    QCOW1
   
 
     
@@ -7154,14 +7782,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+      <a href="../quirks/dmg/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Write Planner and Executor
+    DMG
   
 
     
@@ -7208,7 +7836,7 @@
   <span class="md-ellipsis">
     
   
-    Raw
+    raw format
   
 
     
@@ -7224,7 +7852,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Raw
+    raw format
   
 
           </label>
@@ -7244,7 +7872,7 @@
   <span class="md-ellipsis">
     
   
-    Raw Disk Image Format
+    Raw disk images
   
 
     
@@ -7291,7 +7919,7 @@
   <span class="md-ellipsis">
     
   
-    Vmdk
+    Testing, in detail
   
 
     
@@ -7307,7 +7935,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Vmdk
+    Testing, in detail
   
 
           </label>
@@ -7320,14 +7948,265 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../testing/harness/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VMDK Compression and StreamOptimized Format
+    The test harness and test categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the tests, and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/test-images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test images and test data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/qemu-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qemu-img versions and baselines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differential-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differential fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/coverage-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coverage-guided fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differencing oracles and mutation harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_42" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_42" id="__nav_3_8_42_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VMDK format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_42">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    VMDK format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
   
 
     
@@ -7355,35 +8234,7 @@
   <span class="md-ellipsis">
     
   
-    VMDK Extent Types and Descriptor Format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../vmdk/vmdk-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    VMDK Format Specification
+    Extents and descriptors
   
 
     
@@ -7411,7 +8262,35 @@
   <span class="md-ellipsis">
     
   
-    VMDK Grain Directory and Grain Tables
+    Grain tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression and streamOptimized
   
 
     
@@ -15212,6 +16091,188 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img create">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#raw-create-runs-entirely-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Raw create runs entirely host-side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-descriptors-omit-qemus-ddb-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK descriptors omit qemu's DDB lines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-flat-extent-names-must-fit-the-descriptor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK flat extent names must fit the descriptor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create refuses a pre-existing extent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK split flat create stops at 64 extents (128 GiB)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK monolithicSparse omits the redundant grain directory and both copies of the grain tables
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VMDK grain_size is instar's own option, and qemu-img can only read the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD virtual_size diverges from qemu-img by CHS rounding
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-compat010-is-silently-upgraded-to-11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 compat=0.10 is silently upgraded to 1.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-compression_typezstd-is-accept-ignored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 compression_type=zstd is accept-ignored
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vhdx default block_size scales with the size, as qemu-img's does
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A VHDX is at most 64 TiB, and its size is a multiple of 512
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vhdx log_size is accept-ignored; qemu-img writes the log it is asked for
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dynamic vhdx block_state_zero=off is accepted and ignored; qemu-img writes a different BAT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-conectix-block-is-not-a-vhd-footer-on-its-own" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A conectix block is not a VHD footer on its own
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-fixed-subformat-carries-footer-only-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD fixed subformat carries footer-only metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15309,7 +16370,7 @@ rounding upwards. The resulting byte count is then rounded <strong>up</strong> t
 raw file gets: <code>create -f raw x 1025</code> writes 1536 bytes, as <code>qemu-img
 create</code> does for every format. A hexadecimal <code>SIZE</code> is accepted (<code>0x10</code> is 16 bytes),
 without a multiplier suffix after it; see
-<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">the size grammar</a>.
+<a href="/components/instar/quirks/output/#the-size-grammar-on-the-command-line">the size grammar</a>.
 <code>SIZE</code> is required unless <code>-b BACKING</code> is given, in
 which case it defaults to the backing file's virtual size. A monolithicFlat,
 twoGbMaxExtentFlat or twoGbMaxExtentSparse VMDK
@@ -15428,14 +16489,11 @@ specified.</p>
 - <code>grain_size</code> for the sparse subformats, twoGbMaxExtentSparse included —
   instar's own option, see the note below</p>
 <p>Accepted and ignored: <code>adapter_type</code>, <code>hwversion</code>, <code>toolsversion</code>.</p>
-<p>Note: qemu-img has no grain size option for vmdk at any subformat; <code>-o help</code>
-lists none and <code>-o grain_size=</code> is an invalid parameter. <code>--grain-size</code>, and
-<code>-o grain_size</code>, are instar's own extension, accepted for the sparse
-subformats and refused for both flat ones, which matches qemu-img's outcome.
-Because qemu-img cannot be asked for a non-default grain, there is no
-oracle for one and no parity to break; what has been measured is that
-such an image is still one qemu-img reads. See
-<a href="/components/instar/quirks/#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result">quirks.md</a>.</p>
+<p>Note: <code>grain_size</code> is instar's own extension, accepted for the sparse
+subformats and refused for both flat ones, and qemu-img has no grain size
+option at any subformat, so a non-default grain has no oracle. See
+<a href="#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result">VMDK <code>grain_size</code> is instar's own option, and qemu-img can only read the result</a>
+for what was measured instead.</p>
 <h4 id="monolithicflat">monolithicFlat<a class="headerlink" href="#monolithicflat" title="Permanent link">&para;</a></h4>
 <p><code>-o subformat=monolithicFlat</code> and <code>--subformat monolithicFlat</code> are the
 same request. The image is two files, written on the host with no guest:</p>
@@ -15454,7 +16512,8 @@ exist.</p>
 <p>The extent is sparse under every preallocation mode. qemu-img only
 truncates it too, so <code>falloc</code> and <code>full</code> write what <code>off</code> writes. The
 descriptor is the one <code>instar convert</code> writes, without qemu's DDB lines
-and with a constant CID (see <a href="/components/instar/quirks/#vmdk-descriptors-omit-qemus-ddb-lines">quirks.md</a>).</p>
+and with a constant CID (see
+<a href="#vmdk-descriptors-omit-qemus-ddb-lines">VMDK descriptors omit qemu's DDB lines</a>).</p>
 <p>Refused, before either file is opened:</p>
 <table>
 <thead>
@@ -15494,7 +16553,7 @@ and with a constant CID (see <a href="/components/instar/quirks/#vmdk-descriptor
 backing file", "Flat image can't enable zeroed grain", "Unsupported
 preallocation mode: metadata"); it has no grain size option at all. It
 writes any extent name verbatim (see
-<a href="/components/instar/quirks/#vmdk-flat-extent-names-must-fit-the-descriptor">quirks.md</a>). On
+<a href="#vmdk-flat-extent-names-must-fit-the-descriptor">VMDK flat extent names must fit the descriptor</a>). On
 the metadata refusal qemu-img leaves a zero-byte descriptor behind;
 instar leaves nothing. If a failure happens after a file has been opened
 (the extent's name is taken by a directory, or the extent cannot be
@@ -15520,7 +16579,7 @@ the one qemu-img 6.2.0 and later writes, including its disk database lines,
 apart from the <code>CID</code>: qemu-img writes a random value there and instar writes
 a constant one, so its output is reproducible. Builds from 6.0.0 to 6.1.1
 differ by a single line — they write no <code>ddb.toolsVersion</code> and instar does;
-see <a href="/components/instar/quirks/">quirks.md</a>.</p>
+see <a href="#vmdk-descriptors-omit-qemus-ddb-lines">VMDK descriptors omit qemu's DDB lines</a>.</p>
 <p>Every extent is synced before the descriptor is created, so a <code>create</code> that
 fails part-way leaves extent files with no descriptor, never a descriptor
 naming extents that are not there. That ordering is for a failed create
@@ -15539,7 +16598,7 @@ any that were already there.</p>
 <tbody>
 <tr>
 <td>a <code>SIZE</code> needing more than 64 extents (over 128 GiB)</td>
-<td>The limit is instar's own and qemu-img has none (it has been measured writing 1000 extents at 2000 GiB and 16384 at 32 TiB). The guest's extent table is a fixed 64-entry array, so instar could not read such an image back, and an image instar cannot read is not output worth writing. 128 GiB exactly is accepted.</td>
+<td>The limit is instar's own and qemu-img has none; the guest's extent table is a fixed 64-entry array. 128 GiB exactly is accepted. See <a href="#vmdk-split-flat-create-stops-at-64-extents-128-gib">VMDK split flat create stops at 64 extents (128 GiB)</a>.</td>
 </tr>
 <tr>
 <td>a zero <code>SIZE</code></td>
@@ -15547,7 +16606,7 @@ any that were already there.</p>
 </tr>
 <tr>
 <td>a derived extent that already exists</td>
-<td>See below.</td>
+<td>See below, and <a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent">VMDK split flat create refuses a pre-existing extent</a>.</td>
 </tr>
 <tr>
 <td><code>-b</code> or <code>-o backing_file</code>, no <code>SIZE</code>, <code>-o zeroed_grain=on</code>, <code>--grain-size</code> or <code>-o grain_size</code>, <code>preallocation=metadata</code></td>
@@ -15566,10 +16625,10 @@ proceeds overwrites it, as <code>create</code> has always promised for the path 
 typed, while <code>out-f001.vmdk</code> and its siblings are paths instar derived, and
 truncating files nobody named is not done silently.</p>
 <p>The refusal is a deliberate divergence from qemu-img, which truncates a
-pre-existing extent in place and succeeds. It is not unambiguously better,
-and it has a cost: a user re-running a failed create in the same directory
-has to remove the extent files themselves, where qemu-img would have
-overwritten them.</p>
+pre-existing extent in place and succeeds. It is not unambiguously better;
+the measurement, the exact message and the cost (a re-run of a failed
+create needs the extent files removed by hand) are under
+<a href="#vmdk-split-flat-create-refuses-a-pre-existing-extent">VMDK split flat create refuses a pre-existing extent</a>.</p>
 <p>On success, <code>--output json</code> reports the descriptor as <code>filename</code>, its length
 as both <code>metadata_bytes_written</code> and <code>file_size_after</code>, and
 <code>resolved_unit_size</code> 0, as monolithicFlat does. The extents are not counted
@@ -15694,8 +16753,7 @@ unit_size=65536)</code>.</p>
   <em>child</em>, though, is necessarily dynamic: <code>subformat=fixed</code> with a
   backing file is refused ("invalid option for target format"),
   because a fixed VHD has no dynamic header to record a parent in.
-  See <a href="#backing-file-semantics">Backing-file semantics</a> below and the
-  "VHD/VHDX differencing" section of <a href="/components/instar/quirks/">quirks.md</a>.</p>
+  See <a href="#backing-file-semantics">Backing-file semantics</a> below and the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page.</p>
 <ul>
 <li><code>preallocation</code> (off|falloc|full; <code>falloc</code> and <code>full</code> are no-ops, <code>metadata</code> is refused)</li>
 </ul>
@@ -15705,7 +16763,8 @@ unit_size=65536)</code>.</p>
 <p>Honoured:
 - <code>size</code>, at most 64 TiB (70368744177664 bytes), the largest VHDX
   qemu-img creates. A larger size is refused before the output file is
-  opened, so nothing is left behind (qemu-img leaves an empty file):</p>
+  opened, so nothing is left behind (qemu-img leaves an empty file; see
+  <a href="#a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512">A VHDX is at most 64 TiB, and its size is a multiple of 512</a>):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>$ instar create -f vhdx big.vhdx 65T
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>Error: "create: virtual size 71468255805440 exceeds the VHDX maximum of 64 TiB (70368744177664 bytes)"
 </code></pre></div>
@@ -15714,11 +16773,13 @@ unit_size=65536)</code>.</p>
   A size that is not a multiple of 512 is rounded up to one, as qemu-img
   does, because <code>VirtualDiskSize</code> must be a multiple of the logical
   sector size: <code>1073741825</code> records <code>1073742336</code>, and the <code>Created:</code>
-  line reports the recorded size.
+  line reports the recorded size (the entry above covers both).
 - <code>block_size</code> (1 MiB..256 MiB power of two). Unset, it is qemu-img's
-  default for the size: 8 MiB up to 1 GiB, 16 MiB up to 100 GiB, 32 MiB
-  up to 32 TiB, then 64 MiB. The <code>Created:</code> line's <code>unit_size</code> reports
-  the block size the image records.
+  default for the size, which rises from 8 MiB to 64 MiB (the table is
+  under
+  <a href="#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does">vhdx default <code>block_size</code> scales with the size, as qemu-img's does</a>).
+  The <code>Created:</code> line's <code>unit_size</code> reports the block size the image
+  records.
 - <code>preallocation</code> (off|falloc|full; <code>falloc</code> and <code>full</code> are no-ops, <code>metadata</code> is refused)
 - <code>subformat</code> (dynamic|fixed). A fixed image sets the
   <code>LeaveBlocksAllocated</code> file parameter and has a BAT entry for every
@@ -15741,8 +16802,7 @@ unit_size=65536)</code>.</p>
   bytes, measured) and says "The image size is too large for file
   format 'vhdx'". At some sizes qemu-img writes a fixed image it
   cannot open again, and instar writes the same one; see the
-  <a href="/components/instar/quirks/#vhdx-partial-last-block-past-the-first-chunk">VHDX partial last block</a> entry
-  in quirks.md.
+  <a href="/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk">VHDX partial last block</a> entry.
 - <code>block_state_zero</code> (on|off, default on), which picks the state of a
   fixed image's BAT entries as above. Any other value is refused:
   <code>create: bad value 'bogus' for -o key 'block_state_zero' (expected on/off)</code>.
@@ -15755,10 +16815,10 @@ unit_size=65536)</code>.</p>
   <code>DataWriteGuid</code>. The parent must itself be a VHDX, checked the same
   way as vpc above: detection decides, and a mismatch (or a
   contradicting <code>-F</code>) is refused with <code>ERROR_PARENT_FORMAT_MISMATCH</code>.
-  See <a href="#backing-file-semantics">Backing-file semantics</a> below and the
-  "VHD/VHDX differencing" section of <a href="/components/instar/quirks/">quirks.md</a>.</p>
+  See <a href="#backing-file-semantics">Backing-file semantics</a> below and the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page.</p>
 <p>Accepted but no size effect:
-- <code>log_size</code></p>
+- <code>log_size</code>, which qemu-img honours; see
+  <a href="#vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for">vhdx <code>log_size</code> is accept-ignored; qemu-img writes the log it is asked for</a></p>
 <h3 id="raw">raw<a class="headerlink" href="#raw" title="Permanent link">&para;</a></h3>
 <p>Honoured:
 - <code>size</code>, <code>preallocation</code> (off|falloc|full)</p>
@@ -15778,7 +16838,7 @@ relative path is normalised into the Hyper-V convention before being
 written there (<code>/</code> becomes <code>\</code>, prefixed <code>.\</code>), while a POSIX-absolute
 path is kept verbatim under the Windows-defined locator key, because
 no honest Windows-style rendering of an absolute POSIX path exists.
-See the "VHD/VHDX differencing" section of <a href="/components/instar/quirks/">quirks.md</a> for
+See the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page for
 the rationale and the resulting path-length limits. The host resolves
 the path <strong>relative to the new image's directory</strong> when opening the
 backing file, so the resulting reference is portable across moves of
@@ -15795,7 +16855,8 @@ is. This is about the reference the <em>operator</em> types: the Windows-
 convention locator a vpc or vhdx child records for its parent is a
 rendering instar does itself, described above.</p>
 <p>A backing file requires either <code>-F FMT</code> (explicit format hint) or <code>-u</code>
-(unsafe; skip the accessibility check). <code>-u</code> is <strong>not</strong> a shorthand for
+(unsafe; skip the accessibility check); newer qemu-img versions enforce
+the same rule. <code>-u</code> is <strong>not</strong> a shorthand for
 <code>-F raw</code> — it asserts nothing about the format at all. See
 <a href="#-u-is-not--f-raw"><code>-u</code> is not <code>-F raw</code></a> below, which is the difference
 that decides how a fixed VHD parent is sized. The hint is used as the
@@ -15856,7 +16917,7 @@ under <code>-F qcow2</code>. Those bytes have to earn the promotion in any case:
 the fallback verifies the footer's checksum, so a planted cookie no
 longer makes a file a VHD parent, and no identity field is copied out
 of it (see
-<a href="/components/instar/quirks/#a-conectix-block-is-not-a-vhd-footer-on-its-own">A <code>conectix</code> block is not a VHD footer on its own</a>).
+<a href="#a-conectix-block-is-not-a-vhd-footer-on-its-own">A <code>conectix</code> block is not a VHD footer on its own</a>).
 <code>-u</code> asserts nothing about the
 format (it only says "do not fail if the backing file is
 inaccessible"), so the fallback still applies: <code>create -f qcow2 -b
@@ -15884,8 +16945,7 @@ parent: qemu-img rounds a VHD's virtual size up to CHS geometry and
 instar does not, so a parent qemu-img made as <code>64M</code> declares
 67,125,248 bytes and <code>-b parent.vhd ... 64M</code> is a mismatch.</p>
 <p>Two rules apply to the <strong>parent path</strong> a vpc or vhdx child records,
-both covered in full in the "VHD/VHDX differencing" section of
-<a href="/components/instar/quirks/">quirks.md</a>:</p>
+both covered in full in the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page:</p>
 <ul>
 <li>A relative path containing a literal backslash is refused with
   <code>ERROR_PARENT_PATH_NOT_REPRESENTABLE</code>. The locator holds a Windows
@@ -15912,8 +16972,7 @@ differencing VHD or VHDX against its parent elsewhere in instar, so an
 overlay created outside instar on such a base — with <code>qemu-img rebase -u</code>,
 for example — is readable through those operations today; this refusal is
 <code>create</code>'s own restriction on what it will build, not a statement that
-instar cannot read the result. See the "VHD/VHDX differencing" section
-of <a href="/components/instar/quirks/">quirks.md</a>.</p>
+instar cannot read the result. See the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page.</p>
 <h2 id="preallocation-modes">Preallocation modes<a class="headerlink" href="#preallocation-modes" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -15964,7 +17023,10 @@ file protocol that creates the image file (<code>raw_co_create_opts()</code> in
 <code>block/file-posix.c</code>), which preallocates the empty file before the driver
 writes anything. The committed <code>tests/golden/qemu-create-pins.json</code> records,
 for all 80 qemu-img builds from 6.0.0, that <code>falloc</code> and <code>full</code> images equal
-the <code>off</code> image in content and in allocated blocks. <code>metadata</code> is refused
+the <code>off</code> image in content and in allocated blocks. The host always tells
+the guest <code>off</code> for these formats, so the result does not depend on the
+guest ignoring the preallocation bits. <code>instar measure</code> takes the same
+modes and refuses <code>metadata</code> the same way. <code>metadata</code> is refused
 ("Unsupported preallocation mode: metadata", from <code>handle_aiocb_truncate()</code>
 in <code>block/file-posix.c</code>), and instar refuses it too, with
 <code>create: preallocation=metadata is not supported for FORMAT</code>. By contrast,
@@ -16028,30 +17090,30 @@ it can be left out of. (<code>convert</code> learned the same thing from
 <p>A create that wrote its image and then could not flush it removes the
 output, where a conversion keeps it: the two subcommands' rules differ
 on that case and both are deliberate -- see "A flush that fails" in
-<a href="/components/instar/quirks/">quirks.md</a>.</p>
+<a href="/components/instar/quirks/output/">quirks/output.md</a>.</p>
 <p>The multi-file VMDK subformats say more about which files they remove,
 under <a href="#monolithicflat">monolithicFlat</a>,
 <a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a> and
 <a href="#twogbmaxextentsparse">twoGbMaxExtentSparse</a>.</p>
 <h2 id="known-divergences-from-qemu-img-create">Known divergences from <code>qemu-img create</code><a class="headerlink" href="#known-divergences-from-qemu-img-create" title="Permanent link">&para;</a></h2>
 <p>The cross-version baseline matrix passes for the bulk of supported
-options, but four categories of writer divergence are documented and
+options, but several categories of writer divergence are documented and
 tracked as future work. The canonical list (with per-case rationale)
-for the first three is <code>KNOWN_WRITER_DIVERGENCES</code> in
-<code>tests/test_create.py</code>; the fourth has no entry there because there is
-no baseline to skip — qemu-img cannot produce the output at all.</p>
+for the first three bullets is <code>KNOWN_WRITER_DIVERGENCES</code> in
+<code>tests/test_create.py</code>; the Windows-convention and differencing bullets
+have no entry there because there is no baseline to skip — qemu-img
+cannot produce the output at all. The subsections after the list carry
+the detail of each divergence, and of several not listed here.</p>
 <ul>
 <li><strong>VHD <code>virtual_size</code></strong>: qemu-img rounds up to the next CHS-aligned
-  multiple (legacy VHD geometry); instar emits exact bytes. The
-  divergence is typically &lt; 256 KiB. Both files are valid VHDs; the
-  difference surfaces only in <code>qemu-img info</code>'s <code>virtual-size</code> field.</li>
-<li><strong>qcow2 <code>compat=0.10</code></strong>: the writer always emits <code>compat=1.1</code>.
-  qemu-img honours both.</li>
+  multiple, instar emits exact bytes; see
+  <a href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding</a>.</li>
+<li><strong>qcow2 <code>compat=0.10</code></strong>: the writer always emits <code>compat=1.1</code>, where
+  qemu-img honours both; see
+  <a href="#qcow2-compat010-is-silently-upgraded-to-11">qcow2 <code>compat=0.10</code> is silently upgraded to <code>1.1</code></a>.</li>
 <li><strong>qcow2 <code>compression_type=zstd</code></strong>: the writer records <code>zlib</code> in the
-  header regardless. qemu-img switches over to the zstd cluster
-  encoder when zstd is requested. The cluster data itself is empty in
-  a fresh image so the field-only divergence has no functional
-  impact, but <code>qemu-img info</code> reports the discrepancy.</li>
+  header regardless; see
+  <a href="#qcow2-compression_typezstd-is-accept-ignored">qcow2 <code>compression_type=zstd</code> is accept-ignored</a>.</li>
 <li><strong>A Windows-convention <code>-b</code> is refused</strong>: <code>C:\images\base.qcow2</code>,
   <code>C:/images/base.qcow2</code> and <code>\\server\share\base.qcow2</code> are refused
   before any output file is opened, where <code>qemu-img create</code> writes
@@ -16062,13 +17124,519 @@ no baseline to skip — qemu-img cannot produce the output at all.</p>
   differencing VHD or VHDX (<code>-b</code> with <code>-f vpc</code> / <code>-f vhdx</code>); qemu-img
   refuses to create either ("Backing file not supported for file
   format 'vpc'" / <code>'vhdx'</code>), so this is an instar-only capability with
-  no qemu-img oracle to compare against. See the "VHD/VHDX
-  differencing" section of <a href="/components/instar/quirks/">quirks.md</a>.</li>
+  no qemu-img oracle to compare against. See the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page.</li>
 </ul>
 <p>All <code>-o refcount_bits=</code> widths (1/2/4/8/16/32/64) are now written
 correctly: <code>build_header</code> derives <code>refcount_order</code> from <code>refcount_bits</code>
 and sub-byte widths pack LSB-first, so the produced files round-trip
 through <code>instar check</code> and match <code>qemu-img</code> (instar #365).</p>
+<h3 id="raw-create-runs-entirely-host-side">Raw <code>create</code> runs entirely host-side<a class="headerlink" href="#raw-create-runs-entirely-host-side" title="Permanent link">&para;</a></h3>
+<p><code>instar create -f raw</code> opens the output file with
+<code>O_CREAT|O_TRUNC|O_RDWR</code>, calls <code>ftruncate(virtual_size)</code>, and
+optionally applies <code>posix_fallocate</code> (<code>--preallocation falloc</code>)
+or zero-fills via <code>fallocate(FALLOC_FL_ZERO_RANGE)</code> with a
+<code>pwrite</code> fallback (<code>--preallocation full</code>). No KVM guest is
+launched — raw has no metadata to emit, so the single-code-path
+principle yields to a pure host-side shortcut. Every other target
+format runs <code>create.bin</code> in the sandbox, and
+<a href="/components/instar/resize/#raw-resize-runs-entirely-host-side"><code>resize</code></a> takes the same
+shortcut for the same reason.</p>
+<h3 id="vmdk-descriptors-omit-qemus-ddb-lines">VMDK descriptors omit qemu's DDB lines<a class="headerlink" href="#vmdk-descriptors-omit-qemus-ddb-lines" title="Permanent link">&para;</a></h3>
+<p>A VMDK descriptor written by <code>qemu-img create</code> ends with a Disk Data Base:
+<code>ddb.virtualHWVersion</code>, <code>ddb.geometry.cylinders</code>, <code>.heads</code> and <code>.sectors</code>,
+<code>ddb.adapterType</code>, and from qemu 6.2.0 <code>ddb.toolsVersion</code>
+(<code>tests/golden/qemu-create-pins.json</code> has the two groups either side of that
+boundary). instar's descriptors stop at the <code>#DDB</code> comment for
+monolithicFlat (from <code>create</code> and <code>convert</code>), for monolithicSparse and for
+streamOptimized. The two split subformats are the exceptions, and the only
+ones: <code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> and <code>-o
+subformat=twoGbMaxExtentSparse</code> each write a descriptor carrying the whole
+<code>ddb.*</code> block in the form qemu 6.2.0 and later writes it, matching the pin
+byte for byte apart from the CID. Retrofitting those lines to the other
+subformats is #964. Either way <code>-o adapter_type</code>, <code>hwversion</code> and
+<code>toolsversion</code> are accepted and change nothing — the split descriptor's
+<code>ddb.*</code> values are constants too, not the values you pass. <code>qemu-img info</code>
+reports the same image either way: the tests compare its JSON for instar's
+and qemu's monolithicFlat images, ignoring only the CID and allocation.</p>
+<p>Every instar VMDK also carries the constant <code>CID=fffffffe</code> where qemu
+writes a random one. That is the same missing identity source as the
+all-zero VHD unique id (#566).</p>
+<h3 id="vmdk-flat-extent-names-must-fit-the-descriptor">VMDK flat extent names must fit the descriptor<a class="headerlink" href="#vmdk-flat-extent-names-must-fit-the-descriptor" title="Permanent link">&para;</a></h3>
+<p>A flat VMDK descriptor names each of its extents on a line of text, as
+<code>RW &lt;sectors&gt; FLAT "&lt;name&gt;" 0</code>. qemu-img writes the name verbatim
+(measured with qemu-img 10.0.13): a <code>"</code>, CR or LF in the output's
+basename ends the quoted string or the line, so the descriptor names a
+different file or gains lines of its own, and a non-UTF-8 name is
+written as raw bytes. instar refuses the quote, CR and LF in <code>create</code>
+and <code>convert</code>, before any file is opened, with <code>&lt;op&gt;: vmdk &lt;subformat&gt;
+cannot record the extent name "..." in its descriptor</code> — naming
+monolithicFlat or twoGbMaxExtentFlat, whichever was asked for. Under
+twoGbMaxExtentFlat every extent name is derived from <code>FILENAME</code> by
+inserting <code>-fNNN</code> before the last <code>.</code>, so a refused name is one the
+output's own basename produced. It never sees a
+non-UTF-8 name: its command line takes only UTF-8 arguments, and exits 2
+with <code>invalid UTF-8 was detected in one or more arguments</code>. Its
+descriptor reader requires UTF-8 too, so such an image could not be read
+back.</p>
+<h3 id="vmdk-split-flat-create-refuses-a-pre-existing-extent">VMDK split flat create refuses a pre-existing extent<a class="headerlink" href="#vmdk-split-flat-create-refuses-a-pre-existing-extent" title="Permanent link">&para;</a></h3>
+<p><code>create -f vmdk -o subformat=twoGbMaxExtentFlat</code> derives its extent
+paths from <code>FILENAME</code> rather than being given them, and refuses to
+overwrite one that already exists: <code>create: the vmdk
+twoGbMaxExtentFlat extent '...' already exists; instar derived that
+path rather than being given it and will not overwrite it, so nothing
+has been written</code>. qemu-img truncates such a file in place and
+succeeds — measured across all 80 static builds, where the planted
+file comes back at the extent's length rather than its own, which is
+what tells truncate-in-place from unlink-and-recreate. The refusal
+happens before any file is opened, so a refused create leaves even the
+descriptor untouched; the descriptor itself is still overwritten by a
+create that proceeds, because that is the path the user typed. The cost
+is that re-running a failed create in the same directory needs the
+extent files removed by hand. <code>convert</code> to either split subformat does
+not refuse: it empties a pre-existing extent in place, as qemu-img
+does, and writes through a symlink at a derived extent path, emptying
+its target, where <code>create</code> refuses it. See
+<a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a>.</p>
+<h3 id="vmdk-split-flat-create-stops-at-64-extents-128-gib">VMDK split flat create stops at 64 extents (128 GiB)<a class="headerlink" href="#vmdk-split-flat-create-stops-at-64-extents-128-gib" title="Permanent link">&para;</a></h3>
+<p>The guest's extent table is a fixed 64-entry array, so instar refuses a
+twoGbMaxExtentFlat <code>SIZE</code> needing more than 64 extents of 2 GiB —
+anything over 128 GiB — and says that the limit is its own rather than
+qemu's. qemu-img has no such ceiling: it has been measured writing 1000
+extents at 2000 GiB and 16384 at 32 TiB. An image instar could not read
+back is not output worth writing, which is why this is a refusal rather
+than a warning. The read side has the same ceiling, from the same array:
+a descriptor declaring more extents than the table holds is refused on
+input with <code>VMDK descriptor '...' declares N extents, more than the 64
+the guest's extent table holds; refusing to read part of the image</code>.
+<code>convert</code> to either split subformat stops at the same ceiling, for the
+same reason. See <a href="#twogbmaxextentflat">twoGbMaxExtentFlat</a>.</p>
+<h3 id="vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables">VMDK <code>monolithicSparse</code> omits the redundant grain directory and both copies of the grain tables<a class="headerlink" href="#vmdk-monolithicsparse-omits-the-redundant-grain-directory-and-both-copies-of-the-grain-tables" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img create -f vmdk</code> writes a sparse extent with four metadata
+regions before any grain data: a redundant grain directory, that
+directory's grain tables, the primary grain directory, and its grain
+tables. The header says so — <code>flags</code> is 3, valid-newline together with
+use-redundant-GD, and <code>rgd_offset</code> is sector 21 — and both copies of the
+grain tables are present and zero-filled, with <code>overhead</code> reserving room
+for all four regions. Measured on all 80 static qemu-img builds, 6.0.0
+through 10.2.0, which write the same layout with the same 64 KiB grain.</p>
+<p><code>instar create -f vmdk</code> (and <code>convert -O vmdk</code>, whose default subformat
+is the same) writes <code>flags</code> 1, <code>rgd_offset</code> 0 — no redundant directory —
+and allocates no grain tables for either copy. So its primary grain
+directory addresses tables that were never written, and its <code>overhead</code>
+reserves no room for them. A fresh image's grain tables would read as
+all-zero either way, which is why this has not surfaced as a read
+failure, but the two files are not the same shape and a consumer that
+trusts the directory offsets is reading past what the file reserved.</p>
+<p>This is about the single-extent writer only, and it is the one sparse
+writer instar has that diverges. Every extent of a
+<code>create -f vmdk -o subformat=twoGbMaxExtentSparse</code> image carries
+<code>flags</code> 3, a redundant directory at sector 21 and an <code>overhead</code> with
+room for all four regions, and is byte for byte the extent <code>qemu-img</code>
+writes. Neither qemu-img nor instar writes the grain table <em>regions</em>
+out: they are holes in both writers' output, so the parity is on
+allocation as well as on content, and that is why there is no entry
+here for the regions instar's split sparse writer leaves unwritten.</p>
+<p>Fixing it is #1082: <code>build_sparse_header</code> in the <code>vmdk</code> crate already
+takes the redundant directory's offset as a parameter, and sets the
+use-redundant-GD flag whenever it is non-zero, while the sparse geometry
+computes every offset — so what is missing is the single-extent create
+path passing a non-zero offset and writing both copies of the grain
+tables, which is a small change. But it moves bytes in output already
+written, so it wants its own baseline regeneration. #1081 adds the
+missing <code>monolithicSparse</code> structure pin, without which nothing in CI
+can compare this subformat at all; the measurement above came from a
+one-off sweep across the static builds.
+The region layout and its formula are in
+<a href="/components/instar/vmdk/vmdk-format/#sparse-extent-geometry">vmdk/vmdk-format.md</a>.</p>
+<h3 id="vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result">VMDK <code>grain_size</code> is instar's own option, and qemu-img can only read the result<a class="headerlink" href="#vmdk-grain_size-is-instars-own-option-and-qemu-img-can-only-read-the-result" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img create -f vmdk</code> has no grain or cluster size option at any
+subformat: <code>-o help</code> lists none and <code>-o grain_size=</code> is an invalid
+parameter. <code>--grain-size</code>, and <code>-o grain_size</code>, are instar's own
+extension, accepted for every sparse subformat — monolithicSparse,
+streamOptimized and twoGbMaxExtentSparse — as a power of two from
+4 KiB to 64 KiB, and refused for both flat subformats, which have no
+grains — the same outcome as qemu-img, which has no such option to
+accept. So this is not a
+divergence in output: at the only grain qemu-img can be asked for, the
+default 64 KiB, instar writes what qemu-img writes. It is an option
+qemu-img has no equivalent for, and the consequence worth knowing is
+that <strong>an image at any other grain has no oracle at all</strong>, so nothing
+in the pin set or the baseline matrix compares it.</p>
+<p>What has been measured instead is that such an image is not
+instar-only. <code>qemu-img</code> 10.0.13 opens a split-sparse image instar
+created with <code>-o grain_size=4096</code>, reports <code>cluster_size: 4096</code> and the
+5 GiB it was created with, reports no errors from <code>qemu-img check</code>, and
+converts it to a raw byte-identical to the raw of qemu's own
+64 KiB-grain image of the same size. On images of the same shape built
+by hand before instar could write one, the same version also took
+<code>qemu-io</code> writes across an extent boundary and read the patterns back
+with <code>check</code> still clean, and grains of 8192, 16384 and 32768 behaved
+as 4096 did.</p>
+<p>That is <strong>one qemu-img version</strong>, not the 80 builds
+(6.0.0 through 10.2.0) the create pins cover, and it could not be
+otherwise: a pin records what qemu-img writes, and qemu-img cannot be
+asked to write the image a pin would compare against. Treat a
+non-default grain as measured against the qemu-img that was tested and
+unmeasured against the rest. The 64 KiB default needs none of this
+caveat.</p>
+<h3 id="vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding<a class="headerlink" href="#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img create -f vpc</code> rounds the requested <code>virtual_size</code> up to the next
+CHS-aligned multiple (legacy VHD geometry layout); <code>instar create -f vpc</code>
+emits exact bytes. The divergence is typically &lt; 256 KiB across the
+supported size range. Both files are valid VHDs — the difference surfaces
+only in the <code>virtual-size</code> field reported by <code>qemu-img info</code>. The
+<code>tests/test_create.py::KNOWN_WRITER_DIVERGENCES</code> skips every affected case;
+closing this gap is documented future work.</p>
+<h3 id="qcow2-compat010-is-silently-upgraded-to-11">qcow2 <code>compat=0.10</code> is silently upgraded to <code>1.1</code><a class="headerlink" href="#qcow2-compat010-is-silently-upgraded-to-11" title="Permanent link">&para;</a></h3>
+<p>The writer hardcodes <code>compat=1.1</code> in the header. qemu-img
+honours <code>compat=0.10</code> for compatibility with pre-3.0 qemu
+releases. instar always emits the v3 header. Future work.</p>
+<h3 id="qcow2-compression_typezstd-is-accept-ignored">qcow2 <code>compression_type=zstd</code> is accept-ignored<a class="headerlink" href="#qcow2-compression_typezstd-is-accept-ignored" title="Permanent link">&para;</a></h3>
+<p>The <code>-o compression_type=zstd</code> option is accepted at parse
+time but the header records <code>zlib</code> regardless. A fresh image
+has no compressed cluster data so the field-only divergence
+has no functional impact — the discrepancy only surfaces in
+<code>qemu-img info</code>'s <code>format-specific.data.compression-type</code>
+field. Future work: drop the accept-ignore and emit the zstd
+header bit so a subsequent convert / write into the image can
+emit zstd-compressed clusters. qemu-img switches over to the zstd
+cluster encoder when zstd is requested.</p>
+<h3 id="vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does">vhdx default <code>block_size</code> scales with the size, as qemu-img's does<a class="headerlink" href="#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does" title="Permanent link">&para;</a></h3>
+<p>With no <code>-o block_size</code> (or <code>--block-size</code>), <code>instar create -f vhdx</code>,
+<code>convert -O vhdx</code>, <code>dd -O vhdx</code> and <code>measure -O vhdx</code> choose the block
+size qemu-img does, from the virtual size rounded up to 512 bytes, each
+threshold a strict <code>&gt;</code> (<code>vhdx_co_create</code>, qemu 7.0.0 <code>block/vhdx.c</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Virtual size</th>
+<th>Block size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>up to 1 GiB</td>
+<td>8 MiB</td>
+</tr>
+<tr>
+<td>above 1 GiB, up to 100 GiB</td>
+<td>16 MiB</td>
+</tr>
+<tr>
+<td>above 100 GiB, up to 32 TiB</td>
+<td>32 MiB</td>
+</tr>
+<tr>
+<td>above 32 TiB, up to the 64 TiB limit</td>
+<td>64 MiB</td>
+</tr>
+</tbody>
+</table>
+<p><code>tests/golden/qemu-create-pins.json</code> records each side of every threshold
+on all 80 pinned qemu-img builds (6.0.0 to 10.2.0), and every build
+agrees. instar used 32 MiB at every size until #645, so a VHDX it wrote
+then has larger blocks than qemu-img would give it below 100 GiB, and
+smaller ones above 32 TiB. Both are valid; only <code>qemu-img info</code>'s
+<code>cluster-size</code> shows the difference. <code>measure -O vhdx</code> of a source image
+chooses from the source's virtual size, as <code>convert</code> does.</p>
+<h3 id="a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512">A VHDX is at most 64 TiB, and its size is a multiple of 512<a class="headerlink" href="#a-vhdx-is-at-most-64-tib-and-its-size-is-a-multiple-of-512" title="Permanent link">&para;</a></h3>
+<p>qemu-img creates no VHDX larger than 64 TiB (70368744177664 bytes):
+<code>vhdx_co_create</code> (qemu 7.0.0, <code>block/vhdx.c</code>) refuses a larger size with
+"Image size too large; max of 64TB", a strict <code>&gt;</code>, so 64 TiB itself is
+accepted. instar applies the same limit to every VHDX it writes, in
+<code>create</code>, <code>convert</code>, <code>dd</code>, <code>measure -O vhdx</code> and <code>resize</code>. Where the
+host knows the size it refuses with <code>&lt;op&gt;: virtual size N exceeds the
+VHDX maximum of 64 TiB (70368744177664 bytes)</code> before it opens or creates
+the output; a size learnt only in the guest (a <code>create -b</code> that takes
+its size from the parent, a source <code>measure</code> reads) is refused there,
+by the shared VHDX layout, before anything is written.</p>
+<p>The one difference is what a refusal leaves behind. qemu-img creates the
+output file before the VHDX driver checks the size, so a refused
+<code>create</code> leaves a zero-length file (measured with qemu-img 10.0.13, and
+with the 6.0.0 and 10.2.0 static builds); instar leaves nothing, whether
+the host refuses or, for <code>create -b</code>, the guest does. <code>convert</code> and <code>dd</code>
+also check the size in the guest, after the host has created the output,
+but from a size no larger than the one the host has already accepted, so
+that check refuses nothing from the command line; were it to, it would
+leave the empty output, as any convert the guest fails does (#849).</p>
+<p>The limit is a rule for creating an image, not for opening one: qemu
+does not check it on open, and nor do instar's readers. <code>info</code>, <code>check</code>
+and <code>measure -O qcow2</code> read a VHDX that claims more than 64 TiB, and
+<code>convert</code> to another format does not refuse one.</p>
+<p>qemu-img also rounds a requested size up to a multiple of 512
+(<code>vhdx_co_create_opts</code>, "Silently round up sizes"), because
+<code>VirtualDiskSize</code> must be a multiple of the logical sector size. instar
+does the same in <code>create</code> (<code>1073741825</code> records <code>1073742336</code>) and sizes
+<code>measure -O vhdx</code> from the rounded size, which is what <code>convert</code> and
+<code>dd</code> already declared. The thresholds of the limit and of qemu's
+default block size are all multiples of 512, so rounding never changes
+which side of one a size falls.</p>
+<h3 id="vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for">vhdx <code>log_size</code> is accept-ignored; qemu-img writes the log it is asked for<a class="headerlink" href="#vhdx-log_size-is-accept-ignored-qemu-img-writes-the-log-it-is-asked-for" title="Permanent link">&para;</a></h3>
+<p><code>instar create -f vhdx -o log_size=N</code> accepts the key and ignores the
+value: the arm for it in <code>parse_create_o_options</code> neither stores nor
+parses what it is given. The writer's log is a constant, <code>LOG_LENGTH</code>
+in the vhdx crate, fixed at 1 MiB, and <code>BAT_OFFSET</code> is <code>LOG_OFFSET</code>
+plus it, so every VHDX instar writes carries qemu's default log size
+whatever <code>-o</code> asked for.</p>
+<p>qemu-img honours the option. Measured with the pinned static build of
+qemu-img 10.2.0 at a 16 MiB and a 4 GiB virtual size — the two sides of
+the 8 MiB / 16 MiB default block-size boundary, so the result is not an
+artefact of one geometry — and re-run on all 80 pinned builds from
+6.0.0 to 10.2.0, which agree with it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>$ qemu-img create -f vhdx default.vhdx 16M
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>Formatting 'default.vhdx', fmt=vhdx size=16777216 log_size=1048576 block_size=0
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>$ qemu-img create -f vhdx -o log_size=2M two.vhdx 16M
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>Formatting 'two.vhdx', fmt=vhdx size=16777216 log_size=2097152 block_size=0
+</code></pre></div>
+<p>Structurally compared with <code>tests/helpers/vhdx_structure.py</code>, three
+fields move and only these three:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>default</th>
+<th><code>log_size=2M</code></th>
+<th><code>log_size=4M</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>header <code>LogLength</code></td>
+<td>1048576</td>
+<td>2097152</td>
+<td>4194304</td>
+</tr>
+<tr>
+<td><code>bat</code> region offset, in both region tables</td>
+<td>2097152</td>
+<td>3145728</td>
+<td>5242880</td>
+</tr>
+<tr>
+<td><code>metadata</code> region offset, in both region tables</td>
+<td>3145728</td>
+<td>4194304</td>
+<td>6291456</td>
+</tr>
+<tr>
+<td>file length</td>
+<td>8388608</td>
+<td>9437184</td>
+<td>11534336</td>
+</tr>
+</tbody>
+</table>
+<p>The header's <code>LogOffset</code> stays at 1 MiB, both regions keep their 1 MiB
+lengths, the metadata items keep their offsets, and every BAT entry is
+unchanged: the log grows in place and pushes what follows it along.
+<code>vhdx_create_new_headers</code> writes the requested size into the header's
+<code>log_length</code>, and the new region table places the BAT at
+<code>ROUND_UP(VHDX_HEADER_SECTION_END + log_size, MiB)</code> (qemu 7.0.0
+<code>block/vhdx.c</code>). The 4 GiB virtual size gives the same four numbers.</p>
+<p>Two values a user will try:</p>
+<ul>
+<li><strong>A value that is not a multiple of 1 MiB is rounded up, not
+  refused.</strong> <code>-o log_size=524288</code> and <code>-o log_size=1000000</code> both record
+  <code>LogLength</code> 1048576 and produce a file structurally identical to the
+  default; <code>-o log_size=1536K</code> and <code>-o log_size=1572864</code> both record</li>
+<li><code>vhdx_co_create_opts</code> rounds the option up to a whole MiB
+  before the validity check sees it.</li>
+<li><strong><code>log_size=0</code> is refused, and leaves a zero-length file behind</strong>, as
+  a size over the 64 TiB limit does:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>$ qemu-img create -f vhdx -o log_size=0 zero.vhdx 16M; echo "exit $?"; stat -c %s zero.vhdx
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>Formatting 'zero.vhdx', fmt=vhdx size=16777216 log_size=0 block_size=0
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>qemu-img: zero.vhdx: Log size must be a multiple of 1 MB
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>exit 1
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>0
+</code></pre></div>
+<p>The message names the multiple rather than the floor because the
+rounding has already happened: zero rounds up to zero, which is then
+below the 1 MiB minimum. <code>-o log_size=5G</code> is refused too, with "Log
+size must be smaller than 4 GB", and also leaves the empty file; a
+non-numeric value is refused by option parsing before the file is
+created, with "Parameter 'log_size' expects a non-negative number below
+2^64". Every one of the 80 pinned builds refuses the first two
+identically (measured; the quoted text is 10.2.0's).</p>
+<p>For a user: instar accepts every value qemu-img accepts, and the ones
+it refuses as well, and writes the same default-log image for all of
+them. An instar image created with <code>-o log_size=2M</code> is therefore not
+the image qemu-img creates with it — at a 16 MiB virtual size it is
+1 MiB shorter and its BAT and metadata regions sit 1 MiB earlier — and
+<code>instar create -f vhdx -o log_size=0</code> succeeds where qemu-img exits 1.
+Both images are valid, <code>qemu-img check</code> passes on each, and no reader
+sees a difference in the data; only the region offsets and the declared
+log length differ. <code>convert</code> is outside this entry: it parses no <code>-o</code>
+at all and takes <code>--subformat</code>, so there is no way to ask it for a log
+size. <code>measure -O vhdx</code> accept-ignores the key as well, and that one
+has no qemu-img counterpart to diverge from — qemu-img cannot measure
+VHDX on any pinned build ("Block driver 'vhdx' does not support size
+measurement", measured on all 80) — and instar's measured numbers match
+instar's own writer, which always uses the 1 MiB log. Honouring
+<code>log_size</code> is future work.</p>
+<h3 id="dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat">dynamic vhdx <code>block_state_zero=off</code> is accepted and ignored; qemu-img writes a different BAT<a class="headerlink" href="#dynamic-vhdx-block_state_zerooff-is-accepted-and-ignored-qemu-img-writes-a-different-bat" title="Permanent link">&para;</a></h3>
+<p>A fixed image is the documented case, in <a href="/components/instar/convert/">convert.md</a> and
+in
+<a href="/components/instar/quirks/image-structure/#vhdx-partial-last-block-past-the-first-chunk">VHDX partial last block</a>.
+This entry is the dynamic one, where the option looks like a no-op and
+is one for instar only.</p>
+<p><code>instar create -f vhdx -o subformat=dynamic,block_state_zero=off</code> is
+accepted: <code>parse_create_o_options</code> parses the value for both
+subformats, deliberately, because qemu-img refuses a non-boolean for
+both, and only a fixed create reads the result — the fully-present
+create flag is set only when <code>is_vhdx_fixed_create</code> holds. A dynamic
+image instar writes therefore has every payload BAT entry in
+<code>PAYLOAD_BLOCK_ZERO</code> whichever way the option is set, or if it is
+absent.</p>
+<p>qemu-img does not ignore it on a dynamic image. Measured with the
+pinned static build of qemu-img 10.2.0, at a 16 MiB and a 4 GiB virtual
+size; <code>stat -c %b</code> is the 512-byte blocks the filesystem has allocated:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>$ qemu-img create -f vhdx -o subformat=dynamic on.vhdx 16M
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>$ qemu-img create -f vhdx -o subformat=dynamic,block_state_zero=on explicit-on.vhdx 16M
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>$ qemu-img create -f vhdx -o subformat=dynamic,block_state_zero=off off.vhdx 16M
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>$ stat -c '%n %s %b' on.vhdx explicit-on.vhdx off.vhdx
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>on.vhdx 8388608 2472
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>explicit-on.vhdx 8388608 2472
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>off.vhdx 8388608 424
+</code></pre></div>
+<p>Structurally compared with <code>tests/helpers/vhdx_structure.py</code>, the
+option absent and <code>=on</code> are identical, and <code>=off</code> differs in exactly
+one field:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>bat run 0: 2 x payload ZERO from entry 0, offset 0 stride 0
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>        != 2 x payload NOT_PRESENT from entry 0, offset 0 stride 0
+</code></pre></div>
+<p>Every payload BAT entry is <code>PAYLOAD_BLOCK_NOT_PRESENT</code> (state 0)
+instead of <code>PAYLOAD_BLOCK_ZERO</code> (state 2). The file length, the log,
+both region tables, the metadata items, the block size and the BAT
+entry count are all unchanged. The 4 GiB virtual size shows the same
+one difference over its 256 payload entries. All 80 pinned builds from
+6.0.0 to 10.2.0 produce the same three allocation figures for these
+three commands, so this is not version-dependent.</p>
+<p>Nothing a reader of the contents sees changes: both images convert to
+16 MiB of zeros (<code>qemu-img convert -O raw</code> of each, compared against
+<code>/dev/zero</code>, measured on 10.2.0), both pass <code>qemu-img check</code>, and
+<code>qemu-img map --output=json</code> calls the whole disk one <code>data: true</code>
+extent either way — it does not consult the BAT state, which is the
+divergence recorded for
+<a href="/components/instar/map/#vhdx-blocks-in-a-zero-state-are-reported-as-zero-true">VHDX zero-state blocks in <code>map</code></a>.
+What changes is how much of the file is allocated, because an all-zero
+BAT region stays a hole: <code>qemu-img info</code> reports <code>disk size: 1.21 MiB</code>
+for the zero-state image and <code>212 KiB</code> for the not-present one, on the
+ext4 filesystem these were measured on. instar's reader tells the two
+apart as well: <code>classify_vhdx_bat_entry</code> reports a <code>ZERO</code> block as a
+zero-but-allocated extent and a <code>NOT_PRESENT</code> block as a hole.</p>
+<p>For a user: this is a divergence, not a shared no-op. Asking instar for
+a dynamic VHDX with <code>block_state_zero=off</code> gets an image whose payload
+BAT entries are zero-state where qemu-img's are not-present. The two
+read identically and both are valid, so nothing downstream breaks, but
+they are neither byte-equal nor structurally equal, and instar's
+allocates the BAT region where qemu-img's leaves it sparse. <code>convert</code>
+is outside this entry: it parses no <code>-o</code>, and its <code>--subformat dynamic</code>
+has no block-state switch. <code>measure -O vhdx</code> accept-ignores
+<code>block_state_zero</code> for either subformat, which changes no measured
+number — a fixed target is dense either way, and qemu-img cannot
+measure VHDX at all. Writing not-present entries for a dynamic
+<code>block_state_zero=off</code> is future work.</p>
+<h3 id="a-conectix-block-is-not-a-vhd-footer-on-its-own">A <code>conectix</code> block is not a VHD footer on its own<a class="headerlink" href="#a-conectix-block-is-not-a-vhd-footer-on-its-own" title="Permanent link">&para;</a></h3>
+<p>A VHD footer is identified by its <code>conectix</code> cookie and by its own
+checksum: the one's complement of its other 508 bytes, stored at footer
+offset 64. instar verifies both wherever it is about to <em>act</em> on a
+footer's fields — chain reads, <code>info</code>, <code>resize</code>, and the last-sector
+probe that promotes an apparently-raw file to vpc — because the cookie
+is eight bytes of payload that any file can hold by accident or by
+design, while the checksum is the only field in a footer that constrains
+the rest of it.</p>
+<p>The two probes differ, as qemu's do. A cookie at offset 0 makes a file a
+VHD by probe whatever its checksum says, and the reader then refuses it:
+calling it raw instead would not be a refusal but a verdict every
+operation acts on. (Measured, on an earlier revision that did exactly
+that: <code>convert</code> of such a dynamic VHD exited 0 and wrote the VHD's own
+footer, dynamic header and BAT out as disk content.) The last-sector
+probe verifies before promoting, because a fixed VHD keeps no copy at
+offset 0 and a planted tail is the only evidence there is.</p>
+<p>Consequences, measured against qemu-img 10.0.13 and libvhdi 20240509:</p>
+<table>
+<thead>
+<tr>
+<th>Image</th>
+<th>instar</th>
+<th>qemu-img</th>
+<th>libvhdi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dynamic VHD, footer copy at 0 fails its checksum</td>
+<td>refused ("Incorrect header checksum")</td>
+<td>refused ("Incorrect header checksum")</td>
+<td>sound</td>
+</tr>
+<tr>
+<td>differencing VHD, footer copy at 0 fails its checksum</td>
+<td>refused ("Incorrect header checksum")</td>
+<td>cannot read differencing VHD</td>
+<td>sound</td>
+</tr>
+<tr>
+<td>fixed VHD, trailing footer fails its checksum</td>
+<td>reported as <code>unknown</code>, i.e. not a VHD</td>
+<td>reported as <code>raw</code></td>
+<td>sound</td>
+</tr>
+<tr>
+<td>a raw file whose last sector begins with <code>conectix</code></td>
+<td>stays raw</td>
+<td>stays raw</td>
+<td>—</td>
+</tr>
+<tr>
+<td>dynamic VHD, <em>trailing</em> footer fails its checksum (copy at 0 is sound)</td>
+<td>opens</td>
+<td>opens</td>
+<td>sound</td>
+</tr>
+<tr>
+<td>differencing VHD, <em>trailing</em> footer fails its checksum (copy at 0 is sound)</td>
+<td>opens</td>
+<td>cannot read differencing VHD</td>
+<td>sound</td>
+</tr>
+</tbody>
+</table>
+<p>A VHD whose footer copy at offset 0 carries the cookie and a bad
+checksum is refused rather than read from the trailing footer instead.
+The fallback to the tail exists for a fixed VHD, which keeps no copy at
+offset 0 at all; using it for a <em>bad</em> copy would open an image qemu will
+not touch, with the image's two footers disagreeing about its geometry.</p>
+<p>Every operation says so in qemu's words. The refusal is raised by name
+from the reader, so <code>info</code>, <code>map</code>, <code>measure</code> and <code>convert</code> all print
+<code>Could not open 'X': Incorrect header checksum</code>, as qemu-img does for
+each of them. <code>map</code> used to say <code>source format unrecognised</code> and
+<code>measure</code> <code>source image is unsupported format</code> -- for an image whose
+format was recognised and then refused.</p>
+<p><code>check</code> is the exception, and deliberately: it parses a footer without
+verifying it, so that it can decode a corrupt one and report
+<code>VHD footer checksum mismatch</code> as a finding. A reader that refuses the
+image cannot tell the user what is wrong with it.</p>
+<p>libvhdi disagrees with both: <code>vhdiinfo</code> reports a VHD whose footer
+checksum is wrong as a sound disk, whichever footer it is. For a footer
+qemu-img does read, qemu-img is the one instar follows. For a
+differencing VHD neither oracle backs the refusal: qemu-img cannot read
+one at all, and libvhdi, instar's oracle for differencing VHD, reads the
+bad copy as sound. instar refuses it anyway, for the same reason as the
+dynamic case: the copy at offset 0 is where every field a reader acts
+on comes from, including the parent identity, and a differencing child
+is the one image where those fields choose which <em>other</em> file is read.
+<code>TestVhdFooterCopyChecksum</code> in <code>tests/test_differencing.py</code> pins all of
+it.</p>
+<h3 id="vhd-fixed-subformat-carries-footer-only-metadata">VHD fixed subformat carries footer-only metadata<a class="headerlink" href="#vhd-fixed-subformat-carries-footer-only-metadata" title="Permanent link">&para;</a></h3>
+<p><code>instar create -f vpc -o subformat=fixed FILENAME SIZE</code> produces a file of
+<code>SIZE + 512</code> bytes — zero data plus a 512-byte footer at end-of-file. The
+footer is the only metadata. <code>qemu-img info</code> without an explicit <code>-f</code> flag
+auto-detects the file as <code>format=raw</code> because the leading bytes carry no
+magic; pass <code>-f vpc</code> explicitly to surface the vhd format. This is qemu's
+native behaviour and not a bug in either tool. The baselines were recorded
+without <code>-f</code>, so the matrix comparison naturally agrees on both sides.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
 <li>VHD CHS-geometry round-trip matching (close the <code>virtual_size</code>
@@ -16088,7 +17656,7 @@ through <code>instar check</code> and match <code>qemu-img</code> (instar #365).
   guest success, so a guest crash mid-emission doesn't leave a
   partial file.</li>
 <li>Refactor convert to call into <code>crates/create/</code> for the metadata
-  emission step (master-plan future-work item).</li>
+  emission step.</li>
 </ul>
 <p>For the per-format metadata layouts implemented today, see
 <code>src/crates/create/src/lib.rs</code> (the <code>plan_qcow2</code> / <code>plan_vmdk</code> /
@@ -16096,41 +17664,41 @@ through <code>instar check</code> and match <code>qemu-img</code> (instar #365).
 applied during JSON comparison, see <code>tests/helpers/info_json.py</code>.</p>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Create a 1 GiB qcow2 with default options:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>instar create -f qcow2 disk.qcow2 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>instar create -f qcow2 disk.qcow2 1G
 </code></pre></div>
 <p>Same but with extended L2, which needs a cluster size of at least 16 KiB
 so that its 32 subclusters are 512 bytes or more:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>instar create -f qcow2 -o cluster_size=16k,extended_l2=on disk.qcow2 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>instar create -f qcow2 -o cluster_size=16k,extended_l2=on disk.qcow2 1G
 </code></pre></div>
 <p>Create a vmdk with the stream-optimised subformat:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>instar create -f vmdk -o subformat=streamOptimized disk.vmdk 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>instar create -f vmdk -o subformat=streamOptimized disk.vmdk 1G
 </code></pre></div>
 <p>Create a 16 MiB fixed VHD (footer-only metadata at end of file):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>instar create -f vpc -o subformat=fixed disk.vhd 16M
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>instar create -f vpc -o subformat=fixed disk.vhd 16M
 </code></pre></div>
 <p>Create a 1 GiB vhdx. With no <code>block_size</code> it gets qemu-img's default
 for the size, 8 MiB here; the default rises to 16 MiB above 1 GiB,
 32 MiB above 100 GiB and 64 MiB above 32 TiB (see
-<a href="/components/instar/quirks/#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does">quirks.md</a>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>instar create -f vhdx disk.vhdx 1G
+<a href="#vhdx-default-block_size-scales-with-the-size-as-qemu-imgs-does">vhdx default <code>block_size</code> scales with the size, as qemu-img's does</a>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>instar create -f vhdx disk.vhdx 1G
 </code></pre></div>
 <p>Create a vhdx with an explicit 32 MiB block size:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>instar create -f vhdx -o block_size=32M disk.vhdx 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>instar create -f vhdx -o block_size=32M disk.vhdx 1G
 </code></pre></div>
 <p>Create a qcow2 child image with a backing reference (virtual_size
 defaults from the parent):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>instar create -f qcow2 -b parent.qcow2 -F qcow2 child.qcow2
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>instar create -f qcow2 -b parent.qcow2 -F qcow2 child.qcow2
 </code></pre></div>
 <p>Create a differencing VHD child (the parent's identity is read off the
 parent and the virtual size defaults from it):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>instar create -f vpc -b parent.vhd -F vpc child.vhd
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>instar create -f vpc -b parent.vhd -F vpc child.vhd
 </code></pre></div>
 <p>Create a raw image with <code>falloc</code> preallocation (reserves blocks
 without writing them):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>instar create -f raw --preallocation falloc disk.raw 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>instar create -f raw --preallocation falloc disk.raw 1G
 </code></pre></div>
 <p>JSON output for scripting:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>instar create -f qcow2 --output json disk.qcow2 1G
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>instar create -f qcow2 --output json disk.qcow2 1G
 </code></pre></div>
 
 

@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/bench/">
       
       
-        <link rel="prev" href="../installation/">
+        <link rel="prev" href="../bitmap/">
       
       
-        <link rel="next" href="../testing/">
+        <link rel="next" href="../output-formats/">
       
       
         
@@ -27,7 +27,7 @@
     
     
       
-        <title>instar bench — benchmark the sandboxed I/O path - Shaken Fist</title>
+        <title>instar bench - Shaken Fist</title>
       
     
     
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              instar bench — benchmark the sandboxed I/O path
+              instar bench
             
           </span>
         </div>
@@ -5101,378 +5101,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../amend/" class="md-nav__link">
+      <a href="../installation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar amend` — change qcow2 image options in place
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../bitmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar bitmap` — manage qcow2 persistent dirty bitmaps
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../commit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar commit` — merge an overlay's data into its backing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../create/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar create` — create a new empty disk image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../dd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar dd` — windowed block copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../map/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar map` — emit the allocation map of a disk image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../measure/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar measure` — predict file size for a target format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../rebase/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar rebase` — change an overlay's backing-file reference
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../resize/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar resize` — change a disk image's virtual size
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../snapshot/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar snapshot` — manage internal qcow2 snapshots
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../chain-discovery/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Backing Chain Discovery
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../chain-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Chain Config Protocol
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../check/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Check
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../compare/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Compare
+    Installation
   
 
     
@@ -5500,7 +5136,7 @@
   <span class="md-ellipsis">
     
   
-    Configuration Guide
+    Configuration
   
 
     
@@ -5521,154 +5157,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../convert/" class="md-nav__link">
+      <a href="../remote-input/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Convert
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../development/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../format-detection-safety/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Auto-Detection Safety in Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../format-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Detection and Safety Check Coverage
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guest-architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guest and VMM architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Handling and qemu-img Security Vulnerabilities
+    Remote input
   
 
     
@@ -5696,7 +5192,7 @@
   <span class="md-ellipsis">
     
   
-    Info
+    instar info
   
 
     
@@ -5717,14 +5213,378 @@
   
   
     <li class="md-nav__item">
-      <a href="../installation/" class="md-nav__link">
+      <a href="../chain-discovery/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Installation
+    Backing chains (instar info --chain)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar compare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../convert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar convert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar dd
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../measure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar measure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../create/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar create
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../resize/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar resize
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rebase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar rebase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar commit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar map
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../snapshot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar snapshot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../amend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar amend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bitmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar bitmap
   
 
     
@@ -5761,7 +5621,7 @@
   <span class="md-ellipsis">
     
   
-    instar bench — benchmark the sandboxed I/O path
+    instar bench
   
 
     
@@ -5779,7 +5639,7 @@
   <span class="md-ellipsis">
     
   
-    instar bench — benchmark the sandboxed I/O path
+    instar bench
   
 
     
@@ -5957,6 +5817,78 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img bench">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#allocating-writes-no-longer-produce-byte-identical-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allocating writes no longer produce byte-identical images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new-refusal-code-9-for-classification-inconsistent-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New refusal code 9 for classification-inconsistent images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-contiguity-gate-keeps-error_parse_failed-code-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The contiguity gate keeps ERROR_PARSE_FAILED (code 3)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#zero-flag-l2-entries-target-side-refused-backing-side-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Zero-flag L2 entries: target-side refused, backing-side fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#flush-and-durability-posture-fsync-census-preserved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flush and durability posture (fsync census preserved)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refcount-growth-materializes-over-provisioned-refblocks-433" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refcount growth materializes over-provisioned refblocks (#433)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -6008,6 +5940,230 @@
   
   
     <li class="md-nav__item">
+      <a href="../output-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output formats and qemu-img versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quirks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differences from qemu-img
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../format-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-audits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security audits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../platform-usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How platforms use qemu-img
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../technology-primer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Technology primer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../testing/" class="md-nav__link">
         
   
@@ -6015,7 +6171,63 @@
   <span class="md-ellipsis">
     
   
-    Integration Test Suite
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guest-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guest and VMM architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chain-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chain config protocol
   
 
     
@@ -6063,15 +6275,62 @@
   
   
   
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_33" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_33" id="__nav_3_8_33_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commentary
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_33_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_33">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commentary
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../output-formats/" class="md-nav__link">
+      <a href="../commentary/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Output Formats
+    Introduction to the commentary
   
 
     
@@ -6092,14 +6351,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../quirks/" class="md-nav__link">
+      <a href="../commentary/reading-order/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Quirks
+    Reading order
   
 
     
@@ -6120,14 +6379,97 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../commentary/architectural-decisions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Usage Analysis
+    Architectural decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crates
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_34">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Crates
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crates/guest-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    guest-protocol
   
 
     
@@ -6148,14 +6490,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../remote-input/" class="md-nav__link">
+      <a href="../crates/fetch-protocol/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Remote input
+    fetch-protocol
   
 
     
@@ -6169,85 +6511,9 @@
 
               
             
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security-audits/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security Audits
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technology-primer/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Technology Primer
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../rust-rationale/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Why Rust for Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -6278,7 +6544,7 @@
   <span class="md-ellipsis">
     
   
-    Commentary
+    Development, in detail
   
 
     
@@ -6294,7 +6560,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Commentary
+    Development, in detail
   
 
           </label>
@@ -6307,14 +6573,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/" class="md-nav__link">
+      <a href="../development/building/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Instar Commentary
+    Building, containers and toolchains
   
 
     
@@ -6335,14 +6601,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/architectural-decisions/" class="md-nav__link">
+      <a href="../development/conventions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architectural Decisions
+    Code conventions and checks
   
 
     
@@ -6363,14 +6629,42 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/reading-order/" class="md-nav__link">
+      <a href="../development/ci/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Reading Order
+    CI and GitHub automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
   
 
     
@@ -6417,7 +6711,7 @@
   <span class="md-ellipsis">
     
   
-    Crates
+    Test image notes
   
 
     
@@ -6433,7 +6727,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Crates
+    Test image notes
   
 
           </label>
@@ -6446,14 +6740,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/fetch-protocol/" class="md-nav__link">
+      <a href="../image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Fetch Protocol Crate
+    About these notes
   
 
     
@@ -6474,14 +6768,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/guest-protocol/" class="md-nav__link">
+      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Guest Protocol Crate
+    cirros-qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2-v2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    virtualpc-vhd
   
 
     
@@ -6528,7 +6878,7 @@
   <span class="md-ellipsis">
     
   
-    Image Notes
+    Plans
   
 
     
@@ -6541,173 +6891,6 @@
         
         <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_37_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8_37">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Image Notes
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    cirros-qcow2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qcow2-v2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    virtualpc-vhd Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plans
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6857,6 +7040,341 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-543-merge-queue-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cutting the merge queue's critical path
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing-path resolution oracle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-654-subcluster-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One subcluster classification for qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2 format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_38">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    qcow2 format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    L1 and L2 tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference counting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Encryption
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write planner and executor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6890,7 +7408,7 @@
   <span class="md-ellipsis">
     
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
     
@@ -6906,7 +7424,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
           </label>
@@ -6919,14 +7437,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+      <a href="../quirks/output/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Compression System
+    Sizes and output
   
 
     
@@ -6947,14 +7465,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+      <a href="../quirks/detection/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Encryption System
+    Format detection
   
 
     
@@ -6975,14 +7493,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+      <a href="../quirks/image-structure/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Format Specification
+    Block tables and copy-on-write
   
 
     
@@ -7003,14 +7521,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-implementation-notes/" class="md-nav__link">
+      <a href="../quirks/differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Implementation Notes
+    VHD and VHDX differencing images
   
 
     
@@ -7031,14 +7549,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+      <a href="../quirks/vdi/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 L1/L2 Tables - Address Translation
+    VDI
   
 
     
@@ -7059,14 +7577,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+      <a href="../quirks/parallels/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Reference Counting System
+    Parallels
   
 
     
@@ -7087,14 +7605,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+      <a href="../quirks/qcow1/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Snapshot System
+    QCOW1
   
 
     
@@ -7115,14 +7633,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+      <a href="../quirks/dmg/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Write Planner and Executor
+    DMG
   
 
     
@@ -7169,7 +7687,7 @@
   <span class="md-ellipsis">
     
   
-    Raw
+    raw format
   
 
     
@@ -7185,7 +7703,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Raw
+    raw format
   
 
           </label>
@@ -7205,7 +7723,7 @@
   <span class="md-ellipsis">
     
   
-    Raw Disk Image Format
+    Raw disk images
   
 
     
@@ -7252,7 +7770,7 @@
   <span class="md-ellipsis">
     
   
-    Vmdk
+    Testing, in detail
   
 
     
@@ -7268,7 +7786,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Vmdk
+    Testing, in detail
   
 
           </label>
@@ -7281,14 +7799,265 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../testing/harness/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VMDK Compression and StreamOptimized Format
+    The test harness and test categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the tests, and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/test-images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test images and test data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/qemu-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qemu-img versions and baselines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differential-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differential fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/coverage-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coverage-guided fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differencing oracles and mutation harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_42" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_42" id="__nav_3_8_42_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VMDK format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_42">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    VMDK format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
   
 
     
@@ -7316,35 +8085,7 @@
   <span class="md-ellipsis">
     
   
-    VMDK Extent Types and Descriptor Format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../vmdk/vmdk-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    VMDK Format Specification
+    Extents and descriptors
   
 
     
@@ -7372,7 +8113,35 @@
   <span class="md-ellipsis">
     
   
-    VMDK Grain Directory and Grain Tables
+    Grain tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression and streamOptimized
   
 
     
@@ -15123,6 +15892,78 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img bench">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#allocating-writes-no-longer-produce-byte-identical-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allocating writes no longer produce byte-identical images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new-refusal-code-9-for-classification-inconsistent-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New refusal code 9 for classification-inconsistent images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-contiguity-gate-keeps-error_parse_failed-code-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The contiguity gate keeps ERROR_PARSE_FAILED (code 3)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#zero-flag-l2-entries-target-side-refused-backing-side-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Zero-flag L2 entries: target-side refused, backing-side fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#flush-and-durability-posture-fsync-census-preserved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flush and durability posture (fsync census preserved)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refcount-growth-materializes-over-provisioned-refblocks-433" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refcount growth materializes over-provisioned refblocks (#433)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15251,7 +16092,7 @@ reported by <code>instar bench --help</code>.</p>
 <p>The three <code>&lt;SIZE&gt;</code> options take qemu-img's full size grammar, including
 a hexadecimal value without a multiplier suffix after it (<code>-s 0x1000</code> is
 4096 bytes); see
-<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">docs/quirks.md § The size grammar on the command line</a>.</p>
+<a href="/components/instar/quirks/output/#the-size-grammar-on-the-command-line">docs/quirks/output.md § The size grammar on the command line</a>.</p>
 <h2 id="what-the-number-means">What the number means<a class="headerlink" href="#what-the-number-means" title="Permanent link">&para;</a></h2>
 <p>The timing bracket is a <strong>host wall-clock measurement</strong>: it starts
 when the guest emits a start marker and ends when the guest emits the
@@ -15457,15 +16298,10 @@ reachable via L2, but under-counted in the refcount table — reported
 and repaired cleanly by <code>qemu-img check</code>), and <strong>never</strong> a dangling
 L2 pointer into unallocated space. This is the same benign artifact
 class a <code>qemu-img bench -w</code> crash produces.</p>
-<p><strong>Durability / fsync posture.</strong> bench's image is input slot 0
-opened read-write, so <code>fsync_input(0)</code> genuinely syncs. The
-executor's own flushes are disabled; instead bench issues exactly
-one <code>fsync_input(0)</code> per <code>--flush-interval</code> cadence point, after
-that epoch's write-back, and none at end-of-bracket or for
-<code>--flush-interval 0</code>. The <code>--output json</code> <code>flushes-issued</code> field
-counts those cadence points only — never the 1-2 fsyncs setup-time
-refcount growth issues. This preserves bench's pre-migration fsync
-count exactly.</p>
+<p><strong>Durability / fsync posture.</strong> bench issues exactly one
+<code>fsync_input(0)</code> per <code>--flush-interval</code> cadence point and preserves its
+pre-migration fsync count; see
+<a href="#flush-and-durability-posture-fsync-census-preserved">Flush and durability posture</a>.</p>
 <h3 id="overlay-cow-correctness">Overlay COW correctness<a class="headerlink" href="#overlay-cow-correctness" title="Permanent link">&para;</a></h3>
 <p>Writes against a qcow2 overlay never touch the parent image: all
 allocation and all data lands in the top image only, and every parent
@@ -15826,7 +16662,8 @@ field:</p>
 perf-tracking job never has to reproduce the division and risk
 rounding drift against the value instar itself reports.</p>
 <h2 id="known-divergences-from-qemu-img-bench">Known divergences from <code>qemu-img bench</code><a class="headerlink" href="#known-divergences-from-qemu-img-bench" title="Permanent link">&para;</a></h2>
-<p>Each entry below is recorded in the <code>KNOWN_BENCH_DIVERGENCES</code>
+<p>This section records the measured parity findings and changes against pre-migration instar alongside the divergences.</p>
+<p>Each entry in the list below is recorded in the <code>KNOWN_BENCH_DIVERGENCES</code>
 registry in <a href="https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py"><code>tests/test_bench.py</code></a>, named
 by its registry key, so a cross-validation mismatch that is <em>not</em>
 registered there is treated as a real regression.</p>
@@ -15873,6 +16710,102 @@ registered there is treated as a real regression.</p>
  — instar's security posture requires a recognisable signature
  before a file is treated as raw; <code>qemu-img</code> benches it happily.</li>
 </ul>
+<p>The qcow2 <code>-w</code> path's migration onto the shared write crate (see
+<a href="#write-tests--w">Write tests</a>) also changed <code>-w</code> behaviour. The read
+path, raw <code>-w</code>, and the vmdk/vhd/vhdx read support are untouched, and the
+subsections below record what changed. bench's own oracle is <code>qemu-img
+compare</code> + <code>qemu-img check</code> (not byte identity), so unlike commit and
+rebase the migration deliberately relaxes byte parity for allocating
+schedules; the rest is behaviour-preserving.</p>
+<h3 id="allocating-writes-no-longer-produce-byte-identical-images">Allocating writes no longer produce byte-identical images<a class="headerlink" href="#allocating-writes-no-longer-produce-byte-identical-images" title="Permanent link">&para;</a></h3>
+<p>For a <code>-w</code> schedule that allocates (a write to an unallocated
+cluster), the post-run qcow2 image is <strong>not</strong> byte-identical to
+what pre-migration bench produced, nor to <code>qemu-img bench -w</code>.
+Pre-migration bench allocated the data cluster first and a
+fresh L2 table second; the shared planner allocates the L2
+table first (its proven order, shared with commit and rebase).
+Under the single linear allocation cursor the two host offsets
+swap for every fresh-L2 write, so the physical layout differs.
+The images are still equivalent: <code>qemu-img compare</code> reports
+identical virtual content and <code>qemu-img check</code> is clean. This
+is sound because bench's <code>-w</code> oracle has always been
+compare + check, never a byte hash — bench was never a
+byte-parity consumer. Overwrite-only schedules allocate
+nothing, so their output stays byte-identical across the
+migration.</p>
+<h3 id="new-refusal-code-9-for-classification-inconsistent-images">New refusal code 9 for classification-inconsistent images<a class="headerlink" href="#new-refusal-code-9-for-classification-inconsistent-images" title="Permanent link">&para;</a></h3>
+<p>The migration appends one wire code,
+<code>BenchResult::ERROR_IMAGE_INCONSISTENT = 9</code>, rendered as
+<code>bench: image metadata is inconsistent</code>. It carries the
+planner's classification refusals that had no existing bench
+rendering:
+unknown/reserved L1 or L2 entry bit patterns, refcount
+inconsistencies, refcount-coverage gaps, and a staged-regions
+mismatch. <code>RefcountExhausted</code> keeps <code>ERROR_ALLOC_EXHAUSTED = 8</code>
+(<code>image too large for in-place bench write</code>); a mid-run
+compressed cluster keeps the gate-2 <code>ERROR_WRITE_UNSUPPORTED</code>
+rendering; snapshot-shared clusters keep the gate-7 rendering
+(bench's defensive posture — the image is already gated on
+<code>nb_snapshots &gt; 0</code> at setup). These refusals are narrower than
+pre-migration bench, which blind-allocated over exotic entries.</p>
+<h3 id="the-contiguity-gate-keeps-error_parse_failed-code-3">The contiguity gate keeps <code>ERROR_PARSE_FAILED</code> (code 3)<a class="headerlink" href="#the-contiguity-gate-keeps-error_parse_failed-code-3" title="Permanent link">&para;</a></h3>
+<p>The staging-time refcount-table contiguity gate (a sparse /
+holed refcount table refuses before any mutation) keeps
+returning bench's existing <code>ERROR_PARSE_FAILED = 3</code>, not the
+new code 9. It refuses identically to pre-migration bench, so
+the pure-refactor bar wins over cosmetically unifying it with
+commit's (error 17) and rebase's (error 16) equivalents. The
+refusal is pre-mutation and byte-idempotent.</p>
+<h3 id="zero-flag-l2-entries-target-side-refused-backing-side-fixed">Zero-flag L2 entries: target-side refused, backing-side fixed<a class="headerlink" href="#zero-flag-l2-entries-target-side-refused-backing-side-fixed" title="Permanent link">&para;</a></h3>
+<p>A qcow2 v3 zero-flag (<code>QCOW_OFLAG_ZERO</code>) on the L2 entry bench
+is about to overwrite refuses with code 9 (Variant A) —
+pre-migration bench blind-allocated over it and chain-filled a
+pre-image the reader mis-handled. A zero flag in a <strong>backing</strong>
+cluster reached through the COW read (Variant B) was mis-filled
+when the migration began: a read-path defect in <code>crates/qcow2</code>'s
+<code>cluster_lookup</code>
+(<a href="https://github.com/shakenfist/instar/issues/432">#432</a>).</p>
+<p><strong>Fixed</strong> fix-first (the standalone read-path fix landed
+before the COW work): <code>cluster_lookup</code> now returns
+<code>ClusterLookup::Zero</code> for a classic zero-flag entry and the
+chain reader zero-fills it, so Variant B no longer corrupts.
+Variant A's code-9 refusal is unchanged.</p>
+<h3 id="flush-and-durability-posture-fsync-census-preserved">Flush and durability posture (fsync census preserved)<a class="headerlink" href="#flush-and-durability-posture-fsync-census-preserved" title="Permanent link">&para;</a></h3>
+<p>The migration preserves bench's fsync census exactly, with no
+change to the shared crate. All <code>plan_flush</code> calls run through
+a fsync-DISABLED <code>CallTableIo</code> (<code>CallTableIo::new(ct, false)</code>),
+so the executor never fsyncs; at each count-based
+<code>--flush-interval</code> cadence point the op drives a full flush
+epoch and then issues exactly one <code>fsync_input(0)</code> itself, after that epoch's
+write-back — as pre-migration bench did, and none at end-of-bracket or
+for <code>--flush-interval 0</code>. <code>flushes-issued</code> (<code>--output json</code>)
+counts cadence points only, never growth fsyncs; it is zero at
+end-of-bracket and for <code>--flush-interval 0</code>. Setup-time
+refcount growth keeps its own 1-2 fsyncs (1 in-place, 2 on a
+refcount-table relocation), which are not counted in
+<code>flushes-issued</code>. Because bench's image is input slot 0 opened
+RW, <code>fsync_input(0)</code> genuinely syncs here (unlike commit and
+rebase, whose output-device writes have no fsync primitive and
+rely on ordering alone). Timing character inside the bracket
+is not comparable across versions by design.</p>
+<h3 id="refcount-growth-materializes-over-provisioned-refblocks-433">Refcount growth materializes over-provisioned refblocks (#433)<a class="headerlink" href="#refcount-growth-materializes-over-provisioned-refblocks-433" title="Permanent link">&para;</a></h3>
+<p>Setup-time growth now marks every newly provisioned refcount
+block dirty before its eager flush, so every block the
+refcount table points at is materialized on disk. Before the
+fix (landed just before the migration,
+<a href="https://github.com/shakenfist/instar/issues/433">#433</a>), an
+overwrite-dominant schedule that crossed the growth threshold
+provisioned refblocks and wrote their table pointers but
+allocated nothing to dirty them, so <code>flush_dirty_refblocks</code>
+(which writes only dirty blocks) never materialized them and
+the refcount table dangled past EOF — silent (exit 0),
+<code>qemu-img check</code>-dirty on a check-clean input. The fix restores
+qemu's every-RT-referenced-block-is-allocated invariant and
+rides the existing growth fsync, so the census is unchanged.
+One growth-side write was relocated by the migration: the
+relocating old-refcount-table free is now persisted inside
+growth (an extra byte-range write, no extra fsync), because the
+crate's <code>plan_flush</code> writes back only its own dirty state.</p>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Default read test (defaults: 75000 requests, 4 KiB each, depth 64):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>$ instar bench -f raw disk.raw
@@ -15971,9 +16904,8 @@ provides the qcow2 <code>-w</code> allocate-on-write planner (executed through
 For the guest operation, see
 <a href="https://github.com/shakenfist/instar/tree/develop/src/operations/bench"><code>src/operations/bench/</code></a>. For the
 divergence registry, see <code>KNOWN_BENCH_DIVERGENCES</code> at the top of
-<a href="https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py"><code>tests/test_bench.py</code></a>. See also
-<a href="/components/instar/usage/">usage.md</a>. For the qcow2-write migration quirks, see
-<a href="/components/instar/quirks/">quirks.md</a>.</p>
+<a href="https://github.com/shakenfist/instar/blob/develop/tests/test_bench.py"><code>tests/test_bench.py</code></a>. For the qcow2-write migration quirks, see
+<a href="#known-divergences-from-qemu-img-bench">Known divergences</a>.</p>
 <h2 id="differencing-images">Differencing images<a class="headerlink" href="#differencing-images" title="Permanent link">&para;</a></h2>
 <p>A differencing VHD (footer disk type 4) or VHDX (<code>HasParent</code> set) stores
 only the sectors that differ from a parent image. <code>bench</code> composes such a
@@ -15991,7 +16923,7 @@ it:</p>
 <p>and exits 1. A parent reference that cannot be resolved — the file is
 missing, or outside the backing file allowlist — is refused the same
 way, during chain discovery.</p>
-<p>See the "VHD/VHDX differencing" section of <a href="/components/instar/quirks/">quirks.md</a> for the
+<p>See the <a href="/components/instar/quirks/differencing/">VHD and VHDX differencing</a> page for the
 per-operation record.</p>
 
 

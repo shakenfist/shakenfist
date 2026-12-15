@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://shakenfist.com/components/instar/resize/">
       
       
-        <link rel="prev" href="../rebase/">
+        <link rel="prev" href="../create/">
       
       
-        <link rel="next" href="../snapshot/">
+        <link rel="next" href="../rebase/">
       
       
         
@@ -27,7 +27,7 @@
     
     
       
-        <title>`instar resize` — change a disk image's virtual size - Shaken Fist</title>
+        <title>instar resize - Shaken Fist</title>
       
     
     
@@ -137,7 +137,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              `instar resize` — change a disk image's virtual size
+              instar resize
             
           </span>
         </div>
@@ -5101,14 +5101,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../amend/" class="md-nav__link">
+      <a href="../installation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar amend` — change qcow2 image options in place
+    Installation
   
 
     
@@ -5129,14 +5129,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../bitmap/" class="md-nav__link">
+      <a href="../configuration/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar bitmap` — manage qcow2 persistent dirty bitmaps
+    Configuration
   
 
     
@@ -5157,14 +5157,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commit/" class="md-nav__link">
+      <a href="../remote-input/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar commit` — merge an overlay's data into its backing
+    Remote input
   
 
     
@@ -5185,14 +5185,126 @@
   
   
     <li class="md-nav__item">
-      <a href="../create/" class="md-nav__link">
+      <a href="../info/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar create` — create a new empty disk image
+    instar info
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chain-discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing chains (instar info --chain)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar compare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../convert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar convert
   
 
     
@@ -5220,35 +5332,7 @@
   <span class="md-ellipsis">
     
   
-    `instar dd` — windowed block copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../map/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    `instar map` — emit the allocation map of a disk image
+    instar dd
   
 
     
@@ -5276,7 +5360,7 @@
   <span class="md-ellipsis">
     
   
-    `instar measure` — predict file size for a target format
+    instar measure
   
 
     
@@ -5297,14 +5381,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../rebase/" class="md-nav__link">
+      <a href="../create/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    `instar rebase` — change an overlay's backing-file reference
+    instar create
   
 
     
@@ -5341,7 +5425,7 @@
   <span class="md-ellipsis">
     
   
-    `instar resize` — change a disk image's virtual size
+    instar resize
   
 
     
@@ -5359,7 +5443,7 @@
   <span class="md-ellipsis">
     
   
-    `instar resize` — change a disk image's virtual size
+    instar resize
   
 
     
@@ -5498,6 +5582,133 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img resize">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#raw-resize-runs-entirely-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Raw resize runs entirely host-side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preallocation-covers-only-the-appended-file-region" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preallocation covers only the appended file region
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#-preallocationfallocfull-shrink-is-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --preallocation=falloc|full + --shrink is rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#-preallocationmetadata-on-raw-is-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --preallocation=metadata on raw is rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-preallocationmetadata-is-rejected-by-the-planner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 --preallocation=metadata is rejected by the planner
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-chs-rounded-virtual_size-carries-forward-through-resize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD CHS-rounded virtual_size carries forward through resize
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#image-resized-output-matches-qemu-byte-for-byte" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Image resized. output matches qemu byte-for-byte
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 overlays with a backing file carry it through the rebuild
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#same-file-is-exposed-as-input-device-0-and-output-device-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Same file is exposed as input device 0 and output device 1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 grow has no image-size ceiling; qcow2 shrink does
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5538,6 +5749,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../rebase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar rebase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar commit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instar map
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../snapshot/" class="md-nav__link">
         
   
@@ -5545,7 +5840,7 @@
   <span class="md-ellipsis">
     
   
-    `instar snapshot` — manage internal qcow2 snapshots
+    instar snapshot
   
 
     
@@ -5566,14 +5861,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../chain-discovery/" class="md-nav__link">
+      <a href="../amend/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Backing Chain Discovery
+    instar amend
   
 
     
@@ -5594,14 +5889,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../chain-config/" class="md-nav__link">
+      <a href="../bitmap/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Chain Config Protocol
+    instar bitmap
   
 
     
@@ -5622,14 +5917,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../check/" class="md-nav__link">
+      <a href="../bench/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Check
+    instar bench
   
 
     
@@ -5650,14 +5945,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compare/" class="md-nav__link">
+      <a href="../output-formats/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Compare
+    Output formats and qemu-img versions
   
 
     
@@ -5678,14 +5973,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../configuration/" class="md-nav__link">
+      <a href="../quirks/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Configuration Guide
+    Differences from qemu-img
   
 
     
@@ -5706,14 +6001,126 @@
   
   
     <li class="md-nav__item">
-      <a href="../convert/" class="md-nav__link">
+      <a href="../format-coverage/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Convert
+    Format coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-audits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security audits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../platform-usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How platforms use qemu-img
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../technology-primer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Technology primer
   
 
     
@@ -5762,42 +6169,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../format-detection-safety/" class="md-nav__link">
+      <a href="../testing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Format Auto-Detection Safety in Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../format-coverage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Format Detection and Safety Check Coverage
+    Testing
   
 
     
@@ -5846,126 +6225,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../security/" class="md-nav__link">
+      <a href="../chain-config/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Image Handling and qemu-img Security Vulnerabilities
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../info/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Info
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../installation/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Installation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../bench/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    instar bench — benchmark the sandboxed I/O path
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Integration Test Suite
+    Chain config protocol
   
 
     
@@ -6013,15 +6280,62 @@
   
   
   
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_33" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_33" id="__nav_3_8_33_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commentary
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_33_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_33">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commentary
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../output-formats/" class="md-nav__link">
+      <a href="../commentary/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Output Formats
+    Introduction to the commentary
   
 
     
@@ -6042,14 +6356,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../quirks/" class="md-nav__link">
+      <a href="../commentary/reading-order/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Quirks
+    Reading order
   
 
     
@@ -6070,14 +6384,97 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../commentary/architectural-decisions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    qemu-img Usage Analysis
+    Architectural decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_34" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_34" id="__nav_3_8_34_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crates
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_34_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_34">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Crates
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../crates/guest-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    guest-protocol
   
 
     
@@ -6098,14 +6495,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../remote-input/" class="md-nav__link">
+      <a href="../crates/fetch-protocol/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Remote input
+    fetch-protocol
   
 
     
@@ -6119,85 +6516,9 @@
 
               
             
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security-audits/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Security Audits
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technology-primer/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Technology Primer
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../rust-rationale/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Why Rust for Instar
-  
-
-    
-  </span>
-  
-  
-
-      </a>
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -6228,7 +6549,7 @@
   <span class="md-ellipsis">
     
   
-    Commentary
+    Development, in detail
   
 
     
@@ -6244,7 +6565,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Commentary
+    Development, in detail
   
 
           </label>
@@ -6257,14 +6578,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/" class="md-nav__link">
+      <a href="../development/building/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Instar Commentary
+    Building, containers and toolchains
   
 
     
@@ -6285,14 +6606,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/architectural-decisions/" class="md-nav__link">
+      <a href="../development/conventions/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architectural Decisions
+    Code conventions and checks
   
 
     
@@ -6313,14 +6634,42 @@
   
   
     <li class="md-nav__item">
-      <a href="../commentary/reading-order/" class="md-nav__link">
+      <a href="../development/ci/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Reading Order
+    CI and GitHub automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
   
 
     
@@ -6367,7 +6716,7 @@
   <span class="md-ellipsis">
     
   
-    Crates
+    Test image notes
   
 
     
@@ -6383,7 +6732,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Crates
+    Test image notes
   
 
           </label>
@@ -6396,14 +6745,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/fetch-protocol/" class="md-nav__link">
+      <a href="../image_notes/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Fetch Protocol Crate
+    About these notes
   
 
     
@@ -6424,14 +6773,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../crates/guest-protocol/" class="md-nav__link">
+      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Guest Protocol Crate
+    cirros-qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2-v2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    virtualpc-vhd
   
 
     
@@ -6478,7 +6883,7 @@
   <span class="md-ellipsis">
     
   
-    Image Notes
+    Plans
   
 
     
@@ -6491,173 +6896,6 @@
         
         <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_37_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_3_8_37">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Image Notes
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/cirros-qcow2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    cirros-qcow2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Image Notes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/qcow2-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    qcow2-v2 Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../image_notes/virtualpc-vhd/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    virtualpc-vhd Test Image
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
-        
-          
-          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Plans
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_8_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6807,6 +7045,341 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-543-merge-queue-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cutting the merge queue's critical path
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-611-backing-path-oracle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing-path resolution oracle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plans/PLAN-654-subcluster-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One subcluster classification for qcow2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_38" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_38" id="__nav_3_8_38_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qcow2 format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_38">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    qcow2 format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    L1 and L2 tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference counting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Encryption
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write planner and executor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6840,7 +7413,7 @@
   <span class="md-ellipsis">
     
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
     
@@ -6856,7 +7429,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Qcow2
+    Differences from qemu-img, in detail
   
 
           </label>
@@ -6869,14 +7442,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-compression/" class="md-nav__link">
+      <a href="../quirks/output/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Compression System
+    Sizes and output
   
 
     
@@ -6897,14 +7470,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-encryption/" class="md-nav__link">
+      <a href="../quirks/detection/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Encryption System
+    Format detection
   
 
     
@@ -6925,14 +7498,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-format/" class="md-nav__link">
+      <a href="../quirks/image-structure/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Format Specification
+    Block tables and copy-on-write
   
 
     
@@ -6953,14 +7526,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-implementation-notes/" class="md-nav__link">
+      <a href="../quirks/differencing/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Implementation Notes
+    VHD and VHDX differencing images
   
 
     
@@ -6981,14 +7554,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-l1l2-tables/" class="md-nav__link">
+      <a href="../quirks/vdi/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 L1/L2 Tables - Address Translation
+    VDI
   
 
     
@@ -7009,14 +7582,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-refcount/" class="md-nav__link">
+      <a href="../quirks/parallels/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Reference Counting System
+    Parallels
   
 
     
@@ -7037,14 +7610,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-snapshots/" class="md-nav__link">
+      <a href="../quirks/qcow1/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Snapshot System
+    QCOW1
   
 
     
@@ -7065,14 +7638,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../qcow2/qcow2-write-planner/" class="md-nav__link">
+      <a href="../quirks/dmg/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    QCOW2 Write Planner and Executor
+    DMG
   
 
     
@@ -7119,7 +7692,7 @@
   <span class="md-ellipsis">
     
   
-    Raw
+    raw format
   
 
     
@@ -7135,7 +7708,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Raw
+    raw format
   
 
           </label>
@@ -7155,7 +7728,7 @@
   <span class="md-ellipsis">
     
   
-    Raw Disk Image Format
+    Raw disk images
   
 
     
@@ -7202,7 +7775,7 @@
   <span class="md-ellipsis">
     
   
-    Vmdk
+    Testing, in detail
   
 
     
@@ -7218,7 +7791,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Vmdk
+    Testing, in detail
   
 
           </label>
@@ -7231,14 +7804,265 @@
   
   
     <li class="md-nav__item">
-      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+      <a href="../testing/harness/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    VMDK Compression and StreamOptimized Format
+    The test harness and test categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the tests, and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/test-images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test images and test data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/qemu-versions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    qemu-img versions and baselines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differential-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differential fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/coverage-fuzzing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coverage-guided fuzzing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/differencing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Differencing oracles and mutation harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8_42" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8_42" id="__nav_3_8_42_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VMDK format
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_8_42_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8_42">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    VMDK format
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Format specification
   
 
     
@@ -7266,35 +8090,7 @@
   <span class="md-ellipsis">
     
   
-    VMDK Extent Types and Descriptor Format
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../vmdk/vmdk-format/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    VMDK Format Specification
+    Extents and descriptors
   
 
     
@@ -7322,7 +8118,35 @@
   <span class="md-ellipsis">
     
   
-    VMDK Grain Directory and Grain Tables
+    Grain tables
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vmdk/vmdk-compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compression and streamOptimized
   
 
     
@@ -15034,6 +15858,133 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known divergences from qemu-img resize">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#raw-resize-runs-entirely-host-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Raw resize runs entirely host-side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preallocation-covers-only-the-appended-file-region" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preallocation covers only the appended file region
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#-preallocationfallocfull-shrink-is-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --preallocation=falloc|full + --shrink is rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#-preallocationmetadata-on-raw-is-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --preallocation=metadata on raw is rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-preallocationmetadata-is-rejected-by-the-planner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 --preallocation=metadata is rejected by the planner
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vhd-chs-rounded-virtual_size-carries-forward-through-resize" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VHD CHS-rounded virtual_size carries forward through resize
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#image-resized-output-matches-qemu-byte-for-byte" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Image resized. output matches qemu byte-for-byte
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 overlays with a backing file carry it through the rebuild
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#same-file-is-exposed-as-input-device-0-and-output-device-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Same file is exposed as input device 0 and output device 1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        qcow2 grow has no image-size ceiling; qcow2 shrink does
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15140,7 +16091,7 @@ is not a size. A fraction that is not a whole number of bytes rounds
 to the nearest byte, halves upwards.</p>
 <p>A hexadecimal size is accepted, without a multiplier suffix after it:
 <code>+0x1000</code> adds 4096 bytes, and <code>+0x10M</code> is refused. See
-<a href="/components/instar/quirks/#the-size-grammar-on-the-command-line">docs/quirks.md § The size grammar on the command line</a>
+<a href="/components/instar/quirks/output/#the-size-grammar-on-the-command-line">docs/quirks/output.md § The size grammar on the command line</a>
 for the full grammar and the places it differs from qemu-img.</p>
 <p>A VHD resize is relative to the size the footer declares, which for a
 Virtual PC image can be more than the virtual size <code>info</code> reports: the
@@ -15150,7 +16101,7 @@ creator-application rule <code>info</code>, <code>map</code> and <code>measure</
 <code>+1M</code> grows from a size that is not shown anywhere. <code>qemu-img</code> refuses
 to resize a VPC image at all, so there is no oracle either way; the
 reasoning is in
-<a href="/components/instar/quirks/#vhd-virtual-size-calculation">docs/quirks.md § VHD Virtual Size Calculation</a>.</p>
+<a href="/components/instar/quirks/output/#vhd-virtual-size-calculation">docs/quirks/output.md § VHD Virtual Size Calculation</a>.</p>
 <p>The resolved size must be a whole sector for every format but raw --
 512 bytes for qcow2, vmdk and vhd, and a VHDX's own logical sector
 size, because each records its size in sectors:</p>
@@ -15170,7 +16121,7 @@ pair of the two defaults -- a create has no data to lose, so rounding
 is a courtesy, whereas rounding a resize down would silently discard
 what lies past the rounded size and rounding it up would hand back a
 disk bigger than the one asked for. See the VHDX and VHD create-rounding
-entries in <a href="/components/instar/quirks/">quirks.md</a> for the rounding <code>create</code> applies.</p>
+entries in <a href="/components/instar/quirks/output/">quirks/output.md</a> for the rounding <code>create</code> applies.</p>
 <p>A subtractive end-spec implies shrink, but <code>--shrink</code> must still be
 passed explicitly — it documents the user's intent to discard data
 beyond the new EOF.</p>
@@ -15238,9 +16189,10 @@ resize rebuilds the whole header cluster, so the guest reads the
 overlay's backing reference out of the image -- the path bytes and
 the backing-format record -- and the rebuild writes both back. A
 reference that cannot fit the rebuilt header cluster is refused by
-name rather than silently dropped; see the resize section of
-<a href="/components/instar/quirks/">quirks.md</a> for that case and for what happens to an
-overlay that records no backing format.</p>
+name rather than silently dropped; see
+<a href="#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild">qcow2 overlays with a backing file carry it through the rebuild</a>
+for that case and for what happens to an overlay that records no
+backing format.</p>
 <p><strong>A qcow2 shrink keeps the size it was given.</strong> The header records
 the requested size, not a cluster-aligned version of it, as qemu does:
 shrinking a 10 MiB image to 5 MiB + 4096 reports a virtual size of
@@ -15261,13 +16213,10 @@ zero-check covers.</p>
 <p><strong>Image-size ceiling.</strong> qcow2 grow is bounded only by what the
 filesystem can hold — the targeted refcount-block pre-pass keeps the
 guest's metadata staging budget O(1) blocks regardless of image size.
-Tested end-to-end through 1 TiB → 2 TiB in under 200 ms
-(<code>tests/test_resize.py:TestResizeLargeImages</code>). qcow2 shrink retains
-the older "stage every non-zero refcount block" pre-pass and so
-retains a per-cluster-size ceiling (~128 GiB at the default 64 KiB
-cluster); lifting it is the next follow-up in the Future-work section
-below. Raw / vmdk / vpc / vhdx have no analogous metadata-staging step
-and are bounded only by filesystem capacity.</p>
+qcow2 shrink retains the older "stage every non-zero refcount block"
+pre-pass and so retains a per-cluster-size ceiling. The figures, and
+the test that covers the 1 TiB → 2 TiB grow, are under
+<a href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does">qcow2 grow has no image-size ceiling; qcow2 shrink does</a>.</p>
 <p>Two things about that pre-pass are deliberate, and both are easy to
 undo by accident. The grow flavour is decided from the header's scalar
 fields -- chief among them the cluster size, refcount width, the
@@ -15294,7 +16243,9 @@ the crate integration test and the fuzz targets able to catch it.</p>
 <p>Human (default):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Image resized.
 </code></pre></div>
-<p>(matches <code>qemu-img resize</code> byte-for-byte.) JSON (<code>--output=json</code>):</p>
+<p>(matches <code>qemu-img resize</code> byte-for-byte; see
+<a href="#image-resized-output-matches-qemu-byte-for-byte">the divergence entry</a>.)
+JSON (<code>--output=json</code>):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/disk.qcow2"</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qcow2"</span><span class="p">,</span>
@@ -15396,7 +16347,8 @@ grow. Shrink and noop ignore the mode; pairing
 file region</strong> (<code>[file_size_before, file_size_after)</code>), not the entire
 data region of the new virtual size. qemu-img preallocates the
 entire data region. This is a deliberate divergence — see
-<code>docs/quirks.md</code> and Future work.</p>
+<a href="#preallocation-covers-only-the-appended-file-region">Preallocation covers only the appended file region</a>
+and Future work.</p>
 <h2 id="if-a-resize-is-interrupted">If a resize is interrupted<a class="headerlink" href="#if-a-resize-is-interrupted" title="Permanent link">&para;</a></h2>
 <p><code>resize</code> mutates the file in place. It is opened <code>O_RDWR</code>, with no
 temporary copy, no <code>O_TRUNC</code> and no atomic rename at the end, so an
@@ -15500,6 +16452,7 @@ to be either carried or refused. The table below is the enumeration:</p>
 which is a create-side divergence of its own; <code>instar amend -o
 compat=0.10</code> is the way to get a v2 image out of instar today.</p>
 <h2 id="known-divergences-from-qemu-img-resize">Known divergences from <code>qemu-img resize</code><a class="headerlink" href="#known-divergences-from-qemu-img-resize" title="Permanent link">&para;</a></h2>
+<p>This section records the measured parity findings and migration notes alongside the divergences.</p>
 <ul>
 <li><strong>A qcow2 encrypted other than with LUKS is refused</strong>, grow and
  shrink alike, with <code>refusing to resize a qcow2 encrypted other than
@@ -15541,32 +16494,6 @@ compat=0.10</code> is the way to get a v2 image out of instar today.</p>
  above. instar fails with <code>refusing to shrink past compressed
  clusters, which resize cannot free; convert the image without
  compression first</code>.
-- <strong>vmdk / vpc / vhdx supported by instar only</strong>. <code>qemu-img resize</code>
- rejects every version of these formats with <code>Image format driver
- does not support resize</code>. instar resizes all three (vhdx only when
- dynamic: fixed and differencing images are refused); the baseline
- matrix has no qemu side to diff against, so coverage is via the
- internal consistency suite (<code>TestResizeConsistency</code>).
-- <strong>Sparse-format data-region preallocation</strong>. For grow with
- <code>falloc</code>/<code>full</code>, instar preallocates only the appended file
- region; qemu preallocates the entire data region. Documented in
- <code>docs/quirks.md</code>. Full parity queued under Future work.
-- <strong><code>--preallocation=falloc|full</code> + <code>--shrink</code></strong>. qemu silently
- accepts and discards the flag; instar rejects with a clear
- message. Deliberate divergence for user clarity.
-- <strong><code>--preallocation=metadata</code> on raw</strong>. qemu accepts and no-ops;
- instar rejects with <code>--preallocation=metadata is not supported
- for raw</code>. Same rationale.
-- <strong>qcow2 <code>--preallocation=metadata</code></strong>. The qcow2 grow planner
- rejects with <code>preallocation mode not supported by this format</code>;
- qemu supports it. Queued under Future work as the
- <code>Preallocation::Metadata</code> planner gap.
-- <strong>VHD CHS-rounded virtual_size carry-forward</strong>. VHD's legacy
- geometry rounds virtual_size up to the next CHS-aligned multiple;
- qemu rounds during create, instar emits exact bytes (documented
- under <code>## create subcommand quirks</code>). The divergence persists
- through resize — the resize planner preserves whatever the create
- writer chose.
 - <strong>qcow2 images carrying persistent dirty bitmaps</strong>. instar
  <strong>refuses</strong> to resize them, because resizing rebuilds the header
  cluster and would drop the qcow2 bitmaps extension (and its
@@ -15609,6 +16536,151 @@ compat=0.10</code> is the way to get a v2 image out of instar today.</p>
 <code>KNOWN_RESIZE_DIVERGENCES</code> at the top of <code>tests/test_resize.py</code>.
 The create-side carry-forwards are listed in
 <code>tests/test_create.py:KNOWN_WRITER_DIVERGENCES</code>.</p>
+<h3 id="raw-resize-runs-entirely-host-side">Raw <code>resize</code> runs entirely host-side<a class="headerlink" href="#raw-resize-runs-entirely-host-side" title="Permanent link">&para;</a></h3>
+<p><code>instar resize -f raw</code> opens the file <code>O_RDWR</code>, calls
+<code>ftruncate(new_virtual_size)</code>, and optionally applies
+<code>posix_fallocate</code> (<code>--preallocation falloc</code>) or zero-fills via
+<code>fallocate(FALLOC_FL_ZERO_RANGE)</code> with a <code>pwrite</code> fallback
+(<code>--preallocation full</code>) over the newly-added byte range.
+No KVM guest is launched — raw has no metadata to mutate.
+Every other target format runs <code>resize.bin</code> in the sandbox.
+Same shortcut and rationale as
+<a href="/components/instar/create/#raw-create-runs-entirely-host-side"><code>create</code></a>.</p>
+<h3 id="qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx">qemu-img 6.0.0 to 10.2.0 cannot resize vmdk / vpc / vhdx<a class="headerlink" href="#qemu-img-600-to-1020-cannot-resize-vmdk-vpc-vhdx" title="Permanent link">&para;</a></h3>
+<p><code>qemu-img resize -f vpc|vmdk|vhdx ...</code> rejects with
+<code>qemu-img: Image format driver does not support resize</code> on
+every qemu-img version from 6.0.0 through 10.2.0 (which the
+matrix exercises). instar resizes all three, except a fixed or a
+differencing VHDX, which it refuses too (see
+<a href="#future-work">Future work</a>). The baselines record qemu's rejection
+verbatim, both as documentation of the cross-tool gap and as a
+tripwire for the day qemu adds support. With no qemu side to diff
+against, the <code>TestResizeConsistency</code> suite covers vmdk/vhd/vhdx via
+an <code>instar create → resize → info → check</code> round-trip rather than a
+cross-tool diff. If <code>vmdkinfo</code> / <code>vhdiinfo</code> (libyal) ever gain resize
+support, the differential surface gets a third axis.</p>
+<h3 id="preallocation-covers-only-the-appended-file-region">Preallocation covers only the appended file region<a class="headerlink" href="#preallocation-covers-only-the-appended-file-region" title="Permanent link">&para;</a></h3>
+<p>For <code>--preallocation=falloc|full</code> on grow, instar preallocates
+only <code>[file_size_before, file_size_after)</code> — the bytes the
+planner physically appended past the pre-resize EOF.
+<code>qemu-img resize</code> preallocates the entire data region of the
+new virtual size (i.e. every cluster / block the resized
+image's metadata can address). Both behaviours satisfy the
+"reserve disk blocks" intent, but they're not identical: a
+qemu-resized 1 GiB qcow2 with <code>--preallocation=full</code> writes
+~1 GiB of zeros to disk; an instar-resized one writes only
+the new L1 region. This is a deliberate divergence — closing
+it requires per-format walk-and-populate logic comparable to
+a <code>dd if=/dev/zero</code> over the data region. Queued under
+<a href="#future-work">Future work</a>, as full parity.</p>
+<h3 id="-preallocationfallocfull-shrink-is-rejected"><code>--preallocation=falloc|full</code> + <code>--shrink</code> is rejected<a class="headerlink" href="#-preallocationfallocfull-shrink-is-rejected" title="Permanent link">&para;</a></h3>
+<p>instar rejects the combination outright with
+<code>resize: --preallocation=&lt;mode&gt; is meaningless when shrinking</code>.
+qemu silently accepts the combination and discards the
+preallocation flag (the shrink still happens; the prealloc is
+a no-op). The deliberate divergence makes the user's
+intent explicit when they pass conflicting flags. The
+<code>TestResizeErrorPaths</code> pins the rejection message.</p>
+<h3 id="-preallocationmetadata-on-raw-is-rejected"><code>--preallocation=metadata</code> on raw is rejected<a class="headerlink" href="#-preallocationmetadata-on-raw-is-rejected" title="Permanent link">&para;</a></h3>
+<p>instar rejects with <code>resize: --preallocation=metadata is not
+supported for raw</code>. qemu accepts the flag and silently
+no-ops (raw has no metadata to populate, so the operation
+degrades to a plain <code>ftruncate</code>). Same rationale as the
+shrink-+-prealloc rejection: explicit-reject for clarity.</p>
+<h3 id="qcow2-preallocationmetadata-is-rejected-by-the-planner">qcow2 <code>--preallocation=metadata</code> is rejected by the planner<a class="headerlink" href="#qcow2-preallocationmetadata-is-rejected-by-the-planner" title="Permanent link">&para;</a></h3>
+<p>The qcow2 grow planner returns
+<code>ResizeError::PreallocationUnsupported</code> for <code>metadata</code> mode
+(<code>resize: guest reported error 8: preallocation mode not
+supported by this format</code>). qemu supports it. The planner gap
+(the <code>Preallocation::Metadata</code> case) was deferred; the integration
+matrix carries it in <code>KNOWN_RESIZE_DIVERGENCES</code> and the differential
+fuzz picker filters the case so it doesn't show up as a finding.
+Closing the gap requires the same <code>Qcow2Layout</code> extension
+work that ships in create's metadata mode, adapted for the
+grow path. Future work.</p>
+<h3 id="vhd-chs-rounded-virtual_size-carries-forward-through-resize">VHD CHS-rounded <code>virtual_size</code> carries forward through resize<a class="headerlink" href="#vhd-chs-rounded-virtual_size-carries-forward-through-resize" title="Permanent link">&para;</a></h3>
+<p>The create-time CHS-rounding divergence (qemu rounds
+virtual_size up to the next CHS-aligned multiple; instar
+emits exact bytes — see
+<a href="/components/instar/create/#vhd-virtual_size-diverges-from-qemu-img-by-chs-rounding">VHD <code>virtual_size</code> diverges from qemu-img by CHS rounding</a>)
+persists across resize. The resize planner preserves whatever
+the create writer chose, so an <code>instar create -f vpc</code> →
+<code>instar resize -f vpc</code> round-trip stays internally
+consistent; an <code>instar resize</code> against a qemu-created VHD
+preserves the qemu CHS-rounded size in the output. The
+<code>TestResizeConsistency</code> for vhd uses a <code>&gt;= expected_final_size</code>
+assertion (rather than equality) to accommodate any future
+CHS-rounding alignment in the resize writer.</p>
+<h3 id="image-resized-output-matches-qemu-byte-for-byte"><code>Image resized.</code> output matches qemu byte-for-byte<a class="headerlink" href="#image-resized-output-matches-qemu-byte-for-byte" title="Permanent link">&para;</a></h3>
+<p><code>instar resize</code> emits the literal string <code>Image resized.</code>
+(followed by a newline) on success in human mode — identical
+to qemu-img's output. <code>-q</code> suppresses it. <code>--output=json</code>
+swaps in a structured envelope (filename, format, action,
+old/new virtual size, new file size) and ignores <code>-q</code>.</p>
+<h3 id="qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild">qcow2 overlays with a backing file carry it through the rebuild<a class="headerlink" href="#qcow2-overlays-with-a-backing-file-carry-it-through-the-rebuild" title="Permanent link">&para;</a></h3>
+<p><code>instar resize</code> of a backed qcow2 overlay used to be rejected
+up-front, because the resize rebuilds the whole header cluster
+and the guest handed the planner no backing reference: the
+rewritten header would have carried <code>backing_file_offset = 0</code>
+and the overlay would have lost its parent, every unallocated
+cluster then reading as zeros. The guest now reads the
+reference out of the image -- the path bytes the header points
+at, and the <code>EXT_BACKING_FORMAT</code> record from the first sector --
+and the rebuild writes both back, so a grow or a shrink leaves
+the chain as it was (#1009).</p>
+<p>Two things follow from where those bytes have to go. The path
+shares the rebuilt header cluster with the extensions, so a
+reference that cannot fit one cluster is refused with its own
+reason rather than as a scratch-buffer failure; no image
+<code>qemu-img</code> writes can reach that, since qemu puts the path in
+the header cluster and refuses to record one that does not fit.
+And an overlay that records no backing format keeps recording
+none: a reader with no record probes the backing, while one
+with a wrong record opens it with the wrong driver and refuses
+the overlay, so nothing is invented.</p>
+<p>A v2 (<code>compat=0.10</code>) overlay keeps its reference too, but
+<code>build_header</code> writes a v3 header, so the resized image comes
+out <code>compat=1.1</code> where <code>qemu-img resize</code> leaves it at 0.10.
+That upgrade is not specific to a backed image -- an unbacked
+v2 qcow2 is upgraded by a resize the same way. Only a v2 image
+from another writer reaches it, because <code>instar create</code> ignores
+<code>-o compat=0.10</code> as well; the create-time half is recorded in
+<code>tests/test_resize.py:KNOWN_RESIZE_DIVERGENCES</code>, and neither
+half has an issue of its own yet.</p>
+<h3 id="same-file-is-exposed-as-input-device-0-and-output-device-1">Same file is exposed as input device 0 and output device 1<a class="headerlink" href="#same-file-is-exposed-as-input-device-0-and-output-device-1" title="Permanent link">&para;</a></h3>
+<p>The resize guest binary reads via <code>read_output_sector</code> and writes via
+<code>write_output_sector</code>, both
+dispatching to the output device at MMIO slot 1. The core
+init unconditionally probes input device 0; the host
+satisfies the probe with a 1-sector tempfile stub that the
+resize op never reads, then attaches the real read-write
+output backing at slot 1. Mirrors the same pattern
+<code>run_create_nonraw</code> uses for the same reason. The first
+integration run surfaced this contract: an earlier
+revision attached the output at slot 0, which broke the
+guest's <code>init stage=probe device=output address=0x10001000</code>
+walk. Caught and fixed during development.</p>
+<h3 id="qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does">qcow2 grow has no image-size ceiling; qcow2 shrink does<a class="headerlink" href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does" title="Permanent link">&para;</a></h3>
+<p>qcow2 <em>grow</em> is bounded only by what the filesystem can hold —
+the guest's targeted pre-pass stages a small bounded set of
+refcount blocks (≤ 16), the ones the chosen grow flavour will touch,
+regardless of image size. Tested end-to-end through 1 TiB → 2 TiB in
+163 ms (also given as under 200 ms;
+<code>tests/test_resize.py:TestResizeLargeImages</code>).</p>
+<p>qcow2 <em>shrink</em> still uses the older "stage every non-zero
+refcount block" pre-pass and so retains a per-cluster-size
+ceiling: 4 MiB of <code>EXISTING_STATE</code> divided by <code>cluster_size</code>
+gives the maximum number of refcount blocks stage-able, each
+covering <code>cluster_size² / 2</code> bytes of file. At the default
+64 KiB cluster the ceiling is ~128 GiB; at 4 KiB it's ~8 GiB;
+at 1 MiB it's ~512 TiB (no practical limit). Lifting it
+requires a two-phase shrink pre-pass that walks the L2 tables
+first to identify which clusters are discarded, then stages
+only the refcount blocks containing those clusters; tracked as
+<a href="https://github.com/shakenfist/instar/issues/1010">#1010</a>.</p>
+<p>Raw / vmdk / vpc / vhdx grow and shrink have no analogous
+metadata-staging step and are bounded only by filesystem
+capacity.</p>
 <h2 id="future-work">Future work<a class="headerlink" href="#future-work" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Copy-on-write the metadata a <code>--shrink</code> shares with an internal
@@ -15675,15 +16747,10 @@ The create-side carry-forwards are listed in
  cluster_size with even modest virtual sizes overflows the
  scratch buffer (<code>image too large for the resize scratch
  buffer</code>). The picker filters the combination today.</li>
-<li>Targeted shrink-side refcount-block pre-pass. The
- per-cluster-size image-size ceiling is already lifted for qcow2
- <em>grow</em>, by staging only the refcount blocks the chosen flavour
- will touch. Shrink retains the old "stage every non-zero
- block" pre-pass and so retains the ceiling (~128 GiB at the
- default 64 KiB cluster). Lifting it requires a two-phase
- shrink pre-pass: walk L2 tables first to identify which
- clusters will be discarded, then stage only the refcount
- blocks containing those clusters.</li>
+<li>Targeted shrink-side refcount-block pre-pass, to lift the
+ shrink ceiling described under
+ <a href="#qcow2-grow-has-no-image-size-ceiling-qcow2-shrink-does">qcow2 grow has no image-size ceiling; qcow2 shrink does</a>
+ (<a href="https://github.com/shakenfist/instar/issues/1010">#1010</a>).</li>
 <li>Planner-side defensive checks for inconsistent host inputs (partially addressed by the
  vmdk <code>checked_mul</code>). The VHDX planner can return
  <code>Ok(plan { total_file_size: 0 })</code> when the host passes
