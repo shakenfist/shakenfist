@@ -533,6 +533,44 @@ class BaseClusterOperation(BaseOperation):
                     f'{cls.object_type}: {o}')
         return o
 
+    @classmethod
+    def state_only_handle(cls, object_uuid: str) -> 'BaseClusterOperation':
+        """A handle good only for this operation's state row and events.
+
+        ``from_db()`` answers None when the ``cluster_operations`` row
+        has gone while the ``object_states`` row remains -- the shape
+        issue 5281 ended in, where a state row still claimed an
+        operation was queued after the operation's own row had been
+        removed, so ``has_pending_cluster_operation_target()`` gated the
+        target network for ever. Nothing will ever run such an
+        operation, and nothing can hydrate it either, which is why
+        clearing one meant an UPDATE against ``object_states`` by hand.
+
+        State and events are keyed by object type and uuid alone, so a
+        handle carrying only those two can still make the transition
+        through the state machine -- with its validation, its message
+        and its mutate event -- which is what ``sf-ctl operation abort``
+        does for an operation whose header has gone. Every other
+        attribute of an operation comes from the row which is missing,
+        so reading one raises AttributeError: this is an operator repair
+        handle and nothing else should use it.
+        """
+        op = cls.__new__(cls)
+        dbo.__init__(op, object_uuid, cls.current_version)
+        return op
+
+    def abort(self, message: str) -> None:
+        """Move this operation to abort, recording why in one write.
+
+        ``self.state = STATE_ABORT`` is the same transition without a
+        reason, which is all the dispatchers need: they abort an
+        operation whose own event stream has just said why. An operator
+        abort has no such context and the operation's events are hard
+        deleted with it, so the reason goes on the state row, where
+        ``sf-ctl operation show`` reads it back.
+        """
+        self._state_update(self.STATE_ABORT, message=message)
+
     state_targets: dict[Optional[str], Optional[tuple[str, ...]]] = {  # type: ignore[assignment]
         None: (BaseOperation.STATE_QUEUED,),
         BaseOperation.STATE_QUEUED: (BaseOperation.STATE_EXECUTING,

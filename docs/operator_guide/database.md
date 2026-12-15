@@ -837,6 +837,74 @@ From a database-tier node (one with `MARIADB_HOST` already in
 sf-ctl register-daemon database --node-name sf-1
 ```
 
+### operation
+
+Lists, inspects and resolves cluster operations. A cluster operation is
+described by rows in three tables -- its header in `cluster_operations`, one
+row per target in `cluster_operation_targets`, and its state in
+`object_states` -- and the three can disagree. Issue #5281 ended with a state
+row still reading `queued` for an operation whose own row had been removed, so
+`has_pending_cluster_operation()` gated the target network for ever while the
+network itself reported `state: created` with no error. Nothing in the API or
+the client reports that shape, and nothing repairs it: the reaper's orphan
+pass drives from `cluster_operations`, so an operation with no header row is
+invisible to it, and `from_db()` cannot hydrate one either. Before this
+command the only way out was an `UPDATE` against `object_states` as MariaDB
+root.
+
+```bash
+sf-ctl operation list
+sf-ctl operation list --stuck
+sf-ctl operation list --state executing --node sf-2 --json
+sf-ctl operation show 9c8f... --json
+sf-ctl operation abort 9c8f... --reason 'stranded by a node deletion'
+```
+
+`list` reports the in-flight operations -- `queued`, `preflight` and
+`executing` -- with each one's age, the node which should be executing it, its
+task list and the objects it targets. `--state` selects other states,
+including the terminal ones; `--node` and `--target` narrow by executor node
+and by target object uuid. The listing refuses rather than truncating when
+more operations than it will read in one pass match, because each one costs
+three reads, and narrowing is the operator's decision. A failed state read is
+also a refusal: an empty listing read as "nothing is in flight" is the answer
+which sends an operator looking somewhere else entirely.
+
+`--stuck` is the one to reach for first. It reports an operation showing any
+of three signs:
+
+- it has no `cluster_operations` row, so nothing can run it and no reaper can
+  see it;
+- its state has not moved for longer than `CLUSTER_OP_UNCLAIMED_THRESHOLD`,
+  which is the same threshold [Work nobody has claimed](#work-nobody-has-claimed)
+  reports against (with the threshold set to `0` that pass is off, and so is
+  this test; the command says so);
+- the node it is assigned to is not in an active state, or has no node row at
+  all.
+
+`show` reports one operation's three rows and a consistency verdict over them,
+which is the discrepancy that otherwise has to be found by hand. It only
+claims what it actually read: `get_cluster_operation_targets()` answers an
+empty list both for "no target rows" and for a failed read, so an absent
+target is reported as not read rather than as deleted, and a failed state read
+is reported instead of a verdict rather than underneath one.
+
+`abort` is the verb which replaces the SQL. It moves an in-flight operation to
+the terminal `abort` state through the object layer, so the state machine
+validates the transition, the reason is stored on the state row where `show`
+reads it back, and an audit event is recorded against the operation *and*
+every object it targets -- which is where an operator looks, and where it
+survives the operation being swept. An operation whose `cluster_operations`
+row has gone is aborted too: that is the case which needed the SQL, and state
+is keyed by object type and uuid, so the row which is doing the gating is
+still reachable. A terminal operation is refused; so is an operation whose
+state could not be read, which changes nothing.
+
+There is no `reassign` verb. Handing a still-wanted operation to another node
+means rewriting both the operation header and its work queue row, and there is
+no write path for a cluster operation header in the database API today. Abort
+it and let the caller re-enqueue.
+
 ## MariaDB Table Inventory
 
 The MariaDB schema uses different table patterns depending on the data
@@ -1159,7 +1227,9 @@ operation's own creation (issue #3493).
 schedule, reports those rows. It reports and does not repair: what to
 do about a queue nothing is draining depends on why, and the reaper's
 remedy -- clear the claim so another worker takes it -- has nothing to
-act on here.
+act on here. `sf-ctl operation list --stuck` reads against the same
+threshold and is how to see which operations those rows belong to; see
+[operation](#operation) under Administrative Commands.
 
 - **`CLUSTER_OP_UNCLAIMED_THRESHOLD`** — seconds a row may be eligible
   (its `scheduled_at` in the past) and unclaimed before it is reported
