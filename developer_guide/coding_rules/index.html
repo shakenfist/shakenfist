@@ -15927,6 +15927,17 @@ what it does not recognise must abandon the pass outright, because "I could
 not look" turning into "there was nothing there" is <a href="#or-is-a-decision-about-what-a-failed-read-means">the same hazard as a
 failed read flattened to an empty
 list</a>.</p>
+<p>A third: a function which <em>computes a path</em> does not provision it either.
+<code>Blob.filedir()</code> ran <code>os.makedirs()</code> as it built the path, so every caller
+which only wanted to know whether a blob was present created a shard
+directory to ask -- including for a uuid which was never a uuid, because
+<code>str(None)[0:2]</code> is <code>'No'</code> and <code>/srv/shakenfist/blobs/No</code> is what the
+nightly layout check found (issue 5295). The pair is now split the same way
+<code>util/storage.py</code> splits it: <code>filedir()</code> and <code>filepath()</code> answer, and
+<code>ensure_filedir()</code> and <code>ensure_filepath()</code> provision, with only the write
+sites calling the second pair. A path helper which creates something turns
+every bad lookup into a mark on disk, and makes the one question an operator
+asks -- is this blob here? -- unanswerable without changing the answer.</p>
 <h2 id="an-event-on-a-tenants-object-is-published-to-the-tenant">An event on a tenant's object is published to the tenant<a class="headerlink" href="#an-event-on-a-tenants-object-is-published-to-the-tenant" title="Permanent link">&para;</a></h2>
 <p><code>GET /instance/&lt;ref&gt;/events</code> is gated by <code>requires_instance_ownership</code> and
 nothing else. There is no event-type filter on it, no per-field redaction
@@ -16149,6 +16160,32 @@ the name was <code>'-clusteroperation-' in queue_name</code>, which is false for
 <code>-network-</code> queue, so widening the queue list alone would have dequeued
 those items and left their operations queued against a node which no longer
 exists -- the same freeze, with the work item gone as well.</p>
+<h2 id="a-key-which-is-present-is-not-a-value-which-is-there">A key which is present is not a value which is there<a class="headerlink" href="#a-key-which-is-present-is-not-a-value-which-is-there" title="Permanent link">&para;</a></h2>
+<p><code>instance_blob_usage()</code> asked <code>if 'blob_uuid' not in d: continue</code>, reading
+"this disk has no blob" off the shape of the dictionary. Its producer,
+<code>Instance._populate_block_devices()</code>, writes <code>'blob_uuid': d.get('blob_uuid')</code>
+for every extra disk unconditionally, so a blank data disk -- a disk with a
+size and no image at all -- arrives with the key present and the value
+<code>None</code>. The guard passed it, and <code>None</code> became a key of the map, with a
+healthy instance's uuid in its list.</p>
+<p>Nothing read that key for as long as the map was only ever consulted for a
+blob somebody already had. The cleaner's blob recovery loop then started
+iterating it, and <code>None</code> walked the whole function: no file on disk, no
+<code>.partial</code>, <code>Blob.from_db(None)</code> answering <code>None</code>, an empty peer list, and
+so the one branch the function reserves for real data loss. Five running
+instances whose agents were connected were reported as having lost their
+backing blob, with a durable audit event in each tenant's eventlog saying
+the instance could not start (issue 5295).</p>
+<p>So read the value, not the key: <code>if not d.get('blob_uuid')</code>. Every other
+reader of <code>block_devices</code> in <code>instance.py</code> already did, which is why this
+was the only one that broke. And where a map is built for someone else to
+walk, say in its docstring what its keys are -- a consumer cannot see a
+producer's <code>.get()</code> from the other end of a daemon, and the conclusions it
+draws from a key it was handed are only as good as the promise it was given.
+The general form is the same as
+<a href="#fail-closed-on-a-field-not-on-a-formatting-accident">Fail closed on a field, not on a formatting accident</a>:
+the shape of the data is not the fact, and a check written against the shape
+is answering a different question from the one asked.</p>
 
 
 
