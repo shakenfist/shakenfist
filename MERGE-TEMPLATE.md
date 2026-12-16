@@ -723,6 +723,28 @@ shared and persistent; the `vm` runners are ephemeral but
 hold the CI mesh key and `~/.shakenfist` credentials written
 by the conductor's cloud-init.
 
+First, know what the page in front of you does not say. A
+fork's pull request awaiting approval has **zero check
+runs** -- the checks box is empty rather than pending -- and
+the workflow runs that do exist report `status=completed`
+with `conclusion=action_required`. Measured on
+shakenfist/client-python-k3s#196 at `b00b9c18`: `check-runs`
+total_count 0, three runs completed. Add `pr-auto-review.yml`
+refusing forks from the inside, so `automated_reviewer` never
+comments either, and the page is indistinguishable from one
+where nothing is configured and nobody is coming. That is why
+a fork's pull request reads as one of ours, and it is how an
+approval gets given unread -- see #5315, which proposes the
+lane that would put a real verdict there.
+
+It also sets a trap for anything reading run state rather
+than check-run state: `status` says `completed`, so only
+`conclusion` carries the meaning. Never infer a repository's
+approval posture from observed run state. It reads
+`completed`, concludes there is no gate, and so calls a gated
+repository unguarded -- failing in the unsafe direction,
+which is the fastest way to make a check nobody trusts.
+
 So: before pressing "Approve and run", read every file on
 Wave 0's control-file list, `.github/` first, then `tox.ini`,
 `.stestr.conf`, `shakenfist/tests/base.py` and
