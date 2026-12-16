@@ -124,14 +124,15 @@ def apply_result(node: Node, result: NodeHealthResult) -> bool:
     stops scheduling onto the node and stops its blob copies counting as
     replicas. Returns True if the node was changed.
 
-    It never clears error (recovery is operator-only) and
-    never touches created/degraded, which the daemon-state and heartbeat
-    logic own. Already-errored nodes are left untouched so the diagnosis is
-    recorded once, not re-emitted every cycle. The health event is the durable
-    record the cluster cascade reads for the affected object types (node
-    attributes are a fixed typed schema, so a free-form record lives in the
-    event log). It
-    uses EVENT_TYPE_HEALTH, a channel distinct from the audit action log, so
+    It never clears error (recovery is operator-only) and never touches
+    created/degraded, which the daemon-state and heartbeat logic own. A
+    deleted node has no transition to error, so the probe leaves it alone
+    rather than raising inside the health thread. Already-errored nodes are
+    left untouched so the diagnosis is recorded once, not re-emitted every
+    cycle. The health event is the durable record the cluster cascade reads
+    for the affected object types (node attributes are a fixed typed schema,
+    so a free-form record lives in the event log). It uses EVENT_TYPE_HEALTH,
+    a channel distinct from the audit action log, so
     errored_node_affected_types() can read it back regardless of how many
     audit events the cascade has since written against the node.
 
@@ -151,7 +152,12 @@ def apply_result(node: Node, result: NodeHealthResult) -> bool:
     """
     if result.healthy:
         return False
-    if node.state.value == Node.STATE_ERROR:
+    current = node.state.value
+    if current == Node.STATE_ERROR:
+        return False
+    if not Node.transition_permitted(current, Node.STATE_ERROR):
+        LOG.with_fields({'node': node.uuid, 'state': current}).debug(
+            'Not recording a failed health check, the node state does not permit error')
         return False
     node.add_event(
         EVENT_TYPE_HEALTH, result.reason,
