@@ -92,6 +92,9 @@ git -c core.hooksPath=/dev/null worktree add --quiet --detach "$WORK/base" "$BAS
 git -c core.hooksPath=/dev/null worktree add --quiet --detach "$WORK/pr" "$HEAD_SHA" \
     || die "cannot check out ${1}"
 
+[ -f "$WORK/base/tools/fork-exposure.py" ] \
+    || die "${BASE_REF} has no tools/fork-exposure.py, so there is no base copy to scan with"
+
 echo "Scanning ${COUNT} commit(s): ${BASE_REF} (${BASE:0:12}) .. ${1} (${HEAD_SHA:0:12})"
 
 # What a fork would edit to change what tox, pre-commit or CI runs, or
@@ -168,11 +171,14 @@ check() {
 # prints exactly that content: the hunks where the merge took neither
 # parent's version, and not the hunks a routine merge of develop brings
 # across unchanged, which would otherwise match this script's own
-# patterns. gitleaks below needs a different option. --text prints every
+# patterns. -U0 drops unchanged context lines, which belong to no commit
+# of the branch: a one-word fix on a page that already carries a pattern
+# match would otherwise report the neighbouring lines as the branch's.
+# gitleaks below needs a different option. --text prints every
 # patch as text: without it, a file the contributor's .gitattributes
 # marks -diff, or one with a NUL byte in it, prints as "Binary files
 # differ" and none of its lines are read.
-git log -p --cc --text --no-textconv --no-ext-diff --format=fuller "$RANGE" \
+git log -p -U0 --cc --text --no-textconv --no-ext-diff --format=fuller "$RANGE" \
     > "$WORK/history" || die "cannot read the history of ${RANGE}"
 [ -s "$WORK/history" ] || die "the history of ${RANGE} is empty"
 
@@ -183,12 +189,11 @@ bidi_files() {
     # check-bidi.sh skips paths that do not exist, so the list is
     # NUL-delimited: a name with a space must not become two misses.
     #
-    # Only the files this branch changes, not the whole tree. Six pages
+    # Only the files this branch changes, not the whole tree. Pages
     # under docs/developer_guide/api_reference/ carry U+200B zero-width
     # spaces pasted out of the Swagger UI's rendering of long paths, so
-    # a tree-wide run reports those and nothing else. They are
-    # pre-existing and cosmetic; see MERGE-TEMPLATE.md's note on wiring
-    # this as a hook once they are cleaned up.
+    # a tree-wide run reports those and nothing else. check-bidi.sh's
+    # header comment holds the count and why it is not a hook.
     (cd "$WORK/pr" \
         && git diff -z --name-only --diff-filter=ACMR "${BASE}...${HEAD_SHA}" \
         | xargs -0 -r bash "$WORK/base/tools/check-bidi.sh")
@@ -326,7 +331,7 @@ gitleaks_control() {
     # than any possible CRC32, so it cannot be a real credential whatever
     # the rest of it says; it is deliberately not zzzzzz, the tail
     # .gitleaks.toml allowlists for documentation examples.
-    local control="$WORK/control" body found
+    local control="$WORK/control" body found control_status=0
     mkdir -p "$control" || return 1
     body="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
     printf 'SHAKENFIST_KEY = "sfk_%szzzzzy"\n' "$body" > "$control/planted.py"
@@ -334,7 +339,8 @@ gitleaks_control() {
         -f "$control/id_rsa" || return 1
     "$WORK/gitleaks" detect --source "$control" --no-git --redact --no-banner \
         --config "$WORK/base/.gitleaks.toml" \
-        --report-path "$control/report.json" --report-format json >/dev/null 2>&1
+        --report-path "$control/report.json" --report-format json >/dev/null 2>&1 \
+        || control_status=$?
     found="$(python3 -I -c "
 import json
 with open('$control/report.json') as f:
@@ -353,6 +359,11 @@ with open('$control/report.json') as f:
                 ;;
         esac
     done
+    if [ "$control_status" -eq 0 ]; then
+        echo "the positive control failed: gitleaks reported findings but"
+        echo "exited zero, so the exit code of the scan above means nothing."
+        return 1
+    fi
     echo "both planted credentials were reported, so the scan above read something."
 }
 
@@ -384,12 +395,10 @@ fork_exposure() {
     # docs/developer_guide/ci.md says so: fork-pr-contributor-approval
     # is all_external_contributors, and "that is what makes the static
     # runner pool safe to use for jobs that execute repository
-    # content". So demanding guards here would report twenty findings
-    # against a deliberate design. What the approval decision needs
+    # content". So demanding guards here would report a finding against
+    # every job the design deliberately leaves unguarded. What the approval decision needs
     # instead is the list of jobs that will run the branch's own code,
     # and on which runner class -- which is what this prints.
-    [ -f "$WORK/base/tools/fork-exposure.py" ] \
-        || die "${BASE_REF} has no tools/fork-exposure.py, so there is no base copy to scan with"
     cp "$WORK/base/tools/fork-exposure.py" "$WORK/pr/tools/fork-exposure.py" \
         || return 1
     (cd "$WORK/pr" && python3 -I tools/fork-exposure.py)

@@ -9,7 +9,8 @@
 # Usage:
 #   check-bidi.sh                   Scan the whole tree (git ls-files).
 #   check-bidi.sh FILE [FILE ...]   Scan explicitly listed files
-#                                   (as used by the pre-commit hook).
+#                                   (as wave0-scan.sh does, and as the
+#                                   pre-commit hook does in sibling repos).
 #
 # Exits 0 on clean, 1 if any suspicious codepoints are found, 2 if a
 # file could not be scanned.
@@ -32,7 +33,7 @@ set -euo pipefail
 # single-quoted assignment, or that scan dies.
 #
 # Deliberately NOT wired into .pre-commit-config.yaml here, unlike the
-# copies in ryll and client-python-k3s. Six pages under
+# copies in ryll and client-python-k3s. Seven pages under
 # docs/developer_guide/api_reference/ carry U+200B zero-width spaces
 # pasted out of the Swagger UI's rendering of long paths, so a tree-wide
 # hook would fail every commit until those are cleaned up. wave0-scan.sh

@@ -100,6 +100,9 @@ flowchart TB
     s0 --> s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> s7 --> s8
 ```
 
+Step 9 is not a node because it is not a step: it runs
+alongside all the others.
+
 Throughout, REVIEW-STATE.md is updated whenever a step completes, an
 action is taken on the PR, the contributor responds, or CI returns a
 result.
@@ -150,6 +153,14 @@ sections. The state file is a living document that gets
 updated through the rest of the review (see "Throughout"
 in the process overview). It must not be staged or
 committed — it is for our future selves only.
+
+## Step 1: Operator's first-pass read
+
+The operator reads the branch before invoking this template:
+the diff, the contributor's history and what the change is
+for. It is the first layer of defence in depth and it
+precedes everything below; the assistant does not perform it
+and cannot substitute for it.
 
 ## Step 2: Wave 0 — deterministic scanners
 
@@ -302,9 +313,9 @@ the one result this must never report as clean.
 
 `tools/check-bidi.sh` is a Wave 0 tool here and not a
 pre-commit hook, and the reason is a pre-existing wart
-rather than a design choice. Six pages under
-`docs/developer_guide/api_reference/` carry roughly twenty
-U+200B zero-width spaces, pasted out of the Swagger UI's
+rather than a design choice. Pages under
+`docs/developer_guide/api_reference/` carry U+200B zero-width
+spaces (the count is in `check-bidi.sh`'s header comment), pasted out of the Swagger UI's
 rendering of long paths — `[GET ​/artifacts​/{artifact_ref}​/metadata]`
 and its siblings. They are cosmetic and harmless, but a
 tree-wide hook would fail every commit until they are gone.
@@ -698,7 +709,9 @@ fork's run waits for approval because
 says in terms that this setting "is what makes the static
 runner pool safe to use for jobs that execute repository
 content". The approval is the control. Not the guards —
-five jobs carry one, and seventeen do not, by design.
+five jobs carry one, and the rest do not, by design;
+`tools/fork-exposure.py`'s summary line is the one place the
+counts are stated.
 
 `tools/fork-exposure.py`, which Wave 0 runs, prints what
 approval would start. As of this writing five jobs run the
@@ -728,9 +741,9 @@ First, know what the page in front of you does not say. A
 fork's pull request awaiting approval has **zero check
 runs** -- the checks box is empty rather than pending -- and
 the workflow runs that do exist report `status=completed`
-with `conclusion=action_required`. Measured on
-shakenfist/client-python-k3s#196 at `b00b9c18`: `check-runs`
-total_count 0, three runs completed. Add `pr-auto-review.yml`
+with `conclusion=action_required`. Measured on a
+fork pull request to shakenfist/client-python-k3s:
+`check-runs` total_count 0, three runs completed. Add `pr-auto-review.yml`
 refusing forks from the inside, so `automated_reviewer` never
 comments either, and the page is indistinguishable from one
 where nothing is configured and nobody is coming. That is why
@@ -907,6 +920,8 @@ Before declaring the merge process complete:
       history it was decided on.
 - [ ] Step 0: `REVIEW-STATE.md` created in the worktree
       from the template.
+- [ ] Step 1: operator's first-pass read done before this
+      template was invoked.
 - [ ] Wave 0 deterministic scanners run locally and
       results triaged, before any CI approval.
 - [ ] Wave 1 LLM safety review complete.

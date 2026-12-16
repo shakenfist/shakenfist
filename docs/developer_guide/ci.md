@@ -1584,6 +1584,12 @@ have changed and should be reviewed.
 
 ## Credential scanning
 
+`tools/wave0-scan.sh` is the maintainer's pre-approval scan of an
+external contributor's branch (see `MERGE-TEMPLATE.md`). It runs
+`tools/gitleaks-scan.sh`'s approach over the contributor's commit range
+and `tools/fork-exposure.py`, which is also a pre-commit hook on any
+change to the workflows.
+
 The `credential_scan` job in `functional-tests.yml` runs
 `tools/gitleaks-scan.sh`, which scans every commit reachable from `HEAD`
 for leaked credentials. On a pull request that is the whole of `develop`
@@ -2162,11 +2168,17 @@ It matters most for `agent-context.yml`. That lane runs on
 proxy and devpi reachable -- and it builds its hook environment from
 the pull request head's own `.pre-commit-config.yaml`, which is also
 one of its triggers. So the set of third-party code it installs and
-runs is chosen by the change under test. Nothing else in this
-repository has that shape; every other PR-head job on the static pool
-runs code from a fixed configuration. The fork-approval setting is the
-control, so if it is ever relaxed this lane moves to an ephemeral `vm`
-runner rather than staying where it is.
+runs is chosen by the change under test. It is the sharpest of five
+jobs that run the branch's own code on approval: `sanity_checks` runs
+`tox` with the branch's `tox.ini`, `credential_scan` runs the branch's
+`tools/gitleaks-scan.sh`, `build-docs` runs mkdocs against the branch's
+`mkdocs.yml`, and `schema_enum_widening` runs the branch's live test
+modules on a `vm` runner. `agent-context.yml` stays the sharpest because
+it chooses which third-party code is *installed*, not merely which
+configuration is read. `tools/fork-exposure.py` regenerates the full
+inventory. The fork-approval setting is the control, so if it is ever
+relaxed this lane moves to an ephemeral `vm` runner rather than staying
+where it is.
 
 `mermaid-lint.yml` executes `tools/mermaid-lint.sh` from the pull
 request head under the same rule, but on an ephemeral `vm` runner, and

@@ -20,9 +20,10 @@ branch's copy of it against the pull request's workflows so that a fork
 cannot edit the table that describes its own job.
 
 So this is an inventory, not ryll's `check-fork-guards.py`. Asking
-"is every self-hosted job guarded?" here would report findings against
-twenty jobs the design deliberately leaves unguarded, and a check that
-cries wolf twenty times is one nobody reads. What it still enforces is
+"is every self-hosted job guarded?" here would report a finding against
+every job the design deliberately leaves unguarded, and a check that
+cries wolf that often is one nobody reads. The summary line is the one
+place the counts are stated. What it still enforces is
 the part that matters: every self-hosted job a fork can reach has to be
 *described* in EXPOSURE below. A pull request that adds a job, or moves
 one onto a self-hosted runner, has no entry and is reported -- which is
@@ -30,7 +31,8 @@ the case a fork would create.
 
 The failure mode this closes is silence. A new self-hosted job reachable
 from a fork turns nothing red: it simply runs, and `can_enqueue`'s jq
-counts a skipped dependency as success. This script goes red instead.
+counts a skipped dependency as success. This script goes red instead,
+as a pre-commit hook on any change to the workflows or to this script.
 
 `pull_request_target` gets a rule of its own rather than a blanket
 refusal. That trigger is how a repository runs a *trusted* workflow
@@ -51,11 +53,17 @@ substitutes the base branch's copy.
 
 Two limits on the guard match, both deliberate. It is a substring test
 on the whitespace-normalised `if:`, in either operand order, so an `if:`
-that ORs the guard with something permissive still reads as guarded --
-a bypass that needs write access and a deliberately odd expression,
-which is a far higher bar than the silence this closes. And the
-expression is read statically, so a guard built by an expression this
-cannot evaluate reads as absent, which is the safe direction.
+that ORs the guard with something permissive still reads as guarded.
+The loose match is needed (two workflows legitimately write
+`github.event_name != 'pull_request' || <guard>`), but it is not
+enforcement: a pull request runs the workflow definition from its own
+merge ref, so a fork can loosen a guard in its own branch. What
+compensates is that the guard expression is itself a control file --
+wave0-scan.sh lists `.github/` in CONTROL_PATHS for the by-eye read
+before approval -- and the matched `if:` is printed beside each guarded
+job so the reader sees what it says. And the expression is read
+statically, so a guard built by an expression this cannot evaluate
+reads as absent, which is the safe direction.
 
 Run with `python3 -I` so that a module planted beside it in tools/
 cannot shadow the standard library or PyYAML from inside the check.
@@ -157,10 +165,11 @@ UNREACHABLE = 'not reachable from a pull_request event'
 ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
 
 # Every self-hosted job a pull_request or pull_request_target event can
-# reach without a fork guard, and what it does with the checkout. An entry is a statement
-# about the job that a reviewer can check against the job, so adding one
-# is a security decision and wants a reviewer who reads the job and not
-# only this file. A stale entry is a finding too -- see check_rot().
+# reach without a fork guard, and what it does with the checkout. An
+# entry is a statement about the job that a reviewer can check against
+# the job, so adding one is a security decision and wants a reviewer who
+# reads the job and not only this file. A stale entry is a finding too --
+# see check_rot().
 EXPOSURE = {
     # The sharpest lane in the repository, and ci.md says so. It builds
     # its hook environment from the pull request head's own
@@ -197,33 +206,16 @@ EXPOSURE = {
     # that starts it is one editing that file -- which is a control
     # file, and read by eye for that reason.
     ('code-formatting.yml', 'code-formatters'): READS_PR_CODE,
-    # Reads the branch's sources without running them, today, and the
-    # entry records what a branch would have to add to change that --
-    # because a branch can. The Autobuild step is live (the commented
-    # block beneath it in the workflow is the manual-build fallback,
-    # not autobuild), and this job deliberately checks out the fork's
-    # own head commit with `git checkout HEAD^2` rather than the merge
-    # commit, so what autobuild does is done to the fork's tree.
-    #
-    # Measured rather than reasoned, from run 49883362089 (CodeQL
-    # 2.27.7, Python extractor 7.2.1): the action is a no-op here --
-    # "None of the languages in this project require extra build
-    # steps" -- and the Python extractor then logs "No directories
-    # containing root identifiers were found" and installs nothing, no
-    # pip in 2,211 log lines. Note what that rules out: the tree has a
-    # root pyproject.toml, so pyproject.toml is not one of the root
-    # identifiers. setup.py, requirements.txt and Pipfile are, and this
-    # tree has none of them.
-    #
-    # So the honest finding is neither "autobuild runs the branch's
-    # code" nor "autobuild no-ops here". It is that nothing stops a
-    # fork making it run: adding a root setup.py or requirements.txt is
-    # one file, and it hands the extractor a root to install
-    # branch-chosen dependencies from, on a shared static host. That it
-    # stays inside the approval boundary is what makes it a reviewer's
-    # problem rather than a hole -- which is the whole posture, and why
-    # those paths are in wave0-scan.sh's BUILD_PATHS, so a branch
-    # adding one is on the control-file list before anyone clicks.
+    # Reads the branch's sources without running them, today. The
+    # Autobuild step is live and the job checks out the fork's own head
+    # commit, so what it does is done to the fork's tree. The Python
+    # extractor's root identifiers are setup.py, requirements.txt and
+    # Pipfile -- not pyproject.toml, which this tree has -- so it finds
+    # nothing to install. A fork adding one of those files hands it a
+    # root to install branch-chosen dependencies from, on a shared static
+    # host. That stays inside the approval boundary, which is why those
+    # paths are in wave0-scan.sh's BUILD_PATHS (see
+    # check_control_path_coupling()).
     ('codeql-analysis.yml', 'analyze'): READS_PR_CODE,
     # A git log read over the checkout.
     ('functional-tests.yml', 'check_bot_commit'): READS_PR_CODE,
@@ -564,8 +556,9 @@ def check_rot(matched, present):
     return failures
 
 
-def main():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def main(root=None):
+    if root is None:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     paths = sorted(glob.glob(os.path.join(root, '.github', 'workflows', '*.yml')))
     paths += sorted(glob.glob(os.path.join(root, '.github', 'workflows', '*.yaml')))
     if not paths:
@@ -658,7 +651,7 @@ def main():
                 # repository, so the only honest readings are "guarded
                 # here" or "described in EXPOSURE".
                 if is_guarded(job):
-                    guarded.append((name, job_id, ['elsewhere']))
+                    guarded.append((name, job_id, ['elsewhere'], normalise(job.get('if', ''))))
                     continue
                 if (name, job_id) in EXPOSURE:
                     matched.add((name, job_id))
@@ -684,7 +677,7 @@ def main():
             if not SELF_HOSTED_LABELS.intersection(labels):
                 continue
             if is_guarded(job):
-                guarded.append((name, job_id, labels))
+                guarded.append((name, job_id, labels, normalise(job.get('if', ''))))
                 continue
             if (name, job_id) in EXPOSURE:
                 matched.add((name, job_id))
@@ -736,8 +729,9 @@ def main():
         print()
     if guarded:
         print('  fork-guarded, so a fork\'s pull request skips these:')
-        for name, job_id, labels in sorted(guarded):
+        for name, job_id, labels, expression in sorted(guarded):
             print(f'    {name:28} {job_id:26} {",".join(labels)}')
+            print(f'        if: {expression}')
         print()
 
     if failures:
@@ -746,10 +740,13 @@ def main():
             print(f'  - {failure}', file=sys.stderr)
         return 1
 
-    runs_code = sum(1 for lv, _, _, _ in inventory if lv == RUNS_PR_CODE)
-    print(f'fork-exposure: {len(inventory)} self-hosted job(s) a pull request '
+    reachable = [row for row in inventory if row[0] != UNREACHABLE]
+    runs_code = sum(1 for lv, _, _, _ in reachable if lv == RUNS_PR_CODE)
+    print(f'fork-exposure: {len(reachable)} self-hosted job(s) a pull request '
           f'can reach, {runs_code} of them running the branch\'s own code; '
-          f'{len(guarded)} fork-guarded; every one described.')
+          f'{len(guarded)} fork-guarded; '
+          f'{len(inventory) - len(reachable)} recorded as unreachable; '
+          f'every one described.')
     return 0
 
 
