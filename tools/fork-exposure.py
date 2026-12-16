@@ -85,16 +85,6 @@ GUARD = 'github.event.pull_request.head.repo.full_name == github.repository'
 # a failure caused only by operand order.
 GUARD_REVERSED = 'github.repository == github.event.pull_request.head.repo.full_name'
 
-# Every runner label the fleet's self-hosted pool answers to. GitHub does
-# not require the `self-hosted` label in `runs-on`: a runner is matched by
-# any subset of its labels, so `runs-on: [vm, debian-13, s]` reaches a
-# self-hosted runner perfectly well and must not read as GitHub-hosted.
-# .github/actionlint.yaml carries the same list for actionlint, and
-# check_label_drift() below fails when the two disagree rather than
-# reading actionlint's copy -- a pull request can edit actionlint.yaml,
-# and wave0-scan.sh runs the base branch's copy of this script against
-# the pull request's tree, so a label list taken from that tree would let
-# a fork exempt its own job by deleting a line.
 # Expressions and refs that name the fork's own commit rather than the
 # base branch, and so turn a pull_request_target job from a reader into
 # a runner.
@@ -124,6 +114,16 @@ CHECKOUT_COMMANDS = re.compile(
 # check_control_path_coupling().
 COUPLED_BUILD_PATHS = ('**/setup.py', '**/requirements*.txt')
 
+# Every runner label the fleet's self-hosted pool answers to. GitHub does
+# not require the `self-hosted` label in `runs-on`: a runner is matched by
+# any subset of its labels, so `runs-on: [vm, debian-13, s]` reaches a
+# self-hosted runner perfectly well and must not read as GitHub-hosted.
+# .github/actionlint.yaml carries the same list for actionlint, and
+# check_label_drift() below fails when the two disagree rather than
+# reading actionlint's copy -- a pull request can edit actionlint.yaml,
+# and wave0-scan.sh runs the base branch's copy of this script against
+# the pull request's tree, so a label list taken from that tree would let
+# a fork exempt its own job by deleting a line.
 SELF_HOSTED_LABELS = frozenset({
     'self-hosted',
     'vm',
@@ -151,7 +151,7 @@ SELF_HOSTED_LABELS = frozenset({
 RUNS_PR_CODE = 'runs the branch\'s own code'
 READS_PR_CODE = 'reads the branch as data, runs none of it'
 NO_CHECKOUT = 'checks out nothing'
-ELSEWHERE = 'runs on another repository\'s runners'
+ELSEWHERE = 'runs code from another repository, not from this branch'
 UNREACHABLE = 'not reachable from a pull_request event'
 
 ORDER = [RUNS_PR_CODE, READS_PR_CODE, ELSEWHERE, NO_CHECKOUT, UNREACHABLE]
@@ -234,8 +234,9 @@ EXPOSURE = {
     ('functional-tests.yml', 'can_see_status'): NO_CHECKOUT,
     ('functional-tests.yml', 'can_enqueue'): NO_CHECKOUT,
     ('functional-tests.yml', 'can_merge'): NO_CHECKOUT,
-    # Cross-repository reusable workflow calls. The runners are in the
-    # other repository, so the exemption is recorded rather than
+    # Cross-repository reusable workflow calls. The called workflow
+    # runs only that repository's code (issue_link_check may hold a
+    # static runner here), so the exemption is recorded rather than
     # resolved: this script cannot read those files. automated_reviewer
     # and the smoke-cluster lanes are guarded in shakenfist/actions, on
     # the jobs that actually hold the runner, which is a stronger place
@@ -433,7 +434,7 @@ def head_content(job):
         if 'actions/checkout' in normalise(step.get('uses') or ''):
             # No ref: at all is the safe default under this trigger:
             # GitHub checks out the base branch.
-            ref = normalise(step.get('with', {}).get('ref', ''))
+            ref = normalise((step.get('with') or {}).get('ref', ''))
             if tokens(ref):
                 reasons.append(
                     f'checks out ref: {ref} in "{where}", which is the fork\'s '

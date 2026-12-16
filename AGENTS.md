@@ -41,6 +41,8 @@ documentation and security review — and it runs as the last phase of every
 master plan, over the accumulated diff of all of that plan's phases. When it
 runs for a plan, its `$RANGE` comes from that plan's `Merged` column, not
 from `develop...HEAD`, which is empty once the phases have merged.
+[MERGE-TEMPLATE.md](MERGE-TEMPLATE.md) is the runbook for merging an external
+contribution.
 
 ## The rules that exist because we broke something
 

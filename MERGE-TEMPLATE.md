@@ -206,7 +206,7 @@ bash <(git show origin/develop:tools/wave0-scan.sh) pr<NN>-review
 | Unicode safety | `develop`'s `tools/check-bidi.sh` over the changed files | Trojan Source (CVE-2021-42574), homoglyph names |
 | Unicode in metadata | `grep` over every commit's message and patch, merges included | the same codepoints in commit messages, removed lines, lines added then removed again, and merge resolutions |
 | Prompt-injection shapes | `grep` over the same history | "ignore previous instructions", "you are now", "new instructions:" |
-| Credential leaks | `gitleaks git` over `develop..<branch>`, merges diffed against their first parent, inline `gitleaks:allow` ignored, at the release and with the `.gitleaks.toml` and `.gitleaksignore` `develop` pins | API keys, tokens, private keys |
+| Credential leaks | `gitleaks detect` over `develop..<branch>`, merges diffed against their first parent, inline `gitleaks:allow` NOT ignored at the pinned 8.16.0 (see the note below), at the release and with the `.gitleaks.toml` and `.gitleaksignore` `develop` pins | API keys, tokens, private keys |
 | Smuggled agent instructions | `skillsaw lint --no-custom-rules`, at the rev and with the configuration `develop` pins | malformed agent context, instructions aimed at an agent reading the repo |
 | What approving CI would run | `develop`'s `tools/fork-exposure.py` over the branch's `.github/workflows/` | a job the branch added, or whose guard it dropped, that approval would start on a self-hosted runner |
 
@@ -254,9 +254,10 @@ explicitly; otherwise a secret added while resolving a merge
 would reach nothing. Both read every patch as text, so a
 contributor's `.gitattributes` marking a file `-diff`, or a
 NUL byte in the file, cannot turn its patch into
-`Binary files differ`. gitleaks ignores inline
-`gitleaks:allow` comments, so one cannot hide a key, and one
-in prose is not a finding. A hook pre-commit skips is
+`Binary files differ`. An added
+`gitleaks:allow` comment silences its own line at the pinned
+8.16.0, so a separate grep reports every one the branch adds;
+one in prose is not a finding. A hook pre-commit skips is
 reported as a finding, not as clean. skillsaw has to read
 the contributor's tree, so `develop`'s configuration
 replaces theirs, and `--no-custom-rules` stops it importing
@@ -607,7 +608,7 @@ external PRs, note specifically whether `ARCHITECTURE.md`,
 `AGENTS.md`, `README.md`, or any `docs/` content needs
 updating — external contributors rarely update these, so
 it's almost always on us. Apply the documentation policy in
-`~/.claude/CLAUDE.md`: user-visible changes go in `docs/`,
+`docs/developer_guide/updating_docs.md`: user-visible changes go in `docs/`,
 `AGENTS.md` changes only for a changed *convention*, and
 `ARCHITECTURE.md` only when the shape of the system
 changes.
@@ -671,8 +672,8 @@ small enough not to want phases, say so in the plan rather
 than leaving an Execution table that the arithmetic cannot
 read.
 
-Commit this plan file (with appropriate commit message per
-`~/.claude/CLAUDE.md` conventions) before the merge of the
+Commit this plan file (with a commit message following
+`docs/developer_guide/standards.md`) before the merge of the
 contributor's PR. The plan PR lands immediately after
 theirs.
 
@@ -863,7 +864,7 @@ Once CI passes and triage is complete:
 2. Operator opens the follow-up PR from the branch built
    in Step 6.
 3. Assistant is available for CI babysitting if needed
-   (see the `respond-to-ci` skill) but does not open the PR.
+   but does not open the PR.
 4. Check the CodeQL run on the post-merge push to
    `develop`.
 

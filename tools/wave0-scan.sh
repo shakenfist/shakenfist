@@ -95,9 +95,8 @@ git -c core.hooksPath=/dev/null worktree add --quiet --detach "$WORK/pr" "$HEAD_
 echo "Scanning ${COUNT} commit(s): ${BASE_REF} (${BASE:0:12}) .. ${1} (${HEAD_SHA:0:12})"
 
 # What a fork would edit to change what tox, pre-commit or CI runs, or
-# what a scanner reports. docs/developer_guide/ci.md's fork section and
-# MERGE-TEMPLATE.md's "Lane changes" row point here rather than keeping
-# lists of their own.
+# what a scanner reports. MERGE-TEMPLATE.md's "Lane changes" row
+# spells the same paths out; keep the two in step.
 #
 # Three entries are specific to this being a Python repository, and they
 # matter more here than their equivalents do in a compiled one, because
