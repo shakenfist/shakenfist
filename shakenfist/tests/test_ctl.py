@@ -15,6 +15,7 @@ from unittest import mock
 
 from click.testing import CliRunner
 
+from shakenfist.node import Node
 from shakenfist.tests import base
 
 
@@ -22,6 +23,15 @@ class _FakeStateNode:
     """A node whose state property round-trips through a setter, so a command
     can read state.value, assign state, then read it back (a MagicMock cannot
     round-trip an assigned string through .value)."""
+
+    # Node.return_to_service() reads only state, add_event and these two class
+    # attributes, so the real implementation is bound here rather than copied.
+    # A CLI test which asserts on its own restatement of which states a node
+    # returns from would not have caught issue 5302, where the states and the
+    # command disagreed.
+    RETURN_TO_SERVICE_FROM = Node.RETURN_TO_SERVICE_FROM
+    STATE_CREATED = Node.STATE_CREATED
+    return_to_service = Node.return_to_service
 
     def __init__(self, state_value):
         self._state = state_value
@@ -1083,14 +1093,14 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
-    def test_clear_node_error_success(self, mock_from_db, mock_config):
-        from shakenfist.client.ctl import clear_node_error
+    def test_return_node_to_service_from_error(self, mock_from_db, mock_config):
+        from shakenfist.client.ctl import return_node_to_service
 
         node = _FakeStateNode('error')
         mock_from_db.return_value = node
 
         result = self.runner.invoke(
-            clear_node_error, ['--node-name', 'sf-6'])
+            return_node_to_service, ['--node-name', 'sf-6'])
 
         self.assertEqual(result.exit_code, 0)
         mock_from_db.assert_called_once_with('sf-6')
@@ -1100,46 +1110,102 @@ class NodeCommandsTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
-    def test_clear_node_error_uses_config_default(
+    def test_return_node_to_service_from_deleted(
             self, mock_from_db, mock_config):
-        from shakenfist.client.ctl import clear_node_error
+        """The case issue 5302 had no command for at all.
+
+        A node is deleted to mark its instances gone while it is repaired,
+        and before this there was no supported way to put it back: every
+        daemon on the repaired node crash looped instead.
+        """
+        from shakenfist.client.ctl import return_node_to_service
+
+        node = _FakeStateNode('deleted')
+        mock_from_db.return_value = node
+
+        result = self.runner.invoke(
+            return_node_to_service, ['--node-name', 'sf-1'])
+
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual('created', node._state)
+        self.assertIn('deleted', result.output)
+        self.assertIn('created', result.output)
+
+    @mock.patch('shakenfist.client.ctl.config')
+    @mock.patch('shakenfist.client.ctl.Node.from_db')
+    def test_return_node_to_service_from_missing(
+            self, mock_from_db, mock_config):
+        from shakenfist.client.ctl import return_node_to_service
+
+        node = _FakeStateNode('missing')
+        mock_from_db.return_value = node
+
+        result = self.runner.invoke(
+            return_node_to_service, ['--node-name', 'sf-3'])
+
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual('created', node._state)
+
+    @mock.patch('shakenfist.client.ctl.config')
+    @mock.patch('shakenfist.client.ctl.Node.from_db')
+    def test_return_node_to_service_uses_config_default(
+            self, mock_from_db, mock_config):
+        from shakenfist.client.ctl import return_node_to_service
 
         mock_config.NODE_NAME = 'config-node'
         mock_from_db.return_value = _FakeStateNode('error')
 
-        result = self.runner.invoke(clear_node_error)
+        result = self.runner.invoke(return_node_to_service)
 
         self.assertEqual(result.exit_code, 0)
         mock_from_db.assert_called_once_with('config-node')
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
-    def test_clear_node_error_not_in_error(self, mock_from_db, mock_config):
-        from shakenfist.client.ctl import clear_node_error
+    def test_return_node_to_service_refuses_other_states(
+            self, mock_from_db, mock_config):
+        """A healthy or stopping node is not returned, and is not touched."""
+        from shakenfist.client.ctl import return_node_to_service
 
-        node = _FakeStateNode('created')
-        mock_from_db.return_value = node
+        for state in ['created', 'initial', 'stopping', 'stopped', 'degraded']:
+            mock_from_db.reset_mock()
+            node = _FakeStateNode(state)
+            mock_from_db.return_value = node
 
-        result = self.runner.invoke(
-            clear_node_error, ['--node-name', 'sf-1'])
+            result = self.runner.invoke(
+                return_node_to_service, ['--node-name', 'sf-1'])
 
-        self.assertNotEqual(result.exit_code, 0)
-        self.assertIn('not error', result.output)
-        self.assertEqual('created', node._state)
-        self.assertEqual([], node.events)
+            self.assertNotEqual(result.exit_code, 0, state)
+            self.assertIn(state, result.output)
+            self.assertEqual(state, node._state)
 
     @mock.patch('shakenfist.client.ctl.config')
     @mock.patch('shakenfist.client.ctl.Node.from_db')
-    def test_clear_node_error_node_not_found(self, mock_from_db, mock_config):
-        from shakenfist.client.ctl import clear_node_error
+    def test_return_node_to_service_node_not_found(
+            self, mock_from_db, mock_config):
+        from shakenfist.client.ctl import return_node_to_service
 
         mock_from_db.return_value = None
 
         result = self.runner.invoke(
-            clear_node_error, ['--node-name', 'nope'])
+            return_node_to_service, ['--node-name', 'nope'])
 
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn('not found', result.output)
+
+    def test_clear_node_error_is_still_registered(self):
+        """The former name keeps working, as the same command.
+
+        Operator runbooks, the cluster node-resource-health test and older
+        documentation all say clear-node-error.
+        """
+        from shakenfist.client.ctl import cli
+        from shakenfist.client.ctl import return_node_to_service
+
+        self.assertIs(
+            return_node_to_service, cli.commands['clear-node-error'])
+        self.assertIs(
+            return_node_to_service, cli.commands['return-node-to-service'])
 
 
 class GatewayHealthCommandTestCase(base.ShakenFistTestCase):

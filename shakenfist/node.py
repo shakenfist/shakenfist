@@ -258,7 +258,7 @@ class Node(dbo):
     ]
 
     state_targets = {
-        None: (dbo.STATE_INITIAL),
+        None: (dbo.STATE_INITIAL,),
         dbo.STATE_INITIAL: (
             dbo.STATE_CREATED, dbo.STATE_ERROR, STATE_MISSING, STATE_DEGRADED),
         dbo.STATE_CREATED: (
@@ -283,8 +283,34 @@ class Node(dbo):
         # And even from being deleted. This is because you need to delete the node to
         # get the instances on the node to be marked as gone, but then you might repair
         # the node and return it to service.
-        dbo.STATE_DELETED: (dbo.STATE_CREATED),
+        dbo.STATE_DELETED: (dbo.STATE_CREATED,),
     }
+
+    # The node states from which "a daemon is not running" is a statement about
+    # a node that is meant to be running, and so the states set_daemon_state()
+    # may move to degraded. An allowlist rather than a list of exclusions: a
+    # node state this does not name is left alone, which is the safe default.
+    # The denylist it replaces had to name every state that must not be
+    # reconciled, and a state missing from it crash looped every daemon on the
+    # node -- `stopping` did in #4507, and `deleted` did in #5302, for two and a
+    # half days, because the reconcile's write is refused by state_targets and
+    # the exception escapes the daemon's record_start().
+    #
+    # `deleted` and `error` are both absent on purpose, and for the same
+    # reason: degraded is a schedulable ACTIVE_STATE, so reconciling either one
+    # into it would hand a node back to the scheduler that an operator
+    # deliberately took out of service -- a decommissioned node whose instances
+    # have just been marked gone, or one whose storage has failed. Both clear
+    # only via sf-ctl return-node-to-service.
+    RECONCILE_DEGRADED_FROM = {
+        dbo.STATE_INITIAL, dbo.STATE_CREATED, STATE_MISSING}
+
+    # The node states an operator can return to service, and what that means
+    # for each. Every one of them is reached deliberately -- by a health probe,
+    # by the cluster daemon, or by an operator -- and none of them clear on
+    # their own, so returning from them is an operator action.
+    RETURN_TO_SERVICE_FROM = {
+        dbo.STATE_ERROR, dbo.STATE_DELETED, STATE_MISSING}
 
     def __init__(self, data: NodeData) -> None:
         # Apply lazy upgrades to the immutable Pydantic model
@@ -685,20 +711,12 @@ class Node(dbo):
             # degraded node back to created on a transient database error,
             # because "no rows" and "could not read" would look the same.
             return
-        # Node states whose degraded-reconcile must be skipped. STATE_ERROR is
-        # here so a resource-health error (node_health.apply_result, set when a
-        # node's storage fails) is not silently downgraded to degraded -- which
-        # is a schedulable ACTIVE_STATE -- the moment a daemon on the failed
-        # node reports stopped. The sf-6 blob-NVMe failure also crash-looped
-        # sf-queues, so without this the node would flap error<->degraded and
-        # keep receiving instances. A resource-health error clears only via the
-        # operator (sf-ctl clear-node-error), never here.
-        no_reconcile = [
-            self.STATE_DEGRADED, self.STATE_STOPPING, self.STATE_STOPPED,
-            self.STATE_ERROR]
+        # RECONCILE_DEGRADED_FROM names the states this may act on; anything
+        # else is left exactly as it is. The un-degrade arm below is the only
+        # other write, and it runs from degraded alone.
         node_state = self.state.value
 
-        if node_state not in no_reconcile and degraded:
+        if node_state in self.RECONCILE_DEGRADED_FROM and degraded:
             self.add_event(
                 EVENT_TYPE_AUDIT,
                 'node is not stopping or stopped, but a daemon is not running '
@@ -711,31 +729,81 @@ class Node(dbo):
 
     def set_lifecycle_state(self, target):
         """Set a node lifecycle state for the sentinel start/stop handshake,
-        unless the node is in resource-health STATE_ERROR.
+        where the node's current state allows it.
 
-        A resource-health error (node_health.apply_result, set when the node's
-        storage fails) is sticky: it clears only via the operator
-        (sf-ctl clear-node-error), so a service restart or graceful shutdown
-        must not walk it back to a schedulable state. Without this guard the
-        sentinels would set degraded/created on start and stopped/stopping on
-        stop, silently re-opening a dead-storage node to scheduling on every
-        restart -- the sf-6 failure, where the dead blob NVMe also crash-looped
-        sf-queues and triggered restarts. error->stopped and error->stopping
-        are not even valid transitions, so this also avoids raising on the
-        shutdown path.
+        Two separate reasons to decline, and they are not the same kind of
+        thing.
+
+        The first is policy: a resource-health error (node_health.apply_result,
+        set when the node's storage fails) is sticky, so a service restart or
+        graceful shutdown must not walk it back to a schedulable state. Without
+        this the sentinels would set degraded/created on start and
+        stopped/stopping on stop, silently re-opening a dead-storage node to
+        scheduling on every restart -- the sf-6 failure, where the dead blob
+        NVMe also crash-looped sf-queues and triggered restarts. It outranks
+        the table because error->created is a transition the table permits and
+        an operator owns.
+
+        The second is mechanism: the state machine simply does not allow this
+        node to reach `target` from where it is. Asking state_targets beats
+        enumerating those states here, which is what this used to do -- a state
+        the list did not name reached _state_update() and raised, out of a
+        daemon's startup and into a systemd restart loop. That cost sf-1 two and
+        a half days on a `deleted` node, which has no path to stopping or
+        stopped (#5302).
 
         This reads the live state then sets, so a probe that errors the node in
         the same instant could still be overwritten; that window self-corrects
         within one health-check interval (the health thread re-errors a node it
         finds unhealthy). Returns True if the state was set.
         """
-        if self.state.value == self.STATE_ERROR:
+        current = self.state.value
+
+        if current == self.STATE_ERROR:
             self.add_event(
                 EVENT_TYPE_AUDIT,
                 'kept node in resource-health error rather than setting '
-                f'{target}; error clears only via sf-ctl clear-node-error')
+                f'{target}; error clears only via '
+                'sf-ctl return-node-to-service')
             return False
+
+        if not self.transition_allowed(current, target):
+            self.add_event(
+                EVENT_TYPE_AUDIT,
+                f'left node in {current} rather than setting {target}, which '
+                'is not a transition the node state machine allows from there')
+            return False
+
         self.state = target
+        return True
+
+    def return_to_service(self):
+        """Return a node an operator took out of service back to created.
+
+        None of RETURN_TO_SERVICE_FROM clear on their own, by design: a
+        marginal disk must not flap a node in and out of scheduling, and a
+        node deleted to mark its instances gone must not reappear as a
+        placement candidate the moment its daemons restart. So each of them
+        waits for an operator who has confirmed the node is fit.
+
+        Returns True if the state was changed, False if the node was in a
+        state this does not return from. The caller reports which; this
+        records the audit event either way, because an attempt to return a
+        node to service is worth a durable record on the node whether or not
+        it did anything.
+        """
+        current = self.state.value
+        if current not in self.RETURN_TO_SERVICE_FROM:
+            self.add_event(
+                EVENT_TYPE_AUDIT,
+                f'operator asked to return node to service from {current}, '
+                'which is not a state it is returned from')
+            return False
+
+        self.add_event(
+            EVENT_TYPE_AUDIT,
+            f'operator returned node to service from {current}')
+        self.state = self.STATE_CREATED
         return True
 
     def get_daemon_state(self, daemon):

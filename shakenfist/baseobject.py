@@ -730,6 +730,22 @@ class DatabaseBackedObject:
             return State(value=None, update_time=0)
         return State(**db_data)
 
+    @classmethod
+    def transition_allowed(cls, from_value, new_value):
+        """Would state_targets accept a change from from_value to new_value?
+
+        The read-only half of the check _state_update() makes before it
+        raises, so a caller which would rather decline than raise asks the
+        same table rather than keeping its own copy of the answer. Issue
+        5302: Node.set_lifecycle_state() had its own list of states it must
+        not write from, and a state missing from that list reached
+        _state_update() and raised into a daemon's startup.
+
+        A missing entry, or one recorded as None, means no transition out,
+        which is how a terminal state reads.
+        """
+        return new_value in (cls.state_targets.get(from_value) or ())
+
     def _state_update(self, new_value, skip_transition_validation=False,
                       state_attribute_name='state', message=None):
         # Is this a change?
@@ -758,7 +774,7 @@ class DatabaseBackedObject:
                     raise exceptions.NoStateTransitionsDefined(
                         self.object_type)
 
-                if new_value not in self.state_targets.get(orig.value, []):
+                if not self.transition_allowed(orig.value, new_value):
                     raise exceptions.InvalidStateException(
                         'Invalid state change from %s to %s for '
                         'object=%s uuid=%s',

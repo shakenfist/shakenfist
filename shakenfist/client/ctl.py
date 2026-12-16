@@ -144,7 +144,6 @@ config = sf_config.config
 from shakenfist import exceptions                          # noqa
 from shakenfist import mariadb                             # noqa
 from shakenfist.client.ctl_operations import operation as operation_group  # noqa
-from shakenfist.constants import EVENT_TYPE_AUDIT          # noqa
 from shakenfist.external_api import scopes as api_scopes   # noqa
 from shakenfist.namespace import Namespace                 # noqa
 from shakenfist.namespace import usable_key_counts         # noqa
@@ -505,35 +504,54 @@ def deregister_daemon(daemon: tuple[str, ...]) -> None:
     click.echo(f'Node is now in state {n.state.value}.')
 
 
-@click.command(name='clear-node-error')
+@click.command(name='return-node-to-service')
 @click.option('--node-name', default=None,
-              help='Node to clear (defaults to NODE_NAME from config)')
-def clear_node_error(node_name: Optional[str]) -> None:
-    """Return a node from the error state to created.
+              help='Node to return (defaults to NODE_NAME from config)')
+def return_node_to_service(node_name: Optional[str]) -> None:
+    """Return a node an operator took out of service back to created.
 
-    Node resource-health errors never clear automatically -- a marginal
-    disk must not flap the node in and out of service -- so an operator
-    runs this once the underlying storage is confirmed healthy. If the
-    failure persists, sf-resources re-errors the node within one check
-    interval.
+    Works from error, deleted and missing. None of those clear on their
+    own, which is deliberate in each case, so each waits for an operator
+    who has confirmed the node is fit:
 
-    This returns only the node to service; any instances that were errored
-    when the node failed stay terminal for the operator to snapshot or
-    delete.
+    
+      error    a resource-health failure. A marginal disk must not flap
+               the node in and out of service. If the failure persists,
+               sf-resources re-errors the node within one check interval,
+               so returning it early is safe -- it simply will not stick.
+      deleted  the node was deleted to mark its instances gone, which is
+               how a node is taken out for repair. Returning it is the
+               other half of that, and until this existed there was no
+               way to do it: every daemon on the node crash looped
+               instead (issue 5302).
+      missing  the node stopped checking in. sf-cluster returns it on its
+               own once it checks in again, so this is only for a node
+               which will not.
+
+    This returns only the node. Instances that were errored or deleted
+    when the node failed stay terminal, for the operator to snapshot or
+    delete; a deleted node's blob locations were dropped when it was
+    deleted, so its blob store is re-populated from the cluster as it is
+    used, and anything that was only on this node is gone.
+
+    `clear-node-error` is the former name of this command and still works.
     """
     node_name = node_name or config.NODE_NAME
     n = Node.from_db(node_name)
     if not n:
         raise click.ClickException(f'Node "{node_name}" not found.')
 
-    if n.state.value != Node.STATE_ERROR:
+    previous = n.state.value
+    if not n.return_to_service():
         raise click.ClickException(
-            f'Node "{node_name}" is in state {n.state.value}, not error; '
-            'nothing to clear.')
+            f'Node "{node_name}" is in state {previous}, which is not a '
+            'state a node is returned to service from; nothing to do. '
+            f'Returnable states are: '
+            f'{", ".join(sorted(Node.RETURN_TO_SERVICE_FROM))}.')
 
-    n.add_event(EVENT_TYPE_AUDIT, 'operator cleared node error state')
-    n.state = Node.STATE_CREATED  # type: ignore[misc]
-    click.echo(f'Node "{node_name}" is now in state {n.state.value}.')
+    click.echo(
+        f'Node "{node_name}" returned to service from {previous}, and is '
+        f'now in state {n.state.value}.')
 
 
 @click.command()
@@ -1002,7 +1020,12 @@ cli.add_command(rotate_kerbside_signing_key)
 cli.add_command(initialise_node)
 cli.add_command(register_daemon)
 cli.add_command(deregister_daemon)
-cli.add_command(clear_node_error)
+cli.add_command(return_node_to_service)
+
+# The former name of return-node-to-service, kept so existing runbooks and
+# the operator guide's older wording keep working. Same callback, so there is
+# one implementation of returning a node to service, not two.
+cli.add_command(return_node_to_service, name='clear-node-error')
 cli.add_command(stop)
 cli.add_command(gateway_health)
 cli.add_command(namespace_key_health)

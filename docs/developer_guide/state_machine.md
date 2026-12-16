@@ -482,7 +482,10 @@ stateDiagram-v2
   the only object type that is never hard deleted. Unlike every other object, a
   `node` can also be returned from `deleted` to `created`: you delete a node to
   force the instances hosted on it to be marked as gone, then, once the hardware
-  is repaired, return the node to service.
+  is repaired, run `sf-ctl return-node-to-service` to return it. `deleted` is a
+  terminal state for the node's daemons as well: `created` is the only
+  transition out of it, so nothing a daemon writes about itself can move the
+  node, and the daemons must not try.
 * `missing`: the node has not checked in within the NODE_CHECKIN_MAXIMUM deadline.
 * `degraded`: one of the node's daemons is self-reporting as not running. A
   degraded node is still a scheduling candidate.
@@ -491,7 +494,8 @@ stateDiagram-v2
   [Node resource health](../operator_guide/node_health.md)). An errored node is
   not a scheduling candidate, and its blob replicas stop counting toward
   replication targets. Resource-health errors never clear automatically; an
-  operator runs `sf-ctl clear-node-error` once the underlying problem is fixed.
+  operator runs `sf-ctl return-node-to-service` once the underlying problem is
+  fixed.
   The `node` object is the only object which can return from an `error` state to
   other states.
 
@@ -540,6 +544,34 @@ stateDiagram-v2
 
   deleted --> created
 ```
+
+Which of these a node may write about itself is narrower than the diagram.
+`error`, `deleted` and `missing` are reached deliberately -- by a health
+probe, by an operator, or by the cluster daemon -- and a node in one of them
+is not a placement candidate. `degraded` is, so a write into `degraded` from
+any of the three would silently undo the decision that took the node out.
+
+Two places therefore do less than the table permits:
+
+* `Node.set_daemon_state()` reconciles the node into `degraded` only from
+  `Node.RECONCILE_DEGRADED_FROM` (`initial`, `created`, `missing`), and out of
+  it only from `degraded` itself. Every other state is left exactly as it is.
+* `Node.set_lifecycle_state()`, which the sentinels use for the start and stop
+  handshake, refuses to leave `error` at all and otherwise declines any target
+  `state_targets` does not allow from the node's current state, returning
+  `False` rather than raising.
+
+Both are allowlists on purpose. The denylists they replaced had to name every
+state that must *not* be written from, and a state missing from one became an
+`InvalidStateException` raised out of a daemon's startup and into a systemd
+restart loop -- `stopping` in issue 4507, and `deleted` in issue 5302, which
+kept a repaired node's whole stack crash looping for two and a half days. A
+node state added to the table in future is excluded from both by default, which
+is the failure this way round.
+
+`error`, `deleted` and `missing` return to `created` through
+`Node.return_to_service()`, which `sf-ctl return-node-to-service` is the only
+caller of.
 
 ## Trusted Issuers
 

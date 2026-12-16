@@ -133,15 +133,16 @@ looks. Recovery is deliberately an operator action:
 2. Return the node to service:
 
    ```
-   sf-ctl clear-node-error --node-name <node>
+   sf-ctl return-node-to-service --node-name <node>
    ```
 
-   (Run without `--node-name` to clear the local node.) This moves the
+   (Run without `--node-name` to return the local node. `clear-node-error`
+   is the former name of this command and still works.) This moves the
    node from `error` back to `created`. If the storage is still bad,
    sf-resources will re-error the node within one check interval, so a
-   premature clear is safe — it simply will not stick.
+   premature return is safe — it simply will not stick.
 
-Clearing the node error returns only the **node** to scheduling. Any
+Returning the node returns only the **node** to scheduling. Any
 instances that were errored when the node failed stay in `<state>-error`
 — snapshot or delete them as you see fit; they are not automatically
 revived.
@@ -164,6 +165,42 @@ it still counts as in flight against whatever it targeted, and the object it
 targeted is skipped by reconciliation for as long as that lasts. An aborted
 operation is not retried in place; the thing which wanted it notices the
 drift again and asks the node which now holds the role.
+
+## Returning a repaired node to service
+
+Taking a node out by deleting it — the paragraphs above — is how a node
+comes out of the cluster for repair, because deleting it is what marks its
+instances gone. Putting it back is the same command as clearing an error:
+
+```
+sf-ctl return-node-to-service --node-name <node>
+```
+
+It works from `error`, `deleted` and `missing`, and refuses anything else.
+Run it **before** starting Shaken Fist on the repaired node, or at least
+expect to restart the stack afterwards: until the node is out of `deleted`
+every daemon on it exits as it starts, because recording its own daemon
+state tries to move the node to `degraded` and the state machine refuses
+(issue 5302).
+
+What comes back and what does not:
+
+- The **node** returns to `created`, and the scheduler will place on it
+  again.
+- Its **blob locations were dropped** when it was deleted, so the cluster
+  no longer believes it holds any blob. A replica held only on that node
+  is gone; the rest are re-fetched from other nodes as they are used. This
+  is the right answer for the case that prompts most deletes — a replaced
+  blob store disk, which really is empty.
+- **Instances** placed on it were deleted along with the node and are not
+  revived. Snapshot anything worth keeping before the delete, not after.
+- Queued **work and cluster operations** for the node were drained and
+  aborted. Whatever wanted them notices the drift again and asks the node
+  which now holds the role.
+
+A node that is `missing` rather than deleted usually needs nothing: once it
+checks in again sf-cluster returns it to `created` on its own. Use this
+command for one that will not check in again.
 
 ## Configuration
 

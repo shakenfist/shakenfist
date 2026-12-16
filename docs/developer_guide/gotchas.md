@@ -166,9 +166,15 @@ Breaking either leaves `agent_state` reading ready on a frozen guest, which
 the agent operation endpoints gate on -- see
 [agent_protocol.md](agent_protocol.md#recording-what-the-agent-said).
 
-## Node error never clears automatically
+## A node taken out of service never returns on its own
 
-`sf-ctl clear-node-error` is the operator recovery path; see
+Error, deleted and missing are all reached deliberately, and none of them
+clear by themselves. `sf-ctl return-node-to-service` is the operator recovery
+path for all three. Nothing else may write a node out of them: a schedulable
+state reached by a daemon restart would hand a node back to the scheduler that
+an operator took away, so `set_daemon_state()`'s degraded reconcile acts only
+on `RECONCILE_DEGRADED_FROM` and `set_lifecycle_state()` declines what
+`state_targets` does not allow. See
 [the operator guide](../operator_guide/node_health.md).
 
 ## A raw `create_instance()` in the CI suite needs a `# raw-create: <reason>` comment

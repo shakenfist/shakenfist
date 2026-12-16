@@ -90,7 +90,7 @@ class FinalObjectStatesTestCase(base.ShakenFistTestCase):
 
     def test_error_is_not_final_for_the_types_that_are_still_live(self):
         # A node or a network in error still holds real resources, and
-        # sf-ctl clear-node-error returns an errored node to service, so
+        # sf-ctl return-node-to-service returns an errored node to service, so
         # these are not "finished with" in any sense.
         for object_type in (ObjectType.NODE, ObjectType.NETWORK,
                             ObjectType.INTERFACE):

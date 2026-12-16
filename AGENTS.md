@@ -102,7 +102,7 @@ and it says what each one is and which page owns it. The headlines:
 - Events and logs are different channels
 - Capacity arithmetic lives in three places that must stay in sync
 - `agent_state` is written against `power_state`
-- Node error never clears automatically
+- A node taken out of service never returns on its own
 - A raw `create_instance()` in the CI suite needs a `# raw-create:
   <reason>` comment
 - A CI suite request body names declared parameters only
