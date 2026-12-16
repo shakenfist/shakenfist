@@ -16391,9 +16391,12 @@ then reads the affected types back
 surviving node — erroring the node's instances and re-replicating its
 blobs, gated on which object type was affected. This mirrors the
 deleted-node path but errors rather than deletes.</p>
-<p>Node error never clears automatically; <code>sf-ctl clear-node-error</code> is the
-operator recovery path, documented in
-<a href="../../operator_guide/node_health/"><code>node_health.md</code></a>.</p>
+<p>Node error never clears automatically; <code>sf-ctl return-node-to-service</code>
+(historically <code>clear-node-error</code>, still accepted) is the operator recovery
+path, documented in
+<a href="../../operator_guide/node_health/"><code>node_health.md</code></a>. The same command is the
+only way back from <code>deleted</code>, for the same reason: both are states only a
+person can say a node has left.</p>
 <p>A daemon pass which merely <em>uses</em> one of those paths asks a cheaper
 question, through <code>shakenfist/util/storage.py</code>:
 <code>StorageDirectories.ensure()</code> creates a path which is simply not there

@@ -15785,7 +15785,7 @@ named for:</p>
   a read-only bind mount over <code>STORAGE_PATH/uploads</code> — and asserts the
   node reaches <code>error</code> with a diagnosis naming the path, leaves the
   scheduler's candidate set, publishes <code>node_resource_health</code> 0, and
-  comes back only when <code>sf-ctl clear-node-error</code> is run
+  comes back only when <code>sf-ctl return-node-to-service</code> is run
   (<code>noderesourcehealthtests.py</code>);</li>
 <li>the node kills themselves, and the maintainer failover they force.</li>
 </ul>

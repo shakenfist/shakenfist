@@ -16213,7 +16213,10 @@ underscores in some state names due to limitations in the diagram renderer):</p>
   the only object type that is never hard deleted. Unlike every other object, a
   <code>node</code> can also be returned from <code>deleted</code> to <code>created</code>: you delete a node to
   force the instances hosted on it to be marked as gone, then, once the hardware
-  is repaired, return the node to service.</li>
+  is repaired, return the node to service with <code>sf-ctl
+  return-node-to-service</code>. Nothing else makes that transition -- a daemon
+  starting on a deleted node leaves it deleted, because the alternative is
+  silently handing a decommissioned node back to the scheduler.</li>
 <li><code>missing</code>: the node has not checked in within the NODE_CHECKIN_MAXIMUM deadline.</li>
 <li><code>degraded</code>: one of the node's daemons is self-reporting as not running. A
   degraded node is still a scheduling candidate.</li>
@@ -16222,10 +16225,21 @@ underscores in some state names due to limitations in the diagram renderer):</p>
   <a href="../../operator_guide/node_health/">Node resource health</a>). An errored node is
   not a scheduling candidate, and its blob replicas stop counting toward
   replication targets. Resource-health errors never clear automatically; an
-  operator runs <code>sf-ctl clear-node-error</code> once the underlying problem is fixed.
-  The <code>node</code> object is the only object which can return from an <code>error</code> state to
-  other states.</li>
+  operator runs <code>sf-ctl return-node-to-service</code> (also spelled
+  <code>clear-node-error</code>) once the underlying problem is fixed. The <code>node</code> object is
+  the only object which can return from an <code>error</code> state to other states.</li>
 </ul>
+<p>Two node states are reached only by an operator's return journey, and nothing
+in the code moves a node out of them: <code>error</code> and <code>deleted</code>
+(<code>Node.OPERATOR_RETURN_STATES</code>). Everything else a node's own daemons write is
+reconciled only from <code>Node.RECONCILE_FROM_STATES</code> -- <code>initial</code>, <code>created</code> and
+<code>missing</code>, the states in which "a daemon is not running" says something about
+a node which is supposed to be in service. That is an allowlist on purpose: a
+node state added later defaults to being left alone, rather than to a
+transition the table below may not declare, which raises out of every daemon's
+start path and crash loops the node (issue 5302). <code>Node.set_lifecycle_state()</code>
+asks <code>transition_permitted()</code> for the same reason, and records nothing rather
+than failing a systemd <code>ExecStop</code>.</p>
 <p>The following transitions are possible:</p>
 <pre class="mermaid"><code>stateDiagram-v2
   [*] --&gt; initial

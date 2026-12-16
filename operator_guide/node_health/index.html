@@ -15309,6 +15309,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Recovery">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#returning-a-deleted-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Returning a deleted node
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15585,6 +15602,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Recovery">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#returning-a-deleted-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Returning a deleted node
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -15767,13 +15801,15 @@ looks. Recovery is deliberately an operator action:</p>
    NFS server) and confirm the path is healthy.</li>
 <li>Return the node to service:</li>
 </ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sf-ctl clear-node-error --node-name &lt;node&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sf-ctl return-node-to-service --node-name &lt;node&gt;
 </code></pre></div>
-<p>(Run without <code>--node-name</code> to clear the local node.) This moves the
-   node from <code>error</code> back to <code>created</code>. If the storage is still bad,
+<p>(Run without <code>--node-name</code> to act on the local node.
+   <code>sf-ctl clear-node-error</code> is an alias for the same command.) This moves
+   the node from <code>error</code>, <code>deleted</code> or <code>missing</code> back to <code>created</code>, and
+   refuses a node in any other state. If the storage is still bad,
    sf-resources will re-error the node within one check interval, so a
-   premature clear is safe — it simply will not stick.</p>
-<p>Clearing the node error returns only the <strong>node</strong> to scheduling. Any
+   premature return is safe — it simply will not stick.</p>
+<p>Returning the node to service returns only the <strong>node</strong> to scheduling. Any
 instances that were errored when the node failed stay in <code>&lt;state&gt;-error</code>
 — snapshot or delete them as you see fit; they are not automatically
 revived.</p>
@@ -15786,6 +15822,22 @@ deletes every instance placed on it, whatever state it is in, releasing their
 placements and interfaces and freeing their namespace to be deleted. Nothing
 is recoverable from those instances afterwards, so snapshot anything you want
 to keep while the node is still only errored.</p>
+<h3 id="returning-a-deleted-node">Returning a deleted node<a class="headerlink" href="#returning-a-deleted-node" title="Permanent link">&para;</a></h3>
+<p>A node you deleted to force its instances to be marked gone comes back the
+same way:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>sf-ctl return-node-to-service --node-name &lt;node&gt;
+</code></pre></div>
+<p>This is the only thing which makes the <code>deleted</code> → <code>created</code> transition. The
+node's daemons do not: a daemon starting on a deleted node records its own
+state and leaves the node deleted, because a decommissioned node must not
+return to the scheduler just because something restarted on it. Before this
+command existed the daemons tried, failed, and crash looped the node instead
+(issue 5302), so a node on a version without it should be upgraded rather
+than repaired in place.</p>
+<p>The instances which were deleted with the node, and the blob locations which
+were dropped, do not come back. The node rejoins as a fresh target: the
+replicator refills it like any other node, and anything you wanted from those
+instances had to be snapshotted before the delete.</p>
 <p>Deleting the node also drains the work still queued to it and aborts the
 cluster operations that work belonged to — including the network operations
 a network node is given, which no other node's dispatcher will ever pick up.

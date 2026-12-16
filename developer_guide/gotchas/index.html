@@ -15612,10 +15612,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#node-error-never-clears-automatically" class="md-nav__link">
+  <a href="#node-error-never-clears-automatically-and-nor-does-node-deleted" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Node error never clears automatically
+        Node error never clears automatically, and nor does node deleted
       
     </span>
   </a>
@@ -15851,8 +15851,9 @@ every writer of a paused or off <code>power_state</code> writes it before <code>
 Breaking either leaves <code>agent_state</code> reading ready on a frozen guest, which
 the agent operation endpoints gate on -- see
 <a href="../agent_protocol/#recording-what-the-agent-said">agent_protocol.md</a>.</p>
-<h2 id="node-error-never-clears-automatically">Node error never clears automatically<a class="headerlink" href="#node-error-never-clears-automatically" title="Permanent link">&para;</a></h2>
-<p><code>sf-ctl clear-node-error</code> is the operator recovery path; see
+<h2 id="node-error-never-clears-automatically-and-nor-does-node-deleted">Node error never clears automatically, and nor does node deleted<a class="headerlink" href="#node-error-never-clears-automatically-and-nor-does-node-deleted" title="Permanent link">&para;</a></h2>
+<p><code>sf-ctl return-node-to-service</code> is the operator recovery path for both, and
+<code>clear-node-error</code> is an alias for it; see
 <a href="../../operator_guide/node_health/">the operator guide</a>.</p>
 <h2 id="a-raw-create_instance-in-the-ci-suite-needs-a-raw-create-reason-comment">A raw <code>create_instance()</code> in the CI suite needs a <code># raw-create: &lt;reason&gt;</code> comment<a class="headerlink" href="#a-raw-create_instance-in-the-ci-suite-needs-a-raw-create-reason-comment" title="Permanent link">&para;</a></h2>
 <p>Otherwise an <code>ast</code>-based unit test fails the build. That covers a bare
