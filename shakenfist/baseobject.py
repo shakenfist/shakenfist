@@ -758,7 +758,7 @@ class DatabaseBackedObject:
                     raise exceptions.NoStateTransitionsDefined(
                         self.object_type)
 
-                if new_value not in self.state_targets.get(orig.value, []):
+                if new_value not in (self.state_targets.get(orig.value) or ()):
                     raise exceptions.InvalidStateException(
                         'Invalid state change from %s to %s for '
                         'object=%s uuid=%s',
