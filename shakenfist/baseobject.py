@@ -732,18 +732,15 @@ class DatabaseBackedObject:
 
     @classmethod
     def transition_allowed(cls, from_value, new_value):
-        """Would state_targets accept a change from from_value to new_value?
+        """Would _state_update() accept a change from from_value to new_value?
 
-        The read-only half of the check _state_update() makes before it
-        raises, so a caller which would rather decline than raise asks the
-        same table rather than keeping its own copy of the answer. Issue
-        5302: Node.set_lifecycle_state() had its own list of states it must
-        not write from, and a state missing from that list reached
-        _state_update() and raised into a daemon's startup.
-
-        A missing entry, or one recorded as None, means no transition out,
-        which is how a terminal state reads.
+        Models both of its refusals (objects other than nodes never leave
+        deleted, and state_targets), so a caller that would rather decline
+        than raise need not keep its own copy of the answer (#5302). A
+        missing or None entry in state_targets means no transition out.
         """
+        if from_value == cls.STATE_DELETED and cls.object_type != ObjectType.NODE:
+            return False
         return new_value in (cls.state_targets.get(from_value) or ())
 
     def _state_update(self, new_value, skip_transition_validation=False,

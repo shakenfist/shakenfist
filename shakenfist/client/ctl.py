@@ -537,21 +537,31 @@ def return_node_to_service(node_name: Optional[str]) -> None:
     `clear-node-error` is the former name of this command and still works.
     """
     node_name = node_name or config.NODE_NAME
-    n = Node.from_db(node_name)
-    if not n:
-        raise click.ClickException(f'Node "{node_name}" not found.')
+    if click.get_current_context().info_name == 'clear-node-error':
+        click.echo(
+            'clear-node-error is now called return-node-to-service',
+            err=True)
 
-    previous = n.state.value
-    if not n.return_to_service():
+    try:
+        n = Node.from_db(node_name)
+        if not n:
+            raise click.ClickException(f'Node "{node_name}" not found.')
+        previous = n.return_to_service()
+    except (exceptions.DatabaseUnavailable,
+            exceptions.InvalidStateException) as e:
         raise click.ClickException(
-            f'Node "{node_name}" is in state {previous}, which is not a '
+            f'Could not return node "{node_name}" to service: {e}')
+
+    if previous is None:
+        raise click.ClickException(
+            f'Node "{node_name}" is in state {n.state.value}, which is not a '
             'state a node is returned to service from; nothing to do. '
-            f'Returnable states are: '
+            'Returnable states are: '
             f'{", ".join(sorted(Node.RETURN_TO_SERVICE_FROM))}.')
 
     click.echo(
         f'Node "{node_name}" returned to service from {previous}, and is '
-        f'now in state {n.state.value}.')
+        f'now in state {Node.STATE_CREATED}.')
 
 
 @click.command()

@@ -64,6 +64,24 @@ class NodeDegradedReconcileTestCase(base.ShakenFistTestCase):
 
     @mock.patch('shakenfist.baseobject.mariadb.set_state', return_value=True)
     @mock.patch('shakenfist.mariadb.set_node_daemon_state')
+    def test_reconcile_dropped_when_state_changes_underneath(
+            self, mock_set_daemon_state, mock_set_node_state):
+        n = _make_node()
+        n._log_attribute_mutation = mock.MagicMock()
+        reads = [State(value=dbo.STATE_CREATED, update_time=1.0),
+                 State(value=dbo.STATE_DELETED, update_time=2.0)]
+        with mock.patch.object(Node, '_state_read', side_effect=reads), \
+                mock.patch.object(
+                    Node, 'get_degraded_daemons', return_value=['queues']):
+            n.set_daemon_state('queues', Node.DAEMON_STATE_STOPPED)
+
+        mock_set_node_state.assert_not_called()
+        events = [c.args[1] for c in n.add_event.call_args_list]
+        self.assertTrue(
+            any('the reconcile was dropped' in e for e in events), events)
+
+    @mock.patch('shakenfist.baseobject.mariadb.set_state', return_value=True)
+    @mock.patch('shakenfist.mariadb.set_node_daemon_state')
     def test_no_node_state_crashes_a_daemon_recording_itself(
             self, mock_set_daemon_state, mock_set_node_state):
         """Recording a daemon's own state must not raise, from any node state.
@@ -291,7 +309,7 @@ class NodeReturnToServiceTestCase(base.ShakenFistTestCase):
                 mock_state.return_value = mock.Mock(value=state)
                 result = n.return_to_service()
 
-            self.assertTrue(result, state)
+            self.assertEqual(state, result)
             self.assertIn(
                 mock.call(Node.STATE_CREATED), mock_state.mock_calls, state)
             n.add_event.assert_called_once()
@@ -309,7 +327,7 @@ class NodeReturnToServiceTestCase(base.ShakenFistTestCase):
                 mock_state.return_value = mock.Mock(value=state)
                 result = n.return_to_service()
 
-            self.assertFalse(result, state)
+            self.assertIsNone(result, state)
             self.assertNotIn(
                 mock.call(Node.STATE_CREATED), mock_state.mock_calls, state)
             # Refused, but still recorded: an operator asking to return a node

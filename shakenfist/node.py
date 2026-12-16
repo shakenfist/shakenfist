@@ -287,22 +287,10 @@ class Node(dbo):
         dbo.STATE_DELETED: (dbo.STATE_CREATED,),
     }
 
-    # The node states from which "a daemon is not running" is a statement about
-    # a node that is meant to be running, and so the states set_daemon_state()
-    # may move to degraded. An allowlist rather than a list of exclusions: a
-    # node state this does not name is left alone, which is the safe default.
-    # The denylist it replaces had to name every state that must not be
-    # reconciled, and a state missing from it crash looped every daemon on the
-    # node -- `stopping` did in #4507, and `deleted` did in #5302, for two and a
-    # half days, because the reconcile's write is refused by state_targets and
-    # the exception escapes the daemon's record_start().
-    #
-    # `deleted` and `error` are both absent on purpose, and for the same
-    # reason: degraded is a schedulable ACTIVE_STATE, so reconciling either one
-    # into it would hand a node back to the scheduler that an operator
-    # deliberately took out of service -- a decommissioned node whose instances
-    # have just been marked gone, or one whose storage has failed. Both clear
-    # only via sf-ctl return-node-to-service.
+    # The states set_daemon_state() may move to degraded. Degraded is
+    # schedulable, so never reconcile into it from a state an operator put the
+    # node in (`deleted`, `error`); a state not named here is left alone
+    # (#4507, #5302).
     RECONCILE_DEGRADED_FROM = {
         dbo.STATE_INITIAL, dbo.STATE_CREATED, STATE_MISSING}
 
@@ -732,15 +720,15 @@ class Node(dbo):
         # restart loop.
         try:
             if node_state in self.RECONCILE_DEGRADED_FROM and degraded:
+                self.state = self.STATE_DEGRADED
                 self.add_event(
                     EVENT_TYPE_AUDIT,
                     f'node is in {node_state} and a daemon is not running, '
                     'so entering degraded state',
                     extra={'degraded': degraded})
-                self.state = self.STATE_DEGRADED
             elif node_state == self.STATE_DEGRADED and not degraded:
-                self.add_event(EVENT_TYPE_AUDIT, 'node is no longer degraded')
                 self.state = self.STATE_CREATED
+                self.add_event(EVENT_TYPE_AUDIT, 'node is no longer degraded')
         except InvalidStateException:
             self.add_event(
                 EVENT_TYPE_AUDIT,
@@ -751,26 +739,12 @@ class Node(dbo):
         """Set a node lifecycle state for the sentinel start/stop handshake,
         where the node's current state allows it.
 
-        Two separate reasons to decline, and they are not the same kind of
-        thing.
-
-        The first is policy: error (node_health.apply_result, set when the
-        node's storage fails) and deleted are sticky, so a service restart or
-        graceful shutdown must not walk it back to a schedulable state. Without
-        this the sentinels would set degraded/created on start and
-        stopped/stopping on stop, silently re-opening a dead-storage node to
-        scheduling on every restart -- the sf-6 failure, where the dead blob
-        NVMe also crash-looped sf-queues and triggered restarts. It outranks
-        the table because error->created and deleted->created are transitions
-        the table permits and an operator owns.
-
-        The second is mechanism: the state machine simply does not allow this
-        node to reach `target` from where it is. Asking state_targets beats
-        enumerating those states here, which is what this used to do -- a state
-        the list did not name reached _state_update() and raised, out of a
-        daemon's startup and into a systemd restart loop. That cost sf-1 two and
-        a half days on a `deleted` node, which has no path to stopping or
-        stopped (#5302).
+        Declines for two reasons: policy (error and deleted are sticky, so a
+        restart must not re-open them to scheduling; this outranks
+        state_targets, which permits error->created and deleted->created for
+        operators), and mechanism (state_targets does not allow `target` from
+        the current state, so writing would raise into a daemon's startup;
+        #5302).
 
         This reads the live state then sets, so a probe that errors the node in
         the same instant could still be overwritten; that window self-corrects
@@ -805,11 +779,9 @@ class Node(dbo):
         placement candidate the moment its daemons restart. So each of them
         waits for an operator who has confirmed the node is fit.
 
-        Returns True if the state was changed, False if the node was in a
-        state this does not return from. The caller reports which; this
-        records the audit event either way, because an attempt to return a
-        node to service is worth a durable record on the node whether or not
-        it did anything.
+        Returns the state the node was returned from, or None if it was in a
+        state this does not return from. An audit event is recorded either
+        way.
         """
         current = self.state.value
         if current not in self.RETURN_TO_SERVICE_FROM:
@@ -817,13 +789,13 @@ class Node(dbo):
                 EVENT_TYPE_AUDIT,
                 f'operator asked to return node to service from {current}, '
                 'which is not a state it is returned from')
-            return False
+            return None
 
         self.state = self.STATE_CREATED
         self.add_event(
             EVENT_TYPE_AUDIT,
             f'operator returned node to service from {current}')
-        return True
+        return current
 
     def get_daemon_state(self, daemon):
         if daemon not in self.VALID_DAEMONS:

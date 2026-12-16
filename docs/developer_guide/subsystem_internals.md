@@ -823,8 +823,8 @@ surviving node — erroring the node's instances and re-replicating its
 blobs, gated on which object type was affected. This mirrors the
 deleted-node path but errors rather than deletes.
 
-Node error never clears automatically; `sf-ctl return-node-to-service` is the
-operator recovery path, documented in
+A node in error or deleted never returns on its own; `sf-ctl
+return-node-to-service` is the operator recovery path, documented in
 [`node_health.md`](../operator_guide/node_health.md).
 
 A daemon pass which merely *uses* one of those paths asks a cheaper
