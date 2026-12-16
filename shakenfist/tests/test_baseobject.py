@@ -223,6 +223,43 @@ class DatabaseBackedObjectTestCase(base.ShakenFistTestCase):
             d.error = 'a new error message'
 
 
+class TransitionPermittedTestCase(base.ShakenFistTestCase):
+    """state_targets is read in exactly one place.
+
+    Issue 5302: a caller which needs to know whether a write would be refused
+    -- a daemon start path, an ExecStop -- must be able to ask the question
+    _state_update() asks, rather than attempting the write and crash looping
+    on the exception.
+    """
+
+    def test_a_single_target_is_not_a_substring_test(self):
+        # A state with one target is written as a parenthesised string rather
+        # than a one element tuple, so a bare `in` against it accepts any
+        # substring of that state's name.
+        self.assertEqual(Node.STATE_CREATED,
+                         Node.state_targets[Node.STATE_DELETED])
+        self.assertTrue(
+            Node.transition_permitted(Node.STATE_DELETED, Node.STATE_CREATED))
+        self.assertFalse(
+            Node.transition_permitted(Node.STATE_DELETED, 'reate'))
+
+    def test_an_undeclared_source_state_permits_nothing(self):
+        self.assertFalse(
+            Node.transition_permitted('no-such-state', Node.STATE_CREATED))
+
+    def test_an_object_type_with_no_table_permits_nothing(self):
+        self.assertIsNone(DatabaseBackedObject.state_targets)
+        self.assertFalse(
+            DatabaseBackedObject.transition_permitted(
+                DatabaseBackedObject.STATE_INITIAL,
+                DatabaseBackedObject.STATE_CREATED))
+
+    def test_the_validator_refuses_an_undeclared_transition(self):
+        # The substring normalisation must not have loosened the check.
+        self.assertFalse(
+            Node.transition_permitted(Node.STATE_DELETED, Node.STATE_DEGRADED))
+
+
 class ErrorMessageRoundTripTestCase(base.ShakenFistTestCase):
     """The error message must survive a database round trip for object
     types without an attribute persistence override. Before issue 3899

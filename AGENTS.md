@@ -73,6 +73,7 @@ metrics. The headlines:
 - A host pattern does not filter a delegation.
 - A per-node queue has exactly one drainer.
 - `makedirs(exist_ok=True)` is not an existence check.
+- A state reconcile runs from an allowlist.
 - A key which is present is not a value which is there.
 
 ## Things that will bite you
@@ -102,7 +103,7 @@ and it says what each one is and which page owns it. The headlines:
 - Events and logs are different channels
 - Capacity arithmetic lives in three places that must stay in sync
 - `agent_state` is written against `power_state`
-- Node error never clears automatically
+- Node error never clears automatically, and nor does node deleted
 - A raw `create_instance()` in the CI suite needs a `# raw-create:
   <reason>` comment
 - A CI suite request body names declared parameters only

@@ -1624,3 +1624,51 @@ The general form is the same as
 [Fail closed on a field, not on a formatting accident](#fail-closed-on-a-field-not-on-a-formatting-accident):
 the shape of the data is not the fact, and a check written against the shape
 is answering a different question from the one asked.
+
+## A state reconcile runs from an allowlist
+
+`Node.set_daemon_state()` reconciles the node's own state when a daemon
+reports in: if a registered daemon is not running, the node is degraded. It
+decided whether to do that by skipping a denylist of node states --
+`degraded`, `stopping`, `stopped`, `error` -- which is a list of the states
+that had already broken something, in the order they broke it.
+
+`deleted` was not on it. sf-1's blob store was replaced, and because deleting
+a node is how you force the instances it hosted to be marked gone, the node
+was deleted first. Every daemon on it then crash looped, about once every six
+seconds, because `state_targets` declares exactly one transition out of
+`deleted` -- to `created` -- and the reconcile attempted `deleted ->
+degraded`. The `InvalidStateException` escaped `record_start()`, then escaped
+`record_exit()`, and systemd restarted the unit; sf-cleaner reached restart
+counter 461 over two and a half days, and nine other daemons were in
+auto-restart with it (issue 5302).
+
+That was the third instance of one mechanism. Issue 4507 was `degraded ->
+stopped` refused on every rolling restart, closed by adding states to the
+denylist; `daemon.record_exit()` carried a third, swallowed by matching the
+text of its exception message, which covered that one instance and re-raised
+the next. A denylist and a message prefix are both found the same way: in
+production, one state at a time.
+
+So name the states a reconcile is *for*, and leave everything else alone.
+`Node.RECONCILE_FROM_STATES` is `initial`, `created` and `missing` -- the
+states in which "a daemon is not running" says something about a node which is
+supposed to be in service. A node state added later defaults to no write at
+all, instead of to a transition the table may not declare. Two of the excluded
+states also matter on their own merits, and that is the second half of the
+rule: `degraded` is a schedulable `ACTIVE_STATE`, so a reconcile from `error`
+or from `deleted` would have silently returned a node with failed storage, or
+one whose instances had just been marked gone, to the scheduler -- the crash
+loop was the state machine refusing to do that.
+
+A state write which a daemon's start path or a systemd `ExecStop` cannot
+survive is not a write to attempt and catch. Ask first:
+`transition_permitted()` is the one reader of `state_targets`, so a caller
+which must not raise -- `Node.set_lifecycle_state()`, which the sentinels and
+`sf-ctl stop` drive -- asks the same question `_state_update()` asks, records
+an event saying what it left alone, and lets the daemon get on with starting
+or stopping. And a state which only an operator returns a node from
+(`Node.OPERATOR_RETURN_STATES`) needs a command which implements that return:
+`state_targets` said a node came back from `deleted` for years while nothing
+in the code or the CLI did it, so the recovery on sfcbr was a hand-written
+database write.

@@ -1327,7 +1327,7 @@ already been waiting does not matter.
 it as one is a decision per type, recorded in `final_object_states()`
 in `shakenfist/constants.py`. An errored `instance`, `network`,
 `networkinterface` or `node` is an object an operator is expected to
-look at and may recover -- `sf-ctl clear-node-error` returns an errored
+look at and may recover -- `sf-ctl return-node-to-service` returns an errored
 node to service -- and for a node or a network the object is still
 holding real resources, so sweeping it would remove a live object and
 not merely the evidence. An errored `blob` has partial files on disk

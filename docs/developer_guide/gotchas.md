@@ -166,9 +166,10 @@ Breaking either leaves `agent_state` reading ready on a frozen guest, which
 the agent operation endpoints gate on -- see
 [agent_protocol.md](agent_protocol.md#recording-what-the-agent-said).
 
-## Node error never clears automatically
+## Node error never clears automatically, and nor does node deleted
 
-`sf-ctl clear-node-error` is the operator recovery path; see
+`sf-ctl return-node-to-service` is the operator recovery path for both, and
+`clear-node-error` is an alias for it; see
 [the operator guide](../operator_guide/node_health.md).
 
 ## A raw `create_instance()` in the CI suite needs a `# raw-create: <reason>` comment

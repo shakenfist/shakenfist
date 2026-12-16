@@ -505,33 +505,52 @@ def deregister_daemon(daemon: tuple[str, ...]) -> None:
     click.echo(f'Node is now in state {n.state.value}.')
 
 
-@click.command(name='clear-node-error')
+# The node states an operator returns a node to service from. error and
+# deleted are Node.OPERATOR_RETURN_STATES, which nothing in the code moves a
+# node out of; missing is included because a node whose hardware was replaced
+# while it was missing has the same return journey to make, and waiting for
+# sf-cluster to notice a checkin is not always what the operator wants.
+RETURN_TO_SERVICE_STATES = (
+    Node.STATE_ERROR, Node.STATE_DELETED, Node.STATE_MISSING)
+
+
+@click.command(name='return-node-to-service')
 @click.option('--node-name', default=None,
-              help='Node to clear (defaults to NODE_NAME from config)')
-def clear_node_error(node_name: Optional[str]) -> None:
-    """Return a node from the error state to created.
+              help='Node to return (defaults to NODE_NAME from config)')
+def return_node_to_service(node_name: Optional[str]) -> None:
+    """Return a node from error, deleted or missing to created.
 
-    Node resource-health errors never clear automatically -- a marginal
-    disk must not flap the node in and out of service -- so an operator
-    runs this once the underlying storage is confirmed healthy. If the
-    failure persists, sf-resources re-errors the node within one check
-    interval.
+    This is the only implementation of the return journey Node.state_targets
+    declares. Node resource-health errors never clear automatically -- a
+    marginal disk must not flap the node in and out of service -- and nothing
+    returns a deleted node either, because deleting a node is how an operator
+    forces the instances it hosted to be marked gone, and only a person can
+    say the hardware has since been repaired. If a resource-health failure
+    persists, sf-resources re-errors the node within one check interval, so a
+    premature return is safe: it simply will not stick.
 
-    This returns only the node to service; any instances that were errored
-    when the node failed stay terminal for the operator to snapshot or
-    delete.
+    This returns only the node to service. Any instances which were errored or
+    deleted when the node failed stay terminal, for the operator to snapshot
+    or delete; nothing revives them. Blob locations dropped when the node was
+    deleted are gone too, and the cluster re-replicates to the returned node
+    as it would to any other.
+
+    clear-node-error is an alias for this command.
     """
     node_name = node_name or config.NODE_NAME
     n = Node.from_db(node_name)
     if not n:
         raise click.ClickException(f'Node "{node_name}" not found.')
 
-    if n.state.value != Node.STATE_ERROR:
+    current = n.state.value
+    if current not in RETURN_TO_SERVICE_STATES:
         raise click.ClickException(
-            f'Node "{node_name}" is in state {n.state.value}, not error; '
-            'nothing to clear.')
+            f'Node "{node_name}" is in state {current}, which is not one of '
+            f'{", ".join(RETURN_TO_SERVICE_STATES)}; nothing to return.')
 
-    n.add_event(EVENT_TYPE_AUDIT, 'operator cleared node error state')
+    n.add_event(
+        EVENT_TYPE_AUDIT,
+        f'operator returned node to service from state {current}')
     n.state = Node.STATE_CREATED  # type: ignore[misc]
     click.echo(f'Node "{node_name}" is now in state {n.state.value}.')
 
@@ -1002,7 +1021,10 @@ cli.add_command(rotate_kerbside_signing_key)
 cli.add_command(initialise_node)
 cli.add_command(register_daemon)
 cli.add_command(deregister_daemon)
-cli.add_command(clear_node_error)
+cli.add_command(return_node_to_service)
+# The name the operator guide, the CI suite and muscle memory know,
+# for the case it was written for. It is the same command.
+cli.add_command(return_node_to_service, name='clear-node-error')
 cli.add_command(stop)
 cli.add_command(gateway_health)
 cli.add_command(namespace_key_health)

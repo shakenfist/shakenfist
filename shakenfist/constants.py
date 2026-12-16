@@ -238,7 +238,7 @@ FINAL_OBJECT_STATES: tuple[str, ...] = (
 #   operator is expected to look at and may recover from, and for a
 #   node and a network the object is still live: it holds its vxlan,
 #   its dnsmasq, its NAT rules and its IPAM reservations, and
-#   sf-ctl clear-node-error returns an errored node to service.
+#   sf-ctl return-node-to-service returns an errored node to service.
 #   Sweeping these would destroy a running cluster's objects, not just
 #   the evidence.
 #
